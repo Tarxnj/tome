@@ -1,0 +1,11 @@
+language js
+
+or {
+	`try { $... } catch {}`,
+	`try { $... } catch ($error) {}`,
+	`try { $... } catch {} finally { $... }`,
+	`try { $... } catch ($error) {} finally { $... }`
+} as $check where {
+	$check <: r"[\s\S]*catch[^{]*\{\s*\}[\s\S]*",
+	register_diagnostic(span=$check, message="Handle the failure or provide a specific fallback.")
+}

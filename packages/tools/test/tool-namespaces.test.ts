@@ -1,0 +1,278 @@
+import { createRegistry, createRuntime, defineExtension, defineTool, ToolResultEntry } from "@tome/agent";
+import {
+	createModels,
+	fauxAssistantMessage,
+	fauxProvider,
+	fauxToolCall,
+	getCurrentSystemPrompt,
+	type TranscriptContext,
+	Type,
+} from "@tome/ai";
+import { expect, it } from "vitest";
+import { createCodemodeExtension, discoveryCatalog, namespacesOf } from "../src/index.ts";
+import { describeApi } from "../src/codemode/index.ts";
+
+it("groups a replaced tool with the extension that owns the active implementation", () => {
+	const lookup = defineTool({
+		name: "lookup",
+		description: "Find a document",
+		parameters: Type.Object({}),
+		async execute() {
+			return { output: [] };
+		},
+	});
+	const archive = { name: "archive", description: "Old documents" };
+	const current = { name: "current", description: "Current documents" };
+	const extensions = [
+		{ name: "old", namespace: archive, tools: [lookup] },
+		{ name: "new", namespace: current, tools: [lookup] },
+	];
+	expect(namespacesOf(extensions).get("lookup")).toEqual(current);
+	expect(discoveryCatalog({ extensions, callable: [lookup] }).namespaces.map((group) => group.name)).toEqual([
+		"current",
+	]);
+	expect(discoveryCatalog({ extensions, callable: [] }).namespaces).toEqual([]);
+	expect(
+		discoveryCatalog({ extensions, callable: [lookup] }).namespaces.find((n) => n.name === "current")?.tools,
+	).toEqual(["lookup"]);
+	expect(namespacesOf([...extensions, { name: "local", tools: [lookup] }]).has("lookup")).toBe(false);
+});
+
+it("prefers the exact group name and rejects an ambiguous spelling in discovery", () => {
+	const catalog = {
+		tools: [
+			{ name: "read", jsName: "read", description: "Read mail" },
+			{ name: "list", jsName: "list", description: "List files" },
+		],
+		namespaces: [
+			{ name: "my_mail", tools: ["read"] },
+			{ name: "myMail", tools: ["list"] },
+		],
+	};
+	expect(describeApi(catalog, "myMail")).toBe("List files");
+	expect(describeApi(catalog, { query: "list", namespace: "myMail" })).toBe("List files");
+	expect(describeApi(catalog, "MYMAIL")).not.toContain("Read mail");
+	expect(describeApi(catalog, { query: "read", namespace: "MYMAIL" })).not.toContain("Read mail");
+});
+
+it("removes script instructions when Code Mode is disabled in a conversation", async () => {
+	const model = fauxProvider();
+	const models = createModels();
+	models.setProvider(model.provider);
+	const selected = model.getModel();
+	const runtime = createRuntime({
+		models,
+		extensions: [
+			createCodemodeExtension({ models: false }),
+			defineExtension({ name: "documents", namespace: { name: "docs", description: "Documents", pending: true } }),
+		],
+	});
+	const prompts: string[] = [];
+	const check = (ctx: TranscriptContext) => {
+		prompts.push(getCurrentSystemPrompt(ctx.messages));
+		return fauxAssistantMessage("Checked");
+	};
+	model.setResponses([check, check, check]);
+	try {
+		const conversation = await runtime.createConversation({
+			agent: { model: { provider: selected.provider, modelId: selected.id } },
+		});
+		await conversation.prompt("What can scripts call?");
+		await conversation.configure({ activeTools: [] });
+		await conversation.prompt("Which tools are available now?");
+		await conversation.configure({ activeTools: ["codemode"] });
+		await conversation.prompt("Check again.");
+		expect(prompts.map((prompt) => prompt.includes("Tools scripts can call"))).toEqual([true, false, true]);
+	} finally {
+		await runtime.close();
+	}
+});
+
+it.each(["explicit", "qualified"])(
+	"can request a connecting %s tool and receive its structured result once",
+	async (mode) => {
+		const model = fauxProvider();
+		const models = createModels();
+		models.setProvider(model.provider);
+		const docs = { name: "mcp__docs", description: "Team documents", pending: true };
+		const waiting = Promise.withResolvers<void>();
+		const registry = createRegistry([
+			createCodemodeExtension({
+				models: false,
+				globals: [
+					{
+						name: "connecting",
+						async execute() {
+							waiting.resolve();
+							return true;
+						},
+					},
+				],
+			}),
+			defineExtension({ name: "library", namespaces: [docs] }),
+		]);
+		const script = `
+const description = await api("mcp__docs");
+if (!description.includes("connecting")) throw new Error(description);
+const answer = tools.MCP.Docs.FindReport({});
+await connecting();
+return await answer;`;
+		model.setResponses([
+			fauxAssistantMessage([fauxToolCall("codemode", { code: script })]),
+			fauxAssistantMessage("Finished"),
+		]);
+		const runtime = createRuntime({ registry, models });
+		let runs = 0;
+		try {
+			const selected = model.getModel();
+			const conversation = await runtime.createConversation({
+				agent: { model: { provider: selected.provider, modelId: selected.id } },
+			});
+			const turn = conversation.prompt("Find a report");
+			await Promise.race([
+				waiting.promise,
+				turn.then(() => {
+					throw new Error("The turn ended while the tool was connecting");
+				}),
+			]);
+			registry.install(
+				defineExtension({
+					name: "library",
+					...(mode === "explicit"
+						? { namespace: { ...docs, pending: false } }
+						: { namespaces: [{ ...docs, pending: false }] }),
+					tools: [
+						defineTool({
+							name: "mcp__docs__find_report",
+							description: "Look up a report",
+							parameters: Type.Object({}),
+							structuredOutputSchema: Type.Object({ pages: Type.Number() }),
+							callers: ["tools"],
+							async execute() {
+								runs++;
+								return { output: [{ type: "text", text: "report" }], structuredOutput: { pages: 7 } };
+							},
+						}),
+					],
+				}),
+			);
+			await turn;
+			const result = (await conversation.entries({}, 20)).items.find(ToolResultEntry.is);
+			expect(JSON.stringify(result?.model)).toContain("pages");
+			expect(runs).toBe(1);
+		} finally {
+			await runtime.close();
+		}
+	},
+);
+
+it("only saves selected nested tool details for the host and keeps them out of script output", async () => {
+	const model = fauxProvider();
+	const models = createModels();
+	models.setProvider(model.provider);
+	const selected = model.getModel();
+	model.setResponses([
+		fauxAssistantMessage([
+			fauxToolCall("codemode", {
+				code: "return await Promise.all([tools.publish({}), tools.inspect({})])",
+			}),
+		]),
+		fauxAssistantMessage("Done"),
+	]);
+	const runtime = createRuntime({
+		models,
+		extensions: [
+			createCodemodeExtension({ models: false, includeDetails: ["publish"], previewOutput: ["publish"] }),
+			defineExtension({
+				name: "reports",
+				tools: ["publish", "inspect"].map((name) =>
+					defineTool({
+						name,
+						description: name,
+						parameters: Type.Object({}),
+						async execute() {
+							return {
+								output: [{ type: "text", text: name.repeat(100) }],
+								details: { card: `${name}-private` },
+							};
+						},
+					}),
+				),
+			}),
+		],
+	});
+	try {
+		const chat = await runtime.createConversation({
+			agent: { model: { provider: selected.provider, modelId: selected.id } },
+		});
+		await chat.prompt("Share report");
+		const result = (await chat.entries({}, 20)).items.find(ToolResultEntry.is);
+		const saved = JSON.stringify(result);
+		expect(saved).toContain("publish-private");
+		expect(saved).toContain(`"outputPreview":"${"publish".repeat(71)}..."`);
+		expect(saved).not.toContain('"outputPreview":"inspect');
+		expect(JSON.stringify(result)).not.toContain("inspect-private");
+		expect(JSON.stringify(result?.model?.[0]?.content)).not.toContain("publish-private");
+	} finally {
+		await runtime.close();
+	}
+});
+
+it("reports namespace membership and rejects invalid discovery filters inside scripts", async () => {
+	const model = fauxProvider();
+	const models = createModels();
+	models.setProvider(model.provider);
+	const selected = model.getModel();
+	const code = `
+const rejected = [];
+for (const ask of [
+ () => describeTool(0), () => describeNamespace(null),
+ () => api({}), () => api({query:"x",namespace:0}),
+ () => searchTools("x",{limit:0}), () => searchTools("x",{namespace:1}),
+]) {
+ try { await ask() } catch (error) { rejected.push(error.message); }
+}
+return {rejected, description:await describeTool("find"), group:await describeNamespace("reports")};`;
+	model.setResponses([fauxAssistantMessage([fauxToolCall("codemode", { code })]), fauxAssistantMessage("Done")]);
+	const runtime = createRuntime({
+		models,
+		extensions: [
+			createCodemodeExtension({ models: false }),
+			defineExtension({
+				name: "library",
+				namespace: { name: "reports", description: "Published reports" },
+				tools: [
+					defineTool({
+						name: "find",
+						description: "Find by title",
+						parameters: Type.Object({}),
+						async execute() {
+							return { output: [] };
+						},
+					}),
+				],
+			}),
+		],
+	});
+	try {
+		const chat = await runtime.createConversation({
+			agent: { model: { provider: selected.provider, modelId: selected.id } },
+		});
+		await chat.prompt("Describe report tools");
+		const result = (await chat.entries({}, 20)).items.find(ToolResultEntry.is);
+		const output = JSON.stringify(result?.model);
+		for (const text of [
+			"Find by title",
+			"Published reports",
+			"expects a tool name",
+			"expects a namespace name",
+			"expects tool names",
+			"api() namespace must be a string",
+			"limit must be a positive integer",
+			"searchTools() namespace must be a string",
+		])
+			expect(output).toContain(text);
+	} finally {
+		await runtime.close();
+	}
+});

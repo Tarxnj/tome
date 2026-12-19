@@ -1,0 +1,64 @@
+{
+	"name": "@tome/tools",
+	"version": "0.0.1",
+	"type": "module",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"sideEffects": false,
+	"exports": {
+		".": {
+			"source": "./src/index.ts",
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
+		},
+		"./coding": {
+			"source": "./src/coding/index.ts",
+			"types": "./dist/coding/index.d.ts",
+			"import": "./dist/coding/index.js",
+			"default": "./dist/coding/index.js"
+		},
+		"./search": {
+			"source": "./src/search/index.ts",
+			"types": "./dist/search/index.d.ts",
+			"import": "./dist/search/index.js",
+			"default": "./dist/search/index.js"
+		},
+		"./codemode": {
+			"source": "./src/codemode/index.ts",
+			"types": "./dist/codemode/index.d.ts",
+			"import": "./dist/codemode/index.js",
+			"default": "./dist/codemode/index.js"
+		},
+		"./images": {
+			"source": "./src/images/index.ts",
+			"types": "./dist/images/index.d.ts",
+			"import": "./dist/images/index.js",
+			"default": "./dist/images/index.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"files": [
+		"dist",
+		"README.md"
+	],
+	"scripts": {
+		"build": "tsc -p tsconfig.json"
+	},
+	"dependencies": {
+		"@tome/agent": "0.0.1",
+		"@tome/ai": "0.0.1",
+		"@tome/codemode": "0.0.1",
+		"@tome/core": "0.0.1",
+		"@tome/environments": "0.0.1",
+		"@tome/images": "0.0.1",
+		"diff": "9.0.0",
+		"typebox": "1.4.9"
+	},
+	"engines": {
+		"node": ">=22.19.0 <26 || >=26.15.1"
+	},
+	"private": true,
+	"description": "Built-in agent tool extensions for coding workspaces, deferred tool search, QuickJS codemode, and model image fitting.",
+	"license": "MIT"
+}

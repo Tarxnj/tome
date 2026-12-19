@@ -1,0 +1,66 @@
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { openNodeSqliteDatabase } from "@tome/core/sqlite/node";
+import { expect, test, vi } from "vitest";
+import { runCli } from "../src/cli.ts";
+import { SqliteConversationStore } from "../src/store/sqlite/conversation-store.ts";
+
+test("backups preserve a database and imports can restore a selected conversation twice", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "tome-cli-"));
+	const source = join(dir, "source.sqlite"),
+		backup = join(dir, "backup.sqlite"),
+		destination = join(dir, "restored.sqlite"),
+		archive = join(dir, "chat.jsonl");
+	const output = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+	async function run(...args: string[]) {
+		output.mockClear();
+		expect(await runCli(args)).toBe(0);
+		return output.mock.calls.map(([line]) => String(line)).join("");
+	}
+	try {
+		expect(await run("--help")).toContain("backup");
+		const db = await openNodeSqliteDatabase(source);
+		const store = await SqliteConversationStore.open(db);
+		const chat = await store.createConversation();
+		await store.putState(chat.id, "theme", { color: "blue" });
+		await store.createConversation();
+		await store.close();
+		await db.close();
+		await run("backup", source, backup);
+		await run("backup", source, backup, "--overwrite", "--no-verify");
+		expect(
+			JSON.parse(
+				await run("inspect", backup, "--json", "--store-prefix", "tome_", "--engine-prefix", "tome_engine_"),
+			),
+		).toMatchObject({ conversations: 2 });
+		expect(
+			JSON.parse(await run("export", backup, "--pretty", "--prefix", "tome_", "--format", "json")).conversations,
+		).toHaveLength(2);
+		await run("export", backup, "--out", archive, "--format", "jsonl", "--conversation", String(chat.id));
+		expect(await readFile(archive, "utf8")).toContain("blue");
+		await run("import", destination, archive, "--prefix", "restore", "--table-prefix", "tome_");
+		await run("import", destination, archive, "--prefix", "restore", "--no-verify");
+		expect(await run("inspect", destination)).toContain("Conversations: 1");
+	} finally {
+		output.mockRestore();
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+test.each([
+	"invalid",
+	"backup",
+	"backup --unknown",
+	"export",
+	"export --unknown",
+	"export --conversation -3",
+	"export --format csv",
+	"export --out",
+	"import",
+	"import --unknown",
+	"inspect",
+	"inspect --unknown",
+])("rejects invalid CLI input %s", async (command) => {
+	await expect(runCli(command.split(" "))).rejects.toThrow(/usage|unknown|invalid|requires|missing|expected/i);
+});

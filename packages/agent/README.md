@@ -1,0 +1,277 @@
+# @tome/agent
+
+Use `@tome/agent` to define an agent, start a conversation and run tools. The runtime stores messages and executes tasks in memory by default. [Run a first agent](../../docs/framework.md#run-an-agent) with a scripted model, then [choose a persistent engine](../../docs/engines.md) if work must survive a restart.
+
+The engine contract and `defineEngineFactory` live in `@tome/core/engine`. This package also exports them from `@tome/agent` and `@tome/agent/engine`. An engine author can depend on core alone. For coding tools, tool search, Code Mode and image fitting, use `@tome/tools`. For standalone image processing, use `@tome/images`.
+
+Start with the [persistent agent guide](../../docs/building-an-agent.md). The [runtime contract](../../docs/runtime-contract.md) defines replay guarantees, transaction callbacks, child ownership, views, and restart behavior.
+
+Use a live task to own a conversation through `runtime.createConversation({ ownerRunId })`. Open the [ownership guide](../../docs/task-owned-conversations.md) to commit the conversation, a workflow and an application row together.
+
+## Run a credential-free agent
+
+Use a tome workspace or the local release tarballs with Node.js `>=22.19.0 <26 || >=26.15.1`. The package installs its declared tome dependencies and TypeBox. Tool extensions, Node SQLite durability, and the browser host are separate package choices.
+
+```ts
+import { createRuntime, defineAgent } from "@tome/agent";
+import { createModels, fauxAssistantMessage, fauxProvider } from "@tome/ai";
+
+const scripted = fauxProvider();
+scripted.setResponses([fauxAssistantMessage("Hello from tome.")]);
+const models = createModels();
+models.setProvider(scripted.provider);
+const model = scripted.getModel();
+const agent = defineAgent({
+	name: "greeter",
+	model: { provider: model.provider, modelId: model.id },
+});
+const runtime = createRuntime({ models, agents: [agent] });
+try {
+	const result = await runtime.run(agent, "Hello");
+	console.log(result.submission.status); // done
+	console.log(result.answer?.content);
+} finally {
+	await runtime.close();
+}
+```
+
+The defaults use an in-memory conversation store and in-process engine. Their state does not survive a process restart. A persistent agent needs both a persistent store and a durable engine. The [repository example catalog](../../examples/README.md) maps runnable examples to expected results. This package's release includes the agent, runtime, document, and engine guides.
+
+## Choose the type that matches the operation
+
+| You want to                    | Use                                                                                                                                      |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Start or reopen a conversation | `createRuntime` returns an `AgentRuntime`. Keep the `ConversationId` to open the same chat later.                                        |
+| Supply a few defaults          | Pass `RuntimeSettings`. Use `resolveSettings` to get a complete `ResolvedRuntimeSettings`.                                               |
+| Read a saved entry             | Check its kind with `entry.is(record)` to narrow the data on `EntryRecord`. A draft with the kind supplied separately is an `EntryBody`. |
+| Wrap a tool                    | Pass its definition to `wrapTool` so the wrapper receives the schema's argument type. A string name alone cannot recover the schema.     |
+| Submit custom input            | Supply `content`, `entry` or both for an input submission. Use a continue submission to resume without new input.                        |
+| Wait for a result              | Keep the typed `runId` from its handle. [Run states](../../docs/engines.md#read-run-state-safely) explain which results are final.       |
+
+## Exports
+
+| Entry point                     | Contents                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@tome/agent`                   | `createRuntime`, `defineAgent`, `defineExtension`, `defineTool`, `defineState`, `defineWorkflow`, `defineSignal`, `SignalValidationError`, `SUBMISSION_SETTLED_SIGNAL`, `SubmissionNotify`, `SubmissionSettledSignal`, `section`, `wrapTool`, `wrapSection`, `createRegistry`, `conversationId`, `entryId`, `submissionId`, `ConversationTranscript`, built-in entries, error classes, default engines and stores |
+| `@tome/agent/engine`            | `DurableEngine`, `WorkflowContext`, `ActivityContext`, `StepCommitTransaction`, `SignalValidator`, `SignalDefinition`, `SignalValidationError`, `defineEngineFactory`, `defineWorkflow`, `defineSignal`, `withCleanup`, `InProcessEngine`, `ReplayTestEngine`                                                                                                                                                     |
+| `@tome/agent/workflows`         | Pure workflows, `BUILTIN_WORKFLOWS`, `defineWorkflow`, `waitForAnyChild`, and `joinChildren`                                                                                                                                                                                                                                                                                                                      |
+| `@tome/agent/activities`        | `createAgentActivities` for host workers                                                                                                                                                                                                                                                                                                                                                                          |
+| `@tome/agent/store`             | `ConversationStore`, `MemoryConversationStore`, `SqliteConversationStore`                                                                                                                                                                                                                                                                                                                                         |
+| `@tome/agent/store/records`     | Store adapter helpers for queued inputs, head checks, usage totals and entry creation                                                                                                                                                                                                                                                                                                                             |
+| `@tome/agent/store/sqlite/node` | `openNodeSqliteStore` backed by `node:sqlite`                                                                                                                                                                                                                                                                                                                                                                     |
+| `@tome/agent/stream`            | `LiveStreamHub`, `LiveStreamSink`                                                                                                                                                                                                                                                                                                                                                                                 |
+| `@tome/agent/documents`         | Scoped, typed documents with versioned history and transactional writes                                                                                                                                                                                                                                                                                                                                           |
+| `@tome/agent/conformance`       | `registerStoreConformance`, `registerEngineConformance`                                                                                                                                                                                                                                                                                                                                                           |
+
+## Configure ownership and platform
+
+`createRuntime()` requires `models`, either a collection or a getter. `agents` and `extensions` register definitions at startup. `settings` sets default agent behavior; an agent's configuration can override it. `env` supplies file and shell capabilities, directly or through a resolver. `telemetry` records operations, and `onReport` receives runtime diagnostics. `workflows` and `activities` register custom durable work.
+
+The runtime closes a store or engine that it creates. An injected `store` or `engine` stays caller-owned unless `ownsStore` or `ownsEngine` is true. Close the runtime before closing its adapters or execution environment. A supplied `env` remains caller-owned. Stop watches and subscriptions when their consumer ends.
+
+Use `@tome/agent/workflows` for an isolated workflow bundle. The root runtime is host code. On Node, use `openNodeSqliteStore` and `@tome/engine-sqlite`; for a browser worker with OPFS, use `@tome/browser`. A model provider and host tool implementation must also support the chosen platform.
+
+## Authoring tools, extensions, and agents
+
+Pass either `extensions` or `registry` to `createRuntime`. If you need to change the list later, pass `registry: createRegistry(extensions)`. Supplying a separate nonempty list alongside a registry raises an error at startup.
+
+Use `defineTool()` to declare a typed tool with a TypeBox schema. Mark side-effecting tools `replay: "unsafe"` (the default) so `tool.exec` guards them with durable started and done memos across worker crashes. Mark pure or idempotent tools `replay: "safe"` to allow execution again after an uncommitted interruption.
+
+Use `structuredOutputSchema` for machine-readable output. TypeScript infers the value of `structuredOutput` separately from the tool’s private `details`. An explicit result type takes the form `ToolExecutionResult<Details, Output>`. Wrapping the tool preserves the types of arguments and results. A `prepareArguments` callback can receive and return unknown data. The runtime validates the prepared arguments against the parameter schema before it calls `execute`.
+
+An unsafe execution interrupted before committing its result produces an interrupted error on recovery. It cannot establish whether a remote side effect succeeded. Reconcile that outcome with the service or use a service-supported idempotency key.
+
+The following charge implementation is a stub that demonstrates its declaration and gate. A payment integration supplies the actual operation and its reconciliation policy.
+
+```ts
+import { Type } from "@tome/ai";
+import { defineExtension, defineTool, section } from "@tome/agent";
+
+const chargeCard = defineTool({
+	name: "charge_card",
+	description: "Charge a customer payment method.",
+	parameters: Type.Object({ amountCents: Type.Number() }),
+	replay: "unsafe",
+	async execute({ amountCents }) {
+		return { output: [{ type: "text", text: `Charged ${amountCents} cents` }] };
+	},
+});
+
+export const billingExtension = defineExtension({
+	name: "billing",
+	tools: [chargeCard],
+	sections: [section("billing-rules", () => "Confirm amounts before charging.")],
+	hooks: {
+		beforeTool(call) {
+			if (call.name === "charge_card" && Number(call.arguments.amountCents) > 50_000) {
+				return { kind: "block", reason: "Charges above 500 USD require manual review." };
+			}
+			return undefined;
+		},
+	},
+});
+```
+
+`beforeTool` gates fail closed. If a `beforeTool` hook throws an error, the runtime blocks the tool call and records an error result instead of executing the tool.
+
+Tools receive `ToolExecutionApi`, which supports bounded streaming output (`api.output`, `api.outputWindow`), runtime diagnostics (`api.diagnostic`), structured output validation (`structuredOutputSchema`), persisted entry inspection (`api.entry`, `api.entries`), per-call replay memos (`api.getMemo`, `api.putMemo`), typed conversation state (`api.readState`, `api.writeState`, `api.updateState`), owned child workflows (`api.runWorkflow`), and synchronous or non-blocking nested tool calls (`api.executeTool(..., { wait: false })`). For built-in file, shell, tool-search, QuickJS codemode, and image-fitting extensions, see [packages/tools/README.md](../tools/README.md).
+
+Use `await api.executeTool("readNote", {}, ctx, { namespace: "notes", key: "load-note" })` to call a member of one extension group. Inspect `result.structured` and `result.structuredOutput` for typed tool data, or read the output blocks and diagnostics. Keep a replay key tied to one request. See [connecting an app](../../docs/building-an-agent.md#call-a-tool-while-an-app-connects).
+
+### Reload a trusted module
+
+Use `loadExtensionModule(path)` for an explicit import. `watchExtensionModules({ registry, paths })` installs an initial set and watches its entry files and relative ESM imports. Both are available from `@tome/agent/hot-reload/node`. Close the watcher when the host stops. The reloader checks identities before replacing an installation, so another owner can replace an extension without losing it on the next edit. A rejected reload keeps the last valid registry. Importing code can still produce side effects. Only watch files controlled by trusted authors. Restart for package dependency changes.
+
+The first declaration of a namespace specifies whether its tools are still connecting. Explicit tool and extension groups take precedence over a declared name prefix. [Nested calls](../../docs/building-an-agent.md#call-a-tool-while-an-app-connects)
+
+## Answer and hook boundaries
+
+A final answer settles the current run's inputs. Queued inputs start a successor run and receive that run's answer. A final boundary selects inputs from both queues according to `steeringMode` and `followUpMode`, then places them in submission order.
+
+An `onYield` hook can return `{ continue: content }` to keep the original inputs open for another turn. The store takes that continuation only when no user input or reset is queued. Queued user input or a reset takes precedence, including input admitted while the hook runs.
+
+`afterRun` runs after a successful answer or a terminating tool round. Its `RunSummary` includes `firstEntryId` and `answerEntryId`, and its `HookApi` exposes `entry()`, `entries()`, and `runWorkflow()` for durable post-run workflows. The answered submission's `wait()` resolves before the callbacks finish, while the conversation remains busy. Inputs queue during the callbacks, `whenBusy: "reject"` and `continue` reject, and `waitForIdle()` waits for the callbacks and any successor run. Aborting the callbacks preserves the answered submission and applies the queued inputs' `onAbort` policies. A callback can run again after a crash before its activity result reaches the engine journal, so external effects in callbacks need idempotency.
+
+Custom stores that support `afterRun` declare `supportsRetainedActiveRun: true` and implement retained settlement plus a separate release. Stores that support `onYield` continuations declare `supportsAtomicContinuations: true` and choose between continuation and queued work atomically. The runtime reports an error when a hook needs an unsupported store capability. Both built-in stores implement these contracts.
+
+For an input with a custom `entry`, separate `content` supplies the user message when `entry.model` is omitted. An explicit `entry.model`, including an empty array, takes precedence.
+
+A write submission whose numeric `entry.head` precedes the current kept entry settles `unanswered` with reason `stale` and appends nothing. Equal or forward targets and `head: "self"` remain supported. Deferred writes check the range when placed, including head changes from earlier queued writes. `expectedHead` independently compares the latest marker's ID. Historical context reads, forks, and lower-level `appendEntries` keep their existing behavior.
+
+Nested tools can return `ToolPark` to sleep until a deadline, await a signal, or join workflow runs. The built-in engines execute each nested call in an owned child workflow. The parent keeps its live continuation while the child parks; its code before `executeTool()` runs once. A replay-safe parent can reattach to that child after restart, with the same keyed call, tool memos, checkpoint, and child run ID. An interrupted unsafe parent does not execute again and cancels its owned children. Returning from a parent also cancels and drains unfinished background nested calls.
+
+Nested tools pass through `beforeTool` gates. A committed gate decision survives replay even when a safe nested execution must repeat. Aborting one `NestedToolCall.result(context)` wait detaches only that waiter. The owning tool's cancellation or return controls cancellation of unfinished nested work.
+
+Give a tool a `subject` when a caller needs to identify the record it touched. For example, `subject: ({ issueId }) => ({ issueId })` keeps just the ID. Read `result.subject` on the nested result, including a failed execution. The function receives a copy of the final approved arguments. Exclude credentials and private content. [Storage and replay rules](../../docs/runtime-contract.md#nested-call-targets)
+
+A `ToolPark` wait names existing workflow run IDs and does not take ownership of them. `allSettled` returns every outcome in input order. `any` returns the first terminal run. `failFast` releases the tool on the first non-completed outcome, or after every run completes; it preserves the selected wake across replay and leaves the other runs running. Cancel independent jobs explicitly when your application owns their cancellation policy.
+
+For an owned workflow group, `joinChildren(wf, key, handles, { policy: "failFast" })` cancels and drains the supplied handles after a failed or cancelled child. The default `allSettled` waits for all outcomes. Cancellation of the join drains that group before propagating. It does not find other children or add an automatic join at parent return. See [child waits and ownership](../../docs/runtime-contract.md#child-waits-and-ownership).
+
+A nested tool's `api.runId` and `tool_parked.runId` identify its own workflow and signal address. Nested tool events include `parentCallId` on start, progress, parking and completion. Combine it with `callId` when grouping output. Different parents can reuse the same local call ID. A child with its own run also reports `parentRunId`. Send a signal to the child ID from the event:
+
+```ts
+runtime.subscribe((event) => {
+	if (event.type === "tool_parked" && event.parentRunId) {
+		void runtime.sendSignal(event.runId, "approved", "deploy", { by: "operator" });
+	}
+});
+```
+
+For SQLite recovery, save the child run ID with your application's pending approval. After opening the same store and engine, pass that saved ID to `runtime.sendSignal()`; the child retains its persisted wait and checkpoint. Sending to the parent ID addresses the parent's waits. Custom engine adapters support nested parking through the optional `ActivityContext.startChild()` bridge; engines without that bridge retain ordinary nested execution.
+
+## Workflows and activities
+
+The source keeps turn code in `src/turns/`, compaction in `src/compaction/`, tool execution in `src/tools/`, and shared deterministic helpers in `src/execution/`. Related workflow and activity files sit together. The public imports below remain stable. The [source guide](../../docs/layout.md#agent-source-by-domain) maps each responsibility to its files.
+
+`agentLoop` coordinates model turns, tool calls, waits, and settlement. `contextCompaction` summarizes older conversation entries for the next model request. These definitions are **workflows**. They call **activities** to reach a provider, execute a tool, or write to the conversation store. `createRuntime()` registers the definitions and the tools and hooks supplied through `agents` or `extensions`. For custom background jobs, register workflows and activities at startup, call `runtime.startWorkflow()` to start a job, and use `runtime.workflow(runId)` to reopen its handle. [How a turn runs](../../docs/layout.md#follow-one-request)
+
+Register `BUILTIN_WORKFLOWS` from `@tome/agent/workflows` with the `AgentActivityMap` returned by `createAgentActivities().activities`. This includes the conversation loop, context compaction and nested tool calls. `createRuntime()` registers them together. You can import `agentLoop` and `contextCompaction` individually when testing a single workflow.
+
+The registered workflow IDs are `tome.agentLoop` and `tome.contextCompaction`. Each execution has its own `runId`. SQLite upgrades saved workflow IDs when a writer opens the database. [Upgrading persisted runs](../../docs/operations.md)
+
+An extension can provide `workflows` and `activities` along with tools and hooks. Supply it at startup, install it through the mutable registry, or let `runtime.fromAgent()` install the missing extensions in an agent definition. An extension already present under the same name stays in place. Use `registry.reload()` to replace it.
+
+The built-in registry checks the new batch before publishing it. A blank workflow name, missing `run` function, duplicate registration or reserved activity name rejects the batch. The previous jobs stay callable. Removing a job prevents new starts through `runtime.startWorkflow()`. Keep the definitions required by unfinished runs available on workers that can resume them. A read-only registry must already contain each required extension. See [agent installation tests](test/extension-jobs.test.ts) and [live reload tests](test/extension-job-reload.test.ts).
+
+```ts
+import { createRuntime, defineExtension, defineWorkflow } from "@tome/agent";
+import { createModels } from "@tome/ai";
+
+const activities = { "example.double": async (value: number) => value * 2 };
+const double = defineWorkflow<number, number, typeof activities>({
+	name: "example.double",
+	async run(wf, value) {
+		return wf.step("double", "example.double", value);
+	},
+});
+const jobs = defineExtension({ name: "example-jobs", workflows: [double], activities });
+const runtime = createRuntime({ models: createModels(), extensions: [jobs] });
+try {
+	const job = await runtime.startWorkflow(double, 21, { runId: "double-21" });
+	console.log(await job.result()); // { status: "completed", value: 42 }
+} finally {
+	await runtime.close();
+}
+```
+
+Use `defineState({ namespace, initial, forkPolicy })` for typed conversation state shared across `conv.readState` / `conv.writeState` / `conv.updateState`, tools, hooks, and prompt sections. Use `conv.snapshot({ limit, after })` to hydrate or reconnect UI clients and pass the snapshot directly to `ConversationTranscript.merge()`. `SqliteConversationStore.open(db)` defaults to `ownsDb: false` so it can share one `SqliteDatabase` with `SqliteDurableEngine` without closing the database out from under the engine. `openNodeSqliteStore(path)` defaults to `ownsDb: true`. Use `runtime.submission(submissionId(id))` to reacquire a `SubmissionHandle` after a restart.
+
+## Stable creation and atomic admission
+
+`MemoryConversationStore` gives each new conversation and fork a consecutive ID. Page with the returned `next` cursor. When you filter by owner, a cursor appears only if another conversation for that owner exists. A nested creation that takes a staged ID causes the outer write to reject. The completed inner write keeps its ID and data.
+
+Register `agents: [blueprint]` when creating a persistent runtime. Use `runtime.createConversation({ agent: blueprint.config, idempotencyKey })` for a conversation that must survive retried creation. Reusing the key returns the original conversation without resetting later configuration. `fromAgent()` and `run()` create fresh conversations. Both built-in stores support keyed creation, while only persistent storage retains the key across process restarts.
+
+Use a stable submission `requestId` for one incoming message. Request IDs, store idempotency keys and memo scope keys must be non-empty, well-formed Unicode without NUL. Retries of the same type return the saved submission. Switching between `input`, `continue` and `write` with that ID in the same conversation raises `TypeError`. On the memory, SQLite and PostgreSQL stores, `conv.submitWithState(draft, async tx => ...)` updates conversation state and admits the submission in one transaction. Duplicates skip the callback. Rejected admission and callback errors roll back both changes. The callback exposes only `getState`, `putState`, and `updateState`, with conversation IDs.
+
+`SqliteConversationStore.transaction(async ({ store, sql, sequence }) => ...)` combines application SQL and conversation operations in one commit. Call only the supplied handles inside either callback. An application owns any external outbox dispatcher and receiver idempotency. See [atomic admission and host transactions](../../docs/runtime-contract.md#atomic-message-admission-and-host-state) for examples and limits.
+
+## Connecting a durable engine
+
+Implement `DurableEngine` and pass it into `createRuntime({ models, store, engine })`.
+
+1. Register `definitions.workflows` on your workflow worker or isolate bundle. `@tome/agent/workflows` imports zero Node built-ins and zero external runtime libraries.
+2. Register `definitions.activities` on your activity worker.
+3. Map `WorkflowContext` methods to your engine: `now(stepKey)`, `uuid(stepKey)`, `step(stepKey, activity, input, options)`, `sleepUntil(stepKey, timestampMs)`, `waitForSignal(stepKey, subscriptions, options)`, cleanup scopes, `startChild(stepKey, options)`, and `waitForChild(stepKey, runId)`. Use `withCleanup(wf, async cleanup => ...)` and the supplied `cleanup` context for portable cleanup after cancellation. Callback-only `nonCancellable()` relies on the host or adapter's async-context behavior.
+4. Send signals with `runtime.sendSignal(runId, signal, key, payload)`. Engines with `buffersSignals: true` retain them for the lifetime of their runs. Choose file-backed SQLite for signals that must survive process restarts. Other engines use the conversation store as their buffer.
+5. Run `registerEngineConformance()` and `registerStoreConformance()` from `@tome/agent/conformance` against your adapters.
+
+## Testing replay and crash recovery
+
+Use `ReplayTestEngine` to verify that workflows and activities survive restarts at every step boundary. Call `injectCrashAfterActivityOnce(runId, stepKey)` to drop a worker after an activity commits to `ConversationStore` and before the engine records the step output, then confirm the replay produces zero duplicate entries and zero repeated `replay: "unsafe"` executions.
+
+With `SqliteDurableEngine`, a safe tool execution cut off `maxReclaims` times without a committed result ends with a `restart_limit` tool error. The model can then answer using that result. The exhausted execution does not call the tool or `afterTool` again. A committed result or park remains authoritative, and a later execution round starts a new count. Graceful engine shutdown does not charge this count.
+
+This policy uses optional `ActivityContext.recovery` metadata and a first-execution memo. Existing adapters without that metadata keep their recovery policy. The engine still enforces its whole-run `maxReclaims` ceiling, including interruptions before this tool started. An exhausted whole-run budget can therefore end the run first. With `maxReclaims: 0`, the first tool invocation runs and the engine fails the first interrupted run. `Infinity` disables both finite limits. Existing in-flight tools without a baseline memo begin counting when upgraded code first observes them.
+
+Use `waitForAnyChild(wf, stepKey, runIds)` from `@tome/agent/engine` (also exported from the package root) when a workflow needs the first child result. It returns `ChildRunSelection`, `{ runId, outcome }`, and the built-in replay engines persist the winner before returning it. Native `Promise.race()` over workflow operations is not replay-safe. Existing adapters may omit the optional context method; the helper then uses their original indexed child waits and relies on their own recorded completion ordering.
+
+Custom activities can repeat after an unacknowledged interruption, so external effects need durable idempotency or reconciliation. In a source checkout, run `examples/custom-activity-idempotency.ts` for offline fixtures showing both policies. A heartbeat timeout limits time between activity heartbeats; it does not imply that a remote effect was rolled back when the local attempt timed out.
+
+## Document persistence
+
+Use normal writes for durable changes. Application code can explicitly buffer [replaceable progress](../../docs/documents.md#save-progress-less-often), then flush it alone or with another transactional change. This leaves the default recovery policy unchanged.
+
+## Conversation views
+
+Use `ConversationTranscript` with a single conversation’s snapshots. Pass a loader that calls `conv.entries(query, limit, undefined, context)`. Merge ascending, complete windows of committed entries. The transcript reuses its items for a window it already covers. Use `loadEarlier(context)` at the start of history and `fillGap(item, context)` between windows. A gap covers IDs strictly between `after` and `upTo`. A gap before a visible row uses that row’s ID as its upper label. An empty tail uses the next ID after its cursor and keeps that label when rows arrive there. The loader skips ranges already known to be empty, so the size of a gap does not tell you how many messages will load. Older empty snapshots leave the current view intact.
+
+`await conv.watchView({ limit, after, namespaces, pollIntervalMs })` acquires a full-value conversation view before delivering updates through a native watch. It includes committed entries, usage, active run, selected state namespaces, and a `live` field combining local events with the persisted assistant and tool progress of the active run. `observeView(observer, options)` exposes the same values through `NativeObserver`. Slow listeners receive the newest pending full value; callbacks never overlap. Stop or detach to release the subscription.
+
+Native SQLite views read committed fields in one read transaction and refresh after successful commits on that store handle, including direct `store.transaction` writes. On persistent SQLite databases, views also poll the database observation revision (`pollIntervalMs`, default 200 ms; pass `0` to disable polling) so committed writes from other processes or separate store handles arrive automatically. Runtime stream/state events also refresh views. Stores without `readTransaction` retain their own read consistency; stores without `subscribeCommits` require runtime notifications. Views use full values rather than a patch protocol; reconnect by acquiring a new view and merging its snapshot into `ConversationTranscript`. After a restart the last persisted batch is available through `conv.liveProgress()`. Finalization clears progress records. The default `commit_and_retry` policy commits an interrupted draft and starts a fresh provider request when retries remain.
+
+`runtime.watchDocument(identity)`, `runtime.watchDocuments(query)` and `runtime.watchTaskTree(runId)` acquire committed full-value views with resumable cursors by default. For replaceable progress on the same store, use [live document reads and watches](docs/observation.md#show-unsaved-progress). Native SQLite readers discover commits from other handles/processes; memory revisions remain process-local. Read-only standalone viewers can use the root `watchDocument(store, ...)` and `watchTaskTree(engine, ...)` exports without starting a runtime. See [committed document and task views](docs/observation.md) for retirement, retention/reset and backend contracts.
+
+Read the acquired handle's `value` before calling `start()` for later updates. Use `watch.stop()` or `observation.detach()` when the consumer closes. The [view example](../../docs/building-an-agent.md#4-connect-your-chat-platform-or-http-handler) shows the acquisition and shutdown sequence.
+
+## Open a saved conversation
+
+Use `conversationId` when you read a number from a request. Use `entryId` for a history position and `submissionId` for an accepted request. Each constructor throws `RangeError` for negative numbers, fractions, or values outside the safe integer range.
+
+```ts
+import { conversationId, type ConversationStore } from "@tome/agent";
+
+export async function loadConversation(store: ConversationStore, raw: unknown) {
+	if (typeof raw !== "number") throw new TypeError("Expected a numeric conversation ID");
+	const record = await store.getConversation(conversationId(raw));
+	if (!record) throw new Error("Conversation not found");
+	return record;
+}
+```
+
+The constructor checks the number. The store checks whether the conversation exists. Check the caller's access before you return a record.
+
+## Diagnose an incomplete run
+
+Inspect the submission's terminal status and reason before reading its answer. A missing model needs provider registration and a configured agent model. A blocked or failed tool result contains gate or execution diagnostics. A parked tool needs its matching signal or deadline. After restart, register the same workflows, activities, agents, and extensions before recovery, then reacquire handles by their persisted IDs.
+
+For documents, a retired or stale handle cannot write to a newer incarnation. For committed watches, a reset frame already contains the new baseline; apply that value before storing its cursor. The shipped [document guide](../../docs/documents.md), [committed view contract](docs/observation.md), and [public API by import path](../../docs/api/agent/README.md) describe those APIs and their errors.
+
+## Set up an owned subagent
+
+Use `parent.spawnSubagent({ input, role, idempotencyKey })` for a helper with its own conversation. A trusted host can supply `prepareConversation(child, context)` to bind application state, workspace and permissions before the first input runs. This callback can run again on a retry. Key application writes to the child conversation ID. The default maximum nesting depth is four, with root at zero. Set a positive `maxDepth` on the subagent extension or spawn request to choose another depth. Siblings share the same depth. [Subagent and task graph API](src/subagents/index.ts)
+
+## Give a helper context
+
+Use `conversation.spawnSubagent({ forkAt, input, idempotencyKey })` to branch from a completed entry. Omit `forkAt` for an independent history. [Ownership and retries](../../docs/task-owned-conversations.md#start-a-helper-with-history).

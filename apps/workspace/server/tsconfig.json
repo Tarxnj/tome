@@ -1,0 +1,11 @@
+{
+	"extends": "../tsconfig.base.json",
+	"compilerOptions": {
+		"target": "ES2024",
+		"rootDir": "..",
+		"rewriteRelativeImportExtensions": true,
+		"outDir": "dist"
+	},
+	"include": ["../cli.ts", "../src/**/*.ts", "../plugins/*/server/**/*.ts"],
+	"exclude": ["../src/contracts"]
+}

@@ -1,0 +1,157 @@
+# `@tome/engine-sqlite`
+
+`@tome/engine-sqlite` implements `DurableEngine` from `@tome/core/engine` on top of `@tome/core/sqlite`. It runs deterministic workflows with crash recovery, durable timers, signals, child workflows, concurrency keys, worker leases, and activity retries inside a single SQLite database. Its production dependencies do not include `@tome/agent` or model SDKs.
+
+Use the [agent guide](../../docs/building-an-agent.md) to pair it with an installed agent runtime. The [runtime contract](../../docs/runtime-contract.md) defines persistent starts, atomic admission, child ownership, and shutdown.
+
+## Install and choose an entry
+
+Use a tome workspace or local release tarballs with Node.js `>=22.19.0 <26 || >=26.15.1`. This package depends on `@tome/core` and has no optional npm dependencies. The root entry accepts a `SqliteDatabase` supplied by the host and does not open a Node database itself. `/node` uses `node:sqlite` and owns the database it opens.
+
+| Entry point                | Use                                                                                                                                       |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `@tome/engine-sqlite`      | `SqliteDurableEngine.open(database, options)`, run and history types, and engine error classes.                                           |
+| `@tome/engine-sqlite/node` | `openNodeSqliteEngine(path, options)` opens a standalone database. `sqliteEngineFactory.create` accepts a path or an existing connection. |
+
+Standalone workflows can use the engine directly:
+
+```ts
+import type { WorkflowDefinition } from "@tome/core/engine";
+import { openNodeSqliteEngine } from "@tome/engine-sqlite/node";
+
+const activities = { double: async (input: number) => input * 2 };
+const workflow: WorkflowDefinition<number, number, typeof activities> = {
+	name: "double",
+	async run(context, input) {
+		return context.step("double", "double", input);
+	},
+};
+const engine = await openNodeSqliteEngine("./jobs.sqlite");
+engine.register({ workflows: [workflow], activities });
+try {
+	await engine.startRun({ runId: "double-21", workflow: workflow.name, input: 21 });
+	console.log(await engine.waitForRun("double-21")); // { status: "completed", value: 42 }
+} finally {
+	await engine.close();
+}
+```
+
+## Capabilities
+
+- **Replay journal.** Persists `now`, `uuid`, `step`, `sleepUntil`, `waitForSignal`, `startChild`, `waitForChild`, `waitForAnyChild`, and `version` results in `tome_engine_journal` so resumed runs skip completed steps.
+- **Atomic step commits.** Activities can call `ctx.commit(async (tx) => ...)` to commit application SQLite mutations, store writes via `store.joinTransaction(tx)`, and the step journal row in one fenced SQLite transaction.
+- **Workflow upgrades.** Register multiple versions of one workflow name to drain in-flight runs alongside new ones, attach `migrate()` to a newer `WorkflowDefinition` or call `migrateRun()` for atomic state migration, or patch in place with `wf.version()`. Rolling-deploy workers skip runs created by newer versions instead of failing them.
+- **Signals and timers.** Stores signals idempotently by `(run_id, signal, key)` with `consumed_by` tracking, validates payloads against `WorkflowDefinition.signals` (throwing `SignalValidationError` on invalid input), and wakes suspended runs on signal delivery or `wake_at` deadlines.
+- **Host alarms for serverless workers.** Pass `hostTimers: false` and `onWake` (such as `createDurableObjectAlarmScheduler(ctx.storage)` on Cloudflare Durable Objects), then call `engine.drive()` in request and alarm handlers to drain runnable work and schedule the next wakeup via `nextWake()`.
+- **Child workflows.** Supports `startChild`, `waitForChild`, and `parentClosePolicy` (`"cancel"` or `"abandon"`).
+- **Concurrency keys.** Serializes unrelated runs and sibling branches that share a `concurrencyKey`, including suspended runs and runs queued for replay. Ancestors and descendants can reenter the same key at any depth. Distinct keys run in parallel up to `concurrency`.
+- **Worker leases, fencing, crash recovery, and poison-pill protection.** Claims runs atomically with `leaseMs` expiration, renews leases on heartbeats, fences every in-pass journal, signal, retry-attempt, and child-creation write on `(status = 'running', lease_owner, lease_epoch)`, reclaims expired leases on another worker after `SIGKILL`, and fails crash-looping runs with code `RESTART_LIMIT` once reclaims exceed `maxReclaims` (default `5`).
+- **Split API and worker mode.** Pass `worker: false` on API servers to submit runs, send signals, and await outcomes without claiming workflow execution slots.
+- **Operator tools.** Inspect runs with `listRuns`, `getRunRecord`, and `getRunHistory`, requeue failed runs with `requeueFailedRun`, reclaim leases with `recover`, and delete old settled rows with `purgeSettledRuns`.
+
+## Usage
+
+`SqliteConversationStore` uses the `tome_` table prefix and `SqliteDurableEngine` uses the `tome_engine_` prefix. Both can share one SQLite file or one `NodeSqliteDatabase` handle.
+
+```ts
+import { createRuntime, SqliteConversationStore } from "@tome/agent";
+import { openNodeSqliteDatabase } from "@tome/core/sqlite/node";
+import { SqliteDurableEngine } from "@tome/engine-sqlite";
+
+const db = await openNodeSqliteDatabase("./tome.sqlite");
+const store = await SqliteConversationStore.open(db);
+const engine = await SqliteDurableEngine.open(db, {
+	leaseMs: 30_000,
+	pollIntervalMs: 200,
+	concurrency: 16,
+	ownsDb: false,
+});
+
+const runtime = createRuntime({ models, store, engine, ownsStore: false, ownsEngine: true });
+try {
+	// Run registered agents and workflows here.
+} finally {
+	await runtime.close();
+	await store.close();
+	await db.close();
+}
+```
+
+This composition excerpt assumes an application-owned `models` collection. `openNodeSqliteEngine()` owns its database; `SqliteDurableEngine.open(db)` defaults to `ownsDb: false`. Close active runtimes before their engine, store, and shared database.
+
+The engine advertises `durableStartIds` only when its database declares `persistent: true`. The Node adapter detects file backing from SQLite itself; memory and temporary databases do not advertise IDs that survive process restarts. Durable Object SQLite declares persistence. Custom adapters must explicitly declare persistence when their committed data survives reopening in another process.
+
+The optional [`@tome/core/sqlite/jsonl/node` backend](../core/docs/sqlite-jsonl.md) also declares persistence and can share one adapter between the engine and store. It supports one local writer and a restricted SQL subset. It cannot use the split-connection worker mode described above. Its guide defines commit, lock, recovery, and memory limits.
+
+When a host already has an open `SqliteDatabase`, pass it to `await sqliteEngineFactory.create({ db })`. The engine borrows that exact connection. The caller closes it after the engine and store finish. With `{ path }` the engine opens and owns the connection. Supply exactly one of `db` and `path`. See the [shared connection example](../../docs/engines.md#use-tomeengine-sqlite).
+
+To open a standalone Node database for the engine alone, import `openNodeSqliteEngine` or `sqliteEngineFactory` from `@tome/engine-sqlite/node`. Pass `synchronous: "FULL"` when you require power-loss fsync durability on every commit (default is `"NORMAL"`). Pass a stable `workerId` with `reclaimOwnLeasesOnOpen: true` when a single worker restarts after `SIGKILL` and needs to reclaim its own leases without waiting `leaseMs`.
+
+```ts
+import { openNodeSqliteEngine } from "@tome/engine-sqlite/node";
+
+const engine = await openNodeSqliteEngine("./tome-engine.sqlite", {
+	worker: true,
+	workerId: "worker-primary",
+	reclaimOwnLeasesOnOpen: true,
+	concurrency: 8,
+	synchronous: "FULL",
+});
+try {
+	console.log(await engine.listRuns());
+} finally {
+	await engine.close();
+}
+```
+
+## Configure workers and readers
+
+The worker rejects non-finite values for `leaseMs`, `pollIntervalMs`, `heartbeatThrottleMs` and `concurrency`. The default worker has `concurrency: 16`, `leaseMs: 30_000`, `pollIntervalMs: 200`, and `maxReclaims: 5`. `prefix` defaults to `tome_engine_`. Use a unique prefix when unrelated engines share a database. `workerId` identifies lease ownership; `reclaimOwnLeasesOnOpen` is appropriate only when a new worker replaces the previous owner of that ID. `onError` receives worker errors.
+
+`worker: false` keeps a writable API connection that can start runs and send signals without executing workflows. It does not make the connection read-only. For a viewer, use `openNodeSqliteEngine(path, { mode: "read-only" })`; `readOnly: true` also selects a physically read-only connection. Conflicting explicit options reject before opening the file. Read-only openers validate an existing current schema without migration, lease recovery, or mutation. An older database needs a writer upgrade first.
+
+Applications that also install `@tome/agent` can call `watchTaskTree(engine, runId)` from that package for committed task state. Stop the watch before closing its engine. Register `terminalParticipants: [documentLifecycle(store)]` when an injected engine must own tome task-document lifecycle, using the same database adapter for the store and engine. The default in-process runtime with a memory store and the browser host supply this integration themselves. Passing an already-open engine to `createRuntime()` does not add it. See [atomic workflow admission](../../docs/atomic-workflow-admission.md) before combining document writes and run creation in one store transaction.
+
+## Operational notes
+
+If the worker observes cancellation or shutdown while reading a step’s retry state, it skips that pending invocation. An activity that already started must still honor its abort signal. A failed journal or retry-state read interrupts replay even if the workflow catches the error and returns a fallback. The worker can retry from the last committed step. [Recovery tests](test/journal-read-recovery.test.ts)
+
+- **Concurrent step results.** A saved step wins if its journal row appears while an activity is running. The worker checks the recorded activity before using the result. An activity mismatch fails replay. A saved failure stays a failure even if a late attempt succeeds. [Atomic commit tests](test/atomic-step-commit.test.ts)
+- **External effects.** Custom activities may run more than once when a worker stops after an external effect and before journaling its result. Use a durable external idempotency key derived from `(runId, stepKey)`, or return an explicit interrupted outcome when the external result cannot be reconciled. The engine does not provide exactly-once external effects. Built-in unsafe agent tools use a separate started/done memo policy.
+- **Durable selection.** This engine implements `wf.waitForAnyChild(key, runIds)`, which journals `{ runId, outcome }` before workflow code observes a winner. The `waitForAnyChild(wf, key, runIds)` helper from `@tome/agent/workflows` also supports older adapters. Existing per-child wait journal rows with keys `${key}:${index}` can seed an upgraded selection only if the current workflow pass has not used them for an explicit wait. Plain promise races over workflow operations are not replay-safe.
+- **Owned groups.** `joinChildren()` from `@tome/agent/workflows` cancels and drains an explicitly supplied group on join cancellation, or on a non-completed result under `failFast`. It does not discover other children or join automatically when the parent returns. `parentClosePolicy` controls child behavior at parent closure. Tool waits on run IDs observe independent jobs without cancelling them. See [child ownership](../../docs/runtime-contract.md#child-waits-and-ownership).
+- **Activity heartbeat deadline.** `step(..., { heartbeatTimeoutMs })` aborts an attempt if no activity heartbeat arrives before the deadline, then follows the activity retry policy. Every heartbeat resets that deadline; metadata throttling and automatic worker lease renewal are separate. `timeoutMs` remains a total per-attempt limit, and late heartbeats from finished attempts are ignored.
+- **Replayed errors.** Activity errors are persisted with `message`, `name`, and `code`, and rethrown on replay as `JournaledStepError` with those fields preserved. Branch on `error.code` or `error.name` rather than `instanceof` custom classes across worker restarts.
+- **Requeuing and purging runs.** `requeueFailedRun(runId)` clears failed journal rows, child wait outcomes, `step_attempts`, and resets `reclaim_count` to `0`. It releases the old concurrency reservation while preserving the fencing epoch, so several same-key requeues can be admitted serially after restart. Pass `{ resetJournal: true }` to clear all journal rows and reset consumed signals for a full replay from step zero. `purgeSettledRuns()` retains settled children of unsettled parents and every ancestor needed by a live descendant, including settled intermediate runs and their journals. Those ancestors become eligible for purge once their descendant work settles.
+- **Schema upgrades.** Concurrency reservations are stored separately from lease epochs. Upgrading a version-two database restores reservations for running and suspended runs; old queued rows are readmitted when claimed. Fencing epochs continue increasing across operator requeues and upgrades.
+- **Cancellation cleanup.** `withCleanup(wf, async cleanup => ...)` from `@tome/agent/engine` supplies a context that ignores user cancellation while still aborting on engine shutdown or lease loss. Use that supplied context after every `await`. Node also supports callback-only `nonCancellable()` through async context. A non-Node host requires an explicit cleanup scope.
+- **Heartbeat throttling.** Activity `heartbeat(details)` calls are throttled by `heartbeatThrottleMs` (coalescing bursts while flushing the latest payload before step exit). Each call snapshots its details. Mutating the original object later cannot change saved progress.
+- **Recovery metadata.** Activities receive optional `ActivityContext.recovery` with the current run's `reclaims` count and configured `maxReclaims` ceiling. Graceful close and normal suspension leave the count unchanged. Built-in safe agent tools use this metadata to end a repeatedly interrupted execution with a `restart_limit` result. Arbitrary workflows retain the whole-run `RESTART_LIMIT` behavior. This metadata does not extend or reset the operator ceiling.
+
+## Schema tables
+
+`SqliteDurableEngine.open()` runs forward migrations on writable connections. Its primary scheduling tables use the configured `prefix` (default `tome_engine_`):
+
+| Table                   | Role                                                                                                                                 |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `<prefix>runs`          | Run status, input, outcome, concurrency key, parent relation, lease owner, lease expiry, reclaim count, heartbeat, and wake metadata |
+| `<prefix>journal`       | Completed step, clock, UUID, sleep, signal, child, and child-wait records                                                            |
+| `<prefix>signals`       | Idempotent signals keyed by `(run_id, signal, key)` with `consumed` and `consumed_by` columns                                        |
+| `<prefix>waiters`       | Suspended parent runs waiting on target child runs                                                                                   |
+| `<prefix>step_attempts` | Durable retry attempt counts and `next_retry_at` backoff timestamps                                                                  |
+
+Schema-version metadata and the shared observation journal are maintained alongside those tables. Treat the schema as owned by the adapters rather than writing scheduling rows directly.
+
+If a run does not progress, check that a worker has the workflow and activity definitions, inspect its wait and lease state, and verify that the matching signal targets the correct run ID. `RESTART_LIMIT` means recovery exhausted the reclaim budget; investigate repeated worker exits before requeueing. The tarball includes [engine methods](dist/sqlite-engine.d.ts), [options and run records](dist/engine-api.d.ts), and the [public API reference](../../docs/api/engine-sqlite/README.md).
+
+## Route jobs to dedicated workers
+
+Leave `workerPartition` unset for the usual shared worker. To split work across processes, configure every worker on the database with the same top-level input field. For example, a host can open with `workerPartition: { field: "session", value: null }` and use `await engine.listRunnablePartitions()` to discover which worker IDs to start. A worker with `{ field: "session", value: 7 }` only claims jobs whose input has the positive integer `session: 7`. Use a unique worker ID per live process. Register the workflows and activities on the host as well so discovery recognizes waiting work.
+
+Discovery returns distinct IDs for running jobs, due timers and eligible queued or resumed jobs. The null partition handles other inputs, including missing fields, strings and unsafe integers. The field must be a simple identifier. Work submitted to a partition with no worker waits for a suitable worker. Children are routed by their own input. Propagate the field when they should share a worker. Concurrency keys, timers, maintenance, lease recovery and cancellation still apply database-wide. The cancelling worker waits only for cleanup it can run. When another partition is offline, cancellation stays recorded until a matching worker can run cleanup. Use `waitForRun` to wait for the final result. Routing controls execution and provides no access control over the shared database.
+
+[Routing and signal tests](../../test/sqlite-worker-partitions.test.ts)
+
+## Follow a worker claim
+
+The [engine](src/sqlite-engine.ts) selects eligible workflows and available worker capacity. [Run claims](src/run-claims.ts) check for work before requesting a write transaction, reclaim expired leases, wake due timers and assign the next eligible run. [Lease renewal](src/run-lease.ts) and [settlement](src/run-settlement.ts) handle later transitions. A reclaimed run may replay activities. Give external effects a stable idempotency key.

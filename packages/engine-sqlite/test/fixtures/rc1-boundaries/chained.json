@@ -1,0 +1,396 @@
+{
+	"provenance": {
+		"package": "@tome/agent",
+		"version": "0.1.0-rc.1",
+		"sourceCommit": "0f5eabcca5394a684bd6c803a4fbdcf97bae22c0",
+		"cut": "chained"
+	},
+	"metadata": {
+		"conversationId": 1,
+		"firstId": 1,
+		"runId": "run:1:de656cff-263b-4292-b21d-0a6956eb3e21",
+		"afterRunIds": ["run:1:de656cff-263b-4292-b21d-0a6956eb3e21"],
+		"queuedId": 2
+	},
+	"schema": [
+		{
+			"type": "table",
+			"name": "tome_schema_version",
+			"sql": "CREATE TABLE tome_schema_version (\n\t\t\tsingleton INTEGER PRIMARY KEY CHECK (singleton = 1),\n\t\t\tversion INTEGER NOT NULL CHECK (version >= 0)\n\t\t) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "tome_counters",
+			"sql": "CREATE TABLE tome_counters (\n\t\t\t\t\tname TEXT PRIMARY KEY,\n\t\t\t\t\tvalue INTEGER NOT NULL\n\t\t\t\t) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "tome_conversations",
+			"sql": "CREATE TABLE tome_conversations (\n\t\t\t\t\tid INTEGER PRIMARY KEY,\n\t\t\t\t\tparent_id INTEGER,\n\t\t\t\t\tfork_at_entry_id INTEGER,\n\t\t\t\t\tcreated_at INTEGER NOT NULL,\n\t\t\t\t\tmetadata_json TEXT,\n\t\t\t\t\tactive_run_json TEXT\n\t\t\t\t) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "tome_entries",
+			"sql": "CREATE TABLE tome_entries (\n\t\t\t\t\tid INTEGER PRIMARY KEY,\n\t\t\t\t\tconversation_id INTEGER NOT NULL,\n\t\t\t\t\tseq INTEGER NOT NULL,\n\t\t\t\t\tkind TEXT NOT NULL,\n\t\t\t\t\ttimestamp INTEGER NOT NULL,\n\t\t\t\t\tdata_json TEXT,\n\t\t\t\t\tmodel_json TEXT,\n\t\t\t\t\thead INTEGER,\n\t\t\t\t\tedits_json TEXT\n\t\t\t\t) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "tome_submissions",
+			"sql": "CREATE TABLE tome_submissions (\n\t\t\t\t\tid INTEGER PRIMARY KEY,\n\t\t\t\t\tconversation_id INTEGER NOT NULL,\n\t\t\t\t\ttype TEXT NOT NULL,\n\t\t\t\t\trequest_id TEXT,\n\t\t\t\t\tdelivery TEXT,\n\t\t\t\t\tdraft_json TEXT NOT NULL,\n\t\t\t\t\tstatus TEXT NOT NULL,\n\t\t\t\t\tcreated_at INTEGER NOT NULL,\n\t\t\t\t\tentry_id INTEGER,\n\t\t\t\t\trun_id TEXT,\n\t\t\t\t\tsettlement_json TEXT\n\t\t\t\t) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "tome_state",
+			"sql": "CREATE TABLE tome_state (\n\t\t\t\t\tconversation_id INTEGER NOT NULL,\n\t\t\t\t\tnamespace TEXT NOT NULL,\n\t\t\t\t\tseq INTEGER NOT NULL,\n\t\t\t\t\tfork_policy TEXT NOT NULL,\n\t\t\t\t\tvalue_json TEXT NOT NULL,\n\t\t\t\t\tPRIMARY KEY (conversation_id, namespace, seq)\n\t\t\t\t) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "tome_usage",
+			"sql": "CREATE TABLE tome_usage (\n\t\t\t\t\tconversation_id INTEGER NOT NULL,\n\t\t\t\t\tbucket TEXT NOT NULL,\n\t\t\t\t\tkey TEXT NOT NULL,\n\t\t\t\t\tusage_json TEXT NOT NULL,\n\t\t\t\t\tPRIMARY KEY (conversation_id, bucket, key)\n\t\t\t\t) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "tome_memos",
+			"sql": "CREATE TABLE tome_memos (\n\t\t\t\t\tscope_key TEXT PRIMARY KEY,\n\t\t\t\t\tvalue_json TEXT NOT NULL\n\t\t\t\t) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "tome_signals",
+			"sql": "CREATE TABLE tome_signals (\n\t\t\t\t\trun_id TEXT NOT NULL,\n\t\t\t\t\tsignal TEXT NOT NULL,\n\t\t\t\t\tkey TEXT NOT NULL,\n\t\t\t\t\tpayload_json TEXT NOT NULL,\n\t\t\t\t\tconsumed INTEGER NOT NULL DEFAULT 0,\n\t\t\t\t\tconsumed_by TEXT,\n\t\t\t\t\tPRIMARY KEY (run_id, signal, key)\n\t\t\t\t) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "tome_idempotency",
+			"sql": "CREATE TABLE tome_idempotency (\n\t\t\t\t\tscope TEXT NOT NULL,\n\t\t\t\t\tidempotency_key TEXT NOT NULL,\n\t\t\t\t\tresult_json TEXT NOT NULL,\n\t\t\t\t\tPRIMARY KEY (scope, idempotency_key)\n\t\t\t\t) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "tome_engine_schema_version",
+			"sql": "CREATE TABLE tome_engine_schema_version (\n\t\t\tsingleton INTEGER PRIMARY KEY CHECK (singleton = 1),\n\t\t\tversion INTEGER NOT NULL CHECK (version >= 0)\n\t\t) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "tome_engine_runs",
+			"sql": "CREATE TABLE tome_engine_runs (\n\t\t\t\t\trun_id TEXT PRIMARY KEY,\n\t\t\t\t\tworkflow TEXT NOT NULL,\n\t\t\t\t\tversion INTEGER NOT NULL DEFAULT 1,\n\t\t\t\t\tconcurrency_key TEXT,\n\t\t\t\t\tstatus TEXT NOT NULL,\n\t\t\t\t\tinput_json TEXT NOT NULL,\n\t\t\t\t\toutput_json TEXT,\n\t\t\t\t\terror_json TEXT,\n\t\t\t\t\ttrace_json TEXT,\n\t\t\t\t\tparent_run_id TEXT,\n\t\t\t\t\tparent_close_policy TEXT,\n\t\t\t\t\tlease_owner TEXT,\n\t\t\t\t\tlease_expires_at INTEGER,\n\t\t\t\t\tlease_epoch INTEGER NOT NULL DEFAULT 0,\n\t\t\t\t\theartbeat_json TEXT,\n\t\t\t\t\twake_at INTEGER,\n\t\t\t\t\twaiting_signals_json TEXT,\n\t\t\t\t\tcancel_requested INTEGER NOT NULL DEFAULT 0,\n\t\t\t\t\tcancel_reason TEXT,\n\t\t\t\t\tcreated_at INTEGER NOT NULL,\n\t\t\t\t\tupdated_at INTEGER NOT NULL,\n\t\t\t\t\tsettled_at INTEGER\n\t\t\t\t, reclaim_count INTEGER NOT NULL DEFAULT 0) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "tome_engine_journal",
+			"sql": "CREATE TABLE tome_engine_journal (\n\t\t\t\t\trun_id TEXT NOT NULL,\n\t\t\t\t\tstep_key TEXT NOT NULL,\n\t\t\t\t\tkind TEXT NOT NULL,\n\t\t\t\t\tactivity TEXT,\n\t\t\t\t\tstatus TEXT NOT NULL,\n\t\t\t\t\tvalue_json TEXT NOT NULL,\n\t\t\t\t\tcreated_at INTEGER NOT NULL,\n\t\t\t\t\tPRIMARY KEY (run_id, step_key)\n\t\t\t\t) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "tome_engine_signals",
+			"sql": "CREATE TABLE tome_engine_signals (\n\t\t\t\t\trun_id TEXT NOT NULL,\n\t\t\t\t\tsignal TEXT NOT NULL,\n\t\t\t\t\tkey TEXT NOT NULL,\n\t\t\t\t\tpayload_json TEXT NOT NULL,\n\t\t\t\t\tconsumed INTEGER NOT NULL DEFAULT 0,\n\t\t\t\t\tconsumed_by TEXT,\n\t\t\t\t\tcreated_at INTEGER NOT NULL,\n\t\t\t\t\tPRIMARY KEY (run_id, signal, key)\n\t\t\t\t) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "tome_engine_waiters",
+			"sql": "CREATE TABLE tome_engine_waiters (\n\t\t\t\t\ttarget_run_id TEXT NOT NULL,\n\t\t\t\t\twaiter_run_id TEXT NOT NULL,\n\t\t\t\t\tstep_key TEXT NOT NULL,\n\t\t\t\t\tPRIMARY KEY (target_run_id, waiter_run_id, step_key)\n\t\t\t\t) STRICT"
+		},
+		{
+			"type": "table",
+			"name": "tome_engine_step_attempts",
+			"sql": "CREATE TABLE tome_engine_step_attempts (\n\t\t\t\t\trun_id TEXT NOT NULL,\n\t\t\t\t\tstep_key TEXT NOT NULL,\n\t\t\t\t\tattempts INTEGER NOT NULL DEFAULT 0,\n\t\t\t\t\tlast_error_json TEXT,\n\t\t\t\t\tnext_retry_at INTEGER,\n\t\t\t\t\tPRIMARY KEY (run_id, step_key)\n\t\t\t\t) STRICT"
+		},
+		{
+			"type": "index",
+			"name": "tome_entries_conv_id",
+			"sql": "CREATE INDEX tome_entries_conv_id ON tome_entries (conversation_id, id)"
+		},
+		{
+			"type": "index",
+			"name": "tome_entries_conv_head",
+			"sql": "CREATE INDEX tome_entries_conv_head ON tome_entries (conversation_id, head, id)"
+		},
+		{
+			"type": "index",
+			"name": "tome_submissions_req",
+			"sql": "CREATE UNIQUE INDEX tome_submissions_req ON tome_submissions (conversation_id, request_id) WHERE request_id IS NOT NULL"
+		},
+		{
+			"type": "index",
+			"name": "tome_submissions_conv_status",
+			"sql": "CREATE INDEX tome_submissions_conv_status ON tome_submissions (conversation_id, status, id)"
+		},
+		{
+			"type": "index",
+			"name": "tome_engine_runs_sched",
+			"sql": "CREATE INDEX tome_engine_runs_sched ON tome_engine_runs (status, wake_at, created_at)"
+		},
+		{
+			"type": "index",
+			"name": "tome_engine_runs_concurrency",
+			"sql": "CREATE INDEX tome_engine_runs_concurrency ON tome_engine_runs (concurrency_key, status)"
+		},
+		{
+			"type": "index",
+			"name": "tome_engine_runs_parent",
+			"sql": "CREATE INDEX tome_engine_runs_parent ON tome_engine_runs (parent_run_id)"
+		}
+	],
+	"tables": {
+		"tome_schema_version": [
+			{
+				"singleton": 1,
+				"version": 1
+			}
+		],
+		"tome_counters": [
+			{
+				"name": "conversation",
+				"value": 1
+			},
+			{
+				"name": "seq",
+				"value": 5
+			},
+			{
+				"name": "submission",
+				"value": 2
+			},
+			{
+				"name": "entry",
+				"value": 3
+			}
+		],
+		"tome_conversations": [
+			{
+				"id": 1,
+				"parent_id": null,
+				"fork_at_entry_id": null,
+				"created_at": 1796612166519,
+				"metadata_json": null,
+				"active_run_json": "{\"runId\":\"run:1:sub:2\",\"startedAt\":1796612166531,\"turn\":0,\"submissions\":[2],\"firstEntryId\":3}"
+			}
+		],
+		"tome_entries": [
+			{
+				"id": 1,
+				"conversation_id": 1,
+				"seq": 2,
+				"kind": "tome.user",
+				"timestamp": 1796612166520,
+				"data_json": null,
+				"model_json": "[{\"role\":\"user\",\"content\":\"first\",\"timestamp\":1796612166520}]",
+				"head": null,
+				"edits_json": null
+			},
+			{
+				"id": 2,
+				"conversation_id": 1,
+				"seq": 4,
+				"kind": "tome.assistant",
+				"timestamp": 1796612166529,
+				"data_json": null,
+				"model_json": "[{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"first answer\"}],\"api\":\"faux:1796612166516:acjgohykh7q\",\"provider\":\"faux\",\"model\":\"faux-1\",\"usage\":{\"input\":0,\"output\":3,\"cacheRead\":0,\"cacheWrite\":3,\"totalTokens\":6,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"stop\",\"timestamp\":1796612166528,\"durationMs\":1,\"thinkingLevel\":\"off\"}]",
+				"head": null,
+				"edits_json": null
+			},
+			{
+				"id": 3,
+				"conversation_id": 1,
+				"seq": 5,
+				"kind": "tome.user",
+				"timestamp": 1796612166531,
+				"data_json": null,
+				"model_json": "[{\"role\":\"user\",\"content\":\"queued\",\"timestamp\":1796612166531}]",
+				"head": null,
+				"edits_json": null
+			}
+		],
+		"tome_submissions": [
+			{
+				"id": 1,
+				"conversation_id": 1,
+				"type": "input",
+				"request_id": "first",
+				"delivery": "followUp",
+				"draft_json": "{\"type\":\"input\",\"content\":\"first\",\"requestId\":\"first\"}",
+				"status": "done",
+				"created_at": 1796612166520,
+				"entry_id": 1,
+				"run_id": "run:1:de656cff-263b-4292-b21d-0a6956eb3e21",
+				"settlement_json": "{\"status\":\"done\",\"answerEntryId\":2}"
+			},
+			{
+				"id": 2,
+				"conversation_id": 1,
+				"type": "input",
+				"request_id": "queued",
+				"delivery": "followUp",
+				"draft_json": "{\"type\":\"input\",\"content\":\"queued\",\"whenBusy\":\"followUp\",\"requestId\":\"queued\"}",
+				"status": "placed",
+				"created_at": 1796612166531,
+				"entry_id": 3,
+				"run_id": "run:1:sub:2",
+				"settlement_json": null
+			}
+		],
+		"tome_state": [
+			{
+				"conversation_id": 1,
+				"namespace": "tome.agent",
+				"seq": 1,
+				"fork_policy": "asOf",
+				"value_json": "{\"model\":{\"provider\":\"faux\",\"modelId\":\"faux-1\"}}"
+			},
+			{
+				"conversation_id": 1,
+				"namespace": "tome.provider",
+				"seq": 3,
+				"fork_policy": "initial",
+				"value_json": "{\"sessionId\":\"649e53af-bcbf-4241-b66b-4de9a69602d6\"}"
+			}
+		],
+		"tome_usage": [
+			{
+				"conversation_id": 1,
+				"bucket": "models",
+				"key": "faux/faux-1",
+				"usage_json": "{\"input\":0,\"output\":3,\"cacheRead\":0,\"cacheWrite\":3,\"totalTokens\":6,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}}"
+			}
+		],
+		"tome_memos": [
+			{
+				"scope_key": "model-result:run:1:de656cff-263b-4292-b21d-0a6956eb3e21:turn:0:model:1",
+				"value_json": "{\"kind\":\"ok\",\"assistantEntryId\":2,\"toolCalls\":[]}"
+			}
+		],
+		"tome_signals": [],
+		"tome_idempotency": [
+			{
+				"scope": "append:1",
+				"idempotency_key": "run:1:de656cff-263b-4292-b21d-0a6956eb3e21:turn:0:model:1",
+				"result_json": "[{\"id\":2,\"conversationId\":1,\"seq\":4,\"kind\":\"tome.assistant\",\"timestamp\":1796612166529,\"model\":[{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"first answer\"}],\"api\":\"faux:1796612166516:acjgohykh7q\",\"provider\":\"faux\",\"model\":\"faux-1\",\"usage\":{\"input\":0,\"output\":3,\"cacheRead\":0,\"cacheWrite\":3,\"totalTokens\":6,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"stop\",\"timestamp\":1796612166528,\"durationMs\":1,\"thinkingLevel\":\"off\"}]}]"
+			},
+			{
+				"scope": "boundary:1",
+				"idempotency_key": "run:1:de656cff-263b-4292-b21d-0a6956eb3e21:turn:0:drain-final",
+				"result_json": "{\"placed\":[],\"entries\":[],\"stale\":[],\"reset\":false}"
+			},
+			{
+				"scope": "settle:1",
+				"idempotency_key": "run:1:de656cff-263b-4292-b21d-0a6956eb3e21:settle",
+				"result_json": "{\"settled\":[{\"id\":1,\"conversationId\":1,\"type\":\"input\",\"requestId\":\"first\",\"delivery\":\"followUp\",\"draft\":{\"type\":\"input\",\"content\":\"first\",\"requestId\":\"first\"},\"status\":\"done\",\"createdAt\":1796612166520,\"entryId\":1,\"runId\":\"run:1:de656cff-263b-4292-b21d-0a6956eb3e21\",\"settlement\":{\"status\":\"done\",\"answerEntryId\":2}}],\"nextRun\":{\"runId\":\"run:1:sub:2\",\"submission\":{\"id\":2,\"conversationId\":1,\"type\":\"input\",\"requestId\":\"queued\",\"delivery\":\"followUp\",\"draft\":{\"type\":\"input\",\"content\":\"queued\",\"whenBusy\":\"followUp\",\"requestId\":\"queued\"},\"status\":\"placed\",\"createdAt\":1796612166531,\"entryId\":3,\"runId\":\"run:1:sub:2\"},\"entry\":{\"id\":3,\"conversationId\":1,\"seq\":5,\"kind\":\"tome.user\",\"timestamp\":1796612166531,\"model\":[{\"role\":\"user\",\"content\":\"queued\",\"timestamp\":1796612166531}]}}}"
+			}
+		],
+		"tome_engine_schema_version": [
+			{
+				"singleton": 1,
+				"version": 2
+			}
+		],
+		"tome_engine_runs": [
+			{
+				"run_id": "run:1:de656cff-263b-4292-b21d-0a6956eb3e21",
+				"workflow": "tome.agent.loop",
+				"version": 1,
+				"concurrency_key": "conversation:1",
+				"status": "running",
+				"input_json": "{\"conversationId\":1}",
+				"output_json": null,
+				"error_json": null,
+				"trace_json": null,
+				"parent_run_id": null,
+				"parent_close_policy": null,
+				"lease_owner": "worker:53f7f99b-03b8-4afc-b568-d48d80122a1f",
+				"lease_expires_at": 1796612167021,
+				"lease_epoch": 1,
+				"heartbeat_json": null,
+				"wake_at": null,
+				"waiting_signals_json": null,
+				"cancel_requested": 0,
+				"cancel_reason": null,
+				"created_at": 1796612166521,
+				"updated_at": 1796612166521,
+				"settled_at": null,
+				"reclaim_count": 0
+			},
+			{
+				"run_id": "run:1:sub:2",
+				"workflow": "tome.agent.loop",
+				"version": 1,
+				"concurrency_key": "conversation:1",
+				"status": "queued",
+				"input_json": "{\"conversationId\":1}",
+				"output_json": null,
+				"error_json": null,
+				"trace_json": null,
+				"parent_run_id": "run:1:de656cff-263b-4292-b21d-0a6956eb3e21",
+				"parent_close_policy": "abandon",
+				"lease_owner": null,
+				"lease_expires_at": null,
+				"lease_epoch": 0,
+				"heartbeat_json": null,
+				"wake_at": null,
+				"waiting_signals_json": null,
+				"cancel_requested": 0,
+				"cancel_reason": null,
+				"created_at": 1796612166532,
+				"updated_at": 1796612166532,
+				"settled_at": null,
+				"reclaim_count": 0
+			}
+		],
+		"tome_engine_journal": [
+			{
+				"run_id": "run:1:de656cff-263b-4292-b21d-0a6956eb3e21",
+				"step_key": "step:turn:0:prepare",
+				"kind": "step",
+				"activity": "turn.prepare",
+				"status": "ok",
+				"value_json": "{\"kind\":\"ready\",\"cutoffEntryId\":1,\"modelProvider\":\"faux\",\"modelId\":\"faux-1\",\"toolExecution\":\"parallel\",\"steeringMode\":\"one-at-a-time\",\"followUpMode\":\"one-at-a-time\",\"afterFailedRun\":\"keep\",\"retry\":{\"enabled\":true,\"maxRetries\":3,\"baseDelayMs\":1000,\"maxDelayMs\":30000},\"compaction\":\"none\",\"overflowCompactionEnabled\":true}",
+				"created_at": 1796612166526
+			},
+			{
+				"run_id": "run:1:de656cff-263b-4292-b21d-0a6956eb3e21",
+				"step_key": "step:turn:0:model:1",
+				"kind": "step",
+				"activity": "turn.callModel",
+				"status": "ok",
+				"value_json": "{\"kind\":\"ok\",\"assistantEntryId\":2,\"toolCalls\":[]}",
+				"created_at": 1796612166529
+			},
+			{
+				"run_id": "run:1:de656cff-263b-4292-b21d-0a6956eb3e21",
+				"step_key": "step:turn:0:drain-final",
+				"kind": "step",
+				"activity": "turn.drainBoundary",
+				"status": "ok",
+				"value_json": "{\"placedCount\":0,\"reset\":false}",
+				"created_at": 1796612166530
+			},
+			{
+				"run_id": "run:1:de656cff-263b-4292-b21d-0a6956eb3e21",
+				"step_key": "step:turn:0:on-yield",
+				"kind": "step",
+				"activity": "turn.onYield",
+				"status": "ok",
+				"value_json": "{\"continueTurn\":false}",
+				"created_at": 1796612166530
+			},
+			{
+				"run_id": "run:1:de656cff-263b-4292-b21d-0a6956eb3e21",
+				"step_key": "step:settle",
+				"kind": "step",
+				"activity": "turn.settleRun",
+				"status": "ok",
+				"value_json": "{\"nextRunId\":\"run:1:sub:2\"}",
+				"created_at": 1796612166532
+			},
+			{
+				"run_id": "run:1:de656cff-263b-4292-b21d-0a6956eb3e21",
+				"step_key": "child:settle:chain-next",
+				"kind": "child",
+				"activity": null,
+				"status": "ok",
+				"value_json": "\"run:1:sub:2\"",
+				"created_at": 1796612166532
+			}
+		],
+		"tome_engine_signals": [],
+		"tome_engine_waiters": [],
+		"tome_engine_step_attempts": []
+	}
+}

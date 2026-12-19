@@ -1,0 +1,106 @@
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/workspace-api";
+import { Button, Modal } from "@/components/ui/primitives";
+
+interface FileEdit {
+	version: string;
+	original: string;
+	text: string;
+}
+
+export function FileEditor({
+	agentId,
+	channelId,
+	path,
+	version,
+	content,
+}: {
+	agentId: string;
+	channelId: string;
+	path: string;
+	version: string;
+	content: string;
+}) {
+	const [draft, setDraft] = useState<FileEdit | null>(null);
+	const cache = useQueryClient();
+	const save = useMutation({
+		mutationFn: ({ version, original, text }: FileEdit) => {
+			const crlf = original.includes("\r\n") && !/(^|[^\r])\n/.test(original);
+			return api.saveWorkspaceFile(agentId, path, channelId, version, crlf ? text.replace(/\r?\n/g, "\r\n") : text);
+		},
+		onSuccess: async () => {
+			await Promise.all(
+				["workspace-file", "workspace-files", "repository"].map((key) =>
+					cache.invalidateQueries({
+						queryKey: [key, agentId],
+					}),
+				),
+			);
+			setDraft(null);
+		},
+	});
+	const dirty = draft && draft.text !== draft.original;
+	function close() {
+		if (!save.isPending && (!dirty || window.confirm("Discard your unsaved changes?"))) setDraft(null);
+	}
+	return (
+		<>
+			<Button
+				size="sm"
+				variant="ghost"
+				onClick={() => {
+					save.reset();
+					setDraft({ version, original: content, text: content });
+				}}
+			>
+				Edit file
+			</Button>
+			<Modal
+				maxWidth="max-w-4xl"
+				title="Edit file"
+				description={path}
+				open={Boolean(draft)}
+				onOpenChange={(open) => {
+					if (!open) close();
+				}}
+			>
+				{draft && (
+					<>
+						<textarea
+							aria-label="File text"
+							spellCheck={false}
+							className="block h-[50vh] w-full resize-y rounded-lg border border-border bg-background p-3 font-mono text-sm leading-relaxed [tab-size:2] outline-ring"
+							wrap="off"
+							readOnly={save.isPending}
+							value={draft.text}
+							onChange={(e) => setDraft({ ...draft, text: e.target.value })}
+							onKeyDown={(e) => {
+								if ((e.metaKey || e.ctrlKey) && e.key === "s") {
+									e.preventDefault();
+									if (dirty && !save.isPending) save.mutate(draft);
+								}
+							}}
+						/>
+						{save.error && (
+							<p role="alert" className="mt-2 text-sm text-destructive">
+								{save.error.message}
+							</p>
+						)}
+						<div className="mt-3 flex items-center justify-end gap-2">
+							<span className="mr-auto text-xs text-muted-foreground">
+								UTF-8 · {draft.text.split("\n").length} lines
+							</span>
+							<Button variant="ghost" onClick={close}>
+								Cancel
+							</Button>
+							<Button disabled={!dirty || save.isPending} onClick={() => save.mutate(draft)}>
+								Save file
+							</Button>
+						</div>
+					</>
+				)}
+			</Modal>
+		</>
+	);
+}

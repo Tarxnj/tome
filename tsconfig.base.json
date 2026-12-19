@@ -1,0 +1,17 @@
+{
+	"extends": "./tsconfig.strict.json",
+	"compilerOptions": {
+		"target": "ES2024",
+		"module": "NodeNext",
+		"erasableSyntaxOnly": true,
+		"esModuleInterop": true,
+		"declaration": true,
+		"declarationMap": true,
+		"sourceMap": true,
+		"inlineSources": true,
+		"inlineSourceMap": false,
+		"resolveJsonModule": true,
+		"rewriteRelativeImportExtensions": true,
+		"types": ["node"]
+	}
+}

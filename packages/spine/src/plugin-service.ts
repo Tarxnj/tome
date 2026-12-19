@@ -1,0 +1,59 @@
+import { randomUUID } from "node:crypto";
+import type { SharedResources } from "./permissions.ts";
+
+/** Routes, shared resources and cleanup returned from a plugin's start callback. */
+export type PluginHandlers<Request, Transaction = never> = {
+	resources?: SharedResources<Transaction>;
+	handle?(request: Request): boolean | Promise<boolean>;
+	close?(): void | Promise<void>;
+};
+
+/** Keep one revision alive until all requests and tools using its handlers finish. */
+export class PluginService<Request, Transaction> {
+	readonly #pending = new Set<Promise<unknown>>();
+	readonly name: string;
+	readonly revision: number;
+	readonly instance = randomUUID();
+	validateResources() {
+		const api = this.app.resources;
+		if (api === undefined) return;
+		if (this.name === "file" || this.name.length > 64)
+			throw new Error("Shared resource extensions need a name of at most 64 characters other than file.");
+		if (
+			!api ||
+			typeof api.list !== "function" ||
+			typeof api.read !== "function" ||
+			(api.write !== undefined && typeof api.write !== "function")
+		)
+			throw new Error("Invalid shared resource service.");
+	}
+	app: PluginHandlers<Request, Transaction>;
+	constructor(name: string, app: PluginHandlers<Request, Transaction>, revision = 1) {
+		this.name = name;
+		this.app = app;
+		this.revision = revision;
+	}
+
+	track<T>(result: Promise<T>) {
+		const promise = Promise.resolve(result);
+		this.#pending.add(promise);
+		return promise.finally(() => this.#pending.delete(promise));
+	}
+	handle(request: Request) {
+		const result = this.app.handle?.(request) ?? false;
+		return typeof result === "boolean" ? result : this.track(result);
+	}
+	#closing?: Promise<void>;
+	close() {
+		this.#closing ??= this.#drain();
+		return this.#closing;
+	}
+	async #drain() {
+		while (this.#pending.size) await Promise.allSettled(this.#pending);
+		try {
+			await this.app.close?.();
+		} catch (error) {
+			process.emitWarning(`Closing ${this.name}: ${String(error)}`);
+		}
+	}
+}

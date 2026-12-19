@@ -1,0 +1,63 @@
+{
+	"name": "@tome/server",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"engines": {
+		"node": ">=22.19.0 <26 || >=26.15.1"
+	},
+	"main": "./dist/src/index.js",
+	"types": "./dist/src/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/src/index.d.ts",
+			"import": "./dist/src/index.js"
+		},
+		"./v1": {
+			"types": "./dist/src/extensions/v1.d.ts",
+			"import": "./dist/src/extensions/v1.js"
+		},
+		"./v1/testing": {
+			"types": "./dist/src/extensions/testing.d.ts",
+			"import": "./dist/src/extensions/testing.js"
+		}
+	},
+	"scripts": {
+		"build": "tsc -p tsconfig.json",
+		"check": "tsc -p tsconfig.json --noEmit",
+		"dev": "node --import tsx ../cli.ts"
+	},
+	"dependencies": {
+		"@tome/spine": "0.0.1",
+		"@tome/agent": "0.0.1",
+		"@tome/ai": "0.0.1",
+		"@tome/codemode": "0.0.1",
+		"@tome/core": "0.0.1",
+		"@tome/engine-sqlite": "0.0.1",
+		"@tome/environments": "0.0.1",
+		"@tome/mcp": "0.0.1",
+		"@tome/telemetry": "0.0.1",
+		"@tome/tables": "0.0.1",
+		"@tome/tools": "0.0.1",
+		"@tome/shared": "0.0.1",
+		"diff": "9.0.0",
+		"esbuild": "0.28.2",
+		"google-auth-library": "11.4.0",
+		"oauth4webapi": "3.8.9",
+		"typebox": "1.4.9",
+		"web-push": "4.0.0",
+		"ws": "^8.23.2"
+	},
+	"peerDependencies": {
+		"@tome/tunnel": "0.0.1"
+	},
+	"peerDependenciesMeta": {
+		"@tome/tunnel": {
+			"optional": true
+		}
+	},
+	"devDependencies": {
+		"@types/web-push": "3.6.4",
+		"@types/ws": "^8.18.1"
+	}
+}

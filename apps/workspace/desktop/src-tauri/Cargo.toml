@@ -1,0 +1,31 @@
+[package]
+name = "tome-desktop"
+version = "0.0.1"
+description = "tome Desktop — local AI workspace"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri-plugin-updater = "2"
+tauri-plugin-dialog = "2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+webkit2gtk = { version = "3.1", features = ["v2_4"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process"] }
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
+
+# The locally built window delegates rendering to WebKit and execution to Node.
+[profile.launcher]
+inherits = "release"
+opt-level = 0
+strip = "symbols"

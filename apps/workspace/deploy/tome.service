@@ -1,0 +1,23 @@
+[Unit]
+Description=tome workspace
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=tome
+StateDirectoryMode=0700
+Environment=HOME=/var/lib/tome
+EnvironmentFile=/etc/tome/host.env
+WorkingDirectory=/opt/tome
+ExecStart=/usr/bin/node /opt/tome/apps/workspace/server/dist/cli.js --data-dir /var/lib/tome --port 4188
+UMask=0077
+Restart=on-failure
+RestartSec=5
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

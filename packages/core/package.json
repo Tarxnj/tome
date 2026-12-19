@@ -1,0 +1,91 @@
+{
+	"name": "@tome/core",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"license": "MIT",
+	"description": "Shared contexts, engine contracts, JSON utilities, bounded output buffers, native watches, and SQLite adapters.",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"source": "./src/index.ts",
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js"
+		},
+		"./context": {
+			"source": "./src/context/index.ts",
+			"types": "./dist/context/index.d.ts",
+			"import": "./dist/context/index.js"
+		},
+		"./engine": {
+			"source": "./src/engine/index.ts",
+			"types": "./dist/engine/index.d.ts",
+			"import": "./dist/engine/index.js"
+		},
+		"./json": {
+			"source": "./src/json.ts",
+			"types": "./dist/json.d.ts",
+			"import": "./dist/json.js"
+		},
+		"./watch": {
+			"source": "./src/watch.ts",
+			"types": "./dist/watch.d.ts",
+			"import": "./dist/watch.js"
+		},
+		"./observation": {
+			"source": "./src/observation.ts",
+			"types": "./dist/observation.d.ts",
+			"import": "./dist/observation.js"
+		},
+		"./output": {
+			"source": "./src/output.ts",
+			"types": "./dist/output.d.ts",
+			"import": "./dist/output.js"
+		},
+		"./sqlite": {
+			"source": "./src/sqlite/index.ts",
+			"types": "./dist/sqlite/index.d.ts",
+			"import": "./dist/sqlite/index.js"
+		},
+		"./sqlite/node": {
+			"source": "./src/sqlite/node.ts",
+			"types": "./dist/sqlite/node.d.ts",
+			"import": "./dist/sqlite/node.js"
+		},
+		"./sqlite/expo": {
+			"source": "./src/sqlite/expo.ts",
+			"types": "./dist/sqlite/expo.d.ts",
+			"import": "./dist/sqlite/expo.js"
+		},
+		"./sqlite/cloudflare": {
+			"source": "./src/sqlite/cloudflare.ts",
+			"types": "./dist/sqlite/cloudflare.d.ts",
+			"import": "./dist/sqlite/cloudflare.js"
+		},
+		"./sqlite/jsonl/node": {
+			"source": "./src/sqlite/jsonl/node.ts",
+			"types": "./dist/sqlite/jsonl/node.d.ts",
+			"import": "./dist/sqlite/jsonl/node.js"
+		},
+		"./host": {
+			"source": "./src/host.ts",
+			"types": "./dist/host.d.ts",
+			"import": "./dist/host.js"
+		}
+	},
+	"files": [
+		"dist",
+		"docs",
+		"README.md"
+	],
+	"scripts": {
+		"build": "tsc -p tsconfig.json"
+	},
+	"dependencies": {
+		"@tome/telemetry": "0.0.1"
+	},
+	"engines": {
+		"node": ">=22.19.0 <26 || >=26.15.1"
+	}
+}

@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>tome installed browser acceptance</title>
+<p>Worker-owned tome SQLite/WASM acceptance.</p>
+<script>
+  const workers = [], pending = new Map();
+  let next = 0;
+  window.startWorker = () => {
+    const worker = new Worker("/worker.mjs", { type: "module" });
+    worker.onmessage = ({data}) => {
+      const request = pending.get(data.id);
+      pending.delete(data.id);
+      if(data.ok) request.resolve(data.value);
+      else request.reject(new Error(data.error));
+    };
+    workers.push(worker);
+    return workers.length - 1;
+  };
+  window.call = (index,command,value) => new Promise((resolve,reject) => {
+    const id = ++next; pending.set(id,{resolve,reject});
+    workers[index].postMessage({id,command,value});
+  });
+  window.prepareOffline = async () => {
+    await navigator.serviceWorker.register("/sw.js");
+    await navigator.serviceWorker.ready;
+    if(!navigator.serviceWorker.controller) await new Promise(resolve => navigator.serviceWorker.addEventListener("controllerchange",resolve,{once:true}));
+    return (await (await caches.open("tome-browser-acceptance-v1")).keys()).map(request=>new URL(request.url).pathname);
+  };
+</script>

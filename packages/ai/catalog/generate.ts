@@ -1,0 +1,74 @@
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { MODELS_DEV_URL } from "./sources/models-dev.ts";
+import type { CatalogOutputOptions } from "./output.ts";
+
+function options(args: string[]): CatalogOutputOptions & { strict: boolean } {
+	const result: CatalogOutputOptions & { strict: boolean } = {
+		strict: false,
+		dataOnly: false,
+		jsonOnly: false,
+		pretty: false,
+	};
+	for (let index = 0; index < args.length; index++) {
+		const arg = args[index];
+		switch (arg) {
+			case "--strict":
+				result.strict = true;
+				break;
+			case "--data-only":
+				result.dataOnly = true;
+				break;
+			case "--json-only":
+				result.jsonOnly = true;
+				break;
+			case "--pretty":
+				result.pretty = true;
+				break;
+			case "--json-output": {
+				const directory = args[++index];
+				if (!directory) throw new Error("--json-output requires a directory");
+				result.jsonOutputDir = resolve(directory);
+				break;
+			}
+			default:
+				throw new Error(`Unknown argument: ${arg}`);
+		}
+	}
+	if (result.jsonOnly && !result.jsonOutputDir) throw new Error("--json-only requires --json-output");
+	if (result.dataOnly && (result.jsonOnly || result.jsonOutputDir))
+		throw new Error("--data-only cannot be combined with JSON catalog output");
+	return result;
+}
+async function main(): Promise<void> {
+	const args = process.argv.slice(2);
+	const review = args[0] === "--review" ? args[1] : undefined;
+	if (args[0] === "--review" && (!review || args.length !== 2)) throw new Error("--review requires a new directory");
+	const configuration = options(review ? ["--strict"] : args);
+	const strict = configuration.strict || !configuration.jsonOnly;
+	let raw: unknown;
+	try {
+		const response = await fetch(MODELS_DEV_URL);
+		if (!response.ok) throw new Error(`models.dev API returned ${response.status}`);
+		raw = await response.json();
+	} catch (error) {
+		if (strict) throw error;
+		process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+		raw = {};
+	}
+	const { fetchCatalog } = await import("./sources.ts");
+	const { writeCatalog } = await import("./output.ts");
+	const catalog = await fetchCatalog(raw, strict);
+	const root = fileURLToPath(new URL("..", import.meta.url));
+	if (review) {
+		const { reviewCatalog } = await import("./review.ts");
+		reviewCatalog(root, resolve(review), catalog);
+		return;
+	}
+	writeCatalog(root, catalog, configuration);
+	process.stdout.write(`Generated ${Object.keys(catalog).length} provider catalogs\n`);
+}
+void main().catch((error) => {
+	process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+	process.exitCode = 1;
+});

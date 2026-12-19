@@ -1,0 +1,30 @@
+export {
+	cancelSubagents,
+	DEFAULT_MAX_SUBAGENT_DEPTH,
+	extractAssistantText,
+	listSubagents,
+	spawnSubagent,
+	SUBAGENT_STATE_NS,
+	SubagentContextState,
+	type SubagentHandle,
+	type SubagentRecord,
+	type SubagentResult,
+	type SubagentSpec,
+	type SubagentState,
+	type SubagentStatus,
+} from "./subagent-lifecycle.ts";
+export {
+	DEFAULT_TASK_GRAPH_CONCURRENCY,
+	runTaskGraph,
+	TASK_GRAPH_STATE_NS,
+	TaskGraphContextState,
+	validateTaskGraph,
+	type TaskGraphFailurePolicy,
+	type TaskGraphNode,
+	type TaskGraphNodeResult,
+	type TaskGraphNodeStatus,
+	type TaskGraphOptions,
+	type TaskGraphSnapshot,
+	type TaskGraphState,
+} from "./task-graph.ts";
+export { createSubagentsExtension, type SubagentsExtensionOptions } from "./extension.ts";

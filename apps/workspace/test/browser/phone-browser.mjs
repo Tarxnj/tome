@@ -1,0 +1,440 @@
+import { setTimeout as delay } from "node:timers/promises";
+import { Type } from "typebox";
+import { inviteHost, serveRelay } from "@tome/tunnel";
+import { checkSharing } from "../../plugins/sharing/test/sharing.browser.mjs";
+import assert from "node:assert/strict";
+import { createECDH, randomBytes } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fauxAssistantMessage, fauxProvider, fauxToolCall } from "@tome/ai";
+import { chromium, devices, webkit } from "playwright-core";
+import { collectPage, chromiumPath, createTomeServer, visitPage, webDistDir } from "./browser-host.mjs";
+
+async function waitForResult(label, read) {
+	const deadline = performance.now() + 10_000;
+	do {
+		const result = await read();
+		if (result) return result;
+		await delay(50);
+	} while (performance.now() < deadline);
+	throw new Error(`Timed out waiting for ${label}`);
+}
+
+const useWebKit = process.argv.includes("--webkit");
+const profile = useWebKit ? "iPhone 15" : "Pixel 7";
+const dir = await mkdtemp(join(tmpdir(), "tome-phone-browser-"));
+let host, browser, relay;
+try {
+	const key = join(dir, "key.pem"),
+		cert = join(dir, "cert.pem");
+	execFileSync(
+		"openssl",
+		[
+			"req",
+			"-x509",
+			"-newkey",
+			"rsa:2048",
+			"-nodes",
+			"-days",
+			"1",
+			"-subj",
+			"/CN=localhost",
+			"-addext",
+			"subjectAltName=DNS:localhost",
+			"-keyout",
+			key,
+			"-out",
+			cert,
+		],
+		{ stdio: "ignore" },
+	);
+	relay = await serveRelay({ dir, cert, key, passthrough: "localhost", port: 0, control: 0, bind: "127.0.0.1" });
+	const origin = `https://localhost:${relay.port}`;
+	const grant = join(dir, "host.json");
+	const gateway = `https://localhost:${relay.control}`;
+	const invitation = inviteHost(dir, origin, gateway);
+	host = await createTomeServer({
+		dataDir: join(dir, "workspace"),
+		port: 0,
+		webDistDir,
+		phone: {
+			origin,
+			port: 0,
+			tunnel: { file: grant, gateway, ca: await readFile(cert) },
+			sharing: true,
+			tls: { cert: await readFile(cert), key: await readFile(key) },
+		},
+		appExtensions: [
+			{
+				name: "reports",
+				start() {
+					const reports = new Map();
+					return {
+						resources: {
+							async list() {
+								return [
+									{ id: "draft", title: "Project brief" },
+									{
+										id: "stage",
+										title: "Milestone",
+										actions: [
+											{ id: "complete", label: "Mark complete", apply: () => "Milestone complete" },
+											{ id: "reset", label: "Reset progress", apply: () => "Start again" },
+										],
+									},
+									{
+										id: "totals",
+										title: "Totals",
+										kind: "json",
+										schema: Type.Object({ count: Type.Integer() }, { additionalProperties: false }),
+									},
+									{ id: "budget", title: "Budget", kind: "download", filename: "budget.csv" },
+								];
+							},
+							async read(_tx, channel, id) {
+								if (id === "budget") return new TextEncoder().encode("total\n39");
+								return reports.get(channel + id) ?? (id === "totals" ? '{"count":2}' : "Original text");
+							},
+							async write(_tx, channel, _id, text) {
+								reports.set(channel + _id, text);
+							},
+						},
+					};
+				},
+			},
+		],
+	});
+	const model = fauxProvider({ provider: "phone-test", models: [{ id: "fixture", name: "Fixture" }] });
+	host.auth.models.setProvider(model.provider);
+	await host.db.updateSettings({ defaultProvider: "phone-test", defaultModel: "fixture", onboardingCompleted: true });
+	const agent = await host.db.updateAgent("agent-tome", { toolPolicy: "ask_always", enabledTools: ["write"] });
+	model.setResponses([
+		fauxAssistantMessage([
+			fauxToolCall("write", { path: "brief.txt", content: "Meeting confirmed" }, { id: "brief-write" }),
+		]),
+		fauxAssistantMessage("Your approved brief is ready."),
+	]);
+
+	browser = useWebKit
+		? await webkit.launch()
+		: await chromium.launch({
+				executablePath: chromiumPath,
+				args: ["--ignore-certificate-errors"],
+			});
+	const desktop = await browser.newPage();
+	desktop.setDefaultTimeout(15000);
+	await desktop.route("**/api/machines", (route) => route.fulfill({ status: 503, json: { error: "Unavailable" } }));
+	await visitPage(desktop, `${host.url}/settings/devices`);
+	const map = desktop.getByRole("region", { name: "Machine map" });
+	await map.getByRole("alert").filter({ hasText: "SSH targets unavailable." }).waitFor({ timeout: 5000 });
+	await desktop.unroute("**/api/machines");
+	await visitPage(desktop);
+	const invitationInput = desktop.getByLabel("Tunnel invitation");
+	await invitationInput.fill("https://other.example/enroll");
+	await desktop.getByRole("button", { name: "Connect tunnel" }).click();
+	await desktop.getByText("Use an invitation for this workspace and gateway.").waitFor({ timeout: 5000 });
+	await invitationInput.fill(invitation);
+	await desktop.getByRole("button", { name: "Connect tunnel" }).click();
+	await desktop.getByText("Tunnel connected", { exact: true }).waitFor({ timeout: 10000 });
+	if (!useWebKit) {
+		const { port, control } = relay;
+		await relay.close();
+		const retry = desktop.getByRole("button", { name: "Reconnect now" });
+		await retry.waitFor({ timeout: 10000 });
+		assert.equal(await desktop.getByRole("button", { name: "Get pairing code" }).count(), 0);
+		await retry.click();
+		relay = await serveRelay({ dir, cert, key, passthrough: "localhost", port, control, bind: "127.0.0.1" });
+		await desktop.getByText("Tunnel connected", { exact: true }).waitFor({ timeout: 15000 });
+	}
+	const getCode = desktop.getByRole("button", { name: "Get pairing code" });
+	await getCode.click();
+	await desktop.getByRole("button", { name: "Cancel code" }).click({ timeout: 4000 });
+	await getCode.click();
+	await desktop.getByRole("img", { name: "Phone sign-in address" }).waitFor();
+	const code = await desktop.getByRole("status").locator("strong").textContent();
+	await desktop.getByText(/Expires in \d:\d\d/).waitFor({ timeout: 4000 });
+	const ctx = await browser.newContext({
+		permissions: useWebKit ? [] : ["notifications"],
+		ignoreHTTPSErrors: true,
+		...devices[profile],
+	});
+	ctx.setDefaultTimeout(15000);
+	const page = await ctx.newPage();
+	const errors = [];
+	page.on("pageerror", (e) => errors.push(e.message));
+	await visitPage(page, origin);
+	assert.match(await page.evaluate(() => navigator.userAgent), useWebKit ? /iPhone/ : /Android/);
+	await page.getByLabel("Pairing code").tap();
+	assert.ok(await page.getByLabel("Pairing code").evaluate((el) => document.activeElement === el));
+	await page.getByLabel("Pairing code").fill(code);
+	assert.equal(await page.getByLabel("Device name").inputValue(), "My phone");
+	await page.getByLabel("Device name").fill(profile);
+	await page.getByRole("button", { name: "Pair this device" }).tap();
+	await page.locator('meta[name="tome-device"]').waitFor({ state: "attached" });
+	assert.equal(await page.evaluate(async () => (await fetch("/api/optional-apps")).status), 403);
+	assert.equal(await page.locator('meta[name="tome-token"]').count(), 0);
+	await desktop.getByText(profile, { exact: true }).waitFor({ timeout: 6500 });
+	await map.getByText("1 paired device").waitFor();
+	assert.equal(await map.getByRole("alert").count(), 0);
+	await desktop.getByText("Phone paired", { exact: true }).waitFor({ timeout: 4000 });
+	assert.equal(await desktop.getByRole("status").locator("strong").count(), 0);
+	await page
+		.getByRole("navigation", { name: "Mobile navigation" })
+		.getByRole("button", { name: "More" })
+		.click({ timeout: 3000 });
+	await page.getByRole("dialog").getByRole("button", { name: "Settings", exact: true }).click();
+	const sections = page.getByRole("navigation", { name: "Settings sections" });
+	await sections.getByRole("button", { name: "Devices" }).click();
+	const check = page.getByRole("button", { name: "Check connection" });
+	const connected = page.getByText("Connected to your host.", { exact: true });
+	await check.click();
+	await connected.waitFor({ timeout: 4000 });
+	await page.route("**/api/device-session", (route) => route.abort(), { times: 1 });
+	await check.click();
+	await page.getByText(/Couldn’t reach your host/).waitFor({ timeout: 4000 });
+	assert.equal(await connected.count(), 0);
+	await check.click();
+	await connected.waitFor({ timeout: 4000 });
+	assert.equal(await page.getByRole("button", { name: "Connect Tailscale" }).count(), 0);
+	const selected = join(host.db.workspacesDir, "Shared project");
+	await mkdir(selected);
+	await sections.getByRole("button", { name: "General", exact: true }).click();
+	await page.getByRole("button", { name: "Choose folder", exact: true }).tap();
+	const folders = page.getByRole("region", { name: "Folders on the host" });
+	for (const name of ["Workspaces", "Shared project", "Use this folder"])
+		await folders.getByRole("button", { name, exact: true }).tap({ timeout: 6000 });
+	assert.equal(await page.getByLabel("Default workspace directory").inputValue(), selected);
+	assert.notEqual((await host.db.getSettings()).defaultWorkspaceDir, selected);
+	await sections.getByRole("button", { name: "Appearance", exact: true }).click();
+	await page.getByRole("button", { name: "Gradient", exact: true }).click();
+	await page.getByRole("button", { name: "Drift", exact: true }).click();
+	await tabMotion();
+	await visitPage(page);
+	await tabMotion();
+	async function tabMotion() {
+		await page.waitForFunction(
+			() =>
+				document.documentElement.dataset.wallpaper === "Gradient" &&
+				document.documentElement.dataset.motion === "Drift",
+		);
+	}
+	await page.getByRole("button", { name: "Still", exact: true }).click();
+	await page.getByRole("button", { name: "Black", exact: true }).click();
+	await page.getByRole("button", { name: "Devices", exact: true }).filter({ visible: true }).click();
+	const enablePush = page.getByRole("button", { name: "Turn on notifications" });
+	await enablePush.waitFor();
+	if (!useWebKit) {
+		const key = createECDH("prime256v1");
+		key.generateKeys();
+		// Replace only the browser's external push subscription. The worker, controls and host run normally.
+		await page.evaluate(
+			(details) => {
+				let current = null;
+				PushManager.prototype.getSubscription = async () => current;
+				PushManager.prototype.subscribe = async ({ applicationServerKey }) => {
+					if (applicationServerKey.length !== 65) throw new Error("Invalid subscription public key");
+					current = {
+						toJSON: () => details,
+						unsubscribe: async () => {
+							current = null;
+							return true;
+						},
+					};
+					return current;
+				};
+			},
+			{
+				endpoint: "https://fcm.googleapis.com/fcm/send/fixture",
+				keys: { p256dh: key.getPublicKey().toString("base64url"), auth: randomBytes(16).toString("base64url") },
+			},
+		);
+		await enablePush.click();
+		await page.getByRole("button", { name: "Turn off notifications" }).click({ timeout: 6000 });
+		await enablePush.waitFor({ timeout: 6000 });
+	}
+	assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+	// Hold the initial snapshot until a chat has requested approval on the host.
+	const snapshot = Promise.withResolvers();
+	const release = Promise.withResolvers();
+	await page.route(
+		"**/api/bootstrap",
+		async (route) => {
+			const response = await route.fetch();
+			snapshot.resolve();
+			await release.promise;
+			await route.fulfill({ response });
+		},
+		{ times: 1 },
+	);
+	await visitPage(page, origin);
+	await snapshot.promise;
+	const href = await page.locator('link[rel="manifest"]').getAttribute("href");
+	assert.equal(href, "/tome.webmanifest");
+	const manifest = await (await page.request.get(origin + href)).json();
+	assert.equal(manifest.name, "tome");
+	assert.equal(manifest.short_name, "tome");
+	assert.equal(manifest.display, "standalone");
+	assert.deepEqual(
+		manifest.icons.map((icon) => icon.sizes),
+		["192x192", "512x512"],
+	);
+	for (const icon of manifest.icons) {
+		const bytes = await (await page.request.get(origin + icon.src)).body();
+		assert.equal(`${bytes.readUInt32BE(16)}x${bytes.readUInt32BE(20)}`, icon.sizes);
+	}
+	const cdp = useWebKit ? null : await ctx.newCDPSession(page);
+	let registered;
+	if (cdp) {
+		registered = new Promise((resolve) =>
+			cdp.on("ServiceWorker.workerRegistrationUpdated", ({ registrations }) => {
+				const r = registrations.find((x) => x.scopeURL === `${origin}/` && !x.isDeleted);
+				if (r) resolve(r.registrationId);
+			}),
+		);
+		await cdp.send("ServiceWorker.enable");
+		await page.evaluate(async () => {
+			await navigator.serviceWorker.register("/phone-worker.js");
+			await navigator.serviceWorker.ready;
+		});
+	}
+	const brief = await host.runtime.createChannel({ agentId: agent.id });
+	await host.runtime.sendMessage(brief.id, { content: "Create my brief." });
+	const approval = await waitForResult("the brief approval", () =>
+		desktop.evaluate(
+			async (id) => (await (await fetch("/api/bootstrap")).json()).pendingApprovals.find((a) => a.channelId === id),
+			brief.id,
+		),
+	);
+	release.resolve();
+	const path = `/channel/${approval.channelId}`;
+	const waiting = page.getByRole("region", { name: "In progress" }).getByRole("button", { name: /Needs approval/ });
+	await waiting.waitFor({ timeout: 10000 });
+	await waiting.click();
+	await page.waitForURL(origin + path);
+	if (cdp) {
+		await visitPage(page, origin);
+		await cdp.send("ServiceWorker.deliverPushMessage", {
+			origin,
+			registrationId: await registered,
+			data: JSON.stringify({ title: "tome needs your approval", tag: approval.id, path }),
+		});
+		const notice = await waitForResult("the approval notification", () =>
+			page.evaluate(async () => {
+				const reg = await navigator.serviceWorker.ready;
+				const [n] = await reg.getNotifications();
+				return n && { title: n.title, path: n.data };
+			}),
+		);
+		assert.deepEqual(notice, { title: "tome needs your approval", path });
+		await visitPage(page, origin + notice.path);
+	} else {
+		await visitPage(page);
+	}
+	await page
+		.getByRole("button", { name: /Allow once/ })
+		.first()
+		.click();
+	await page.getByText("Your approved brief is ready.", { exact: true }).first().waitFor({ timeout: 12000 });
+	assert.equal(await readFile(join(agent.workspaceDir, "brief.txt"), "utf8"), "Meeting confirmed");
+	await page.getByRole("button", { name: "Work location, Paired host" }).tap();
+	const location = page.getByRole("dialog", { name: "Work location" });
+	await location.getByText(/paired computer/).waitFor();
+	assert.equal(await location.getByLabel("Move this Git chat to").count(), 0);
+	await location.getByRole("button", { name: "Close", exact: true }).tap();
+	assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+	await host.db.createAttachment({
+		channelId: approval.channelId,
+		filename: "Résumé 预算.txt",
+		mimeType: "text/plain",
+		sizeBytes: 17,
+		modality: "document",
+		diskPath: join(agent.workspaceDir, "brief.txt"),
+	});
+	const notesPath = join(agent.workspaceDir, "notes.txt");
+	await writeFile(notesPath, "From desktop");
+	const archive = join(agent.workspaceDir, "reports", "drafts");
+	await mkdir(archive, { recursive: true });
+	const summary = join(archive, "summary.txt");
+	await writeFile(summary, "Original draft");
+	await page.getByRole("navigation", { name: "Mobile navigation" }).getByRole("button", { name: "Files" }).click();
+	const mobile = page.getByRole("navigation", { name: "Mobile navigation" });
+	const view = page.getByRole("complementary", { name: "Workspace" });
+	await view.getByRole("button", { name: "Files", exact: true, pressed: true }).waitFor();
+	for (const name of ["reports", "drafts", "summary.txt"])
+		await view.getByText(name, { exact: true }).tap({ timeout: 8000 });
+	const fileContents = view.getByRole("region", { name: "File contents" });
+	await fileContents.getByText("Original draft").waitFor();
+	await writeFile(summary, "Updated on desktop");
+	await view.getByLabel("Refresh file preview").tap();
+	await fileContents.getByText("Updated on desktop").waitFor();
+	await view.getByRole("button", { name: "Back", exact: true }).tap();
+	await view.getByRole("button", { name: "reports", exact: true }).tap();
+	await view.getByText("drafts", { exact: true }).waitFor();
+	await view.getByRole("button", { name: "workspace", exact: true }).tap();
+	await view.getByText("notes.txt", { exact: true }).tap({ timeout: 8000 });
+	await view.getByRole("button", { name: "Edit file", exact: true }).tap({ timeout: 8000 });
+	const editor = page.getByRole("dialog", { name: "Edit file" });
+	await editor.getByLabel("File text").fill("Saved on phone");
+	await editor.getByRole("button", { name: "Save file" }).tap();
+	await editor.waitFor({ state: "hidden", timeout: 8000 });
+	assert.equal(await readFile(notesPath, "utf8"), "Saved on phone");
+	await view.getByRole("button", { name: "Preview", exact: true }).tap();
+	const preview = page.getByRole("complementary", { name: "Document preview" });
+	await preview.getByText("Ask the agent to open Live Preview, or start it on the host.").waitFor({ timeout: 3000 });
+	assert.equal(await preview.getByRole("button", { name: "Run as app" }).count(), 0);
+	await writeFile(join(agent.workspaceDir, "index.html"), "<title>Phone preview</title><p>Shared draft</p>");
+	const started = await fetch(`${host.url}/api/channels/${approval.channelId}/preview/app`, {
+		method: "POST",
+		headers: { "x-tome-token": host.token },
+		body: JSON.stringify({ action: "start", entry: "index.html" }),
+	});
+	assert.equal(started.status, 200);
+	const running = preview.getByRole("region", { name: "Running app" });
+	await running.getByText("Phone preview", { exact: true }).waitFor();
+	await running.getByRole("button", { name: "Stop", exact: true }).tap();
+	await running.waitFor({ state: "detached" });
+	await mobile.getByRole("button", { name: "Activity", exact: true }).click();
+	await view.getByRole("button", { name: "Activity", exact: true, pressed: true }).waitFor();
+	await mobile.getByRole("button", { name: "Chat", exact: true }).click();
+	await view.waitFor({ state: "detached" });
+	await mobile.getByRole("button", { name: "More" }).click();
+	await page.getByRole("dialog").getByRole("button", { name: "Chat files" }).click();
+	await page.waitForURL(`${origin}/files`);
+	await page.getByRole("searchbox").fill("missing");
+	await page.getByText("No matching files").waitFor();
+	await page.getByRole("searchbox").fill("预算");
+	await page.getByText("Résumé 预算.txt", { exact: true }).waitFor();
+	const downloadPromise = page.waitForEvent("download");
+	await page.getByRole("button", { name: "Download Résumé 预算.txt" }).click();
+	const download = await downloadPromise;
+	assert.equal(download.suggestedFilename(), "Résumé 预算.txt");
+	assert.equal(await readFile(await download.path(), "utf8"), "Meeting confirmed");
+	assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+	await page.getByRole("button", { name: "Open chat" }).click();
+	await page.waitForURL(origin + path);
+	await page.setViewportSize(devices[`${profile} landscape`].viewport);
+	await visitPage(page);
+	await page.getByText("Your approved brief is ready.", { exact: true }).first().waitFor();
+	assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+	await desktop.getByRole("button", { name: "Revoke", exact: true }).click();
+	await desktop.getByText(profile, { exact: true }).waitFor({ state: "hidden" });
+	assert.equal((await ctx.request.get(`${origin}/api/bootstrap`)).status(), 401);
+	await visitPage(page, origin);
+	await page.getByLabel("Pairing code").waitFor();
+	assert.deepEqual(errors, []);
+	await collectPage(page);
+	await checkSharing(browser, desktop, host, model);
+	await collectPage(desktop);
+	console.log(
+		useWebKit
+			? "WebKit iPhone 15 profile pairing, approval, download, rotation, revocation and shared discussions passed."
+			: "Chromium Pixel 7 profile pairing, test push, approval, download, rotation, revocation and shared discussions passed.",
+	);
+} finally {
+	await browser?.close();
+	await relay?.close();
+	await host?.close();
+	await rm(dir, { recursive: true, force: true });
+}

@@ -1,0 +1,97 @@
+<!-- tome {"id":"focus-board","name":"Focus board","views":["panel","widget","settings"]} -->
+<style>
+  main { max-width: 640px; margin: auto; }
+  h2 { margin: 0; font-size: 21px; letter-spacing: -.02em; }
+  header, label, section { display: flex; align-items: center; gap: 10px; }
+  header { justify-content: space-between; margin-bottom: 12px; }
+  small { opacity: .75; white-space: nowrap; }
+  label { padding: 9px 0; cursor: pointer; }
+  label:has(:checked) span { text-decoration: line-through; opacity: .6; }
+  input[type=checkbox] { width: 17px; height: 17px; margin: 0; }
+  input[type=text] { flex: 1; min-width: 0; background: transparent; color: inherit; padding: 9px; border: 1px solid #9393ae77; border-radius: 10px; font-size: 16px; }
+  button { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border: 0; border-radius: 10px; padding: 10px 15px; font-weight: 600; }
+  section { margin-top: 16px; }
+  .progress { height: 5px; border-radius: 8px; background: #9797ab38; overflow: hidden; margin-bottom: 8px; }
+  .progress div { height: 100%; background: var(--accent); }
+  .compact h2 { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .compact label { padding: 4px 0; }
+  .compact input { flex-shrink: 0; }
+  .compact label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>
+<main></main>
+<script>
+ const { view, state, save } = window.tome;
+ const main = document.querySelector("main");
+ state.items ??= [];
+ let items = state.items;
+ const compact = view === "widget";
+ main.classList.toggle("compact", compact);
+
+ function editor(label, action, initial, submit) {
+   const row = document.createElement("section");
+   const input = document.createElement("input");
+   input.type = "text";
+   input.maxLength = 100;
+   input.value = initial;
+   input.placeholder = label;
+   input.setAttribute("aria-label", label);
+   const button = document.createElement("button");
+   button.textContent = action;
+   button.onclick = () => {
+     if (input.value.trim()) submit(input.value.trim());
+     else input.focus();
+   };
+   input.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) button.click(); };
+   row.append(input,button);
+   main.append(row);
+ }
+ function render() {
+   const done = items.filter(item => item.done).length;
+   main.innerHTML = '<header><h2></h2><small></small></header><div class="progress"><div></div></div>';
+   main.querySelector("h2").textContent = state.title || "Today’s priorities";
+   main.querySelector("small").textContent = `${done} of ${items.length} done`;
+   main.querySelector(".progress div").style.width = `${items.length ? done / items.length * 100 : 0}%`;
+   if (!items.length || (compact && done === items.length)) {
+     const empty = document.createElement("small");
+     empty.textContent = items.length ? "All priorities complete." : compact ? "Open the board to add a priority." : "What would you like to finish today?";
+     main.append(empty);
+   }
+   for (const item of compact ? items.filter(i => !i.done).slice(0,3) : items) {
+     const label = document.createElement("label");
+     const checkbox = document.createElement("input");
+     checkbox.type = "checkbox";
+     checkbox.checked = item.done;
+     checkbox.onchange = () => { item.done = checkbox.checked; save(state); render(); };
+     const text = document.createElement("span");
+     text.textContent = item.text;
+     label.append(checkbox,text);
+     main.append(label);
+   }
+   if (compact) return;
+   if (items.length < 40) editor("New priority", "Add", "", text => {
+     items.push({text,done:false});
+     save(state);
+     render();
+     main.querySelector('input[type=text]')?.focus();
+   });
+   if (done) {
+     const clear = document.createElement("button");
+     clear.textContent = "Clear completed";
+     clear.style.marginTop = "12px";
+     clear.onclick = () => {
+       items = state.items = items.filter(i => !i.done);
+       save(state);
+       render();
+     };
+     main.append(clear);
+   }
+ }
+ if(view === "settings"){
+   main.innerHTML="<strong>Board heading</strong>";
+   editor("Board heading","Save",state.title || "Today’s priorities", title=>{
+     state.title=title;
+     save(state);
+     main.querySelector("strong").textContent="Board heading saved";
+   });
+ } else render();
+</script>

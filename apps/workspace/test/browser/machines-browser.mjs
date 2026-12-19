@@ -1,0 +1,286 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { chromium, webkit } from "playwright-core";
+import { fauxProvider, fauxAssistantMessage } from "@tome/ai";
+import { grantHost, serveRelay } from "@tome/tunnel";
+import { collectPage, chromiumPath, createTomeServer, visitPage, webDistDir } from "./browser-host.mjs";
+
+process.env.TOME_MACHINES = "demo-ssh";
+const root = await mkdtemp(join(tmpdir(), "tome-browser-machines-"));
+const hosts = [];
+let browser, relay;
+try {
+	const cert = join(root, "cert"),
+		key = join(root, "key");
+	execFileSync(
+		"openssl",
+		[
+			"req",
+			"-x509",
+			"-newkey",
+			"rsa:2048",
+			"-nodes",
+			"-days",
+			"1",
+			"-subj",
+			"/CN=localhost",
+			"-addext",
+			"subjectAltName=DNS:localhost,DNS:*.tome.test",
+			"-keyout",
+			key,
+			"-out",
+			cert,
+		],
+		{ stdio: "ignore" },
+	);
+	const ca = await readFile(cert);
+	relay = await serveRelay({ dir: root, cert, key, port: 0, control: 0, bind: "127.0.0.1" });
+	async function start(name, replies) {
+		const origin = `https://${name}.tome.test:${relay.port}`;
+		const file = join(root, `${name}.json`);
+		grantHost(root, origin, file, relay.control, { group: "home", gateway: `https://localhost:${relay.control}` });
+		const host = await createTomeServer({
+			dataDir: join(root, name),
+			webDistDir,
+			port: 0,
+			phone: { origin, port: 0, tunnel: { file, ca } },
+		});
+		hosts.push(host);
+		const model = fauxProvider({ provider: `local-${name}`, models: [{ id: "example", name: "Test" }] });
+		host.auth.models.setProvider(model.provider);
+		model.setResponses(replies.map((reply) => fauxAssistantMessage(reply)));
+		await host.db.updateSettings({
+			defaultProvider: `local-${name}`,
+			defaultModel: "example",
+			onboardingCompleted: true,
+		});
+		return host;
+	}
+	const route = "Start at the market, follow the river trail and stop at the museum for lunch.";
+	const desk = await start("laptop", ["The itinerary is ready for your review.", route, "Check-in is at noon."]);
+	const studio = await start("studio", ["I checked all three chapters.", "The conclusion is clear."]);
+	const chat = await desk.runtime.createChannel({ agentId: "agent-tome", opening: "Weekend itinerary" });
+	await desk.runtime.sendMessage(chat.id, { content: "Check my itinerary" });
+	const agent = await desk.db.getAgent(chat.agentId);
+	const git = (...args) => execFileSync("git", args, { cwd: agent.workspaceDir });
+	git("init", "-q", "-b", "main");
+	await writeFile(join(agent.workspaceDir, "itinerary.md"), "Day 1");
+	git("add", "itinerary.md");
+	git("-c", "user.name=Local", "-c", "user.email=test@example.invalid", "commit", "-qm", "plan");
+	const helper = await desk.runtime.createChannel({
+		agentId: chat.agentId,
+		parentChannelId: chat.id,
+		startedBy: "subagent",
+		subagentRole: "Route planner",
+	});
+	const run = await desk.db.createSubagent({
+		parentChannelId: chat.id,
+		childChannelId: helper.id,
+		parentAgentId: chat.agentId,
+		targetAgentId: chat.agentId,
+		kind: "subagent",
+		role: "Route planner",
+		task: "Find a route",
+		readOnly: true,
+	});
+	await desk.db.updateSubagent(run.id, { status: "completed" });
+	const useWebKit = process.argv.includes("--webkit");
+	browser = useWebKit
+		? await webkit.launch()
+		: await chromium.launch({
+				executablePath: chromiumPath,
+			});
+	const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+	page.setDefaultTimeout(8000);
+	const errors = [];
+	page.on("pageerror", (e) => errors.push(e.message));
+	const button = (name) => page.getByRole("button", { name });
+	const shot = async (name) => {
+		if (process.env.TOME_SCREENSHOTS)
+			await page.screenshot({ path: join(process.env.TOME_SCREENSHOTS, `${name}.png`) });
+	};
+	const admin = await browser.newPage({ viewport: { width: 390, height: 844 } });
+	admin.setDefaultTimeout(8000);
+	await visitPage(admin, `${studio.url}/settings/devices`);
+	await admin.getByText("Agent access · All enabled").click();
+	await admin.getByLabel("All profiles and projects with enabled tools").uncheck();
+	await admin.getByRole("button", { name: "Save agent access" }).click();
+	await admin.getByText("Agent access · Off").click();
+	const profile = admin.getByLabel("tome · Agent");
+	await admin.getByText("SSH work by project", { exact: true }).click();
+	const workRule = admin.getByLabel("SSH work for tome", { exact: true });
+	await workRule.selectOption("allow");
+	await workRule.selectOption("block");
+	await workRule.selectOption("");
+	await profile.check();
+	await profile.uncheck();
+	await profile.check();
+	await admin.getByRole("button", { name: "Save agent access" }).click();
+	await admin.getByText("Agent access · 1").waitFor();
+	await admin.getByRole("button", { name: /laptop.tome.test.*Status only/ }).click();
+	await admin.getByText("Access to this host", { exact: true }).click();
+	await admin.getByLabel("Read all user chats").check();
+	await admin.getByLabel("Read all user chats").uncheck();
+	await admin.getByText("Read chats by project", { exact: true }).click();
+	const readRule = admin.getByLabel("Read chats for tome", { exact: true });
+	await readRule.selectOption("allow");
+	assert.equal(await admin.getByLabel("Reply to accessible chats").isEnabled(), true);
+	await readRule.selectOption("block");
+	assert.equal(await admin.getByLabel("Reply to accessible chats").isEnabled(), false);
+	await readRule.selectOption("");
+	await admin.getByText("Read chats by project", { exact: true }).click();
+	await admin.getByLabel("Start tasks").check();
+	await admin.getByLabel("Reply to accessible chats").check();
+	await admin.getByLabel("Transfer Git projects here").check();
+	await admin.getByRole("button", { name: "Save access" }).click();
+	await admin.getByText("Access saved.", { exact: true }).waitFor();
+	assert(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+	if (process.env.TOME_SCREENSHOTS) await admin.screenshot({ path: join(process.env.TOME_SCREENSHOTS, "access.png") });
+	await visitPage(page, `${desk.url}/`);
+	const unread = page.getByRole("img", { name: "Unread reply" });
+	await unread.first().waitFor();
+	const recents = page.getByRole("region", { name: "Recent chats" });
+	assert.equal(await recents.count(), 0, "The sidebar already shows recent chats");
+	await button("Collapse sidebar").click();
+	await recents.waitFor();
+	await button("Show sidebar").click();
+	await recents.waitFor({ state: "hidden" });
+	await button("Work location, This computer").click();
+	await button("Phone & devices").click();
+	await page.waitForURL("**/settings/devices");
+	await visitPage(page, `${desk.url}/`);
+	await unread.first().waitFor();
+	await button(/Weekend itinerary/)
+		.first()
+		.click();
+	await page.waitForURL((url) => url.pathname === `/channel/${chat.id}`);
+	const answer = page.getByText("The itinerary is ready for your review.", { exact: false }).last();
+	await answer.waitFor();
+	await unread.first().waitFor({ state: "hidden" });
+	await desk.runtime.sendMessage(helper.id, { content: "Suggest a walking route for Saturday morning." });
+	await button("Show subagents").click();
+	await page.getByText(/1 thread.*completed/).click();
+	await page.getByRole("region", { name: "Subagent threads" }).getByRole("button", { name: "Open thread" }).click();
+	await page.waitForURL((url) => url.pathname === `/channel/${helper.id}`);
+	await page
+		.getByRole("button", { name: /Weekend itinerary/, current: "page" })
+		.first()
+		.waitFor();
+	await page.getByText(route, { exact: false }).last().waitFor();
+	await shot("subagents");
+	await button("Back to parent conversation").click();
+	await page.waitForURL((url) => url.pathname === `/channel/${chat.id}`);
+	await answer.waitFor();
+	await button("Work location, This computer").click();
+	const location = page.getByRole("dialog", { name: "Work location" });
+	await location.getByLabel("Move this Git chat to").selectOption("studio.tome.test");
+	await location.getByRole("button", { name: "Review transfer" }).click();
+	await location.getByRole("button", { name: "Move to studio.tome.test" }).waitFor();
+	assert.equal(await location.getByLabel("Local conversation").count(), 0);
+	await shot("transfer");
+	await page.keyboard.press("Escape");
+	assert.equal((await desk.runtime.getChannelDetail(chat.id)).channel.movedTo, undefined);
+	await visitPage(page, `${desk.url}/settings/devices`);
+	const studioButton = button(/studio.tome.test.*Ready/);
+	await studioButton.click();
+	const runOn = page.getByLabel("Run on", { exact: true });
+	assert.equal(await runOn.inputValue(), "studio.tome.test");
+	await runOn.selectOption("");
+	await page.getByLabel("Remote chat").waitFor({ state: "hidden" });
+	await page.getByLabel("Remote message").fill("Check the report");
+	await button("Run task").click();
+	await page.getByText("I checked all three chapters.", { exact: false }).last().waitFor();
+	const threads = page.getByLabel("Remote chat", { exact: true });
+	const remoteId = await threads.inputValue();
+	assert.ok(remoteId);
+	await threads.selectOption("");
+	await page.getByRole("region", { name: "Remote conversation" }).waitFor({ state: "hidden" });
+	await threads.selectOption(remoteId);
+	await page.getByRole("region", { name: "Remote conversation" }).getByText("I checked all three chapters.").waitFor();
+	await page.getByLabel("Remote message").fill("How about the conclusion?");
+	await button("Send reply").click();
+	await page.getByText("The conclusion is clear.", { exact: false }).last().waitFor();
+	await shot("map");
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.getByText("Move a Git conversation here").click();
+	await page.getByLabel("Local conversation").selectOption(chat.id);
+	await button("Review transfer").click();
+	await button("Move to studio.tome.test").waitFor();
+	await button("Move to studio.tome.test").evaluate((el) => el.scrollIntoView({ block: "center" }));
+	await shot("move");
+	assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+	await button("Move to studio.tome.test").click();
+	await page
+		.getByRole("region", { name: "Remote conversation" })
+		.getByText("The itinerary is ready for your review.", { exact: false })
+		.waitFor();
+	const moved = await desk.db.sqlite.get("SELECT machine, receipt FROM tome_app_moves WHERE channel=?", chat.id);
+	assert.equal(moved.machine, "studio.tome.test");
+	const received = await studio.runtime.getChannelDetail(moved.receipt);
+	assert.equal(received.agent.projectMachine, "", "Receiving a project must not add an agent profile");
+	assert.deepEqual(
+		(await studio.db.listAgents(true)).filter((a) => a.projectMachine === undefined).map((a) => a.name),
+		["tome"],
+	);
+	assert.equal(await readFile(join(received.agent.workspaceDir, "itinerary.md"), "utf8"), "Day 1");
+	const notes = await desk.runtime.createChannel({ agentId: chat.agentId, opening: "Arrival time" });
+	await desk.runtime.sendMessage(notes.id, { content: "When can I check in?" });
+	await visitPage(page, `${desk.url}/channel/${notes.id}`);
+	await button("Work location, This computer").click();
+	await location.getByLabel("Move this Git chat to").selectOption("studio.tome.test");
+	await location.getByRole("button", { name: "Review transfer" }).click();
+	await location.getByText(/Check-in is at noon/).waitFor();
+	await location.getByRole("button", { name: "Move to studio.tome.test" }).click();
+	await page.getByText(/Transferred to studio.tome.test/).waitFor();
+	assert.equal(await page.getByLabel("Message", { exact: true }).count(), 0);
+	const receipt = await desk.db.sqlite.get("SELECT receipt FROM tome_app_moves WHERE channel=?", notes.id);
+	const copy = await studio.runtime.getChannelDetail(receipt.receipt);
+	assert.equal(copy.messages.at(-1).content, "Check-in is at noon.");
+	assert.equal(await readFile(join(copy.agent.workspaceDir, "itinerary.md"), "utf8"), "Day 1");
+	await admin.bringToFront();
+	await admin.getByText("Access to this host", { exact: true }).click();
+	await admin.getByRole("group", { name: "Select local chats" }).waitFor({ state: "detached" });
+	await admin.getByText("Access to this host", { exact: true }).click();
+	const localChoice = admin.getByRole("group", { name: "Select local chats" }).getByRole("checkbox").first();
+	await localChoice.check();
+	await localChoice.uncheck();
+	const network = `${studio.url}/api/devices/network`;
+	const headers = { "x-tome-token": studio.token };
+	const [peer] = (await (await fetch(network, { headers })).json()).machines;
+	const changed = await fetch(network, {
+		method: "POST",
+		headers,
+		body: JSON.stringify({
+			action: "access",
+			machine: peer.id,
+			accessId: peer.accessId,
+			revision: peer.revision,
+			grants: { ...peer.grants, run: false },
+		}),
+	});
+	assert.equal(changed.status, 200);
+	await admin.getByRole("button", { name: "Save access" }).click();
+	await admin.getByText(/Access changed in another window/).waitFor();
+	await admin.getByRole("button", { name: "Load current access" }).click({ timeout: 4000 });
+	assert.equal(await admin.getByLabel("Start tasks").isChecked(), false);
+	await admin.getByRole("button", { name: "Revoke access" }).click();
+	await admin.getByRole("button", { name: "Revoke access" }).waitFor({ state: "hidden" });
+	assert.equal(await admin.getByLabel("Start tasks").isChecked(), false);
+	await visitPage(page, `${desk.url}/settings/devices`);
+	await page.getByRole("button", { name: /studio.tome.test.*Status only/ }).click();
+	assert.equal(await page.getByLabel("Remote chat", { exact: true }).count(), 0);
+	assert.equal(await button("Run task").count(), 0);
+	await collectPage(admin);
+	await admin.close();
+	assert.deepEqual(errors, []);
+	await collectPage(page);
+	console.log("Owner machine browser checks passed.");
+} finally {
+	await browser?.close();
+	await Promise.all(hosts.map((h) => h.close()));
+	await relay?.close();
+	await rm(root, { recursive: true, force: true });
+}

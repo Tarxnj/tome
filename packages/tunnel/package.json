@@ -1,0 +1,42 @@
+{
+	"name": "@tome/tunnel",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"description": "A self-hosted gateway and reconnecting Node.js client for private services.",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"bin": {
+		"tome-tunnel": "bin/tome-tunnel.mjs"
+	},
+	"exports": {
+		".": {
+			"source": "./src/index.ts",
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
+		},
+		"./cli": {
+			"source": "./src/cli.ts",
+			"types": "./dist/cli.d.ts",
+			"import": "./dist/cli.js",
+			"default": "./dist/cli.js"
+		}
+	},
+	"files": [
+		"dist",
+		"bin",
+		"README.md"
+	],
+	"scripts": {
+		"build": "tsc -p tsconfig.json"
+	},
+	"dependencies": {
+		"typebox": "1.4.9",
+		"ws": "8.23.2"
+	},
+	"engines": {
+		"node": ">=22.19.0 <26 || >=26.15.1"
+	},
+	"license": "MIT"
+}

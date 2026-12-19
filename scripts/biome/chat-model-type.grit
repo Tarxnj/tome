@@ -1,0 +1,14 @@
+language js
+
+or {
+	`$value.type === "chat"`,
+	`"chat" === $value.type`,
+	`$value.type !== "chat"`,
+	`"chat" !== $value.type`,
+	`$value.type == "chat"`,
+	`"chat" == $value.type`,
+	`$value.type != "chat"`,
+	`"chat" != $value.type`
+} as $check where {
+	register_diagnostic(span=$check, message="Use isModelType or getModelType from @tome/ai. The chat type field is optional.")
+}

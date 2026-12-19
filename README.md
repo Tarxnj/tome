@@ -1,0 +1,175 @@
+# <img src="docs/assets/tome.svg" width="36" height="36" align="absmiddle" alt=""> tome
+
+**tome is a local-first AI agent that works on your computer.** Ask it to build a site, fix a failing test or turn a folder of receipts into a report. Follow the edits as they happen, try the result beside the chat and ask for the next change. With the host running, you can pick up the same conversation on your phone.
+
+[Install](#install-the-workspace) · [First task](#start-a-conversation) · [Desktop tour](apps/workspace/docs/desktop.md) · [Documentation](#documentation) · [TypeScript framework](#tome-framework)
+
+![tome editing a concert page in chat. Live Preview shows the updated ticket price, doors and set times.](docs/assets/hero.png)
+
+_A scripted model wrote this concert page, then added the price and door time. The desktop workspace uses the Nocturne theme._
+
+## What makes tome different
+
+- **See what changed.** Watch [tool calls](apps/workspace/docs/chat-and-voice.md#follow-a-tool-call) stream in chat. Inspect a file diff in **Changes**, open a terminal or try a running app in [Preview](apps/workspace/docs/chat-and-voice.md#live-preview). Use **Screen** to take control of the agent’s browser.
+- **Try two approaches in parallel.** In a local Git project, use **Run in parallel** to send the same prompt to two or more connected models. Each gets its own branch and chat. [Background subagents](apps/workspace/docs/tasks.md#work-in-a-separate-folder) with write access can also work in separate Git worktrees. Inspect the results and choose what to merge.
+- **Come back to work in progress.** The host saves conversations, decisions and completed steps in SQLite. After a restart the runtime uses those records to [recover interrupted work](docs/durable-workflows.md). If an external service acted before tome saved the result, a retry can repeat that action. For actions that must happen only once, use a service that deduplicates requests with the same ID.
+- **Choose where work runs.** Pair your phone with your own host, run a project over SSH or [link computers](apps/workspace/docs/machines.md) to delegate tasks and transfer an idle Git conversation. Each host keeps its own files.
+- **Invite someone into one conversation.** A new [guest invitation](apps/workspace/docs/sharing.md) starts with the discussion. You can separately allow replies, history, notes, agent steering and access to a running preview. The owner handles tool approvals.
+- **Choose the model.** [Connect a provider](apps/workspace/docs/providers-and-auth.md) using a supported sign-in or API key, or point tome at Ollama, LM Studio or another compatible server. The bundled catalog covers 42 providers. Your connections determine which models you can use.
+
+## Install the workspace
+
+Use a regular Linux or macOS account with Git, curl, npm and [Node.js 22.19 or later](docs/install.md#nodejs-versions). **Node 26 requires 26.15.1 or later.** For the Linux desktop, install the [Rust, GTK and WebKitGTK prerequisites](apps/workspace/docs/desktop-and-cli.md#prerequisites-linux) first. The [installer](scripts/install.sh) downloads the current `main` branch and builds it locally. The first native build can take several minutes.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Tarxnj/tome/main/scripts/install.sh | sh
+```
+
+| Platform                | Launch                                                                                                                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Linux desktop           | Open **tome** in the app menu or run `~/.local/bin/tome-desktop`.                                                                                                              |
+| Linux browser or server | Use the [`--web` installer](apps/workspace/docs/desktop-and-cli.md#install-from-github) to skip the native build. Run `~/.local/bin/tome --open` on a computer with a browser. |
+| macOS                   | Run `~/.local/bin/tome --open` for the browser workspace.                                                                                                                      |
+| Windows                 | [Run this checkout](#run-this-checkout) and open the local workspace in a browser.                                                                                             |
+
+[Update or uninstall](apps/workspace/docs/desktop-and-cli.md#restart-update-or-remove) · [Back up your data](apps/workspace/docs/desktop-and-cli.md#data-and-backup) · [Use the CLI](apps/workspace/docs/desktop-and-cli.md#use-the-terminal)
+
+## Start a conversation
+
+1. Choose [Connect AI](apps/workspace/docs/desktop.md#try-a-first-task) and connect a model. Start with the default tome profile.
+2. Select **Choose project** below the message box to [use an existing folder](apps/workspace/docs/desktop-and-cli.md#choose-a-working-folder). For a first experiment, leave the project blank.
+3. Try **“Make a one-page poster for a jazz show in Winnipeg. Use a single HTML file and show me the preview.”** When the page appears, ask **“Add a $24 ticket price and show that doors open at 8.”**
+4. Compare the draft in **Preview** with the edit in **Changes**. Look in **Activity** for commands and **Chat files → Artifacts** for results the agent shared. Type `/` to find commands and skills.
+
+**Before opening a sensitive project**, review `/tools`. New workspaces allow enabled local tools to run without routine prompts, including file edits and shell commands. Turn on **Settings → General → Ask before acting** or use `/permissions` in one chat. Your chosen model provider receives the context sent with each request. Ask [“What can you do in this chat?”](apps/workspace/docs/model-context.md#ask-about-this-workspace) to check the current setup.
+
+## Work in tome
+
+| I want to…                               | Where to go                                                                                                                                                                                                                                              |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Keep different projects and instructions | Open the tome menu to [create a profile](apps/workspace/docs/desktop.md#switch-profiles). Each profile has its own chats, model preferences and tools. A project can be used with more than one profile.                                                 |
+| Try a website or inspect a document      | [Start a development server](apps/workspace/docs/chat-and-voice.md#run-a-project) or open a saved HTML page or PDF in Preview.                                                                                                                           |
+| Review a change                          | Open **Changes** for unified or split diffs. Use [Subagents](apps/workspace/docs/tasks.md) to inspect work, resolve conflicts and integrate a branch.                                                                                                    |
+| Keep working with the window closed      | On a managed Linux desktop, turn on [Keep running in background](apps/workspace/docs/desktop-and-cli.md#run-the-host-in-the-background). Open **⋯ → [Scheduled work](apps/workspace/docs/background-tasks.md)** in a chat. The computer must stay awake. |
+| Review a request from my phone           | [Pair an owner device](apps/workspace/docs/phone.md) through Tailscale Serve or your protected HTTPS gateway. Enable Web Push on a supported phone for approval alerts.                                                                                  |
+| Connect another service                  | [Add an MCP app or a skill](apps/workspace/docs/connections-and-skills.md), [call an A2A peer](apps/workspace/docs/subagents-and-a2a.md) or [run commands on an SSH machine](apps/workspace/docs/app-extensions.md#run-a-command-on-another-machine).    |
+| Customize the workspace                  | Choose **Black** or **Nocturne** in [Settings → Appearance](apps/workspace/docs/desktop-and-cli.md#customize-the-desktop-theme). Add [agent tools](apps/workspace/docs/app-extensions.md) or [UI extensions](apps/workspace/docs/ui-extensions.md).      |
+| Investigate a slow turn                  | Open **Settings → Data & Backup → [Local diagnostics](apps/workspace/docs/desktop.md#local-diagnostics)** on the host. Timing collection is off by default.                                                                                              |
+
+### Where work and permissions live
+
+The desktop window, browser and paired phone all talk to the host. The host binds to loopback by default, checks client access, encrypts saved credentials with AES-256-GCM and applies file tool restrictions. Pair only your own devices. For a collaborator, use a guest invitation and grant steering only to someone you trust with the chat’s tools and context.
+
+[Code Mode](packages/codemode/README.md) runs JavaScript in QuickJS WebAssembly with a 30-second deadline and a 64 MiB memory limit by default. Scripts can call the tools exposed to them under the current permission rules. Shell commands have the permissions of their execution environment. A Git worktree separates edits and shares those permissions. For stronger separation on Linux, see [private chat folders](apps/workspace/docs/desktop-and-cli.md#give-each-chat-its-own-files) and the [security model](apps/workspace/docs/security.md).
+
+## Run this checkout
+
+Use [Node.js 26.15.1 and npm 12](docs/install.md#set-up-a-source-checkout) for development. From a terminal, run the following.
+
+```sh
+git clone https://github.com/Tarxnj/tome.git
+cd tome
+npm ci --ignore-scripts
+npm run build
+npm start
+```
+
+Open [the local workspace](http://127.0.0.1:4188). To check the checkout, run `npm run verify`. It runs lint, builds the workspace, checks types, package boundaries and documentation, then runs the framework and application tests. The [verification guide](docs/install.md#run-the-source-checks) covers additional browser, recovery and package tests.
+
+## tome framework
+
+The [desktop app](apps/workspace/README.md) in [apps/workspace](apps/workspace) uses the same TypeScript packages you can use to build your own agent, service or interface. The [workspace host](apps/workspace/docs/architecture.md#application-boundaries) runs inside the app. The [plugin host and client](packages/spine/README.md) can run in another app. A standalone agent can skip both.
+
+```mermaid
+flowchart LR
+    desktop["Desktop, browser or paired phone"] --> client["@tome/spine/client"]
+    client --> host["Workspace host"]
+    host --> plugins["@tome/spine plugin host"]
+    plugins --> registry["Agent extensions"]
+    registry --> agent
+    host --> agent["Agent runtime"]
+    host --> data["Workspace data and credentials"]
+    agent --> engine["Execution engine"]
+    engine --> store["SQLite on this host"]
+    agent --> models["Local or cloud model"]
+    agent --> tools["Allowed tools"]
+    tools --> project["Files, terminals and connected apps"]
+```
+
+### Run an agent without an API key
+
+After building the checkout, save this example as `hello.ts` in the repository root and run `node hello.ts`. It uses the real agent loop with a scripted model and prints `Hello from tome.`
+
+```ts
+import { createRuntime, defineAgent } from "@tome/agent";
+import { contentText, createModels, fauxAssistantMessage, fauxProvider } from "@tome/ai";
+
+const provider = fauxProvider();
+provider.setResponses([fauxAssistantMessage("Hello from tome.")]);
+const models = createModels();
+models.setProvider(provider.provider);
+
+const model = provider.getModel();
+const agent = defineAgent({
+	name: "assistant",
+	model: { provider: model.provider, modelId: model.id },
+});
+
+const runtime = createRuntime({ models });
+try {
+	const { answer } = await runtime.run(agent, "Say hello.");
+	console.log(contentText(answer?.content ?? []));
+} finally {
+	await runtime.close();
+}
+```
+
+This example runs in memory. Choose [an execution engine](docs/engines.md) at runtime creation to save work across restarts. A [durable job](docs/durable-workflows.md) can also run without a model. Use `defineExtension` to [add agent tools and hooks](docs/layout.md#choose-an-extension-point). To add both a service and agent tools to the workspace, use [a workspace plugin](apps/workspace/docs/app-extensions.md#how-the-workspace-runs-plugins).
+
+For a custom job, start with [named checkpoints](docs/durable-workflows.md). Run `node examples/checkpoint-task.ts` to prepare a draft in one process and approve it in another. Run `node examples/plugin-application.ts` to try a standalone app with a plugin and a client.
+
+### Packages
+
+The repository links these packages locally. To use them elsewhere, [install selected packages](docs/install.md#use-packages-in-another-application) from the packed archives. See the [package guide](docs/framework.md#packages) and [runnable examples](examples/README.md).
+
+| Package                                                           | Responsibility                                                           |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| [`@tome/agent`](packages/agent/README.md)                         | Agent loop, conversations, context compaction, tools, subagents and CLI. |
+| [`@tome/ai`](packages/ai/README.md)                               | Model registry, authentication, streaming, audio and image APIs.         |
+| [`@tome/core`](packages/core/README.md)                           | Workflow and engine contracts, checkpoints, schedules and cancellation.  |
+| [`@tome/engine-sqlite`](packages/engine-sqlite/README.md)         | Local durable tasks, signals, timers, leases and recovery.               |
+| [`@tome/engine-postgres`](packages/engine-postgres/README.md)     | PostgreSQL storage, work claims and notifications across hosts.          |
+| [`@tome/engine-cloudflare`](packages/engine-cloudflare/README.md) | Cloudflare Workflows adapter and Durable Object storage helpers.         |
+| [`@tome/browser`](packages/browser/README.md)                     | Browser workers, SQLite storage in a private filesystem and voice calls. |
+| [`@tome/tools`](packages/tools/README.md)                         | File and shell tools, tool search and Code Mode integration.             |
+| [`@tome/codemode`](packages/codemode/README.md)                   | QuickJS sandbox with registered host functions.                          |
+| [`@tome/images`](packages/images/README.md)                       | Image inspection and resizing for model limits.                          |
+| [`@tome/environments`](packages/environments/README.md)           | Local and SSH file operations, commands and terminal sessions.           |
+| [`@tome/mcp`](packages/mcp/README.md)                             | MCP client over standard I/O or streaming HTTP.                          |
+| [`@tome/spine`](packages/spine/README.md)                         | Plugin services, clients, resource permissions and workers.              |
+| [`@tome/tables`](packages/tables/README.md)                       | Typed application tables and queries.                                    |
+| [`@tome/tunnel`](packages/tunnel/README.md)                       | Optional self-hosted gateway and outbound client.                        |
+| [`@tome/telemetry`](packages/telemetry/README.md)                 | Opt-in spans, metrics and trace propagation.                             |
+
+## Documentation
+
+| Topic               | Guides and contracts                                                                                                                                                     |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Desktop and phone   | [App guide](apps/workspace/docs/README.md) · [Chat, preview, Git and voice](apps/workspace/docs/chat-and-voice.md) · [Phone](apps/workspace/docs/phone.md)               |
+| Working together    | [Guest sharing](apps/workspace/docs/sharing.md) · [Linked machines](apps/workspace/docs/machines.md) · [Plugins](apps/workspace/docs/app-extensions.md)                  |
+| Workspace internals | [HTTP and Node API](apps/workspace/docs/http-api.md) · [App specification](apps/workspace/docs/spec.md) · [Security](apps/workspace/docs/security.md)                    |
+| Agent development   | [Framework guide](docs/README.md) · [Run an agent](docs/framework.md#run-an-agent) · [Runtime contract](docs/runtime-contract.md) · [Architecture](docs/architecture.md) |
+| Framework contracts | [API reference](docs/api/README.md) · [Framework specification](docs/spec.md) · [Engines](docs/engines.md)                                                               |
+
+## Find your way around the code
+
+| What you want to change                       | Where to start                                                                                                         |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Chat, desktop, devices or another app feature | [App code map and feature index](apps/workspace/docs/source-layout.md#feature-index)                                   |
+| Agent behavior, tools or durable storage      | [Framework code map](docs/layout.md) · [Imports and package boundaries](docs/layout.md#imports-and-package-boundaries) |
+| A new plugin or a running service             | [Choose an extension point](docs/layout.md#choose-an-extension-point)                                                  |
+| A fix spanning the app and framework          | [Contributor guide for people and agents](AGENTS.md)                                                                   |
+
+## License
+
+MIT · Version 0.0.1 · [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.txt)

@@ -1,0 +1,43 @@
+import type { ServerResponse } from "node:http";
+
+export function pairingPage(res: ServerResponse, state: "pair" | "retry" | "continue" = "pair"): void {
+	res.writeHead(state === "retry" ? 401 : 200, {
+		"content-type": "text/html; charset=utf-8",
+		"cache-control": "no-store",
+		"referrer-policy": "same-origin",
+		"content-security-policy":
+			"default-src 'none'; manifest-src 'self'; img-src 'self'; form-action 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+	});
+	const form = `
+	<h1>Pair this phone</h1>
+	<p>On your computer, open <b>Settings → Devices</b> and select <b>Get pairing code</b>.</p>
+	${state === "retry" ? '<p role="alert">That code didn’t work. Check the digits or get a new code on your computer.</p>' : ""}
+	<form method="post" action="/pair">
+		<label for="code">Pairing code</label>
+		<input id="code" name="code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="one-time-code" required placeholder="00000000">
+		<label for="name">Device name</label>
+		<input id="name" name="name" maxlength="60" value="My phone" autocomplete="off" required>
+		<button>Pair this device</button>
+	</form>
+	<small>Pair only your own phone. It can use your chats, edit files and run tools.</small>`;
+	res.end(`<!doctype html><html lang="en"><head>
+	<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+	<title>Connect to tome</title><link rel="manifest" href="/tome.webmanifest"><link rel="apple-touch-icon" href="/tome-icon.png">
+	<style>
+	:root{color-scheme:dark;font:16px/1.5 system-ui;--ink:#f5f5f5;--muted:#b4b4b4;--border:#393939;--surface:#1b1b1b;--base:#101010;--focus:#fff}
+	*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--base);display:grid;min-height:100svh;place-items:center;padding:18px}
+	main{max-width:25rem;width:100%;padding:clamp(22px,6vw,34px);background:var(--surface);border:1px solid var(--border);border-radius:22px;box-shadow:0 12px 40px #13172908}
+	header{display:flex;gap:10px;align-items:center;font-size:1.1rem;font-weight:650}img{border-radius:10px}
+	h1{margin:26px 0 8px;line-height:1.14;letter-spacing:-.04em;font-size:1.8rem}
+	p,small{color:var(--muted);font-size:.92rem;margin:0}small{display:block;font-size:.8rem;margin-top:18px}b{color:var(--ink);font-weight:550}
+	label{display:block;margin:20px 0 6px;font-size:.9rem;font-weight:550}
+	input,button,a{display:block;width:100%;font:inherit;padding:12px 14px;border:1px solid var(--border);border-radius:11px;background:var(--surface);color:var(--ink)}
+	input{min-width:0;background:var(--base)}input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+	#code{font:600 1.4rem ui-monospace,monospace;letter-spacing:.24em;text-align:center}
+	button,a{margin-top:24px;background:var(--ink);border:0;color:var(--surface);font-weight:600;text-align:center;text-decoration:none;cursor:pointer}
+	[role=alert]{margin-top:16px;color:#ffaca8}
+	</style></head><body><main>
+	<header><img src="/tome-icon.png" width="38" height="38" alt="">tome</header>
+	${state === "continue" ? '<h1>Continue to tome</h1><p>Open your workspace or pair this phone with your computer.</p><a href="/">Open tome</a>' : form}
+	</main></body></html>`);
+}

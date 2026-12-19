@@ -1,0 +1,46 @@
+{
+	"name": "@tome/images",
+	"version": "0.0.1",
+	"type": "module",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"sideEffects": false,
+	"exports": {
+		".": {
+			"source": "./src/index.ts",
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
+		},
+		"./node": {
+			"source": "./src/node.ts",
+			"types": "./dist/node.d.ts",
+			"import": "./dist/node.js",
+			"default": "./dist/node.js"
+		},
+		"./cloudflare": {
+			"source": "./src/cloudflare.ts",
+			"types": "./dist/cloudflare.d.ts",
+			"import": "./dist/cloudflare.js",
+			"default": "./dist/cloudflare.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"files": [
+		"dist",
+		"README.md"
+	],
+	"scripts": {
+		"build": "tsc -p tsconfig.json"
+	},
+	"dependencies": {
+		"@tome/ai": "0.0.1",
+		"@silvia-odwyer/photon": "0.3.3"
+	},
+	"engines": {
+		"node": ">=22.19.0 <26 || >=26.15.1"
+	},
+	"private": true,
+	"description": "Image format detection, EXIF orientation, model-limit resizing, and Photon WASM processors for Node and Cloudflare.",
+	"license": "MIT"
+}

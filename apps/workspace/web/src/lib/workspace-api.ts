@@ -1,0 +1,264 @@
+import {
+	BootstrapDataSchema,
+	UserSettingsSchema,
+	ModelCatalogueSchema,
+	OAuthSessionStateSchema,
+	AgentSchema,
+	ChannelSummarySchema,
+	TranscriptPageSchema,
+	ChannelDetailSchema,
+	SubagentRunSummarySchema,
+	ChatFileSchema,
+	AttachmentSummarySchema,
+	SkillSchema,
+	GlobalSearchResultSchema,
+	BackupInfoSchema,
+	TomeImportSummarySchema,
+	ApprovalRequestSchema,
+	ApprovalRuleSchema,
+	AuditEventSchema,
+	DirectoryAppSchema,
+	McpServerConfigSchema,
+	A2aPeerConfigSchema,
+	ComputerControlStateSchema,
+	ComputerActivityEntrySchema,
+	WorkspaceFileEntrySchema,
+	WorkspaceFilePreviewSchema,
+} from "@tome/shared";
+import { Type, type TSchema } from "typebox";
+import type {
+	ApprovalDecision,
+	ChannelSummary,
+	CreateChannelInput,
+	SendMessageInput,
+	CreateA2aPeerInput,
+	CreateApprovalRuleInput,
+	CreateMcpServerInput,
+	CreateSkillInput,
+	McpServerConfig,
+	ThinkingLevel,
+	ToolChanges,
+	UpdateAgentInput,
+	UpdateSettingsInput,
+	UpdateSkillInput,
+} from "@tome/shared";
+import { requestData, successResponse } from "./http-client.js";
+import { downloadAuthenticatedFile, fetchDownload } from "./downloads.js";
+
+const messageResponse = Type.Object({
+	channel: ChannelSummarySchema,
+	runId: Type.Union([Type.String(), Type.Null()]),
+	submissionId: Type.Optional(Type.Integer()),
+});
+function postJson<S extends TSchema>(schema: S, path: string, body?: unknown) {
+	return requestData(schema, path, { method: "POST", body: JSON.stringify(body) });
+}
+function patchJson<S extends TSchema>(schema: S, path: string, body: unknown) {
+	return requestData(schema, path, { method: "PATCH", body: JSON.stringify(body) });
+}
+function deleteJson<S extends TSchema>(schema: S, path: string) {
+	return requestData(schema, path, { method: "DELETE" });
+}
+export const api = {
+	terminals: (agentId: string, channelId: string) =>
+		requestData(Type.Array(Type.String()), `/api/terminals?${new URLSearchParams({ agentId, channelId })}`),
+
+	voice: () =>
+		requestData(
+			Type.Object({
+				service: Type.Union([Type.String(), Type.Null()]),
+				hostPlayback: Type.Optional(Type.Boolean()),
+			}),
+			"/api/voice",
+		),
+	transcribe: (audio: Blob, signal: AbortSignal) =>
+		requestData(Type.Object({ text: Type.String() }), "/api/voice/transcribe", {
+			method: "POST",
+			headers: { "content-type": audio.type },
+			body: audio,
+			signal,
+		}),
+	bootstrap: () => requestData(BootstrapDataSchema, "/api/bootstrap"),
+	updateSettings: (patch: UpdateSettingsInput) => patchJson(UserSettingsSchema, "/api/settings", patch),
+
+	getCatalogue: () => requestData(ModelCatalogueSchema, "/api/models/catalogue"),
+	saveApiKey: (provider: string, apiKey: string) =>
+		postJson(ModelCatalogueSchema, "/api/ai/api-key", { provider, apiKey }),
+	saveEndpoint: (input: {
+		id: string;
+		name: string;
+		baseUrl: string;
+		apiKey?: string;
+		defaultModel?: string;
+		models?: string[];
+	}) => postJson(ModelCatalogueSchema, "/api/ai/endpoint", input),
+	discoverEndpoint: (baseUrl: string, apiKey?: string) =>
+		postJson(Type.Object({ models: Type.Array(Type.String()) }), "/api/ai/endpoint/discover", { baseUrl, apiKey }),
+	setDefaultModel: (provider: string, modelId?: string | null, thinking?: ThinkingLevel) =>
+		postJson(ModelCatalogueSchema, "/api/ai/default", { provider, modelId, thinking }),
+	removeConnection: (providerId: string) =>
+		deleteJson(ModelCatalogueSchema, `/api/ai/connections/${encodeURIComponent(providerId)}`),
+	startOAuth: (provider: string) => postJson(OAuthSessionStateSchema, "/api/ai/oauth/start", { provider }),
+	getOAuth: (id: string) => requestData(OAuthSessionStateSchema, `/api/ai/oauth/${encodeURIComponent(id)}`),
+	submitOAuthCode: (id: string, code: string) =>
+		postJson(OAuthSessionStateSchema, `/api/ai/oauth/${encodeURIComponent(id)}/submit`, { code }),
+	cancelOAuth: (id: string) => postJson(successResponse, `/api/ai/oauth/${encodeURIComponent(id)}/cancel`),
+
+	listAgents: (includeHidden = true) =>
+		requestData(Type.Array(AgentSchema), `/api/agents?includeHidden=${includeHidden ? "1" : "0"}`),
+	getAgent: (id: string) => requestData(AgentSchema, `/api/agents/${encodeURIComponent(id)}`),
+
+	changeTools: (id: string, changes: ToolChanges) =>
+		patchJson(successResponse, `/api/agents/${encodeURIComponent(id)}/tools`, changes),
+	createProfile: (input: import("@tome/shared").CreateProfileInput) => postJson(AgentSchema, "/api/agents", input),
+	updateAgent: (id: string, patch: UpdateAgentInput) =>
+		patchJson(AgentSchema, `/api/agents/${encodeURIComponent(id)}`, patch),
+	deleteAgent: (id: string) => deleteJson(successResponse, `/api/agents/${encodeURIComponent(id)}`),
+
+	listChannels: () => requestData(Type.Array(ChannelSummarySchema), "/api/channels"),
+	createChannel: (input: CreateChannelInput) => postJson(messageResponse, "/api/channels", input),
+	getEarlierMessages: (id: string, through: number) =>
+		requestData(TranscriptPageSchema, `/api/channels/${encodeURIComponent(id)}/history?through=${through}`),
+	getChannel: (id: string) => requestData(ChannelDetailSchema, `/api/channels/${encodeURIComponent(id)}?history=page`),
+	updateChannel: (
+		id: string,
+		patch: Partial<
+			Pick<ChannelSummary, "summary" | "pinned" | "modelProvider" | "modelId" | "thinkingLevel" | "approvalMode">
+		>,
+	) => patchJson(ChannelSummarySchema, `/api/channels/${encodeURIComponent(id)}`, patch),
+	deleteChannel: (id: string) => deleteJson(successResponse, `/api/channels/${encodeURIComponent(id)}`),
+	sendMessage: (channelId: string, input: SendMessageInput) =>
+		postJson(messageResponse, `/api/channels/${encodeURIComponent(channelId)}/messages`, input),
+	stopChannel: (channelId: string, runId: string) =>
+		postJson(
+			successResponse,
+			`/api/channels/${encodeURIComponent(channelId)}/stop?runId=${encodeURIComponent(runId)}`,
+		),
+	markRead: (channelId: string, at: string) =>
+		postJson(successResponse, `/api/channels/${encodeURIComponent(channelId)}/read?at=${encodeURIComponent(at)}`),
+	forkChannel: (channelId: string, atEntryId?: number) =>
+		postJson(ChannelSummarySchema, `/api/channels/${encodeURIComponent(channelId)}/fork`, { atEntryId }),
+	compactChannel: (channelId: string, instructions?: string) =>
+		postJson(
+			Type.Object({ status: Type.String(), error: Type.Optional(Type.String()) }),
+			`/api/channels/${encodeURIComponent(channelId)}/compact`,
+			instructions ? { instructions } : {},
+		),
+	listSubagents: (channelId?: string) =>
+		requestData(
+			Type.Array(SubagentRunSummarySchema),
+			`/api/subagents${channelId ? `?channelId=${encodeURIComponent(channelId)}` : ""}`,
+		),
+
+	chatFiles: (search: string, origin = "") =>
+		requestData(
+			Type.Array(ChatFileSchema),
+			`/api/attachments?origin=${encodeURIComponent(origin)}&q=${encodeURIComponent(search)}`,
+		),
+	uploadAttachment: (input: { channelId?: string | null; filename: string; mimeType: string; dataBase64: string }) =>
+		postJson(AttachmentSummarySchema, "/api/attachments", input),
+
+	deleteSavedTool: (agentId: string, name: string) =>
+		deleteJson(successResponse, `/api/agents/${encodeURIComponent(agentId)}/tools/${encodeURIComponent(name)}`),
+	listSkills: () => requestData(Type.Array(SkillSchema), "/api/skills"),
+	createSkill: (input: CreateSkillInput) => postJson(SkillSchema, "/api/skills", input),
+	updateSkill: (slug: string, patch: UpdateSkillInput) =>
+		patchJson(SkillSchema, `/api/skills/${encodeURIComponent(slug)}`, patch),
+	deleteSkill: (slug: string) => deleteJson(successResponse, `/api/skills/${encodeURIComponent(slug)}`),
+
+	searchGlobal: (q: string, profileId: string, limit = 15) =>
+		requestData(
+			GlobalSearchResultSchema,
+			`/api/search?q=${encodeURIComponent(q)}&limit=${limit}&profile=${encodeURIComponent(profileId)}`,
+		),
+	listBackups: () => requestData(Type.Array(BackupInfoSchema), "/api/backups"),
+	createBackup: () => postJson(BackupInfoSchema, "/api/backup"),
+	deleteBackup: (filename: string) => deleteJson(successResponse, `/api/backups/${encodeURIComponent(filename)}`),
+	importArchive: (archive: unknown, verifyChecksum = true) =>
+		postJson(TomeImportSummarySchema, "/api/import", { archive, verifyChecksum }),
+
+	decideApproval: (id: string, decision: ApprovalDecision) =>
+		postJson(ApprovalRequestSchema, `/api/approvals/${encodeURIComponent(id)}/decide`, { decision }),
+	listApprovalRules: () => requestData(Type.Array(ApprovalRuleSchema), "/api/approval-rules"),
+	createApprovalRule: (input: CreateApprovalRuleInput) => postJson(ApprovalRuleSchema, "/api/approval-rules", input),
+	deleteApprovalRule: (id: string) => deleteJson(successResponse, `/api/approval-rules/${encodeURIComponent(id)}`),
+
+	listAudit: (agentId?: string) =>
+		requestData(
+			Type.Array(AuditEventSchema),
+			`/api/audit${agentId ? `?agentId=${encodeURIComponent(agentId)}` : ""}`,
+		),
+
+	appSignIn: (app: McpServerConfig) =>
+		postJson(
+			Type.Object({ url: Type.String() }),
+			`/api/apps/${encodeURIComponent(app.id)}/${app.googleSignIn ? "google-sign-in" : "sign-in"}`,
+		),
+	previewPdf: async (id: string, signal: AbortSignal, path?: string) => {
+		const response = await fetchDownload(path ?? `/api/attachments/${encodeURIComponent(id)}`, signal);
+		const bytes = await response.blob();
+		if ((await bytes.slice(0, 5).text()) !== "%PDF-") throw new Error("This file has no PDF header.");
+		return bytes.slice(0, bytes.size, "application/pdf");
+	},
+	previewDocument: (id: string) =>
+		requestData(Type.Object({ text: Type.String() }), `/api/attachments/${encodeURIComponent(id)}/preview`),
+	searchApps: (q: string) => postJson(Type.Array(DirectoryAppSchema), "/api/apps/search", { q }),
+	listApps: () => requestData(Type.Array(McpServerConfigSchema), "/api/apps"),
+	createApp: (input: CreateMcpServerInput) => postJson(McpServerConfigSchema, "/api/apps", input),
+	updateApp: (id: string, patch: { enabled?: boolean; agentIds?: string[] }) =>
+		patchJson(McpServerConfigSchema, `/api/apps/${encodeURIComponent(id)}`, patch),
+	deleteApp: (id: string) => deleteJson(successResponse, `/api/apps/${encodeURIComponent(id)}`),
+	reconnectApp: (id: string) => postJson(McpServerConfigSchema, `/api/apps/${encodeURIComponent(id)}/reconnect`),
+	listA2aPeers: () => requestData(Type.Array(A2aPeerConfigSchema), "/api/a2a/peers"),
+	createA2aPeer: (input: CreateA2aPeerInput) => postJson(A2aPeerConfigSchema, "/api/a2a/peers", input),
+	updateA2aPeer: (id: string, patch: { enabled?: boolean }) =>
+		patchJson(A2aPeerConfigSchema, `/api/a2a/peers/${encodeURIComponent(id)}`, patch),
+	deleteA2aPeer: (id: string) => deleteJson(successResponse, `/api/a2a/peers/${encodeURIComponent(id)}`),
+	refreshA2aPeer: (id: string) => postJson(A2aPeerConfigSchema, `/api/a2a/peers/${encodeURIComponent(id)}/refresh`),
+
+	getComputerStatus: (agentId: string) =>
+		requestData(ComputerControlStateSchema, `/api/computers/${encodeURIComponent(agentId)}/status`),
+	getComputerActivity: (agentId: string) =>
+		requestData(Type.Array(ComputerActivityEntrySchema), `/api/computers/${encodeURIComponent(agentId)}/activity`),
+	listWorkspaceFiles: (agentId: string, path: string, channelId: string) =>
+		requestData(
+			Type.Object({
+				path: Type.String(),
+				entries: Type.Array(WorkspaceFileEntrySchema),
+				machine: Type.Optional(Type.String()),
+			}),
+			`/api/computers/${encodeURIComponent(agentId)}/files?path=${encodeURIComponent(path)}&channelId=${encodeURIComponent(channelId)}`,
+		),
+	transferWorkspaceFile: (agentId: string, channelId: string, machine: string, path: string, dataBase64?: string) => {
+		const url = `/api/computers/${encodeURIComponent(agentId)}/transfer?${new URLSearchParams({ machine, channelId, path })}`;
+		return dataBase64 === undefined
+			? downloadAuthenticatedFile(url, path.slice(path.lastIndexOf("/") + 1))
+			: postJson(Type.Object({ path: Type.String() }), url, { dataBase64 });
+	},
+	saveWorkspaceFile: (agentId: string, path: string, channelId: string, version: string, content: string) =>
+		patchJson(
+			Type.Object({ path: Type.String() }),
+			`/api/computers/${encodeURIComponent(agentId)}/file?${new URLSearchParams({ path, channelId })}`,
+			{ version, content },
+		),
+	readWorkspaceFile: (agentId: string, path: string, channelId: string) =>
+		requestData(
+			WorkspaceFilePreviewSchema,
+			`/api/computers/${encodeURIComponent(agentId)}/file?path=${encodeURIComponent(path)}&channelId=${encodeURIComponent(channelId)}`,
+		),
+	setComputerControl: (agentId: string, holder: "agent" | "human") =>
+		postJson(ComputerControlStateSchema, `/api/computers/${encodeURIComponent(agentId)}/control`, { holder }),
+	resetTerminal: (agentId: string, channelId: string) =>
+		postJson(
+			ComputerControlStateSchema,
+			`/api/computers/${encodeURIComponent(agentId)}/terminal/reset?channelId=${encodeURIComponent(channelId)}`,
+		),
+	navigateBrowser: (agentId: string, url: string) =>
+		postJson(
+			Type.Object({ url: Type.String(), title: Type.String() }),
+			`/api/computers/${encodeURIComponent(agentId)}/browser/navigate`,
+			{
+				url,
+			},
+		),
+};

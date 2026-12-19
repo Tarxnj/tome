@@ -1,0 +1,4 @@
+assistant.example.org {
+	header Referrer-Policy no-referrer
+	reverse_proxy 127.0.0.1:4189
+}

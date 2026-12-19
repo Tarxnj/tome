@@ -1,0 +1,125 @@
+import { createModels } from "@tome/ai";
+import { expect, it } from "vitest";
+import { createRuntime, defineCheckpointTask, defineWorkflow } from "../src/index.ts";
+
+it.each(["group", "individual"])("resumes a checkpoint after timers and %s child waits", async (mode) => {
+	const leaf = defineWorkflow<string, string>({
+		name: "leaf",
+		async run(_, value) {
+			return value;
+		},
+	});
+	const task = defineCheckpointTask<string[], { phase: "wait" }, string[]>({
+		name: "collect",
+		initial: () => ({ phase: "wait" }),
+		phases: {
+			async wait({ checkpoint, stepIndex, input, wake }) {
+				if (stepIndex === 0) return { status: "sleeping", checkpoint, until: Date.now() };
+				if (stepIndex === 1) {
+					expect(wake).toEqual({ kind: "timeout" });
+					return { status: "waiting", checkpoint, runIds: [] };
+				}
+				if (stepIndex === 2) {
+					expect(wake).toEqual({ kind: "children", outcomes: [] });
+					return { status: "waiting", checkpoint, runIds: input, policy: "any" };
+				}
+				if (wake?.kind !== "children") throw new Error("Missing child results");
+				if (stepIndex === 3) {
+					expect(wake.outcomes).toHaveLength(1);
+					expect(input).toContain(wake.outcomes[0]?.runId);
+					return { status: "waiting", checkpoint, runIds: input };
+				}
+				return { status: "completed", result: wake.outcomes.map((r) => r.runId) };
+			},
+		},
+	});
+	const collect =
+		mode === "group"
+			? task.workflow
+			: defineWorkflow<string[], string[]>({
+					name: task.workflow.name,
+					run({ waitForAnyChild: _group, ...wf }, input) {
+						return task.workflow.run(wf, input);
+					},
+				});
+	const runtime = createRuntime({
+		models: createModels(),
+		workflows: [leaf, collect],
+		activities: task.activities,
+	});
+	try {
+		const children = await Promise.all(["one", "two"].map((value) => runtime.startWorkflow(leaf, value)));
+		await Promise.all(children.map((child) => child.result()));
+		const ids = children.map((child) => child.runId);
+		const handle = await runtime.startWorkflow(collect, ids);
+		expect(await handle.result()).toEqual({ status: "completed", value: ids });
+	} finally {
+		await runtime.close();
+	}
+});
+
+it("reports missing phases, invalid sleeps and typed task failures", async () => {
+	const task = defineCheckpointTask<string, { phase: string }, string>({
+		name: "validate",
+		initial: (phase) => ({ phase }),
+		phases: {
+			async invalid({ checkpoint }) {
+				return { status: "sleeping", checkpoint };
+			},
+			async decline() {
+				return { status: "failed", error: "Declined", code: "DECLINED" };
+			},
+		},
+	});
+	const runtime = createRuntime({ models: createModels(), workflows: [task.workflow], activities: task.activities });
+	try {
+		const run = async (phase: string) => (await runtime.startWorkflow(task.workflow, phase)).result();
+		expect(await run("decline")).toEqual({ status: "failed", error: { message: "Declined", code: "DECLINED" } });
+		expect(await run("invalid")).toMatchObject({
+			status: "failed",
+			error: { message: expect.stringContaining("requires until or signals") },
+		});
+		for (const phase of ["missing", "constructor", "toString", "__proto__"]) {
+			expect(await run(phase)).toMatchObject({
+				status: "failed",
+				error: { message: expect.stringContaining(`no handler for phase "${phase}"`) },
+			});
+		}
+	} finally {
+		await runtime.close();
+	}
+});
+
+it("runs the abort phase once when the engine only supports callback cleanup", async () => {
+	const entered = Promise.withResolvers<void>();
+	const cleanup: string[] = [];
+	const task = defineCheckpointTask<null, { phase: "review" }, null>({
+		name: "review",
+		initial: () => ({ phase: "review" }),
+		phases: {
+			async review({ checkpoint }) {
+				entered.resolve();
+				return { status: "sleeping", checkpoint, signals: [{ signal: "approve", key: "x" }] };
+			},
+		},
+		async abort({ checkpoint }) {
+			cleanup.push(checkpoint.phase);
+		},
+	});
+	const review = defineWorkflow<null, null>({
+		name: task.workflow.name,
+		run({ withCleanup: _cleanup, ...wf }, input) {
+			return task.workflow.run(wf, input);
+		},
+	});
+	const runtime = createRuntime({ models: createModels(), workflows: [review], activities: task.activities });
+	try {
+		const run = await runtime.startWorkflow(review, null);
+		await entered.promise;
+		await run.cancel("withdrawn");
+		expect(await run.result()).toMatchObject({ status: "cancelled" });
+		expect(cleanup).toEqual(["review"]);
+	} finally {
+		await runtime.close();
+	}
+}, 5000);

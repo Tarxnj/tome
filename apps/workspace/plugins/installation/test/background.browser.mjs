@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import { createTestHost, collectPage, webDistDir } from "../../../test/browser/browser-host.mjs";
+
+export async function checkHostControls(browser) {
+	const fixture = await createTestHost({ webDistDir, backgroundHost: "service" });
+	const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+	const requests = [];
+	try {
+		await fixture.host.db.updateSettings({ onboardingCompleted: true });
+		await page.route("**/api/installation/background", async (route) => {
+			requests.push(route.request().postDataJSON());
+			await route.fulfill({ status: 202, json: { restarting: false } });
+		});
+		await fixture.open(page, "/settings/extensions");
+		await page.getByRole("switch", { name: "Enable host plugin Notes" }).click();
+		await page.getByText("Off on this host", { exact: true }).waitFor({ timeout: 3000 });
+		await page
+			.getByRole("navigation", { name: "Settings sections" })
+			.getByRole("button", { name: "General" })
+			.click();
+		const toggle = page.getByRole("switch", { name: "Keep running in background" });
+		await toggle.waitFor({ timeout: 10000 });
+		assert.equal(await toggle.getAttribute("aria-checked"), "true");
+		await toggle.click();
+		const dialog = page.getByRole("dialog");
+		await dialog.getByRole("button", { name: "Turn off and stop host" }).waitFor();
+		await dialog.getByRole("button", { name: "Cancel" }).click();
+		await dialog.waitFor({ state: "hidden" });
+		assert.deepEqual(requests, []);
+		const tabs = page.getByRole("navigation", { name: "Settings sections" });
+		await tabs.getByRole("button", { name: "Devices" }).click();
+		await toggle.waitFor({ timeout: 5000 });
+		assert.equal(await toggle.getAttribute("aria-checked"), "true");
+		await toggle.click();
+		await dialog.getByRole("button", { name: "Cancel" }).click();
+		await dialog.waitFor({ state: "hidden" });
+		await tabs.getByRole("button", { name: "General" }).click();
+		await page.getByRole("button", { name: "Stop host" }).click();
+		await dialog.getByRole("button", { name: "Stop host" }).click();
+		await dialog.getByText("You can close this window.", { exact: false }).waitFor();
+		assert.deepEqual(requests, [{ action: "stop" }]);
+		await collectPage(page);
+	} finally {
+		await page.close();
+		await fixture.dispose();
+	}
+}

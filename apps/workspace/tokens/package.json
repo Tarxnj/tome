@@ -1,0 +1,17 @@
+{
+	"name": "@tome/tokens",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./palette.css": "./dist/palette.css",
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js"
+		}
+	},
+	"scripts": {
+		"build": "tsc -p tsconfig.json && node build-palette.mjs",
+		"check": "tsc -p tsconfig.json --noEmit"
+	}
+}

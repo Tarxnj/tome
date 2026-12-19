@@ -1,0 +1,13 @@
+{
+	"extends": "./tsconfig.base.json",
+	"compilerOptions": {
+		"noEmit": true,
+		"lib": ["ES2024", "DOM", "DOM.Iterable"],
+		"allowImportingTsExtensions": true,
+		"paths": {
+			"@/*": ["./web/src/*"]
+		}
+	},
+	"exclude": ["test/types"],
+	"include": ["test/**/*.ts", "plugins/*/test/**/*.ts", "tokens/test/**/*.ts", "examples/**/*.ts"]
+}

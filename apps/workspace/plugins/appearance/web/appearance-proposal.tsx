@@ -1,0 +1,148 @@
+import { AppearanceProposalSchema, trySchema, type AppearanceProposal } from "@tome/shared";
+import { useEffect, useMemo, useState } from "react";
+import { useTheme } from "./theme";
+import { promotePins, useLayout } from "../../workspace/web/layout";
+import { Button, Modal } from "@/components/ui/primitives";
+
+function describe(change: AppearanceProposal) {
+	return [
+		change.theme && `${change.theme[0]?.toUpperCase() + change.theme.slice(1)} mode`,
+		change.wallpaper && (change.wallpaper === "Plain" ? "No wallpaper" : `${change.wallpaper} wallpaper`),
+		change.chatVisibility !== undefined && `Chat visibility ${change.chatVisibility}%`,
+		change.chatBlur !== undefined && `Chat blur ${change.chatBlur}px`,
+		change.palette && `${change.palette.name} colors`,
+		change.motion && `${change.motion} background`,
+		change.font && `${change.font} type`,
+		change.bubbles && `Bubbles ${change.bubbles.toLowerCase()}`,
+		change.sound && `Sound ${change.sound.toLowerCase()}`,
+		change.textSize && `${change.textSize} text`,
+		change.readingWidth && `${change.readingWidth} width`,
+		change.pinFirst &&
+			`Pin ${change.pinFirst.map((name) => name[0]?.toUpperCase() + name.slice(1)).join(" → ")} first`,
+	]
+		.filter(Boolean)
+		.join(" · ");
+}
+
+export function AppearanceProposalCard({ value }: { value: unknown }) {
+	const proposal = useMemo(() => trySchema(AppearanceProposalSchema, value).data, [value]);
+	return proposal ? <Proposal changes={proposal} /> : null;
+}
+
+function Proposal({ changes }: { changes: AppearanceProposal }) {
+	const theme = useTheme();
+	const { current, pinned, update } = useLayout();
+	const { setPreview } = theme;
+	const [open, setOpen] = useState(false);
+	const [undo, setUndo] = useState<{ pins?: string[]; restore: () => void } | null>(null);
+	useEffect(() => {
+		if (!open) return;
+		setPreview(changes);
+		return () => setPreview(undefined);
+	}, [open, changes, setPreview]);
+
+	const first = changes.pinFirst;
+	const applied =
+		(!changes.theme || changes.theme === theme.theme) &&
+		(!changes.wallpaper || changes.wallpaper === theme.wallpaper) &&
+		(changes.chatVisibility === undefined || changes.chatVisibility === theme.chatVisibility) &&
+		(changes.chatBlur === undefined || changes.chatBlur === theme.chatBlur) &&
+		(!changes.palette ||
+			(theme.palette &&
+				changes.palette.name === theme.palette.name &&
+				changes.palette.light === theme.palette.light &&
+				changes.palette.dark === theme.palette.dark &&
+				changes.palette.sky === theme.palette.sky &&
+				changes.palette.horizon === theme.palette.horizon)) &&
+		(!changes.motion || changes.motion === theme.motion) &&
+		(!changes.font || changes.font === theme.font) &&
+		(!changes.bubbles || changes.bubbles === theme.bubbles) &&
+		(!changes.sound || changes.sound === theme.sound) &&
+		(!changes.textSize || changes.textSize === theme.textSize) &&
+		(!changes.readingWidth || changes.readingWidth === theme.readingWidth) &&
+		(!first || first.every((name, i) => current.pinned[i] === name));
+	function apply() {
+		const restoreAppearance = theme.applyAppearance(changes);
+		const pins = first ? promotePins(current.pinned, first) : undefined;
+		if (pins) update({ pinned: pins });
+		setUndo({
+			...(pins !== undefined && { pins }),
+			restore: () => {
+				restoreAppearance();
+				if (first) update({ pinned: current.pinned });
+				setUndo(null);
+			},
+		});
+		setOpen(false);
+	}
+	const summary = describe(changes);
+	const swatch = {
+		background: "var(--scene) center / cover",
+		"--sky": changes.palette && (changes.palette.sky ?? "initial"),
+		"--horizon": changes.palette && (changes.palette.horizon ?? "initial"),
+	};
+	return (
+		<section aria-label="Appearance changes" className="rounded-2xl border border-border bg-card p-3 max-w-md">
+			<div className="flex flex-wrap items-center gap-3">
+				{changes.wallpaper && (
+					<div
+						aria-hidden="true"
+						data-wallpaper={changes.wallpaper}
+						className="size-12 shrink-0 rounded-xl border border-border"
+						style={swatch}
+					/>
+				)}
+				<div className="min-w-32 flex-1">
+					<div className="text-sm font-medium" aria-live="polite">
+						{applied ? "Active on this device" : "This device only"}
+					</div>
+					<p className="mt-1 text-xs text-muted-foreground">{summary}</p>
+				</div>
+				{applied ? (
+					undo &&
+					(!undo.pins || undo.pins === current.pinned) && (
+						<Button variant="outline" size="sm" onClick={undo.restore}>
+							Undo
+						</Button>
+					)
+				) : (
+					<Button size="sm" onClick={() => setOpen(true)}>
+						Preview changes
+					</Button>
+				)}
+			</div>
+			<Modal title="Appearance preview" description={summary} open={open} onOpenChange={setOpen}>
+				<div className="chat-preview flex flex-col gap-3 rounded-xl p-5 border border-border">
+					<span
+						data-chat-message="assistant"
+						className="self-start rounded-xl bg-card px-3 py-2 text-conversation text-foreground"
+					>
+						Your report is ready.
+					</span>
+					<span
+						data-chat-message="user"
+						className="self-end rounded-xl bg-primary px-3 py-2 text-conversation text-primary-foreground"
+					>
+						Show the highlights.
+					</span>
+					{first && (
+						<div className="flex flex-wrap justify-center gap-x-3 gap-y-1 rounded-lg bg-card p-2 text-xs text-foreground">
+							{pinned.slice(0, Math.max(3, first.length)).map((item) => (
+								<span key={item.id}>{item.label}</span>
+							))}
+						</div>
+					)}
+				</div>
+				<p className="my-4 text-sm text-muted-foreground">
+					Only this device will change. You can undo before you leave this chat.
+				</p>
+				<div className="flex flex-wrap justify-end gap-2">
+					<Button variant="outline" onClick={() => setOpen(false)}>
+						Cancel
+					</Button>
+					<Button onClick={apply}>Keep changes</Button>
+				</div>
+			</Modal>
+		</section>
+	);
+}

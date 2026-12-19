@@ -1,0 +1,47 @@
+{
+	"name": "@tome/mcp",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"license": "MIT",
+	"description": "Model Context Protocol (MCP) client, stdio/HTTP transports, and hot-reloading tome extension adapter.",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"sideEffects": false,
+	"exports": {
+		".": {
+			"source": "./src/index.ts",
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
+		},
+		"./client": {
+			"source": "./src/client-entry.ts",
+			"types": "./dist/client-entry.d.ts",
+			"import": "./dist/client-entry.js",
+			"default": "./dist/client-entry.js"
+		},
+		"./stdio": {
+			"source": "./src/stdio.ts",
+			"types": "./dist/stdio.d.ts",
+			"import": "./dist/stdio.js",
+			"default": "./dist/stdio.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"files": [
+		"dist",
+		"README.md"
+	],
+	"scripts": {
+		"build": "tsc -p tsconfig.json"
+	},
+	"dependencies": {
+		"@tome/agent": "0.0.1",
+		"@tome/ai": "0.0.1",
+		"@tome/core": "0.0.1"
+	},
+	"engines": {
+		"node": ">=22.19.0 <26 || >=26.15.1"
+	}
+}

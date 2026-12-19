@@ -1,0 +1,45 @@
+{
+	"name": "@tome/environments",
+	"version": "0.0.1",
+	"type": "module",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"source": "./src/index.ts",
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
+		},
+		"./node": {
+			"source": "./src/node/index.ts",
+			"types": "./dist/node/index.d.ts",
+			"import": "./dist/node/index.js",
+			"default": "./dist/node/index.js"
+		},
+		"./conformance": {
+			"source": "./src/conformance/index.ts",
+			"types": "./dist/conformance/index.d.ts",
+			"import": "./dist/conformance/index.js",
+			"default": "./dist/conformance/index.js"
+		}
+	},
+	"sideEffects": false,
+	"files": [
+		"dist",
+		"README.md"
+	],
+	"scripts": {
+		"build": "tsc -p tsconfig.json && esbuild src/node/ssh-worker.ts --bundle --platform=node --target=node22 --conditions=source --minify --legal-comments=inline --outfile=dist/node/ssh-worker.cjs"
+	},
+	"dependencies": {
+		"@tome/core": "0.0.1",
+		"ignore": "^7.0.17"
+	},
+	"engines": {
+		"node": ">=22.19.0 <26 || >=26.15.1"
+	},
+	"private": true,
+	"description": "Pure TypeScript ExecutionEnv contract, NodeExecutionEnv, and environment conformance suite.",
+	"license": "MIT"
+}
