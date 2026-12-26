@@ -1,0 +1,21 @@
+{
+	"name": "@tome/shared",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": {
+			"types": "./dist/src/contracts/index.d.ts",
+			"import": "./dist/src/contracts/index.js"
+		}
+	},
+	"scripts": {
+		"build": "tsc -p tsconfig.json",
+		"check": "tsc -p tsconfig.json --noEmit"
+	},
+	"dependencies": {
+		"@tome/mcp": "0.0.1",
+		"@tome/spine": "0.0.1",
+		"typebox": "1.4.9"
+	}
+}

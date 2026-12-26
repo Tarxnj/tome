@@ -1,0 +1,125 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { BACKGROUND_CONTEXT as context } from "@tome/spine/context";
+import { expect, test } from "vitest";
+import { getOrThrow, NodeExecutionEnv } from "../src/index.ts";
+
+test("Node shell honors options.window by skipping excess live output with exact byte and newline accounting", async () => {
+	const cwd = await mkdtemp(join(tmpdir(), "tome-shell-window-"));
+	const env = new NodeExecutionEnv({ cwd });
+	try {
+		const expectedLines = Array.from({ length: 2000 }, (_, i) => `line-${i}\n`);
+		const expectedText = expectedLines.join("");
+		let deliveredBytes = 0;
+		let skippedBytes = 0;
+		let skippedNewlines = 0;
+		let deliveredNewlines = 0;
+		let sawSkip = false;
+		let tail = "";
+		const window = { maxBytes: 200, maxLines: 5, minIntervalMs: 50, bytesPerSecond: 1024 };
+		const result = getOrThrow(
+			await env.exec(
+				[process.execPath, "-e", "for (let i = 0; i < 2000; i++) process.stdout.write(`line-${i}\\n`);"],
+				{
+					window,
+					onOutput(text, _ctx, info) {
+						if (info.skipped !== undefined) {
+							expect(info.skipped.bytes).toBeGreaterThan(0);
+							sawSkip = true;
+							skippedBytes += info.skipped.bytes;
+							skippedNewlines += info.skipped.newlines;
+							tail = "";
+							expect(
+								Buffer.byteLength(text, "utf8") > window.maxBytes ||
+									text.split("\n").length - 1 > window.maxLines,
+							).toBe(true);
+						}
+						deliveredBytes += Buffer.byteLength(text, "utf8");
+						deliveredNewlines += text.split("\n").length - 1;
+						tail += text;
+					},
+				},
+				context,
+			),
+		);
+		expect(result.exitCode).toBe(0);
+		expect(sawSkip).toBe(true);
+		expect(deliveredBytes).toBeLessThan(Buffer.byteLength(expectedText, "utf8"));
+		expect(deliveredBytes + skippedBytes).toBe(Buffer.byteLength(expectedText, "utf8"));
+		expect(deliveredNewlines + skippedNewlines).toBe(2000);
+		expect(tail.endsWith(expectedLines.slice(-5).join(""))).toBe(true);
+	} finally {
+		await env.cleanup();
+		await rm(cwd, { recursive: true, force: true });
+	}
+});
+
+test("LiveOutputWindow preserves stdout vs stderr attribution when trimming mixed output", async () => {
+	const cwd = await mkdtemp(join(tmpdir(), "tome-window-stream-"));
+	const env = new NodeExecutionEnv({ cwd });
+	try {
+		const delivered: { stream: "stdout" | "stderr"; text: string }[] = [];
+		const result = getOrThrow(
+			await env.exec(
+				[
+					process.execPath,
+					"-e",
+					"process.stdout.write('init\\n'); setTimeout(() => { for (let i = 0; i < 60; i++) process.stdout.write(`out-${i}\\n`); process.stderr.write('ERR_TAIL\\n'); }, 5);",
+				],
+				{
+					window: { maxBytes: 120, maxLines: 5, minIntervalMs: 80, bytesPerSecond: 1024 },
+					onOutput(text, _ctx, info) {
+						delivered.push({ stream: info.stream, text });
+					},
+				},
+				context,
+			),
+		);
+		expect(result.exitCode).toBe(0);
+		const stderrText = delivered
+			.filter((d) => d.stream === "stderr")
+			.map((d) => d.text)
+			.join("");
+		const stdoutText = delivered
+			.filter((d) => d.stream === "stdout")
+			.map((d) => d.text)
+			.join("");
+		expect(stderrText).toContain("ERR_TAIL");
+		expect(stderrText).not.toContain("out-5");
+		expect(stdoutText).toContain("out-59");
+	} finally {
+		await env.cleanup();
+		await rm(cwd, { recursive: true, force: true });
+	}
+});
+
+test.each([
+	[0, 0, "hello\n", 6, 1],
+	[0, 100, "雪\n🌱\n", 9, 2],
+	[100, 0, "🌱", 4, 0],
+] as const)(
+	"a %i byte, %i line live window accounts for all omitted output",
+	async (maxBytes, maxLines, input, bytes, lines) => {
+		const env = new NodeExecutionEnv({ cwd: process.cwd() });
+		const received: { text: string; bytes: number; lines: number }[] = [];
+		try {
+			const result = getOrThrow(
+				await env.exec(
+					[process.execPath, "-e", `process.stdout.write(${JSON.stringify(input)})`],
+					{
+						window: { maxBytes, maxLines, minIntervalMs: 1000, bytesPerSecond: 1 },
+						onOutput(text, _context, { skipped }) {
+							received.push({ text, bytes: skipped?.bytes ?? 0, lines: skipped?.newlines ?? 0 });
+						},
+					},
+					context,
+				),
+			);
+			expect(result.exitCode).toBe(0);
+			expect(received).toEqual([{ text: "", bytes, lines }]);
+		} finally {
+			await env.cleanup();
+		}
+	},
+);

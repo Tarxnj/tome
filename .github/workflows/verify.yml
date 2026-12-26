@@ -1,0 +1,91 @@
+name: Verify packages
+
+on:
+   push:
+      branches: ["**"]
+   pull_request:
+   workflow_dispatch:
+
+permissions:
+   contents: read
+
+jobs:
+   verify:
+      name: verify (${{ matrix.os }}, node ${{ matrix.node }})
+      strategy:
+         fail-fast: false
+         matrix:
+            include:
+               - os: ubuntu-24.04
+                 node: "22.19.0"
+               - os: ubuntu-24.04
+                 node: "24"
+               - os: ubuntu-24.04
+                 node: "26"
+               - os: macos-15-intel
+                 node: "22.19.0"
+               - os: windows-2025
+                 node: "22.19.0"
+      runs-on: ${{ matrix.os }}
+      timeout-minutes: ${{ matrix.os == 'macos-15-intel' && 60 || matrix.os == 'ubuntu-24.04' && 20 || 40 }}
+      steps:
+         - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+         - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+           with:
+              node-version: ${{ matrix.node != '26' && matrix.node || '' }}
+              node-version-file: ${{ matrix.node == '26' && '.node-version' || '' }}
+              cache: npm
+         - name: Use the project npm version
+           if: matrix.node == '26'
+           run: npm install --global --ignore-scripts "$(node -p 'require("./package.json").packageManager')"
+         - run: npm ci --ignore-scripts
+         - name: Use the system Chrome paired with ChromeDriver
+           if: runner.os == 'Linux'
+           run: echo "TOME_BROWSER_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
+         - run: npm run lint
+         - run: npm run build
+         - run: npm run check:framework
+         - run: npm run check:app
+         - run: npm run test:framework
+         - run: npm run test:app
+         - run: npm exec --no -- tome --help
+         - run: npm exec --no -- tome store --help
+         - run: npm exec --no -- tome-store --help
+         - run: npm exec --no -- tome-ai --help
+         - run: npm run examples
+         - run: npm run pack -- release/package
+         - run: npm run verify:packages -- release/package
+         - name: Exercise retention and recovery under load
+           if: matrix.os == 'ubuntu-24.04' && matrix.node == '26'
+           run: npm run test:reliability
+         - name: Interrupt and resume PostgreSQL workers
+           if: matrix.os == 'ubuntu-24.04' && matrix.node == '26'
+           run: |
+              export PATH="$(pg_config --bindir):$PATH"
+              npm install --prefix "$RUNNER_TEMP/pg" --ignore-scripts --no-fund --no-audit pg@8.23.1
+              NODE_PATH="$RUNNER_TEMP/pg/node_modules" npm run test:postgres
+         - name: Verify offline browser recovery
+           if: matrix.os == 'ubuntu-24.04' && matrix.node == '26'
+           run: npm run test:browser
+
+   workspace:
+      runs-on: ubuntu-24.04
+      timeout-minutes: 25
+      steps:
+         - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+         - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+           with:
+              node-version-file: .node-version
+              cache: npm
+         - run: npm ci && npm run build
+         - run: npx playwright-core install --with-deps webkit
+         - name: Select the same system Chrome for the app and browser tests
+           run: |
+              chrome=$(command -v google-chrome)
+              echo "TOME_BROWSER_PATH=$chrome" >> "$GITHUB_ENV"
+              echo "CHROMIUM_BIN=$chrome" >> "$GITHUB_ENV"
+         - name: Measure chat responsiveness and tab memory
+           run: node apps/workspace/test/browser/chat-benchmark.mjs
+         - run: npm run test:app:browser && npm run test:webkit
+         - run: sudo apt-get install -y build-essential pkg-config libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev
+         - run: cargo test --locked --manifest-path apps/workspace/desktop/src-tauri/Cargo.toml

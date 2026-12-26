@@ -1,0 +1,40 @@
+export const EXACT_SCOPE_BASH_BINS: ReadonlySet<string> = new Set([
+	"bash",
+	"powershell",
+	"powershell.exe",
+	"pwsh",
+	"pwsh.exe",
+	"sh",
+	"zsh",
+	"dash",
+	"fish",
+	"python",
+	"python3",
+	"node",
+	"deno",
+	"bun",
+	"ruby",
+	"perl",
+	"php",
+	"env",
+	"xargs",
+	"find",
+	"git",
+	"curl",
+	"wget",
+	"ssh",
+	"scp",
+	"rsync",
+	"sudo",
+	"su",
+	"chmod",
+	"chown",
+	"rm",
+	"mv",
+	"dd",
+]);
+
+export function invalidBashScope(toolName: string, pattern: string) {
+	if (toolName !== "bash" || pattern.startsWith("remote:")) return false;
+	return EXACT_SCOPE_BASH_BINS.has(pattern) || /[\s/]/.test(pattern) || pattern !== pattern.toLowerCase();
+}

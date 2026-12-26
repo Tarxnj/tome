@@ -1,0 +1,98 @@
+import { once } from "node:events";
+import { createServer, request } from "node:http";
+import { Type } from "typebox";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import { HttpError, parseSchema, readJsonBody, safeDecodeParam, sendJson } from "@tome/spine/http";
+import { readSchema, trySchema } from "@tome/spine/schema";
+
+describe("standalone application boundary", () => {
+	it("reads bounded payloads, validates JSON and rejects a bad limit before reading", async () => {
+		const server = createServer(async (req, res) => {
+			try {
+				const body = await readJsonBody(req, req.url === "/bad" ? NaN : 12);
+				sendJson(res, 200, body, { "x-example": "tome" });
+			} catch (error) {
+				sendJson(res, error instanceof HttpError ? error.status : 500, {
+					error: error instanceof Error ? error.message : "unknown",
+				});
+			}
+		});
+		server.listen(0, "127.0.0.1");
+		await once(server, "listening");
+		try {
+			const address = server.address();
+			if (!address || typeof address === "string") throw new Error("No port");
+			const post = (body: string | Uint8Array<ArrayBuffer>, path = "/") =>
+				fetch(`http://127.0.0.1:${address.port}${path}`, { method: "POST", body });
+			const ok = await post('{"a":"✓"}');
+			expect(ok.headers.get("x-example")).toBe("tome");
+			expect(ok.headers.get("cache-control")).toBe("no-store");
+			expect(await ok.json()).toEqual({ a: "✓" });
+			expect(await (await post("")).json()).toEqual({});
+			expect((await post("1234567890123")).status).toBe(413);
+			for (const bad of ["{", "1e1000", new Uint8Array([34, 255, 34])]) expect((await post(bad)).status).toBe(400);
+			expect((await post("1", "/bad")).status).toBe(500);
+		} finally {
+			server.close();
+			await once(server, "close");
+		}
+	});
+	it("rejects an interrupted upload even when its prefix is valid JSON", async () => {
+		const started = Promise.withResolvers<void>();
+		const body = Promise.withResolvers<unknown>();
+		const server = createServer((req) => {
+			req.once("data", started.resolve);
+			void readJsonBody(req).then(body.resolve, body.reject);
+		});
+		server.listen(0, "127.0.0.1");
+		await once(server, "listening");
+		try {
+			const address = server.address();
+			if (!address || typeof address === "string") throw new Error("Missing port");
+			const upload = request({
+				host: "127.0.0.1",
+				port: address.port,
+				method: "POST",
+				headers: { "content-length": 24 },
+			});
+			upload.on("error", started.reject);
+			upload.write('{"save":true}');
+			await started.promise;
+			upload.destroy();
+			await expect(body.promise).rejects.toMatchObject({ status: 400 });
+		} finally {
+			server.closeAllConnections();
+			server.close();
+			await once(server, "close");
+		}
+	});
+
+	it("normalizes only declared fields and copies defaults for each call", () => {
+		const name = Type.String({ trim: true, minLength: 1 });
+		const record = Type.Object({ name, items: Type.Array(name, { default: [] }) });
+		const v = readSchema(record, { name: " test ", surplus: true });
+		expect(v).toEqual({ name: "test", items: [] });
+		v.items.push("x");
+		expect(parseSchema(record, { name: "ok" }).items).toEqual([]);
+		expect(() => parseSchema(record, { name: "  " })).toThrow(HttpError);
+		expect(() => readSchema(record, {})).toThrow();
+		const optional = parseSchema(Type.Optional(name), undefined);
+		expectTypeOf(optional).toEqualTypeOf<string | undefined>();
+		expect(optional).toBeUndefined();
+		expect(trySchema(Type.Optional(name), undefined)).toEqual({ success: true, data: undefined });
+		expect(readSchema(Type.Array(name), [" x "])).toEqual(["x"]);
+		expect(readSchema(Type.Record(Type.String(), name), JSON.parse('{"__proto__":"n","attr":" y "}'))).toEqual({
+			attr: "y",
+		});
+		const choice = Type.Union([
+			Type.Object({ type: Type.Literal("x") }),
+			Type.Object({ type: Type.Literal("y"), name }),
+		]);
+		expect(readSchema(choice, { type: "y", name: " test " })).toEqual({ type: "y", name: "test" });
+		expect(trySchema(choice, { type: "z" }).success).toBe(false);
+		expect(trySchema(Type.Object({}, { additionalProperties: false }), { typo: 1 }).success).toBe(false);
+		expect(() => readSchema(Type.String({ pattern: "^x$", errorMessage: "Need x" }), "no")).toThrow("Need x");
+		expect(safeDecodeParam("a%20b")).toBe("a b");
+		for (const bad of ["%XX", undefined]) expect(() => safeDecodeParam(bad)).toThrow(HttpError);
+	});
+});

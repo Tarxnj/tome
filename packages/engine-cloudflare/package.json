@@ -1,0 +1,33 @@
+{
+	"name": "@tome/engine-cloudflare",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"license": "MIT",
+	"description": "Cloudflare Workflows durable execution engine adapter and Durable Object alarm helpers for tome.",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"sideEffects": false,
+	"exports": {
+		".": {
+			"source": "./src/index.ts",
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
+		}
+	},
+	"files": [
+		"dist",
+		"README.md"
+	],
+	"scripts": {
+		"build": "tsc -p tsconfig.json"
+	},
+	"dependencies": {
+		"@tome/core": "0.0.1",
+		"@tome/spine": "0.0.1"
+	},
+	"engines": {
+		"node": ">=22.19.0 <26 || >=26.15.1"
+	}
+}

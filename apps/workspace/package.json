@@ -1,0 +1,29 @@
+{
+	"name": "@tome/workspace",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"license": "MIT",
+	"engines": {
+		"node": ">=22.19.0 <26 || >=26.15.1"
+	},
+	"scripts": {
+		"test": "vitest run",
+		"dev": "node --import tsx cli.ts --dev",
+		"start": "node server/dist/cli.js",
+		"test:coverage:full": "node scripts/full-coverage.mjs",
+		"test:webkit": "node test/browser/phone-browser.mjs --webkit",
+		"test:browser": "node test/browser/projects-browser.mjs && node test/browser/navigation-browser.mjs && node test/browser/chat-browser.mjs && node test/browser/settings-browser.mjs && node test/browser/phone-browser.mjs && node test/browser/machines-browser.mjs",
+		"check": "tsc -p tsconfig.tests.json && tsc -p test/types && node scripts/check-notices.mjs && node scripts/check-docs.mjs && node examples/plugin-host.ts"
+	},
+	"bin": {
+		"tome": "bin/tome.mjs"
+	},
+	"dependencies": {
+		"@tome/agent": "0.0.1",
+		"@tome/server": "0.0.1"
+	},
+	"devDependencies": {
+		"vite": "8.4.3"
+	}
+}

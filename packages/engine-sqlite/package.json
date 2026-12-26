@@ -1,0 +1,42 @@
+{
+	"name": "@tome/engine-sqlite",
+	"version": "0.0.1",
+	"type": "module",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"source": "./src/index.ts",
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
+		},
+		"./node": {
+			"source": "./src/node.ts",
+			"types": "./dist/node.d.ts",
+			"import": "./dist/node.js",
+			"default": "./dist/node.js"
+		}
+	},
+	"sideEffects": false,
+	"files": [
+		"dist",
+		"README.md"
+	],
+	"scripts": {
+		"build": "tsc -p tsconfig.json"
+	},
+	"dependencies": {
+		"@tome/core": "0.0.1",
+		"@tome/spine": "0.0.1"
+	},
+	"devDependencies": {
+		"@tome/agent": "0.0.1"
+	},
+	"engines": {
+		"node": ">=22.19.0 <26 || >=26.15.1"
+	},
+	"private": true,
+	"description": "Full-capability SQLite durable execution engine for standalone workflows and tome agents.",
+	"license": "MIT"
+}

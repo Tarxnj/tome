@@ -1,0 +1,401 @@
+import { checkInvalidOutput, outcomes } from "../../../test/workflow-results.ts";
+import { checkCheckpointFailure } from "../../../test/checkpoint-failure.ts";
+import { checkRegistration, checkRunSnapshot, starts } from "../../../test/run-snapshots.ts";
+import { activityChildCases, checkInterruptedActivity } from "../../../test/activity-child-cases.ts";
+import { type ActivityContext, WaitCycleError, type WorkflowDefinition } from "@tome/core/engine";
+import { describe, expect, it, vi } from "vitest";
+import { PostgresDurableEngine } from "../src/index.ts";
+import { withDatabase } from "./database-fixture.ts";
+
+const parent = { runId: "p", workflow: "main", input: null };
+const child = { runId: "c", workflow: "child", input: null };
+const finished = { name: child.workflow, run: async () => "finished" };
+
+it.each(["WORKFLOW_MIGRATION_FAILED", "WORKFLOW_VERSION_MISMATCH"])(
+	"drains owned children before publishing %s",
+	async (code) => {
+		await withDatabase(async (db) => {
+			const parked: WorkflowDefinition = {
+				name: child.workflow,
+				run: (wf) => wf.waitForSignal("hold", [{ signal: "resume", key: "k" }]),
+			};
+			const original = await PostgresDurableEngine.open(db, { concurrency: 1, pollIntervalMs: 10 });
+			try {
+				original.register({
+					workflows: [
+						parked,
+						{
+							name: parent.workflow,
+							version: 1,
+							async run(wf) {
+								await wf.startChild("job", child);
+								return wf.waitForSignal("hold", [{ signal: "resume", key: "k" }]);
+							},
+						},
+					],
+					activities: {},
+				});
+				await original.startRun(parent);
+				await expect.poll(() => original.getRunRecord(child.runId)).toMatchObject({ status: "suspended" });
+			} finally {
+				await original.close();
+			}
+			const next = await PostgresDurableEngine.open(db, { missingCodePolicy: "fail", pollIntervalMs: 10 });
+			try {
+				const latest = { name: parent.workflow, version: 2, run: async () => "unexpected" };
+				function migrate(): never {
+					throw new Error("unsupported input");
+				}
+				next.register({
+					workflows: [code === "WORKFLOW_MIGRATION_FAILED" ? { ...latest, migrate } : latest],
+					activities: {},
+				});
+				await next.sendSignal({ runId: parent.runId, signal: "resume", key: "k", payload: null });
+				const failure = { status: "failed", error: { code } };
+				await expect
+					.poll(() => next.getRunRecord(parent.runId))
+					.toMatchObject({
+						status: "completing",
+						candidateOutcome: failure,
+					});
+				expect(await next.getRunRecord(child.runId)).toMatchObject({ cancelRequested: true });
+				next.register({ workflows: [parked], activities: {} });
+				expect(await next.waitForRun(parent.runId, AbortSignal.timeout(5000))).toMatchObject(failure);
+				expect(await next.getRun(child.runId)).toMatchObject({ status: "cancelled" });
+			} finally {
+				await next.close();
+			}
+		});
+	},
+);
+
+it("rejects concurrent reuse of a step key before dispatching a second activity", async () => {
+	await withDatabase(async (db) => {
+		const worker = await PostgresDurableEngine.open(db);
+		const effect = vi.fn(async () => 1);
+		try {
+			worker.register({
+				workflows: [
+					{
+						name: parent.workflow,
+						async run(wf) {
+							const results = await Promise.allSettled([
+								wf.step("send", "effect", null),
+								wf.step("send", "effect", null),
+							]);
+							const duplicate = results.find((r) => r.status === "rejected");
+							return duplicate?.reason instanceof Error ? duplicate.reason.message : null;
+						},
+					},
+				],
+				activities: { effect },
+			});
+			await worker.startRun(parent);
+			expect(await worker.waitForRun(parent.runId, AbortSignal.timeout(5000))).toEqual({
+				status: "completed",
+				value: expect.stringContaining("Duplicate stepKey"),
+			});
+			expect(effect).toHaveBeenCalledTimes(1);
+		} finally {
+			await worker.close();
+		}
+	});
+});
+
+it("rolls back child admission if its journal cannot commit, then recovers once", async () => {
+	await withDatabase(async (db) => {
+		const failed = Promise.withResolvers<unknown>();
+		const worker = await PostgresDurableEngine.open(db, { onError: failed.resolve, concurrency: 1 });
+		const called = vi.fn(finished.run);
+		const register = (e: PostgresDurableEngine) =>
+			e.register({
+				workflows: [
+					{ ...finished, run: called },
+					{
+						name: parent.workflow,
+						async run(wf) {
+							const work = await wf.startChild("send", child);
+							return (await work.result()).status;
+						},
+					},
+				],
+				activities: {},
+			});
+		try {
+			register(worker);
+			await db.exec("ALTER TABLE tome_engine_journal ADD CONSTRAINT prevent_child CHECK (kind <> 'child')");
+			await worker.startRun(parent);
+			expect(await failed.promise).toMatchObject({ message: expect.stringContaining("prevent_child") });
+		} finally {
+			await worker.close();
+		}
+		expect((await db.query("SELECT run_id FROM tome_engine_runs")).rows).toEqual([{ run_id: parent.runId }]);
+		expect(called).not.toHaveBeenCalled();
+		await db.exec("ALTER TABLE tome_engine_journal DROP CONSTRAINT prevent_child");
+		const recovered = await PostgresDurableEngine.open(db);
+		try {
+			register(recovered);
+			await recovered.recover({ forceReclaimAll: true });
+			expect(await recovered.waitForRun(parent.runId, AbortSignal.timeout(5000))).toEqual({
+				status: "completed",
+				value: "completed",
+			});
+			expect(called).toHaveBeenCalledTimes(1);
+		} finally {
+			await recovered.close();
+		}
+	});
+});
+
+it.each(["waitForChild", "waitForAnyChild"])("recovers a failed %s registration on another worker", async (method) => {
+	await withDatabase(async (db) => {
+		const failed = Promise.withResolvers<unknown>();
+		const worker = await PostgresDurableEngine.open(db, { onError: failed.resolve, concurrency: 1 });
+		const called = vi.fn(finished.run);
+		const observer: WorkflowDefinition = {
+			name: parent.workflow,
+			async run(wf) {
+				const { runId } = await wf.startChild("send", child);
+				if (!wf.waitForAnyChild) throw new Error("Child selection unavailable");
+				try {
+					if (method === "waitForChild") return await wf.waitForChild("join", runId);
+					return (await wf.waitForAnyChild("join", [runId])).outcome;
+				} catch {
+					return "fallback";
+				}
+			},
+		};
+		const definitions = { workflows: [observer, { ...finished, run: called }], activities: {} };
+		try {
+			worker.register(definitions);
+			await db.exec(
+				"CREATE SEQUENCE writes; ALTER TABLE tome_engine_waiters ADD CONSTRAINT first_wait CHECK(nextval('writes') > 1)",
+			);
+			await worker.startRun(parent);
+			const first = await Promise.race([failed.promise, worker.waitForRun(parent.runId, AbortSignal.timeout(5000))]);
+			expect(first).toMatchObject({ message: expect.stringContaining("first_wait") });
+		} finally {
+			await worker.close();
+		}
+		const recovered = await PostgresDurableEngine.open(db);
+		try {
+			recovered.register(definitions);
+			await recovered.recover({ forceReclaimAll: true });
+			expect(await recovered.waitForRun(parent.runId, AbortSignal.timeout(5000))).toEqual({
+				status: "completed",
+				value: { status: "completed", value: "finished" },
+			});
+			expect(called).toHaveBeenCalledTimes(1);
+		} finally {
+			await recovered.close();
+		}
+	});
+});
+
+it("lets workflows handle missing children and wait cycles", async () => {
+	await withDatabase(async (db) => {
+		const worker = await PostgresDurableEngine.open(db);
+		const describeError = (error: unknown) => {
+			if (error instanceof WaitCycleError) return error.code;
+			return error instanceof Error ? error.message : null;
+		};
+		try {
+			worker.register({
+				workflows: [
+					{
+						name: parent.workflow,
+						async run(wf) {
+							if (!wf.waitForAnyChild) throw new Error("Child selection unavailable");
+							return [
+								await wf.waitForChild("missing", "absent").catch(describeError),
+								await wf.waitForAnyChild("missing", ["absent"]).catch(describeError),
+								await wf.waitForChild("self", wf.runId).catch(describeError),
+								await wf.waitForAnyChild("self", [wf.runId]).catch(describeError),
+							];
+						},
+					},
+				],
+				activities: {},
+			});
+			await worker.startRun(parent);
+			expect(await worker.waitForRun(parent.runId, AbortSignal.timeout(5000))).toEqual({
+				status: "completed",
+				value: ["Unknown child run: absent", "Unknown child run: absent", "WAIT_CYCLE", "WAIT_CYCLE"],
+			});
+		} finally {
+			await worker.close();
+		}
+	});
+});
+
+it("does not let cleanup launch new children after the worker shuts down", async () => {
+	await withDatabase(async (db) => {
+		const worker = await PostgresDurableEngine.open(db);
+		const started = Promise.withResolvers<void>();
+		let admitted = false;
+		try {
+			worker.register({
+				workflows: [
+					finished,
+					{
+						name: parent.workflow,
+						run: (wf) => {
+							if (!wf.withCleanup) throw new Error("Missing cleanup scope");
+							return wf.withCleanup(async (cleanup) => {
+								started.resolve();
+								await new Promise((resolve) =>
+									cleanup.signal.addEventListener("abort", resolve, { once: true }),
+								);
+								await cleanup.startChild("late", child);
+								admitted = true;
+								return null;
+							});
+						},
+					},
+				],
+				activities: {},
+			});
+			await worker.startRun(parent);
+			await started.promise;
+		} finally {
+			await worker.close();
+		}
+		expect(admitted).toBe(false);
+		expect((await db.query("SELECT run_id,status FROM tome_engine_runs")).rows).toEqual([
+			{ run_id: parent.runId, status: "queued" },
+		]);
+	});
+});
+
+it("does not let a detached activity admit after its step has finished", async () => {
+	await withDatabase(async (db) => {
+		const worker = await PostgresDurableEngine.open(db);
+		const captured = Promise.withResolvers<ActivityContext>();
+		try {
+			worker.register({
+				workflows: [
+					finished,
+					{
+						name: parent.workflow,
+						async run(wf) {
+							await wf.step("send", "send", null);
+							const stale = await captured.promise;
+							if (!stale.startChild) throw new Error("missing child capability");
+							try {
+								await stale.startChild("late", child);
+								return false;
+							} catch (error) {
+								return error instanceof Error ? error.message : "failed";
+							}
+						},
+					},
+				],
+				activities: {
+					send: async (_: null, context: ActivityContext) => {
+						captured.resolve(context);
+						return null;
+					},
+				},
+			});
+			await worker.startRun(parent);
+			expect(await worker.waitForRun(parent.runId, AbortSignal.timeout(5000))).toMatchObject({
+				status: "completed",
+				value: expect.stringMatching(/already completed/i),
+			});
+			expect(await worker.getRun(child.runId)).toBeUndefined();
+		} finally {
+			await worker.close();
+		}
+	});
+});
+
+describe("PostgreSQL activity children with concurrency=1", () => {
+	activityChildCases(
+		async (work) =>
+			withDatabase(async (db) => {
+				const engine = await PostgresDurableEngine.open(db, { concurrency: 1, pollIntervalMs: 10 });
+				try {
+					await work(engine);
+				} finally {
+					await engine.close();
+				}
+			}),
+		true,
+	);
+});
+
+it("avoids self-dependency and isolates previously owned children", async () => {
+	await withDatabase(async (db) => {
+		const worker = await PostgresDurableEngine.open(db);
+		const reasons: string[] = [];
+		async function refused(fn: () => Promise<unknown>) {
+			try {
+				await fn();
+			} catch (error) {
+				reasons.push(error instanceof Error ? error.message : String(error));
+			}
+		}
+		try {
+			worker.register({
+				workflows: [
+					finished,
+					{
+						name: parent.workflow,
+						async run(wf) {
+							await refused(() => wf.startChild("self", parent));
+							await refused(() => wf.startChild("missing", { ...child, workflow: "absent" }));
+							return wf.step("step", "create", null);
+						},
+					},
+				],
+				activities: {
+					async create(_: null, ctx: ActivityContext) {
+						if (!ctx.startChild) throw new Error("no child support");
+						const start = ctx.startChild.bind(ctx);
+						await refused(() => start("owned", child));
+						await refused(() => start("abandon", { ...child, runId: "no-owner", parentClosePolicy: "abandon" }));
+						const selected = await start("ok", { ...child, runId: "new-child" });
+						const [left, right] = await Promise.all([selected.result(), selected.result()]);
+						return [left.status, right.status];
+					},
+				},
+			});
+			await worker.startRun(child);
+			await worker.waitForRun(child.runId);
+			await worker.startRun(parent);
+			expect(await worker.waitForRun(parent.runId, AbortSignal.timeout(5000))).toEqual({
+				status: "completed",
+				value: ["completed", "completed"],
+			});
+			expect(reasons).toEqual([
+				expect.stringContaining("itself"),
+				"Unknown workflow: absent",
+				expect.stringContaining("different ownership"),
+				"Activity children must be owned",
+			]);
+			expect(await worker.getRun("no-owner")).toBeUndefined();
+		} finally {
+			await worker.close();
+		}
+	});
+});
+
+it.each(starts)("snapshots %s requests on PostgreSQL", async (start) => {
+	await withDatabase(async (db) => checkRunSnapshot(await PostgresDurableEngine.open(db), start));
+});
+
+it("retains checkpoint failure details in PostgreSQL", async () => {
+	await withDatabase(async (db) => checkCheckpointFailure(await PostgresDurableEngine.open(db)));
+});
+
+it("keeps the previous PostgreSQL registration after an invalid update", async () => {
+	await withDatabase(async (db) => checkRegistration(await PostgresDurableEngine.open(db)));
+});
+
+it("discards a skipped activity child after a normal worker restart", async () => {
+	await withDatabase((db) => checkInterruptedActivity(() => PostgresDurableEngine.open(db, { pollIntervalMs: 10 })));
+});
+
+it.each(outcomes)("handles invalid %s output on PostgreSQL", async (test) => {
+	await withDatabase(async (db) => checkInvalidOutput(test, () => PostgresDurableEngine.open(db)));
+});

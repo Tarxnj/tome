@@ -1,0 +1,18 @@
+# `@tome/spine/sqlite/node`
+
+[Package reference](../README.md)
+
+Source: [`packages/spine/src/sqlite/node.ts`](../../../../packages/spine/src/sqlite/node.ts).
+
+8 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+
+| Export | Availability | Kind | Declaration |
+| --- | --- | --- | --- |
+| [`NodeSqliteDatabase`](../../declarations/spine/sqlite/node.md#symbol-nodesqlitedatabase) | runtime, type | class | `NodeSqliteDatabase` |
+| [`NodeSqliteDatabaseOptions`](../../declarations/spine/sqlite/node.md#symbol-nodesqlitedatabaseoptions) | type | type | `NodeSqliteDatabaseOptions` |
+| [`NodeSqliteMode`](../../declarations/spine/sqlite/node.md#symbol-nodesqlitemode) | type | type | `NodeSqliteMode` |
+| [`SqliteBackupOptions`](../../declarations/spine/sqlite/node.md#symbol-sqlitebackupoptions) | type | type | `SqliteBackupOptions` |
+| [`SqliteBackupResult`](../../declarations/spine/sqlite/node.md#symbol-sqlitebackupresult) | type | type | `SqliteBackupResult` |
+| [`SqliteGroupCommitOptions`](../../declarations/spine/sqlite/node.md#symbol-sqlitegroupcommitoptions) | type | type | `SqliteGroupCommitOptions` |
+| [`backupNodeSqliteDatabase`](../../declarations/spine/sqlite/node.md#symbol-backupnodesqlitedatabase) | runtime | function | `backupNodeSqliteDatabase` |
+| [`openNodeSqliteDatabase`](../../declarations/spine/sqlite/node.md#symbol-opennodesqlitedatabase) | runtime | function | `openNodeSqliteDatabase` |

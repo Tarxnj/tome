@@ -1,0 +1,187 @@
+import { randomUUID } from "node:crypto";
+import { patchOptions, commands, withVerification } from "./revision.js";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { checkoutInUse, discardRisk } from "./checkout.js";
+import { completedWork } from "./completed-work.js";
+import { GitAction, WorktreeAction } from "@tome/shared";
+import { definePlugin } from "../../../src/extensions/v1.js";
+import { assertSafeWorkspaceDir } from "../../../src/security.js";
+import { HttpError, parseSchema, readJsonBody, sendJson } from "@tome/spine/http";
+
+export const gitApp = definePlugin({
+	name: "git",
+	version: "1",
+	start(context) {
+		const { db, options, runtime } = context;
+		const changing = new Set<string>();
+		return {
+			async handle({ url, method, device, req, res }) {
+				const route = url.pathname.match(/^\/api\/projects\/([a-z0-9-]+)\/git$/);
+				if (!route?.[1]) return false;
+				if (device) throw new HttpError(403, "Use the host for repository actions.");
+				const channel = url.searchParams.get("channel");
+				if (channel !== null && (await db.getChannel(channel))?.agentId !== route[1])
+					throw new HttpError(404, "Conversation unavailable.");
+				const project = await db.getAgent(route[1], channel ?? undefined);
+				if (
+					project?.projectMachine !== "" ||
+					project.hidden ||
+					project.paused ||
+					db.isolateWorkspaces ||
+					options.disabledApps?.includes("projects")
+				)
+					throw new HttpError(404, "Open an active local project.");
+				const folder = assertSafeWorkspaceDir(
+					project.workspaceDir,
+					db.dataDir,
+					db.sensitiveInternalPaths(),
+					db.workspacesDir,
+				);
+				const requireIdleProject = async () => {
+					if ((await runtime.listChannels({ agentId: project.id })).some((c) => c.busy || c.waitingApproval))
+						throw new HttpError(409, "Wait for the project’s active work to finish.");
+				};
+				const worktree = url.searchParams.get("worktree");
+				if (worktree !== null) {
+					if (method !== "GET" && method !== "POST") return false;
+					const action =
+						method === "POST" ? parseSchema(WorktreeAction, await readJsonBody(req, 1024)) : undefined;
+					if (action) await requireIdleProject();
+					sendJson(
+						res,
+						200,
+						await completedWork(context, project.id, channel, folder, worktree, changing, action),
+					);
+					return true;
+				}
+				if (!existsSync(join(folder, ".git"))) {
+					if (method !== "GET") throw new HttpError(409, "Repository unavailable.");
+					sendJson(res, 200, null);
+					return true;
+				}
+				const { git, head, status, diff } = commands(folder);
+				if (method === "GET") {
+					const commit = url.searchParams.get("commit");
+					if (commit !== null || url.searchParams.has("history")) {
+						const current = await head();
+						const records = !current
+							? []
+							: (await git("log", "-20", "--no-show-signature", "--format=%H %s", current, "--"))
+									.trimEnd()
+									.split("\n")
+									.map((line) => {
+										const [hash, ...title] = line.split(" ");
+										return { hash, subject: title.join(" ") };
+									});
+						if (commit === null) sendJson(res, 200, records);
+						else {
+							if (!records.some((row) => row.hash === commit))
+								throw new HttpError(404, "Choose a recent commit.");
+							const patch = await git(
+								"show",
+								...patchOptions,
+								"--diff-merges=first-parent",
+								"--format=",
+								commit,
+								"--",
+							);
+							sendJson(res, 200, { patch });
+						}
+						return true;
+					}
+					const repo = await status();
+					const path = url.searchParams.get("file");
+					if (!path) {
+						sendJson(res, 200, await withVerification(db, folder, repo));
+						return true;
+					}
+					if (url.searchParams.has("snapshot") && url.searchParams.get("snapshot") !== repo.snapshot)
+						throw new HttpError(409, "Revision changed. Refresh the file list.");
+					const staged = url.searchParams.get("staged") === "1";
+					const file = repo.files.find(
+						(entry) => entry.path === path && (staged ? entry.index : entry.worktree) !== ".",
+					);
+					if (!file) throw new HttpError(404, "Change no longer available.");
+					const patch = await diff(file, staged);
+					sendJson(res, 200, { patch });
+					return true;
+				}
+				if (method !== "POST") return false;
+				const action = parseSchema(GitAction, await readJsonBody(req, 16384));
+				if (changing.has(folder)) throw new HttpError(409, "Another repository operation is active.");
+				changing.add(folder);
+				try {
+					if (action.kind !== "review" && action.kind !== "worktree") await requireIdleProject();
+					const repo = await status();
+					if (action.snapshot !== repo.snapshot)
+						throw new HttpError(409, "Repository changed. Refresh and review again.");
+					if (action.kind === "review") {
+						await db.sqlite.run(
+							"INSERT INTO tome_app_verification(folder,reviewed) VALUES(?,?) ON CONFLICT(folder) DO UPDATE SET reviewed=excluded.reviewed",
+							folder,
+							repo.snapshot,
+						);
+						sendJson(res, 200, await withVerification(db, folder, repo));
+						return true;
+					}
+					if (action.kind === "worktree") {
+						if (!/^[0-9a-f]{40,64}$/.test(repo.head))
+							throw new HttpError(409, "Commit the project before creating a worktree.");
+						await git("check-ref-format", "--branch", action.branch);
+						const workspaceDir = join(db.workspacesDir, `tree-${randomUUID()}`);
+						await git("worktree", "add", "-b", action.branch, "--", workspaceDir, repo.head);
+						try {
+							const child = await db.createProject({
+								...project,
+								name: action.branch,
+								title: "Project",
+								projectMachine: "",
+								workspaceDir,
+								defaults: { parentId: project.id, model: true, instructions: true },
+								a2aExposed: false,
+							});
+							sendJson(res, 201, { id: child.id });
+						} catch (error) {
+							if ((await checkoutInUse(db, workspaceDir)) || (await discardRisk(commands(workspaceDir))))
+								throw new HttpError(
+									409,
+									"Worktree kept. Check Projects and run git worktree list in Terminal before retrying.",
+								);
+							await git("worktree", "remove", "--", workspaceDir);
+							await git("branch", "-d", "--", action.branch);
+							throw error;
+						}
+						return true;
+					}
+					if (action.kind === "commit") {
+						if (!repo.files.some((file) => file.index !== "."))
+							throw new HttpError(409, "Stage files to commit first.");
+						await git("commit", "-m", action.message);
+					} else {
+						const side = action.kind === "stage" ? "worktree" : "index";
+						const file = repo.files.find((entry) => entry.path === action.path && entry[side] !== ".");
+						if (!file) throw new HttpError(409, "Review this file in the changes list first.");
+						const overlapsAnotherPath = repo.files.some(
+							(other) =>
+								other[side] !== "." &&
+								(other.path.startsWith(`${file.path}/`) || file.path.startsWith(`${other.path}/`)),
+						);
+						if (action.kind === "stage") {
+							if (overlapsAnotherPath && file.worktree !== "D")
+								throw new HttpError(409, "Stage the deleted paths first.");
+							await git("add", ...(file.worktree === "D" ? ["-u"] : []), "--", file.path);
+						} else if (overlapsAnotherPath) {
+							if (file.index !== "A") throw new HttpError(409, "Unstage the added paths first.");
+							await git("rm", "--cached", "--", file.path);
+						} else await git("reset", "--", file.path);
+					}
+					sendJson(res, 200, await withVerification(db, folder, await status()));
+					return true;
+				} finally {
+					changing.delete(folder);
+				}
+			},
+		};
+	},
+});

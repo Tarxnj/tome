@@ -1,0 +1,145 @@
+import type { McpRequestOptions } from "./progress.ts";
+import { cloneJson, isRecord } from "@tome/spine/json";
+import { raceWithAbort } from "@tome/spine/platform";
+import { McpError, type JsonRpcRequest, type JsonRpcResponse, type JsonRpcId } from "./mcp-messages.ts";
+
+type InputMethod = "roots/list" | "sampling/createMessage" | "elicitation/create";
+type InputHandler = (
+	params: Readonly<Record<string, unknown>>,
+	signal: AbortSignal,
+) => Record<string, unknown> | Promise<Record<string, unknown>>;
+
+/** Supply only the server requests this connection may make. Handlers must authorize each response. */
+export type McpInputHandlers = Partial<Readonly<Record<InputMethod, InputHandler>>>;
+
+export type McpInteractionOptions = McpRequestOptions & {
+	/** Handlers by result type, explicitly bound to a negotiated extension. Return the state for the next round. */
+	readonly extensionResults?: Readonly<
+		Record<
+			string,
+			{
+				readonly extension: string;
+				readonly respond: (
+					result: Readonly<Record<string, unknown>>,
+					signal: AbortSignal,
+				) => string | Promise<string>;
+			}
+		>
+	>;
+};
+
+export function inputCapabilities(handlers: McpInputHandlers) {
+	return {
+		...(handlers["roots/list"] && { roots: {} }),
+		...(handlers["sampling/createMessage"] && { sampling: {} }),
+		...(handlers["elicitation/create"] && { elicitation: { form: {} } }),
+	};
+}
+
+function input(method: string, params: unknown, handlers: McpInputHandlers) {
+	const handler =
+		method === "roots/list" || method === "sampling/createMessage" || method === "elicitation/create"
+			? handlers[method]
+			: undefined;
+	if (!handler) throw new McpError(`Unsupported MCP input request ${method}`, -32601);
+	if (params !== undefined && !isRecord(params)) throw new McpError("Invalid MCP input parameters", -32602);
+	return async (signal: AbortSignal) => {
+		signal.throwIfAborted();
+		const result = await handler(params ?? {}, signal);
+		if (!isRecord(result)) throw new McpError("An MCP input handler must return an object");
+		return cloneJson(result);
+	};
+}
+
+async function answer(value: Record<string, unknown>, handlers: McpInputHandlers, signal: AbortSignal) {
+	const { inputRequests, requestState } = value;
+	if (
+		(requestState !== undefined && typeof requestState !== "string") ||
+		(inputRequests !== undefined && !isRecord(inputRequests))
+	)
+		throw new McpError("Invalid MCP input request");
+	const questions = Object.entries(inputRequests ?? {}).map(([key, request]) => {
+		if (!isRecord(request) || typeof request.method !== "string") throw new McpError("Invalid MCP input request");
+		return { key, run: input(request.method, request.params, handlers) };
+	});
+	if (!questions.length && requestState === undefined) throw new McpError("Invalid MCP input request");
+	const responses: [string, Record<string, unknown>][] = [];
+	for (const question of questions) responses.push([question.key, await question.run(signal)]);
+	return {
+		...(requestState !== undefined && { requestState }),
+		...(inputRequests !== undefined && { inputResponses: Object.fromEntries(responses) }),
+	};
+}
+
+/** Keep continuations isolated to one invocation. At most eight pauses per interactive operation. */
+export async function completeInteraction(options: {
+	readonly handlers: McpInputHandlers;
+	readonly signal: AbortSignal;
+	readonly send: (fields: Record<string, unknown>) => Promise<unknown>;
+	readonly clientExtensions: unknown;
+	readonly serverExtensions: unknown;
+	readonly extensions: McpInteractionOptions["extensionResults"];
+}): Promise<unknown> {
+	const { signal, send, handlers, extensions, clientExtensions, serverExtensions } = options;
+	let fields: Record<string, unknown> = {};
+	for (let round = 0; ; round++) {
+		signal.throwIfAborted();
+		const result = await send(fields);
+		if (!isRecord(result) || result.resultType === undefined || result.resultType === "complete") return result;
+		signal.throwIfAborted();
+		if (round === 8) throw new McpError("Too many MCP interaction rounds");
+		const type = result.resultType;
+		if (type === "input_required") {
+			fields = await raceWithAbort(answer(result, handlers, signal), signal);
+			continue;
+		}
+		const handler =
+			typeof type === "string" && extensions && Object.hasOwn(extensions, type) ? extensions[type] : undefined;
+		if (
+			!handler ||
+			!isRecord(clientExtensions) ||
+			!isRecord(serverExtensions) ||
+			!Object.hasOwn(clientExtensions, handler.extension) ||
+			!Object.hasOwn(serverExtensions, handler.extension)
+		)
+			throw new McpError("Unsupported MCP result type");
+		const state = await raceWithAbort(Promise.resolve(handler.respond(result, signal)), signal);
+		if (typeof state !== "string") throw new McpError("Invalid MCP extension state");
+		fields = { requestState: state };
+	}
+}
+
+/** Session requests use independent IDs. Cancellation must never complete a different client request. */
+export class SessionInputs {
+	readonly #waiting = new Map<JsonRpcId, AbortController>();
+	cancel(id: unknown) {
+		if (typeof id === "string" || typeof id === "number") this.#waiting.get(id)?.abort();
+	}
+	close() {
+		for (const stop of this.#waiting.values()) stop.abort();
+		this.#waiting.clear();
+	}
+	async reply(request: JsonRpcRequest, handlers: McpInputHandlers, send: (message: JsonRpcResponse) => Promise<void>) {
+		const { id, method, params } = request;
+		const base = { id, jsonrpc: "2.0" } as const;
+		if (this.#waiting.has(id)) return;
+		const stop = new AbortController();
+		this.#waiting.set(id, stop);
+		let reply: JsonRpcResponse;
+		try {
+			const run = input(method, params, handlers);
+			reply = { ...base, result: await raceWithAbort(run(stop.signal), stop.signal) };
+		} catch (error) {
+			const missing = error instanceof McpError && error.code === -32601;
+			reply = {
+				...base,
+				error: missing
+					? { code: -32601, message: `Method not found: ${method}` }
+					: { code: -32603, message: "MCP input handler failed" },
+			};
+		} finally {
+			if (this.#waiting.get(id) === stop) this.#waiting.delete(id);
+		}
+		if (!stop.signal.aborted) await send(reply);
+	}
+}

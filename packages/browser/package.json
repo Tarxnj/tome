@@ -1,0 +1,41 @@
+{
+	"name": "@tome/browser",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"license": "MIT",
+	"description": "Browser microphone calls and worker-owned SQLite agents on OPFS or IndexedDB.",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"source": "./src/index.ts",
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js"
+		},
+		"./sqlite": {
+			"source": "./src/sqlite.ts",
+			"types": "./dist/sqlite.d.ts",
+			"import": "./dist/sqlite.js"
+		},
+		"./voice": {
+			"types": "./dist/voice.d.ts",
+			"import": "./dist/voice.js"
+		}
+	},
+	"sideEffects": false,
+	"files": [
+		"dist",
+		"README.md"
+	],
+	"scripts": {
+		"build": "tsc -p tsconfig.json"
+	},
+	"dependencies": {
+		"@tome/agent": "0.0.1",
+		"@tome/engine-sqlite": "0.0.1",
+		"@sqlite.org/sqlite-wasm": "3.55.0-build1",
+		"@tome/ai": "0.0.1",
+		"@tome/spine": "0.0.1"
+	}
+}

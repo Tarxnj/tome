@@ -1,0 +1,19 @@
+{
+	"extends": "./tsconfig.base.json",
+	"compilerOptions": {
+		"rootDir": ".",
+		"noEmit": true,
+		"resolveJsonModule": true,
+		"allowImportingTsExtensions": true,
+		"customConditions": ["source"],
+		"types": ["node", "emscripten"]
+	},
+	"include": [
+		"packages/*/src/**/*.ts",
+		"packages/*/test/**/*.ts",
+		"test/**/*.ts",
+		"packages/ai/catalog/**/*.ts",
+		"packages/ai/scripts/**/*.ts",
+		"examples/**/*.ts"
+	]
+}

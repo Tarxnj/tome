@@ -1,0 +1,35 @@
+{
+	"name": "@tome/tables",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"license": "MIT",
+	"description": "Typed application tables that share tome conversation and task transactions.",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"sideEffects": false,
+	"exports": {
+		".": {
+			"source": "./src/index.ts",
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"files": [
+		"dist",
+		"README.md"
+	],
+	"scripts": {
+		"build": "tsc -p tsconfig.json"
+	},
+	"dependencies": {
+		"@tome/agent": "0.0.1",
+		"typebox": "1.4.9",
+		"@tome/spine": "0.0.1"
+	},
+	"engines": {
+		"node": ">=22.19.0 <26 || >=26.15.1"
+	}
+}

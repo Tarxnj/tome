@@ -1,0 +1,137 @@
+import { expect, it } from "vitest";
+import { createSpanReporter, type FinishedSpan } from "../src/index.ts";
+
+it("correlates nested work across independent reporters, drops late completions and preserves the caller's failure", async () => {
+	let epoch = 5;
+	const rows: FinishedSpan[] = [];
+	const recorder = () => createSpanReporter({ epoch: () => epoch, report: (_, span) => rows.push(span) });
+	const first = recorder();
+	const carrier = await first.startSpan({ name: "submit" }, (span) => {
+		span.setAttributes({ "run.id": "host" });
+		return first.propagation.inject(span);
+	});
+	const second = recorder();
+	const failure = new Error("redacted");
+	await expect(
+		second.propagation.extract(carrier).startSpan({ name: "other worker" }, async (span) => {
+			await span.startSpan({ name: "tool" }, () => 42);
+			throw failure;
+		}),
+	).rejects.toBe(failure);
+	const [submit, tool, worker] = rows;
+	expect(submit?.attributes).toEqual({ "run.id": "host" });
+	expect(worker?.parent).toBe(submit?.id);
+	expect(tool?.parent).toBe(worker?.id);
+	expect(worker?.trace).toBe(submit?.trace);
+	expect(worker?.outcome).toBe("error");
+	expect(JSON.stringify(rows)).not.toContain("redacted");
+	await first.startSpan({ name: "late" }, () => {
+		epoch++;
+	});
+	epoch = 0;
+	await first.startSpan({ name: "off" }, () => null);
+	expect(rows).toHaveLength(3);
+});
+
+it("treats delivery failures as diagnostic failures and does not accept arbitrary remote fields", async () => {
+	const issues: unknown[] = [];
+	const recorder = createSpanReporter({
+		epoch: () => 7,
+		report: (_, event) => {
+			issues.push(event);
+			throw Error("full");
+		},
+		onError: (e) => issues.push(e),
+	});
+	const result = await recorder.propagation
+		.extract({ "tome.trace": "not-valid", "tome.parent": "secret" })
+		.startSpan({ name: "start" }, () => 44);
+	expect(result).toBe(44);
+	expect(issues).toHaveLength(2);
+	expect(issues[0]).not.toHaveProperty("parent");
+	expect(issues[1]).toBeInstanceOf(Error);
+});
+
+it("allows work to run while settings are unavailable and records explicit error status on recovery", async () => {
+	let available = false;
+	const reported: FinishedSpan[] = [];
+	const issues: unknown[] = [];
+	const recorder = createSpanReporter({
+		epoch() {
+			if (!available) throw new Error("settings unavailable");
+			return 1;
+		},
+		report: (_, event) => reported.push(event),
+		onError: (error) => issues.push(error),
+	});
+	expect(await recorder.startSpan({ name: "during outage" }, () => 7)).toBe(7);
+	expect(issues).toHaveLength(1);
+	available = true;
+	await recorder.startSpan({ name: "handled failure" }, (span) => span.setStatus({ status: "error" }));
+	expect(reported).toEqual([expect.objectContaining({ outcome: "error", name: "handled failure" })]);
+});
+
+it("keeps completed reports independent of arrays and later writes through a retained span", async () => {
+	const reports: FinishedSpan[] = [];
+	const labels = ["old"];
+	const reporter = createSpanReporter({ epoch: () => 1, report: (_, info) => reports.push(info) });
+	const retained = await reporter.startSpan({ name: "task", attributes: { labels } }, (span) => {
+		span.setAttributes({ stage: "build", attempts: [1] });
+		return span;
+	});
+	labels.push("changed");
+	retained.setAttributes({ stage: "late" });
+	expect(reports[0]?.attributes).toEqual({ labels: ["old"], stage: "build", attempts: [1] });
+});
+
+it("reports asynchronous sink errors even when the error observer rejects", async () => {
+	const cause = new Error("upload cancelled");
+	const issues: unknown[] = [];
+	const reporter = createSpanReporter({
+		epoch: () => 1,
+		async report() {
+			throw cause;
+		},
+		async onError(error) {
+			issues.push(error);
+			throw new Error("error reporting failed");
+		},
+	});
+	expect(await reporter.startSpan({ name: "submit" }, () => 12)).toBe(12);
+	await new Promise((resolve) => setImmediate(resolve));
+	expect(issues).toEqual([cause]);
+});
+
+it("runs late children without recording them, even after the recorder restarts", async () => {
+	let epoch = 1;
+	const reports: FinishedSpan[] = [];
+	const reporter = createSpanReporter({ epoch: () => epoch, report: (_, event) => reports.push(event) });
+	const finished = await reporter.startSpan({ name: "finished" }, (span) => span);
+	epoch++;
+	const result = await finished.startSpan({ name: "late" }, (child) => {
+		expect(child.propagation).toBe(reporter.propagation);
+		return 42;
+	});
+	expect(result).toBe(42);
+	expect(reports.map((span) => span.name)).toEqual(["finished"]);
+	finished.setAttributes({
+		get ignored(): string {
+			throw new Error("Already finished");
+		},
+	});
+});
+
+it("keeps the starting name and explicit status when the application rejects", async () => {
+	const reports: FinishedSpan[] = [];
+	const reporter = createSpanReporter({ epoch: () => 1, report: (_, event) => reports.push(event) });
+	const options = { name: "job" };
+	const reason = new Error("cancelled");
+	await expect(
+		reporter.startSpan(options, (span) => {
+			options.name = "next";
+			span.setStatus({ status: "ok" });
+			throw reason;
+		}),
+	).rejects.toBe(reason);
+	expect(reports).toMatchObject([{ name: "job", outcome: "ok" }]);
+});

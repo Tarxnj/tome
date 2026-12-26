@@ -1,0 +1,13 @@
+{
+	"name": "Twilight",
+	"light": "#754264",
+	"dark": "#ffbed9",
+	"sky": "#162657",
+	"horizon": "#cb6582",
+	"wallpaper": "Gradient",
+	"theme": "dark",
+	"font": "Serif",
+	"bubbles": "Both",
+	"motion": "Drift",
+	"sound": "Off"
+}

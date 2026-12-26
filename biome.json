@@ -1,0 +1,120 @@
+{
+	"$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+	"formatter": {
+		"indentStyle": "tab",
+		"lineWidth": 120,
+		"enabled": true,
+		"formatWithErrors": false,
+		"indentWidth": 3
+	},
+	"javascript": {
+		"formatter": {
+			"quoteStyle": "double"
+		}
+	},
+	"linter": {
+		"enabled": true,
+		"rules": {
+			"style": {
+				"noNonNullAssertion": "error",
+				"useConst": "error",
+				"useImportType": "error",
+				"useExportType": "error",
+				"useFilenamingConvention": {
+					"level": "error",
+					"options": {
+						"filenameCases": ["kebab-case"]
+					}
+				},
+				"useNamingConvention": {
+					"level": "error",
+					"options": {
+						"strictCase": false,
+						"conventions": [
+							{
+								"selector": {
+									"kind": "objectLiteralMember"
+								},
+								"match": ".*"
+							},
+							{
+								"selector": {
+									"kind": "typeProperty"
+								},
+								"match": ".*"
+							}
+						]
+					}
+				}
+			},
+			"preset": "recommended",
+			"suspicious": {
+				"noExplicitAny": "error"
+			}
+		}
+	},
+	"assist": {
+		"actions": {
+			"source": {
+				"organizeImports": "off"
+			}
+		}
+	},
+	"files": {
+		"includes": [
+			"**",
+			"!**/dist",
+			"!**/node_modules",
+			"!**/target",
+			"!**/coverage",
+			"!release",
+			"!docs/api",
+			"!packages/ai/src/providers/data",
+			"!work/browser-acceptance",
+			"!**/gen",
+			"!apps/workspace/desktop",
+			"!apps/workspace/**/*.css",
+			"!apps/workspace/**/*.svg"
+		]
+	},
+	"plugins": [
+		{
+			"path": "./scripts/biome/empty-catch.grit"
+		},
+		{
+			"path": "./scripts/biome/chat-model-type.grit",
+			"includes": ["packages/ai/src/**/*.ts"]
+		}
+	],
+	"overrides": [
+		{
+			"includes": ["packages/*/test/**/*.ts"],
+			"linter": {
+				"rules": {
+					"suspicious": {
+						"noProto": "off",
+						"noTemplateCurlyInString": "off"
+					}
+				}
+			}
+		},
+		{
+			"includes": ["packages/ai/test/google.test.ts"],
+			"linter": {
+				"rules": {
+					"performance": {
+						"noDynamicNamespaceImportAccess": "off"
+					}
+				}
+			}
+		},
+		{
+			"includes": ["apps/workspace/plugins/*/web/**"],
+			"linter": {
+				"domains": {
+					"react": "recommended"
+				}
+			}
+		}
+	]
+}

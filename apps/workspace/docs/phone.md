@@ -1,0 +1,141 @@
+# Use tome on your phone
+
+Open **Settings → Devices** on the computer running tome. The host stays local until you connect it. For private access away from home, [connect Tailscale](#set-up-the-host) on both devices. If you already have a protected HTTPS address or gateway, see [Connect without Tailscale](#other-connection-options).
+
+The QR code opens the private address. Your phone needs a route to the host before you scan it. tome does not provide a hosted relay. The separate one-time code grants owner access. Only pair devices you own. To invite someone else, use [Share](sharing.md) in a conversation.
+
+On a paired device you can continue chats and [choose folders on the host](desktop-and-cli.md#choose-a-working-folder). Pairing does not share your phone’s storage. Attach a file to send a copy. Use the host to manage [trusted modules and remote machines](app-extensions.md). A discussion invitation has separate [status and stop permissions](sharing.md#change-or-end-access).
+
+tome is an installable web app for iPhone and Android. Your computer runs the agent and stores your chats. After pairing, you can close the phone app while a task runs. Keep the computer awake and online. A paired device has owner access to your workspace.
+
+On a paired device, **Paired host** means the computer running tome. A project on another machine shows its SSH name. The paired computer still keeps the conversation.
+
+### Edit a project file
+
+Open the conversation, tap **Files**, choose a local text file and tap **Edit file**. **Save file** writes to the project on the host. If the file changed, copy your draft before refreshing. Finish running tasks and pending approvals first. The editor accepts complete UTF-8 text files up to 256 KiB. A guest invitation cannot open this editor. Pair only devices you trust and revoke lost devices under **Settings → Devices**.
+
+**An app needs me to sign in.** Open **Apps & A2A** on the host computer, find the app and choose **Sign in**. Complete the browser prompt there. Your paired phone uses the host connection and doesn’t need a copy of the app token.
+
+**Can I quit the desktop app?** Quitting stops the foreground host that the desktop launcher started. On a managed Linux desktop, turn on **Settings → Devices → Keep running in background** and wait for tome to reconnect. The host stays available while you’re signed in. If you need it to start before you sign in after a restart, see [Resume work after a power outage](desktop-and-cli.md#resume-work-after-a-power-outage). [See how devices connect](architecture.md#where-a-task-runs).
+
+**Home** shows work awaiting approval and recent chats. If an approval arrives or someone decides it while Home is loading, the phone refreshes the list. When you reconnect, the list reflects decisions made on other devices. Open **Open navigation → Settings → Appearance** for wallpaper, reading size and accent on this phone. Use **Open navigation → Settings → Plugins** to [add a widget](ui-extensions.md). Open enabled panels under **More → Panels**. An open tab tries to reconnect when the host comes back. If the phone suspends or reloads the tab, reopen your chat and check the last saved message. Unsent text is held in the window.
+
+Open **Settings → Layout** to choose shortcuts and arrange widgets. The first three pinned items appear in the navigation drawer. A pending approval can take one of these slots. In a conversation, **Chat**, **Activity** and **Files** switch views while the computer extension is enabled. Open **Subagents** above the message box to follow [subagents](subagents-and-a2a.md#follow-a-delegation). To find downloads across chats, choose **Files** on Home from the drawer. Check **More** for unpinned destinations. Swipe right from the left edge of an open document or Computer panel to dismiss it.
+
+Pair your own devices to one workspace. Every paired device acts as its owner. For unrelated users, run an isolated host per owner with separate storage, credentials, processes and HTTPS origins. A second agent inside a shared host does not create an independent account. A trusted operator can run a [relay](relay.md) for several independent hosts. Each workspace keeps its own pairing and storage.
+
+For someone else's device, use a [guest invitation](sharing.md) to discuss a chat, [steer its agent](sharing.md#steer-the-agent-together) or [try a running app](sharing.md#share-a-running-app). Choose a [dedicated host](hosting.md) for a separate owner. Sharing and incoming peer tasks are independent options. Neither is required for your phone.
+
+On the host, **Settings → Devices** groups paired devices, configured SSH machines and remote agents under **This host** when any are configured. SSH targets come from the host configuration. Their presence doesn't establish that they are online. A connected agent can accept a [task or a reviewed copy of an idle chat](subagents-and-a2a.md#send-a-task-from-the-app).
+
+## Set up the host
+
+1. On the computer, open **Settings → Devices**. On a managed Linux desktop, turn on **Keep running in background** to keep using tome after closing the window. Confirm **Start background host** and wait for tome to reconnect. The same switch is under **Settings → Workspace defaults**.
+2. Install [Tailscale](https://tailscale.com/download) on both devices. Sign in to the same private network and check that both devices are connected. The host account needs access to the `tailscale` command.
+3. On the computer, open **Settings → Devices → Pair a phone** and choose **Connect Tailscale**. If tome can’t find the command, use **Get Tailscale** and then **Check again**. If prompted to **Allow HTTPS in Tailscale**, approve the request for this computer, then return and select **Try again**.
+4. When you see **Tailscale connected**, scan the QR code with your phone camera. To use a Home Screen icon, [add it and open it](#install-on-iphone-or-android) before entering the code.
+5. Choose **Get pairing code** on the computer. On the phone, enter the eight digits, optionally rename **My phone** and tap **Pair this device**. The code works once for five minutes. Check for **Phone paired** and your device name on the computer.
+
+### If setup stops
+
+| What you see on the computer                      | What to do                                                                                                                                                                                  |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Start the Tailscale service**                   | Open Tailscale. On Linux with systemd, run `sudo systemctl start tailscaled` on the host. Choose **Try again**.                                                                             |
+| **Check Tailscale permissions**                   | Ask the computer administrator to review [operator access][operator] for the account running tome. An operator can manage Tailscale on this computer.                                       |
+| **Sign in to Tailscale** or **Turn on Tailscale** | Open Tailscale and connect. On Linux, expand **Connect on Linux** and run the displayed command in a terminal on the host. Open any sign-in link there and return to **Connect Tailscale**. |
+| **Approve this computer**                         | Ask the private network owner to approve the mini PC, then try again.                                                                                                                       |
+| **Tailscale is starting**                         | Let the service finish starting and retry.                                                                                                                                                  |
+| **Allow private HTTPS**                           | [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) needs MagicDNS and HTTPS. The network owner may need to enable them and permit private access on port 443.           |
+| **Code accepted**                                 | Open tome again in the same browser or Home Screen app. If the form reappears, allow cookies for this site. Revoke the waiting device on the computer and get a fresh code.                 |
+
+[operator]: https://tailscale.com/docs/reference/troubleshooting/linux/linux-operator-permission
+
+The QR code contains the address only. The first request with the new cookie confirms pairing. If that request never arrives, the waiting entry expires five minutes after the code was accepted. If the form is open in two tabs, the second tab uses the existing session without spending a fresh code.
+
+tome remembers the address in the host data directory and reconnects on startup. If a connection drops, the host retries while it runs. If the address changes, check the new computer name and network before disconnecting and reconnecting. If another service owns port 443 or Tailscale Funnel is enabled, tome leaves that configuration alone. Use a separate protected address if you need to keep that service.
+
+**Disconnect Tailscale** stops this workspace's phone listener and clears its saved connection choice. Your other Tailscale services and paired device records stay in place. Choose **Revoke** to remove a device.
+
+### Other connection options
+
+If the host has no phone address yet, open **Settings → Devices → Other ways to connect**. You can see the setup steps without installing any networking software. Only choose a gateway when you have one to use.
+
+Open **Other ways to connect** in Devices. An explicit phone, temporary link or gateway configuration takes precedence. Use one route per host. Adding an SSH machine lets the agent run work there. It does not connect a phone.
+
+For [tome Tunnel](relay.md), use the private enrollment file with `TOME_RELAY_FILE`. **Settings → Devices** shows **Tunnel connected** when the host has reached the gateway. The separate `TOME_TUNNEL_TOKEN_FILE` option starts Cloudflare Tunnel. Skip the proxy instructions below and continue at [Install on iPhone or Android](#install-on-iphone-or-android).
+
+1. [Install tome](../README.md) as your operating system user. Open it locally to set up your model and workspace. For unattended jobs, configure [startup after a power outage](desktop-and-cli.md#resume-work-after-a-power-outage).
+2. Choose a protected HTTPS address. You can use an existing private network or an identity gateway for access over cellular data. Only the phone listener at `http://127.0.0.1:4189` should receive traffic from the proxy. Keep the desktop listener at `http://127.0.0.1:4188` local.
+3. Set `TOME_PHONE_ORIGIN` to the exact HTTPS origin, without a path. Set it on the service that already runs the workspace or launch the built server yourself. Run one host per data directory.
+
+```sh
+TOME_PHONE_ORIGIN=https://assistant.example.com npm start
+```
+
+The listener is off by default. Use `TOME_PHONE_PORT` for another loopback port and update the proxy target to match. Forward WebSockets and preserve the browser's Origin header.
+
+## Access over cellular data
+
+The [background host](desktop-and-cli.md#run-the-host-in-the-background) runs the agent on your computer after closing the desktop window. It needs power, Internet access and an active service. The desktop stops a host it started itself when you quit. Closing a browser tab leaves a separately started host running.
+
+Keep Tailscale connected on both devices. Turn off Wi-Fi on the phone, open tome and tap **Open navigation → Settings → Devices → Check connection**. Look for **Connected to your host**. On the computer, **Check host** checks the local Tailscale connection. Only the phone can confirm that the route works from its network.
+
+You can also use a protected HTTPS address, a [named tunnel](hosting.md#use-a-named-tunnel-instead-of-a-reverse-proxy) or an [enrolled relay](relay.md#managed-enrollment-with-host-tls). The last two use outbound connections from your computer. A relay needs an operator and a reachable gateway. Keep the local desktop port private.
+
+An outbound tunnel with an identity gateway lets you use your phone's browser from outside your home. The gateway provider handles HTTPS traffic. Choose an operator you trust with workspace requests and file transfers.
+
+1. With a domain you control, [create a self-hosted Access application](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/) for the entire hostname. Allow only your account. Configure the rule before publishing the route.
+2. Configure [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/) on the host. Route the protected hostname to the phone listener. Enable [WebSockets](https://developers.cloudflare.com/network/websockets/) and bypass caching for this hostname.
+3. Test in a signed-out browser on cellular data. You should see the gateway login first. After signing in, choose **Open tome** if prompted. tome then checks the device session. If an unknown account can reach the pairing page, disable the route and check the gateway policy.
+4. The gateway and tome sessions expire independently. Open the root address and sign in again if a notification opens a gateway prompt or live updates stop. A gateway that redirects background requests to login can interrupt streaming.
+
+The host can [start and stop a named tunnel](hosting.md#use-a-named-tunnel-instead-of-a-reverse-proxy) using `TOME_TUNNEL_TOKEN_FILE`. Install the connector and configure the protected route first.
+
+## Temporary phone test
+
+To show a chat or preview to someone else, use a [guest link](sharing.md#invite-a-guest-without-a-vpn). The phone test below gives your own device owner access.
+
+For one short session without configuring a domain, install `cloudflared` 2026.9.2 or newer on the host and use one email address you control.
+
+```sh
+TOME_PHONE_EMAIL=you@example.org tome
+```
+
+Open **Settings → Devices**. On your phone open the temporary HTTPS address, verify the allowed email and complete tome pairing. Keep the host running. Stopping it closes the connector. Each new run gets a different address, so pair again and remove old sessions you no longer use.
+
+A [Cloudflare Quick Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/) makes the phone listener reachable over the internet. The provider terminates TLS and can see traffic. Use it only for testing with non-sensitive data. Leave permanent phone, sharing, remote-task and machine gateway settings unset. For continued access, choose a [stable address](hosting.md#use-a-named-tunnel-instead-of-a-reverse-proxy).
+
+## Install on iPhone or Android
+
+Open **Settings → Devices** on the host. Scan the QR code with your phone camera or copy the displayed address. It contains only the address. Sign in to the gateway if you use one.
+
+- **iPhone.** Open the host address in Safari and tap **Share → Add to Home Screen**. Turn on **Open as Web App** if Safari shows it, then tap **Add**. [Apple’s iPhone guide](https://support.apple.com/en-ca/guide/iphone/iphea86e5236/27/ios/27)
+- **Android.** Open the host address in Chrome and choose **Install app** or **Add to Home screen** from its menu. [Chrome’s web app guide](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=en)
+
+1. Open tome from its new icon. On the desktop, open **Settings → Devices → Get pairing code**.
+2. Enter the eight digits. Keep **My phone** or choose a name you will recognize. A code expires after five minutes, five incorrect entries, or the first successful pairing. A new code replaces the old one. **Cancel code** invalidates the displayed code. During pairing, the desktop checks for completion and lists the new device automatically.
+3. On the phone, open **Open navigation → Settings → Devices → Turn on notifications** and allow the system request. iPhone Home Screen web apps support Web Push on iOS 16.4 and later. [WebKit’s iOS push guide](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)
+
+A pending approval can now notify this device. Tap the notification to open the conversation. A tap opens the work for review. Choose an approval action inside the chat. The lock screen receives a generic title. Message contents and proposed tool arguments stay in the workspace.
+
+If you reinstall the host at the same address, pair your phone again and turn on notifications. tome replaces the browser subscription if the new host uses a different notification key.
+
+The host queues notifications in SQLite and retries temporary delivery failures. Each attempt has an eight-second deadline. If the host stops before the push service confirms delivery, the host can retry after restart while the approval is pending. If you see the same notice twice, check the current request in the chat. Delivery time depends on the phone’s network, notification permission and Focus settings. Restarting the host preserves the device pairing, unfinished work and queued notices. When all devices are offline, a running host can still do work with reachable apps. Opening a chat requires a connection to the host.
+
+## Offer tome to another person
+
+Give each owner a separate host, workspace and private address. Each person can protect their address with their own account and pair their own devices. Pairing with your personal host grants access to your workspace. A managed public service would need account sign-in, isolated storage and credentials per owner, and separate execution environments. The personal host serves one owner.
+
+## Use your workspace
+
+Tap **Open navigation** in the upper left. The drawer brings together **New chat**, **Search**, **Projects**, your shortcuts and recent chats. Open the actions beside a chat to pin, archive or delete it. **Settings** stays at the bottom. Tap **Settings** at the top to choose a section. **Done** returns to the screen where you opened Settings, or Home if you followed a direct link. Tap **tome** on Home to open **Agent settings** or **Memory**. Pending decisions appear first. Tap a chat to answer. Use `/tools` to manage tool permissions.
+
+While the agent works, tap **Steer now** beside Send to switch to **Queue**. Tap a [waiting message](chat-and-voice.md#queue-or-steer) above the message box to read it. You can edit or cancel an owner message from a paired phone. Open **Subagents** to see messages waiting for a helper. Tap **Open thread** to send one to that helper. [Unsent drafts](chat-and-voice.md#return-to-a-draft) stay in the tab where you typed them. To reply to an earlier answer, tap **⋯ → Quote reply** below it and add your question.
+
+From a global page like **Activity**, choose **Chats** in the drawer to return to recent work. Inside a conversation, choose **Chat** to dismiss the current panel. **Activity** and **Files** in a conversation refer to the active workspace. **More → Chat files** opens the shared file list across chats.
+
+When a project points to an SSH workspace, open **Files**, choose the destination folder, then tap **Upload**. The confirmation names the destination machine. To save a file on your phone, open it and tap **Download**. Transfers accept one file up to 8 MiB. An upload with an existing name leaves the original intact.
+
+## Remove a device
+
+On the mini PC, open **Settings → Devices** and choose **Revoke** beside the phone. tome disconnects its live sessions, rejects its saved credential and removes its pending notifications. You can revoke an existing device even when the phone listener is disabled. You can also choose **Unpair this device** on the phone. Pairings expire after one year. After revocation or expiry, an open phone app returns to the code screen when it next reaches the host. This clears unsent text. A temporary connection loss keeps your draft in the open window. Revoking access cannot erase downloaded files or content already visible on an offline phone. Follow the [device checklist](local-verification.md#on-real-devices-and-accounts) before relying on phone notifications. App-provider sign-ins have separate lifetimes.

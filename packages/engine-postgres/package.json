@@ -1,0 +1,41 @@
+{
+	"name": "@tome/engine-postgres",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"license": "MIT",
+	"description": "Multi-host PostgreSQL durable execution engine and conversation store with FOR UPDATE SKIP LOCKED leases, LISTEN/NOTIFY wakeups, and durable cron schedules.",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"sideEffects": false,
+	"exports": {
+		".": {
+			"source": "./src/index.ts",
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
+		},
+		"./store": {
+			"source": "./src/store-entry.ts",
+			"types": "./dist/store-entry.d.ts",
+			"import": "./dist/store-entry.js",
+			"default": "./dist/store-entry.js"
+		}
+	},
+	"files": [
+		"dist",
+		"README.md"
+	],
+	"scripts": {
+		"build": "tsc -p tsconfig.json"
+	},
+	"dependencies": {
+		"@tome/agent": "0.0.1",
+		"@tome/ai": "0.0.1",
+		"@tome/core": "0.0.1",
+		"@tome/spine": "0.0.1"
+	},
+	"engines": {
+		"node": ">=22.19.0 <26 || >=26.15.1"
+	}
+}

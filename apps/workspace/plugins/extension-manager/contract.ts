@@ -1,0 +1,164 @@
+import { type Static, Type } from "typebox";
+import { readSchema } from "@tome/spine/schema";
+import { ModuleAction, ModuleRevision } from "@tome/spine/protocol";
+
+const html = Type.String({ trim: true, minLength: 1, maxLength: 262144 });
+const label = Type.String({ trim: true, minLength: 1, maxLength: 64 });
+const id = Type.String({ pattern: "^[a-z][a-z0-9-]{0,63}$" });
+
+const ToolViewDefinition = Type.Object({
+	id,
+	name: label,
+	tool: Type.String({ minLength: 1 }),
+	card: Type.Optional(html),
+	pane: Type.Optional(html),
+});
+export type ToolView = Static<typeof ToolViewDefinition>;
+
+export function readToolViews(input: unknown): ToolView[] {
+	const entries = readSchema(Type.Array(ToolViewDefinition), input);
+	const ids = new Set(["changes"]);
+	for (const entry of entries) {
+		if (!entry.card && !entry.pane) throw new Error("A tool view needs a card or pane.");
+		if (ids.has(entry.id)) throw new Error(`Duplicate or reserved tool view “${entry.id}”.`);
+		ids.add(entry.id);
+	}
+	return entries;
+}
+
+const View = Type.Enum(["panel", "widget", "settings"]);
+export type UiView = Static<typeof View>;
+export const OptionalAppSchema = Type.Object({
+	name: Type.String(),
+	title: Type.String(),
+	active: Type.Boolean(),
+	enabled: Type.Boolean(),
+});
+export type OptionalApp = Static<typeof OptionalAppSchema>;
+
+const Definition = Type.Object({
+	id,
+	name: label,
+	views: Type.Array(View, { minItems: 1, maxItems: 3, uniqueItems: true }),
+	html,
+});
+export type UiExtension = Omit<Static<typeof Definition>, "views"> & { readonly views: readonly UiView[] };
+
+export function readUiExtensions(input: unknown): UiExtension[] {
+	const entries = readSchema(Type.Array(Definition), input);
+	const ids = new Set<string>();
+	for (const { id } of entries) {
+		if (ids.has(id)) throw new Error(`Duplicate UI extension “${id}”.`);
+		ids.add(id);
+	}
+	return entries;
+}
+
+const ViewSnapshot = Type.Object({
+	revision: Type.String({ pattern: "^[a-f0-9]{64}$" }),
+	bundles: Type.Array(Type.Object({ name: id, version: label })),
+	ui: Type.Unknown(),
+	tools: Type.Unknown(),
+});
+
+export function readExtensionViews(input: unknown) {
+	const snapshot = readSchema(ViewSnapshot, input);
+	return { ...snapshot, ui: readUiExtensions(snapshot.ui), tools: readToolViews(snapshot.tools) };
+}
+
+export function parseUiExtensionFile(source: string): UiExtension {
+	const header = /^\s*<!--\s*tome\s+(\{[^\n]*\})\s*-->/.exec(source);
+	if (!header?.[1]) throw new Error("Choose an HTML file with a valid extension header.");
+	const manifest: unknown = JSON.parse(header[1]);
+	if (!manifest || typeof manifest !== "object") throw new Error("Invalid extension header.");
+	return readSchema(Definition, { ...manifest, html: source.slice(header[0].length) });
+}
+
+export const AppServiceSchema = Type.Object({
+	name: Type.String(),
+	version: Type.Optional(Type.String()),
+	apiVersion: Type.Literal(1),
+	source: Type.Enum(["builtin", "host"]),
+	requires: Type.Immutable(Type.Array(Type.String())),
+	reload: Type.Enum(["live", "restart"]),
+	revision: Type.Number(),
+	access: Type.Immutable(Type.Array(Type.String())),
+});
+export type AppService = Static<typeof AppServiceSchema>;
+
+export { ModuleAction, ModuleRevision, ModuleChange } from "@tome/spine/protocol";
+
+export const HostModuleChangeSchema = Type.Object(
+	{
+		id: Type.String(),
+		action: ModuleAction,
+		sourceRevision: Type.Optional(ModuleRevision),
+		lastChange: Type.Optional(Type.Integer({ minimum: 0 })),
+	},
+	{ additionalProperties: false },
+);
+export type HostModuleChange = Static<typeof HostModuleChangeSchema>;
+
+export const HostModuleSchema = Type.Object({
+	authored: Type.Optional(id),
+	revision: Type.Optional(ModuleRevision),
+	id: Type.String(),
+	name: Type.String(),
+	enabled: Type.Boolean(),
+	installed: Type.Boolean(),
+	available: Type.Boolean(),
+	update: Type.Boolean(),
+	version: Type.Optional(Type.String()),
+	sourceRevision: Type.Optional(Type.String()),
+	buildError: Type.Optional(Type.String()),
+	previous: Type.Optional(Type.Object({ hash: Type.String(), version: Type.Optional(Type.String()) })),
+	lastChange: HostModuleChangeSchema.properties.lastChange,
+});
+export type HostModule = Static<typeof HostModuleSchema>;
+
+// Use the same label in Settings and in a pending change without revealing folder paths.
+export function hostModuleLabel({ id, name }: HostModule, offers: readonly HostModule[]) {
+	const other = offers.filter((item) => item.name === name && item.id !== id);
+	if (!other.length) return name;
+	const prefix = id.slice(0, 8);
+	return `${name} · ${other.some((item) => item.id.startsWith(prefix)) ? id : prefix}`;
+}
+
+export const managementTools = ["inspect_tome", "manage_plugin"] as const;
+export function isManagementTool(name: string) {
+	return managementTools.some((tool) => tool === name);
+}
+
+export const PluginRequestSchema = Type.Object(
+	{
+		action: Type.Enum(["validate", "create", "install", "update", "enable", "disable", "rollback", "remove"]),
+		plugin: Type.String({ minLength: 1, maxLength: 128 }),
+		source: Type.Optional(Type.String({ minLength: 1, maxLength: 65536 })),
+	},
+	{ additionalProperties: false },
+);
+export type PluginRequest = Static<typeof PluginRequestSchema>;
+
+export const DeviceWorkDecisionSchema = Type.Union([
+	Type.Object({ action: Type.Enum(["grant", "revoke"]) }, { additionalProperties: false }),
+	Type.Object({ action: Type.Literal("cancel"), id: Type.String() }, { additionalProperties: false }),
+]);
+export type DeviceWorkDecision = Static<typeof DeviceWorkDecisionSchema>;
+
+const change = {
+	id: Type.String(),
+	plugin: Type.String(),
+	action: ModuleAction,
+	revision: Type.Optional(ModuleRevision),
+};
+export const PluginProgressSchema = Type.Union([
+	Type.Object({ ...change, state: Type.Enum(["queued", "applying", "applied", "cancelled"]) }),
+	Type.Object({ ...change, state: Type.Literal("failed"), reason: Type.Enum(["changed", "rejected"]) }),
+]);
+export type PluginProgress = Static<typeof PluginProgressSchema>;
+export const DeviceWorkStatusSchema = Type.Object({
+	available: Type.Boolean(),
+	granted: Type.Boolean(),
+	changes: Type.Array(PluginProgressSchema),
+});
+export type DeviceWorkStatus = Static<typeof DeviceWorkStatusSchema>;

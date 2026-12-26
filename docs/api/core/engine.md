@@ -1,0 +1,143 @@
+# `@tome/core/engine`
+
+[Package reference](README.md)
+
+Source: [`packages/core/src/engine/index.ts`](../../../packages/core/src/engine/index.ts).
+
+133 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+
+| Export | Availability | Kind | Declaration |
+| --- | --- | --- | --- |
+| [`ActiveRunRow`](../declarations/core/engine/task-tree.md#symbol-activerunrow) | type | type | `ActiveRunRow` |
+| [`ActivityChildOwner`](../declarations/core/engine/activity-children.md#symbol-activitychildowner) | type | interface | `ActivityChildOwner` |
+| [`ActivityChildren`](../declarations/core/engine/activity-children.md#symbol-activitychildren) | type | interface | `ActivityChildren` |
+| [`ActivityContext`](../declarations/core/engine/durable-engine.md#symbol-activitycontext) | type | interface | `ActivityContext` |
+| [`ActivityHandler`](../declarations/core/engine/durable-engine.md#symbol-activityhandler) | type | type | `ActivityHandler` |
+| [`ActivityInput`](../declarations/core/engine/durable-engine.md#symbol-activityinput) | type | type | `ActivityInput` |
+| [`ActivityMap`](../declarations/core/engine/durable-engine.md#symbol-activitymap) | type | type | `ActivityMap` |
+| [`ActivityOutput`](../declarations/core/engine/durable-engine.md#symbol-activityoutput) | type | type | `ActivityOutput` |
+| [`ApplicationTransactionScope`](../declarations/core/engine/transactions.md#symbol-applicationtransactionscope) | type | type | `ApplicationTransactionScope` |
+| [`CheckpointPhase`](../declarations/core/engine/checkpoint-task.md#symbol-checkpointphase) | type | type | `CheckpointPhase` |
+| [`CheckpointPhaseContext`](../declarations/core/engine/checkpoint-task.md#symbol-checkpointphasecontext) | type | type | `CheckpointPhaseContext` |
+| [`CheckpointPhaseHandlers`](../declarations/core/engine/checkpoint-task.md#symbol-checkpointphasehandlers) | type | type | `CheckpointPhaseHandlers` |
+| [`CheckpointTaskDefinition`](../declarations/core/engine/checkpoint-task.md#symbol-checkpointtaskdefinition) | type | type | `CheckpointTaskDefinition` |
+| [`CheckpointTaskWake`](../declarations/core/engine/checkpoint-task.md#symbol-checkpointtaskwake) | type | type | `CheckpointTaskWake` |
+| [`CheckpointTransition`](../declarations/core/engine/checkpoint-task.md#symbol-checkpointtransition) | type | type | `CheckpointTransition` |
+| [`ChildRunHandle`](../declarations/core/engine/durable-engine.md#symbol-childrunhandle) | type | interface | `ChildRunHandle` |
+| [`ChildRunOptions`](../declarations/core/engine/durable-engine.md#symbol-childrunoptions) | type | type | `ChildRunOptions` |
+| [`ChildRunSelection`](../declarations/core/engine/durable-engine.md#symbol-childrunselection) | type | type | `ChildRunSelection` |
+| [`CompiledCheckpointTask`](../declarations/core/engine/checkpoint-task.md#symbol-compiledcheckpointtask) | type | type | `CompiledCheckpointTask` |
+| [`CreateScheduleOptions`](../declarations/core/engine/schedules.md#symbol-createscheduleoptions) | type | type | `CreateScheduleOptions` |
+| [`DEFAULT_STEP_TIMEOUT_MS`](../declarations/core/engine/durable-engine.md#symbol-default_step_timeout_ms) | runtime | value | `DEFAULT_STEP_TIMEOUT_MS` |
+| [`DurableEngine`](../declarations/core/engine/durable-engine.md#symbol-durableengine) | type | interface | `DurableEngine` |
+| [`EngineFactory`](../declarations/core/engine/engine-factory.md#symbol-enginefactory) | type | type | `EngineFactory` |
+| [`EngineJournalEntry`](../declarations/core/engine/persisted-records.md#symbol-enginejournalentry) | type | type | `EngineJournalEntry` |
+| [`EngineJournalKind`](../declarations/core/engine/persisted-records.md#symbol-enginejournalkind) | type | type | `EngineJournalKind` |
+| [`EngineJsonPrimitive`](../declarations/core/engine/durable-engine.md#symbol-enginejsonprimitive) | type | type | `EngineJsonPrimitive` |
+| [`EngineJsonValue`](../declarations/core/engine/durable-engine.md#symbol-enginejsonvalue) | type | type | `EngineJsonValue` |
+| [`EngineShutdownError`](../declarations/core/engine/execution-errors.md#symbol-engineshutdownerror) | runtime, type | class | `EngineShutdownError` |
+| [`JournaledStepError`](../declarations/core/engine/execution-errors.md#symbol-journaledsteperror) | runtime, type | class | `JournaledStepError` |
+| [`LeaseLostError`](../declarations/core/engine/execution-errors.md#symbol-leaselosterror) | runtime, type | class | `LeaseLostError` |
+| [`ListSchedulesOptions`](../declarations/core/engine/schedules.md#symbol-listschedulesoptions) | type | type | `ListSchedulesOptions` |
+| [`MigrateRunOptions`](../declarations/core/engine/workflow-migration.md#symbol-migraterunoptions) | type | type | `MigrateRunOptions` |
+| [`ParsedCronExpression`](../declarations/core/engine/schedules.md#symbol-parsedcronexpression) | type | type | `ParsedCronExpression` |
+| [`PersistedJournalRow`](../declarations/core/engine/persisted-records.md#symbol-persistedjournalrow) | type | type | `PersistedJournalRow` |
+| [`PersistedRunRecord`](../declarations/core/engine/run-record.md#symbol-persistedrunrecord) | type | type | `PersistedRunRecord` |
+| [`PersistedRunRow`](../declarations/core/engine/persisted-records.md#symbol-persistedrunrow) | type | type | `PersistedRunRow` |
+| [`PostgresExecutor`](../declarations/core/engine/transactions.md#symbol-postgresexecutor) | type | interface | `PostgresExecutor` |
+| [`PostgresQueryResult`](../declarations/core/engine/transactions.md#symbol-postgresqueryresult) | type | type | `PostgresQueryResult` |
+| [`PostgresValue`](../declarations/core/engine/transactions.md#symbol-postgresvalue) | type | type | `PostgresValue` |
+| [`RunId`](../declarations/core/engine/durable-engine.md#symbol-runid) | type | type | `RunId` |
+| [`RunOutcome`](../declarations/core/engine/durable-engine.md#symbol-runoutcome) | type | type | `RunOutcome` |
+| [`RunRecord`](../declarations/core/engine/durable-engine.md#symbol-runrecord) | type | type | `RunRecord` |
+| [`RunStartTransition`](../declarations/core/engine/durable-engine.md#symbol-runstarttransition) | type | type | `RunStartTransition` |
+| [`RunState`](../declarations/core/engine/durable-engine.md#symbol-runstate) | type | type | `RunState` |
+| [`RunSummaryRow`](../declarations/core/engine/run-record.md#symbol-runsummaryrow) | type | type | `RunSummaryRow` |
+| [`RunTerminalParticipant`](../declarations/core/engine/durable-engine.md#symbol-runterminalparticipant) | type | interface | `RunTerminalParticipant` |
+| [`RunTerminalScope`](../declarations/core/engine/durable-engine.md#symbol-runterminalscope) | type | type | `RunTerminalScope` |
+| [`RunTerminalTransition`](../declarations/core/engine/durable-engine.md#symbol-runterminaltransition) | type | type | `RunTerminalTransition` |
+| [`ScheduleMisfirePolicy`](../declarations/core/engine/schedules.md#symbol-schedulemisfirepolicy) | type | type | `ScheduleMisfirePolicy` |
+| [`ScheduleOverlapPolicy`](../declarations/core/engine/schedules.md#symbol-scheduleoverlappolicy) | type | type | `ScheduleOverlapPolicy` |
+| [`ScheduleRecord`](../declarations/core/engine/schedules.md#symbol-schedulerecord) | type | type | `ScheduleRecord` |
+| [`ScheduleRow`](../declarations/core/engine/schedule-record.md#symbol-schedulerow) | type | type | `ScheduleRow` |
+| [`ScheduleSpec`](../declarations/core/engine/schedules.md#symbol-schedulespec) | type | type | `ScheduleSpec` |
+| [`ScheduleTriggerResult`](../declarations/core/engine/schedules.md#symbol-scheduletriggerresult) | type | type | `ScheduleTriggerResult` |
+| [`SendSignalOptions`](../declarations/core/engine/durable-engine.md#symbol-sendsignaloptions) | type | type | `SendSignalOptions` |
+| [`SignalSubscription`](../declarations/core/engine/durable-engine.md#symbol-signalsubscription) | type | type | `SignalSubscription` |
+| [`SignalValidationError`](../declarations/core/engine/signal-validation.md#symbol-signalvalidationerror) | runtime, type | class | `SignalValidationError` |
+| [`SignalValidator`](../declarations/core/engine/signal-validation.md#symbol-signalvalidator) | type | type | `SignalValidator` |
+| [`SignalWake`](../declarations/core/engine/durable-engine.md#symbol-signalwake) | type | type | `SignalWake` |
+| [`StartRunOptions`](../declarations/core/engine/durable-engine.md#symbol-startrunoptions) | type | type | `StartRunOptions` |
+| [`StepCommitTransaction`](../declarations/core/engine/durable-engine.md#symbol-stepcommittransaction) | type | type | `StepCommitTransaction` |
+| [`StepOptions`](../declarations/core/engine/durable-engine.md#symbol-stepoptions) | type | type | `StepOptions` |
+| [`StepRetryPolicy`](../declarations/core/engine/durable-engine.md#symbol-stepretrypolicy) | type | type | `StepRetryPolicy` |
+| [`TaskBlockedReason`](../declarations/core/engine/task-tree.md#symbol-taskblockedreason) | type | type | `TaskBlockedReason` |
+| [`TaskGraph`](../declarations/core/engine/task-tree.md#symbol-taskgraph) | type | type | `TaskGraph` |
+| [`TaskNode`](../declarations/core/engine/task-tree.md#symbol-tasknode) | type | type | `TaskNode` |
+| [`TaskTree`](../declarations/core/engine/task-tree.md#symbol-tasktree) | type | type | `TaskTree` |
+| [`TransactionalDurableEngine`](../declarations/core/engine/transactions.md#symbol-transactionaldurableengine) | type | interface | `TransactionalDurableEngine` |
+| [`UpdateScheduleOptions`](../declarations/core/engine/schedules.md#symbol-updatescheduleoptions) | type | type | `UpdateScheduleOptions` |
+| [`WaitCycleError`](../declarations/core/engine/durable-engine.md#symbol-waitcycleerror) | runtime, type | class | `WaitCycleError` |
+| [`WorkflowContext`](../declarations/core/engine/durable-engine.md#symbol-workflowcontext) | type | interface | `WorkflowContext` |
+| [`WorkflowDefinition`](../declarations/core/engine/durable-engine.md#symbol-workflowdefinition) | type | type | `WorkflowDefinition` |
+| [`WorkflowJournalSnapshotEntry`](../declarations/core/engine/durable-engine.md#symbol-workflowjournalsnapshotentry) | type | type | `WorkflowJournalSnapshotEntry` |
+| [`WorkflowMigrationContext`](../declarations/core/engine/durable-engine.md#symbol-workflowmigrationcontext) | type | type | `WorkflowMigrationContext` |
+| [`WorkflowMigrationResult`](../declarations/core/engine/durable-engine.md#symbol-workflowmigrationresult) | type | type | `WorkflowMigrationResult` |
+| [`WorkflowSignalSnapshotEntry`](../declarations/core/engine/durable-engine.md#symbol-workflowsignalsnapshotentry) | type | type | `WorkflowSignalSnapshotEntry` |
+| [`assertRunId`](../declarations/core/engine/run-record.md#symbol-assertrunid) | runtime | function | `assertRunId` |
+| [`assertScheduleId`](../declarations/core/engine/schedules.md#symbol-assertscheduleid) | runtime | function | `assertScheduleId` |
+| [`assertStepMatches`](../declarations/core/engine/step-options.md#symbol-assertstepmatches) | runtime | function | `assertStepMatches` |
+| [`buildWorkflowMigration`](../declarations/core/engine/workflow-migration.md#symbol-buildworkflowmigration) | runtime | function | `buildWorkflowMigration` |
+| [`compareRecordKeys`](../declarations/core/engine/run-record.md#symbol-comparerecordkeys) | runtime | function | `compareRecordKeys` |
+| [`createActivityChildren`](../declarations/core/engine/activity-children.md#symbol-createactivitychildren) | runtime | function | `createActivityChildren` |
+| [`createApplicationTransactionScope`](../declarations/core/engine/transactions.md#symbol-createapplicationtransactionscope) | runtime | function | `createApplicationTransactionScope` |
+| [`createScheduleRecord`](../declarations/core/engine/schedule-record.md#symbol-createschedulerecord) | runtime | function | `createScheduleRecord` |
+| [`decodeCandidateOutcome`](../declarations/core/engine/run-record.md#symbol-decodecandidateoutcome) | runtime | function | `decodeCandidateOutcome` |
+| [`decodeJournalEntry`](../declarations/core/engine/persisted-records.md#symbol-decodejournalentry) | runtime | function | `decodeJournalEntry` |
+| [`decodePersistedRun`](../declarations/core/engine/persisted-records.md#symbol-decodepersistedrun) | runtime | function | `decodePersistedRun` |
+| [`decodeRunOutcome`](../declarations/core/engine/run-record.md#symbol-decoderunoutcome) | runtime | function | `decodeRunOutcome` |
+| [`decodeRunSummary`](../declarations/core/engine/run-record.md#symbol-decoderunsummary) | runtime | function | `decodeRunSummary` |
+| [`decodeScheduleRecord`](../declarations/core/engine/schedule-record.md#symbol-decodeschedulerecord) | runtime | function | `decodeScheduleRecord` |
+| [`decodeScheduleSpec`](../declarations/core/engine/schedule-record.md#symbol-decodeschedulespec) | runtime | function | `decodeScheduleSpec` |
+| [`decodeSignalSubscriptions`](../declarations/core/engine/persisted-records.md#symbol-decodesignalsubscriptions) | runtime | function | `decodeSignalSubscriptions` |
+| [`defineCheckpointTask`](../declarations/core/engine/checkpoint-task.md#symbol-definecheckpointtask) | runtime | function | `defineCheckpointTask` |
+| [`defineEngineFactory`](../declarations/core/engine/engine-factory.md#symbol-defineenginefactory) | runtime | function | `defineEngineFactory` |
+| [`drainsOwnedChildren`](../declarations/core/engine/durable-engine.md#symbol-drainsownedchildren) | runtime | function | `drainsOwnedChildren` |
+| [`encodeSignalSchemas`](../declarations/core/engine/workflow-migration.md#symbol-encodesignalschemas) | runtime | function | `encodeSignalSchemas` |
+| [`extractErrorMeta`](../declarations/core/engine/execution-errors.md#symbol-extracterrormeta) | runtime | function | `extractErrorMeta` |
+| [`nextScheduleRun`](../declarations/core/engine/schedules.md#symbol-nextschedulerun) | runtime | function | `nextScheduleRun` |
+| [`parseCronExpression`](../declarations/core/engine/schedules.md#symbol-parsecronexpression) | runtime | function | `parseCronExpression` |
+| [`persistedTaskGraph`](../declarations/core/engine/task-tree.md#symbol-persistedtaskgraph) | runtime | function | `persistedTaskGraph` |
+| [`persistedTaskNodes`](../declarations/core/engine/task-tree.md#symbol-persistedtasknodes) | runtime | function | `persistedTaskNodes` |
+| [`persistedTaskTree`](../declarations/core/engine/task-tree.md#symbol-persistedtasktree) | runtime | function | `persistedTaskTree` |
+| [`prepareMemoryStart`](../declarations/core/engine/terminal.md#symbol-preparememorystart) | runtime | function | `prepareMemoryStart` |
+| [`prepareMemoryTerminal`](../declarations/core/engine/terminal.md#symbol-preparememoryterminal) | runtime | function | `prepareMemoryTerminal` |
+| [`prepareRunMigration`](../declarations/core/engine/workflow-migration.md#symbol-preparerunmigration) | runtime | function | `prepareRunMigration` |
+| [`prepareSignal`](../declarations/core/engine/signal-validation.md#symbol-preparesignal) | runtime | function | `prepareSignal` |
+| [`readChildOutcome`](../declarations/core/engine/run-record.md#symbol-readchildoutcome) | runtime | function | `readChildOutcome` |
+| [`readChildSelection`](../declarations/core/engine/run-record.md#symbol-readchildselection) | runtime | function | `readChildSelection` |
+| [`readSignalWake`](../declarations/core/engine/run-record.md#symbol-readsignalwake) | runtime | function | `readSignalWake` |
+| [`readTrace`](../declarations/core/engine/run-record.md#symbol-readtrace) | runtime | function | `readTrace` |
+| [`recordStepKey`](../declarations/core/engine/step-options.md#symbol-recordstepkey) | runtime | function | `recordStepKey` |
+| [`recordedActivityChildren`](../declarations/core/engine/activity-children.md#symbol-recordedactivitychildren) | runtime | function | `recordedActivityChildren` |
+| [`registerWorkflowDefinitions`](../declarations/core/engine/workflow-registry.md#symbol-registerworkflowdefinitions) | runtime | function | `registerWorkflowDefinitions` |
+| [`resolveActivity`](../declarations/core/engine/durable-engine.md#symbol-resolveactivity) | runtime | function | `resolveActivity` |
+| [`resolveDefaultStepTimeout`](../declarations/core/engine/step-options.md#symbol-resolvedefaultsteptimeout) | runtime | function | `resolveDefaultStepTimeout` |
+| [`resolveStepOptions`](../declarations/core/engine/step-options.md#symbol-resolvestepoptions) | runtime | function | `resolveStepOptions` |
+| [`resolveWakeAt`](../declarations/core/engine/step-options.md#symbol-resolvewakeat) | runtime | function | `resolveWakeAt` |
+| [`runStateOf`](../declarations/core/engine/run-record.md#symbol-runstateof) | runtime | function | `runStateOf` |
+| [`scheduleWriteValues`](../declarations/core/engine/schedule-record.md#symbol-schedulewritevalues) | runtime | function | `scheduleWriteValues` |
+| [`selectWorkflowVersion`](../declarations/core/engine/workflow-registry.md#symbol-selectworkflowversion) | runtime | function | `selectWorkflowVersion` |
+| [`snapshotRunOptions`](../declarations/core/engine/run-record.md#symbol-snapshotrunoptions) | runtime | function | `snapshotRunOptions` |
+| [`snapshotScheduleFilter`](../declarations/core/engine/schedules.md#symbol-snapshotschedulefilter) | runtime | function | `snapshotScheduleFilter` |
+| [`snapshotSignalOptions`](../declarations/core/engine/signal-validation.md#symbol-snapshotsignaloptions) | runtime | function | `snapshotSignalOptions` |
+| [`snapshotSignalWait`](../declarations/core/engine/signal-validation.md#symbol-snapshotsignalwait) | runtime | function | `snapshotSignalWait` |
+| [`taskGraph`](../declarations/core/engine/task-tree.md#symbol-taskgraph-1) | runtime | function | `taskGraph` |
+| [`taskTree`](../declarations/core/engine/task-tree.md#symbol-tasktree-1) | runtime | function | `taskTree` |
+| [`updateScheduleRecord`](../declarations/core/engine/schedule-record.md#symbol-updateschedulerecord) | runtime | function | `updateScheduleRecord` |
+| [`useApplicationTransactionScope`](../declarations/core/engine/transactions.md#symbol-useapplicationtransactionscope) | runtime | function | `useApplicationTransactionScope` |
+| [`validateScheduleOptions`](../declarations/core/engine/schedules.md#symbol-validatescheduleoptions) | runtime | function | `validateScheduleOptions` |
+| [`validateScheduleSpec`](../declarations/core/engine/schedules.md#symbol-validateschedulespec) | runtime | function | `validateScheduleSpec` |
+| [`validateWorkflowMigration`](../declarations/core/engine/workflow-migration.md#symbol-validateworkflowmigration) | runtime | function | `validateWorkflowMigration` |
+| [`workflowRevision`](../declarations/core/engine/workflow-revision.md#symbol-workflowrevision) | runtime | function | `workflowRevision` |
+| [`workflowVersionGate`](../declarations/core/engine/workflow-revision.md#symbol-workflowversiongate) | runtime | function | `workflowVersionGate` |

@@ -1,0 +1,115 @@
+{
+	"name": "@tome/agent",
+	"version": "0.0.1",
+	"type": "module",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"sideEffects": false,
+	"exports": {
+		".": {
+			"source": "./src/index.ts",
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
+		},
+		"./engine": {
+			"source": "./src/engine/index.ts",
+			"types": "./dist/engine/index.d.ts",
+			"import": "./dist/engine/index.js",
+			"default": "./dist/engine/index.js"
+		},
+		"./workflows": {
+			"source": "./src/workflows/index.ts",
+			"types": "./dist/workflows/index.d.ts",
+			"import": "./dist/workflows/index.js",
+			"default": "./dist/workflows/index.js"
+		},
+		"./activities": {
+			"source": "./src/activities/index.ts",
+			"types": "./dist/activities/index.d.ts",
+			"import": "./dist/activities/index.js",
+			"default": "./dist/activities/index.js"
+		},
+		"./store": {
+			"source": "./src/store/index.ts",
+			"types": "./dist/store/index.d.ts",
+			"import": "./dist/store/index.js",
+			"default": "./dist/store/index.js"
+		},
+		"./store/records": {
+			"source": "./src/store/submission-admission.ts",
+			"types": "./dist/store/submission-admission.d.ts",
+			"import": "./dist/store/submission-admission.js",
+			"default": "./dist/store/submission-admission.js"
+		},
+		"./documents": {
+			"source": "./src/documents/index.ts",
+			"types": "./dist/documents/index.d.ts",
+			"import": "./dist/documents/index.js",
+			"default": "./dist/documents/index.js"
+		},
+		"./store/sqlite/node": {
+			"source": "./src/store/sqlite/node.ts",
+			"types": "./dist/store/sqlite/node.d.ts",
+			"import": "./dist/store/sqlite/node.js",
+			"default": "./dist/store/sqlite/node.js"
+		},
+		"./stream": {
+			"source": "./src/stream/index.ts",
+			"types": "./dist/stream/index.d.ts",
+			"import": "./dist/stream/index.js",
+			"default": "./dist/stream/index.js"
+		},
+		"./conformance": {
+			"source": "./src/conformance/index.ts",
+			"types": "./dist/conformance/index.d.ts",
+			"import": "./dist/conformance/index.js",
+			"default": "./dist/conformance/index.js"
+		},
+		"./subagents": {
+			"source": "./src/subagents/index.ts",
+			"types": "./dist/subagents/index.d.ts",
+			"import": "./dist/subagents/index.js",
+			"default": "./dist/subagents/index.js"
+		},
+		"./hot-reload/node": {
+			"source": "./src/extensions/watch-node.ts",
+			"types": "./dist/extensions/watch-node.d.ts",
+			"import": "./dist/extensions/watch-node.js",
+			"default": "./dist/extensions/watch-node.js"
+		},
+		"./package.json": "./package.json",
+		"./cli": {
+			"source": "./src/cli.ts",
+			"types": "./dist/cli.d.ts",
+			"import": "./dist/cli.js",
+			"default": "./dist/cli.js"
+		}
+	},
+	"files": [
+		"dist",
+		"bin",
+		"docs",
+		"README.md"
+	],
+	"bin": {
+		"tome-store": "bin/tome-store.mjs"
+	},
+	"scripts": {
+		"build": "tsc -p tsconfig.json"
+	},
+	"dependencies": {
+		"@tome/ai": "0.0.1",
+		"@tome/core": "0.0.1",
+		"@tome/environments": "0.0.1",
+		"@tome/telemetry": "0.0.1",
+		"typebox": "1.4.9",
+		"@tome/spine": "0.0.1"
+	},
+	"engines": {
+		"node": ">=22.19.0 <26 || >=26.15.1"
+	},
+	"private": true,
+	"description": "General-purpose TypeScript AI agent framework with a pluggable durable execution engine.",
+	"license": "MIT"
+}

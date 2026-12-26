@@ -1,0 +1,37 @@
+{
+	"name": "@tome/core",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"license": "MIT",
+	"description": "Durable engine factories, workflows, checkpoints, activity deadlines and scheduling contracts.",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"source": "./src/index.ts",
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
+		},
+		"./engine": {
+			"source": "./src/engine/index.ts",
+			"types": "./dist/engine/index.d.ts",
+			"import": "./dist/engine/index.js",
+			"default": "./dist/engine/index.js"
+		}
+	},
+	"files": [
+		"dist",
+		"README.md"
+	],
+	"scripts": {
+		"build": "tsc -p tsconfig.json"
+	},
+	"dependencies": {
+		"@tome/spine": "0.0.1"
+	},
+	"engines": {
+		"node": ">=22.19.0 <26 || >=26.15.1"
+	}
+}

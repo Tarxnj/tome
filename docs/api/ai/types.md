@@ -1,0 +1,94 @@
+# `@tome/ai/types`
+
+[Package reference](README.md)
+
+Source: [`packages/ai/src/public-types.ts`](../../../packages/ai/src/public-types.ts).
+
+84 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+
+| Export | Availability | Kind | Declaration |
+| --- | --- | --- | --- |
+| [`AnthropicAllowedFallbackModel`](../declarations/ai/providers/compat-schema.md#symbol-anthropicallowedfallbackmodel) | type | interface | `AnthropicAllowedFallbackModel` |
+| [`AnthropicMessagesCompat`](../declarations/ai/providers/compat-schema.md#symbol-anthropicmessagescompat) | type | interface | `AnthropicMessagesCompat` |
+| [`AnyModel`](../declarations/ai/model-types.md#symbol-anymodel) | type | type | `AnyModel` |
+| [`Api`](../declarations/ai/model-types.md#symbol-api) | type | type | `Api` |
+| [`AssistantImages`](../declarations/ai/message-types.md#symbol-assistantimages) | type | interface | `AssistantImages` |
+| [`AssistantMessage`](../declarations/ai/message-types.md#symbol-assistantmessage) | type | interface | `AssistantMessage` |
+| [`AssistantMessageEvent`](../declarations/ai/message-types.md#symbol-assistantmessageevent) | type | type | `AssistantMessageEvent` |
+| [`BaseModel`](../declarations/ai/model-types.md#symbol-basemodel) | type | interface | `BaseModel` |
+| [`BedrockCompat`](../declarations/ai/providers/compat-schema.md#symbol-bedrockcompat) | type | interface | `BedrockCompat` |
+| [`CacheRetention`](../declarations/ai/providers/model-schema.md#symbol-cacheretention) | type | type | `CacheRetention` |
+| [`ChatTemplateKwargValue`](../declarations/ai/providers/compat-schema.md#symbol-chattemplatekwargvalue) | type | type | `ChatTemplateKwargValue` |
+| [`ClassifierAnswer`](../declarations/ai/message-types.md#symbol-classifieranswer) | type | type | `ClassifierAnswer` |
+| [`ClassifierApi`](../declarations/ai/model-types.md#symbol-classifierapi) | type | type | `ClassifierApi` |
+| [`ClassifierBoolAnswer`](../declarations/ai/message-types.md#symbol-classifierboolanswer) | type | interface | `ClassifierBoolAnswer` |
+| [`ClassifierBoolQuestion`](../declarations/ai/message-types.md#symbol-classifierboolquestion) | type | interface | `ClassifierBoolQuestion` |
+| [`ClassifierChoiceAnswer`](../declarations/ai/message-types.md#symbol-classifierchoiceanswer) | type | interface | `ClassifierChoiceAnswer` |
+| [`ClassifierChoiceQuestion`](../declarations/ai/message-types.md#symbol-classifierchoicequestion) | type | interface | `ClassifierChoiceQuestion` |
+| [`ClassifierContext`](../declarations/ai/message-types.md#symbol-classifiercontext) | type | interface | `ClassifierContext` |
+| [`ClassifierModel`](../declarations/ai/model-types.md#symbol-classifiermodel) | type | interface | `ClassifierModel` |
+| [`ClassifierQuestion`](../declarations/ai/message-types.md#symbol-classifierquestion) | type | type | `ClassifierQuestion` |
+| [`ClassifierResult`](../declarations/ai/message-types.md#symbol-classifierresult) | type | interface | `ClassifierResult` |
+| [`ClassifierScoreAnswer`](../declarations/ai/message-types.md#symbol-classifierscoreanswer) | type | interface | `ClassifierScoreAnswer` |
+| [`ClassifierScoreQuestion`](../declarations/ai/message-types.md#symbol-classifierscorequestion) | type | interface | `ClassifierScoreQuestion` |
+| [`ClassifierStopReason`](../declarations/ai/message-types.md#symbol-classifierstopreason) | type | type | `ClassifierStopReason` |
+| [`ConstrainedSamplingConfig`](../declarations/ai/message-types.md#symbol-constrainedsamplingconfig) | type | type | `ConstrainedSamplingConfig` |
+| [`Context`](../declarations/ai/message-types.md#symbol-context) | type | interface | `Context` |
+| [`DeferredHandle`](../declarations/ai/message-types.md#symbol-deferredhandle) | type | interface | `DeferredHandle` |
+| [`GoogleCompat`](../declarations/ai/providers/compat-schema.md#symbol-googlecompat) | type | interface | `GoogleCompat` |
+| [`GrammarFormat`](../declarations/ai/message-types.md#symbol-grammarformat) | type | type | `GrammarFormat` |
+| [`GrammarVariants`](../declarations/ai/message-types.md#symbol-grammarvariants) | type | type | `GrammarVariants` |
+| [`ImageApi`](../declarations/ai/model-types.md#symbol-imageapi) | type | type | `ImageApi` |
+| [`ImageContent`](../declarations/ai/model-types.md#symbol-imagecontent) | type | interface | `ImageContent` |
+| [`ImageModel`](../declarations/ai/model-types.md#symbol-imagemodel) | type | interface | `ImageModel` |
+| [`ImagesContext`](../declarations/ai/message-types.md#symbol-imagescontext) | type | interface | `ImagesContext` |
+| [`ImagesInputContent`](../declarations/ai/message-types.md#symbol-imagesinputcontent) | type | type | `ImagesInputContent` |
+| [`ImagesOutputContent`](../declarations/ai/message-types.md#symbol-imagesoutputcontent) | type | type | `ImagesOutputContent` |
+| [`ImagesStopReason`](../declarations/ai/message-types.md#symbol-imagesstopreason) | type | type | `ImagesStopReason` |
+| [`JsonObject`](../declarations/ai/json-types.md#symbol-jsonobject) | type | type | `JsonObject` |
+| [`JsonRepresentation`](../declarations/ai/json-types.md#symbol-jsonrepresentation) | type | type | `JsonRepresentation` |
+| [`JsonValue`](../declarations/ai/json-types.md#symbol-jsonvalue) | type | type | `JsonValue` |
+| [`KnownApi`](../declarations/ai/model-types.md#symbol-knownapi) | type | type | `KnownApi` |
+| [`KnownClassifierApi`](../declarations/ai/model-types.md#symbol-knownclassifierapi) | type | type | `KnownClassifierApi` |
+| [`KnownImageApi`](../declarations/ai/model-types.md#symbol-knownimageapi) | type | type | `KnownImageApi` |
+| [`KnownProvider`](../declarations/ai/model-types.md#symbol-knownprovider) | type | type | `KnownProvider` |
+| [`Message`](../declarations/ai/message-types.md#symbol-message) | type | type | `Message` |
+| [`MistralConversationsCompat`](../declarations/ai/providers/compat-schema.md#symbol-mistralconversationscompat) | type | interface | `MistralConversationsCompat` |
+| [`Model`](../declarations/ai/model-types.md#symbol-model) | type | interface | `Model` |
+| [`ModelCost`](../declarations/ai/providers/model-schema.md#symbol-modelcost) | type | type | `ModelCost` |
+| [`ModelCostRates`](../declarations/ai/providers/model-schema.md#symbol-modelcostrates) | type | type | `ModelCostRates` |
+| [`ModelCostTier`](../declarations/ai/providers/model-schema.md#symbol-modelcosttier) | type | type | `ModelCostTier` |
+| [`ModelImageInputLimits`](../declarations/ai/providers/model-schema.md#symbol-modelimageinputlimits) | type | type | `ModelImageInputLimits` |
+| [`ModelImageResizeOptions`](../declarations/ai/providers/model-schema.md#symbol-modelimageresizeoptions) | type | type | `ModelImageResizeOptions` |
+| [`ModelInputLimits`](../declarations/ai/providers/model-schema.md#symbol-modelinputlimits) | type | type | `ModelInputLimits` |
+| [`ModelInputModality`](../declarations/ai/providers/model-schema.md#symbol-modelinputmodality) | type | type | `ModelInputModality` |
+| [`ModelPromptCache`](../declarations/ai/providers/model-schema.md#symbol-modelpromptcache) | type | type | `ModelPromptCache` |
+| [`ModelThinkingLevel`](../declarations/ai/providers/model-schema.md#symbol-modelthinkinglevel) | type | type | `ModelThinkingLevel` |
+| [`ModelType`](../declarations/ai/model-types.md#symbol-modeltype) | type | type | `ModelType` |
+| [`ModelTypeMap`](../declarations/ai/model-types.md#symbol-modeltypemap) | type | interface | `ModelTypeMap` |
+| [`NestedToolCallRecord`](../declarations/ai/message-types.md#symbol-nestedtoolcallrecord) | type | interface | `NestedToolCallRecord` |
+| [`NestedToolCalls`](../declarations/ai/message-types.md#symbol-nestedtoolcalls) | type | interface | `NestedToolCalls` |
+| [`OpenAICompletionsCompat`](../declarations/ai/providers/compat-schema.md#symbol-openaicompletionscompat) | type | interface | `OpenAICompletionsCompat` |
+| [`OpenAIResponsesCompat`](../declarations/ai/providers/compat-schema.md#symbol-openairesponsescompat) | type | interface | `OpenAIResponsesCompat` |
+| [`OpenRouterRouting`](../declarations/ai/providers/compat-schema.md#symbol-openrouterrouting) | type | interface | `OpenRouterRouting` |
+| [`ProviderId`](../declarations/ai/model-types.md#symbol-providerid) | type | type | `ProviderId` |
+| [`SamplingParams`](../declarations/ai/model-types.md#symbol-samplingparams) | type | type | `SamplingParams` |
+| [`SamplingParamsByThinkingLevel`](../declarations/ai/model-types.md#symbol-samplingparamsbythinkinglevel) | type | type | `SamplingParamsByThinkingLevel` |
+| [`SessionAffinityFormat`](../declarations/ai/providers/compat-schema.md#symbol-sessionaffinityformat) | type | type | `SessionAffinityFormat` |
+| [`StopReason`](../declarations/ai/message-types.md#symbol-stopreason) | type | type | `StopReason` |
+| [`SystemMessage`](../declarations/ai/message-types.md#symbol-systemmessage) | type | interface | `SystemMessage` |
+| [`SystemOneCompat`](../declarations/ai/providers/compat-schema.md#symbol-systemonecompat) | type | interface | `SystemOneCompat` |
+| [`TextContent`](../declarations/ai/model-types.md#symbol-textcontent) | type | interface | `TextContent` |
+| [`TextSignatureV1`](../declarations/ai/model-types.md#symbol-textsignaturev1) | type | interface | `TextSignatureV1` |
+| [`ThinkingContent`](../declarations/ai/model-types.md#symbol-thinkingcontent) | type | interface | `ThinkingContent` |
+| [`ThinkingLevel`](../declarations/ai/providers/model-schema.md#symbol-thinkinglevel) | type | type | `ThinkingLevel` |
+| [`ThinkingLevelMap`](../declarations/ai/providers/model-schema.md#symbol-thinkinglevelmap) | type | type | `ThinkingLevelMap` |
+| [`ThinkingTokenBudgetField`](../declarations/ai/providers/compat-schema.md#symbol-thinkingtokenbudgetfield) | type | type | `ThinkingTokenBudgetField` |
+| [`Tool`](../declarations/ai/message-types.md#symbol-tool) | type | interface | `Tool` |
+| [`ToolCall`](../declarations/ai/message-types.md#symbol-toolcall) | type | interface | `ToolCall` |
+| [`ToolReference`](../declarations/ai/message-types.md#symbol-toolreference) | type | interface | `ToolReference` |
+| [`ToolResultMessage`](../declarations/ai/message-types.md#symbol-toolresultmessage) | type | type | `ToolResultMessage` |
+| [`TranscriptContext`](../declarations/ai/message-types.md#symbol-transcriptcontext) | type | type | `TranscriptContext` |
+| [`Usage`](../declarations/ai/message-types.md#symbol-usage) | type | interface | `Usage` |
+| [`UserMessage`](../declarations/ai/message-types.md#symbol-usermessage) | type | interface | `UserMessage` |
+| [`VercelGatewayRouting`](../declarations/ai/providers/compat-schema.md#symbol-vercelgatewayrouting) | type | interface | `VercelGatewayRouting` |
