@@ -258,7 +258,7 @@ Validate push delivery, real microphone permissions, background suspension and W
 
 The [installer interruption test](../plugins/installation/test/build-interrupt.test.ts) starts a temporary installer on Unix. A simulated build helper ignores the first shutdown signal. The test checks that it cannot finish writing after cancellation.
 
-The [project restart test](../test/host/project-restart.test.ts) creates a report and invites a reader, closes the source host, and changes the file before reopening the project. The invitation must still give access only to the shared copy.
+The [project restart test](../test/host/project-restart.test.ts) creates a report and invites a reader. It starts a file preview and a development server in turn, waiting for the first JPEG from each. Then it closes the host, checks that the server stopped and edits the file before reopening the project. The reader can still download the shared copy. Only the owner can see the original patch and review comments.
 
 The [installation tests](../plugins/installation/test/maintenance.test.ts) use temporary folders and a local Git fixture. They cover a failed update, a successful replacement, backup preservation and refusal to follow a substituted data directory. Before distribution, run a clean install from the release repository and repeat the recovery drill on independent storage.
 

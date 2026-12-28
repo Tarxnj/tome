@@ -7,6 +7,15 @@ import { fauxAssistantMessage, fauxProvider, fauxToolCall } from "@tome/ai";
 import { createTomeServer } from "../../../src/http/http-server.ts";
 
 const [dataDir, origin] = process.argv.slice(2);
+
+async function waitFor(description, ready) {
+	const deadline = performance.now() + 8000;
+	while (!(await ready())) {
+		if (performance.now() >= deadline) throw new Error(`Timed out waiting for ${description}`);
+		await delay(40);
+	}
+}
+
 const host = await createTomeServer({ dataDir, port: 0, devMode: true, phone: { port: 0, origin, sharing: true } });
 try {
 	const model = fauxProvider({ provider: "studio", models: [{ id: "local", name: "Studio" }] });
@@ -32,11 +41,7 @@ try {
 		fauxAssistantMessage("Ready for review."),
 	]);
 	await host.runtime.sendMessage(chat.id, { content: "Create and share the first draft." });
-	const deadline = Date.now() + 6000;
-	while (await host.runtime.isChannelRunning(chat.id)) {
-		if (Date.now() >= deadline) throw new Error("The draft did not finish");
-		await delay(20);
-	}
+	await waitFor("the shared draft", async () => !(await host.runtime.isChannelRunning(chat.id)));
 	const [file] = await host.db.listChatFiles("report.html", "artifact");
 	if (!file || file.channelId !== chat.id) throw new Error("Missing shared draft");
 	const owner = async (path, method = "GET", body) =>
@@ -84,8 +89,15 @@ try {
 	const start = async (entry) => {
 		const response = await owner(preview, "POST", { action: "start", entry });
 		assert.equal(response.status, 200, await response.text());
-		const image = await (await owner(preview)).json();
-		assert.ok(image.image, image.error);
+		await waitFor(`the first frame of ${entry}`, async () => {
+			const frame = await owner(preview);
+			assert.equal(frame.status, 200, `Reading the preview of ${entry}`);
+			const { image, error } = await frame.json();
+			assert.equal(error, "");
+			if (image === "") return false;
+			assert.match(image, /^\/9j\//, `Expected a JPEG preview of ${entry}`);
+			return true;
+		});
 	};
 	await start("report.html");
 	assert.equal((await owner(preview, "POST", { action: "stop" })).status, 200);

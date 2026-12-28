@@ -16,7 +16,8 @@ it.skipIf(process.platform === "win32")(
 		const child = fork(new URL("./fixtures/project-export.mjs", import.meta.url), [dataDir, origin], {
 			execArgv: ["--import", "tsx"],
 			stdio: ["ignore", "ignore", "inherit", "ipc"],
-			timeout: 22000,
+			// The child starts a host, runs a turn and opens two separate Chromium sessions.
+			timeout: 45_000,
 		});
 		const exited = once(child, "exit");
 		try {
@@ -86,4 +87,5 @@ it.skipIf(process.platform === "win32")(
 			await rm(dataDir, { recursive: true, force: true });
 		}
 	},
+	60_000,
 );
