@@ -1,16 +1,20 @@
 import { useLabels } from "@/lib/language";
 import { defaultPalette, readableAccent } from "../../appearance/web/theme-colors";
-import type { TranscriptToolCall, UiView } from "@tome/shared";
+import { maxWidgetState as maxState, type TranscriptToolCall, type UiView } from "@tome/shared";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type DisplayExtension, stateKey } from "./ui-extensions";
 import { useTheme } from "../../appearance/web/theme";
 
-const maxState = 16_384;
+export type FrameState = { initial: string; save: (json: string) => Promise<boolean> };
 
 type FrameView = UiView | "card" | "session";
-type FrameProps = { entry: Pick<DisplayExtension, "key" | "html" | "name"> } & (
-	| { view: UiView; calls?: never }
-	| { view: "card" | "session"; calls: readonly TranscriptToolCall[] }
+type FrameProps = {
+	entry: Pick<DisplayExtension, "key" | "html" | "name">;
+	fill?: boolean;
+	onOfferDraft?: (value: unknown) => void;
+} & (
+	| { view: UiView; calls?: never; storage?: FrameState }
+	| { view: "card" | "session"; calls: readonly TranscriptToolCall[]; storage?: never }
 );
 function readState(key: string): unknown {
 	try {
@@ -36,8 +40,10 @@ function frameDocument(
 	theme: string,
 	accent: string,
 	tools?: readonly TranscriptToolCall[],
+	initial?: string,
+	draft = false,
 ) {
-	const state = tools ? {} : readState(key);
+	const state: unknown = tools ? {} : initial === undefined ? readState(key) : JSON.parse(initial);
 	const calls = tools?.map((tool) => ({ status: tool.status, value: tool.details?.view ?? null }));
 	const context = JSON.stringify({ view, theme, accent, state, calls }).replaceAll("<", "\\u003c");
 	return `<!doctype html>
@@ -46,13 +52,24 @@ function frameDocument(
  <style>body{display:flow-root;margin:0;font:15px/1.5 system-ui,sans-serif;color:light-dark(#202333,#e5e8f2);overflow-wrap:anywhere}*{box-sizing:border-box}input,button,select,textarea{font:inherit;accent-color:var(--accent)}button{cursor:pointer}</style>
  <body><script>
  window.tome = JSON.parse(${JSON.stringify(context)});
+ ${draft ? 'tome.offerDraft = text => { if (typeof text !== "string" || !text.trim() || text.length > 2000) throw new Error("Use 1–2000 characters of plain text."); parent.postMessage({type:"tome.offerDraft",text},"*"); };' : ""}
+ ${initial === undefined ? "" : 'for (const name of ["error","unhandledrejection"]) addEventListener(name,()=>parent.postMessage({type:"tome.error"},"*"));'}
  if (tome.view !== "panel" && tome.view !== "session") {
    new ResizeObserver(([entry]) => {
      parent.postMessage({type:"tome.layout",height:entry.target.offsetHeight}, "*");
    }).observe(document.body);
  }
- document.documentElement.style.colorScheme=tome.theme;
- document.documentElement.style.setProperty("--accent",tome.accent);
+ function appearance({theme,accent}) {
+   tome.theme=theme;
+   tome.accent=accent;
+   document.documentElement.style.colorScheme=theme;
+   document.documentElement.style.setProperty("--accent",accent);
+ }
+ appearance(tome);
+ addEventListener("message", event => {
+   if (event.source !== parent || event.data?.type !== "tome.appearance") return;
+   appearance(event.data);
+ });
  if (!tome.calls) {
    let saved = JSON.stringify(tome.state);
    const writes = [];
@@ -62,6 +79,7 @@ function frameDocument(
        if (typeof json !== "string" || json.length > ${maxState}) throw new Error("Use at most ${maxState} characters of JSON.");
        const { port1, port2 } = new MessageChannel();
        const write = { json };
+       const result = new Promise(resolve => write.finish = resolve);
        port1.onmessage = ({ data }) => {
          port1.close();
          write.ok = data;
@@ -69,11 +87,13 @@ function frameDocument(
            const result = writes.shift();
            if (result.ok) saved = result.json;
            else if (!writes.length) tome.state = JSON.parse(saved);
+           result.finish(result.ok);
          }
        };
        parent.postMessage({ type: "tome.save", json }, "*", [port2]);
        writes.push(write);
        tome.state = value;
+       return result;
      } catch (error) {
        parent.postMessage({ type: "tome.save" }, "*");
        throw error;
@@ -83,10 +103,10 @@ function frameDocument(
  </script>${html}`;
 }
 
-export function ExtensionFrame({ entry, view, calls }: FrameProps) {
+export function ExtensionFrame({ entry, view, calls, storage, fill, onOfferDraft }: FrameProps) {
 	const t = useLabels();
 
-	const fullHeight = view === "panel" || view === "session";
+	const fullHeight = fill || view === "panel" || view === "session";
 	const readOnly = calls !== undefined;
 	const ref = useRef<HTMLIFrameElement>(null);
 	const { resolvedTheme, palette, preview } = useTheme();
@@ -95,15 +115,27 @@ export function ExtensionFrame({ entry, view, calls }: FrameProps) {
 		resolvedTheme === "dark",
 	);
 	const [error, setError] = useState(false);
+	const [failed, setFailed] = useState(false);
+	const [initial] = useState({ theme: resolvedTheme, accent });
+	const [draftAllowed] = useState(!!onOfferDraft);
+	const savedState = storage?.initial;
+	const allowDraft = draftAllowed && view === "widget" && !!storage;
 	const srcDoc = useMemo(
-		() => frameDocument(view, entry.key, entry.html, resolvedTheme, accent, calls),
-		[entry.key, entry.html, view, resolvedTheme, accent, calls],
+		() => frameDocument(view, entry.key, entry.html, initial.theme, initial.accent, calls, savedState, allowDraft),
+		[entry.key, entry.html, view, initial, calls, savedState, allowDraft],
 	);
+	const updateAppearance = () =>
+		ref.current?.contentWindow?.postMessage({ type: "tome.appearance", theme: resolvedTheme, accent }, "*");
+	useLayoutEffect(updateAppearance, [resolvedTheme, accent]);
 	useLayoutEffect(() => {
 		function onMessage(event: MessageEvent<unknown>) {
 			if (event.origin !== "null" || event.source !== ref.current?.contentWindow) return;
 			const data = event.data;
 			if (!data || typeof data !== "object" || !("type" in data)) return;
+			if (data.type === "tome.offerDraft") {
+				if (storage && view === "widget" && onOfferDraft) onOfferDraft("text" in data ? data.text : undefined);
+				return;
+			}
 			if (data.type === "tome.layout") {
 				const frame = ref.current;
 				if (!frame || fullHeight) return;
@@ -111,19 +143,33 @@ export function ExtensionFrame({ entry, view, calls }: FrameProps) {
 				frame.height = String(Math.max(48, Math.min(320, data.height)));
 				return;
 			}
+			if (storage && data.type === "tome.error") {
+				setFailed(true);
+				return;
+			}
 			if (readOnly || data.type !== "tome.save") return;
-			const saved = writeState(entry.key, "json" in data ? data.json : undefined);
+			const json = "json" in data ? data.json : undefined;
+			const reply = event.ports[0];
+			if (storage && typeof json === "string" && json.length <= maxState && reply) {
+				void storage.save(json).then(
+					(ok) => reply.postMessage(ok),
+					() => reply.postMessage(false),
+				);
+				return;
+			}
+			const saved = !storage && writeState(entry.key, json);
 			setError(!saved);
-			event.ports[0]?.postMessage(saved);
+			reply?.postMessage(saved);
 		}
 		window.addEventListener("message", onMessage);
 		return () => window.removeEventListener("message", onMessage);
-	}, [entry.key, fullHeight, readOnly]);
+	}, [entry.key, fullHeight, readOnly, storage, view, onOfferDraft]);
 	return (
 		<>
 			<iframe
 				key={srcDoc}
 				ref={ref}
+				onLoad={updateAppearance}
 				title={`${entry.name} ${view}`}
 				sandbox="allow-scripts"
 				referrerPolicy="no-referrer"
@@ -131,9 +177,20 @@ export function ExtensionFrame({ entry, view, calls }: FrameProps) {
 				height={fullHeight ? undefined : 48}
 				className={fullHeight ? "w-full flex-1 min-h-0 border-0" : "block w-full border-0"}
 			/>
+			{failed && (
+				<p className="text-sm text-destructive" role="alert">
+					{t("The widget reported a script error.")}
+				</p>
+			)}
 			{error && (
 				<p role="alert" className="text-sm text-destructive">
-					{t("Could not save changes for")} {entry.name} {t("on this device.")}
+					{storage ? (
+						t("The widget sent invalid state.")
+					) : (
+						<>
+							{t("Could not save changes for")} {entry.name} {t("on this device.")}
+						</>
+					)}
 				</p>
 			)}
 		</>

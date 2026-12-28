@@ -97,3 +97,90 @@ it("upgrades an existing schedule and stops at a run limit above the old integer
 		}
 	});
 });
+
+it("refuses a database with a recorded migration when no migrations are installed", async () => {
+	await withDatabase(async (db) => {
+		expect(await applyPostgresMigrations(db, "tome_version", [])).toBe(0);
+		await applyPostgresMigrations(db, "tome_version", [{ version: 1, statements: [] }]);
+		await expect(applyPostgresMigrations(db, "tome_version", [])).rejects.toThrow("newer than supported");
+	});
+});
+
+it("rolls the schema change back when a trigger drops or alters the version", async () => {
+	await withDatabase(async (db) => {
+		const name = "revision";
+		await applyPostgresMigrations(db, name, []);
+		await db.exec(`CREATE FUNCTION skip_version() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$;
+   CREATE TRIGGER skip BEFORE INSERT ON revision FOR EACH ROW EXECUTE FUNCTION skip_version()`);
+		const first = { version: 1, statements: ["CREATE TABLE progress (amount INTEGER)"] };
+		await expect(applyPostgresMigrations(db, name, [first])).rejects.toThrow("schema version");
+		expect((await db.query("SELECT to_regclass('progress') AS saved")).rows).toEqual([{ saved: null }]);
+		await db.exec("DROP TRIGGER skip ON revision");
+		expect(await applyPostgresMigrations(db, name, [first])).toBe(1);
+		await db.exec(`CREATE FUNCTION wrong_version() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.version := OLD.version; RETURN NEW; END $$;
+   CREATE TRIGGER wrong BEFORE UPDATE ON revision FOR EACH ROW EXECUTE FUNCTION wrong_version()`);
+		const second = { version: 2, statements: ["INSERT INTO progress VALUES (2)"] };
+		await expect(applyPostgresMigrations(db, name, [first, second])).rejects.toThrow("schema version");
+		expect((await db.query("SELECT * FROM progress")).rows).toEqual([]);
+		await db.exec("DROP TRIGGER wrong ON revision");
+		expect(await applyPostgresMigrations(db, name, [first, second])).toBe(2);
+		expect((await db.query("SELECT * FROM progress")).rows).toEqual([{ amount: 2 }]);
+	});
+});
+
+it("uses the submitted PostgreSQL migration plan even when the database is busy", async () => {
+	await withDatabase(async (db) => {
+		const first = { version: 2, statements: ["CREATE TABLE profile (id INTEGER)"] };
+		const steps = [first];
+		const pending = applyPostgresMigrations(db, "revision", steps);
+		first.statements[0] = "SELECT 1";
+		first.version = 3;
+		steps.push({ version: 4, statements: [] });
+		expect(await pending).toBe(2);
+		expect((await db.query("SELECT id FROM profile")).rows).toEqual([]);
+	});
+});
+
+it("refuses invalid migration versions before executing any SQL from the plan", async () => {
+	await withDatabase(async (db) => {
+		for (const versions of [[0], [-1], [1.1], [Number.NaN], [2 ** 31], [1, 1], [3, 1]]) {
+			await expect(
+				applyPostgresMigrations(
+					db,
+					"revision",
+					versions.map((version) => ({ version, statements: ["BAD STATEMENT"] })),
+				),
+			).rejects.toThrow("migration versions");
+		}
+		await applyPostgresMigrations(db, "revision", []);
+		await db.exec("INSERT INTO revision VALUES (1,-1)");
+		await expect(applyPostgresMigrations(db, "revision", [])).rejects.toThrow("schema version");
+	});
+});
+
+it("uses one migration lock for different spellings of the same unquoted table", async () => {
+	await withDatabase(async (db) => {
+		const locks: unknown[] = [];
+		const migrate = (table: string) =>
+			applyPostgresMigrations(
+				{
+					...db,
+					transaction: (run) =>
+						db.transaction(async (tx) => {
+							const version = await run(tx);
+							const { rows } = await tx.query(
+								"SELECT classid, objid, objsubid FROM pg_locks WHERE locktype='advisory' AND pid=pg_backend_pid()",
+							);
+							expect(rows).toHaveLength(1);
+							locks.push(rows[0]);
+							return version;
+						}),
+				},
+				table,
+				[{ version: 1, statements: ["CREATE TABLE profile (id INTEGER)"] }],
+			);
+		expect(await migrate("message_schema")).toBe(1);
+		expect(await migrate("Message_Schema")).toBe(1);
+		expect(locks[0]).toEqual(locks[1]);
+	});
+});

@@ -80,13 +80,16 @@ function lineCount(bytes: Uint8Array): number {
 	return count + (bytes[bytes.length - 1] === 10 ? 0 : 1);
 }
 
+function isContinuation(bytes: Uint8Array, offset: number) {
+	return ((bytes[offset] ?? 0) & 192) === 128;
+}
 export function characterEnd(bytes: Uint8Array, offset: number): number {
-	while (offset > 0 && ((bytes[offset] ?? 0) & 192) === 128) offset--;
+	while (offset > 0 && isContinuation(bytes, offset)) offset--;
 	return offset;
 }
 
 function characterStart(bytes: Uint8Array, offset: number): number {
-	while (offset < bytes.length && ((bytes[offset] ?? 0) & 192) === 128) offset++;
+	while (offset < bytes.length && isContinuation(bytes, offset)) offset++;
 	return offset;
 }
 

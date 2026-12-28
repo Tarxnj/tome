@@ -8,7 +8,7 @@ Source: [`packages/agent/src/engine/replay-test-engine.ts`](../../../../../packa
 
 Kind: class.
 
-[Source declaration](../../../../../packages/agent/src/engine/replay-test-engine.ts#L80).
+[Source declaration](../../../../../packages/agent/src/engine/replay-test-engine.ts#L82).
 
 ```ts
 export declare class ReplayTestEngine implements DurableEngine {
@@ -54,27 +54,27 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `supervisedChildren` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L81) |
-| `buffersSignals` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L82) |
-| `validatesSignals` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L83) |
-| `constructor` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L112) |
-| `subscribeChanges` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L120) |
-| `getRunRecord` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L123) |
-| `taskGraphSource` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L126) |
-| `taskTreeSource` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L129) |
-| `listRunRecords` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L137) |
-| `injectCrashAfterActivityOnce` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L143) |
-| `replayCount` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L147) |
-| `journalKeys` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L151) |
-| `register` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L155) |
-| `canOwnConversation` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L164) |
-| `startRunForOwner` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L170) |
-| `startRun` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L174) |
-| `sendSignal` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L589) |
-| `getRun` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L605) |
-| `waitForRun` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L611) |
-| `cancelRun` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L618) |
-| `close` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L622) |
+| `supervisedChildren` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L83) |
+| `buffersSignals` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L84) |
+| `validatesSignals` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L85) |
+| `constructor` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L110) |
+| `subscribeChanges` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L118) |
+| `getRunRecord` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L121) |
+| `taskGraphSource` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L124) |
+| `taskTreeSource` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L127) |
+| `listRunRecords` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L135) |
+| `injectCrashAfterActivityOnce` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L141) |
+| `replayCount` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L145) |
+| `journalKeys` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L149) |
+| `register` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L153) |
+| `canOwnConversation` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L162) |
+| `startRunForOwner` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L168) |
+| `startRun` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L172) |
+| `sendSignal` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L584) |
+| `getRun` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L600) |
+| `waitForRun` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L606) |
+| `cancelRun` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L613) |
+| `close` | [Source](../../../../../packages/agent/src/engine/replay-test-engine.ts#L617) |
 
 Referenced declarations: [`ActivityMap`](../../core/engine/durable-engine.md#symbol-activitymap), [`ApplicationTransactionScope`](../../core/engine/transactions.md#symbol-applicationtransactionscope), [`DurableEngine`](../../core/engine/durable-engine.md#symbol-durableengine), [`EngineJsonValue`](../../core/engine/durable-engine.md#symbol-enginejsonvalue), [`ReplayTestEngineOptions`](replay-test-engine.md#symbol-replaytestengineoptions), [`RunOutcome`](../../core/engine/durable-engine.md#symbol-runoutcome), [`RunRecord`](../../core/engine/durable-engine.md#symbol-runrecord), [`SendSignalOptions`](../../core/engine/durable-engine.md#symbol-sendsignaloptions), [`SnapshotSource`](../../spine/state/index.md#symbol-snapshotsource), [`StartRunOptions`](../../core/engine/durable-engine.md#symbol-startrunoptions), [`TaskGraph`](../../core/engine/task-tree.md#symbol-taskgraph), [`TaskTree`](../../core/engine/task-tree.md#symbol-tasktree), [`WorkflowDefinition`](../../core/engine/durable-engine.md#symbol-workflowdefinition).
 
@@ -82,7 +82,7 @@ Referenced declarations: [`ActivityMap`](../../core/engine/durable-engine.md#sym
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/engine/replay-test-engine.ts#L71).
+[Source declaration](../../../../../packages/agent/src/engine/replay-test-engine.ts#L73).
 
 ```ts
 export type ReplayTestEngineOptions = {

@@ -1,6 +1,6 @@
 import { Type, type Static, type TSchema, type TOptional } from "typebox";
 import { Check, Errors, Pointer } from "typebox/value";
-import { isRecord } from "../json.ts";
+import { copyJson, isRecord } from "../json.ts";
 
 const unmatchedUnion = Symbol("unmatched union");
 
@@ -36,7 +36,13 @@ function normalize(schema: TSchema, value: unknown): unknown {
 		const output: Record<string, unknown> = !("additionalProperties" in schema) ? {} : { ...value };
 		for (const [key, field] of Object.entries(schema.properties)) {
 			const present = Object.hasOwn(value, key);
-			if (present || "default" in field) output[key] = normalize(field, present ? value[key] : undefined);
+			if (present || "default" in field)
+				Object.defineProperty(output, key, {
+					value: normalize(field, present ? value[key] : undefined),
+					enumerable: true,
+					configurable: true,
+					writable: true,
+				});
 		}
 		return output;
 	}
@@ -65,4 +71,9 @@ export function readSchema(schema: TSchema, input: unknown): unknown {
 	const result = trySchema(schema, input);
 	if (!result.success) throw result.error;
 	return result.data;
+}
+
+/** Validate detached, finite JSON and discard absent optional properties. */
+export function readJsonSchema<S extends TSchema>(schema: S, value: unknown): Static<S> {
+	return readSchema(schema, copyJson(value, { omitUndefinedProperties: true }));
 }

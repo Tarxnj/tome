@@ -4,17 +4,31 @@
 
 Source: [`packages/agent/src/agents/prompt-builder.ts`](../../../../../packages/agent/src/agents/prompt-builder.ts).
 
+## Symbol `SystemDraft`
+
+Kind: type.
+
+[Source declaration](../../../../../packages/agent/src/agents/prompt-builder.ts#L51).
+
+```ts
+type SystemDraft = EntryBody<never> & {
+	readonly model: readonly SystemMessage[];
+};
+```
+
+Referenced declarations: [`EntryBody`](../conversations/conversation-records.md#symbol-entrybody), [`SystemMessage`](../../ai/message-types.md#symbol-systemmessage).
+
 ## Symbol `planSystemEntries`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/agents/prompt-builder.ts#L79).
+[Source declaration](../../../../../packages/agent/src/agents/prompt-builder.ts#L95).
 
 ```ts
-export declare function planSystemEntries(view: ContextView, desired: ReadonlyMap<string, string>, tools: readonly Tool[], timestamp: number): EntryBody<never>[];
+export declare function planSystemEntries(view: ContextView, desired: ReadonlyMap<string, string>, tools: readonly Tool[], timestamp: number): SystemDraft[];
 ```
 
-Referenced declarations: [`ContextView`](../conversations/conversation-records.md#symbol-contextview), [`EntryBody`](../conversations/conversation-records.md#symbol-entrybody), [`Tool`](../../ai/message-types.md#symbol-tool).
+Referenced declarations: [`ContextView`](../conversations/conversation-records.md#symbol-contextview), [`SystemDraft`](prompt-builder.md#symbol-systemdraft), [`Tool`](../../ai/message-types.md#symbol-tool).
 
 ## Symbol `renderSections`
 

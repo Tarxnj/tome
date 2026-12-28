@@ -1,7 +1,13 @@
 import { Worker } from "node:worker_threads";
 import type { CodemodeSandboxOptions } from "./sandbox/sandbox-types.ts";
 import { loadQuickJSWasm, type CodemodeWasmModule } from "./sandbox/load-wasm.ts";
-import { CodemodeSandboxBase, ignoreShutdownError, observeWasm, type VmLauncher } from "./vm-execution.ts";
+import {
+	CodemodeSandboxBase,
+	ignoreShutdownError,
+	cancelledChannel,
+	observeWasm,
+	type VmLauncher,
+} from "./vm-execution.ts";
 import { errorMessage } from "./errors.ts";
 import type { WorkerData } from "./worker-messages.ts";
 function launcher(options: CodemodeSandboxOptions): VmLauncher {
@@ -13,9 +19,7 @@ function launcher(options: CodemodeSandboxOptions): VmLauncher {
 		} catch (error) {
 			throw new Error(`Failed to load QuickJS: ${errorMessage(error)}`);
 		}
-		if (events.signal?.aborted) {
-			return { post: () => {}, stop: async () => {} };
-		}
+		if (events.signal?.aborted) return cancelledChannel;
 		const interrupt = new SharedArrayBuffer(4),
 			release = options.acquireWorker?.();
 		const workerData: WorkerData = { ...data, wasm, interrupt };

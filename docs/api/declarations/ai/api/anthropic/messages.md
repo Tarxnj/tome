@@ -8,7 +8,7 @@ Source: [`packages/ai/src/api/anthropic/messages.ts`](../../../../../../packages
 
 Kind: value.
 
-[Source declaration](../../../../../../packages/ai/src/api/anthropic/messages.ts#L92).
+[Source declaration](../../../../../../packages/ai/src/api/anthropic/messages.ts#L93).
 
 ```ts
 declare const stream: StreamFunction<"anthropic-messages", AnthropicOptions>;
@@ -20,7 +20,7 @@ Referenced declarations: [`AnthropicOptions`](../shared/options.md#symbol-anthro
 
 Kind: value.
 
-[Source declaration](../../../../../../packages/ai/src/api/anthropic/messages.ts#L391).
+[Source declaration](../../../../../../packages/ai/src/api/anthropic/messages.ts#L389).
 
 ```ts
 declare const streamSimple: StreamFunction<"anthropic-messages", SimpleStreamOptions & AnthropicMessagesSettings>;

@@ -24,9 +24,18 @@ test.each([
 	{ name: "dual stack", destination: dualstack, noProxy: dualstack, direct: true },
 	{ name: "SDK endpoint", destination: "override.invalid", noProxy: "override.invalid", direct: true },
 	{ name: "catalog region", destination: regional, noProxy: catalog, direct: false },
+	...["https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"].map((proxy) => ({
+		name: proxy,
+		proxy,
+		destination: regional,
+		noProxy: catalog,
+		direct: proxy.toLowerCase() === "http_proxy",
+	})),
 	{ name: "inference profile ARN", destination: china, noProxy: china, direct: true },
 	{ name: "custom endpoint", destination: "gateway.invalid", noProxy: "gateway.invalid", direct: true },
-])("Bedrock checks NO_PROXY against the SDK destination for $name", async ({ name, destination, noProxy, direct }) => {
+])("Bedrock checks NO_PROXY against the SDK destination for $name", async (example) => {
+	const { name, destination, noProxy, direct } = example;
+	const proxy = "proxy" in example ? example.proxy : "HTTPS_PROXY";
 	for (const key of Object.keys(process.env))
 		if (key.startsWith("AWS_") || /^(?:https?|all|no)_proxy$/i.test(key)) vi.stubEnv(key, undefined);
 	vi.stubEnv("AWS_EC2_METADATA_DISABLED", "true");
@@ -55,7 +64,7 @@ test.each([
 			normalizeContext({ messages: [{ role: "user", content: "hello", timestamp: 0 }] }),
 			{
 				...(name === "profile region" ? { profile: "fixture" } : { region: "eu-west-1" }),
-				env: { AWS_BEDROCK_SKIP_AUTH: "1", HTTPS_PROXY: "http://127.0.0.1:3128", NO_PROXY: noProxy },
+				env: { AWS_BEDROCK_SKIP_AUTH: "1", [proxy]: "http://127.0.0.1:3128", NO_PROXY: noProxy },
 				maxRetries: 0,
 			},
 		).result();

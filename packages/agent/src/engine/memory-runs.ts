@@ -51,6 +51,14 @@ export type MemoryRun = {
 	finalizeTimer?: ReturnType<typeof setTimeout>;
 };
 
+export function assertMemoryRunOpen(run: MemoryRun): void {
+	if (run.candidateOutcome || run.outcome) throw new Error(`Run ${run.runId} settled`);
+}
+
+export function cancelledOutcome({ cancelReason }: MemoryRun): RunOutcome {
+	return cancelReason === undefined ? { status: "cancelled" } : { status: "cancelled", reason: cancelReason };
+}
+
 export function readMemoryRun<R extends EngineJsonValue>(run: MemoryRun | undefined) {
 	if (!run) return undefined;
 	return run.outcome === undefined ? { status: "running" as const } : cloneOutcome<R>(run.outcome);
@@ -158,12 +166,7 @@ export async function settleMemoryRun(run: MemoryRun, outcome: RunOutcome, host:
 			}
 			for (;;) {
 				if (run.supervision && run.ownedChildren.size) await waitForChildren();
-				const candidate = signal.aborted
-					? {
-							status: "cancelled" as const,
-							...(run.cancelReason === undefined ? {} : { reason: run.cancelReason }),
-						}
-					: held;
+				const candidate = signal.aborted ? cancelledOutcome(run) : held;
 				const apply = await prepareMemoryTerminal(host.participants, {
 					runId: run.runId,
 					workflow: run.definition.name,
@@ -228,7 +231,7 @@ export async function cancelMemoryRun<R extends MemoryRun>(
 		}
 		if (!run.queued) continue;
 		run.queued = false;
-		void complete(run, { status: "cancelled", ...(message === undefined ? {} : { reason: message }) });
+		void complete(run, cancelledOutcome(run));
 	}
 	await root.done.promise;
 	return "cancelled";
@@ -248,7 +251,7 @@ export async function closeMemoryRuns<R extends MemoryRun>(
 		}
 		if (run.queued) {
 			run.queued = false;
-			void complete(run, { status: "cancelled", reason: "Engine closed" });
+			void complete(run, cancelledOutcome(run));
 		} else if (run.candidateOutcome !== undefined && !run.finalizing) {
 			void complete(run, run.candidateOutcome);
 		}

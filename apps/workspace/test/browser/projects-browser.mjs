@@ -1,6 +1,8 @@
 import { checkQueuedAttachments } from "../../plugins/chat/test/queued-attachments.browser.mjs";
+import { checkStreamingEndpoint } from "../../plugins/providers/test/streaming-endpoint.browser.mjs";
 import { checkMessageQueue } from "../../plugins/chat/test/message-queue.browser.mjs";
 import { checkReplyStream } from "../../plugins/chat/test/reply-stream.browser.mjs";
+import { checkStepHistory } from "../../plugins/chat/test/steps.browser.mjs";
 import { checkTurnActivity } from "../../plugins/chat/test/turn-activity.browser.mjs";
 import { checkAutomations } from "../../plugins/inbox/test/automations.browser.mjs";
 import { checkWrittenFile } from "../../plugins/tools/test/open-written-file.browser.mjs";
@@ -51,6 +53,7 @@ export const projectChecks = [
 	checkModelTools,
 	checkReplyStream,
 	checkMessageQueue,
+	checkStreamingEndpoint,
 	checkQueuedAttachments,
 	checkWorkspaceScope,
 	checkProfiles,
@@ -67,6 +70,7 @@ export const projectChecks = [
 	checkMissingFormatter,
 	checkWrittenFile,
 	checkTurnActivity,
+	checkStepHistory,
 	checkAutomations,
 	checkLivePreview,
 ];
@@ -420,7 +424,7 @@ async function checkAppService(browser) {
 			route.fulfill({ json: { tailscale: false, cloudflared: false } }),
 		);
 		await fixture.open(page, "/settings/devices");
-		await page.getByText("Set up phone access", { exact: true }).waitFor({ timeout: 5000 });
+		await page.getByRole("heading", { name: "Phone access", exact: true }).waitFor({ timeout: 5000 });
 		const sections = page.getByRole("navigation", { name: "Settings sections" });
 		const selected = sections.getByRole("button", { name: "Devices", exact: true });
 		assert.equal(await selected.getAttribute("aria-current"), "page");
@@ -434,18 +438,14 @@ async function checkAppService(browser) {
 		await sections.waitFor();
 		await selected.click();
 		await sections.waitFor({ state: "hidden" });
-		assert.equal(await page.getByRole("link", { name: "Get Tailscale" }).isVisible(), false);
-		await page.getByText("Pair a phone", { exact: true }).click();
+		await page.getByRole("link", { name: "Get Tailscale" }).waitFor();
 		assert.equal(
 			await page.getByRole("link", { name: "Get Tailscale" }).getAttribute("href"),
 			"https://tailscale.com/download",
 		);
-		await page.getByText("Other ways to connect", { exact: true }).click();
-		await page.getByText("Use an existing private address").click();
-		await page.getByText(/127\.0\.0\.1:4189/).waitFor();
-		await page.getByText("Set up tome Tunnel").waitFor();
-		await page.getByText("Try a temporary phone link").click();
-		await page.getByText("TOME_PHONE_EMAIL=you@example.org tome").waitFor();
+		assert.equal(await page.getByText("Other ways to connect", { exact: true }).count(), 0);
+		assert.equal(await page.getByRole("button", { name: "Get pairing code" }).count(), 0);
+		assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 		await collectPage(page);
 	} finally {
 		await page.close();

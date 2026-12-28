@@ -201,55 +201,32 @@ export async function runCli(argv: readonly string[]): Promise<number> {
 		const db = await openNodeSqliteDatabase(source, { mode: "read-only" });
 		try {
 			const tables = new Set(
-				(await db.all<{ readonly name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'")).map(
-					(r) => r.name,
+				(await db.all<{ readonly name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'")).map((r) =>
+					r.name.toLowerCase(),
 				),
 			);
-			const summary: {
-				path: string;
-				conversations: number;
-				entries: number;
-				activeRuns: number;
-				progressCheckpoints: number;
-				engineRunsByStatus: Record<string, number>;
-				schedules: number;
-			} = {
+			const hasTable = (name: string) => tables.has(name.toLowerCase());
+			async function count(table: string, where = "") {
+				const row = hasTable(table)
+					? await db.get<{ readonly c: number }>(`SELECT COUNT(*) AS c FROM ${table}${where}`)
+					: undefined;
+				return row?.c ?? 0;
+			}
+			const runs = `${enginePrefix}runs`;
+			const statuses = hasTable(runs)
+				? await db.all<{ readonly status: string; readonly c: number }>(
+						`SELECT status, COUNT(*) AS c FROM ${runs} GROUP BY status ORDER BY status ASC`,
+					)
+				: [];
+			const summary = {
 				path: resolve(source),
-				conversations: 0,
-				entries: 0,
-				activeRuns: 0,
-				progressCheckpoints: 0,
-				engineRunsByStatus: {},
-				schedules: 0,
+				conversations: await count(`${storePrefix}conversations`),
+				entries: await count(`${storePrefix}entries`),
+				activeRuns: await count(`${storePrefix}conversations`, " WHERE active_run_json IS NOT NULL"),
+				progressCheckpoints: await count(`${storePrefix}progress`),
+				engineRunsByStatus: Object.fromEntries(statuses.map((row) => [row.status, row.c])),
+				schedules: await count(`${enginePrefix}schedules`),
 			};
-			if (tables.has(`${storePrefix}conversations`)) {
-				summary.conversations =
-					(await db.get<{ readonly c: number }>(`SELECT COUNT(*) AS c FROM ${storePrefix}conversations`))?.c ?? 0;
-				summary.activeRuns =
-					(
-						await db.get<{ readonly c: number }>(
-							`SELECT COUNT(*) AS c FROM ${storePrefix}conversations WHERE active_run_json IS NOT NULL`,
-						)
-					)?.c ?? 0;
-			}
-			if (tables.has(`${storePrefix}entries`)) {
-				summary.entries =
-					(await db.get<{ readonly c: number }>(`SELECT COUNT(*) AS c FROM ${storePrefix}entries`))?.c ?? 0;
-			}
-			if (tables.has(`${storePrefix}progress`)) {
-				summary.progressCheckpoints =
-					(await db.get<{ readonly c: number }>(`SELECT COUNT(*) AS c FROM ${storePrefix}progress`))?.c ?? 0;
-			}
-			if (tables.has(`${enginePrefix}runs`)) {
-				const rows = await db.all<{ readonly status: string; readonly c: number }>(
-					`SELECT status, COUNT(*) AS c FROM ${enginePrefix}runs GROUP BY status ORDER BY status ASC`,
-				);
-				for (const row of rows) summary.engineRunsByStatus[row.status] = row.c;
-			}
-			if (tables.has(`${enginePrefix}schedules`)) {
-				summary.schedules =
-					(await db.get<{ readonly c: number }>(`SELECT COUNT(*) AS c FROM ${enginePrefix}schedules`))?.c ?? 0;
-			}
 			if (asJson) {
 				process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);
 			} else {

@@ -1,3 +1,4 @@
+import { useShortcuts } from "@/lib/use-shortcuts";
 import type { OpeningPanel } from "./project-view";
 import type { PreviewFile } from "../../attachments/web/document-preview";
 import { isModalOpen } from "@/lib/use-viewport";
@@ -22,6 +23,7 @@ export function useWorkspaceView(
 	openingPanel: OpeningPanel | null,
 	onOpen?: () => void,
 ) {
+	const shortcuts = useShortcuts();
 	const [preview, setPreview] = useState<PreviewFile | null>(null);
 	const [expanded, setExpanded] = useState(false);
 	const [panel, setTab] = useState<WorkspaceTab | null>();
@@ -93,22 +95,13 @@ export function useWorkspaceView(
 	useEffect(() => {
 		if (!enabled) return;
 		const toggle = (event: KeyboardEvent) => {
-			if (
-				!event.ctrlKey ||
-				event.key !== "`" ||
-				event.altKey ||
-				event.metaKey ||
-				event.repeat ||
-				event.defaultPrevented ||
-				document.querySelector('[role="dialog"]')
-			)
-				return;
+			if (!shortcuts.matches("terminal", event) || document.querySelector('[role="dialog"]')) return;
 			event.preventDefault();
 			select(tab === "terminal" ? null : "terminal");
 		};
 		window.addEventListener("keydown", toggle);
 		return () => window.removeEventListener("keydown", toggle);
-	}, [enabled, tab, select]);
+	}, [shortcuts, enabled, tab, select]);
 	const openDocument = useCallback(
 		(file: PreviewFile | null) => {
 			setPreview(file);

@@ -1,4 +1,4 @@
-import { isRecord } from "../internal/is-record.ts";
+import { assertRequestObject } from "../internal/request-payload.ts";
 import { resolveAzureBaseUrl, resolveDeploymentName } from "../api/azure/config.ts";
 import { azureOpenAIResponsesApi } from "../api/azure/responses.lazy.ts";
 import { lazyStream } from "../api/shared/lazy.ts";
@@ -14,8 +14,10 @@ function deployment<O extends StreamOptions>(model: Model<Api>, options: O | und
 	return {
 		...options,
 		onPayload: async (payload: unknown, original: Model<Api>) => {
-			const body = { ...(isRecord(payload) ? payload : {}), model: name };
-			return (await options?.onPayload?.(body, original)) ?? body;
+			assertRequestObject(payload);
+			const body = { ...payload, model: name };
+			const replacement = await options?.onPayload?.(body, original);
+			return replacement === undefined ? body : replacement;
 		},
 	};
 }

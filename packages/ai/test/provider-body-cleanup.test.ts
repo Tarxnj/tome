@@ -7,7 +7,7 @@ import { stream as subscription } from "../src/api/openai/codex-responses.ts";
 import { stream as gemini } from "../src/api/google/generative-ai.ts";
 import { stream as vertex } from "../src/api/google/vertex.ts";
 import { stream as azure } from "../src/api/azure/responses.ts";
-import { stream as google } from "../src/api/google/interactions.ts";
+import { googleInteractionsApi } from "../src/api/google/interactions.lazy.ts";
 import { stream as mistral } from "../src/api/mistral/chat-completions.ts";
 import { stream as completions } from "../src/api/openai/chat-completions.ts";
 import { stream as responses } from "../src/api/openai/responses.ts";
@@ -61,7 +61,7 @@ const subscriptionStream = (options: StreamOptions) =>
 		apiKey: `a.${btoa(JSON.stringify({ "https://api.openai.com/auth": { chatgpt_account_id: "cleanup" } }))}.b`,
 	});
 const googleStream = (options: StreamOptions) =>
-	google({ ...base, api: "google-interactions" }, context, {
+	googleInteractionsApi().stream({ ...base, api: "google-interactions" }, context, {
 		...options,
 		headers: { authorization: "Bearer local-test" },
 	});

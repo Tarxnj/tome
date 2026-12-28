@@ -34,8 +34,31 @@ export async function listStateNamespaces(
 ): Promise<readonly string[]> {
 	host.checkActive();
 	host.requireConversation(conversationId);
-	const map = host.states.get(conversationId);
-	return map ? [...map.keys()].sort(compareRecordKeys) : [];
+	const map = requireStored(host.states.get(conversationId), "state index");
+	return [...map.keys()].sort(compareRecordKeys);
+}
+
+// An updater or a proxy encountered during JSON validation can write to the same store.
+function stage<T>(host: MemoryRecords, read: () => T): T {
+	const revision = host.revision;
+	const value = read();
+	if (host.revision !== revision) throw new Error("State changed during state update");
+	return value;
+}
+
+function updatedValue<T>(
+	host: MemoryRecords,
+	stored: JsonValue | undefined,
+	updater: (current: T | undefined) => T | undefined,
+) {
+	return stage(host, () => {
+		const proposed = updater(copyStored<T>(stored));
+		return proposed === undefined ? undefined : copyJson(proposed, { omitUndefinedProperties: true });
+	});
+}
+
+function stateKey(conversationId: ConversationId, namespace: string, idempotencyKey?: string) {
+	return idempotencyKey === undefined ? undefined : JSON.stringify([conversationId, namespace, idempotencyKey]);
 }
 
 export async function putState<T = JsonValue>(
@@ -46,39 +69,37 @@ export async function putState<T = JsonValue>(
 	options?: { readonly forkPolicy?: ForkStatePolicy; readonly idempotencyKey?: string },
 ): Promise<void> {
 	validateStorageKey(namespace, "State namespace");
-	if (options?.idempotencyKey !== undefined) validateStorageKey(options.idempotencyKey, "Idempotency key");
+	options = { ...options };
+	if (options.idempotencyKey !== undefined) validateStorageKey(options.idempotencyKey, "Idempotency key");
 	host.checkActive();
 	if (host.mustWait()) {
-		const saved = cloneJson(value),
-			request = { ...options };
-		return host.serialize(() => putState<T>(host, conversationId, namespace, saved, request));
+		const saved = cloneJson(value);
+		return host.serialize(() => putState(host, conversationId, namespace, saved, options));
 	}
-	writeState(host, conversationId, namespace, value, options);
+	host.requireConversation(conversationId);
+	const key = stateKey(conversationId, namespace, options.idempotencyKey);
+	if (key !== undefined && host.stateIdempotency.has(key)) return;
+	const detached = stage(host, () => copyJson(value, { omitUndefinedProperties: true }));
+	writeState(host, conversationId, namespace, detached, options.forkPolicy, key);
 }
 
-function writeState<T>(
+function writeState(
 	host: MemoryRecords,
 	conversationId: ConversationId,
 	namespace: string,
-	value: T,
-	options?: { readonly forkPolicy?: ForkStatePolicy; readonly idempotencyKey?: string },
+	value: JsonValue,
+	policy?: ForkStatePolicy,
+	key?: string,
 ): void {
-	host.requireConversation(conversationId);
-	const key =
-		options?.idempotencyKey === undefined
-			? undefined
-			: JSON.stringify([conversationId, namespace, options.idempotencyKey]);
-	if (key !== undefined && host.stateIdempotency.has(key)) return;
-	const cloned = copyJson(value, { omitUndefinedProperties: true });
 	const map = requireStored(host.states.get(conversationId), "state index");
 	let list = map.get(namespace) ?? [];
-	const forkPolicy = readForkPolicy(options?.forkPolicy ?? list.at(-1)?.forkPolicy ?? "asOf");
+	const forkPolicy = readForkPolicy(policy ?? list.at(-1)?.forkPolicy ?? "asOf");
 	const seq = host.nextSequence();
 	if (list.at(-1)?.seq === seq) list.pop();
 	if (forkPolicy !== "asOf") list = list.filter((entry) => entry.forkPolicy === "asOf");
-	list.push({ seq, value: cloned, forkPolicy });
+	list.push({ seq, value, forkPolicy });
 	map.set(namespace, list);
-	if (key !== undefined) host.stateIdempotency.set(key, cloned);
+	if (key !== undefined) host.stateIdempotency.set(key, value);
 	host.changed();
 }
 
@@ -96,13 +117,10 @@ export async function updateState<T = JsonValue>(
 	if (host.mustWait()) return host.serialize(() => updateState<T>(host, conversationId, namespace, updater, options));
 	host.requireConversation(conversationId);
 
-	const idKey =
-		options.idempotencyKey === undefined
-			? undefined
-			: JSON.stringify([conversationId, namespace, options.idempotencyKey]);
+	const idKey = stateKey(conversationId, namespace, options.idempotencyKey);
 	if (idKey !== undefined && host.stateIdempotency.has(idKey)) return copyStored<T>(host.stateIdempotency.get(idKey));
 	const stored = host.states.get(conversationId)?.get(namespace)?.at(-1)?.value;
-	const next = updater(copyStored<T>(stored));
+	const next = updatedValue(host, stored, updater);
 	if (next === undefined) {
 		if (idKey !== undefined) {
 			host.stateIdempotency.set(idKey, stored);
@@ -110,8 +128,8 @@ export async function updateState<T = JsonValue>(
 		}
 		return copyStored<T>(stored);
 	}
-	writeState(host, conversationId, namespace, next, options);
-	return cloneJson(next);
+	writeState(host, conversationId, namespace, next, options.forkPolicy, idKey);
+	return copyStored<T>(next);
 }
 
 export async function updateStateWithMemo<T = JsonValue, M = JsonValue>(
@@ -138,11 +156,11 @@ export async function updateStateWithMemo<T = JsonValue, M = JsonValue>(
 	if (host.memos.has(scopeKey)) {
 		return { value: copyStored<T>(stored), memo: cloneJson(host.memos.get(scopeKey)) as M, created: false };
 	}
-	const next = updater(copyStored<T>(stored));
-	if (next !== undefined) writeState(host, conversationId, namespace, next, options);
+	const next = updatedValue(host, stored, updater);
+	if (next !== undefined) writeState(host, conversationId, namespace, next, options.forkPolicy);
 	host.memos.set(scopeKey, copyJson(value));
 	host.changed();
-	return { value: next === undefined ? copyStored<T>(stored) : cloneJson(next), memo: value, created: true };
+	return { value: copyStored<T>(next === undefined ? stored : next), memo: value, created: true };
 }
 
 export async function recordUsage(
@@ -168,7 +186,8 @@ export async function recordUsage(
 			: JSON.stringify([conversationId, bucket, key, options.idempotencyKey]);
 	if (idKey !== undefined && host.usageIdempotency.has(idKey)) return;
 	const store = requireStored(host.usage.get(conversationId), "usage counters")[bucket];
-	store.set(key, addUsage(store.get(key), cloneJson(usage)));
+	const charge = stage(host, () => cloneJson(usage));
+	store.set(key, addUsage(store.get(key), charge));
 	if (idKey !== undefined) host.usageIdempotency.add(idKey);
 	host.changed();
 }
@@ -203,7 +222,7 @@ export async function putMemo<T = JsonValue>(
 		const existing = host.memos.get(scopeKey);
 		if (existing !== undefined) return copyJson(existing) as T;
 	}
-	const cloned = copyJson(value, { omitUndefinedProperties: true });
+	const cloned = stage(host, () => copyJson(value, { omitUndefinedProperties: true }));
 	host.memos.set(scopeKey, cloned);
 	host.changed();
 	return copyJson(cloned) as T;

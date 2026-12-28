@@ -1,4 +1,9 @@
 export default {
+	"Widget suggestion": "Suggestion du widget",
+	"Suggested message": "Message suggéré",
+	"Read to the end before adding.": "Lisez jusqu’à la fin avant d’ajouter le texte.",
+	"Dismiss widget suggestion": "Ignorer la suggestion du widget",
+	Dismiss: "Ignorer",
 	"Work on this device": "Travailler sur cet appareil",
 	"Work on this device is allowed": "Travail sur cet appareil autorisé",
 	"Allow access": "Autoriser l’accès",

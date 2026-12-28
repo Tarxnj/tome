@@ -26,6 +26,10 @@ test("output budgets retain tokenizer headroom without consuming the final answe
 		[200000, 100000, 85000],
 		[200000, 180000, 15904],
 		[500000, 450000, 32768],
+		[8192, 4096, 3072],
+		[8192, 7000, 168],
+		[8192, 8190, 1],
+		[4096, 2000, 1584],
 	] as const) {
 		const context = normalizeContext({
 			messages: [{ role: "user", content: "x".repeat(input * 3.5), timestamp: 1 }],

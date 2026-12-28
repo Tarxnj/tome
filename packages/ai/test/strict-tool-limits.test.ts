@@ -1,3 +1,4 @@
+import { strictToolFallback } from "../src/internal/strict-tool-fallback.ts";
 import { afterEach, expect, test } from "vitest";
 import {
 	hasExceededStrictToolLimits,
@@ -33,4 +34,8 @@ test("only recognizes provider strict-schema capacity diagnostics", () => {
 		expect(isStrictToolLimitErrorMessage(`request rejected: ${message}`)).toBe(true);
 	for (const message of ["Rate limit reached", "Invalid tool input", "", "Too many strict tools"])
 		expect(isStrictToolLimitErrorMessage(message)).toBe(false);
+});
+
+test("preserves strict tool schemas on an unrelated API error", () => {
+	expect(strictToolFallback("service unavailable", new Set(["lookup"]))).toBeUndefined();
 });

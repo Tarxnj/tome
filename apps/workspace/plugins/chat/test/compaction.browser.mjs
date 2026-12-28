@@ -103,7 +103,7 @@ export async function checkCompaction({ page, server, faux, browser }) {
 async function checkAutomaticCompaction(page, server) {
 	const model = fauxProvider({
 		provider: "test-auto",
-		models: [{ id: "small", name: "Small", contextWindow: 32768 }],
+		models: [{ id: "small", name: "Small", contextWindow: 24_576 }],
 	});
 	server.auth.models.setProvider(model.provider);
 	const chat = await server.runtime.createChannel({ agentId: "agent-tome", provider: "test-auto", modelId: "small" });

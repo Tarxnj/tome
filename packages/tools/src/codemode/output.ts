@@ -1,3 +1,4 @@
+import { errorMessage } from "@tome/agent";
 import type { ImageContent, TextContent } from "@tome/ai";
 import type { CodemodeOutputItem, CodemodeResult } from "@tome/codemode/portable";
 import { fromBase64 } from "@tome/images";
@@ -89,38 +90,40 @@ async function bound(
 }
 
 async function imageFiles(items: OutputContent[], write: OutputFile): Promise<OutputContent[]> {
-	const names = new Map<string, Promise<string>>();
+	const files = new Map<string, Promise<OutputContent[]>>();
 	const extensions: Record<string, string> = {
 		"image/png": ".png",
 		"image/jpeg": ".jpg",
 		"image/gif": ".gif",
 		"image/webp": ".webp",
 	};
-	const save = async (image: ImageContent, index: number): Promise<string> => {
+	const save = async (image: ImageContent, index: number): Promise<OutputContent[]> => {
 		let bytes: Uint8Array;
 		try {
 			bytes = fromBase64(image.data);
 		} catch (error) {
-			return `[Image (${image.mimeType}) could not be saved: ${error instanceof Error ? error.message : String(error)}]`;
+			return [{ type: "text", text: `[Image (${image.mimeType}) could not be saved: ${errorMessage(error)}]` }];
 		}
 		const extension = Object.hasOwn(extensions, image.mimeType) ? extensions[image.mimeType] : ".bin";
 		const result = await write(`image-${index}${extension}`, bytes);
 		const kind = `${image.mimeType}, ${bytes.length} bytes`;
-		return result.kind === "saved"
-			? `[Image saved to ${result.path} (${kind})]`
-			: `[Image (${kind}) could not be saved: ${result.error}]`;
+		const text =
+			result.kind === "saved"
+				? `[Image saved to ${result.path} (${kind})]`
+				: `[Image (${kind}) could not be saved: ${result.error}]`;
+		return [{ type: "text", text }, image];
 	};
 	return (
 		await Promise.all(
 			items.map(async (item): Promise<OutputContent[]> => {
 				if (item.type === "text") return [item];
 				const key = `${item.mimeType}:${item.data}`;
-				let label = names.get(key);
-				if (!label) {
-					label = save(item, names.size + 1);
-					names.set(key, label);
+				let file = files.get(key);
+				if (!file) {
+					file = save(item, files.size + 1);
+					files.set(key, file);
 				}
-				return [{ type: "text", text: await label }, item];
+				return file;
 			}),
 		)
 	).flat();

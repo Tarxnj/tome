@@ -52,11 +52,13 @@ Import public entry points such as `@tome/spine/client`. The directories below o
 
 | Change                                                                       | Where it belongs                                            |
 | ---------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Define an object, open a view, forward it or revoke a connection             | [objects](../packages/spine/src/objects/)                   |
+| Submit work, claim a lease, report progress or recover after a worker exit   | [jobs](../packages/spine/src/jobs/)                         |
 | Start, replace or stop a service, manage worker lifetimes or validate grants | [host](../packages/spine/src/host/)                         |
 | Bind React, run a terminal, subscribe to a view or queue edits               | [client](../packages/spine/src/client/)                     |
 | Track revisions, apply JSON edits or publish immutable values                | [state](../packages/spine/src/state/)                       |
 | Validate shared values, deliver events and send live resource updates        | [transport](../packages/spine/src/transport/)               |
-| Read a bounded request or respond from a Node server                         | [http](../packages/spine/src/http/)                         |
+| Serve pages, handle Web Requests or run a Node listener                      | [http](../packages/spine/src/http/)                         |
 | Manage transactions, documents, change feeds and adapters                    | [sqlite](../packages/spine/src/sqlite/)                     |
 | Carry a deadline or cancellation through an operation                        | [context](../packages/spine/src/context/)                   |
 | Check host tokens, pair devices and redeem invitations                       | [auth](../packages/spine/src/auth/node.ts)                  |
@@ -260,4 +262,4 @@ For a tool whose result was lost or truncated, follow [result preparation and co
 
 The [PostgreSQL transaction adapter](../packages/engine-postgres/src/transactions.ts) binds the conversation store to a worker commit. [Document records](../packages/engine-postgres/src/documents.ts) handle scope, history and forks. [Managed workflow ownership](../packages/engine-cloudflare/src/conversation-ownership.ts) records reserved children.
 
-For [module reloading](../packages/agent/src/extensions/watch-node.ts), the entry point owns the list of watched imports. The [registry reloader](../packages/agent/src/extensions/hot-reload.ts) checks which installed objects it may replace.
+The [module watcher](../packages/spine/src/host/watch-modules.ts) tracks trusted local entry points and their relative imports. The [agent adapter](../packages/agent/src/extensions/watch-node.ts) reads extensions from those modules. The [registry reloader](../packages/agent/src/extensions/hot-reload.ts) checks which installed objects it may replace.

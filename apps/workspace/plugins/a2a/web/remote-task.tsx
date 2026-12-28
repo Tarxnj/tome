@@ -1,6 +1,10 @@
 import { useLabels } from "@/lib/language";
-import { RemoteTaskResultSchema } from "@tome/shared";
-import type { A2aPeerConfig, RemoteTaskRequest, RemoteTaskResult } from "@tome/shared";
+import {
+	RemoteTaskResultSchema,
+	type A2aPeerConfig,
+	type RemoteTaskRequest,
+	type RemoteTaskResult,
+} from "@tome/shared";
 import { CopyChat } from "./copy-chat";
 import { useEffect, useState } from "react";
 import { requestData } from "@/lib/http-client";

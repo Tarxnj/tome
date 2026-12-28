@@ -165,8 +165,8 @@ export function createStep(
 			const stepController = new AbortController();
 			const hardController = new AbortController();
 			const onParentAbort = () => {
-				if (!stepController.signal.aborted) stepController.abort(sig.reason);
-				if (!hardController.signal.aborted) hardController.abort(sig.reason);
+				stepController.abort(sig.reason);
+				hardController.abort(sig.reason);
 			};
 			sig.addEventListener("abort", onParentAbort, { once: true });
 			if (sig.aborted) onParentAbort();
@@ -248,7 +248,6 @@ export function createStep(
 					commitInFlight = true;
 					let control: ReturnType<typeof createApplicationTransactionScope> | undefined;
 					const commitPromise = (async (): Promise<T> => {
-						let dbCommitted = false;
 						try {
 							stepController.signal.throwIfAborted();
 							ensurePassActive();
@@ -256,64 +255,67 @@ export function createStep(
 								await children.finish();
 								stepController.signal.throwIfAborted();
 							}
-							const committedResult = await host.db.transaction(async (tx) => {
-								if (control !== undefined) {
-									const previous = control;
-									control = undefined;
-									previous.rollback();
-								}
-								await assertLeaseHeldTx(tx);
-								const existing = await tx.get<JournalRow>(
-									`SELECT * FROM ${host.prefix}journal WHERE run_id = ? AND step_key = ?`,
-									row.run_id,
-									jk,
-								);
-								if (existing) return savedStep(existing) as T;
-								const txControl = createApplicationTransactionScope({
-									kind: "sqlite",
-									owner: host.transactionOwner,
-									sql: tx,
-								});
-								control = txControl;
-								stepController.signal.throwIfAborted();
-								const raw = await raceWithAbort(
-									fn({
+							const committedResult = await host.db
+								.transaction(async (tx) => {
+									if (control !== undefined) {
+										const previous = control;
+										control = undefined;
+										previous.rollback();
+									}
+									await assertLeaseHeldTx(tx);
+									const existing = await tx.get<JournalRow>(
+										`SELECT * FROM ${host.prefix}journal WHERE run_id = ? AND step_key = ?`,
+										row.run_id,
+										jk,
+									);
+									if (existing) return savedStep(existing) as T;
+									const txControl = createApplicationTransactionScope({
 										kind: "sqlite",
-										sql: tx,
 										owner: host.transactionOwner,
-										scope: txControl.scope,
-									}),
-									stepController.signal,
-								);
-								txControl.validate();
-								if (!activityActive) throw new Error("Activity already completed");
-								ensurePassActive();
-								stepController.signal.throwIfAborted();
-								await assertLeaseHeldTx(tx);
-								stepController.signal.throwIfAborted();
-								const normalized = raw === undefined ? null : cloneJson(raw);
-								const now = host.now();
-								const inserted = await tx.runCounted(
-									`INSERT OR IGNORE INTO ${host.prefix}journal (run_id, step_key, kind, activity, status, value_json, created_at)
+										sql: tx,
+									});
+									control = txControl;
+									stepController.signal.throwIfAborted();
+									const raw = await raceWithAbort(
+										fn({
+											kind: "sqlite",
+											sql: tx,
+											owner: host.transactionOwner,
+											scope: txControl.scope,
+										}),
+										stepController.signal,
+									);
+									txControl.validate();
+									ensurePassActive();
+									stepController.signal.throwIfAborted();
+									await assertLeaseHeldTx(tx);
+									stepController.signal.throwIfAborted();
+									const normalized = raw === undefined ? null : cloneJson(raw);
+									const now = host.now();
+									const inserted = await tx.runCounted(
+										`INSERT OR IGNORE INTO ${host.prefix}journal (run_id, step_key, kind, activity, status, value_json, created_at)
 												 VALUES (?, ?, 'step', ?, 'ok', ?, ?)`,
-									row.run_id,
-									jk,
-									activityName,
-									JSON.stringify(normalized),
-									now,
-								);
-								if (inserted === 0) {
-									throw new Error(`Step "${stepKey}" journal entry already exists`);
-								}
-								await tx.run(
-									`DELETE FROM ${host.prefix}step_attempts WHERE run_id = ? AND step_key = ?`,
-									row.run_id,
-									stepKey,
-								);
-								stepController.signal.throwIfAborted();
-								return normalized as T;
-							});
-							dbCommitted = true;
+										row.run_id,
+										jk,
+										activityName,
+										JSON.stringify(normalized),
+										now,
+									);
+									if (inserted === 0) {
+										throw new Error(`Step "${stepKey}" journal entry already exists`);
+									}
+									await tx.run(
+										`DELETE FROM ${host.prefix}step_attempts WHERE run_id = ? AND step_key = ?`,
+										row.run_id,
+										stepKey,
+									);
+									stepController.signal.throwIfAborted();
+									return normalized as T;
+								})
+								.catch((error: unknown) => {
+									control?.rollback();
+									throw error;
+								});
 							stepCommitted = true;
 							stepCommittedValue = committedResult;
 							journalCache.set(jk, {
@@ -327,9 +329,6 @@ export function createStep(
 							});
 							control?.commit();
 							return cloneJson(committedResult);
-						} catch (error) {
-							if (!dbCommitted) control?.rollback();
-							throw error;
 						} finally {
 							commitInFlight = false;
 						}

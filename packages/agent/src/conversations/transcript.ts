@@ -2,6 +2,8 @@ import type { Context } from "@tome/spine/context";
 import { entryId, type EntryId } from "./record-ids.ts";
 import type { Cursor, EntryQuery, EntryRecord, Page } from "./conversation-records.ts";
 
+export const MAX_SNAPSHOT_ENTRIES = 10_000;
+
 /** One display item in a transcript assembled from stored entries. */
 export type TranscriptItem =
 	| { readonly kind: "entry"; readonly entry: EntryRecord }
@@ -28,6 +30,13 @@ export type EntryLoader = (
 
 /** Set the number of entries requested per history page. */
 export type ConversationTranscriptOptions = { readonly pageSize?: number };
+function continuation(page: Page<EntryRecord, Cursor>): EntryId | undefined {
+	if (page.next === undefined) return;
+	const last = page.items.at(-1);
+	if (!last) throw new Error("Transcript loader returned an empty page with a continuation");
+	return last.id;
+}
+
 type TranscriptGap = Extract<TranscriptItem, { kind: "gap" }>;
 type TranscriptEntry = Extract<TranscriptItem, { kind: "entry" }>;
 const EARLIER: TranscriptItem = Object.freeze({ kind: "earlier" });
@@ -80,6 +89,12 @@ export class ConversationTranscript {
 		return tail === undefined || tail === -Infinity ? undefined : entryId(tail);
 	}
 
+	/** A bounded snapshot or watch window after the latest covered entry or cursor. */
+	get window(): { readonly after?: EntryId; readonly limit: number } {
+		const after = this.newest;
+		return { ...(after === undefined ? {} : { after }), limit: Math.min(this.#pageSize, MAX_SNAPSHOT_ENTRIES) };
+	}
+
 	merge(snapshot: ConversationSnapshot): TranscriptView {
 		const after = snapshot.before ?? -Infinity;
 		const through = snapshot.entries.at(-1)?.id ?? after;
@@ -97,7 +112,8 @@ export class ConversationTranscript {
 		return this.#once("earlier", async () => {
 			const page = await this.#loader({ maxEntryId: entryId(low), order: "descending" }, this.#pageSize, context);
 			const entries = [...page.items].reverse();
-			const from = page.next === undefined || !entries[0] ? -Infinity : entries[0].id - 1;
+			const last = continuation(page);
+			const from = last === undefined ? -Infinity : last - 1;
 			return this.#cover(from, low, entries);
 		});
 	}
@@ -116,7 +132,7 @@ export class ConversationTranscript {
 					this.#pageSize,
 					context,
 				);
-				const through = page.next === undefined ? end : (page.items.at(-1)?.id ?? end);
+				const through = continuation(page) ?? end;
 				return this.#cover(after, through, page.items);
 			});
 		}

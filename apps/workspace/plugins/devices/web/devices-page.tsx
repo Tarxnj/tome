@@ -1,21 +1,29 @@
 import { useLabels } from "@/lib/language";
-import { DeviceSettingsSchema, PairingCodeSchema } from "@tome/shared";
+import {
+	DeviceSettingsSchema,
+	PairingCodeSchema,
+	type BootstrapData,
+	type A2aPeerConfig,
+	type PairedDevice,
+	type PairingCode,
+	type TailscaleAction,
+} from "@tome/shared";
 import { Type } from "typebox";
 import { TailscalePanel } from "./tailscale-panel";
 import { TunnelPanel } from "./tunnel-panel";
 import { MachineMap } from "./machine-map";
-import type { BootstrapData, A2aPeerConfig, PairedDevice, PairingCode, TailscaleAction } from "@tome/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { SmartPhone01Icon, UserGroupIcon, Globe02Icon } from "@hugeicons/core-free-icons";
+import { SmartPhone01Icon, UserGroupIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { PairPhone } from "./pair-phone";
 import { BackgroundSettings } from "../../installation/web/background-settings";
 import { Fold } from "@/components/ui/settings-rows";
-import { ProgramCheck, OtherConnections } from "./connection-setup";
+import { ProgramCheck } from "./connection-setup";
 import { Badge, Button, PageRows, PageSection } from "@/components/ui/primitives";
 import { requestJson, requestData } from "@/lib/http-client";
 import { isPairedDevice } from "@/lib/session-token";
+import { WorkspaceOutlet } from "@/extensions/workspace-parts";
 
 const NotificationSettingsSchema = Type.Object({ publicKey: Type.String(), subscribed: Type.Boolean() });
 
@@ -30,6 +38,7 @@ export function DevicesPage({ peers }: { peers: A2aPeerConfig[] }) {
 	const [code, setCode] = useState<PairingCode | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
+	const [phoneError, setPhoneError] = useState<{ target: "pairing" | "connection"; message: string } | null>(null);
 	const [guestError, setGuestError] = useState("");
 	const settings = useQuery({
 		queryKey: ["devices"],
@@ -50,7 +59,7 @@ export function DevicesPage({ peers }: { peers: A2aPeerConfig[] }) {
 	});
 	const relay = settings.data?.relayConnected;
 	const active = paired || (relay ?? Boolean(settings.data?.origin));
-	let status = active ? t("Phone access on") : t("Phone access off");
+	let status = active ? t("Phone access on") : null;
 	if (relay !== undefined) status = relay ? t("Tunnel connected") : t("Connecting to tunnel…");
 	if (settings.data?.tunnel?.status === "invitation") status = t("Setup needed");
 	if (settings.data?.temporary) status = active ? t("Temporary phone link") : t("Phone link closed");
@@ -73,9 +82,10 @@ export function DevicesPage({ peers }: { peers: A2aPeerConfig[] }) {
 		}
 		await settings.refetch({ throwOnError: true });
 	}
-	async function act(fn: () => Promise<void>, report = setError) {
+	async function act(fn: () => Promise<void>, report: (message: string) => void = setError) {
 		setBusy(true);
 		setError("");
+		setPhoneError(null);
 		setGuestError("");
 		try {
 			await fn();
@@ -132,26 +142,25 @@ export function DevicesPage({ peers }: { peers: A2aPeerConfig[] }) {
 		}
 		await qc.invalidateQueries({ queryKey: ["device-session"] });
 	}
+	async function refreshAccess() {
+		await Promise.all([
+			settings.refetch({ throwOnError: true }),
+			qc.invalidateQueries({ queryKey: ["bootstrap"] }),
+			qc.invalidateQueries({ queryKey: ["sharing"] }),
+		]);
+	}
 	const toggleGuestLinks = () =>
 		act(async () => {
 			await requestJson("/api/devices/guest-links", { method: settings.data?.guestLinks ? "DELETE" : "POST" });
-			await Promise.all([
-				settings.refetch({ throwOnError: true }),
-				qc.invalidateQueries({ queryKey: ["bootstrap"] }),
-				qc.invalidateQueries({ queryKey: ["sharing"] }),
-			]);
+			await refreshAccess();
 		}, setGuestError);
 	const changeTailscale = (action: TailscaleAction) =>
 		act(
 			async () => {
 				await requestJson("/api/devices/tailscale", { method: "POST", body: JSON.stringify(action) });
-				await Promise.all([
-					settings.refetch({ throwOnError: true }),
-					qc.invalidateQueries({ queryKey: ["bootstrap"] }),
-					qc.invalidateQueries({ queryKey: ["sharing"] }),
-				]);
+				await refreshAccess();
 			},
-			"sharing" in action ? setGuestError : setError,
+			"sharing" in action ? setGuestError : (message) => setPhoneError({ target: "connection", message }),
 		);
 	function deviceRow(device: PairedDevice) {
 		return (
@@ -187,6 +196,16 @@ export function DevicesPage({ peers }: { peers: A2aPeerConfig[] }) {
 		);
 	}
 	const network = settings.data?.tailscale;
+	const phoneHeading = settings.data?.origin
+		? {
+				title: t("Pair a phone"),
+				description: settings.data.temporary
+					? t(
+							"Test link only. Verify your email, then pair. Restarting changes the address. A paired phone has full access.",
+						)
+					: t("Pair only your own phone. It can use your chats, edit files and run tools."),
+			}
+		: { title: t("Phone access") };
 	const firstSetup = network?.status === "off";
 	const connection = network && (
 		<TailscalePanel key={network.status} settings={network} busy={busy} change={changeTailscale} />
@@ -195,7 +214,7 @@ export function DevicesPage({ peers }: { peers: A2aPeerConfig[] }) {
 		<div className="space-y-6">
 			<div className="flex items-center justify-between gap-2">
 				<h1 className="text-2xl font-semibold tracking-tight">{t("Devices")}</h1>
-				{(paired || settings.data) && (
+				{status && (
 					<Badge aria-live="polite" variant={active ? "success" : "secondary"}>
 						{status}
 					</Badge>
@@ -272,20 +291,7 @@ export function DevicesPage({ peers }: { peers: A2aPeerConfig[] }) {
 							/>
 						)}
 						{relay !== false && (
-							<PageSection
-								title={
-									settings.data.origin || (network && !firstSetup)
-										? t("Pair a phone")
-										: t("Set up phone access")
-								}
-								description={
-									settings.data.temporary
-										? t(
-												"Test link only. Verify your email, then pair. Restarting changes the address. A paired phone has full access.",
-											)
-										: t("Pair only your own phone. It can use your chats, edit files and run tools.")
-								}
-							>
+							<PageSection {...phoneHeading}>
 								<PageRows>
 									{joined && (
 										<div role="status" className="px-5 pt-4 text-sm">
@@ -295,26 +301,35 @@ export function DevicesPage({ peers }: { peers: A2aPeerConfig[] }) {
 											)}
 										</div>
 									)}
+									{settings.data.temporary && !settings.data.origin && (
+										<p role="status" className="p-4 text-sm text-muted-foreground">
+											{t("The test link has closed. Restart the host for a new address.")}
+										</p>
+									)}
 									{settings.data.origin && (
 										<PairPhone
 											origin={settings.data.origin}
 											code={currentCode}
 											expires={expires ?? null}
 											busy={busy}
-											update={(cancel) => void act(() => updateCode(cancel))}
+											update={(cancel) =>
+												void act(
+													() => updateCode(cancel),
+													(message) => setPhoneError({ target: "pairing", message }),
+												)
+											}
 										/>
 									)}
-									{firstSetup ? (
-										<Fold label={t("Pair a phone")} icon={SmartPhone01Icon} value="Tailscale">
-											<ProgramCheck program="tailscale">{connection}</ProgramCheck>
-										</Fold>
-									) : (
-										connection
+									{phoneError?.target === "pairing" && (
+										<p role="alert" className="p-4 text-sm text-destructive">
+											{phoneError.message}
+										</p>
 									)}
-									{!settings.data.origin && (
-										<Fold label={t("Other ways to connect")} icon={Globe02Icon}>
-											<OtherConnections temporary={!!settings.data.temporary} />
-										</Fold>
+									{firstSetup ? <ProgramCheck program="tailscale">{connection}</ProgramCheck> : connection}
+									{phoneError?.target === "connection" && (
+										<p role="alert" className="p-4 text-sm text-destructive">
+											{phoneError.message}
+										</p>
 									)}
 								</PageRows>
 							</PageSection>
@@ -422,6 +437,18 @@ export function DevicesPage({ peers }: { peers: A2aPeerConfig[] }) {
 								<PageRows>{confirmed.map(deviceRow)}</PageRows>
 							</PageSection>
 						)}
+						<div className="flex flex-wrap gap-2 empty:hidden">
+							<WorkspaceOutlet
+								slot="DeviceAccess"
+								value={{
+									connected: active,
+									pairing: Boolean(expires),
+									pairedDevices: confirmed.length,
+									pendingDevices: waiting.length,
+									guestAccess: Boolean(settings.data.privateSharing || settings.data.guestLinks),
+								}}
+							/>
+						</div>
 					</>
 				)
 			)}

@@ -1,8 +1,14 @@
 import { raceWithAbort } from "../platform.ts";
 import { isPureReadSql, readOnly } from "./read-only.ts";
 import { detachOnce, notifyObserver } from "../state/observer.ts";
-import type { Context } from "../context/index.ts";
-import type { ObservationCursor, ObservationPosition, ObservationSnapshot, SnapshotSource } from "../state/index.ts";
+import { BACKGROUND_CONTEXT, withCancel, type Context } from "../context/index.ts";
+import {
+	openState,
+	type ObservationCursor,
+	type ObservationPosition,
+	type ObservationSnapshot,
+	type SnapshotSource,
+} from "../state/index.ts";
 import type { SqliteDatabase, SqliteExecutor, SqliteValue } from "./database.ts";
 import { validateSqliteSchemaPrefix } from "./schema-prefix.ts";
 
@@ -180,6 +186,52 @@ export class ObservedSqliteDatabase implements SqliteDatabase {
 		this.#ownedListeners.set(listener, detach);
 		return detach;
 	}
+	readonly #subscribers = new Set<{ changed: () => void; ended: (reason?: unknown) => void }>();
+	#stopObserving: (() => void) | undefined;
+	#endObservation(reason?: unknown) {
+		this.#stopObserving?.();
+		this.#stopObserving = undefined;
+		const previous = [...this.#subscribers];
+		this.#subscribers.clear();
+		for (const { ended } of previous) notifyObserver(() => ended(reason));
+	}
+	/** A single journal watch covers all live handles on this database. */
+	observeCommits(changed: () => void, ended: (reason?: unknown) => void) {
+		this.#checkOpen();
+		const entry = { changed, ended };
+		this.#subscribers.add(entry);
+		if (!this.#stopObserving) {
+			const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
+			this.#stopObserving = cancel;
+			const finish = (reason?: unknown) => {
+				if (this.#stopObserving === cancel) this.#endObservation(reason);
+			};
+			void this.#observe(context).then(finish, finish);
+		}
+		return () => {
+			if (this.#subscribers.delete(entry) && !this.#subscribers.size) this.#endObservation();
+		};
+	}
+	async #observe(context: Context) {
+		const changes = await openState(
+			{
+				position: (ctx) => this.position(ctx),
+				read: async (ctx) => ({ ...(await this.position(ctx)), value: null }),
+				subscribe: (listener) => this.subscribeChanges(listener),
+			},
+			{},
+			context,
+		);
+		if (context.abortSignal?.aborted) return;
+		const refresh = () => {
+			for (const entry of [...this.#subscribers]) if (this.#subscribers.has(entry)) notifyObserver(entry.changed);
+		};
+		changes.subscribe(refresh);
+		// A peer could commit between registration and the first journal read.
+		refresh();
+		const end = await changes.closed;
+		if ("error" in end) throw end.error;
+	}
 	async readCommits(
 		after: ObservationCursor,
 		limit = 100,
@@ -215,19 +267,28 @@ export class ObservedSqliteDatabase implements SqliteDatabase {
 			changed = (await changeCount(sql)) !== before;
 			if (changed) {
 				if (this.#readOnly) throw new Error("Cannot mutate an observation reader");
-				const row = await sql.get<{ revision: number }>(
-					`UPDATE ${this.#prefix}metadata SET revision = revision + 1 WHERE singleton = 1 RETURNING revision`,
+				const row = await sql.get<{ revision: number; retained_from: number }>(
+					`UPDATE ${this.#prefix}metadata SET revision = revision + 1 WHERE singleton = 1 RETURNING revision, retained_from`,
 				);
 				if (!row) throw new Error("Observation journal metadata is missing");
 				if (!Number.isSafeInteger(row.revision))
 					throw new RangeError("Observation revision exceeded the safe integer range");
-				await sql.run(`INSERT INTO ${this.#prefix}commits VALUES (?, ?)`, row.revision, Date.now());
-				const floor = Math.max(0, row.revision - this.#retain);
-				await sql.run(`DELETE FROM ${this.#prefix}commits WHERE revision <= ?`, floor);
-				await sql.run(
-					`UPDATE ${this.#prefix}metadata SET retained_from = MAX(retained_from, ?) WHERE singleton = 1`,
-					floor,
+				const inserted = await sql.runCounted(
+					`INSERT INTO ${this.#prefix}commits VALUES (?, ?)`,
+					row.revision,
+					Date.now(),
 				);
+				if (inserted !== 1) throw new Error("Observation journal insert failed");
+				const floor = row.revision - this.#retain;
+				if (floor > row.retained_from) {
+					const removed = await sql.runCounted(`DELETE FROM ${this.#prefix}commits WHERE revision <= ?`, floor);
+					if (removed !== floor - row.retained_from) throw new Error("Observation journal trim failed");
+					const advanced = await sql.runCounted(
+						`UPDATE ${this.#prefix}metadata SET retained_from = ? WHERE singleton = 1`,
+						floor,
+					);
+					if (advanced !== 1) throw new Error("Observation journal retention update failed");
+				}
 			}
 			return value;
 		});
@@ -262,6 +323,7 @@ export class ObservedSqliteDatabase implements SqliteDatabase {
 		if (this.#closing) return this.#closing;
 		for (const detach of this.#ownedListeners.values()) detach();
 		this.#closing = this.#ownsDatabase ? this.#database.close() : Promise.resolve();
+		this.#endObservation();
 		return this.#closing;
 	}
 }

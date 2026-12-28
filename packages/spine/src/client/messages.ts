@@ -1,3 +1,4 @@
+import { locales } from "./languages.ts";
 /** Named plain text placeholders are interpolated once. Every plural message requires an 'other' form. */
 export type LocalMessage = string | ({ readonly other: string } & Partial<Record<Intl.LDMLPluralRule, string>>);
 type Names<S> = S extends string
@@ -24,7 +25,7 @@ const placeholder = /\{([a-zA-Z_][a-zA-Z_0-9]*)\}/g;
 function signature(message: LocalMessage) {
 	const keys = new Set<string>();
 	for (const text of typeof message === "string" ? [message] : Object.values(message)) {
-		for (const match of text.matchAll(placeholder)) if (match[1]) keys.add(match[1]);
+		for (const match of text.matchAll(placeholder)) keys.add(match[0]);
 	}
 	return `${typeof message}:${[...keys].sort().join(",")}`;
 }
@@ -57,42 +58,30 @@ export function createLabels<K extends string>(locale: string, translations?: Re
 	};
 }
 
-function locales(locale: string) {
-	try {
-		const language = new Intl.Locale(locale);
-		return [
-			...new Set([
-				language.baseName,
-				language.script ? `${language.language}-${language.script}` : language.language,
-				language.language,
-			]),
-		];
-	} catch {
-		return [];
-	}
-}
-
 /** Build an independent application or extension catalog. Regional translations can override individual messages. */
 export function createTranslator<const M extends MessageBook>(
 	catalog: TranslationCatalog<M>,
 	preferred: string | readonly string[] = catalog.language,
 ): Translator<M> {
 	const fallback = new Intl.Locale(catalog.language).baseName;
-	const books = new Map<string, Partial<Record<string, LocalMessage>>>();
+	const snapshot = (messages: Partial<Record<string, LocalMessage>>) =>
+		new Map(
+			Object.entries<LocalMessage | undefined>(messages).map(
+				([key, value]) => [key, typeof value === "object" ? { ...value } : value] as const,
+			),
+		);
+	const defaults = snapshot(catalog.messages);
+	const books = new Map<string, ReturnType<typeof snapshot>>();
 	for (const [locale, translations] of Object.entries(catalog.translations ?? {})) {
-		for (const [key, item] of Object.entries<LocalMessage | undefined>(translations)) {
-			const original = catalog.messages[key];
-			if (
-				!Object.hasOwn(catalog.messages, key) ||
-				original === undefined ||
-				item === undefined ||
-				signature(item) !== signature(original)
-			)
+		const book = snapshot(translations);
+		for (const [key, item] of book) {
+			const original = defaults.get(key);
+			if (original === undefined || item === undefined || signature(item) !== signature(original))
 				throw new Error(`Check placeholders and key for ${locale}.${key}`);
 		}
-		books.set(new Intl.Locale(locale).baseName, translations);
+		books.set(new Intl.Locale(locale).baseName, book);
 	}
-	books.set(fallback, catalog.messages);
+	books.set(fallback, defaults);
 	const chosen =
 		(typeof preferred === "string" ? [preferred] : preferred).flatMap(locales).find((lang) => books.has(lang)) ??
 		fallback;
@@ -106,8 +95,7 @@ export function createTranslator<const M extends MessageBook>(
 		text(key, ...args) {
 			const values: Readonly<Record<string, string | number>> = args[0] ?? {};
 			for (const { book, plural } of chain) {
-				if (!book || !Object.hasOwn(book, key)) continue;
-				const message = book[key];
+				const message = book?.get(key);
 				if (message === undefined) continue;
 				const value = values.count;
 				if (typeof message !== "string" && typeof value !== "number")

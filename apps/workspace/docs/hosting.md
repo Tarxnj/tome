@@ -25,7 +25,9 @@ The [preparation script](../deploy/prepare-host.mjs) copies compiled code, runti
 
 For each owner, provision a fresh Linux VM with Node.js and Caddy. Give the VM a private disk and access only to the networks it needs. Keep the instance metadata service and other owners' private addresses out of reach. Supply the prepared `opt/tome` and `etc` files at the paths below. Review the proxy configuration before applying it. Keep the application files read-only for the service account. Set `/etc/tome/host.env` to mode `0600`.
 
-The service creates `/var/lib/tome` on first launch. Each VM generates its own master key. Configure accounts inside that owner's VM. Avoid cloning an initialized disk. Keep each owner's backups and device enrollment separate. Do not put unrelated owners in the same trusted machine group.
+On first launch, systemd creates two private directories. The service stores its database and master key in `/var/lib/tome`. Commands that use the service account's home folder use `/var/lib/tome-home`. Keep those paths separate. The host refuses to use a home folder as its data directory.
+
+Configure accounts inside each owner's VM. Avoid cloning an initialized disk. Keep each owner's backups and device enrollment separate. Do not put unrelated owners in the same trusted machine group.
 
 Verify the two owners independently. Create a chat and file on each host. Restart one host and confirm the other still works. [Restore an offline copy](desktop-and-cli.md#copy-a-stopped-workspace) only into a fresh VM for the same owner. A full copy includes the original key and credentials.
 
@@ -33,12 +35,13 @@ Verify the two owners independently. Create a chat and file on each host. Restar
 
 1. On a dedicated VM, install a [supported Node.js version](../../../docs/install.md#nodejs-versions), the build dependencies and the [app](../README.md). Use a read-only deployment copy under `/opt/tome` after building. Check `/usr/bin/node --version` before enabling the service. This path can differ from your shell. For Node 26, require 26.15.1 or later. Install the optional computer and voice dependencies only if you use them.
 2. Copy [host.env.example](../deploy/host.env.example) to `/etc/tome/host.env` with owner-only permissions. Set the exact HTTPS origin without a path. Keep both optional flags at zero to start. Never put credentials in project files.
-3. Install [tome.service](../deploy/tome.service) under `/etc/systemd/system/`. The service creates a private state directory at `/var/lib/tome`. Use that same directory for upgrades. The service starts a separate workspace from an existing desktop installation. For an existing desktop, prefer [user startup](desktop-and-cli.md#resume-work-after-a-power-outage).
+3. Install [tome.service](../deploy/tome.service) under `/etc/systemd/system/`. Keep the data directory at `/var/lib/tome` across upgrades. This service starts a separate workspace. For an existing desktop, prefer [user startup](desktop-and-cli.md#resume-work-after-a-power-outage).
 4. Copy the [proxy example](../deploy/Caddyfile) to your dedicated Caddy configuration. Replace `assistant.example.org` with your hostname. Protect it with a private network or access gateway that passes WebSockets. Point the proxy only to the phone listener on `127.0.0.1:4189`. Avoid public access to either application port.
 
-On the target host, validate the configuration before starting services.
+On the target host, run the CLI with the exact Node executable in `ExecStart`. If it reports an unsupported version, update the system installation or point the unit at a supported system-wide Node executable. A version manager in your login shell does not change the service. Start the services only after the CLI and both configuration checks pass.
 
 ```sh
+/usr/bin/node /opt/tome/apps/workspace/server/dist/cli.js --help
 systemd-analyze verify /etc/systemd/system/tome.service
 caddy validate --config /etc/caddy/Caddyfile
 sudo systemctl daemon-reload

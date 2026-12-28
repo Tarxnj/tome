@@ -58,6 +58,14 @@ export async function cancelPairing(db: SqliteDatabase, expiresAt: string | null
 	await pairing(db).cancel(expires);
 }
 
+export async function clearPairing(db: SqliteDatabase): Promise<void> {
+	try {
+		await db.run("DELETE FROM tome_app_pairing WHERE id=1");
+	} catch {
+		throw new Error("Could not clear the previous pairing code. Check the host data folder and try again.");
+	}
+}
+
 export async function forgetDevice(db: SqliteDatabase, id: string): Promise<void> {
 	await db.run("DELETE FROM tome_app_devices WHERE id=?", id);
 }

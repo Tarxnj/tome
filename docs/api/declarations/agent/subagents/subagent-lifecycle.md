@@ -190,7 +190,7 @@ export type SubagentStatus = "running" | "completed" | "failed" | "cancelled";
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/subagents/subagent-lifecycle.ts#L787).
+[Source declaration](../../../../../packages/agent/src/subagents/subagent-lifecycle.ts#L793).
 
 ```ts
 export declare function cancelSubagents<T extends ToolRegistration = ToolRegistration>(runtime: AgentRuntime<T>, parentConversation: Conversation, reason?: string, context?: Context): Promise<number>;
@@ -202,7 +202,7 @@ Referenced declarations: [`AgentRuntime`](../runtime/agent-runtime.md#symbol-age
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/subagents/subagent-lifecycle.ts#L132).
+[Source declaration](../../../../../packages/agent/src/subagents/subagent-lifecycle.ts#L139).
 
 ```ts
 export declare function extractAssistantText(message: AssistantMessage | undefined): string;
@@ -214,7 +214,7 @@ Referenced declarations: [`AssistantMessage`](../../ai/message-types.md#symbol-a
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/subagents/subagent-lifecycle.ts#L648).
+[Source declaration](../../../../../packages/agent/src/subagents/subagent-lifecycle.ts#L644).
 
 ```ts
 export declare function listSubagents<T extends ToolRegistration = ToolRegistration>(runtime: AgentRuntime<T>, parentConversation: Conversation, context?: Context): Promise<readonly SubagentRecord[]>;
@@ -226,10 +226,10 @@ Referenced declarations: [`AgentRuntime`](../runtime/agent-runtime.md#symbol-age
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/subagents/subagent-lifecycle.ts#L371).
+[Source declaration](../../../../../packages/agent/src/subagents/subagent-lifecycle.ts#L378).
 
 ```ts
-export declare function spawnSubagent<T extends ToolRegistration = ToolRegistration>(runtime: AgentRuntime<T>, options: SubagentSpec<T> & {
+export declare function spawnSubagent<T extends ToolRegistration = ToolRegistration>(runtime: AgentRuntime<T>, request: SubagentSpec<T> & {
 	readonly parentConversation?: Conversation;
 }): Promise<SubagentHandle<T>>;
 ```

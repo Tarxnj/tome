@@ -1,4 +1,5 @@
-import type { ChannelDetail, ChannelSummary } from "@tome/shared";
+import { useMemo } from "react";
+import type { ChannelDetail, ChannelSummary, TranscriptMessage } from "@tome/shared";
 import { lastTurnMessage } from "../latest-reply.js";
 import { matchingToolCalls } from "../live-tools.js";
 
@@ -44,4 +45,23 @@ export function mergeLiveReply(
 	return snapshot.streaming.active && matchingToolCalls(last, live.toolCalls, live.assistantEntryId)
 		? { ...live, text: "", thinking: "", thinkingActive: false }
 		: live;
+}
+
+export function useLiveTools(latest: TranscriptMessage | undefined, streaming: ChannelDetail["streaming"]) {
+	return useMemo(() => {
+		const tools = streaming.toolCalls;
+		const hiddenCalls = matchingToolCalls(streaming.active ? latest : undefined, tools, streaming.assistantEntryId);
+		if (!hiddenCalls) return { liveTools: tools };
+		const liveTools = tools.map((live) => {
+			const call = hiddenCalls.get(live.id);
+			return call &&
+				(call.status === "done" ||
+					call.status === "denied" ||
+					call.status === "error" ||
+					call.status === "cancelled")
+				? call
+				: live;
+		});
+		return { hiddenCalls, liveTools };
+	}, [streaming.active, streaming.toolCalls, streaming.assistantEntryId, latest]);
 }

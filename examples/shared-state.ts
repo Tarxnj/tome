@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { replicaSource } from "@tome/spine/client";
-import { openChangeFeed } from "@tome/spine/sqlite";
+import { openChangeFeed, openMirror } from "@tome/spine/sqlite";
 import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
 import { openState } from "@tome/spine/state";
 import { Type } from "typebox";
 
 const db = await openNodeSqliteDatabase(":memory:");
+const second = await openNodeSqliteDatabase(":memory:");
 try {
 	await db.exec("CREATE TABLE notes (title TEXT NOT NULL)");
 	const notes = await openChangeFeed<string[], string>(db, {
@@ -18,11 +19,16 @@ try {
 
 	// A remote app can use an authenticated GET for read and socket notifications for subscribe.
 	const updates = new EventTarget();
-	const source = replicaSource({
+	const projection = {
 		value: Type.Array(Type.String()),
 		change: Type.String(),
-		read: (after) => notes.read(after),
-		apply: (titles, title) => [...titles, title],
+		apply: (titles: string[], title: string) => [...titles, title],
+	};
+	const mirror = await openMirror(second, { name: "member-notes", ...projection });
+	await mirror.pull(notes.read);
+	const source = replicaSource({
+		...projection,
+		read: notes.read,
 		subscribe(invalidate) {
 			updates.addEventListener("changed", invalidate);
 			return () => updates.removeEventListener("changed", invalidate);
@@ -45,9 +51,13 @@ try {
 		unsubscribe();
 		assert.deepEqual(state.getSnapshot().cursor, cursor);
 		assert.deepEqual(state.getSnapshot().value, ["Draft"]);
+		const synced = await mirror.pull(notes.read);
+		assert.deepEqual(synced.cursor, cursor);
+		assert.deepEqual((await mirror.read())?.value, ["Draft"]);
 	} finally {
 		await state.close();
 	}
 } finally {
+	await second.close();
 	await db.close();
 }

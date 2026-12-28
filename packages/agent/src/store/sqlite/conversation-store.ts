@@ -1,3 +1,4 @@
+import { writeOne } from "./write-one.ts";
 import { readRecordCursor, recordPage, recordPageSize } from "../record-page.ts";
 import { updateSubmissionState, withBorrowedMethods } from "../transaction-views.ts";
 import { parseAppendedEntries } from "../history-validation.ts";
@@ -254,7 +255,7 @@ export class SqliteConversationStore implements ConversationStore {
 		}
 	}
 
-	async #write<T>(operation: (sql: SqliteExecutor) => Promise<T>, notify = true): Promise<T> {
+	async #write<T>(operation: (sql: SqliteExecutor) => Promise<T>): Promise<T> {
 		if (this.#bound === "read" || (this.#db instanceof ObservedSqliteDatabase && this.#db.readOnly))
 			throw new Error("Cannot mutate a read-only conversation store");
 		if (this.#bound) {
@@ -276,7 +277,7 @@ export class SqliteConversationStore implements ConversationStore {
 			changed = (await changes()) !== before;
 			return value;
 		});
-		if (notify && changed) this.#notifyCommits();
+		if (changed) this.#notifyCommits();
 		return result;
 	}
 
@@ -349,12 +350,9 @@ export class SqliteConversationStore implements ConversationStore {
 		if (this.#db instanceof ObservedSqliteDatabase && this.#db.readOnly)
 			throw new Error("Cannot mutate a read-only conversation store");
 		let control: ReturnType<typeof createApplicationTransactionScope> | undefined;
-		let committed = false;
-		let changed = true;
+		let result: T;
 		try {
-			const result = await this.#db.transaction(async (sql) => {
-				const trackChanges = this.#listeners.size > 0;
-				const before = trackChanges ? await totalChanges(sql) : 0;
+			result = await this.#db.transaction(async (sql) => {
 				control = createApplicationTransactionScope({
 					kind: "sqlite",
 					owner: sqliteDatabaseIdentity(this.#db),
@@ -374,23 +372,22 @@ export class SqliteConversationStore implements ConversationStore {
 					const value = await callback(handle);
 					control.validate();
 					control.apply();
-					if (trackChanges) changed = (await totalChanges(sql)) !== before;
 					return value;
 				} finally {
 					this.#joinedTransactions.delete(control.scope);
 				}
 			});
-			committed = true;
-			try {
-				control?.commit();
-			} finally {
-				if (changed) this.#notifyCommits();
-			}
-			return result;
 		} catch (error) {
-			if (!committed) control?.rollback();
+			control?.rollback();
 			throw error;
 		}
+		try {
+			control?.commit();
+		} finally {
+			// A successful transaction always advances the sequence counter.
+			this.#notifyCommits();
+		}
+		return result;
 	}
 
 	joinTransaction(
@@ -505,7 +502,9 @@ export class SqliteConversationStore implements ConversationStore {
 			const id = parseEntryId(await this.#nextCounter(tx, "entry"));
 			const seq = await this.#nextCounter(tx, "seq");
 			const entry = materializeEntry(conversationId, id, seq, draft, now);
-			await tx.run(
+			await writeOne(
+				tx,
+				"entry",
 				`INSERT INTO ${this.#p}entries (id, conversation_id, seq, kind, timestamp, data_json, model_json, head, edits_json)
 				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				...entryBindings(entry),
@@ -521,7 +520,9 @@ export class SqliteConversationStore implements ConversationStore {
 		options?: Pick<CreateConversationOptions, "idempotencyKey" | "ownerRunId">,
 	) {
 		if (options?.idempotencyKey !== undefined) {
-			await tx.run(
+			await writeOne(
+				tx,
+				"idempotency",
 				`INSERT INTO ${this.#p}idempotency (scope, idempotency_key, result_json) VALUES ('createConversation', ?, ?)`,
 				options.idempotencyKey,
 				JSON.stringify(id),
@@ -572,7 +573,9 @@ export class SqliteConversationStore implements ConversationStore {
 			const createdAt = recordTimestamp(options?.now ?? Date.now());
 			const metadata = options?.metadata === undefined ? undefined : copyMetadata(options.metadata);
 			const metadataJson = metadata === undefined ? null : JSON.stringify(metadata);
-			await tx.run(
+			await writeOne(
+				tx,
+				"conversation",
 				`INSERT INTO ${this.#p}conversations (id, parent_id, fork_at_entry_id, created_at, metadata_json, active_run_json, owner_run_id)
 				 VALUES (?, NULL, NULL, ?, ?, NULL, ?)`,
 				id,
@@ -582,7 +585,9 @@ export class SqliteConversationStore implements ConversationStore {
 			);
 			for (const state of options?.initialState ?? []) {
 				validateStorageKey(state.namespace, "State namespace");
-				await tx.run(
+				await writeOne(
+					tx,
+					"state",
 					`INSERT INTO ${this.#p}state (conversation_id, namespace, seq, fork_policy, value_json) VALUES (?, ?, ?, ?, ?)
 					 ON CONFLICT(conversation_id, namespace, seq) DO UPDATE SET fork_policy = excluded.fork_policy, value_json = excluded.value_json`,
 					id,
@@ -624,7 +629,9 @@ export class SqliteConversationStore implements ConversationStore {
 			const createdAt = recordTimestamp(options?.now ?? Date.now());
 			const metadata = options?.metadata === undefined ? undefined : copyMetadata(options.metadata);
 			const metadataJson = metadata === undefined ? null : JSON.stringify(metadata);
-			await tx.run(
+			await writeOne(
+				tx,
+				"conversation",
 				`INSERT INTO ${this.#p}conversations (id, parent_id, fork_at_entry_id, created_at, metadata_json, active_run_json, owner_run_id)
 				 VALUES (?, ?, ?, ?, ?, NULL, ?)`,
 				id,
@@ -635,25 +642,25 @@ export class SqliteConversationStore implements ConversationStore {
 				options?.ownerRunId ?? null,
 			);
 
-			const namespaces = await tx.all<{ namespace: string }>(
-				`SELECT DISTINCT namespace FROM ${this.#p}state WHERE conversation_id = ?`,
+			const namespaces = await tx.all<{ namespace: string; fork_policy: string; value_json: string }>(
+				`SELECT s.namespace, s.fork_policy, s.value_json FROM ${this.#p}state s
+ JOIN (SELECT namespace, MAX(seq) AS seq FROM ${this.#p}state WHERE conversation_id=? GROUP BY namespace) newest
+ ON s.namespace=newest.namespace AND s.seq=newest.seq WHERE s.conversation_id=?`,
+				parentId,
 				parentId,
 			);
-			for (const { namespace } of namespaces) {
-				const latest = await tx.get<{ fork_policy: string; value_json: string }>(
-					`SELECT fork_policy, value_json FROM ${this.#p}state WHERE conversation_id = ? AND namespace = ? ORDER BY seq DESC LIMIT 1`,
-					parentId,
-					namespace,
-				);
-				if (!latest) continue;
+			for (const latest of namespaces) {
+				const { namespace } = latest;
 				const policy = readForkPolicy(latest.fork_policy);
 				if (policy === "initial") continue;
 				const chosen =
 					policy === "current"
 						? latest
-						: await resolveAsOfStateTx(this.#store, tx, parentId, namespace, target.seq);
+						: await resolveAsOfStateTx(this.#store, tx, segments, namespace, target.seq);
 				if (chosen) {
-					await tx.run(
+					await writeOne(
+						tx,
+						"state",
 						`INSERT INTO ${this.#p}state (conversation_id, namespace, seq, fork_policy, value_json) VALUES (?, ?, ?, ?, ?)
 			 ON CONFLICT(conversation_id, namespace, seq) DO UPDATE SET fork_policy = excluded.fork_policy, value_json = excluded.value_json`,
 						id,
@@ -664,18 +671,7 @@ export class SqliteConversationStore implements ConversationStore {
 					);
 				}
 			}
-			const ancestry: { id: ConversationId; maxSequence: number }[] = [];
-			for (const segment of segments) {
-				const boundary =
-					segment.maxId === null
-						? undefined
-						: await tx.get<{ seq: number }>(`SELECT seq FROM ${this.#p}entries WHERE id = ?`, segment.maxId);
-				ancestry.push({
-					id: parseConversationId(segment.convId),
-					maxSequence: boundary?.seq ?? Number.MAX_SAFE_INTEGER,
-				});
-			}
-			await this.#documentStorage.fork(tx, id, target.seq, ancestry);
+			await this.#documentStorage.fork(tx, id, target.seq, segments);
 			await this.#rememberConversation(tx, id, options);
 
 			return {
@@ -764,7 +760,9 @@ export class SqliteConversationStore implements ConversationStore {
 				const memoJson = JSON.stringify(
 					copyJson(options.memo.makeValue(created.map(cloneJson)), { omitUndefinedProperties: true }),
 				);
-				await tx.run(
+				await writeOne(
+					tx,
+					"memo",
 					`INSERT INTO ${this.#p}memos (scope_key, value_json) VALUES (?, ?)
 					 ON CONFLICT(scope_key) DO UPDATE SET value_json = excluded.value_json`,
 					options.memo.scopeKey,
@@ -772,7 +770,9 @@ export class SqliteConversationStore implements ConversationStore {
 				);
 			}
 			if (options?.idempotencyKey !== undefined) {
-				await tx.run(
+				await writeOne(
+					tx,
+					"idempotency",
 					`INSERT INTO ${this.#p}idempotency (scope, idempotency_key, result_json) VALUES (?, ?, ?)`,
 					`append:${conversationId}`,
 					options.idempotencyKey,

@@ -42,7 +42,7 @@ export type ExecutionHost = {
 	readonly maxReclaims: number;
 	readonly missingCodePolicy: "fail" | "wait";
 	reportError(error: unknown): void;
-	notifyChannelPeers(payload?: string): Promise<void>;
+	notifyChannelPeers(payload: string): Promise<void>;
 	notifySettled(runId: string, outcome: RunOutcome): void;
 	readonly now: () => number;
 	readonly prefix: string;

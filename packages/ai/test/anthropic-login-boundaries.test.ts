@@ -303,3 +303,10 @@ test("keeps a failed refresh diagnosable when the transport rejects with a null-
 	});
 	await expect(anthropicOAuth.refresh(old, new AbortController().signal)).rejects.toThrow("details=[object Object]");
 });
+
+test("cyclic transport causes still report the original refresh failure", async () => {
+	const cause = new Error("offline");
+	cause.cause = cause;
+	vi.stubGlobal("fetch", vi.fn().mockRejectedValue(cause));
+	await expect(anthropicOAuth.refresh(old, new AbortController().signal)).rejects.toThrow("cause=[Circular]");
+});

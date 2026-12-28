@@ -176,3 +176,121 @@ test("aborting a pending lazy import settles all requests without dispatching to
 	expect(stream).not.toHaveBeenCalled();
 	expect(cancelDeferred).not.toHaveBeenCalled();
 });
+
+test("a source ending without any result closes readers and reports the missing result once", async () => {
+	const onResult = vi.fn();
+	const source = lazyStream(
+		model,
+		async () => ({ [Symbol.asyncIterator]: () => ({ next: async () => ({ done: true, value: undefined }) }) }),
+		{ onResult },
+	);
+	await expect(source.result()).rejects.toThrow("ended without a result");
+	expect(await source[Symbol.asyncIterator]().next()).toEqual({ done: true, value: undefined });
+	expect(onResult).toHaveBeenCalledExactlyOnceWith(undefined);
+});
+test("a cancelled provider blocked mid-stream stops promptly and never forwards its late reply", async () => {
+	const stop = new AbortController(),
+		onResult = vi.fn(),
+		onEvent = vi.fn();
+	const blocked = Promise.withResolvers<void>(),
+		release = Promise.withResolvers<void>();
+	const stream = lazyStream(
+		model,
+		async () =>
+			(async function* () {
+				yield { type: "start", partial: fauxAssistantMessage([], { stopReason: "pending" }) } as const;
+				blocked.resolve();
+				await release.promise;
+				yield { type: "done", reason: "stop", message: response } as const;
+			})(),
+		{ onResult, onEvent },
+		stop.signal,
+	);
+	await blocked.promise;
+	stop.abort(new Error("stop here"));
+	const result = await Promise.race([stream.result(), new Promise<void>((resolve) => setImmediate(resolve))]);
+	release.resolve();
+	await new Promise<void>((resolve) => setImmediate(resolve));
+	expect(result).toMatchObject({ stopReason: "aborted", errorMessage: "stop here" });
+	expect(onResult).toHaveBeenCalledExactlyOnceWith(result);
+	expect(onEvent.mock.calls.map(([event]) => event.type)).toEqual(["start", "error"]);
+});
+
+test("cancellation closes a parked iterator without waiting on its cleanup and keeps the last visible text", async () => {
+	const stop = new AbortController(),
+		parked = Promise.withResolvers<void>();
+	const partial = fauxAssistantMessage("visible", { stopReason: "pending" });
+	const close = vi.fn(() => new Promise<never>(() => {}));
+	let first = true;
+	const source = lazyStream(
+		model,
+		async () => ({
+			[Symbol.asyncIterator]: () => ({
+				async next() {
+					if (first) {
+						first = false;
+						return { done: false as const, value: { type: "start" as const, partial } };
+					}
+					parked.resolve();
+					return new Promise<never>(() => {});
+				},
+				return: close,
+			}),
+		}),
+		undefined,
+		stop.signal,
+	);
+	await parked.promise;
+	stop.abort();
+	const result = await Promise.race([source.result(), new Promise<void>((resolve) => setImmediate(resolve))]);
+	partial.content.length = 0;
+	expect(close).toHaveBeenCalledOnce();
+	expect(result).toMatchObject({ stopReason: "aborted", content: [{ type: "text", text: "visible" }] });
+});
+
+test.each(["setup", "result"])("cancelling during %s ignores late work and releases the source", async (stage) => {
+	const stop = new AbortController(),
+		entered = Promise.withResolvers<void>(),
+		release = Promise.withResolvers<void>();
+	const onResult = vi.fn();
+	const close = vi.fn(async () => ({ done: true as const, value: undefined }));
+	const read = vi.fn(async () => ({ done: true as const, value: undefined }));
+	const stream = lazyStream(
+		model,
+		async () => {
+			if (stage === "setup") {
+				entered.resolve();
+				await release.promise;
+			}
+			return {
+				[Symbol.asyncIterator]: () => ({ next: read, return: close }),
+				async result() {
+					entered.resolve();
+					await release.promise;
+					return response;
+				},
+			};
+		},
+		{ onResult },
+		stop.signal,
+	);
+	await entered.promise;
+	stop.abort(new Error("cancelled"));
+	release.resolve();
+	const message = await stream.result();
+	await new Promise<void>((resolve) => setImmediate(resolve));
+	expect(message).toMatchObject({ stopReason: "aborted", errorMessage: "cancelled" });
+	expect(onResult).toHaveBeenCalledExactlyOnceWith(message);
+	expect(read).toHaveBeenCalledTimes(stage === "setup" ? 0 : 1);
+	expect(close).toHaveBeenCalledTimes(stage === "setup" ? 1 : 0);
+});
+test("non-transferable fields on a partial message cannot mask a provider failure", async () => {
+	const partial = Object.assign(fauxAssistantMessage([], { stopReason: "pending" }), { unsubscribe() {} });
+	const stream = lazyStream(model, async () =>
+		(async function* () {
+			yield { type: "start" as const, partial };
+			throw new Error("connection dropped");
+		})(),
+	);
+	expect(await stream.result()).toMatchObject({ stopReason: "error", errorMessage: "connection dropped" });
+});

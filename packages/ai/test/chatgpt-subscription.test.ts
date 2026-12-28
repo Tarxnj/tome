@@ -296,3 +296,51 @@ test("cancellation closes the callback listener and an occupied callback port is
 	});
 	await expect(auth.login(interaction(), { getDeviceId: () => device })).rejects.toThrow("port 1455");
 });
+
+test("manual denial never starts token exchange", async () => {
+	const exchange = endpoint();
+	const ui = interaction((url) => {
+		url.search = "?error=access_denied";
+		return url.href;
+	});
+	await expect(auth.login(ui, { getDeviceId: () => device })).rejects.toThrow(
+		"ChatGPT authorization failed: access_denied",
+	);
+	expect(exchange).not.toHaveBeenCalled();
+});
+test("a cancelled registration does not bind a port or open the browser", async () => {
+	const ui = { ...interaction(), signal: AbortSignal.abort(), notify: vi.fn() };
+	const calls = vi.mocked(createServer).mock.calls.length;
+	await expect(auth.login(ui, { getDeviceId: () => device })).rejects.toThrow("Login cancelled");
+	expect(createServer).toHaveBeenCalledTimes(calls);
+	expect(ui.notify).not.toHaveBeenCalled();
+});
+
+test("a browser disconnect during exchange cannot discard successful registration or leak its listener", async () => {
+	const exchange = endpoint();
+	const display = vi.fn(() => {
+		throw new Error("Browser disconnected");
+	});
+	const close = vi.fn();
+	const ui = interaction((url) => {
+		const server = expectPresent(vi.mocked(createServer).mock.results.at(-1)).value;
+		const writeHead = vi.fn();
+		server.emit("request", { method: "GET" }, { writeHead, end: vi.fn() });
+		expect(writeHead).toHaveBeenCalledWith(404, expect.anything());
+		const request = { method: "GET", url: url.href };
+		server.emit("request", request, { writeHead: display, destroy: close });
+		server.emit("request", request, { writeHead, end: vi.fn() });
+		expect(writeHead).toHaveBeenLastCalledWith(409, expect.anything());
+		return new Promise<string>(() => {});
+	});
+	try {
+		await expect(auth.login(ui, { getDeviceId: () => device })).resolves.toMatchObject({ clientId: client });
+		expect(display).toHaveBeenCalledOnce();
+		expect(close).toHaveBeenCalledOnce();
+		expect(exchange).toHaveBeenCalledOnce();
+		expect(expectPresent(vi.mocked(createServer).mock.results.at(-1)).value.listening).toBe(false);
+	} finally {
+		const server = expectPresent(vi.mocked(createServer).mock.results.at(-1)).value;
+		if (server.listening) server.close();
+	}
+});

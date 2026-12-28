@@ -1,0 +1,167 @@
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Type } from "typebox";
+import { it, expect, onTestFinished } from "vitest";
+import { createClient } from "@tome/spine/client";
+import { objectRoute, HttpError, sendJson } from "@tome/spine/http";
+import { openNodeJsonlDatabase } from "../src/sqlite/jsonl/node.ts";
+import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import type { SqliteDatabase, SqliteExecutor } from "@tome/spine/sqlite";
+import { defineObject, sqliteObject, openHttpObject, ObjectHost, openObject } from "@tome/spine/objects";
+
+const list = defineObject({
+	name: "list",
+	version: 1,
+	key: Type.String(),
+	view: Type.Integer(),
+	methods: { add: { input: Type.Integer({ minimum: 1 }), result: Type.Integer({ maximum: 8 }) } },
+});
+function collection(db: SqliteDatabase) {
+	const read = async (sql: SqliteExecutor, id: string) =>
+		(await sql.get<{ n: number }>("SELECT n FROM lists WHERE id=?", id))?.n ?? 0;
+	return sqliteObject<typeof list, string, string>(list, db, {
+		async authorize(sql, { principal, key, action }) {
+			const user = await sql.get<{ edit: number }>("SELECT edit FROM grants WHERE actor=?", principal);
+			if (!user || (action !== "read" && !user.edit)) throw new HttpError(403, "Denied");
+			return key;
+		},
+		read,
+		methods: {
+			async add(sql, id, n) {
+				await sql.run("INSERT INTO lists VALUES (?,?) ON CONFLICT(id) DO UPDATE SET n=n+excluded.n", id, n);
+				return read(sql, id);
+			},
+		},
+	});
+}
+async function setup(path = ":memory:") {
+	const db = await openNodeSqliteDatabase(path);
+	await db.exec(`CREATE TABLE lists(id TEXT PRIMARY KEY,n INTEGER) STRICT;
+ CREATE TABLE grants(actor TEXT PRIMARY KEY,edit INTEGER) STRICT;
+ INSERT INTO grants VALUES ('reader',0),('editor',1);`);
+	return db;
+}
+it("shares a durable object with a browser over HTTP without trusting its requests", async () => {
+	const db = await setup();
+	const route = objectRoute(collection(db), { limit: 128 });
+	let user = "editor";
+	const server = createServer(async (req, res) => {
+		try {
+			await route(
+				{ req, res, url: new URL(req.url ?? "/", "http://localhost"), method: req.method ?? "GET" },
+				user,
+				"work",
+				user,
+			);
+		} catch (error) {
+			sendJson(res, error instanceof HttpError ? error.status : 500, { error: "Failed" });
+		}
+	});
+	server.listen(0, "127.0.0.1");
+	await once(server, "listening");
+	onTestFinished(async () => {
+		server.close();
+		await db.close();
+	});
+	const address = server.address();
+	if (!address || typeof address === "string") throw new Error("Missing server");
+	const origin = `http://127.0.0.1:${address.port}`;
+	const client = createClient({ origin });
+	const browser = openHttpObject(list, client.requestJson, "/work");
+	const stop = browser.subscribe(() => {});
+	onTestFinished(stop);
+	await browser.refresh();
+	expect(browser.getSnapshot()).toEqual({ status: "ready", value: 0 });
+	await expect(browser.call("add", 2)).resolves.toBe(2);
+	for (const data of [{ method: "add", input: -1 }, { method: "constructor", input: 1 }, { method: "add" }]) {
+		const result = await fetch(`${origin}/work`, { method: "POST", body: JSON.stringify(data) });
+		expect(result.status).toBe(400);
+	}
+	await expect(browser.call("add", 7)).rejects.toThrow();
+	expect(browser.getSnapshot()).toEqual({ status: "ready", value: 2 });
+	user = "reader";
+	await expect(browser.call("add", 1)).rejects.toThrow();
+	expect(browser.getSnapshot()).toEqual({ status: "ready", value: 2 });
+	user = "stranger";
+	await browser.refresh();
+	expect(browser.getSnapshot()).toEqual({ status: "unavailable" });
+});
+
+it("checks grants in the write transaction, rolls back invalid results and survives a restart", async () => {
+	const folder = await mkdtemp(join(tmpdir(), "objects-"));
+	onTestFinished(() => rm(folder, { recursive: true, force: true }));
+	const path = join(folder, "test.db");
+	const db = await setup(path);
+	const host = new ObjectHost([collection(db)]);
+	try {
+		const view = await openObject(host.connect("editor"), list, "inventory");
+		await expect(view.call("add", 4)).resolves.toBe(4);
+		await expect(view.call("add", 5)).rejects.toThrow();
+		await db.run("DELETE FROM grants WHERE actor=?", "editor");
+		await expect(view.call("add", 1)).rejects.toThrow();
+		expect(view.getSnapshot().status).toBe("unavailable");
+	} finally {
+		await host.close();
+		await db.close();
+	}
+	const reopened = await openNodeSqliteDatabase(path);
+	const next = new ObjectHost([collection(reopened)]);
+	try {
+		const view = await openObject(next.connect("reader"), list, "inventory");
+		expect(view.getSnapshot()).toEqual({ status: "ready", value: 4 });
+		await expect(view.call("add", 2)).rejects.toThrow("Denied");
+		await expect(openObject(next.connect("editor"), list, "inventory")).rejects.toThrow();
+	} finally {
+		await next.close();
+		await reopened.close();
+	}
+});
+
+it("observes committed changes and losing access from another connection without refreshing by hand", async () => {
+	const { openObservedSqliteDatabase } = await import("@tome/spine/sqlite");
+	const root = await mkdtemp(join(tmpdir(), "observed-live-"));
+	const file = join(root, "app.db");
+	const reader = await openObservedSqliteDatabase(await setup(file));
+	const writer = await openObservedSqliteDatabase(await openNodeSqliteDatabase(file));
+	const host = new ObjectHost([collection(reader)]);
+	try {
+		const first = await openObject(host.connect("reader"), list, "shared");
+		const second = await openObject(host.connect("editor"), list, "shared");
+		expect(first.getSnapshot()).toMatchObject({ value: 0 });
+		await writer.run("INSERT INTO lists VALUES (?,?)", "shared", 7);
+		await expect.poll(() => first.getSnapshot(), { timeout: 3000 }).toEqual({ status: "ready", value: 7 });
+		await expect.poll(() => second.getSnapshot()).toEqual({ status: "ready", value: 7 });
+		await writer.run("DELETE FROM grants WHERE actor='reader'");
+		await expect.poll(() => first.getSnapshot().status, { timeout: 3000 }).toBe("unavailable");
+		expect(second.getSnapshot()).toEqual({ status: "ready", value: 7 });
+		await reader.close();
+		await expect.poll(() => second.getSnapshot().status).toBe("unavailable");
+	} finally {
+		await host.close();
+		await reader.close();
+		await writer.close();
+		await rm(root, { recursive: true, force: true });
+	}
+});
+
+it("uses the writer transaction to read when there is no separate reader and rejects missing methods", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "object-journal-"));
+	const db = await openNodeJsonlDatabase(join(dir, "journal.jsonl"));
+	const methods = { add: async () => 1 };
+	const source = sqliteObject(list, db, { authorize: async () => true, read: async () => 0, methods });
+	const host = new ObjectHost([source]);
+	try {
+		const view = await openObject(host.connect(null), list, "one");
+		expect(view.getSnapshot()).toMatchObject({ value: 0 });
+		Reflect.deleteProperty(methods, "add");
+		await expect(view.call("add", 2)).rejects.toThrow("unavailable");
+		await view.release();
+	} finally {
+		await host.close();
+		await db.close();
+		await rm(dir, { recursive: true, force: true });
+	}
+});

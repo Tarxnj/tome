@@ -204,3 +204,56 @@ test("cyclic transport errors remain printable and oversized HTTP error bodies s
 	expect(oversized.stopReason).toBe("error");
 	expect(oversized.errorMessage).toBe(`Mistral API error (503): ${"x".repeat(4000)}... [truncated 1000 chars]`);
 });
+
+test("accounts for a nested provider cache report", async () => {
+	const usage = { prompt_tokens: 12, prompt_tokens_details: { cached_tokens: 8 }, completion_tokens: 3 };
+	const raw = { usage, choices: [{ finish_reason: "stop", delta: { content: "done" } }] };
+	const result = await stream(model, context, {
+		apiKey: "fixture",
+		fetch: async () => new Response(`data: ${JSON.stringify(raw)}\n\n`),
+	}).result();
+	expect(result.usage).toMatchObject({ input: 4, cacheRead: 8, output: 3, totalTokens: 15 });
+});
+
+test("a stalled response handler times out and releases the unopened stream", async () => {
+	let cancelled = 0;
+	const body = new ReadableStream<Uint8Array>({
+		cancel: () => {
+			cancelled++;
+		},
+	});
+	const result = await stream(model, context, {
+		apiKey: "fixture",
+		timeoutMs: 25,
+		maxRetries: 0,
+		fetch: async () => new Response(body),
+		onResponse: () => new Promise<void>(() => {}),
+	}).result();
+	expect(result).toMatchObject({ stopReason: "error", errorMessage: expect.stringContaining("timed out after 25ms") });
+	expect(cancelled).toBe(1);
+	expect(body.locked).toBe(false);
+});
+
+test("cancellation during stream cleanup preserves the partial content and the caller's reason", async () => {
+	const cancel = new AbortController();
+	const response = stream(model, context, {
+		signal: cancel.signal,
+		apiKey: "fixture",
+		fetch: async () =>
+			new Response(
+				new ReadableStream({
+					start(controller) {
+						controller.enqueue(new TextEncoder().encode(`${final}\n\ndata: [DONE]\n\n`));
+					},
+					cancel() {
+						cancel.abort(new Error("Cancelled by owner"));
+					},
+				}),
+			),
+	});
+	expect(await response.result()).toMatchObject({
+		stopReason: "aborted",
+		errorMessage: "Cancelled by owner",
+		content: [{ text: "ready" }],
+	});
+});

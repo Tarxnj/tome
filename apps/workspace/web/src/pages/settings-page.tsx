@@ -179,7 +179,13 @@ export function SettingsPage({
 					<SettingsIndex data={data} tab={section ?? tab} navigate={navigate} />
 				</div>
 				{section && (
-					<section className="settings-detail" aria-label={t("Settings details")} ref={pane} tabIndex={-1}>
+					<section
+						className="settings-detail"
+						aria-label={t("Settings details")}
+						ref={pane}
+						// biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users need to scroll settings sections even while their controls are loading.
+						tabIndex={0}
+					>
 						<div className="settings-body" key={section}>
 							<Suspense fallback={<p role="status">{t("Loading settings…")}</p>}>
 								<Details data={data} tab={section} navigate={navigate} />

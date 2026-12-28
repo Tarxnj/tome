@@ -78,3 +78,54 @@ it("reports that a result limit stopped a local text or filename search", async 
 	expect(all?.match(/\.txt/g)).toHaveLength(2);
 	expect(all).not.toContain("Search incomplete");
 });
+
+it("distinguishes a clipped file from a complete file at the exact line limit", async () => {
+	const {
+		server: { db, runtime },
+		faux,
+	} = await startServer();
+	const agent = await db.createProject({ name: "Lines", enabledTools: ["grep"] });
+	const chat = await runtime.createChannel({ agentId: agent.id, approvalMode: "auto_approve" });
+	writeFileSync(join(agent.workspaceDir, "report.txt"), "marker one\nmarker two");
+	faux.setResponses([
+		fauxAssistantMessage(
+			[
+				fauxToolCall("grep", { path: "report.txt", pattern: "marker", maxResults: 1 }, { id: "clipped" }),
+				fauxToolCall("grep", { path: "report.txt", pattern: "marker", maxResults: 2 }, { id: "complete" }),
+			],
+			{ stopReason: "toolUse" },
+		),
+		fauxAssistantMessage("Done"),
+	]);
+	await runtime.sendMessage(chat.id, { content: "Search the report." });
+	await expect.poll(() => runtime.isChannelRunning(chat.id)).toBe(false);
+	const calls = expectPresent(await runtime.getChannelDetail(chat.id)).messages.flatMap((m) => m.toolCalls ?? []);
+	const clipped = calls.find(({ id }) => id === "clipped")?.result;
+	expect(clipped).toContain("report.txt:1: marker one");
+	expect(clipped).not.toContain("marker two");
+	expect(clipped).toContain("Search incomplete");
+	const complete = calls.find(({ id }) => id === "complete")?.result;
+	expect(complete).toContain("report.txt:2: marker two");
+	expect(complete).not.toContain("Search incomplete");
+});
+
+it("finishes the turn after a grep pattern exceeds its matching deadline", async () => {
+	const {
+		server: { db, runtime },
+		faux,
+	} = await startServer();
+	const agent = await db.createProject({ name: "Search", enabledTools: ["grep"] });
+	const chat = await runtime.createChannel({ agentId: agent.id, approvalMode: "auto_approve" });
+	writeFileSync(join(agent.workspaceDir, "report.txt"), `${"a".repeat(100_000)}X`);
+	faux.setResponses([
+		fauxAssistantMessage([fauxToolCall("grep", { path: "report.txt", pattern: "(a|aa)+$" }, { id: "search" })]),
+		fauxAssistantMessage("Search finished"),
+	]);
+	await runtime.sendMessage(chat.id, { content: "Search the report." });
+	await expect.poll(() => runtime.isChannelRunning(chat.id)).toBe(false);
+	const detail = expectPresent(await runtime.getChannelDetail(chat.id));
+	const result = detail.messages.flatMap((m) => m.toolCalls ?? []).find(({ id }) => id === "search")?.result;
+	expect(result).toContain("Search incomplete");
+	expect(result).toContain("pattern exceeded the one second matching limit");
+	expect(detail.messages.at(-1)?.content).toBe("Search finished");
+});

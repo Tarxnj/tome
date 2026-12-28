@@ -8,7 +8,7 @@ Source: [`packages/ai/src/auth/resolve.ts`](../../../../../packages/ai/src/auth/
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/ai/src/auth/resolve.ts#L15).
+[Source declaration](../../../../../packages/ai/src/auth/resolve.ts#L16).
 
 ```ts
 export interface AuthResolutionOverrides {
@@ -25,9 +25,9 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `apiKey` | [Source](../../../../../packages/ai/src/auth/resolve.ts#L16) |
-| `env` | [Source](../../../../../packages/ai/src/auth/resolve.ts#L17) |
-| `minOAuthValidityMs` | [Source](../../../../../packages/ai/src/auth/resolve.ts#L18) |
-| `signal` | [Source](../../../../../packages/ai/src/auth/resolve.ts#L19) |
+| `apiKey` | [Source](../../../../../packages/ai/src/auth/resolve.ts#L17) |
+| `env` | [Source](../../../../../packages/ai/src/auth/resolve.ts#L18) |
+| `minOAuthValidityMs` | [Source](../../../../../packages/ai/src/auth/resolve.ts#L19) |
+| `signal` | [Source](../../../../../packages/ai/src/auth/resolve.ts#L20) |
 
 Referenced declarations: [`ProviderEnv`](../provider-options.md#symbol-providerenv).

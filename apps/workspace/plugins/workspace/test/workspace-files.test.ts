@@ -1,7 +1,7 @@
 import { createLabels } from "@tome/spine/messages";
 import type { Phrase } from "../../../web/src/languages/labels.ts";
 import { expect, it, vi } from "vitest";
-import { indexWorkspaces, workspaceLabel } from "../../../web/src/extensions/workspace-files.ts";
+import { indexWorkspaces, workspaceLabel, workspaceFileName } from "../../../web/src/extensions/workspace-files.ts";
 
 it("keeps built-in and device workspaces distinct and loads only the selected view", async () => {
 	const compact = vi.fn(async () => ({ default: { Home: () => null } }));
@@ -14,6 +14,8 @@ it("keeps built-in and device workspaces distinct and loads only the selected vi
 	const fr = createLabels<Phrase>("fr", { "{name} (installed)": "{name} (installé)" });
 	expect(workspaceLabel("local:daily-review", fr)).toBe("Daily Review (installé)");
 	expect(built.has("local:daily-review")).toBe(false);
+	expect(workspaceFileName("daily-review")).toBe("daily-review.tsx");
+	expect(workspaceFileName("local:daily-review")).toBe("daily-review.mjs");
 	expect(compact).not.toHaveBeenCalled();
 	const view = await built.get("daily-review")?.();
 	expect(view?.default.Home).toBeTypeOf("function");

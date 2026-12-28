@@ -2,9 +2,16 @@ import { createMemoryActivity } from "./memory-activity.ts";
 import { trackSignalWait } from "./memory-observations.ts";
 import { watchActivityDeadlines } from "@tome/core";
 import { startMemoryChild, type MemoryParent } from "./memory-admission.ts";
-import { assertNoWaitCycle, memoryWait, sleepUntil, readChildResult, type MemoryRun } from "./memory-runs.ts";
+import {
+	assertMemoryRunOpen,
+	assertNoWaitCycle,
+	memoryWait,
+	sleepUntil,
+	readChildResult,
+	type MemoryRun,
+} from "./memory-runs.ts";
 import { notifyObserver } from "@tome/spine/observer";
-import { delay, runCleanup, scheduleDeadline, type AsyncScope } from "@tome/spine/platform";
+import { delay, raceWithAbort, runCleanup, scheduleDeadline, type AsyncScope } from "@tome/spine/platform";
 import { cloneJson, copyJson } from "@tome/spine/json";
 import {
 	workflowVersionGate,
@@ -55,35 +62,6 @@ export type InProcessHost = Pick<DurableEngine, "waitForRun" | "cancelRun"> & {
 	): Promise<{ readonly runId: string; readonly created: boolean }>;
 };
 
-function raceActivityWithSignal<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-	if (signal.aborted) return Promise.reject(signal.reason ?? new Error("Aborted"));
-	return new Promise<T>((resolve, reject) => {
-		let done = false;
-		const onAbort = () => {
-			queueMicrotask(() => {
-				if (done) return;
-				done = true;
-				reject(signal.reason ?? new Error("Aborted"));
-			});
-		};
-		signal.addEventListener("abort", onAbort, { once: true });
-		promise.then(
-			(value) => {
-				if (done) return;
-				done = true;
-				signal.removeEventListener("abort", onAbort);
-				resolve(value);
-			},
-			(error) => {
-				if (done) return;
-				done = true;
-				signal.removeEventListener("abort", onAbort);
-				reject(error);
-			},
-		);
-	});
-}
-
 export function createInProcessContext(host: InProcessHost, live: LiveRun, scopeSignal?: AbortSignal): WorkflowContext {
 	function wait<T>(key: string, reason: TaskBlockedReason, work: () => Promise<T>): Promise<T> {
 		return memoryWait(host.runs, live, host.changed, key, reason, work);
@@ -93,21 +71,25 @@ export function createInProcessContext(host: InProcessHost, live: LiveRun, scope
 		const scoped = host.signalScope.getStore();
 		return scoped?.run === live ? scoped.signal : live.controller.signal;
 	};
+	const activeSignal = () => {
+		assertMemoryRunOpen(live);
+		return currentSignal();
+	};
 	const ctx: WorkflowContext = {
 		runId: live.runId,
 		get signal() {
 			return currentSignal();
 		},
 		async now(_stepKey: string): Promise<number> {
-			currentSignal().throwIfAborted();
+			activeSignal().throwIfAborted();
 			return host.now();
 		},
 		async uuid(_stepKey: string): Promise<string> {
-			currentSignal().throwIfAborted();
+			activeSignal().throwIfAborted();
 			return host.uuid();
 		},
 		async step(stepKey: string, activityName: string, input: EngineJsonValue, options?: StepOptions) {
-			const sig = AbortSignal.any([currentSignal(), live.settledController.signal]);
+			const sig = AbortSignal.any([activeSignal(), live.settledController.signal]);
 			sig.throwIfAborted();
 			const handler = resolveActivity(host.activities, activityName);
 			if (!handler) throw new Error(`Unknown activity: ${activityName}`);
@@ -122,9 +104,8 @@ export function createInProcessContext(host: InProcessHost, live: LiveRun, scope
 				const hardController = new AbortController();
 				const onParentAbort = () => stepController.abort(sig.reason);
 				const onCloseAbort = () => {
-					const err = host.closed.reason ?? new Error("Engine closed");
-					if (!stepController.signal.aborted) stepController.abort(err);
-					if (!hardController.signal.aborted) hardController.abort(err);
+					stepController.abort(host.closed.reason);
+					hardController.abort(host.closed.reason);
 				};
 				sig.addEventListener("abort", onParentAbort, { once: true });
 				host.closed.addEventListener("abort", onCloseAbort, { once: true });
@@ -158,7 +139,7 @@ export function createInProcessContext(host: InProcessHost, live: LiveRun, scope
 				try {
 					try {
 						const safeInput = policy.maxAttempts === 1 ? submitted : cloneJson(submitted);
-						const result = await raceActivityWithSignal(
+						const result = await raceWithAbort(
 							Promise.resolve(handler(safeInput, current.context)),
 							hardController.signal,
 						);
@@ -176,7 +157,7 @@ export function createInProcessContext(host: InProcessHost, live: LiveRun, scope
 					host.closed.removeEventListener("abort", onCloseAbort);
 				}
 				if (current.committed) {
-					if (host.closed.aborted) throw host.closed.reason ?? stepError;
+					host.closed.throwIfAborted();
 					if (!succeeded) {
 						notifyObserver(() => host.onError(stepError));
 					}
@@ -190,7 +171,7 @@ export function createInProcessContext(host: InProcessHost, live: LiveRun, scope
 		},
 		async sleepUntil(stepKey: string, timestampMs: number): Promise<void> {
 			const wakeAt = resolveWakeAt(stepKey, timestampMs);
-			const sig = AbortSignal.any([currentSignal(), live.settledController.signal]);
+			const sig = AbortSignal.any([activeSignal(), live.settledController.signal]);
 			sig.throwIfAborted();
 			if (wakeAt <= host.now()) return;
 			await wait(`sleep:${stepKey}`, { kind: "sleep", until: wakeAt }, () => sleepUntil(wakeAt, sig, host.now));
@@ -201,11 +182,8 @@ export function createInProcessContext(host: InProcessHost, live: LiveRun, scope
 			options?: { readonly deadlineMs?: number },
 		): Promise<SignalWake<T>> {
 			const { subscriptions, deadlineMs } = snapshotSignalWait(stepKey, targets, options);
-			const signal = currentSignal();
+			const signal = activeSignal();
 			signal.throwIfAborted();
-			if (live.outcome !== undefined) {
-				throw new Error(`Run ${live.runId} settled`);
-			}
 			const read = () => live.signals.read<T>(stepKey, subscriptions, deadlineMs, host.now());
 			const ready = read();
 			if (ready) return ready;
@@ -250,8 +228,12 @@ export function createInProcessContext(host: InProcessHost, live: LiveRun, scope
 				host.changed();
 			});
 		},
-		withCleanup: (fn) => runCleanup(host.closed, (signal) => createInProcessContext(host, live, signal), fn),
+		async withCleanup(fn) {
+			assertMemoryRunOpen(live);
+			return runCleanup(host.closed, (signal) => createInProcessContext(host, live, signal), fn);
+		},
 		async nonCancellable<T>(fn: () => Promise<T>): Promise<T> {
+			assertMemoryRunOpen(live);
 			return runCleanup(
 				host.closed,
 				(signal) => signal,
@@ -262,7 +244,7 @@ export function createInProcessContext(host: InProcessHost, live: LiveRun, scope
 			_stepKey: string,
 			options: ChildRunOptions<I>,
 		): Promise<ChildRunHandle<R>> {
-			const sig = currentSignal();
+			const sig = activeSignal();
 			sig.throwIfAborted();
 
 			const runId = await startMemoryChild(
@@ -286,7 +268,7 @@ export function createInProcessContext(host: InProcessHost, live: LiveRun, scope
 			stepKey: string,
 			runId: string,
 		): Promise<RunOutcome<R>> {
-			const sig = AbortSignal.any([currentSignal(), live.settledController.signal]);
+			const sig = AbortSignal.any([activeSignal(), live.settledController.signal]);
 			sig.throwIfAborted();
 			assertNoWaitCycle(host.runs, live.runId, [runId]);
 			return wait(`child:${stepKey}`, { kind: "children", runIds: [runId] }, () => host.waitForRun<R>(runId, sig));
@@ -297,7 +279,7 @@ export function createInProcessContext(host: InProcessHost, live: LiveRun, scope
 		): Promise<ChildRunSelection<R>> {
 			if (runIds.length === 0) throw new Error("waitForAnyChild requires at least one run");
 			const selection = new AbortController();
-			const signal = AbortSignal.any([currentSignal(), live.settledController.signal, selection.signal]);
+			const signal = AbortSignal.any([activeSignal(), live.settledController.signal, selection.signal]);
 			signal.throwIfAborted();
 			assertNoWaitCycle(host.runs, live.runId, runIds);
 			try {
@@ -311,6 +293,7 @@ export function createInProcessContext(host: InProcessHost, live: LiveRun, scope
 			}
 		},
 		async version(changeId: string, minSupported: number, maxSupported: number): Promise<number> {
+			assertMemoryRunOpen(live);
 			const gate = workflowVersionGate(live.definition.name, changeId, minSupported, maxSupported);
 			const existing = live.versions.get(changeId);
 			if (existing !== undefined) return gate.read(existing);

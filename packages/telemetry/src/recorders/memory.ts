@@ -337,7 +337,7 @@ export class InMemoryTelemetryContext
 		if (!Number.isSafeInteger(limit) || limit < 1) throw new TypeError("Trace limit must be a positive integer.");
 		const after = query.cursor === undefined ? undefined : traceCursor(query.cursor);
 		const filters = Object.entries(query.attributes ?? {});
-		const groups = new Map<string, Recording[]>();
+		const groups = new Map<string, [Recording, ...Recording[]]>();
 		for (const row of this.state.spans) {
 			if (!row.settled) continue;
 			const trace = row.context[traceKey];
@@ -347,8 +347,8 @@ export class InMemoryTelemetryContext
 		}
 		const matches = [];
 		for (const [traceId, rows] of groups) {
-			const [first] = rows.sort(byStart);
-			if (!first) continue;
+			rows.sort(byStart);
+			const [first] = rows;
 			const start = first.startedMs;
 			if (after && (start > after.start || (start === after.start && compareIds(traceId, after.id) <= 0))) continue;
 			if (query.name !== undefined && first.name !== query.name) continue;

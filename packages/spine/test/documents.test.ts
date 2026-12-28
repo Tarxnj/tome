@@ -104,3 +104,24 @@ it("rejects document scopes and keys that SQLite would encode as another string"
 		await db.close();
 	}
 });
+
+it("rejects malformed edit kinds and opens saved documents with a read-only handle", async () => {
+	const db = await openObservedSqliteDatabase(await openNodeSqliteDatabase(":memory:"));
+	try {
+		const docs = await openDocuments(db, "team", schema);
+		await docs.commit([set("one", 0, "first")]);
+		const invalid = set("one", 1, "changed");
+		Object.assign(invalid, { kind: "patch" });
+		await expect(docs.commit([invalid])).rejects.toThrow("Invalid document edit");
+		const reader = await openObservedSqliteDatabase(db, { readOnly: true });
+		try {
+			const view = await openDocuments(reader, "team", schema);
+			await expect(view.commit([set("one", 1, "changed")])).rejects.toThrow(/readonly/i);
+			expect(await view.read("one")).toEqual({ revision: 1, present: true, value: { title: "first" } });
+		} finally {
+			await reader.close();
+		}
+	} finally {
+		await db.close();
+	}
+});

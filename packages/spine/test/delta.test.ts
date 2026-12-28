@@ -1,5 +1,5 @@
-import { applyDelta, diffJson } from "@tome/spine/delta";
-import { parseJson } from "@tome/spine/json";
+import { applyDelta, diffJson, mergeJson } from "@tome/spine/delta";
+import { jsonEqual, parseJson } from "@tome/spine/json";
 import { expect, it } from "vitest";
 
 it("transfers one edited row without resending an entire conversation", () => {
@@ -129,4 +129,58 @@ it("round trips nested text revisions with mixed Unicode, tiny values and shorte
 			const batch = JSON.stringify(diffJson(left, right, { text: true }));
 			expect(applyDelta(left, JSON.parse(batch))).toEqual(right);
 		}
+});
+
+it("updates a deeply nested leaf with a single path and preserves the original", () => {
+	const nesting = 12000;
+	const prefix = '[{"value":'.repeat(nesting),
+		suffix = "}]".repeat(nesting);
+	const before = parseJson(`${prefix}0${suffix}`);
+	const after = parseJson(`${prefix}1${suffix}`);
+	const edits = diffJson(before, after);
+	expect(edits).toHaveLength(1);
+	expect(edits[0]?.[1]).toHaveLength(2 * nesting);
+	const updated = applyDelta(before, edits);
+	expect(diffJson(updated, after)).toEqual([]);
+	expect(diffJson(before, after)).toHaveLength(1);
+});
+
+it("never starts the shared suffix inside a UTF-16 pair", () => {
+	// The two characters have different leading surrogates and the same trailing surrogate.
+	const before = "🚀 long common suffix",
+		after = "🪀 long common suffix";
+	const edits = diffJson(before, after, { text: true });
+	expect(edits).toEqual([["splice", [], 0, 2, "🪀"]]);
+	expect(applyDelta(before, edits)).toBe(after);
+	expect(() => applyDelta({}, [7])).toThrow(/Invalid/);
+	expect(() => applyDelta({ a: 1 }, [["set", ["a", "b", "c"], 2]])).toThrow(/Invalid/);
+	expect(() => applyDelta({}, [["set", ["toString", "text"], 1]])).toThrow(/Invalid/);
+});
+
+it("combines independent record fields without conflating missing, null or inherited keys", () => {
+	const left = { basket: { count: 3 }, copied: [1] };
+	const right = parseJson(
+		'{"basket":{"count":1,"remove":true,"replace":null},"__proto__":{"active":true},"toString":false}',
+	);
+	const value = mergeJson({ basket: { count: 1, remove: true } }, left, right);
+	expect(value).toEqual(
+		parseJson('{"basket":{"count":3,"replace":null},"copied":[1],"__proto__":{"active":true},"toString":false}'),
+	);
+	expect(Object.getPrototypeOf(value)).toBe(Object.prototype);
+	left.basket.count++;
+	left.copied.push(2);
+	expect(value).toMatchObject({ basket: { count: 3 }, copied: [1] });
+	expect(mergeJson({ a: 1, b: 2 }, { a: 3, b: 2 }, { a: 1 })).toEqual({ a: 3 });
+	expect(mergeJson({}, { a: 1 }, { a: 2 })).toBeUndefined();
+	expect(mergeJson(null, "new", 1)).toBeUndefined();
+	expect(mergeJson(true, true, null)).toBeNull();
+	expect(mergeJson([1, 2], [2, 2], [1, 3])).toBeUndefined();
+	expect(mergeJson({}, { n: 1 }, { n: 1 })).toBeUndefined();
+	expect(mergeJson({}, { n: 1 }, { n: 1 }, { overlap: "coalesce" })).toEqual({ n: 1 });
+});
+
+it("merges deeply nested edits without recursion or repeated traversal", () => {
+	const nested = (content: string) => parseJson('{"item":'.repeat(12000) + content + "}".repeat(12000));
+	const combined = mergeJson(nested("{}"), nested('{"a":1}'), nested('{"b":2}'));
+	expect(jsonEqual(combined, nested('{"a":1,"b":2}'))).toBe(true);
 });

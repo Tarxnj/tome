@@ -17,7 +17,7 @@ import {
 	resolveJsonSchemaStrictSampling,
 } from "../shared/constrained-sampling.ts";
 import type { CompletionsCompat } from "./chat-completions-compat.ts";
-import { transformMessages } from "../shared/transform-messages.ts";
+import { groupToolResults, transformMessages } from "../shared/transform-messages.ts";
 
 export interface ConvertCompletionsMessagesOptions {
 	grammarToolInputProperties?: ReadonlyMap<string, string>;
@@ -166,9 +166,9 @@ export function convertMessages(
 	const output: ChatCompletionMessageParam[] = [];
 	let systemIndex = 0;
 	const bridge = () => output.push({ role: "assistant", content: "I have processed the tool results." });
-	for (let index = 0; index < input.length; index++) {
-		const message = input[index];
-		if (!message) throw new Error(`Missing message at index ${index}`);
+	let position = 0;
+	for (const message of groupToolResults(input)) {
+		const index = position++;
 		switch (message.role) {
 			case "system": {
 				if (systemIndex++ >= tools.foldedSystemMessages && message.toolsAdded?.length)
@@ -262,11 +262,9 @@ export function convertMessages(
 				output.push(answer);
 				break;
 			}
-			case "toolResult": {
+			case "toolResults": {
 				const images: ChatCompletionContentPart[] = [];
-				do {
-					const result = input[index];
-					if (result?.role !== "toolResult") break;
+				for (const result of message.results) {
 					const text = result.content
 						.filter((block) => block.type === "text")
 						.map((block) => block.text)
@@ -287,9 +285,7 @@ export function convertMessages(
 									type: "image_url",
 									image_url: { url: `data:${block.mimeType};base64,${block.data}` },
 								});
-					index++;
-				} while (input[index]?.role === "toolResult");
-				index--;
+				}
 				if (images.length) {
 					if (compat.requiresAssistantAfterToolResult) bridge();
 					output.push({

@@ -3,8 +3,12 @@ import { copyJson, isRecord, type JsonObject, type JsonValue } from "@tome/spine
 export const needsCallIdentity = Symbol("tome.tool.needsCallIdentity");
 export const CALL_IDENTITY = "tome.call.identity";
 
+export function callMemoKey(prefix: string, runId: string, stepKey: string, key: string) {
+	return `${prefix}-v3:${JSON.stringify([runId, stepKey, key])}`;
+}
+
 export function toolMemoKey(runId: string, stepKey: string, key: string) {
-	return `tool-memo-v2:${runId}:${stepKey}:${key}`;
+	return callMemoKey("tool-memo", runId, stepKey, key);
 }
 
 export function copyArguments(input: unknown, omitUndefinedProperties = false): JsonObject {

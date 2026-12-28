@@ -3,7 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { visitPage, expectActionFailure } from "../../../test/browser/browser-host.mjs";
 
-export async function checkFileMentions(page, server) {
+async function checkFileMentions(page, server) {
 	const agent = await server.db.getAgent("agent-tome");
 	const folder = join(agent.workspaceDir, "Notes 1");
 	await mkdir(folder, { recursive: true });

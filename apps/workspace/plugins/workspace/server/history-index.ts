@@ -81,6 +81,9 @@ const fullText = [
 
 export async function initializeHistory(db: SqliteDatabase) {
 	await db.transaction(async (tx) => {
+		await tx.exec(`CREATE INDEX IF NOT EXISTS tome_app_answer_entries
+			ON tome_submissions(json_extract(settlement_json, '$.answerEntryId'), conversation_id)
+			WHERE status = 'done' AND type = 'input' AND json_valid(settlement_json)`);
 		const rows = await tx.all<{ sql: string }>(`SELECT sql FROM sqlite_schema
  WHERE name GLOB 'tome_*_search*' OR name GLOB 'tome_app_history*'`);
 		const existing = new Set(rows.map((row) => row.sql));

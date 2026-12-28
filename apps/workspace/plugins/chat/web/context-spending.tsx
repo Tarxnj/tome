@@ -1,6 +1,5 @@
 import { useLabels } from "@/lib/language";
-import { UsageReportSchema } from "@tome/shared";
-import type { UsageReport } from "@tome/shared";
+import { UsageReportSchema, type UsageReport } from "@tome/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { requestData } from "@/lib/http-client";

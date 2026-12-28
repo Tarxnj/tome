@@ -183,13 +183,19 @@ export async function serveRelay(options: RelayOptions): Promise<RelayServer> {
 		if (!address || typeof address === "string") throw new Error("No TCP port for relay");
 		return address.port;
 	};
-	const control = await listen(uplink, options.control);
-
+	async function shutdown() {
+		for (const ws of web.clients) ws.terminate();
+		for (const [name, link] of links) disconnect(name, link);
+		for (const socket of sockets) socket.destroy();
+		await Promise.all([phone, uplink].map((server) => new Promise<void>((done) => server.close(() => done()))));
+		web.close();
+	}
+	let control: number;
 	try {
+		control = await listen(uplink, options.control);
 		port = await listen(phone, options.port);
 	} catch (error) {
-		uplink.close();
-		for (const socket of sockets) socket.destroy();
+		await shutdown();
 		throw error;
 	}
 	function refresh(heartbeat = false) {
@@ -208,11 +214,7 @@ export async function serveRelay(options: RelayOptions): Promise<RelayServer> {
 		refresh,
 		async close() {
 			clearInterval(timer);
-			for (const ws of web.clients) ws.terminate();
-			for (const [name, link] of links) disconnect(name, link);
-			for (const socket of sockets) socket.destroy();
-			await Promise.all([phone, uplink].map((server) => new Promise<void>((done) => server.close(() => done()))));
-			web.close();
+			await shutdown();
 		},
 	};
 }

@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { retryProviderRequest } from "../src/utils/provider-retry.ts";
 
 it("stops before contacting a provider when the caller has already cancelled", async () => {
@@ -16,6 +16,41 @@ it.each([NaN, Infinity, -1, 0.5, Number.MAX_SAFE_INTEGER + 1])(
 		expect(requests).toBe(0);
 	},
 );
+
+it.each([NaN, Infinity, -Infinity, -1])(
+	"rejects an invalid server delay limit %s before sending a request",
+	async (maxRetryDelayMs) => {
+		const request = vi.fn(async () => "done");
+		await expect(retryProviderRequest(request, { maxRetryDelayMs })).rejects.toThrow(/maxRetryDelayMs/);
+		expect(request).not.toHaveBeenCalled();
+	},
+);
+
+it.each([0, 2_147_483_658])("preserves a long server wait with limit %s", async (maxRetryDelayMs) => {
+	vi.useFakeTimers();
+	try {
+		let calls = 0;
+		const pending = retryProviderRequest(
+			async () => {
+				if (++calls === 1)
+					throw Object.assign(new Error("Busy"), {
+						status: 429,
+						headers: new Headers({ "retry-after-ms": "2147483657" }),
+					});
+				return "completed";
+			},
+			{ maxRetries: 1, maxRetryDelayMs },
+		);
+		await vi.advanceTimersByTimeAsync(2_147_483_656);
+		expect(calls).toBe(1);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(await pending).toBe("completed");
+		expect(calls).toBe(2);
+		expect(vi.getTimerCount()).toBe(0);
+	} finally {
+		vi.useRealTimers();
+	}
+});
 
 it("does not retry a failed request when retry options are omitted", async () => {
 	const failure = Object.assign(new Error("Unavailable"), { status: 503, headers: new Headers() });
@@ -122,4 +157,17 @@ it("cancels while the failed-response observer is pending without sending anothe
 		await result;
 	}
 	expect(calls).toBe(1);
+});
+
+it("honors a synchronous stop from the error observer even on a final response", async () => {
+	const stop = new AbortController();
+	const failed = Object.assign(new Error("unavailable"), { status: 503, headers: new Headers() });
+	await expect(
+		retryProviderRequest(
+			async () => {
+				throw failed;
+			},
+			{ signal: stop.signal, onErrorResponse: () => stop.abort() },
+		),
+	).rejects.toMatchObject({ name: "AbortError" });
 });

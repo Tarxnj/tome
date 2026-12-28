@@ -36,7 +36,7 @@ import {
 	clampReasoning,
 	thinkingBudgetForLevel,
 } from "../shared/simple-options.ts";
-import { splitErrorToolResultImages, transformMessages } from "../shared/transform-messages.ts";
+import { splitErrorToolResultImages, groupToolResults, transformMessages } from "../shared/transform-messages.ts";
 type BedrockModel = Model<"bedrock-converse-stream">;
 function names(model: BedrockModel): string[] {
 	return [model.id, model.name].flatMap((value) => {
@@ -95,14 +95,15 @@ function messages(
 	context: TranscriptContext,
 	cached: boolean,
 	retention: CacheRetention,
+	nativeTools: boolean,
 ): Message[] {
 	const transcript = transformMessages(withoutInitialSystemMessage(context.messages), model, (id) =>
 			id.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64),
 		),
 		result: Message[] = [];
-	for (let i = 0; i < transcript.length; i++) {
-		const message = transcript[i];
-		if (!message) throw new Error(`Missing message at index ${i}`);
+	// Changing a signed exchange invalidates its reasoning signature.
+	const replayReasoning = nativeTools || !transcript.some((entry) => entry.role === "toolResult");
+	for (const message of groupToolResults(transcript)) {
 		if (message.role === "user") {
 			const content: ContentBlock[] = [];
 			if (typeof message.content === "string") content.push(textBlock(message.content) ?? { text: "<empty>" });
@@ -121,10 +122,12 @@ function messages(
 				if (block.type === "text") {
 					const text = textBlock(block.text);
 					if (text) content.push(text);
-				} else if (block.type === "toolCall")
-					content.push({ toolUse: { toolUseId: block.id, name: block.name, input: document(block.arguments) } });
-				else if (block.type === "thinking") {
-					if (model.compat?.supportsReasoningReplay === false) continue;
+				} else if (block.type === "toolCall") {
+					const { id, name, arguments: args } = block;
+					if (nativeTools) content.push({ toolUse: { toolUseId: id, name, input: document(args) } });
+					else content.push({ text: JSON.stringify({ pastToolCall: { id, name, arguments: args } }) });
+				} else if (block.type === "thinking") {
+					if (!replayReasoning || model.compat?.supportsReasoningReplay === false) continue;
 					if (block.redacted) {
 						if (block.thinkingSignature)
 							try {
@@ -150,24 +153,34 @@ function messages(
 				}
 			}
 			if (content.length) result.push({ role: "assistant", content });
-		} else if (message.role === "toolResult") {
+		} else if (message.role === "toolResults") {
 			const content: ContentBlock[] = [],
 				trailing: ContentBlock[] = [];
-			for (; i < transcript.length; i++) {
-				const tool = transcript[i];
-				if (tool?.role !== "toolResult") break;
+			for (const tool of message.results) {
+				const status = tool.isError ? "error" : "success";
+				if (!nativeTools) {
+					const parts = tool.content.map((block) =>
+						block.type === "text" ? block.text : { image: block.mimeType },
+					);
+					content.push({
+						text: JSON.stringify({
+							pastToolResult: { id: tool.toolCallId, name: tool.toolName, status, content: parts },
+						}),
+					});
+					for (const block of tool.content) if (block.type === "image") content.push({ image: image(block) });
+					continue;
+				}
 				const split = claude(model) ? splitErrorToolResultImages(tool) : undefined;
 				content.push({
 					toolResult: {
 						toolUseId: tool.toolCallId,
-						status: tool.isError ? "error" : "success",
+						status,
 						content: toolContent(split?.content ?? tool.content),
 					},
 				});
 				if (split)
 					trailing.push({ text: split.caption }, ...split.images.map((block) => ({ image: image(block) })));
 			}
-			i--;
 			result.push({ role: "user", content: [...content, ...trailing] });
 		}
 	}
@@ -247,15 +260,12 @@ export function bedrockRequest(
 	const system: SystemContentBlock[] | undefined = prompt
 		? [{ text: sanitizeSurrogates(prompt) }, ...(cached ? [cachePoint(retention)] : [])]
 		: undefined;
-	const tools = getCurrentTools(context.messages);
+	const tools = options.toolChoice === "none" ? [] : getCurrentTools(context.messages);
 	const maxTokens = options.maxTokens ?? (claude(model) ? model.maxTokens : undefined);
 	const modelId = model.id;
-	const requestMessages = messages(model, context, cached, retention);
-	const hasToolHistory = requestMessages.some((message) =>
-		message.content?.some((block) => "toolUse" in block || "toolResult" in block),
-	);
+	const requestMessages = messages(model, context, cached, retention, tools.length > 0);
 	let toolConfig: ToolConfiguration | undefined;
-	if (tools.length && (options.toolChoice !== "none" || hasToolHistory)) {
+	if (tools.length) {
 		const choice = options.toolChoice;
 		toolConfig = {
 			tools: tools.map((tool) => {

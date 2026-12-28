@@ -62,7 +62,7 @@ export function inviteHost(dir: string, origin: string, gateway: string, now = D
 	return `${gateway}/${group ? "join" : "enroll"}#${new URLSearchParams({ origin, code })}`;
 }
 
-export function redeem(dir: string, origin: string, code: string, machine = false) {
+export function redeem(dir: string, origin: string, code: string, machine: boolean) {
 	// A concurrent revoke must never be undone by recreating the grant path.
 	const file = openSync(record(dir, origin), "r+");
 	try {

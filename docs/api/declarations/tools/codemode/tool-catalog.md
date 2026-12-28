@@ -8,7 +8,7 @@ Source: [`packages/tools/src/codemode/tool-catalog.ts`](../../../../../packages/
 
 Kind: type.
 
-[Source declaration](../../../../../packages/tools/src/codemode/tool-catalog.ts#L126).
+[Source declaration](../../../../../packages/tools/src/codemode/tool-catalog.ts#L125).
 
 ```ts
 type ApiCatalog = {
@@ -40,7 +40,7 @@ declare const DEFAULT_CODEMODE_INLINE_BUDGET = 3000;
 
 Kind: type.
 
-[Source declaration](../../../../../packages/tools/src/codemode/tool-catalog.ts#L124).
+[Source declaration](../../../../../packages/tools/src/codemode/tool-catalog.ts#L123).
 
 ```ts
 export type DiscoverySelector = string | {
@@ -53,7 +53,7 @@ export type DiscoverySelector = string | {
 
 Kind: function.
 
-[Source declaration](../../../../../packages/tools/src/codemode/tool-catalog.ts#L152).
+[Source declaration](../../../../../packages/tools/src/codemode/tool-catalog.ts#L151).
 
 ```ts
 export declare function describeApi(catalog: ApiCatalog, ...selectors: readonly DiscoverySelector[]): string;
@@ -65,7 +65,7 @@ Referenced declarations: [`ApiCatalog`](tool-catalog.md#symbol-apicatalog), [`Di
 
 Kind: function.
 
-[Source declaration](../../../../../packages/tools/src/codemode/tool-catalog.ts#L102).
+[Source declaration](../../../../../packages/tools/src/codemode/tool-catalog.ts#L101).
 
 ```ts
 export declare function discoveryCatalog(agent: Pick<ResolvedAgent, "callable" | "extensions">): {

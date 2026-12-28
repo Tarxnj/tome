@@ -13,7 +13,7 @@ import {
 	type ScheduleRecord,
 	type UpdateScheduleOptions,
 } from "@tome/core/engine";
-import { toNumber, type PostgresDatabase, type PostgresValue } from "./database.ts";
+import { stableLockKey, writeOne, toNumber, type PostgresDatabase, type PostgresValue } from "./database.ts";
 
 export class PostgresScheduleStore {
 	readonly #db: PostgresDatabase;
@@ -34,28 +34,28 @@ export class PostgresScheduleStore {
 		const record = createScheduleRecord(options, now);
 		const { scheduleId } = record;
 		return this.#db.transaction(async (tx) => {
-			// A competing creator can insert and delete between our two statements. Read again on conflict.
-			for (;;) {
-				const existing = (
-					await tx.query<ScheduleRow<string | number>>(
-						`SELECT * FROM ${this.#prefix}schedules WHERE schedule_id = $1`,
-						[scheduleId],
-					)
-				).rows[0];
-				if (existing) return { record: decodeScheduleRecord(existing), created: false };
-				const inserted = (
-					await tx.query<ScheduleRow<string | number>>(
-						`INSERT INTO ${this.#prefix}schedules (
+			// Serialize creators without retrying a suppressed INSERT indefinitely.
+			await tx.query("SELECT pg_advisory_xact_lock($1)", [stableLockKey(`${this.#prefix}schedule:${scheduleId}`)]);
+			const existing = (
+				await tx.query<ScheduleRow<string | number>>(
+					`SELECT * FROM ${this.#prefix}schedules WHERE schedule_id = $1`,
+					[scheduleId],
+				)
+			).rows[0];
+			if (existing) return { record: decodeScheduleRecord(existing), created: false };
+			const inserted = (
+				await tx.query<ScheduleRow<string | number>>(
+					`INSERT INTO ${this.#prefix}schedules (
 							schedule_id, spec_json, workflow, version, input_json, concurrency_key,
 							overlap, misfire, paused, next_run_at, run_count, max_runs, metadata_json,
 							created_at, updated_at
 						) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, $11, $12, $13, $13)
-						ON CONFLICT (schedule_id) DO NOTHING RETURNING *`,
-						[scheduleId, ...scheduleWriteValues(record), now],
-					)
-				).rows[0];
-				if (inserted) return { record: decodeScheduleRecord(inserted), created: true };
-			}
+						RETURNING *`,
+					[scheduleId, ...scheduleWriteValues(record), now],
+				)
+			).rows[0];
+			if (!inserted) throw new Error("Could not save schedule");
+			return { record: decodeScheduleRecord(inserted), created: true };
 		});
 	}
 
@@ -116,16 +116,17 @@ export class PostgresScheduleStore {
 					[...scheduleWriteValues(record), now, scheduleId],
 				)
 			).rows[0];
-			return fresh ? decodeScheduleRecord(fresh) : undefined;
+			if (!fresh) throw new Error("Could not update schedule");
+			return decodeScheduleRecord(fresh);
 		});
 	}
 
 	async pause(scheduleId: string): Promise<boolean> {
 		const res = await this.#db.query(
-			`UPDATE ${this.#prefix}schedules SET paused = 1, next_run_at = NULL, updated_at = $1 WHERE schedule_id = $2 AND paused = 0`,
+			`UPDATE ${this.#prefix}schedules SET paused = 1, next_run_at = NULL, updated_at = $1 WHERE schedule_id = $2 AND paused = 0 RETURNING 1`,
 			[this.#now(), scheduleId],
 		);
-		return (res.rowCount ?? 0) > 0;
+		return res.rows.length > 0;
 	}
 
 	async resume(scheduleId: string): Promise<boolean> {
@@ -140,7 +141,9 @@ export class PostgresScheduleStore {
 			if (!row || toNumber(row.paused) === 0) return false;
 			if (row.max_runs !== null && toNumber(row.run_count) >= toNumber(row.max_runs)) return false;
 			const spec = decodeScheduleSpec(row.spec_json);
-			await tx.query(
+			await writeOne(
+				tx,
+				"schedule",
 				`UPDATE ${this.#prefix}schedules SET paused = 0, next_run_at = $1, updated_at = $2 WHERE schedule_id = $3`,
 				[nextScheduleRun(spec, now), now, scheduleId],
 			);
@@ -149,7 +152,9 @@ export class PostgresScheduleStore {
 	}
 
 	async delete(scheduleId: string): Promise<boolean> {
-		const res = await this.#db.query(`DELETE FROM ${this.#prefix}schedules WHERE schedule_id = $1`, [scheduleId]);
-		return (res.rowCount ?? 0) > 0;
+		const res = await this.#db.query(`DELETE FROM ${this.#prefix}schedules WHERE schedule_id = $1 RETURNING 1`, [
+			scheduleId,
+		]);
+		return res.rows.length > 0;
 	}
 }

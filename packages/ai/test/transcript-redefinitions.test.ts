@@ -100,3 +100,11 @@ test("provider prompts preserve the user's section order even when a key looks l
 		]),
 	).toBe("intro\n\nA");
 });
+
+test("reports no tool changes when a caller reuses a declaration", () => {
+	expect(getToolStateChanges([tool], [tool])).toEqual({ toolsAdded: [], toolsRemoved: [] });
+});
+test("rejects transcript input with a non-array message collection", () => {
+	const malformed = JSON.parse('{"messages":{}}');
+	expect(() => normalizeContext(malformed)).toThrow("Expected a normalized transcript");
+});

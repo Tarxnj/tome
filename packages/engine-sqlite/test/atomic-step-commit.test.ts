@@ -1,4 +1,4 @@
-import { useApplicationTransactionScope } from "@tome/core/engine";
+import { useApplicationTransactionScope, type WorkflowDefinition } from "@tome/core/engine";
 import { expectCapability, expectPresent } from "../../../test/expect-present.ts";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -12,7 +12,6 @@ import {
 	MemoryConversationStore,
 	ReplayTestEngine,
 } from "@tome/agent";
-import type { WorkflowDefinition } from "@tome/core/engine";
 import { SqliteConversationStore } from "@tome/agent/store";
 import { Type } from "@tome/ai";
 import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";

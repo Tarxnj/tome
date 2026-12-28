@@ -3,6 +3,9 @@
 	"version": "0.0.1",
 	"private": true,
 	"type": "module",
+	"sideEffects": [
+		"./dist/plugins/connections/contract.js"
+	],
 	"exports": {
 		".": {
 			"types": "./dist/src/contracts/index.d.ts",

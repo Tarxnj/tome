@@ -239,14 +239,24 @@ test("login waits for an admitted credential commit when the caller cancels", as
 		models = createModels({ credentials });
 	models.setProvider({ ...fauxProvider().provider, auth: { oauth } });
 	let settled = false;
-	const loggingIn = models.login("faux", "oauth", { ...interaction, signal: controller.signal }).then((credential) => {
-		settled = true;
-		return credential;
-	});
+	let saving = 0;
+	const loggingIn = models
+		.login("faux", "oauth", {
+			...interaction,
+			signal: controller.signal,
+			onCredentialCommit() {
+				saving++;
+			},
+		})
+		.then((credential) => {
+			settled = true;
+			return credential;
+		});
 	try {
 		await admitted.promise;
 		await new Promise<void>((resolve) => setImmediate(resolve));
 		expect(controller.signal.aborted).toBe(true);
+		expect(saving).toBe(1);
 		expect(settled).toBe(false);
 		expect(await credentials.read("faux")).toBeUndefined();
 		release.resolve();
@@ -273,4 +283,50 @@ test("login and logout retain credential-store failure causes", async () => {
 	models.setProvider({ ...fauxProvider().provider, auth: { oauth } });
 	await expect(models.login("faux", "oauth", interaction)).rejects.toMatchObject({ code: "auth", cause: failure });
 	await expect(models.logout("faux")).rejects.toMatchObject({ code: "auth", cause: failure });
+});
+
+test("a queued credential callback cannot write after cancellation even if the store ignores the signal", async () => {
+	const ready = Promise.withResolvers<void>(),
+		release = Promise.withResolvers<void>(),
+		settled = Promise.withResolvers<void>();
+	const credentials = new InMemoryCredentialStore();
+	const modify = credentials.modify.bind(credentials);
+	credentials.modify = async (id, update) => {
+		ready.resolve();
+		await release.promise;
+		try {
+			return await modify(id, update);
+		} finally {
+			settled.resolve();
+		}
+	};
+	const controller = new AbortController();
+	const models = createModels({ credentials });
+	models.setProvider({ ...fauxProvider().provider, auth: { oauth } });
+	const pending = models.login("faux", "oauth", { ...interaction, signal: controller.signal });
+	await ready.promise;
+	controller.abort();
+	try {
+		await expect(pending).rejects.toBe(controller.signal.reason);
+	} finally {
+		release.resolve();
+	}
+	await settled.promise;
+	expect(await credentials.read("faux")).toBeUndefined();
+	expect(getEventListeners(controller.signal, "abort")).toEqual([]);
+});
+test("a synchronous failure opening the credential store removes the login cancellation listener", async () => {
+	const cause = new Error("could not open credential store");
+	const credentials = new InMemoryCredentialStore();
+	credentials.modify = () => {
+		throw cause;
+	};
+	const controller = new AbortController();
+	const models = createModels({ credentials });
+	models.setProvider({ ...fauxProvider().provider, auth: { oauth } });
+	await expect(models.login("faux", "oauth", { ...interaction, signal: controller.signal })).rejects.toMatchObject({
+		code: "auth",
+		cause,
+	});
+	expect(getEventListeners(controller.signal, "abort")).toEqual([]);
 });

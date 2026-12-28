@@ -24,20 +24,23 @@ setInterval(()=>{},1000);`,
 		await visitPage(owner, path);
 		const opened = [];
 		const watched = (req) => {
-			if (req.url().includes("/sharing") || req.url().includes("/devices/")) opened.push(req.url());
+			if (req.url().includes("/sharing") || req.url().includes("/devices/")) opened.push([req.method(), req.url()]);
 		};
 		owner.on("request", watched);
 		await button(owner, "Share").click({ timeout: 3500 });
 		await owner.getByRole("dialog", { name: "Share this chat" }).waitFor();
+		assert.deepEqual(opened, []);
 		await button(owner, "Open Devices").click();
+		await owner.getByRole("link", { name: "Get Tailscale" }).waitFor();
 		await owner.getByText("Temporary guest links", { exact: true }).waitFor();
 		owner.off("request", watched);
-		assert.deepEqual(opened, []);
+		assert.deepEqual(opened, [["GET", `${host.url}/api/devices/programs`]]);
 		await owner.getByText("Temporary guest links", { exact: true }).click();
 		await owner.getByRole("link", { name: "Get cloudflared" }).waitFor();
 		assert.equal(await button(owner, "Start guest links").count(), 0);
 		process.env.PATH = dir;
-		await button(owner, "Check again").click();
+		await button(owner, "Check again Tailscale").waitFor();
+		await button(owner, "Check again cloudflared").click();
 		await button(owner, "Start guest links").click();
 		await button(owner, "Stop guest links").waitFor();
 	} finally {

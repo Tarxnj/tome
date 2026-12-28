@@ -1,3 +1,4 @@
+import { retryRequest } from "./fixtures/retry-request.ts";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { Type } from "typebox";
@@ -695,25 +696,9 @@ describe("Chat Completions", () => {
 		]);
 	});
 	it("retains the selected timeout across chat retries", async () => {
-		let reads = 0,
-			calls = 0;
-		const result = await stream(model, context, {
-			apiKey: "test",
-			maxRetries: 1,
-			get timeoutMs() {
-				reads++;
-				return 1000;
-			},
-			fetch: async () => {
-				if (++calls === 1)
-					return Response.json(
-						{ error: { message: "Retry" } },
-						{ status: 429, headers: { "retry-after-ms": "0" } },
-					);
-				return answer();
-			},
-		}).result();
-		expect({ reads, calls, reason: result.stopReason }).toEqual({ reads: 2, calls: 2, reason: "stop" });
+		const { counts, options } = retryRequest(answer);
+		const result = await stream(model, context, options).result();
+		expect({ ...counts, reason: result.stopReason }).toEqual({ reads: 2, calls: 2, reason: "stop" });
 	});
 	it("streams interleaved calls, preserves response metadata and accounts for all token categories", async () => {
 		const callbacks: string[] = [],

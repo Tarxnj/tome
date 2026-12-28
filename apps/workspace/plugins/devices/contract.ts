@@ -86,6 +86,7 @@ export type TunnelSettings = Static<typeof TunnelSettingsSchema>;
 export const TailscaleActionSchema = Type.Union([
 	Type.Object({ enabled: Type.Boolean() }, { additionalProperties: false }),
 	Type.Object({ sharing: Type.Boolean() }, { additionalProperties: false }),
+	Type.Object({ requestOperator: Type.Literal(true) }, { additionalProperties: false }),
 ]);
 export type TailscaleAction = Static<typeof TailscaleActionSchema>;
 export const TailscaleApprovalSchema = Type.String({
@@ -97,7 +98,10 @@ export const TailscaleSettingsSchema = Type.Union([
 	Type.Object({ status: Type.Literal("connected"), sharing: Type.Optional(Type.Boolean()) }),
 	Type.Object({
 		status: Type.Literal("unavailable"),
-		setup: Type.Optional(Type.Enum(["install", "login", "stopped", "device", "starting", "service", "operator"])),
+		setup: Type.Optional(
+			Type.Enum(["install", "login", "stopped", "device", "starting", "service", "operator", "disconnect"]),
+		),
+		linuxSetup: Type.Optional(Type.Enum(["prompt", "terminal"])),
 		saved: Type.Optional(Type.Literal(true)),
 		message: Type.Optional(Type.String()),
 		approvalUrl: Type.Optional(TailscaleApprovalSchema),

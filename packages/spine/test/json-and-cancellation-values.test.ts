@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { cancellationSource, forwardAbort } from "../src/context/cancellation-source.ts";
-import { scheduleDeadline } from "../src/platform.ts";
+import { raceWithAbort, scheduleDeadline } from "../src/platform.ts";
 import { jsonEqual } from "../src/json.ts";
 
 describe("json and cancellation values", () => {
@@ -49,4 +49,14 @@ it("requires a lexical cleanup scope on hosts without Node async context", async
 		loader.mockRestore();
 		vi.resetModules();
 	}
+});
+
+it.each(["before", "during"])("supplies an Error when the abort reason is null %s a wait", async (phase) => {
+	const controller = new AbortController();
+	const pending = Promise.withResolvers<never>();
+	if (phase === "before") controller.abort(null);
+	const result = raceWithAbort(pending.promise, controller.signal);
+	if (phase === "during") controller.abort(null);
+	await expect(result).rejects.toThrow("Aborted");
+	pending.reject(new Error("late failure"));
 });

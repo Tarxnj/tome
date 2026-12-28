@@ -8,7 +8,7 @@ Source: [`packages/agent/src/extensions/watch-node.ts`](../../../../../packages/
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/agent/src/extensions/watch-node.ts#L117).
+[Source declaration](../../../../../packages/agent/src/extensions/watch-node.ts#L64).
 
 ```ts
 export interface ExtensionWatcher<T extends ToolRegistration = ToolRegistration> extends ExtensionReloader<T> {
@@ -22,7 +22,7 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `close` | [Source](../../../../../packages/agent/src/extensions/watch-node.ts#L118) |
+| `close` | [Source](../../../../../packages/agent/src/extensions/watch-node.ts#L65) |
 
 Referenced declarations: [`ExtensionReloader`](hot-reload.md#symbol-extensionreloader), [`ToolRegistration`](../tools/tool-execution.md#symbol-toolregistration).
 
@@ -30,7 +30,7 @@ Referenced declarations: [`ExtensionReloader`](hot-reload.md#symbol-extensionrel
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/extensions/watch-node.ts#L109).
+[Source declaration](../../../../../packages/agent/src/extensions/watch-node.ts#L56).
 
 ```ts
 export type WatchExtensionsOptions<T extends ToolRegistration = ToolRegistration> = {
@@ -48,7 +48,7 @@ Referenced declarations: [`ExtensionReloadResult`](hot-reload.md#symbol-extensio
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/extensions/watch-node.ts#L40).
+[Source declaration](../../../../../packages/agent/src/extensions/watch-node.ts#L33).
 
 ```ts
 export declare function loadExtensionModule<T extends ToolRegistration = ToolRegistration>(filePath: string, options?: {
@@ -62,7 +62,7 @@ Referenced declarations: [`Extension`](agent-extension.md#symbol-extension), [`T
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/extensions/watch-node.ts#L121).
+[Source declaration](../../../../../packages/agent/src/extensions/watch-node.ts#L68).
 
 ```ts
 export declare function watchExtensionModules<T extends ToolRegistration = ToolRegistration>(options: WatchExtensionsOptions<T>): Promise<ExtensionWatcher<T>>;

@@ -124,6 +124,10 @@ with tempfile.TemporaryDirectory(prefix="profile-", dir=root) as profile, (root 
             conformance = call(0, "conformance", storage)
             assert len(conformance) == len(set(conformance)), conformance
             assert sorted(conformance) == sorted(artifact["expectedCases"]), conformance
+            application = call(0, "application", storage)
+            assert application == {"queued": True, "duplicate": False, "value": "ISSUE RECEIPT",
+                                   "fromFetch": "ISSUE RECEIPT", "denied": 401, "restored": "ISSUE RECEIPT",
+                                   "synced": "ISSUE RECEIPT"}, application
             adapter = call(0, "adapter", storage)
             assert adapter == {"rolledBack": True, "staleRejected": True, "blob": [5, 6], "large": "9007199254740993", "count": 1}, adapter
             isolation = call(0, "cancellation")
@@ -170,11 +174,13 @@ with tempfile.TemporaryDirectory(prefix="profile-", dir=root) as profile, (root 
             cross_reopened = call(0, "crossRead", {"ids": ids, "after": case_cursors(cross_completed["snapshot"])})
             assert_case_terminal(cross_reopened, ids)
             assert_continuous(cross_completed["snapshot"], cross_reopened)
+            window = call(0, "reconnectTranscript")
+            assert window == {"initial": [5, 6], "rows": list(range(3, 12))}, window
             call(0, "close")
             return {"storage": storage,
                 "browser": start["capabilities"]["browserVersion"], "platform": start["capabilities"]["platformName"],
-                "installedBrowserBuild": "passed", "originServerStopped": shutdown, "offline": offline,
-                "conformance": conformance, "adapter": adapter, "cancellationIsolation": isolation, "readOnlyOptions": read_only_options, "legacyCallbackRejected": legacy,
+                "transcript": window, "installedBrowserBuild": "passed", "originServerStopped": shutdown, "offline": offline,
+                "conformance": conformance, "adapter": adapter, "application": application, "cancellationIsolation": isolation, "readOnlyOptions": read_only_options, "legacyCallbackRejected": legacy,
                 "competingWriter": competing, "beforeOwnerDeath": before, "afterOfflineReopen": after,
                 "agentOutcome": {"status": completed["status"], "effects": completed["effects"], "reports": completed["reports"]},
                 "afterGracefulReopen": reopened, "queuedWriterTakeover": takeover,

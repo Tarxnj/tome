@@ -1,4 +1,4 @@
-import { fauxAssistantMessage, fauxToolCall } from "@tome/ai";
+import { contentText, fauxAssistantMessage, fauxToolCall } from "@tome/ai";
 import { expect, it } from "vitest";
 import { startServer, waitFor } from "../../../test/host/fixtures/test-server.js";
 
@@ -112,6 +112,60 @@ it("separates steering from follow-up while the first tool waits for approval", 
 	]);
 });
 
+it("delivers each burst once at the correct step and settles the messages against the right answer", async () => {
+	const {
+		server: { runtime, db },
+		api,
+		faux,
+	} = await startServer();
+	const chat = await runtime.createChannel({ agentId: "agent-tome", approvalMode: "ask_always" });
+	const pending = Promise.withResolvers<void>();
+	const corrections = ["Use CAD.", "Use the Toronto rate."];
+	const tasks = ["Make a receipt.", "Then create a copy."];
+	const seen: string[][] = [];
+	faux.setResponses([
+		fauxAssistantMessage([fauxToolCall("write", { path: "estimate.txt", content: "Estimate" }, { id: "estimate" })]),
+		async ({ messages }) => {
+			seen.push(messages.flatMap((m) => (m.role === "user" ? [contentText(m.content)] : [])));
+			await pending.promise;
+			return fauxAssistantMessage("Updated estimate.");
+		},
+		({ messages }) => {
+			seen.push(messages.flatMap((m) => (m.role === "user" ? [contentText(m.content)] : [])));
+			return fauxAssistantMessage("Both copies are ready.");
+		},
+	]);
+	const send = (content: string, delivery: "steer" | "followUp", requestId: string) =>
+		runtime.sendMessage(chat.id, { content, delivery, requestId });
+	const initial = await send("Draft an estimate.", "followUp", "estimate");
+	const approval = await waitFor(async () => (await db.approvals.list({ channelId: chat.id, status: "pending" }))[0]);
+	const waiting = [];
+	const steering = [];
+	for (const [i, content] of tasks.entries()) {
+		waiting.push(await send(content, "followUp", `queue-${i}`));
+		steering.push(await send(corrections[i] ?? "", "steer", `steer-${i}`));
+	}
+	try {
+		await runtime.decideApproval(approval.id, "allow_once");
+		await waitFor(async () => seen.length || undefined);
+		expect(seen[0]?.slice(-2)).toEqual(corrections);
+		expect((await runtime.getChannelDetail(chat.id))?.messageQueue?.map((m) => m.content)).toEqual(tasks);
+	} finally {
+		pending.resolve();
+	}
+	await waitFor(async () => !(await runtime.isChannelRunning(chat.id)) || undefined);
+	expect(seen).toHaveLength(2);
+	expect(seen[1]?.slice(-2)).toEqual(tasks);
+	expect((await runtime.getChannelDetail(chat.id))?.messageQueue).toBeUndefined();
+	for (const item of [initial, ...steering, ...waiting]) {
+		const result = await api(`/api/channels/${chat.id}/submissions/${item.submissionId}`);
+		expect(result.data).toMatchObject({
+			status: "done",
+			content: waiting.includes(item) ? "Both copies are ready." : "Updated estimate.",
+		});
+	}
+});
+
 it("retains an older follow-up when a newer steering input was delivered before Stop", async () => {
 	const {
 		server: { runtime, db },
@@ -197,14 +251,40 @@ it("lets the sender take back only waiting inputs, even after a lost receipt", a
 		api(`/api/channels/${target}/submissions/${id}`, { method: "DELETE" });
 	expect((await retract(started.submissionId)).status).toBe(409);
 	expect((await retract(queued.submissionId, other.id)).status).toBe(404);
-	await db.sqlite.exec(`CREATE TEMP TRIGGER reject_receipt BEFORE INSERT ON tome_app_withdrawals
-		BEGIN SELECT RAISE(ABORT, 'receipt unavailable'); END;`);
-	await expect(runtime.withdrawMessage(chat.id, queued.submissionId)).rejects.toThrow("receipt unavailable");
-	await db.sqlite.exec("DROP TRIGGER reject_receipt");
-	await db.sqlite.exec(`CREATE TEMP TRIGGER skip_cancellation BEFORE UPDATE OF status ON tome_submissions
-		WHEN OLD.status = 'queued' AND NEW.status = 'unanswered' BEGIN SELECT RAISE(IGNORE); END;`);
-	await expect(runtime.withdrawMessage(chat.id, queued.submissionId)).rejects.toThrow("Missing withdrawn message.");
-	await db.sqlite.exec("DROP TRIGGER skip_cancellation");
+	const withdrawalFailure = async (fault: string, message: string) => {
+		await db.sqlite.exec(`CREATE TEMP TRIGGER fault ${fault}`);
+		try {
+			await expect(runtime.withdrawMessage(chat.id, queued.submissionId)).rejects.toThrow(message);
+			expect(await db.sqlite.get("SELECT status FROM tome_submissions WHERE id = ?", queued.submissionId)).toEqual({
+				status: "queued",
+			});
+			expect(
+				await db.sqlite.get("SELECT 1 FROM tome_app_withdrawals WHERE submission_id = ?", queued.submissionId),
+			).toBeUndefined();
+		} finally {
+			await db.sqlite.exec("DROP TRIGGER fault");
+		}
+	};
+	await withdrawalFailure(
+		"BEFORE INSERT ON tome_app_withdrawals BEGIN SELECT RAISE(ABORT, 'receipt unavailable'); END",
+		"receipt unavailable",
+	);
+	await withdrawalFailure(
+		"BEFORE UPDATE OF status ON tome_submissions WHEN OLD.status = 'queued' AND NEW.status = 'unanswered' BEGIN SELECT RAISE(IGNORE); END",
+		"Expected to write one submission row",
+	);
+	await withdrawalFailure(
+		"AFTER UPDATE OF status ON tome_submissions WHEN OLD.status = 'queued' AND NEW.status = 'unanswered' BEGIN UPDATE tome_submissions SET status = 'queued', settlement_json = NULL WHERE id = NEW.id; END",
+		"Missing withdrawn message.",
+	);
+	await withdrawalFailure(
+		"BEFORE INSERT ON tome_app_withdrawals BEGIN SELECT RAISE(IGNORE); END",
+		"Missing withdrawal receipt.",
+	);
+	await withdrawalFailure(
+		"AFTER INSERT ON tome_app_withdrawals BEGIN DELETE FROM tome_app_withdrawals WHERE submission_id = NEW.submission_id; END",
+		"Missing withdrawal receipt.",
+	);
 	expect((await runtime.getChannelDetail(chat.id))?.messageQueue?.map((m) => m.submissionId)).toEqual([
 		queued.submissionId,
 		kept.submissionId,

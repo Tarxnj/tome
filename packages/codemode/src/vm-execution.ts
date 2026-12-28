@@ -18,6 +18,8 @@ export interface VmChannel {
 	post(message: HostToWorkerMessage): void;
 	stop(): Promise<void>;
 }
+// A reply can arrive after cancellation but before the asynchronous launcher returns.
+export const cancelledChannel: VmChannel = Object.freeze({ post: () => {}, stop: async () => {} });
 export type VmLauncher = (data: VmStartData, events: VmEvents) => VmChannel | Promise<VmChannel>;
 export function observeWasm(wasm: T.CodemodeSandboxOptions["wasm"]): void {
 	// A cancelled first call skips launch. Later launches still await the original promise.

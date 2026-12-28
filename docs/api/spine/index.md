@@ -4,7 +4,7 @@
 
 Source: [`packages/spine/src/index.ts`](../../../packages/spine/src/index.ts).
 
-6 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+7 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -13,4 +13,5 @@ Source: [`packages/spine/src/index.ts`](../../../packages/spine/src/index.ts).
 | [`PluginHandlers`](../declarations/spine/host/plugin-service.md#symbol-pluginhandlers) | type | type | `PluginHandlers` |
 | [`PluginHost`](../declarations/spine/host/index.md#symbol-pluginhost) | runtime, type | class | `PluginHost` |
 | [`PluginOptions`](../declarations/spine/host/plugins.md#symbol-pluginoptions) | type | type | `PluginOptions` |
+| [`PluginService`](../declarations/spine/host/plugin-service.md#symbol-pluginservice) | runtime, type | class | `PluginService` |
 | [`definePlugin`](../declarations/spine/host/plugins.md#symbol-defineplugin) | runtime | function | `definePlugin` |

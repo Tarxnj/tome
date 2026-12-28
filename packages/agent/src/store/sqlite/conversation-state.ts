@@ -1,3 +1,4 @@
+import { writeOne } from "./write-one.ts";
 import { parseUsage } from "../record-validation.ts";
 import { requireStored } from "../require-stored.ts";
 import type { Usage } from "@tome/ai";
@@ -7,8 +8,8 @@ import { EntryNotVisible } from "../../errors.ts";
 import type { ConversationId, EntryId } from "../../conversations/record-ids.ts";
 import type { ForkStatePolicy, UsageState } from "../../conversations/conversation-records.ts";
 import { addUsage, validateStorageKey, cloneJson, readForkPolicy } from "../submission-admission.ts";
-import type { ConvRow } from "./conversation-schema.ts";
 import type { StoreHost } from "./store-host.ts";
+import type { HistorySegment } from "../fork-history.ts";
 import { historySegments, segmentWhere } from "./entry-history.ts";
 
 export async function recordUsageTx(
@@ -26,7 +27,9 @@ export async function recordUsageTx(
 		key,
 	);
 	const next = addUsage(existing ? parseUsage(existing.usage_json) : undefined, usage);
-	await tx.run(
+	await writeOne(
+		tx,
+		"usage",
 		`INSERT INTO ${host.prefix}usage (conversation_id, bucket, key, usage_json) VALUES (?, ?, ?, ?)
 			 ON CONFLICT(conversation_id, bucket, key) DO UPDATE SET usage_json = excluded.usage_json`,
 		conversationId,
@@ -39,35 +42,21 @@ export async function recordUsageTx(
 export async function resolveAsOfStateTx(
 	host: StoreHost,
 	tx: SqliteExecutor,
-	ownerConvId: number,
+	segments: readonly HistorySegment[],
 	namespace: string,
 	maxSeq: number,
 ): Promise<{ fork_policy: string; value_json: string } | undefined> {
-	let cur: number | null = ownerConvId;
-	let seqLimit = maxSeq;
-	while (cur !== null) {
+	for (const [index, segment] of segments.entries()) {
 		const row = await tx.get<{ fork_policy: string; value_json: string }>(
 			`SELECT fork_policy, value_json FROM ${host.prefix}state WHERE conversation_id = ? AND namespace = ? AND seq <= ? ORDER BY seq DESC LIMIT 1`,
-			cur,
+			segment.id,
 			namespace,
-			seqLimit,
+			Math.min(maxSeq, segment.maxSequence),
 		);
 		if (row) {
 			const policy = readForkPolicy(row.fork_policy);
-			return cur === ownerConvId || policy === "asOf" ? row : undefined;
+			return index === 0 || policy === "asOf" ? row : undefined;
 		}
-		const conv: ConvRow | undefined = await tx.get<ConvRow>(
-			`SELECT * FROM ${host.prefix}conversations WHERE id = ?`,
-			cur,
-		);
-		if (!conv || conv.parent_id === null || conv.fork_at_entry_id === null) break;
-		const forkEntry: { conversation_id: number; seq: number } | undefined = await tx.get<{
-			conversation_id: number;
-			seq: number;
-		}>(`SELECT conversation_id, seq FROM ${host.prefix}entries WHERE id = ?`, conv.fork_at_entry_id);
-		if (!forkEntry) break;
-		cur = conv.parent_id;
-		seqLimit = Math.min(seqLimit, forkEntry.seq);
 	}
 	return undefined;
 }
@@ -95,8 +84,8 @@ export async function getState<T = JsonValue>(
 ): Promise<T | undefined> {
 	validateStorageKey(namespace, "State namespace");
 	return host.db.readTransaction(async (tx) => {
-		await host.requireConvRow(tx, conversationId);
 		if (atEntryId === undefined) {
+			await host.requireConvRow(tx, conversationId);
 			return currentState<T>(host, tx, conversationId, namespace);
 		}
 		const segments = await historySegments(host, tx, conversationId);
@@ -107,7 +96,7 @@ export async function getState<T = JsonValue>(
 			atEntryId,
 		);
 		if (!target) throw new EntryNotVisible(conversationId, atEntryId);
-		const row = await resolveAsOfStateTx(host, tx, conversationId, namespace, target.seq);
+		const row = await resolveAsOfStateTx(host, tx, segments, namespace, target.seq);
 		return row ? (parseJson(row.value_json) as T) : undefined;
 	});
 }
@@ -157,7 +146,9 @@ async function putStateTx<T = JsonValue>(
 			options.idempotencyKey,
 		);
 		if (existing) return;
-		await tx.run(
+		await writeOne(
+			tx,
+			"idempotency",
 			`INSERT INTO ${host.prefix}idempotency (scope, idempotency_key, result_json) VALUES (?, ?, ?)`,
 			scope,
 			options.idempotencyKey,
@@ -183,7 +174,9 @@ async function putStateTx<T = JsonValue>(
 		);
 	}
 	const seq = await host.nextCounter(tx, "seq");
-	await tx.run(
+	await writeOne(
+		tx,
+		"state",
 		`INSERT INTO ${host.prefix}state (conversation_id, namespace, seq, fork_policy, value_json) VALUES (?, ?, ?, ?, ?)
 			 ON CONFLICT(conversation_id, namespace, seq) DO UPDATE SET fork_policy = excluded.fork_policy, value_json = excluded.value_json`,
 		conversationId,
@@ -232,8 +225,10 @@ export async function updateState<T = JsonValue>(
 		if (next === undefined) {
 			if (options.idempotencyKey !== undefined) {
 				const scope = `state:${conversationId}:${namespace}`;
-				await tx.run(
-					`INSERT OR IGNORE INTO ${host.prefix}idempotency (scope, idempotency_key, result_json) VALUES (?, ?, ?)`,
+				await writeOne(
+					tx,
+					"idempotency",
+					`INSERT INTO ${host.prefix}idempotency (scope, idempotency_key, result_json) VALUES (?, ?, ?)`,
 					scope,
 					options.idempotencyKey,
 					JSON.stringify(current === undefined ? {} : { value: current }),
@@ -270,7 +265,9 @@ export async function updateStateWithMemo<T = JsonValue, M = JsonValue>(
 		const proposed = updater(current === undefined ? undefined : cloneJson(current));
 		const next = proposed === undefined ? undefined : cloneJson(proposed);
 		if (next !== undefined) await putStateTx(host, tx, conversationId, namespace, next, options);
-		await tx.run(
+		await writeOne(
+			tx,
+			"memo",
 			`INSERT INTO ${host.prefix}memos (scope_key, value_json) VALUES (?, ?)`,
 			scopeKey,
 			JSON.stringify(value),
@@ -305,7 +302,9 @@ export async function recordUsage(
 				idempotencyKey,
 			);
 			if (existing) return;
-			await tx.run(
+			await writeOne(
+				tx,
+				"idempotency",
 				`INSERT INTO ${host.prefix}idempotency (scope, idempotency_key, result_json) VALUES (?, ?, 'true')`,
 				scope,
 				idempotencyKey,
@@ -362,7 +361,9 @@ export async function putMemo<T = JsonValue>(
 			);
 			return parseJson(requireStored(row, "memo").value_json) as T;
 		}
-		await tx.run(
+		await writeOne(
+			tx,
+			"memo",
 			`INSERT INTO ${host.prefix}memos (scope_key, value_json) VALUES (?, ?)
 				 ON CONFLICT(scope_key) DO UPDATE SET value_json = excluded.value_json`,
 			scopeKey,

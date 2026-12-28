@@ -1,6 +1,6 @@
 import { createRegistry } from "@tome/agent";
-import { expect, test } from "vitest";
-import { createInMemoryMcpPair, McpManager, type McpToolDefinition } from "../src/index.ts";
+import { expect, test, vi } from "vitest";
+import { createInMemoryMcpPair, McpClient, McpManager, type McpToolDefinition } from "../src/index.ts";
 
 function catalog() {
 	const [transport, server] = createInMemoryMcpPair();
@@ -419,13 +419,15 @@ test("a registry veto keeps the current connection reachable for removal after t
 			errors.push(error);
 		},
 	});
-	await manager.addServer({ id: "stock", transport: catalog().transport });
+	const current = catalog();
+	await manager.addServer({ id: "stock", transport: current.transport });
 	const first = manager.client("stock");
 	const release = registry.beforeChange?.(() => {
 		throw Error("Still in use");
 	});
 	try {
 		await expect(manager.removeServer("stock")).rejects.toThrow("Still in use");
+		await expect(manager.addServer({ id: "stock", transport: current.transport })).rejects.toThrow("Still in use");
 		expect(manager.client("stock")).toBe(first);
 		const replacement = catalog();
 		const failed = new Error("Failed to discard the unused transport");
@@ -579,3 +581,62 @@ test.each([0, 1, 2])(
 		}
 	},
 );
+
+test("refreshes queued by the transport cannot publish a stale result after a newer one", async () => {
+	const app = catalog();
+	const manager = new McpManager();
+	try {
+		await manager.addServer({ id: "docs", transport: app.transport, prefix: "docs_" });
+		const client = manager.client("docs");
+		if (!client) throw new Error("Missing client");
+		const stale = Promise.withResolvers<readonly McpToolDefinition[]>();
+		let next: Promise<unknown> | undefined;
+		const fetch = vi.spyOn(client, "listTools").mockImplementationOnce(() => {
+			next = manager.refreshServer("docs");
+			return stale.promise;
+		});
+		const first = manager.refreshServer("docs");
+		await new Promise<void>((resolve) => setImmediate(resolve));
+		const started = fetch.mock.calls.length;
+		stale.resolve([]);
+		await Promise.all([first, next]);
+		expect(started).toBe(1);
+		expect(fetch).toHaveBeenCalledTimes(2);
+		expect(manager.listServers()[0]?.toolCount).toBe(1);
+	} finally {
+		await manager.close();
+	}
+});
+
+test("ignores callbacks already in flight after a server is replaced", async () => {
+	const onClose = vi.spyOn(McpClient.prototype, "onClose");
+	const onList = vi.spyOn(McpClient.prototype, "onListChange");
+	const reloaded = vi.fn();
+	const manager = new McpManager({ onServerReload: reloaded });
+	try {
+		const first = catalog();
+		const send = vi.spyOn(first.transport, "send");
+		const clientInfo = { name: "me", version: "1" };
+		await manager.addServer({
+			id: "a",
+			transport: first.transport,
+			clientInfo,
+			clientCapabilities: { notes: {} },
+			inputHandlers: { "roots/list": () => ({ roots: [] }) },
+			logLevel: "error",
+		});
+		expect(send.mock.calls[0]?.[0]).toMatchObject({ params: { clientInfo, capabilities: { notes: {}, roots: {} } } });
+		const staleClose = onClose.mock.calls[0]?.[0];
+		const staleList = onList.mock.calls[0]?.[0];
+		if (!staleClose || !staleList) throw new Error("Missing subscription");
+		await manager.addServer({ id: "a", transport: catalog().transport });
+		await staleList(new Set(["tools"]));
+		staleClose();
+		expect(reloaded).toHaveBeenCalledTimes(2);
+		expect(manager.listServers()).toMatchObject([{ connected: true, toolCount: 1 }]);
+	} finally {
+		await manager.close();
+		onClose.mockRestore();
+		onList.mockRestore();
+	}
+});

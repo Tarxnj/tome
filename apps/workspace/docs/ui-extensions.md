@@ -2,7 +2,7 @@
 
 **Settings → Plugins** has two scopes. [Host plugins](app-extensions.md#turn-host-features-on-or-off) affect everyone using the host. **This device** controls the workspace, conversation views and installed panels in the current browser or desktop profile. These display changes take effect immediately.
 
-[Ask tome in chat](#ask-for-a-new-view) for a widget or panel. Review it in the file preview and install it on this device. If you already have a trusted tome HTML file, open **Settings → Plugins → Install from file**. The [counter example](#install-a-file-on-this-device) runs locally without credentials. Use **Load workspace module** to replace React views with trusted code.
+[Ask tome in chat](#ask-for-a-new-view) for a widget or panel. Review it in the file preview and install it on this device. If you already have a trusted tome HTML file, open **Settings → Plugins → Install from file**. The [counter example](#install-a-file-on-this-device) runs locally without credentials. Use **Load workspace module** to change a layout or [combine controls from several trusted files](#combine-workspace-controls).
 
 The switch for an installed view hides it without deleting its saved state. **Remove plugin** deletes a local installation and its state. If this device blocks deletion of the saved data, allow browser storage and try again. Installing a new file under a previously removed ID starts with empty state.
 
@@ -63,6 +63,62 @@ export default function notes({ React, MessageInput }) {
 }
 ```
 
+## Combine workspace controls
+
+Keep one layout and install controls from several files. For example, you can keep Studio's draft counter, ask for citations and see a word count in Files.
+
+1. Open **Settings → Plugins → Chat workspace → Load workspace module**. Choose [reading-tools.mjs](../examples/reading-tools.mjs) and review the code. Select **Add controls only**.
+2. If projects are available, choose one or **All workspaces on this device**. Choose **Trust and install**. The controls appear when you leave Plugins.
+3. Draft a question and click **Cite sources**. Check the added sentence before sending. Open a text or Markdown file under **Files** to see its word count. For a truncated file the badge counts only the visible excerpt.
+4. Return to **Chat workspace** to disable the file or remove it. Opening an updated file with the same name keeps its installation type and enabled state. Select **Keep current assignments** to preserve its scope. To switch between a layout and controls, remove the old installation first. If another tab changes the file during review, open it again.
+
+A module in this mode can supply `parts`, `commands` or `AbovePrompt`. Layout components and direct control overrides belong to the primary workspace. For example, this file adds a button to the draft and a label after the selected model.
+
+```js
+export default function references({ React, ui }) {
+	return {
+		parts: [
+			{
+				slot: "PromptActions",
+				render({ draft, disabled, replaceDraft }) {
+					return React.createElement(
+						ui.Button,
+						{
+							type: "button",
+							size: "sm",
+							disabled,
+							onClick: () => replaceDraft(draft + " Include references."),
+						},
+						"Ask for references",
+					);
+				},
+			},
+			{ slot: "ModelPicker", render: () => React.createElement("small", null, "Research") },
+		],
+	};
+}
+```
+
+Each entry in `parts` has a case-sensitive `slot`, a React component called `render` and an optional finite number `order` (default 0). The [place definitions](../web/src/extensions/workspace-parts.tsx) include these locations for extra content.
+
+| Location                       | Values available to the component                                                          |
+| ------------------------------ | ------------------------------------------------------------------------------------------ |
+| `Sidebar`, `Home`              | `navigate(path)`                                                                           |
+| `ChatHeader`                   | `channelId` and `navigate(path)`                                                           |
+| `AbovePrompt`, `PromptActions` | `draft`, `disabled`, `busy`, `channelId` and `replaceDraft(text)`                          |
+| `PanelHeader`, `PanelActions`  | `channelId`, `active`, available `panels` and `show(id)`                                   |
+| `Steps`                        | `channelId`, `replyId` and `active`                                                        |
+| `Queue`                        | `channelId`, `message`, `delivery` (steer or followUp) and `status` (queued or unanswered) |
+| `Subagents`                    | `channelId`, child `runs` and `openThread(id)` when available                              |
+| `DeviceAccess`                 | Connection and pairing flags, device counts and guest access status                        |
+| `Share`                        | `channelId`, `memberCount` and `onlineCount`                                               |
+
+The [individual controls](#replace-one-control), `Message`, `ToolCall` and `Spinner` also accept parts. Include `replace: true` to take the control's place. Render `children` to keep its original behavior. For example, Reading Tools wraps `FilePreview` and leaves the editor alone. Other parts follow that control and receive its data without its children. A custom layout can keep a location available by rendering its standard view or by calling `React.createElement(WorkspaceOutlet, { slot, value })` with the factory's `WorkspaceOutlet` and the values for that location.
+
+Lower order numbers come first. Ties use the primary workspace first, then filenames in alphabetical order, then file declaration order. Only the first replacement at a location runs. If it throws during rendering, tome tries the next replacement or restores the original control. A failed part leaves its siblings available. Open **Manage plugins** to disable a broken module. This recovery page skips the custom interface.
+
+Each file runs as trusted JavaScript. A project assignment selects where to load it. The file still has your signed-in access. Disabling controls removes their views and commands from open tabs. Reload to clear code that ran outside React. See [what trusted modules can access](security.md).
+
 ## Replace one control
 
 The [workspace types](../web/src/extensions/workspace-context.ts) describe the inputs. Return just the keys you need. Each control below receives the built-in React element as `children`. Render it once to keep the usual behavior, or return your own accessible control. Return `children` for inputs your module does not handle.
@@ -101,8 +157,11 @@ export default function writing({ React, ui }) {
 | `CommandMenu`                      | The message input supplies `id`, `label`, `items`, `selected`, `onSelect(index)` and `onChoose(item)`. Preserve the listbox ID and keyboard selection.                                                                                           |
 | `ThreadSidebar`                    | The thread details panel receives `detail`, `catalogue`, `changes`, `select(tab)`, `navigate(path)` and `close()`.                                                                                                                               |
 | `ReplyStatus`                      | `phase` is `waiting`, `thinking`, `summary` or `finished`. `seconds` measures the current wait. The summary itself stays in the transcript.                                                                                                      |
+| `TitleBar`                         | The conversation header receives `channelId`, `title`, `phone` and `navigate(path)`.                                                                                                                                                             |
+| `PhoneNavigation`                  | The mobile menu supplies `items` with IDs, labels, active flags and click handlers, plus `close()`.                                                                                                                                              |
+| `FilePreview`                      | The Files viewer receives `channelId`, `path`, preview `content` and `truncated`.                                                                                                                                                                |
 
-Text fields are `userName` and `defaultWorkspaceDir`. The `conversationView` and `askFirst` switches use booleans. The appearance fields `language`, `wallpaper`, `mode`, `font`, `bubbles`, `textSize`, `readingWidth`, `motion` and `sound` supply `choices`. The built-in wallpaper control covers Black (`Plain`) and Nocturne. Photo uploads stay separate. The `chatVisibility` and `chatBlur` sliders supply `min`, `max` and `disabled`. Pass an integer within those bounds. A custom field saves through the usual handler, so a workspace-wide setting still applies across projects.
+Text fields are `userName` and `defaultWorkspaceDir`. The `conversationView` and `askFirst` switches use booleans. The appearance fields `language`, `wallpaper`, `mode`, `font`, `bubbles`, `textSize`, `readingWidth`, `chatActivity`, `motion` and `sound` supply `choices`. The `chatActivity` choice is local to the device. Its values are `Standard`, `Compact`, `Summaries` and `Expanded`. A palette or appearance proposal cannot change it. The built-in wallpaper control covers Black (`Plain`) and Nocturne. Photo uploads stay separate. The `chatVisibility` and `chatBlur` sliders supply `min`, `max` and `disabled`. Pass an integer within those bounds. A custom field saves through the usual handler, so a workspace-wide setting still applies across projects.
 
 Call the factory's `useWorkspaceInfo()` hook inside your component to read `workspaceId`, `profileId`, `projectId` and `channelId`. Standard has an empty workspace ID. A personal chat has a null project ID and Home has a null channel ID. Module code can run anywhere the module is selected. Project assignment controls presentation only. It never limits the privileges of trusted JavaScript.
 
@@ -132,12 +191,12 @@ A [workspace](../web/src/extensions/workspace-context.ts) can return these optio
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `Message`     | `author` (user or assistant), `text`, `streaming`, `children`                                                                  |
 | `ToolCall`    | `tool`, its `steps` and `children` for each tool row, including a nested call                                                  |
-| `Spinner`     | `children` for the waiting indicator                                                                                           |
+| `Spinner`     | `retrying` and `children` for the waiting indicator                                                                            |
 | `AbovePrompt` | `draft`, `busy`, `disabled`, `channelId` (null on Home) and `replaceDraft(text)` to edit without sending                       |
 | `Backdrop`    | `surface` (home or chat), optional `path`, `busy` and `replyId`. The layer is decorative. Honor reduced motion.                |
 | `commands`    | An array of `{ slug, title, run }`. The client calls `run({ args, channelId, busy, applyTheme })` locally, even during a turn. |
 
-Commands use up to 48 lowercase letters, digits and hyphens, starting with a letter. Use a distinct slug for each. Built-in actions and saved skills take precedence. Selecting a local command sends no chat message. Trusted code can still make its own network requests.
+Commands use up to 48 lowercase letters, digits and hyphens, starting with a letter. Use a distinct slug for each. Built-in actions and saved skills take precedence. For duplicate local slugs the primary workspace wins, followed by enabled controls in filename order. Selecting a local command sends no chat message. Trusted code can still make its own network requests.
 
 In a component, call the factory’s `useDeviceTheme()` hook to get `resolvedTheme` and `applyTheme`. Pass a [theme object](desktop-and-cli.md#customize-the-desktop-theme) to `applyTheme` to save a theme on the current device. Call the returned function to restore the previous settings. To share just the colors or motion, distribute a JSON theme.
 
@@ -232,6 +291,8 @@ Ask “Give the sky a deep teal color and the horizon a soft mint glow. Move Fil
 2. Choose **Cancel** or press Escape to leave the device as it was. **Keep changes** saves the proposal on this device.
 3. Choose **Undo** on the same card before leaving the chat or reloading. After a reload, change the settings manually or load a saved layout.
 
+Undo also restores pins when the project uses a saved layout. Other project choices, such as its opening panel, stay as you last set them. Changing the pinned order or number afterward removes Undo for that proposal.
+
 Try “Use a dark gradient background with a navy sky, a pink horizon and gentle drift. Show both speakers in bubbles and use a serif font.” Try “Keep the wallpaper at half strength in chat and blur it by 4 pixels.” Both controls also work with a trusted workspace’s `Backdrop`. Zero visibility unmounts the chat backdrop, so release any animation loops and graphics resources during cleanup. You can also request custom accent colors for light and dark mode, a reply chime, text size, reading width or the order of built-in destinations. Choosing an accent replaces an imported palette. To supply a personal photo, open **Settings → Appearance**. To remove this tool from one agent, use **Tool access**. To omit the entire group at startup, use `--without appearance`.
 
 ### Ask for a new view
@@ -239,6 +300,26 @@ Try “Use a dark gradient background with a navy sky, a pink horizon and gentle
 Try “Build me a Home widget that keeps a short reading list. Send it here as a tome extension.” An agent with file writing and sharing enabled can send a self-contained HTML file. Open its preview. Scripts stay off during preview. Inspect the file and choose **Review installation**. Choose **Install on this device** only if you trust it. Manage it under **Settings → Plugins**. Another device needs its own installation.
 
 A widget runs in an isolated frame with its own saved state. It cannot grant the agent new permissions. Only the owner should change tool access, credentials, trusted host modules and approval policy. You can ask for a reading list without handing the widget access to your files.
+
+## Send a widget to a chat
+
+Use a UTF-8 HTML file with a [view header](#install-a-file-on-this-device) on the first line. Include `"widget"` in `views`. Keep the whole file within 256 KiB. Ask the agent to share the file with `send_file`. To add a version, send another file with the same widget ID in the same chat. Changing the ID starts a separate collection.
+
+Open [the widget preview](chat-and-voice.md#use-a-widget-from-chat) to run it on demand. This option applies to eligible files the agent shares after the widget history migration. An uploaded file or a plain HTML document opens in the static viewer. If you install a copy on Home, that copy stores its data separately on the current device.
+
+The widget can call `await window.tome.save(value)`. Wait for `true` before you confirm the save. A conflict returns `false`. Stop editing until the user reloads the current value. The workspace stores one JSON value per save and offers the last 32 revisions per file. Put independent inputs in separate object fields so that two windows can save their edits together. A list is a single field. After a merge, choose **Reload** to see the other window’s changes. Each new file starts with empty state unless the owner copies earlier data. Check the shape of saved values before using them.
+
+### Suggest a follow-up from a widget
+
+A running chat widget can offer a short message to its owner in a writable chat.
+
+```js
+document.querySelector("#suggest").addEventListener("click", () => {
+	window.tome.offerDraft?.("Compare the annual price for eight seats.");
+});
+```
+
+Use plain text of at most 2,000 UTF-16 code units. The workspace rejects blank suggestions, control characters and invisible formatting. It normalizes line breaks and expands tabs. It shows one suggestion at a time outside the widget and accepts at most one per second. Dismissing a suggestion silences the running widget. The widget receives no access to the draft and no indication of whether the owner accepted it. Installed Home widgets and static previews have no draft method.
 
 ## Arrange the workspace
 
@@ -258,18 +339,32 @@ Save the following as `counter.html` and choose **Install from file**. The count
 ```html
 <!-- tome {"id":"counter","name":"Counter","views":["panel","widget"]} -->
 <button type="button"></button>
+<output role="status"></output>
 <script>
   const { state, save } = window.tome
   const button = document.querySelector("button")
+  const output = document.querySelector("output")
   let count = state.count ?? 0
   button.textContent = "Count " + count
-  button.onclick = () => {
-    count += 1
-    save({ count })
-    button.textContent = "Count " + count
+  button.onclick = async () => {
+    button.disabled = true
+    try {
+      const next = count + 1
+      if (await save({ count: next })) {
+        count = next
+        button.textContent = "Count " + count
+        output.textContent = ""
+      } else {
+        output.textContent = "Could not save. Try again."
+      }
+    } finally {
+      button.disabled = false
+    }
   }
 </script>
 ```
+
+The example waits for `save` to confirm the change before showing a new count. If storage is full, the previous count stays visible and you can retry.
 
 Keep the JSON header on the first line. Use an ID of up to 64 characters beginning with a lowercase letter. The other characters can be lowercase letters, digits or hyphens. Give it a name of 1–64 characters. List each view once. Include the styles and scripts in the same file. The file picker accepts up to 1 MiB and the HTML after the header can contain up to 262,144 characters.
 
@@ -285,15 +380,15 @@ Widgets and settings fit their content up to 320 pixels high and scroll beyond t
 
 Each view gets its own document. Read these values from `window.tome` when the view opens.
 
-| Member        | Meaning                                                                           |
-| ------------- | --------------------------------------------------------------------------------- |
-| `view`        | One of the three view names above                                                 |
-| `theme`       | The resolved `light` or `dark` theme                                              |
-| `accent`      | The accent color, also available as CSS `var(--accent)`                           |
-| `state`       | The last JSON value saved on this device, initially `{}`                          |
-| `save(value)` | Replaces the saved value for this extension. Use up to 16,384 characters of JSON. |
+| Member        | Meaning                                                                                |
+| ------------- | -------------------------------------------------------------------------------------- |
+| `view`        | One of the three view names above                                                      |
+| `theme`       | The resolved `light` or `dark` theme                                                   |
+| `accent`      | The accent color, also available as CSS `var(--accent)`                                |
+| `state`       | The last saved value for the installed extension or the open chat file, initially `{}` |
+| `save(value)` | Replaces the saved value for this extension. Use up to 16,384 characters of JSON.      |
 
-Save changes as they happen. A theme change or host update can recreate a view. Invalid or oversized values leave the previous save intact. If device storage refuses a write, `tome.state` returns to its last saved value unless a newer edit is pending. A successful save clears the warning. The app loads saved data when opening a view. Simultaneous views do not synchronize edits. Device and host extensions have separate storage even when their IDs match. Browser storage belongs to the current site and profile. Clearing it erases local installations and preferences. Workspace backups omit them.
+Save changes as they happen. A theme change updates `tome.theme`, `tome.accent`, and the frame colors in place. A host update can recreate a view. For valid input, `save` returns a promise that resolves to `true` on success or `false` on failure. A value that cannot be serialized or exceeds the size limit throws before a write. Invalid or oversized values leave the previous save intact. If device storage refuses a write, `tome.state` returns to its last saved value unless a newer edit is pending. A successful save clears the warning. The app loads saved data when opening a view. Simultaneous views do not synchronize edits. Device and host extensions have separate storage even when their IDs match. Browser storage belongs to the current site and profile. Clearing it erases local installations and preferences. Workspace backups omit them.
 
 Install only code you trust. Panels, widgets and settings run JavaScript in a sandboxed frame. A view can display arbitrary controls and consume resources. These three views receive the context above. They have no access to chat history, credentials, host commands or tool calls. Use [agent extensions](connections-and-skills.md#extend-an-agent-in-node) for model tools and jobs.
 

@@ -1,4 +1,4 @@
-import { copyJson, isJsonValue, jsonEqual, type JsonValue, type JsonObject } from "../json.ts";
+import { cloneJson, copyJson, isJsonValue, jsonEqual, type JsonValue, type JsonObject } from "../json.ts";
 
 type Path = (string | number)[];
 export type JsonEdit =
@@ -54,25 +54,43 @@ function textChanges(before: string, after: string, path: Path): JsonEdit[] {
 	return [["set", path, after]];
 }
 
-function record(value: JsonValue): value is JsonObject {
+function setField(record: JsonObject, key: string, value: JsonValue) {
+	Object.defineProperty(record, key, { value, enumerable: true, writable: true, configurable: true });
+}
+
+function record(value: JsonValue | undefined): value is JsonObject {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+// Keep one link per descent. Only changed leaves need an allocated wire path.
+type Trail = { key: string | number; parent: Trail | null };
+function pathFor(trail: Trail | null): Path {
+	const keys: Path = [];
+	for (let link = trail; link; link = link.parent) keys.push(link.key);
+	return keys.reverse();
+}
+interface Visit {
+	before: JsonValue | undefined;
+	after: JsonValue;
+	trail: Trail | null;
+}
 /** Compute edits against an exact JSON base. Object keys and array indexes stay distinct on the wire. */
 export function diffJson(before: unknown, after: unknown, options: JsonDiffOptions = {}): JsonEdit[] {
 	if (!isJsonValue(before) || !isJsonValue(after)) throw new TypeError("Expected strict JSON.");
 	const edits: JsonEdit[] = [];
-	function visit(a: JsonValue, b: JsonValue, path: Path) {
-		if (a === b) return;
+	const pending: Visit[] = [{ before, after, trail: null }];
+	for (let current = pending.pop(); current !== undefined; current = pending.pop()) {
+		const { before: a, after: b, trail } = current;
+		if (a === b) continue;
 		if (options.text && typeof a === "string" && typeof b === "string") {
-			edits.push(...textChanges(a, b, path));
+			edits.push(...textChanges(a, b, pathFor(trail)));
 		} else if (Array.isArray(a) && Array.isArray(b)) {
 			if (a.length === b.length) {
-				for (const [i, old] of a.entries()) {
-					const value: JsonValue | undefined = b[i];
-					if (value !== undefined) visit(old, value, [...path, i]);
+				for (let i = b.length - 1; i >= 0; i--) {
+					const next = at(b, i);
+					if (a[i] !== next) pending.push({ before: a[i], after: next, trail: { key: i, parent: trail } });
 				}
-				return;
+				continue;
 			}
 			let from = 0;
 			while (from < a.length && from < b.length && jsonEqual(a[from], b[from])) from++;
@@ -82,17 +100,15 @@ export function diffJson(before: unknown, after: unknown, options: JsonDiffOptio
 				end--;
 				until--;
 			}
-			edits.push(["splice", path, from, end - from, structuredClone(b.slice(from, until))]);
+			edits.push(["splice", pathFor(trail), from, end - from, cloneJson(b.slice(from, until))]);
 		} else if (record(a) && record(b)) {
-			for (const k of Object.keys(a)) if (!Object.hasOwn(b, k)) edits.push(["remove", [...path, k]]);
-			for (const [k, v] of Object.entries(b)) {
-				const old = a[k];
-				if (Object.hasOwn(a, k) && old !== undefined) visit(old, v, [...path, k]);
-				else edits.push(["set", [...path, k], structuredClone(v)]);
+			for (const k of Object.keys(a)) if (!Object.hasOwn(b, k)) edits.push(["remove", [...pathFor(trail), k]]);
+			for (const [key, value] of Object.entries(b).reverse()) {
+				const old = Object.hasOwn(a, key) ? a[key] : undefined;
+				if (old !== value) pending.push({ before: old, after: value, trail: { key, parent: trail } });
 			}
-		} else edits.push(["set", path, structuredClone(b)]);
+		} else edits.push(["set", pathFor(trail), copyJson(b)]);
 	}
-	visit(before, after, []);
 	return edits;
 }
 function invalid(): never {
@@ -101,8 +117,8 @@ function invalid(): never {
 function at(value: JsonValue, key: JsonValue | undefined): JsonValue {
 	if (Array.isArray(value) && typeof key === "number" && Number.isSafeInteger(key))
 		return value[key] === undefined ? invalid() : value[key];
-	if (record(value) && typeof key === "string" && Object.hasOwn(value, key)) {
-		const item = value[key];
+	if (record(value) && typeof key === "string") {
+		const item = Object.hasOwn(value, key) ? value[key] : undefined;
 		if (item !== undefined) return item;
 	}
 	return invalid();
@@ -158,13 +174,47 @@ export function applyDelta(base: unknown, edits: unknown): JsonValue {
 			at(target, key);
 			target[key] = replacement;
 		} else if (record(target) && typeof key === "string") {
-			Object.defineProperty(target, key, {
-				value: replacement,
-				enumerable: true,
-				writable: true,
-				configurable: true,
-			});
+			setField(target, key, replacement);
 		} else return invalid();
+	}
+	return root;
+}
+
+type Field = JsonValue | undefined;
+function field(record: JsonObject, key: string) {
+	return Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
+/** Combine independent edits to a shared JSON value. Arrays are atomic.
+ * Returns undefined on overlap. Use coalesce for idempotent edits that can agree on the same value.
+ */
+export function mergeJson(
+	base: unknown,
+	proposed: unknown,
+	stored: unknown,
+	{ overlap = "reject" }: { overlap?: "reject" | "coalesce" } = {},
+): JsonValue | undefined {
+	const conflict = Symbol();
+	const records: [JsonObject, JsonObject, JsonObject][] = [];
+	function combine(before: Field, local: Field, remote: Field): Field | typeof conflict {
+		if (record(before) && record(local) && record(remote)) {
+			records.push([before, local, remote]);
+			return local;
+		}
+		if (jsonEqual(before, local)) return remote;
+		if (jsonEqual(before, remote) || (overlap === "coalesce" && jsonEqual(local, remote))) return local;
+		return conflict;
+	}
+	const root = combine(copyJson(base), copyJson(proposed), copyJson(stored));
+	if (root === conflict) return undefined;
+	for (const [before, local, remote] of records) {
+		// Fields unique to the proposal are already in the detached output.
+		for (const key of new Set([...Object.keys(before), ...Object.keys(remote)])) {
+			const merged = combine(field(before, key), field(local, key), field(remote, key));
+			if (merged === conflict) return undefined;
+			if (merged === undefined) delete local[key];
+			else setField(local, key, merged);
+		}
 	}
 	return root;
 }

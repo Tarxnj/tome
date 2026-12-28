@@ -339,7 +339,6 @@ async function* frames(
 	const queue: unknown[] = [];
 	let wake: (() => void) | undefined,
 		stopped = false,
-		terminal = false,
 		failure: Error | undefined,
 		pendingCount = 0;
 	let pending = Promise.resolve();
@@ -347,97 +346,61 @@ async function* frames(
 		wake?.();
 		wake = undefined;
 	};
+	const stop = (error: Error) => {
+		if (stopped) return;
+		failure = error;
+		stopped = true;
+		notify();
+	};
+	const decodeFailure = (error: unknown) =>
+		stop(
+			error instanceof CodexProtocolError
+				? error
+				: new CodexProtocolError(`Invalid Codex WebSocket JSON: ${formatThrownValue(error)}`, undefined, error),
+		);
 	const acceptText = (text: string | undefined) => {
 		if (stopped || !text) return;
-		try {
-			const value = parseCodexFrame(text, "WebSocket");
-			if (
-				isRecord(value) &&
-				["response.completed", "response.done", "response.incomplete"].includes(String(value.type))
-			) {
-				terminal = true;
-				stopped = true;
-			}
-			queue.push(value);
-			notify();
-		} catch (error) {
-			failure =
-				error instanceof CodexProtocolError
-					? error
-					: new CodexProtocolError(`Invalid Codex WebSocket JSON: ${formatThrownValue(error)}`, text, error);
+		const value = parseCodexFrame(text, "WebSocket");
+		if (
+			isRecord(value) &&
+			typeof value.type === "string" &&
+			["response.completed", "response.done", "response.incomplete"].includes(value.type)
+		)
 			stopped = true;
-			notify();
-		}
+		queue.push(value);
+		notify();
 	};
-	const enqueueAsync = (task: () => Promise<void> | void) => {
+	// A Blob can resolve after the next message or close event. Preserve the wire order.
+	const enqueue = (task: () => Promise<void> | void) => {
 		pendingCount++;
-		pending = pending.then(task).finally(() => {
-			pendingCount--;
-		});
+		pending = pending
+			.then(task)
+			.catch(decodeFailure)
+			.finally(() => {
+				pendingCount--;
+			});
 	};
 	const message: SocketListener = (event) => {
 		if (stopped || !event || typeof event !== "object" || !("data" in event)) return;
-		if (pendingCount === 0) {
-			let decoded: string | Promise<string | undefined> | undefined;
-			try {
-				decoded = decodeSync(event.data);
-			} catch (error) {
-				failure = new CodexProtocolError(
-					`Invalid Codex WebSocket JSON: ${formatThrownValue(error)}`,
-					undefined,
-					error,
-				);
-				stopped = true;
-				notify();
-				return;
-			}
-			if (decoded === undefined || typeof decoded === "string") {
-				acceptText(decoded);
-				return;
-			}
-			enqueueAsync(async () => {
-				try {
-					acceptText(await decoded);
-				} catch (error) {
-					if (!stopped) {
-						failure = new CodexProtocolError(
-							`Invalid Codex WebSocket JSON: ${formatThrownValue(error)}`,
-							undefined,
-							error,
-						);
-						stopped = true;
-						notify();
-					}
-				}
+		if (pendingCount) {
+			enqueue(async () => {
+				if (!stopped) acceptText(await decodeSync(event.data));
 			});
 			return;
 		}
-		enqueueAsync(async () => {
-			if (stopped) return;
-			try {
-				acceptText(await decodeSync(event.data));
-			} catch (error) {
-				if (!stopped) {
-					failure = new CodexProtocolError(
-						`Invalid Codex WebSocket JSON: ${formatThrownValue(error)}`,
-						undefined,
-						error,
-					);
-					stopped = true;
-					notify();
-				}
-			}
-		});
+		try {
+			const decoded = decodeSync(event.data);
+			if (decoded === undefined || typeof decoded === "string") acceptText(decoded);
+			else enqueue(() => decoded.then(acceptText));
+		} catch (error) {
+			decodeFailure(error);
+		}
 	};
 	const finish =
 		(reason: (event: unknown) => Error): SocketListener =>
 		(event) => {
-			const apply = () => {
-				if (!terminal && !failure) failure = reason(event);
-				stopped = true;
-				notify();
-			};
-			if (pendingCount > 0) enqueueAsync(apply);
+			const apply = () => stop(reason(event));
+			if (pendingCount) enqueue(apply);
 			else apply();
 		};
 	const error = finish(socketError);
@@ -478,7 +441,6 @@ async function* frames(
 			}
 		}
 		if (failure) throw failure;
-		if (!terminal) throw new Error("WebSocket stream closed before response.completed");
 	} finally {
 		socket.removeEventListener("message", message);
 		socket.removeEventListener("error", error);

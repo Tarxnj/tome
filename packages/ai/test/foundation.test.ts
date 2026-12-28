@@ -151,13 +151,16 @@ describe("AI foundations", () => {
 	it("treats a process shim without an environment as an absent credential source", async () => {
 		const saved = globalThis.process;
 		let result: Promise<string | undefined>;
+		let exists: Promise<boolean>;
 		try {
 			Reflect.set(globalThis, "process", {});
+			exists = defaultProviderAuthContext().fileExists("~/.env");
 			result = defaultProviderAuthContext().env("ABSENT");
 		} finally {
 			Reflect.set(globalThis, "process", saved);
 		}
 		await expect(result).resolves.toBeUndefined();
+		await expect(exists).resolves.toBe(false);
 	});
 	it("times a final response unless its timestamp predates the stream", async () => {
 		const stream = new AssistantMessageEventStream();

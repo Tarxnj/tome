@@ -146,7 +146,7 @@ export async function readChannelDetail({
 
 	const timeout =
 		history !== "transfer" && !streaming.runId
-			? await applySettlement(db, channel.runtimeConversationId, messages)
+			? await readModelTimeout(db, channel.runtimeConversationId, messages)
 			: undefined;
 	const context = await conv?.readState(AgentContextState);
 	const assigned = onMachine(agent, context?.machine);
@@ -164,25 +164,12 @@ export async function readChannelDetail({
 	};
 }
 
-async function applySettlement(db: TomeDb, conversation: number, messages: TranscriptMessage[]) {
+async function readModelTimeout(db: TomeDb, conversation: number, messages: TranscriptMessage[]) {
 	const last = lastTurnMessage(messages) ?? messages.at(-1);
 	if (!last?.forkEntryId || last.errorMessage) return;
 	if (last.role !== "user" && !last.toolCalls?.length && !last.isCompaction) return;
 
-	if (last.toolCalls?.length) {
-		const answered = await db.sqlite.get(
-			`SELECT 1 FROM tome_submissions
-			 WHERE conversation_id = ? AND status = 'done' AND type = 'input'
-			   AND 'entry-' || json_extract(settlement_json, '$.answerEntryId') = ?
-			 ORDER BY id DESC LIMIT 1`,
-			conversation,
-			last.id,
-		);
-		if (answered) {
-			last.isToolAnswer = true;
-			return;
-		}
-	}
+	if (last.isToolAnswer) return;
 
 	// A long sequence of tools can push the input off the page. Anchor the receipt to
 	// the last stored entry we actually rendered, even if another request just arrived.

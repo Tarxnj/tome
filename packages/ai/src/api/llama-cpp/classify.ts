@@ -82,6 +82,7 @@ export function renderQuestion(context: ClassifierContext, id: string): LabeledQ
 	return { ...rendered, content: promptPrefix(context) + rendered.content };
 }
 export function labelProbabilities(logprobs: readonly number[], temperature: number): number[] {
+	if (logprobs.some((value) => !Number.isFinite(value))) throw new Error("llama.cpp requires finite label logprobs");
 	const max = Math.max(...logprobs),
 		weights = logprobs.map((value) => Math.exp((value - max) / temperature));
 	const total = weights.reduce((sum, value) => sum + value, 0);

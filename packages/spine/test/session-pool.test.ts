@@ -347,3 +347,154 @@ it("starts waiting conversations before retrying workers that failed with the qu
 		await pool.close();
 	}
 });
+
+it("shows only structured worker measurements, an idle process and time in the launch queue on demand", async () => {
+	vi.useFakeTimers();
+	vi.setSystemTime(1000);
+	let ids = [1, 2];
+	const measure = vi.fn(async () => ({ pid: 20, rss: 7000000, heap: 100000, cpuMs: 120, uptimeMs: 300 }));
+	const source = { settings: { files: ["privatefile"] }, runnable: async () => ids, exited: async () => {} };
+	const pool = new SessionPool(
+		source,
+		() => {
+			const shutdown = Promise.withResolvers<boolean>();
+			return {
+				lastActive: Date.now(),
+				done: shutdown.promise,
+				inspect: measure,
+				syncProviders() {},
+				reload() {},
+				async close() {
+					shutdown.resolve(false);
+				},
+			};
+		},
+		{ capacity: 1, idleMs: 1500, pollMs: 100 },
+	);
+	try {
+		await vi.advanceTimersByTimeAsync(100);
+		expect(measure).not.toHaveBeenCalled();
+		expect(await pool.inspect()).toMatchObject({
+			capacity: 1,
+			updating: false,
+			workers: [
+				{ id: 1, phase: "running", since: 1000, sample: { pid: 20, heap: 100000 } },
+				{ id: 2, phase: "queued", since: 1000 },
+			],
+		});
+		expect(measure).toHaveBeenCalledOnce();
+		ids = [];
+		await vi.advanceTimersByTimeAsync(120);
+		const snapshot = await pool.inspect();
+		expect(snapshot.workers).toHaveLength(1);
+		expect(snapshot.workers[0]?.phase).toBe("idle");
+		expect(JSON.stringify(snapshot)).not.toContain("privatefile");
+		await vi.advanceTimersByTimeAsync(2000);
+		expect((await pool.inspect()).workers).toEqual([]);
+	} finally {
+		await pool.close();
+	}
+});
+it("bounds slow worker inspection and rejects invalid pool options", async () => {
+	vi.useFakeTimers();
+	const source = { settings: { files: [] }, runnable: async () => [1], exited: async () => {} };
+	const launch = () => ({
+		lastActive: Date.now(),
+		done: new Promise<boolean>(() => {}),
+		inspect: () => new Promise<never>(() => {}),
+		syncProviders() {},
+		reload() {},
+		async close() {},
+	});
+	for (const options of [{ capacity: 0 }, { idleMs: -1 }, { pollMs: 0 }, { inspectMs: -1 }])
+		expect(() => new SessionPool(source, launch, options)).toThrow();
+	const pool = new SessionPool(source, launch, { inspectMs: 100 });
+	await vi.advanceTimersByTimeAsync(1);
+	const sample = pool.inspect();
+	await vi.advanceTimersByTimeAsync(110);
+	expect((await sample).workers).toEqual([expect.objectContaining({ id: 1, phase: "running" })]);
+	await pool.close();
+});
+
+it("shows starting, stopping and recovering workers without inspecting them", async () => {
+	vi.useFakeTimers();
+	const done = Promise.withResolvers<boolean>(),
+		closing = Promise.withResolvers<void>(),
+		recovery = Promise.withResolvers<void>();
+	const inspect = vi.fn(async () => {
+		throw Error("no sample");
+	});
+	let ready = false;
+	const ids = [8];
+	const pool = new SessionPool(
+		{ settings: { files: [] }, runnable: async () => ids, exited: () => recovery.promise },
+		() => ({
+			lastActive: Date.now(),
+			get ready() {
+				return ready;
+			},
+			done: done.promise,
+			inspect,
+			syncProviders() {},
+			reload() {},
+			close: () => closing.promise,
+		}),
+		{ pollMs: 5, idleMs: 0 },
+	);
+	try {
+		await vi.advanceTimersByTimeAsync(0);
+		const started = Date.now();
+		expect((await pool.inspect()).workers).toEqual([{ id: 8, phase: "starting", since: started }]);
+		expect(inspect).not.toHaveBeenCalled();
+		ready = true;
+		await vi.advanceTimersByTimeAsync(5);
+		const controller = new AbortController();
+		expect((await pool.inspect(controller.signal)).workers).toEqual([{ id: 8, phase: "running", since: started }]);
+		expect(inspect).toHaveBeenCalledOnce();
+		ids.pop();
+		await vi.advanceTimersByTimeAsync(5);
+		expect((await pool.inspect()).workers).toEqual([{ id: 8, phase: "stopping", since: started }]);
+		done.resolve(false);
+		await vi.advanceTimersByTimeAsync(0);
+		expect((await pool.inspect()).workers).toEqual([{ id: 8, phase: "recovering", since: started }]);
+		expect(inspect).toHaveBeenCalledOnce();
+	} finally {
+		done.resolve(false);
+		closing.resolve();
+		recovery.resolve();
+		await pool.close();
+	}
+});
+
+it("validates versioned files before publishing to an empty pool", async () => {
+	const ids: number[] = [];
+	const { pool, source, publish, history } = await sessions({ ids });
+	const gate = Promise.withResolvers<void>();
+	const check = vi.fn(async (files: readonly string[], contract: string) => {
+		expect(Object.isFrozen(files)).toBe(true);
+		if (contract === "bad") throw new Error("inconsistent model");
+		await gate.promise;
+	});
+	source.checkIdleModules = check;
+	try {
+		await expect(pool.changeModules(["a"], publish, "bad")).rejects.toThrow("inconsistent model");
+		expect(source.settings).toEqual({ files: ["original"] });
+		const input = ["b"];
+		const update = pool.changeModules(input, publish, "good");
+		input.push("c");
+		ids.push(1);
+		await vi.advanceTimersByTimeAsync(300);
+		expect(history).toEqual([]);
+		expect(check).toHaveBeenLastCalledWith(["b"], "good");
+		gate.resolve();
+		await update;
+		await vi.advanceTimersByTimeAsync(300);
+		expect(history).toEqual(["saved", "start1"]);
+		expect(source.settings).toEqual({ files: ["b"], contract: "good" });
+		await pool.changeModules(["d"], publish, "newer");
+		expect(check).toHaveBeenCalledTimes(2);
+	} finally {
+		gate.resolve();
+		await pool.close();
+	}
+});

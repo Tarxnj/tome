@@ -124,7 +124,7 @@ export type TomeMessagesRewriteImpact = {
 
 Kind: value.
 
-[Source declaration](../../../../../../packages/ai/src/api/tome/messages.ts#L269).
+[Source declaration](../../../../../../packages/ai/src/api/tome/messages.ts#L262).
 
 ```ts
 declare const stream: StreamFunction<"tome-messages", TomeMessagesOptions>;
@@ -136,7 +136,7 @@ Referenced declarations: [`StreamFunction`](../../provider-options.md#symbol-str
 
 Kind: value.
 
-[Source declaration](../../../../../../packages/ai/src/api/tome/messages.ts#L382).
+[Source declaration](../../../../../../packages/ai/src/api/tome/messages.ts#L375).
 
 ```ts
 declare const streamSimple: StreamFunction<"tome-messages", SimpleStreamOptions>;

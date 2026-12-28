@@ -1,5 +1,6 @@
 import { workspaceControl } from "@/extensions/workspace-context";
-import { useLabels, type Label } from "@/lib/language";
+import { useLabels } from "@/lib/language";
+import type { Label } from "@/languages/labels";
 import { isPairedDevice } from "@/lib/session-token";
 import { workLocationLabel } from "@/lib/display-format";
 import { useRef, useState } from "react";

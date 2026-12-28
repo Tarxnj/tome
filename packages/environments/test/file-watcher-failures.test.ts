@@ -1,5 +1,12 @@
-import type { FSWatcher, PathLike, WatchListener, WatchOptionsWithStringEncoding } from "node:fs";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import {
+	writeFileSync,
+	utimesSync,
+	type FSWatcher,
+	type PathLike,
+	type WatchListener,
+	type WatchOptionsWithStringEncoding,
+} from "node:fs";
+import { utimes, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT as context } from "@tome/spine/context";
@@ -12,7 +19,7 @@ const os = vi.hoisted(
 		failNext: string | undefined;
 		handles: FSWatcher[];
 		callbacks: WatchListener<string>[];
-		inspect?: (operation: "stat" | "lstat" | "readdir" | "readFile", path: PathLike) => void;
+		inspect?: (operation: "stat" | "lstat" | "readdir" | "readFile" | "readlink", path: PathLike) => void;
 		ignoreEvents: boolean;
 	} => ({
 		failNext: undefined,
@@ -44,6 +51,10 @@ vi.mock("node:fs/promises", async (original) => {
 	const actual = await original<typeof import("node:fs/promises")>();
 	return {
 		...actual,
+		readlink: async (...args: Parameters<typeof actual.readlink>) => {
+			os.inspect?.("readlink", args[0]);
+			return actual.readlink(...args);
+		},
 		readFile: async (...args: Parameters<typeof actual.readFile>) => {
 			if (typeof args[0] === "string") os.inspect?.("readFile", args[0]);
 			return actual.readFile(...args);
@@ -159,6 +170,7 @@ test.each([
 	[Object.assign(new Error("Directory I/O failed"), { code: "EIO" }), "invalid"],
 	[new Error("Directory provider failed"), "invalid"],
 	["Directory scan failed", "invalid"],
+	[Object.create(null), "invalid"],
 ] as const)("a later directory scan failure (%s) is normalized to %s and stops delivery", async (failure, code) => {
 	const cwd = await directory(),
 		changes: FileChange[] = [];
@@ -176,7 +188,10 @@ test.each([
 	await vi.waitFor(() => expect(changes).toHaveLength(1));
 	expect(changes[0]).toMatchObject({
 		kind: "failed",
-		error: { code, message: failure instanceof Error ? failure.message : failure },
+		error: {
+			code,
+			message: failure instanceof Error ? failure.message : typeof failure === "string" ? failure : "{}",
+		},
 	});
 	delete os.inspect;
 	await writeFile(join(cwd, "after-failure.txt"), "must not publish");
@@ -402,4 +417,47 @@ test("a metadata error cannot silently switch off Git-aware file listing", async
 		ok: false,
 		error: { message: expect.stringContaining("Metadata failed") },
 	});
+});
+
+test.skipIf(process.platform === "win32")("handles overlapping and dangling symlinks during a watch scan", async () => {
+	const cwd = await directory();
+	await symlink("missing/sub/file", join(cwd, "first"));
+	await symlink("first", join(cwd, "second"));
+	await symlink("missing", join(cwd, "third"));
+	const seen: string[] = [];
+	os.inspect = (operation, path) => {
+		if (operation === "readlink") {
+			seen.push(String(path));
+			if (path === join(cwd, "third")) throw Object.assign(new Error("replaced"), { code: "ENOENT" });
+		}
+	};
+	const watcher = getOrThrow(
+		await new NodeExecutionEnv({ cwd, watch: { mode: "native" } }).watch(
+			[{ path: "first" }, { path: "second" }, { path: "third" }, { path: "second/missing" }],
+			() => {},
+			context,
+		),
+	);
+	watchers.push(watcher);
+	expect(seen).toEqual(expect.arrayContaining(["first", "second", "third"].map((name) => join(cwd, name))));
+	expect(watcher.mode).toBe("native");
+});
+test("polling detects a content change even when metadata stays identical", async () => {
+	const cwd = await directory();
+	const path = join(cwd, "unchanged-time.txt");
+	await writeFile(path, "old");
+	const stamp = new Date(Math.floor(Date.now() / 1000) * 1000);
+	await utimes(path, stamp, stamp);
+	const changed: FileChange[] = [];
+	const watcher = getOrThrow(
+		await new NodeExecutionEnv({ cwd, watch: { mode: "polling", pollIntervalMs: 30 } }).watch(
+			[{ path: "unchanged-time.txt" }],
+			(change) => changed.push(change),
+			context,
+		),
+	);
+	watchers.push(watcher);
+	writeFileSync(path, "new");
+	utimesSync(path, stamp, stamp);
+	await expect.poll(() => changed).toContainEqual({ kind: "paths", paths: [path] });
 });

@@ -23,13 +23,16 @@ const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 async function files(env: ExecutionEnv, names: readonly string[]): Promise<void> {
 	for (const name of names) getOrThrow(await env.writeFile(name, "", context));
 }
+function listFiles(env: ExecutionEnv) {
+	if (!env.listFiles) throw new Error("The environment does not implement listFiles");
+	return env.listFiles.bind(env);
+}
 async function listing(
 	env: ExecutionEnv,
 	path: string,
 	options?: ListFilesOptions,
 ): Promise<{ entries: string[]; truncated: boolean }> {
-	if (!env.listFiles) throw new Error("The environment does not implement listFiles");
-	const value = getOrThrow(await env.listFiles(path, options, context));
+	const value = getOrThrow(await listFiles(env)(path, options, context));
 	const kinds = { file: "f", directory: "d", symlink: "l" };
 	return { entries: value.entries.map((entry) => `${kinds[entry.kind]} ${entry.path}`), truncated: value.truncated };
 }
@@ -452,16 +455,16 @@ export function createEnvConformance(options: EnvConformanceOptions): readonly E
 				a.deepEqual(await listing(env, ".", bound), { entries: ["f a", "f b"], truncated: true });
 			a.deepEqual(await listing(env, ".", { maxEntries: 3 }), { entries: ["f a", "f b", "f c"], truncated: false });
 			a.deepEqual(await listing(env, ".", { maxEntries: 0 }), { entries: [], truncated: true });
-			if (!env.listFiles) throw new Error("This environment must provide listFiles for listing tests.");
-			a.strictEqual(code(await env.listFiles(".", { maxEntries: -1 }, context)), "invalid");
-			a.strictEqual(code(await env.listFiles(".", { timeoutMs: 1.5 }, context)), "invalid");
+			const list = listFiles(env);
+			a.strictEqual(code(await list(".", { maxEntries: -1 }, context)), "invalid");
+			a.strictEqual(code(await list(".", { timeoutMs: 1.5 }, context)), "invalid");
 		});
 		add("listFiles fails on missing directories, files, and aborts", async (env) => {
 			getOrThrow(await env.writeFile("file", "", context));
-			if (!env.listFiles) throw new Error("This environment must provide listFiles for listing tests.");
-			a.strictEqual(code(await env.listFiles("missing", undefined, context)), "not_found");
-			a.strictEqual(code(await env.listFiles("file", undefined, context)), "not_directory");
-			a.strictEqual(code(await env.listFiles(".", undefined, cancelled())), "aborted");
+			const list = listFiles(env);
+			a.strictEqual(code(await list("missing", undefined, context)), "not_found");
+			a.strictEqual(code(await list("file", undefined, context)), "not_directory");
+			a.strictEqual(code(await list(".", undefined, cancelled())), "aborted");
 		});
 	}
 	if (options.symlinks !== false && options.listFiles)

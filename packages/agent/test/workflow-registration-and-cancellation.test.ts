@@ -129,51 +129,58 @@ describe("workflow registration and cancellation", () => {
 		}
 	});
 
-	it("propagates engine interruptions from joinChildren cancelAndDrain without masking in AggregateError", async () => {
-		const interruption = Object.assign(new Error("lease lost"), { name: "LeaseLostError" });
-		let drainCalled = false;
-		const fakeCtx: WorkflowContext = {
-			runId: "r-parent",
-			signal: new AbortController().signal,
-			now: async () => 0,
-			uuid: async () => "u",
-			step: async () => {
-				throw new Error("unexpected step");
-			},
-			sleepUntil: async () => {},
-			waitForSignal: async () => ({ kind: "timeout" as const }),
-			startChild: async () => {
-				throw new Error("unused");
-			},
-			waitForChild: async () => {
-				drainCalled = true;
-				return { status: "cancelled" as const };
-			},
-			waitForAnyChild: async () => ({
-				runId: "c1",
-				outcome: { status: "failed" as const, error: { message: "boom" } },
-			}),
-			nonCancellable: (fn) => fn(),
-		};
-		const children: ChildRunHandle[] = [
-			{
-				runId: "c1",
-				result: async () => ({ status: "failed", error: { message: "boom" } }),
-				cancel: async () => {
-					throw new Error("cancel error");
+	it.each(["interruption", "multiple", "one"])(
+		"drains only cancelled children and preserves the cause (%s)",
+		async (failure) => {
+			const interruption = Object.assign(new Error("lease lost"), { name: "LeaseLostError" });
+			const errors = [Error("first"), Error("second")];
+			const drained: string[] = [];
+			const fakeCtx: WorkflowContext = {
+				runId: "r-parent",
+				signal: new AbortController().signal,
+				now: async () => 0,
+				uuid: async () => "u",
+				step: async () => {
+					throw new Error("unexpected step");
 				},
-			},
-			{
-				runId: "c2",
-				result: async () => ({ status: "cancelled" }),
-				cancel: async () => {
-					throw interruption;
+				sleepUntil: async () => {},
+				waitForSignal: async () => ({ kind: "timeout" as const }),
+				startChild: async () => {
+					throw new Error("unused");
 				},
-			},
-		];
-		await expect(joinChildren(fakeCtx, "join", children, { policy: "failFast" })).rejects.toBe(interruption);
-		expect(drainCalled).toBe(false);
-	});
+				waitForChild: async (_, runId) => {
+					drained.push(runId);
+					return { status: "cancelled" as const };
+				},
+				waitForAnyChild: async () => ({
+					runId: "c1",
+					outcome: { status: "failed" as const, error: { message: "boom" } },
+				}),
+				nonCancellable: (fn) => fn(),
+			};
+			const children: ChildRunHandle[] = [
+				{
+					runId: "c1",
+					result: async () => ({ status: "failed", error: { message: "boom" } }),
+					cancel: async () => {
+						throw errors[0];
+					},
+				},
+				{
+					runId: "c2",
+					result: async () => ({ status: "cancelled" }),
+					cancel: async () => {
+						if (failure === "interruption") throw interruption;
+						if (failure === "multiple") throw errors[1];
+					},
+				},
+			];
+			const result = joinChildren(fakeCtx, "join", children, { policy: "failFast" });
+			if (failure === "multiple") await expect(result).rejects.toMatchObject({ name: "AggregateError", errors });
+			else await expect(result).rejects.toBe(failure === "interruption" ? interruption : errors[0]);
+			expect(drained).toEqual(failure === "one" ? ["c2"] : []);
+		},
+	);
 
 	it("rejects starting an unregistered WorkflowDefinition that collides on name and version", async () => {
 		const registered = defineWorkflow<null, { readonly ok: true }>({

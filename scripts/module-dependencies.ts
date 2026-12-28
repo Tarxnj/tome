@@ -33,6 +33,20 @@ export function moduleDependencies(source: ts.SourceFile) {
 	return { all, runtime, computed };
 }
 
+export function importedPackage(specifier: string) {
+	if (
+		specifier.startsWith(".") ||
+		specifier.startsWith("@/") ||
+		isBuiltin(specifier) ||
+		specifier === "cloudflare:workers"
+	)
+		return;
+	return specifier
+		.split("/")
+		.slice(0, specifier.startsWith("@") ? 2 : 1)
+		.join("/");
+}
+
 function workspaceLayer(file: string) {
 	if (file.startsWith("web/src/")) return "web";
 	if (file.startsWith("src/contracts/") || file.startsWith("tokens/src/")) return "shared";

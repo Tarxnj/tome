@@ -2,6 +2,7 @@ import { getEventListeners } from "node:events";
 import { assert, describe, expect, it } from "vitest";
 import { InMemoryTelemetryContext, NOOP_TELEMETRY_CONTEXT } from "@tome/telemetry";
 import {
+	type Context,
 	type ContextKey,
 	awaitWithContext,
 	BACKGROUND_CONTEXT,
@@ -63,6 +64,48 @@ describe("invocation contexts", () => {
 		expect(first.value(key)).toBe(1);
 		expect(second.value(key)).toBe(2);
 	});
+	it("preserves the signal, trace and values of an application-provided context", async () => {
+		const recorder = new InMemoryTelemetryContext();
+		const account = createContextKey<string>("account");
+		const project = createContextKey<number>("project");
+		const caller = withContextValue(account, "local", BACKGROUND_CONTEXT);
+		await recorder.startSpan({ name: "service" }, async (span) => {
+			const client = new AbortController();
+			const upstream: Context = {
+				abortSignal: client.signal,
+				telemetry: span,
+				value: (key) => caller.value(key),
+				toString: () => "client",
+			};
+			const request = withContextValue(project, 12, upstream);
+			expect(request.value(account)).toBe("local");
+			expect(request.value(project)).toBe(12);
+			expect(String(request)).toBe("client.WithValue(project)");
+			expect(withCancel(upstream).context.telemetry).toBe(span);
+			expect(withoutAbortSignal(upstream).telemetry).toBe(span);
+			expect(withTelemetry(span, upstream).abortSignal).toBe(client.signal);
+			await traceIn({ name: "query" }, (ctx) => ctx.telemetry.addEvent("ready"), request);
+			client.abort(new Error("caller disconnected"));
+			await expect(awaitWithContext(Promise.resolve(12), request)).rejects.toThrow("caller disconnected");
+		});
+		expect(recorder.getSpans().map((span) => span.name)).toEqual(["service", "query"]);
+	});
+
+	it("keeps long chains of scoped values readable without recursion", () => {
+		const actor = createContextKey<string>("actor");
+		const page = createContextKey<number>("page");
+		const caller = withCancel(withContextValue(actor, "reader", BACKGROUND_CONTEXT));
+		let current = caller.context;
+		for (let i = 0; i < 20_000; i++) current = withContextValue(page, i, current);
+		caller.cancel("closed");
+		expect(current.abortSignal?.reason).toBe("closed");
+		expect(current.telemetry).toBe(NOOP_TELEMETRY_CONTEXT);
+		expect(current.value(actor)).toBe("reader");
+		expect(current.value(page)).toBe(19_999);
+		expect(current.value(createContextKey("missing"))).toBeUndefined();
+		expect(String(current).endsWith(".WithValue(page)")).toBe(true);
+	});
+
 	it("captures an abort reason with a single read", async () => {
 		let reads = 0;
 		const expected = new Error("cancelled");

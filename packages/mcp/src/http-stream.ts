@@ -12,10 +12,13 @@ function decodeMessages(text: string, deliver: (message: McpTransportMessage) =>
 		if (atEnd && error instanceof SyntaxError) return false;
 		throw error;
 	}
-	if (Array.isArray(parsed)) {
-		for (const item of parsed) if (isTransportMessage(item)) deliver(item);
-	} else if (isTransportMessage(parsed)) deliver(parsed);
-	return true;
+	let delivered = false;
+	for (const item of Array.isArray(parsed) ? parsed : [parsed]) {
+		if (!isTransportMessage(item)) continue;
+		deliver(item);
+		delivered = true;
+	}
+	return delivered;
 }
 
 export async function* responseChunks(response: Response, signal: AbortSignal) {

@@ -18,7 +18,7 @@ A new invitation shares discussion posts. The agent, chat history and running pr
 
 ## Enable invitations
 
-Sharing is off by default. Open **Share → Open Devices** in the chat or **Settings → Devices** on the host. Under **Pair a phone**, [connect Tailscale](phone.md#set-up-the-host). Under **Guests**, choose **Enable invitations**. Inviting a guest does not require pairing a phone. The guest needs network access to your computer's private HTTPS address. If they use a different network, the network owner can [share just the computer](https://tailscale.com/docs/features/sharing) with their Tailscale account and restrict access to HTTPS on port 443. That network invitation is separate from the chat invitation.
+Sharing is off by default. Open **Share → Open Devices** in the chat or **Settings → Devices** on the host. Choose [Connect Tailscale](phone.md#set-up-the-host) under **Phone access**. Under **Guests**, choose **Enable invitations**. Inviting a guest does not require pairing a phone. The guest needs network access to your computer's private HTTPS address. If they use a different network, the network owner can [share just the computer](https://tailscale.com/docs/features/sharing) with their Tailscale account and restrict access to HTTPS on port 443. That network invitation is separate from the chat invitation.
 
 **Pause guest access** blocks requests over the private address while leaving your paired phones connected. Existing invitations and sessions can work again when you re-enable access if they are still valid. Remove a person from the discussion to revoke their access.
 
@@ -65,6 +65,8 @@ A guest with steering access sees their own pending requests above the input in 
 
 Only give steering to someone you trust to direct this agent. The agent uses your model credits and can use this chat’s tools, connected accounts and existing context. The owner handles approvals. **Discussion** posts never trigger work. Stopping a turn requires separate task access.
 
+Even a viewer invitation makes a chat shared. While anyone has guest access, new chat requests omit private history search (`search_history`) and app setup (`app_access`). If you share during a reply, both tools recheck access when called. They become available again on the next request after the last invitation expires or is revoked, if otherwise enabled.
+
 To end steering, clear the checkbox. Changing the role to **Viewer** or choosing **Keep chat private** also clears it. A posting or history limit pauses steering. Revoking access blocks new requests. It does not cancel work the host already accepted.
 
 ## Share a running app
@@ -97,7 +99,7 @@ Limits apply to existing links as well as new invitations. Turning a switch back
 
 1. Invite a guest once. On the owner’s screen, open **Share → People and groups**.
 2. Select the existing invitation. To apply one rule to several invitations, select them together and name the group. The group records that selection. It does not enroll future guests automatically.
-3. Choose the conversation, its project or the workspace. Project rules cover child projects. Both broad scopes include future user-started discussions. Start with viewer access. Editor access also permits posting where the project and chat allow it.
+3. Choose the conversation, its project or the workspace. Project rules cover child projects. Both broad scopes include future user-started discussions, including histories imported into that scope. Start with viewer access. Editor access also permits posting where the project and chat allow it.
 4. A guest opens the original link and selects an available discussion. Changing discussions never grants private history or task controls. Choose individual items to share with everyone in that discussion. **Individual grants only** removes the discussion-wide grant and leaves separately granted access in place.
 
 If a guest loses access to an additional discussion while viewing it, the browser returns to the original invitation and checks access again.

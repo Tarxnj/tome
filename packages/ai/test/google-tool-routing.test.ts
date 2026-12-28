@@ -62,6 +62,7 @@ for (const api of ["google-generative-ai", "google-vertex"] as const) {
 			});
 			const options: GoogleOptions = {
 				apiKey: "fixture",
+				headers: { "user-agent": null },
 				fetch,
 				maxRetries: 0,
 				...(choice !== undefined && { toolChoice: choice }),

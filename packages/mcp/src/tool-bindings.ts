@@ -21,13 +21,11 @@ export async function mcpToolBindings(
 	policy: "auto" | "safe" | "unsafe" = "auto",
 ) {
 	if (prefix.length > 45) throw new Error("MCP tool prefixes may contain at most 45 characters.");
-	const seen = new Set<string>();
 	const names = new Set<string>();
 	return Promise.all(
 		tools.map(async (tool) => {
 			const raw = tool.name;
-			if (!raw || seen.has(raw)) throw new Error("Expected a unique, non-empty MCP tool name.");
-			seen.add(raw);
+			if (!raw) throw new Error("Expected a non-empty MCP tool name.");
 			const suffix = localHelpers.has(raw)
 				? raw.replace(/^./, escapeCharacter)
 				: raw.replace(/_(?=x)|[^a-zA-Z0-9_-]/gu, escapeCharacter);
@@ -36,7 +34,7 @@ export async function mcpToolBindings(
 			const replay: "safe" | "unsafe" =
 				policy === "auto" ? (tool.annotations?.readOnlyHint === true ? "safe" : "unsafe") : policy;
 			const name = prefix + (await boundedMcpName(suffix, 64 - prefix.length));
-			if (names.has(name)) throw new Error("Conflicting registered MCP tool names.");
+			if (names.has(name)) throw new Error("Expected a unique MCP tool name after registration.");
 			names.add(name);
 			return {
 				tool,

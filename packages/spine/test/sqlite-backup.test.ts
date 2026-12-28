@@ -35,7 +35,7 @@ describe("backupNodeSqliteDatabase", () => {
 					/cannot match source/,
 				);
 			}
-			const res = await backupNodeSqliteDatabase(sourcePath, backupPath);
+			const res = await backupNodeSqliteDatabase(sourcePath, backupPath, { busyTimeoutMs: 1500 });
 			assert.equal(res.integrityOk, true);
 			assert.ok(res.bytes > 0);
 			assert.equal(res.path, backupPath);
@@ -206,15 +206,21 @@ it("discards a snapshot that fails verification or cannot be published", async (
 	const file = join(dir, "copy.sqlite");
 	const db = await openNodeSqliteDatabase(":memory:");
 	const prepare = DatabaseSync.prototype.prepare;
+	let integritySql = "SELECT 'broken page' AS integrity_check";
 	const native = vi.spyOn(DatabaseSync.prototype, "prepare").mockImplementation(function (
 		this: DatabaseSync,
 		sql: string,
 	) {
-		return prepare.call(this, sql === "PRAGMA integrity_check" ? "SELECT 'broken page' AS integrity_check" : sql);
+		if (sql !== "PRAGMA integrity_check") return prepare.call(this, sql);
+		return prepare.call(this, integritySql);
 	});
 	try {
 		await assert.rejects(backupNodeSqliteDatabase(db, file), /integrity check failed: broken page/);
+		integritySql = "SELECT 1 WHERE 0";
+		await assert.rejects(backupNodeSqliteDatabase(db, file), /integrity check failed: unknown error/);
 		native.mockRestore();
+		vi.mocked(link).mockRejectedValueOnce(new Error("no code"));
+		await assert.rejects(backupNodeSqliteDatabase(db, file), /no code/);
 		const denied = Object.assign(new Error("permission denied"), { code: "EACCES" });
 		vi.mocked(link).mockRejectedValueOnce(denied);
 		await assert.rejects(backupNodeSqliteDatabase(db, file), denied);
@@ -275,5 +281,29 @@ it("leaves detached journals untouched when creating a fresh backup", async () =
 	} finally {
 		await db.close();
 		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+it("keeps the snapshot failure visible when closing its source also fails", async () => {
+	const folder = await mkdtemp(join(tmpdir(), "tome-sqlite-source-"));
+	const path = join(folder, "state.db");
+	const closed = NodeSqliteDatabase.prototype.close;
+	const warn = vi.spyOn(process, "emitWarning").mockImplementation(() => {});
+	const closing = vi.spyOn(NodeSqliteDatabase.prototype, "close").mockImplementationOnce(async function (
+		this: NodeSqliteDatabase,
+	) {
+		await closed.call(this);
+		throw Error("cleanup failed");
+	});
+	try {
+		new DatabaseSync(path).close();
+		await assert.rejects(backupNodeSqliteDatabase(path, path), /cannot match source/);
+		assert.ok(
+			warn.mock.calls.some(([message]) => String(message).includes("Could not close the SQLite backup source")),
+		);
+	} finally {
+		closing.mockRestore();
+		warn.mockRestore();
+		await rm(folder, { recursive: true, force: true });
 	}
 });

@@ -1,5 +1,5 @@
 import { errorMessage } from "../errors.ts";
-import { readToolRecord } from "./tool-receipts.ts";
+import { assertToolControl, readToolRecord } from "./tool-receipts.ts";
 import { claimToolStep } from "./tool-step-claims.ts";
 import { resolveChildTool } from "./resolve-nested-tool.ts";
 import {
@@ -43,6 +43,7 @@ export function createNestedToolActivities(
 				if (previous) return previous;
 				const conversationId = parseConversationId(input.conversationId);
 				const registryToken = host.gateRegistryToken?.();
+				const observed = registryToken ?? host.registry.snapshot();
 				await clearPendingGates(host, conversationId, actCtx.runId, context, input.call.id);
 				let result: NestedToolGateResult;
 				if (
@@ -54,36 +55,38 @@ export function createNestedToolActivities(
 				} else {
 					const { agent, tool } = await resolveChildTool(host, conversationId, input, context);
 					const args = input.gate.arguments ?? input.call.arguments;
-					const checked = tool && validateAndPrepareArgs(tool, { ...input.call, arguments: args });
 					if (!tool)
 						result = {
 							kind: "blocked",
 							result: runtimeToolError("tool_unavailable", `Tool ${input.call.name} is not callable`),
 						};
-					else if (!checked?.ok)
-						result = {
-							kind: "blocked",
-							result: runtimeToolError("invalid_arguments", checked ? checked.message : "Invalid arguments"),
-						};
-					else
-						result = await runToolGate({
-							host,
-							agent,
-							tool,
-							call: { ...input.call, arguments: checked.args },
-							...(input.gate.arguments === undefined ? {} : { rawArguments: input.gate.arguments }),
-							hookApi: host.makeHookApi(
-								conversationId,
-								actCtx.runId,
-								actCtx.signal,
-								await host.env({ conversationId, agent }, context),
-								input.wake,
-							),
-							context,
-							signal: actCtx.signal,
-							startIndex: input.gate.arguments === undefined ? input.gate.index : 0,
-							...(registryToken === undefined ? {} : { registryToken }),
-						});
+					else {
+						const checked = validateAndPrepareArgs(tool, { ...input.call, arguments: args });
+						if (!checked.ok)
+							result = {
+								kind: "blocked",
+								result: runtimeToolError("invalid_arguments", checked.message),
+							};
+						else
+							result = await runToolGate({
+								host,
+								agent,
+								tool,
+								call: { ...input.call, arguments: checked.args },
+								...(input.gate.arguments === undefined ? {} : { rawArguments: input.gate.arguments }),
+								hookApi: host.makeHookApi(
+									conversationId,
+									actCtx.runId,
+									actCtx.signal,
+									await host.env({ conversationId, agent }, context),
+									input.wake,
+								),
+								context,
+								signal: actCtx.signal,
+								startIndex: input.gate.arguments === undefined ? input.gate.index : 0,
+								...(registryToken === undefined ? {} : { registryToken }),
+							});
+					}
 				}
 				if (result.kind === "sleep" && input.gate.arguments === undefined) {
 					result = { ...result, gate: { index: result.gate.index, sleep: result.gate.sleep } };
@@ -103,7 +106,8 @@ export function createNestedToolActivities(
 						context,
 					);
 					result = { ...result, recheckKey: key };
-					if (registryToken !== host.gateRegistryToken?.()) await host.wakeGate(actCtx.runId, key);
+					if (observed !== (host.gateRegistryToken?.() ?? host.registry.snapshot()))
+						await host.wakeGate(actCtx.runId, key);
 				}
 
 				const committed = await host.store.putMemo(doneKey, cloneJson(result), { ifAbsent: true }, context);
@@ -196,6 +200,7 @@ export function createNestedToolActivities(
 				} else {
 					const limits = resolveOutputLimits(tool);
 					let result = outcome.result;
+					assertToolControl(result.control);
 					const extraDiagnostics = [...outcome.diagnostics];
 					if (result.output !== undefined) {
 						const bounded = boundContent(result.output, limits);

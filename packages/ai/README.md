@@ -49,7 +49,7 @@ Ready.
 
 Set `maxRetries` to the number of additional transport attempts, using a nonnegative safe integer. `retryLimit(value)` checks this setting. Setting `maxRetries: 0` still allows a separate request for [strict-tool fallback](docs/tool-constraints.md#when-a-provider-rejects-a-strict-tool) or [thread recovery](docs/spec.md#sdk-protocol-compatibility). The shared retry helpers check for cancellation before calling the transport. Cancelling a request that has already started cannot undo work accepted by a provider.
 
-Pass an `AbortSignal` to stop waiting for response headers, a body read or a pending response or stream callback. The callback can still finish in the background. Use `timeoutMs` to bound request setup on Google, Vertex and Bedrock. The response can continue streaming after that deadline. See the [transport contracts](docs/spec.md) for retry and timeout scope.
+Pass an `AbortSignal` to stop waiting for response headers, a body read or a pending response or stream callback. The callback can still finish in the background. Use `timeoutMs` to bound request setup on Google, Vertex, Bedrock and Mistral. The response can continue streaming after that deadline. See the [transport contracts](docs/spec.md) for retry and timeout scope.
 
 Check `response.stopReason` before treating returned text as a completed answer. `error` and `aborted` can retain partial content; `toolUse` needs caller-owned tool execution; `deferred` needs a supporting provider's poll or fetch operation. The AI package returns calls and does not run agent tools by itself.
 
@@ -114,9 +114,11 @@ export function request(model: Model<"openai-responses">, apiKey: string) {
 }
 ```
 
+For Bedrock, [disabling tools](docs/spec.md#bedrock-family-controls) keeps prior tool results available as history without advertising any tools on the next request.
+
 For inline images in Anthropic Messages and Bedrock requests, use JPEG, PNG, GIF or WebP. Both adapters normalize `image/jpg` to `image/jpeg` and reject unsupported formats before sending. If a custom Anthropic effort mapping is invalid, the adapter uses low for minimal or low, medium for medium, and high otherwise.
 
-Anthropic requests with a `sessionId` use server-side message threads by default on `api.anthropic.com`, including through provider aliases. For a gateway that supports threads, set `compat.supportsMessageThreads: true`. Setting it to `false` disables threads on any endpoint.
+Anthropic requests with a nonempty `sessionId` use server-side message threads by default on `api.anthropic.com`, including through provider aliases. For a gateway that supports threads, set `compat.supportsMessageThreads: true`. Setting it to `false` disables threads on any endpoint.
 
 After a completed reply, a continuation sends only new messages when the history is unchanged. Changed prompts, tools or fixed request settings start a new thread. Recoverable thread rejections trigger one retry with the full history. Set `cacheRetention: "none"` to avoid threads, or `disableContinuation: true` for a replay such as cache warming. Call `cleanupSessionResources(sessionId)` when the session ends.
 
@@ -155,6 +157,10 @@ The repository can generate and verify a candidate weekly. `npm run review:model
 See [update the model catalog](docs/catalog.md) for generation commands, JSON exports, validation and changes to provider modules.
 
 The [API contracts](docs/spec.md) describe collection methods, events, transcript changes, authentication, catalog publication, and session cleanup.
+
+## Output headroom
+
+Simple requests estimate the prompt before choosing a maximum output length. For models with a known context window, the baseline margin is one eighth of the window, rounded up and capped at 4,096 tokens. A long prompt can leave extra space for tokenizer differences. This is an estimate. The provider may count the same input differently. [Budget examples](test/request-budget.test.ts)
 
 ## Prompt cache warming
 

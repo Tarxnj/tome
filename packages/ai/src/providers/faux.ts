@@ -147,9 +147,8 @@ function messageText(message: Message): string {
 function cachedPromptChars(previous: readonly string[], current: readonly string[]): number {
 	let index = 0,
 		length = 0;
-	while (index < previous.length && index < current.length && previous[index] === current[index]) {
-		const part = previous[index];
-		if (part === undefined) break;
+	for (const part of previous) {
+		if (part !== current[index]) break;
 		length += part.length + (index ? 2 : 0);
 		index++;
 	}
@@ -204,7 +203,6 @@ async function emitMessage(
 		const minimumSize = adaptive ? Math.ceil(text.length / defaultBlockDeltaLimit) : 1;
 		let offset = 0;
 		do {
-			if (aborted()) return false;
 			let size = Math.max(minimumSize, (min + Math.floor(Math.random() * (max - min + 1))) * 4);
 			if (offset + size < text.length) {
 				const last = text.charCodeAt(offset + size - 1);
@@ -215,19 +213,18 @@ async function emitMessage(
 			offset += size;
 			await new Promise<void>((resolve) => {
 				if (rate && rate > 0) {
-					let timer: ReturnType<typeof setTimeout> | undefined;
 					const onAbort = () => {
-						if (timer !== undefined) clearTimeout(timer);
+						clearTimeout(timer);
 						resolve();
 					};
-					signal?.addEventListener("abort", onAbort, { once: true });
-					timer = setTimeout(
+					const timer = setTimeout(
 						() => {
 							signal?.removeEventListener("abort", onAbort);
 							resolve();
 						},
 						(tokens(part) / rate) * 1000,
 					);
+					signal?.addEventListener("abort", onAbort, { once: true });
 				} else queueMicrotask(resolve);
 			});
 			if (aborted()) return false;
@@ -296,13 +293,27 @@ export function createFauxCore(options: RegisterFauxProviderOptions) {
 		handle: DeferredHandle;
 		step: FauxResponseStep;
 		context: TranscriptContext;
-		options: SimpleStreamOptions | undefined;
+		options: SimpleStreamOptions;
 		model: Model<string>;
 		remaining: number;
 		cancelled: boolean;
 		final?: Promise<AssistantMessage>;
 	};
 	const deferred = new Map<string, Deferred>();
+	const lookupDeferred = (model: Model<string>, handle: DeferredHandle) => {
+		const entry = deferred.get(handle.id);
+		if (
+			entry &&
+			entry.handle.provider === handle.provider &&
+			entry.handle.modelId === handle.modelId &&
+			entry.handle.api === handle.api &&
+			model.id === handle.modelId &&
+			model.api === handle.api &&
+			model.provider === handle.provider
+		)
+			return entry;
+		return undefined;
+	};
 	const [first = { id: "faux-1", name: "Faux Model" }, ...others] = options.models ?? [];
 	const modelFrom = (definition: FauxModelDefinition): Model<string> => ({
 		id: definition.id,
@@ -375,7 +386,7 @@ export function createFauxCore(options: RegisterFauxProviderOptions) {
 		model: model.id,
 		usage: emptyUsage(),
 		stopReason: "deferred",
-		deferred: handle,
+		deferred: { ...handle },
 		timestamp: Date.now(),
 	});
 	const resolve = async (
@@ -468,14 +479,8 @@ export function createFauxCore(options: RegisterFauxProviderOptions) {
 	): AssistantMessageEventStream => {
 		state.deferredFetchCount++;
 		return launch(model, settings, async (output) => {
-			const entry = deferred.get(handle.id);
-			if (
-				!entry ||
-				entry.handle.provider !== handle.provider ||
-				entry.handle.modelId !== handle.modelId ||
-				entry.handle.api !== handle.api
-			)
-				throw new Error(`Unknown faux deferred response: ${handle.id}`);
+			const entry = lookupDeferred(model, handle);
+			if (!entry) throw new Error(`Unknown faux deferred response: ${handle.id}`);
 			if (entry.cancelled) throw new Error(`Faux deferred response was cancelled: ${handle.id}`);
 			if (entry.remaining > 0) {
 				entry.remaining--;
@@ -483,7 +488,7 @@ export function createFauxCore(options: RegisterFauxProviderOptions) {
 				return;
 			}
 			if (!entry.final) {
-				const { deferred: _deferred, signal: _signal, onResponse: _response, ...submission } = entry.options ?? {};
+				const { deferred: _deferred, signal: _signal, onResponse: _response, ...submission } = entry.options;
 				entry.final = resolve(entry.step, entry.context, submission, entry.model).catch((error) =>
 					errorMessage(error, entry.model.id),
 				);
@@ -500,15 +505,8 @@ export function createFauxCore(options: RegisterFauxProviderOptions) {
 	): Promise<void> => {
 		settings?.signal?.throwIfAborted();
 		state.cancelledDeferred.push(structuredClone(handle));
-		const entry = deferred.get(handle.id);
-		if (
-			entry &&
-			entry.handle.provider === handle.provider &&
-			entry.handle.modelId === handle.modelId &&
-			entry.handle.api === handle.api
-		) {
-			entry.cancelled = true;
-		}
+		const entry = lookupDeferred(model, handle);
+		if (entry) entry.cancelled = true;
 		await observeResponse(model, settings);
 	};
 	function getModel(): Model<string>;

@@ -224,9 +224,13 @@ it("ignores a late unauthorized reply after the caller cancelled", async () => {
 	const reading = client.requestJson("/private", { signal: cancel.signal });
 	await waiting.promise;
 	cancel.abort();
-	reply.resolve(new Response(null, { status: 401 }));
+	const discard = vi.fn(async () => {
+		throw Error("body closed");
+	});
+	reply.resolve(new Response(new ReadableStream({ cancel: discard }), { status: 401 }));
 	await expect(reading).rejects.toBe(cancel.signal.reason);
 	await nextTurn();
+	expect(discard).toHaveBeenCalledWith(cancel.signal.reason);
 	expect(unauthorized).not.toHaveBeenCalled();
 });
 
@@ -267,3 +271,128 @@ it("retries with fresh credentials if the HTTP upgrade never finishes", async ()
 		server.close();
 	}
 }, 5000);
+
+it.each(["", '{"error":""}', "{}"])(
+	"uses the HTTP status when a failed response has no useful message %j",
+	async (body) => {
+		vi.stubGlobal("fetch", async () => new Response(body, { status: 503 }));
+		try {
+			await expect(createClient().requestJson("/status")).rejects.toMatchObject({
+				status: 503,
+				message: "Request failed (503)",
+			});
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	},
+);
+
+it.each(["late response", "pending body", "sign-out callback"])(
+	"releases an unread response after %s",
+	async (phase) => {
+		const cancel = vi.fn();
+		const reading = Promise.withResolvers<void>();
+		const deferred = Promise.withResolvers<Response>();
+		const controller = new AbortController();
+		const body = new ReadableStream<Uint8Array>(
+			{
+				pull() {
+					reading.resolve();
+				},
+				cancel,
+			},
+			{ highWaterMark: 0 },
+		);
+		const error = new Error("signed out");
+		const client = createClient({
+			fetch: () => deferred.promise,
+			unauthorized() {
+				throw error;
+			},
+		});
+		const request = client.requestJson("/session", { signal: controller.signal });
+		await nextTurn();
+		if (phase === "late response") controller.abort(error);
+		deferred.resolve(new Response(body, { status: phase === "sign-out callback" ? 401 : 200 }));
+		if (phase === "pending body") {
+			await reading.promise;
+			controller.abort(error);
+		}
+		await expect(request).rejects.toBe(error);
+		await nextTurn();
+		expect(cancel).toHaveBeenCalledOnce();
+		expect(body.locked).toBe(false);
+	},
+);
+
+it("an opening failure after unsubscribe does not schedule another connection", async () => {
+	const pending = Promise.withResolvers<WebSocket>();
+	const disconnected = vi.fn();
+	const stop = connectSocket(() => pending.promise, { opened: vi.fn(), message: vi.fn(), disconnected });
+	stop();
+	pending.reject(new Error("upgrade cancelled"));
+	await nextTurn();
+	expect(disconnected).not.toHaveBeenCalled();
+});
+
+it("ignores stale callbacks from detached sockets and superseded deadlines on the current one", async () => {
+	vi.useFakeTimers();
+	const timers = vi.spyOn(globalThis, "setTimeout");
+	const scheduled = (delay: number) => {
+		const callback = timers.mock.calls.findLast((call) => call[1] === delay)?.[0];
+		if (typeof callback !== "function") throw new Error(`Timer missing for ${delay}`);
+		return () => Reflect.apply(callback, undefined, []);
+	};
+	vi.stubGlobal(
+		"WebSocket",
+		class {
+			readyState = 0;
+			close = vi.fn();
+		},
+	);
+	const first = new WebSocket("ws://local.invalid");
+	const second = new WebSocket("ws://local.invalid");
+	const handlers = { opened: vi.fn(), message: vi.fn(), disconnected: vi.fn() };
+	const open = vi.fn().mockReturnValueOnce(first).mockReturnValue(second);
+	const stop = connectSocket(open, handlers, { heartbeat: true });
+	try {
+		await vi.advanceTimersByTimeAsync(0);
+		const expireOpen = scheduled(25000);
+		const opened = first.onopen?.bind(first);
+		const closed = first.onclose?.bind(first);
+		const message = first.onmessage?.bind(first);
+		opened?.(new Event("open"));
+		expireOpen();
+		expect(first.close).not.toHaveBeenCalled();
+		const beat = new MessageEvent("message", { data: '{"heartbeat":1}' });
+		message?.(beat);
+		const expireBeat = scheduled(50000);
+		message?.(beat);
+		expireBeat();
+		expect(first.close).not.toHaveBeenCalled();
+		if (!closed) throw new Error("Missing close handler");
+		Reflect.apply(closed, undefined, []);
+		const reconnect = scheduled(400);
+		await vi.advanceTimersByTimeAsync(400);
+		opened?.(new Event("open"));
+		Reflect.apply(closed, undefined, []);
+		message?.(new MessageEvent("message", { data: "late" }));
+		expireOpen();
+		expireBeat();
+		second.onopen?.(new Event("open"));
+		expect(handlers.opened.mock.calls).toEqual([
+			[first, false],
+			[second, true],
+		]);
+		expect(handlers.disconnected).toHaveBeenCalledOnce();
+		expect(handlers.message).not.toHaveBeenCalled();
+		stop();
+		await reconnect();
+		expect(open).toHaveBeenCalledTimes(2);
+	} finally {
+		stop();
+		timers.mockRestore();
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	}
+});

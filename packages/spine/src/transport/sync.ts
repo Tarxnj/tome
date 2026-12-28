@@ -1,5 +1,6 @@
+import { heartbeatIntervalMs, heartbeatFrame } from "./heartbeat.ts";
 import { ListenerSet, notifyObserver } from "../state/observer.ts";
-import { errorMessage } from "../error-message.ts";
+import { errorMessage, warn } from "../error-message.ts";
 
 /** Minimal socket interface for a peer authenticated by the application. */
 export interface DeviceConnection {
@@ -22,7 +23,10 @@ export class EventHub<Event> {
 		if (this.#closed) throw new Error("Host closed.");
 		return this.#listeners.subscribe(listener);
 	}
-	readonly #clients = new Map<DeviceConnection, { sequence: number | undefined; awaitingPong: boolean }>();
+	readonly #clients = new Map<
+		DeviceConnection,
+		{ events: boolean; heartbeat: boolean; sequence: number | undefined; awaitingPong: boolean }
+	>();
 	readonly #heartbeat: ReturnType<typeof setInterval>;
 	#closed = false;
 
@@ -31,8 +35,7 @@ export class EventHub<Event> {
 			for (const [ws, client] of this.#clients) {
 				if (ws.readyState !== ws.OPEN) continue;
 				if (client.awaitingPong) {
-					this.#clients.delete(ws);
-					notifyObserver(() => ws.terminate());
+					this.#terminate(ws);
 					continue;
 				}
 				try {
@@ -40,23 +43,49 @@ export class EventHub<Event> {
 						client.awaitingPong = true;
 						ws.once("pong", () => {
 							client.awaitingPong = false;
+							if (client.heartbeat && this.#clients.get(ws) === client) this.#pulse(ws);
 						});
 					}
 					ws.ping();
+					if (!ws.once && client.heartbeat && this.#clients.get(ws) === client) this.#pulse(ws);
 				} catch {
-					ws.terminate();
+					this.#terminate(ws);
 				}
 			}
-		}, 25_000);
+		}, heartbeatIntervalMs);
 		this.#heartbeat.unref?.();
 	}
 
-	add(ws: DeviceConnection, options: { sequenced?: boolean } = {}): void {
+	#terminate(ws: DeviceConnection) {
+		this.#clients.delete(ws);
+		notifyObserver(
+			() => ws.terminate(),
+			(error) => warn(`Peer cleanup failed: ${errorMessage(error)}`),
+		);
+	}
+
+	#pulse(ws: DeviceConnection) {
+		try {
+			ws.send(heartbeatFrame);
+		} catch {
+			this.#terminate(ws);
+		}
+	}
+
+	/** Check for abandoned peers without subscribing them to application events. */
+	monitor(ws: DeviceConnection, options: { heartbeat?: boolean } = {}) {
+		this.#track(ws, false, false, options.heartbeat === true);
+	}
+	add(ws: DeviceConnection, options: { sequenced?: boolean; heartbeat?: boolean } = {}): void {
+		this.#track(ws, true, options.sequenced === true, options.heartbeat === true);
+	}
+	#track(ws: DeviceConnection, events: boolean, sequenced: boolean, heartbeat: boolean) {
 		if (this.#closed) throw new Error("Host closed.");
 		if (this.#clients.has(ws)) return;
-		this.#clients.set(ws, { sequence: options.sequenced ? 0 : undefined, awaitingPong: false });
+		this.#clients.set(ws, { events, heartbeat, sequence: sequenced ? 0 : undefined, awaitingPong: false });
 		ws.on("close", () => this.#clients.delete(ws));
 		ws.on("error", () => this.#clients.delete(ws));
+		if (heartbeat) this.#pulse(ws);
 	}
 
 	readonly #queue: Event[] = [];
@@ -74,23 +103,22 @@ export class EventHub<Event> {
 		for (const listener of this.#listeners.snapshot()) {
 			notifyObserver(
 				() => listener(event),
-				(error) => process.emitWarning(`Event listener failed: ${errorMessage(error)}`),
+				(error) => warn(`Event listener failed: ${errorMessage(error)}`),
 			);
 		}
 		if (this.#clients.size === 0) return;
 		const payload = JSON.stringify(event);
 		for (const [ws, client] of this.#clients) {
-			if (ws.readyState !== ws.OPEN) continue;
+			if (!client.events || ws.readyState !== ws.OPEN) continue;
 			if (ws.bufferedAmount >= 4 * 1024 * 1024) {
-				this.#clients.delete(ws);
-				ws.terminate();
+				this.#terminate(ws);
 				continue;
 			}
 			try {
 				if (client.sequence === undefined) ws.send(payload);
 				else ws.send(`{"sequence":${++client.sequence},"event":${payload}}`);
 			} catch {
-				ws.terminate();
+				this.#terminate(ws);
 			}
 		}
 	}
@@ -103,7 +131,7 @@ export class EventHub<Event> {
 			try {
 				ws.close();
 			} catch {
-				ws.terminate();
+				this.#terminate(ws);
 			}
 		}
 		this.#clients.clear();

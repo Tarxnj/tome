@@ -1,4 +1,9 @@
-import { decodeCandidateOutcome, type RunOutcome, type RunTerminalParticipant } from "@tome/core/engine";
+import {
+	decodeCandidateOutcome,
+	decodeCancellationRequest,
+	type RunOutcome,
+	type RunTerminalParticipant,
+} from "@tome/core/engine";
 import { copyJson } from "@tome/spine/json";
 import type { SqliteExecutor } from "@tome/spine/sqlite";
 import { wakeChildWaiters } from "./child-waits.ts";
@@ -38,7 +43,7 @@ export class SqliteRunSettlement {
 		this.#transactionOwner = owner;
 	}
 
-	async beforeTerminal(
+	async #beforeTerminal(
 		sql: SqliteExecutor,
 		row: Pick<RunRow, "run_id" | "workflow" | "parent_run_id">,
 		outcome: RunOutcome,
@@ -56,7 +61,7 @@ export class SqliteRunSettlement {
 		}
 	}
 
-	async needsTerminalDrain(tx: SqliteExecutor, row: RunRow): Promise<boolean> {
+	async #needsTerminalDrain(tx: SqliteExecutor, row: RunRow): Promise<boolean> {
 		// Save the outcome before a fallible terminal hook so recovery never reruns the body.
 		if (this.#terminalParticipants.length > 0) return true;
 		if (row.supervision !== "drain") return false;
@@ -67,32 +72,38 @@ export class SqliteRunSettlement {
 		));
 	}
 
-	async settle(tx: SqliteExecutor, row: RunRow, outcome: RunOutcome, now: number): Promise<RunSettlement> {
+	async settle(
+		tx: SqliteExecutor,
+		row: RunRow,
+		outcome: RunOutcome,
+		now: number,
+		childReason = "Parent run ended",
+	): Promise<RunSettlement> {
 		const runId = row.run_id;
 		const effectiveOutcome: RunOutcome =
-			row.cancel_requested === 1
-				? { status: "cancelled", ...(row.cancel_reason === null ? {} : { reason: row.cancel_reason }) }
-				: outcome.status === "completed"
-					? { status: "completed", value: copyJson(outcome.value, { omitUndefinedProperties: true }) }
-					: outcome;
-		const completing = await this.needsTerminalDrain(tx, row);
+			decodeCancellationRequest(row) ??
+			(outcome.status === "completed"
+				? { status: "completed", value: copyJson(outcome.value, { omitUndefinedProperties: true }) }
+				: outcome);
+		const completing = await this.#needsTerminalDrain(tx, row);
 		if (completing) {
-			await tx.run(
+			const changed = await tx.runCounted(
 				`UPDATE ${this.#p}runs SET status = 'completing', completion_json = ?,
                  lease_owner = NULL, lease_expires_at = NULL, wake_at = NULL, waiting_signals_json = NULL, updated_at = ?
-                 WHERE run_id = ? AND status = 'running' AND lease_owner = ? AND lease_epoch = ?`,
+                 WHERE run_id = ? AND status = 'running' AND lease_owner IS ? AND lease_epoch = ?`,
 				JSON.stringify(effectiveOutcome),
 				now,
 				runId,
 				row.lease_owner,
 				row.lease_epoch,
 			);
+			if (changed === 0) throw new Error("Run changed during settlement");
 			await tx.run(`DELETE FROM ${this.#p}waiters WHERE waiter_run_id = ?`, runId);
 		} else {
 			await this.#finish(tx, row, effectiveOutcome, now);
 		}
 		const children = cancelsOwnedChildren(row, effectiveOutcome)
-			? await this.cancelTree(tx, runId, "Parent run ended", now, false)
+			? await this.cancelTree(tx, runId, childReason, now, false)
 			: { settledImmediately: [], needsExecution: [] };
 		return { completing, effectiveOutcome, ...children };
 	}
@@ -104,17 +115,14 @@ export class SqliteRunSettlement {
 		);
 		if (!row) return undefined;
 		if (row.completion_json === null) throw new Error(`Completing run ${row.run_id} has no candidate outcome`);
-		const result: RunOutcome =
-			row.cancel_requested === 1
-				? { status: "cancelled", ...(row.cancel_reason === null ? {} : { reason: row.cancel_reason }) }
-				: decodeCandidateOutcome(row.completion_json);
+		const result = decodeCancellationRequest(row) ?? decodeCandidateOutcome(row.completion_json);
 
 		await this.#finish(tx, row, result, now());
 		return result;
 	}
 
 	async #finish(tx: SqliteExecutor, row: RunRow, outcome: RunOutcome, now: number) {
-		await this.beforeTerminal(tx, row, outcome);
+		await this.#beforeTerminal(tx, row, outcome);
 		const changed = await tx.runCounted(
 			`UPDATE ${this.#p}runs SET status = ?, output_json = ?, error_json = ?, cancel_reason = ?, cancel_requested = ?,
              completion_json = NULL, concurrency_acquired = 0, lease_owner = NULL, lease_expires_at = NULL,
@@ -133,10 +141,10 @@ export class SqliteRunSettlement {
 			row.lease_epoch,
 		);
 		if (changed === 0) throw new Error("Run changed during settlement");
-		await this.releaseWaiters(tx, row.run_id, outcome, now);
+		await this.#releaseWaiters(tx, row.run_id, outcome, now);
 	}
 
-	async releaseWaiters(tx: SqliteExecutor, runId: string, outcome: RunOutcome, now: number) {
+	async #releaseWaiters(tx: SqliteExecutor, runId: string, outcome: RunOutcome, now: number) {
 		await wakeChildWaiters(tx, this.#p, runId, outcome, now);
 		await tx.run(`DELETE FROM ${this.#p}waiters WHERE target_run_id = ? OR waiter_run_id = ?`, runId, runId);
 		await tx.run(

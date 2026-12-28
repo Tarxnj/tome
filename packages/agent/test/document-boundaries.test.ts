@@ -3,6 +3,7 @@ import { Type } from "typebox";
 import { describe, expect, it, vi } from "vitest";
 import {
 	createDocuments,
+	watchDocument,
 	defineDocument,
 	MemoryConversationStore,
 	openDeferredDocument,
@@ -26,6 +27,19 @@ it.each([
 	{ migrate: true },
 ])("rejects an invalid document declaration before accessing a store (%j)", (invalid) => {
 	expect(() => Reflect.apply(defineDocument, undefined, [{ ...options, ...invalid }])).toThrow(TypeError);
+});
+
+it("rejects stores without document or transaction support", async () => {
+	expect(() => createDocuments({})).toThrow(/does not support documents/);
+	const store = new MemoryConversationStore();
+	try {
+		const docs = createDocuments(store);
+		const handle = await docs.create(progress, { conversationId: (await store.createConversation()).id });
+		Object.defineProperty(store, "transaction", { value: undefined });
+		await expect(openDeferredDocument(store, handle)).rejects.toThrow(/transactional documents/);
+	} finally {
+		await store.close();
+	}
 });
 
 it("rejects a stale task before staging any changes for a retired owner", async () => {
@@ -72,6 +86,32 @@ for (const backend of ["memory", "sqlite"]) {
 				address = { conversationId: (await store.createConversation()).id };
 			return { store, docs, address };
 		}
+		it("keeps historical reads independent of pending writes and other document watches", async () => {
+			const { store, docs, address } = await setup();
+			try {
+				const before = await docs.create(pages, address);
+				const handle = await docs.create(
+					defineDocument({ ...options, name: "pending", history: "latest" }),
+					address,
+				);
+				const writer = await openDeferredDocument(store, handle, { withinMs: Infinity });
+				const view = await watchDocument(store, before.identity, { includePending: true });
+				const show = vi.fn();
+				view.start(show);
+				writer.write(46);
+				await Promise.resolve();
+				expect(show).not.toHaveBeenCalled();
+				await store.transaction(async (tx) => {
+					expect(await tx.documents.readAt(before, 0)).toBeUndefined();
+				});
+				expect((await docs.readLive(handle)).pending).toBe(true);
+				expect(view.value.value?.pending).toBeUndefined();
+				await view.stop();
+				await writer.close();
+			} finally {
+				await store.close();
+			}
+		});
 		it("rejects a malformed name before it can select a replacement character", async () => {
 			const { store, docs, address } = await setup();
 			try {
@@ -140,7 +180,17 @@ for (const backend of ["memory", "sqlite"]) {
 				await expect(docs.open(defineDocument({ ...options, version: 2 }), address)).rejects.toThrow(/migration/);
 				await expect(Reflect.apply(docs.acquire, docs, [pages, { sessionId: "s" }])).rejects.toThrow(/address/);
 				await expect(docs.readAt(handle, -1)).rejects.toThrow(/sequence/);
-				await expect(docs.retire(handle)).resolves.toBeUndefined();
+				const newer = await docs.acquire(defineDocument({ ...options, version: 2, migrate: () => 4 }), address);
+				await docs.write(newer, 6);
+				await expect(docs.snapshot(handle)).rejects.toThrow(/newer schema/);
+				expect(
+					await store.documents.snapshot(handle.identity, { expectedIncarnation: handle.incarnation }),
+				).toMatchObject({ value: 6 });
+				await expect(docs.retire(newer)).resolves.toBeUndefined();
+				await expect(docs.copy(handle.identity, { ...handle.identity, name: "other" })).rejects.toThrow(
+					/does not exist/,
+				);
+				expect(await store.documents.scan({ includeRetired: true })).toMatchObject([{ retired: true, value: 6 }]);
 				const latest = await docs.create(progress, address);
 				await expect(Reflect.apply(docs.readAt, docs, [latest, 0])).rejects.toThrow(/historical/);
 				await expect(docs.readAt(handle, 0)).rejects.toThrow(/expired/);
@@ -242,3 +292,65 @@ for (const backend of ["memory", "sqlite"]) {
 		});
 	});
 }
+
+it("retains a draft on a skipped SQLite write and rolls back the rest of the batch", async () => {
+	const db = await openNodeSqliteDatabase(":memory:");
+	const store = await SqliteConversationStore.open(db, { ownsDb: true });
+	const docs = createDocuments(store);
+	try {
+		const addr = { conversationId: (await store.createConversation()).id };
+		const first = await docs.create(progress, addr);
+		const second = await docs.create(defineDocument({ ...options, name: "notes", history: "latest" }), addr);
+		const writer = await openDeferredDocument(store, first, { withinMs: Infinity });
+		writer.write(10);
+		await db.exec(
+			"CREATE TEMP TRIGGER skip_document BEFORE INSERT ON tome_documents WHEN NEW.name='pages' BEGIN SELECT RAISE(IGNORE); END",
+		);
+		await expect(writer.flush()).rejects.toThrow(/document/i);
+		await expect(writer.commitWith(async (tx) => tx.documents.write(second, 8))).rejects.toThrow(/document/i);
+		expect(await docs.readLive(first)).toEqual({ pending: true, value: 10 });
+		expect(await docs.read(second)).toBe(0);
+		await db.exec("DROP TRIGGER skip_document");
+		await writer.flush();
+		expect(await docs.readLive(first)).toEqual({ pending: false, value: 10 });
+		await writer.close();
+	} finally {
+		await store.close();
+	}
+});
+
+it("scopes task documents to each successful SQLite activation", async () => {
+	const db = await openNodeSqliteDatabase(":memory:");
+	const store = await SqliteConversationStore.open(db, { ownsDb: true });
+	const task = defineDocument({ ...options, scope: "task" });
+	const docs = createDocuments(store);
+	try {
+		const start = (restart = false) =>
+			db.transaction((sql) =>
+				store.prepareTaskDocumentStart(
+					"task",
+					{ kind: "sqlite", owner: db, sql },
+					restart ? { restart: true } : {},
+				),
+			);
+		const stop = () =>
+			db.transaction((sql) => store.prepareTaskDocumentRetirement("task", { kind: "sqlite", owner: db, sql }));
+		await start();
+		const handle = await docs.acquire(task, { runId: "task" });
+		await start();
+		expect(await docs.read(handle)).toBe(0);
+		await db.exec(
+			"CREATE TEMP TRIGGER skip_retirement BEFORE INSERT ON tome_document_task_scopes BEGIN SELECT RAISE(IGNORE); END",
+		);
+		await expect(stop()).rejects.toThrow(/task/i);
+		expect(await docs.read(handle)).toBe(0);
+		await db.exec("DROP TRIGGER skip_retirement");
+		await stop();
+		await expect(start()).rejects.toThrow(/already retired/);
+		await start(true);
+		await expect(docs.read(handle)).rejects.toThrow(/expired/);
+		expect((await docs.acquire(task, { runId: "task" })).incarnation).toBe(handle.incarnation + 1);
+	} finally {
+		await store.close();
+	}
+});

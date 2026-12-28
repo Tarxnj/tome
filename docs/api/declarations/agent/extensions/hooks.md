@@ -8,7 +8,7 @@ Source: [`packages/agent/src/extensions/hooks.ts`](../../../../../packages/agent
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/extensions/hooks.ts#L99).
+[Source declaration](../../../../../packages/agent/src/extensions/hooks.ts#L75).
 
 ```ts
 export type AfterToolsDecision = ToolControl;
@@ -20,7 +20,7 @@ Referenced declarations: [`ToolControl`](../tools/tool-execution.md#symbol-toolc
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/extensions/hooks.ts#L129).
+[Source declaration](../../../../../packages/agent/src/extensions/hooks.ts#L105).
 
 ```ts
 export type AgentHooks = {
@@ -29,6 +29,11 @@ export type AgentHooks = {
 		readonly model: ModelRef;
 		readonly messages: readonly Message[];
 	}, api: HookApi, context: Context): HookResult<ModelRef>;
+	/** Narrow the direct tool menu before recording and sizing the prompt. Nested permissions stay unchanged. */
+	selectTools?(request: {
+		readonly tools: readonly ToolReference[];
+		readonly callable: readonly ToolReference[];
+	}): readonly string[] | undefined;
 	beforeRequest?(request: {
 		readonly messages: readonly Message[];
 	}, api: HookApi, context: Context): HookResult<{
@@ -50,13 +55,13 @@ export type AgentHooks = {
 };
 ```
 
-Referenced declarations: [`AfterToolsDecision`](hooks.md#symbol-aftertoolsdecision), [`Api`](../../ai/model-types.md#symbol-api), [`AssistantMessage`](../../ai/message-types.md#symbol-assistantmessage), [`BeforeToolDecision`](hooks.md#symbol-beforetooldecision), [`CompactionHookDecision`](hooks.md#symbol-compactionhookdecision), [`CompactionHookInput`](hooks.md#symbol-compactionhookinput), [`Context`](../../spine/context/index.md#symbol-context), [`HookApi`](hooks.md#symbol-hookapi), [`HookResult`](hooks.md#symbol-hookresult), [`Message`](../../ai/message-types.md#symbol-message), [`Model`](../../ai/model-types.md#symbol-model), [`ModelRef`](../agents/agent-options.md#symbol-modelref), [`NestedToolExecutionResult`](../tools/tool-execution.md#symbol-nestedtoolexecutionresult), [`RunSummary`](hooks.md#symbol-runsummary), [`ToolExecutionResult`](../tools/tool-execution.md#symbol-toolexecutionresult), [`ToolHookCall`](../tools/tool-execution.md#symbol-toolhookcall), [`YieldDecision`](hooks.md#symbol-yielddecision).
+Referenced declarations: [`AfterToolsDecision`](hooks.md#symbol-aftertoolsdecision), [`Api`](../../ai/model-types.md#symbol-api), [`AssistantMessage`](../../ai/message-types.md#symbol-assistantmessage), [`BeforeToolDecision`](hooks.md#symbol-beforetooldecision), [`CompactionHookDecision`](hooks.md#symbol-compactionhookdecision), [`CompactionHookInput`](hooks.md#symbol-compactionhookinput), [`Context`](../../spine/context/index.md#symbol-context), [`HookApi`](hooks.md#symbol-hookapi), [`HookResult`](hooks.md#symbol-hookresult), [`Message`](../../ai/message-types.md#symbol-message), [`Model`](../../ai/model-types.md#symbol-model), [`ModelRef`](../agents/agent-options.md#symbol-modelref), [`NestedToolExecutionResult`](../tools/tool-execution.md#symbol-nestedtoolexecutionresult), [`RunSummary`](hooks.md#symbol-runsummary), [`ToolExecutionResult`](../tools/tool-execution.md#symbol-toolexecutionresult), [`ToolHookCall`](../tools/tool-execution.md#symbol-toolhookcall), [`ToolReference`](../../ai/message-types.md#symbol-toolreference), [`YieldDecision`](hooks.md#symbol-yielddecision).
 
 ## Symbol `BeforeToolDecision`
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/extensions/hooks.ts#L93).
+[Source declaration](../../../../../packages/agent/src/extensions/hooks.ts#L69).
 
 ```ts
 export type BeforeToolDecision = {
@@ -78,7 +83,7 @@ Referenced declarations: [`GateSleep`](../tools/tool-execution.md#symbol-gatesle
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/extensions/hooks.ts#L125).
+[Source declaration](../../../../../packages/agent/src/extensions/hooks.ts#L101).
 
 ```ts
 export type CompactionHookDecision = {
@@ -93,7 +98,7 @@ export type CompactionHookDecision = {
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/extensions/hooks.ts#L116).
+[Source declaration](../../../../../packages/agent/src/extensions/hooks.ts#L92).
 
 ```ts
 export type CompactionHookInput = {
@@ -111,10 +116,10 @@ Referenced declarations: [`CompactionReason`](../agents/agent-options.md#symbol-
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/extensions/hooks.ts#L51).
+[Source declaration](../../../../../packages/agent/src/extensions/hooks.ts#L44).
 
 ```ts
-export type HookApi = {
+export type HookApi = ConversationAccess & {
 	readonly conversationId: ConversationId;
 	readonly runId: string;
 	readonly models: Models;
@@ -129,25 +134,16 @@ export type HookApi = {
 	runWorkflow?<I extends EngineJsonValue, R extends EngineJsonValue = EngineJsonValue>(key: string, options: Pick<ChildRunOptions<I>, "workflow" | "version" | "input" | "concurrencyKey">): Promise<RunOutcome<R>>;
 	agent(context?: Context): Promise<ResolvedAgent>;
 	now(): number;
-	entry(id: EntryId, context?: Context): Promise<EntryRecord | undefined>;
-	entries(query?: Omit<EntryQuery, "conversationId">, limit?: number, cursor?: Cursor, context?: Context): Promise<Page<EntryRecord, Cursor>>;
-	getState<T = JsonValue>(namespace: string, context?: Context): Promise<T | undefined>;
-	putState<T = JsonValue>(namespace: string, value: T, options?: {
-		readonly forkPolicy?: ForkStatePolicy;
-	}, context?: Context): Promise<void>;
-	readState<T>(state: StateDefinition<T>, context?: Context): Promise<T>;
-	writeState<T>(state: StateDefinition<T>, value: T, context?: Context): Promise<void>;
-	updateState<T>(state: StateDefinition<T>, updater: (current: T) => T, context?: Context): Promise<T>;
 };
 ```
 
-Referenced declarations: [`ChildRunOptions`](../../core/engine/durable-engine.md#symbol-childrunoptions), [`Context`](../../spine/context/index.md#symbol-context), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`Cursor`](../conversations/conversation-records.md#symbol-cursor), [`EngineJsonValue`](../../core/engine/durable-engine.md#symbol-enginejsonvalue), [`EntryId`](../conversations/record-ids.md#symbol-entryid), [`EntryQuery`](../conversations/conversation-records.md#symbol-entryquery), [`EntryRecord`](../conversations/conversation-records.md#symbol-entryrecord), [`ExecutionEnv`](../../environments/execution-env.md#symbol-executionenv), [`ForkStatePolicy`](../conversations/conversation-records.md#symbol-forkstatepolicy), [`JsonValue`](../../spine/json.md#symbol-jsonvalue), [`Models`](../../ai/model-registry.md#symbol-models), [`Page`](../conversations/conversation-records.md#symbol-page), [`RegistrySnapshot`](agent-extension.md#symbol-registrysnapshot), [`ResolvedAgent`](agent-extension.md#symbol-resolvedagent), [`RunOutcome`](../../core/engine/durable-engine.md#symbol-runoutcome), [`StateDefinition`](../conversations/conversation-records.md#symbol-statedefinition), [`ToolWake`](../tools/tool-input.md#symbol-toolwake).
+Referenced declarations: [`ChildRunOptions`](../../core/engine/durable-engine.md#symbol-childrunoptions), [`Context`](../../spine/context/index.md#symbol-context), [`ConversationAccess`](../conversations/state.md#symbol-conversationaccess), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`EngineJsonValue`](../../core/engine/durable-engine.md#symbol-enginejsonvalue), [`ExecutionEnv`](../../environments/execution-env.md#symbol-executionenv), [`Models`](../../ai/model-registry.md#symbol-models), [`RegistrySnapshot`](agent-extension.md#symbol-registrysnapshot), [`ResolvedAgent`](agent-extension.md#symbol-resolvedagent), [`RunOutcome`](../../core/engine/durable-engine.md#symbol-runoutcome), [`ToolWake`](../tools/tool-input.md#symbol-toolwake).
 
 ## Symbol `HookResult`
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/extensions/hooks.ts#L90).
+[Source declaration](../../../../../packages/agent/src/extensions/hooks.ts#L66).
 
 ```ts
 export type HookResult<T> = T | undefined | void | Promise<T | undefined | void>;
@@ -157,7 +153,7 @@ export type HookResult<T> = T | undefined | void | Promise<T | undefined | void>
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/extensions/hooks.ts#L29).
+[Source declaration](../../../../../packages/agent/src/extensions/hooks.ts#L22).
 
 ```ts
 export type PromptInput<T extends ToolRegistration = ToolRegistration> = {
@@ -176,7 +172,7 @@ Referenced declarations: [`Context`](../../spine/context/index.md#symbol-context
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/extensions/hooks.ts#L39).
+[Source declaration](../../../../../packages/agent/src/extensions/hooks.ts#L32).
 
 ```ts
 export type PromptSection<T extends ToolRegistration = ToolRegistration> = {
@@ -192,7 +188,7 @@ Referenced declarations: [`Context`](../../spine/context/index.md#symbol-context
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/extensions/hooks.ts#L105).
+[Source declaration](../../../../../packages/agent/src/extensions/hooks.ts#L81).
 
 ```ts
 export type RunSummary = {
@@ -212,7 +208,7 @@ Referenced declarations: [`EntryId`](../conversations/record-ids.md#symbol-entry
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/extensions/hooks.ts#L46).
+[Source declaration](../../../../../packages/agent/src/extensions/hooks.ts#L39).
 
 ```ts
 export type Wrap<T extends ToolRegistration = ToolRegistration> = {
@@ -232,7 +228,7 @@ Referenced declarations: [`PromptSection`](hooks.md#symbol-promptsection), [`Too
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/extensions/hooks.ts#L102).
+[Source declaration](../../../../../packages/agent/src/extensions/hooks.ts#L78).
 
 ```ts
 export type YieldDecision = {

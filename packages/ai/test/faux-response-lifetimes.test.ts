@@ -241,3 +241,45 @@ test("a scripted error keeps its output, response identity and original timestam
 		timestamp: 0,
 	});
 });
+
+test("a returned deferred handle is detached from the stored job and belongs to one model", async () => {
+	const provider = fauxProvider({
+		models: [{ id: "first", inputLimits: { images: { maxPerRequest: 3 } } }, { id: "second" }],
+	});
+	const model = provider.getModel();
+	expect(model.inputLimits?.images?.maxPerRequest).toBe(3);
+	provider.setResponses([fauxAssistantMessage("original")]);
+	const models = createModels();
+	models.setProvider(provider.provider);
+	const handle = expectPresent((await models.completeSimple(model, context, { deferred: true })).deferred);
+	const original = { ...handle };
+	const other = expectPresent(provider.getModel("second"));
+	handle.modelId = other.id;
+	await models.cancelDeferred(other, handle);
+	expect(await models.fetchDeferred(other, original)).toMatchObject({ stopReason: "error" });
+	expect(await models.fetchDeferred(model, original)).toMatchObject({
+		stopReason: "stop",
+		content: [{ text: "original" }],
+	});
+});
+test("cancelling during an active deferred resolution prevents success from arriving later", async () => {
+	const provider = fauxProvider(),
+		model = provider.getModel(),
+		models = createModels();
+	models.setProvider(provider.provider);
+	const started = Promise.withResolvers<void>(),
+		finish = Promise.withResolvers<void>();
+	provider.setResponses([
+		async () => {
+			started.resolve();
+			await finish.promise;
+			return fauxAssistantMessage("late");
+		},
+	]);
+	const handle = expectPresent((await models.completeSimple(model, context, { deferred: true })).deferred);
+	const pending = models.fetchDeferred(model, handle);
+	await started.promise;
+	await models.cancelDeferred(model, handle);
+	finish.resolve();
+	expect(await pending).toMatchObject({ stopReason: "error", errorMessage: expect.stringContaining("cancelled") });
+});

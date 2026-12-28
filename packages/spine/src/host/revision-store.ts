@@ -16,7 +16,7 @@ import { type Static, Type } from "typebox";
 import { Check } from "typebox/value";
 import { ModuleChange, ModuleRevision } from "../transport/protocol.ts";
 
-function sha256Hex(source: string) {
+export function sha256Hex(source: string) {
 	return createHash("sha256").update(source).digest("hex");
 }
 

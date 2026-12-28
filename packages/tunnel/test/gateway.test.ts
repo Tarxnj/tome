@@ -1,5 +1,7 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
+import { Server } from "node:net";
+import { TLSSocket } from "node:tls";
 import { once } from "node:events";
 import { writeFileSync } from "node:fs";
 import { request } from "node:https";
@@ -15,17 +17,18 @@ async function gateway(passthrough?: string) {
 	onTestFinished(() => relay.close());
 	const origin = `https://localhost:${relay.port}`;
 	const tls = { ca: config.ca, servername: "localhost" };
-	function status(port: number, path: string, headers: Record<string, string> = {}) {
+	function status(port: number, path: string, headers: Record<string, string> = {}, servername = "localhost") {
 		return new Promise((resolve, reject) => {
 			const req = request(
 				{
 					...tls,
+					servername,
 					host: config.bind,
 					port,
 					agent: false,
 					path,
 					headers,
-					method: path === "/join" ? "POST" : "GET",
+					method: path === "/join" || path === "/enroll" ? "POST" : "GET",
 					signal: AbortSignal.timeout(3000),
 				},
 				(res) => {
@@ -59,6 +62,8 @@ it("rejects malformed, expired and damaged enrollment records and keeps the gate
 	const gatewayUrl = `https://localhost:${relay.control}`;
 	const headers = { "x-tome-origin": origin, authorization: `Bearer ${"a".repeat(43)}` };
 	expect(await status(relay.control, "/")).toBe(404);
+	expect(await status(relay.control, "/network")).toBe(403);
+	expect(await status(relay.control, "/join")).toBe(403);
 	expect(await status(relay.control, "/network", { ...headers, "x-tome-origin": "invalid" })).toBe(403);
 	expect(await status(relay.control, "/join", headers)).toBe(403);
 	expect(await status(relay.control, "/join", { ...headers, "x-tome-origin": `${origin}/path` })).toBe(403);
@@ -68,6 +73,7 @@ it("rejects malformed, expired and damaged enrollment records and keeps the gate
 	writeFileSync(join(config.dir, "localhost.grant"), "{");
 	expect(await status(relay.control, "/join", headers)).toBe(503);
 	expect(await status(relay.port, "/")).toBe(503);
+	expect(await status(relay.port, "/", { host: "localhost" }, "")).toBe(503);
 	await expect(serveRelay({ ...config, port: relay.port })).rejects.toMatchObject({ code: "EADDRINUSE" });
 });
 
@@ -116,6 +122,12 @@ it("keeps a responding host through the next heartbeat", async () => {
 
 it("closes a passthrough connection when the host is offline", async () => {
 	const { relay, status } = await gateway("localhost");
+	expect(
+		await status(relay.control, "/enroll", {
+			"x-tome-origin": "https://different.test",
+			authorization: `Bearer ${"a".repeat(43)}`,
+		}),
+	).toBe(403);
 	await expect(status(relay.port, "/")).rejects.toMatchObject({ code: "ECONNRESET" });
 });
 
@@ -154,5 +166,50 @@ it.skipIf(process.platform === "win32")("starts with the CLI and closes both lis
 		lines.close();
 		if (proc.exitCode === null && proc.signalCode === null) proc.kill("SIGKILL");
 		await closed;
+	}
+});
+
+it("closes the listener when the platform cannot report its TCP address", async () => {
+	const config = relayFixture();
+	let listener: Server | undefined;
+	const address = vi.spyOn(Server.prototype, "address").mockImplementationOnce(function (this: Server) {
+		listener = this;
+		return null;
+	});
+	try {
+		await expect(serveRelay(config)).rejects.toThrow("No TCP port");
+		expect(listener?.listening).toBe(false);
+	} finally {
+		address.mockRestore();
+		if (listener?.listening) listener.close();
+	}
+});
+
+it("disposes stalled connections when their handshake times out or fails", async () => {
+	const { open, authorize, status, relay } = await gateway();
+	const socket = await open(authorize("host"));
+	const timeout = vi.spyOn(TLSSocket.prototype, "setTimeout");
+	const send = vi.spyOn(WebSocket.prototype, "send");
+	try {
+		for (const event of ["timeout", "error"]) {
+			const id = once(socket, "message");
+			const request = expect(status(relay.port, "/")).rejects.toThrow();
+			await id;
+			const index = timeout.mock.calls.findLastIndex(([ms]) => ms === 10000);
+			const client = timeout.mock.contexts[index];
+			if (!(client instanceof TLSSocket)) throw new Error("Expected a pending client");
+			client.emit(event, new Error("stream closed"));
+			await request;
+			expect(client.destroyed).toBe(true);
+		}
+		const host = send.mock.contexts.at(-1);
+		if (!(host instanceof WebSocket)) throw new Error("Expected host");
+		const closed = once(socket, "close");
+		host.emit("error", new Error("control failure"));
+		await closed;
+	} finally {
+		send.mockRestore();
+		timeout.mockRestore();
+		socket.terminate();
 	}
 });

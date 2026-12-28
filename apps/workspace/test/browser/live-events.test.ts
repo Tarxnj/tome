@@ -369,6 +369,8 @@ it("refetches a missing update instead of appending a partial reply twice", asyn
 
 it("recovers a silent event connection without waiting for a close reply or clearing the draft", async () => {
 	const { socket, client, close, connecting, detail } = await open();
+	const status = vi.fn<typeof fetch>().mockResolvedValue(Response.json({}));
+	vi.stubGlobal("fetch", status);
 	const abandoned = vi.spyOn(socket, "close").mockImplementation(() => {});
 	const pulse = { data: '{"heartbeat":1}' };
 	try {
@@ -383,6 +385,10 @@ it("recovers a silent event connection without waiting for a close reply or clea
 		await vi.advanceTimersByTimeAsync(1);
 		expect(connecting).toHaveBeenLastCalledWith(true);
 		expect(abandoned).toHaveBeenCalledOnce();
+		expect(status).toHaveBeenCalledExactlyOnceWith(
+			"/api/device-session",
+			expect.objectContaining({ cache: "no-store" }),
+		);
 		const replacement = expectPresent(LocalSocket.instances[1]);
 		replacement.onopen?.();
 		expect(connecting).toHaveBeenLastCalledWith(false);

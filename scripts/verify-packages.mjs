@@ -282,6 +282,7 @@ console.log("Verified end-to-end runtime execution from packed tarballs.");
 	if (packages.sort().join(",") !== "spine,telemetry") throw new Error(`Unexpected spine dependencies: ${packages}`);
 	for (const example of [
 		"plugin-application.ts",
+		"live-application.ts",
 		"shared-state.ts",
 		"documents.ts",
 		"incremental-backup.ts",
@@ -294,7 +295,7 @@ console.log("Verified end-to-end runtime execution from packed tarballs.");
 		absWorkingDir: spineAppDir,
 		stdin: {
 			contents:
-				'export * from "@tome/spine/client"; export * from "@tome/spine/protocol"; export * from "@tome/spine/state"; export * from "@tome/spine/calls"; export * from "@tome/spine/resources"; export * from "@tome/spine/live"; export * from "@tome/spine/delta"; export * from "@tome/spine/react"; export * from "@tome/spine/offline"; export * from "@tome/spine/references"; export * from "@tome/spine/messages";',
+				'export * from "@tome/spine"; export * from "@tome/spine/web"; export * from "@tome/spine/sync"; export * from "@tome/spine/objects"; export * from "@tome/spine/plugins"; export * from "@tome/spine/jobs"; export * from "@tome/spine/http/fetch"; export * from "@tome/spine/client"; export * from "@tome/spine/protocol"; export * from "@tome/spine/state"; export * from "@tome/spine/calls"; export * from "@tome/spine/resources"; export * from "@tome/spine/live"; export * from "@tome/spine/delta"; export * from "@tome/spine/react"; export * from "@tome/spine/offline"; export * from "@tome/spine/references"; export * from "@tome/spine/messages";',
 			resolveDir: spineAppDir,
 		},
 		bundle: true,
@@ -329,6 +330,7 @@ console.log("Verified end-to-end runtime execution from packed tarballs.");
 		const directory = realpathSync(path.join(engineAppDir, "node_modules/@tome", pkg));
 		const { exports } = JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8"));
 		for (const name of entries) pureModules.add(path.join(directory, exports[name].import));
+		if (pkg === "spine") pureModules.add(path.join(directory, "dist/json-tree.js"));
 	}
 	const neutral = buildSync({
 		entryPoints: [path.join(coreDirectory, core.exports["./engine"].import)],

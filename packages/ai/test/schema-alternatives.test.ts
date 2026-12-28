@@ -229,3 +229,19 @@ test("referenced union members report the tag or the selected member's failing f
 		value: { kind: "count", count: 4 },
 	});
 });
+
+test("diagnostics compare all failing paths when the first error is equally shallow", () => {
+	const flat = { type: "object", properties: { count: { type: "integer" } } };
+	const nested = { type: "object", required: ["quantity"], properties: { quantity: { type: "integer" } } };
+	const read = tool({
+		anyOf: [
+			{ type: "object", properties: { name: { type: "string" }, value: flat } },
+			{
+				type: "object",
+				properties: { name: { type: "string" }, value: { type: "object", properties: { child: nested } } },
+			},
+		],
+	});
+	const input = call({ name: [], value: { count: "bad", child: {} } });
+	expect(() => validateToolArguments(read, input)).toThrow("value.value.child.quantity: missing");
+});

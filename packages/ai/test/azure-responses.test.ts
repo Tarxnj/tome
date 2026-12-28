@@ -1,5 +1,5 @@
 import { Type } from "typebox";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { resolveAzureConfig, resolveDeploymentName } from "../src/api/azure/config.ts";
 import { stream, streamSimple } from "../src/api/azure/responses.ts";
 import { azureProvider } from "../src/providers/azure.ts";
@@ -28,6 +28,22 @@ function completed(): Response {
 	});
 }
 describe("Azure Responses", () => {
+	it("a malformed payload replacement stops a deployment before dispatch", async () => {
+		const fetch = vi.fn(async () => completed());
+		const result = await azureProvider()
+			.streamSimple({ ...model, api: "openai-completions" as const }, context, {
+				apiKey: "synthetic-key",
+				env: { AZURE_OPENAI_RESOURCE_NAME: "example", AZURE_OPENAI_DEPLOYMENT_NAME_MAP: "test-model=deployment" },
+				onPayload: () => null,
+				fetch,
+			})
+			.result();
+		expect(fetch).not.toHaveBeenCalled();
+		expect(result).toMatchObject({
+			stopReason: "error",
+			errorMessage: expect.stringContaining("onPayload must return a request object"),
+		});
+	});
 	it.each(["stream", "streamSimple"] as const)(
 		"%s forwards a completion deployment through the payload callback",
 		async (operation) => {
@@ -200,4 +216,20 @@ describe("Azure Responses", () => {
 			body: { model: "test-model", tool_choice: "none", reasoning: { effort: "high" } },
 		});
 	});
+});
+
+it("retains the explicit Azure deployment effort when its local mapping is null", async () => {
+	let payload: unknown;
+	const result = await stream({ ...model, thinkingLevelMap: { high: null } }, context, {
+		apiKey: "fixture",
+		azureResourceName: "resource",
+		env: {},
+		reasoningEffort: "high",
+		fetch: async (_url, init) => {
+			payload = JSON.parse(String(init?.body));
+			return completed();
+		},
+	}).result();
+	expect(result.stopReason, result.errorMessage).toBe("stop");
+	expect(payload).toMatchObject({ reasoning: { effort: "high" } });
 });

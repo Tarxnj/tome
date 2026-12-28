@@ -24,10 +24,7 @@ export async function openDeferredDocument<D extends DocumentDefinition>(
 	handle: DocumentHandle<D>,
 	{ withinMs = 1000, onError = console.error }: { withinMs?: number; onError?: (error: unknown) => void } = {},
 ): Promise<DeferredDocument<DocumentValue<D>>> {
-	if (!store.transaction || !store.documents) throw new Error("Deferred writes require transactional documents");
-	const storage = store.documents;
-	requireOpenWriter(storage);
-	const group = commitGroup(store);
+	const { storage, group } = commitGroup(store);
 	if (withinMs !== Infinity && (!Number.isInteger(withinMs) || withinMs < 0 || withinMs > 2147483647))
 		throw new RangeError("Invalid deferred write interval");
 	const record = await storage.snapshot(handle.identity);
@@ -69,7 +66,6 @@ export async function openDeferredDocument<D extends DocumentDefinition>(
 				await documents.write(handle, data);
 				const next = await documents.snapshot(handle);
 				return () => {
-					if (saved >= batch) return;
 					base = { ...base, sequence: next.sequence, value: next.value };
 					saved = batch;
 					if (revision === batch) {

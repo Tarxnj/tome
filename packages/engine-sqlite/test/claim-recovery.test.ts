@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sqlWorkerRecoveryCases } from "../../../test/sql-worker-recovery.ts";
+import { checkCancelledLease, sqlWorkerRecoveryCases } from "../../../test/sql-worker-recovery.ts";
 import { checkSignalConsumption } from "../../../test/sql-signal-consumption.ts";
 import { EngineShutdownError } from "@tome/core/engine";
 import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
@@ -376,5 +376,85 @@ sqlWorkerRecoveryCases(async (check) => {
 		await check(async (options) => sqliteEngineFactory.create({ path, ...options }));
 	} finally {
 		rmSync(directory, { recursive: true, force: true });
+	}
+});
+
+it("preserves attempts only for retained migrated steps and timestamps new signal data", async () => {
+	const db = await openNodeSqliteDatabase(":memory:");
+	const engine = await SqliteDurableEngine.open(db, { ...options, worker: false, ownsDb: true, now: () => 9000 });
+	try {
+		engine.register({ workflows: [{ name: run.workflow, run: async () => null }, latest], activities: {} });
+		await engine.startRun({ ...run, version: 1 });
+		await db.exec(
+			`INSERT INTO tome_engine_step_attempts(run_id,step_key,attempts) VALUES ('review','kept',1),('review','gone',2);`,
+		);
+		expect(
+			await engine.migrateRun("review", {
+				toVersion: 2,
+				migrate: () => ({
+					signals: [{ signal: "choice", key: "cancel", payload: null }],
+					journal: [
+						{ stepKey: "step:kept", kind: "step", activity: "act", status: "ok", value: null },
+						{ stepKey: "now:read", kind: "now", status: "ok", value: 2000 },
+					],
+				}),
+			}),
+		).toBe(true);
+		expect(await db.all("SELECT step_key,attempts FROM tome_engine_step_attempts")).toEqual([
+			{ step_key: "kept", attempts: 1 },
+		]);
+		expect(await db.get("SELECT payload_json,created_at FROM tome_engine_signals")).toEqual({
+			payload_json: "null",
+			created_at: 9000,
+		});
+		expect(await engine.getRunHistory(run.runId)).toMatchObject([
+			{ kind: "now", value: 2000 },
+			{ kind: "step", value: null },
+		]);
+	} finally {
+		await engine.close();
+	}
+});
+
+it("fences a migration when its claimed version cannot advance", async () => {
+	const db = await openNodeSqliteDatabase(":memory:");
+	const queue = await SqliteDurableEngine.open(db, { ...options, worker: false });
+	const worker = await SqliteDurableEngine.open(db, options);
+	const execute = vi.fn(async () => "ran");
+	try {
+		queue.register({ workflows: [{ name: run.workflow, run: async () => null }], activities: {} });
+		await queue.startRun(run);
+		worker.register({
+			workflows: [{ ...latest, migrate: () => ({ input: "migration" }), run: execute }],
+			activities: {},
+		});
+		await db.exec(
+			"CREATE TRIGGER freeze BEFORE UPDATE OF version ON tome_engine_runs BEGIN SELECT RAISE(IGNORE); END",
+		);
+		await worker.drive();
+		expect(execute).not.toHaveBeenCalled();
+		expect(await db.get("SELECT version,input_json FROM tome_engine_runs")).toEqual({
+			version: 1,
+			input_json: "null",
+		});
+		await db.exec("DROP TRIGGER freeze");
+		await worker.recover({ reclaimOwnLeases: true });
+		await worker.drive();
+		expect(execute).toHaveBeenCalledOnce();
+		expect(await worker.getRun(run.runId)).toEqual({ status: "completed", value: "ran" });
+	} finally {
+		await worker.close();
+		await queue.close();
+		await db.close();
+	}
+});
+
+it("preserves cancellation when the current lease exhausts the restart budget", async () => {
+	const db = await openNodeSqliteDatabase(":memory:");
+	const engine = await SqliteDurableEngine.open(db, { maxReclaims: 0, worker: false, ownsDb: true });
+	try {
+		await checkCancelledLease(engine, (sql) => db.exec(sql));
+	} finally {
+		await engine.close();
 	}
 });

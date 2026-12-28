@@ -1,5 +1,8 @@
 import { setImmediate as nextTurn } from "node:timers/promises";
-import { createLivePublisher, openLiveResource, httpLiveTransport } from "@tome/spine/live";
+import { createLivePublisher, openLiveResource, httpLiveTransport, type LiveResource } from "@tome/spine/live";
+import { bindReact } from "@tome/spine/react";
+import { createElement, useSyncExternalStore } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { Type } from "typebox";
 import { expect, it } from "vitest";
 
@@ -80,9 +83,20 @@ it("rejects a patch for a different base and checks every server reply", async (
 	stop();
 });
 
-import { bindReact } from "@tome/spine/react";
-import { createElement, useSyncExternalStore } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+const { useResource, useRegistry } = bindReact(useSyncExternalStore);
+const installed = { snapshot: () => "Installed", subscribe: () => () => {} };
+
+function ResourceStatus({ live }: { live: LiveResource<typeof contract> }) {
+	const current = useResource(live);
+	return createElement(
+		"p",
+		null,
+		useRegistry(installed),
+		" ",
+		current.status === "ready" ? current.value.count : "loading",
+	);
+}
+
 it("uses the application's React instance to render the authorized view and the current registry", async () => {
 	const host = createLivePublisher();
 	const paths: string[] = [];
@@ -94,26 +108,14 @@ it("uses the application's React instance to render the authorized view and the 
 	}, "/resource?locale=en");
 	const live = openLiveResource(contract, transport);
 	const stop = live.subscribe(() => {});
-	const { useResource, useRegistry } = bindReact(useSyncExternalStore);
-	const registry = { snapshot: () => "Installed", subscribe: () => () => {} };
-	function View() {
-		const current = useResource(live);
-		return createElement(
-			"p",
-			null,
-			useRegistry(registry),
-			" ",
-			current.status === "ready" ? current.value.count : "loading",
-		);
-	}
 	try {
 		await live.refresh();
-		expect(renderToStaticMarkup(createElement(View))).toEqual("<p>Installed 1</p>");
+		expect(renderToStaticMarkup(createElement(ResourceStatus, { live }))).toEqual("<p>Installed 1</p>");
 		const separate = host.frame("another", first);
 		host.clear("session");
 		expect(host.frame("another", first, separate.token)).toMatchObject({ kind: "delta", edits: [] });
 		expect(await live.change(2)).toBe(2);
-		expect(renderToStaticMarkup(createElement(View))).toEqual("<p>Installed 1</p>");
+		expect(renderToStaticMarkup(createElement(ResourceStatus, { live }))).toEqual("<p>Installed 1</p>");
 		expect(paths[0]).toBe("/resource?locale=en&live=");
 		expect(paths).toContain("/resource?locale=en");
 		const token = host.frame("session", first).token;
@@ -151,22 +153,22 @@ it("rechecks access but does not notify a renderer when the authorized view is u
 	}
 });
 
+class Registry {
+	#label = "Active";
+	snapshot() {
+		return this.#label;
+	}
+	subscribe() {
+		return () => {};
+	}
+}
+
+function RegistryLabel({ registry }: { registry: Registry }) {
+	return createElement("span", null, useRegistry(registry));
+}
+
 it("renders the current snapshot of a class-based application registry", () => {
-	class Registry {
-		#label = "Active";
-		snapshot() {
-			return this.#label;
-		}
-		subscribe() {
-			return () => {};
-		}
-	}
-	const registry = new Registry();
-	const { useRegistry } = bindReact(useSyncExternalStore);
-	function Page() {
-		return createElement("span", null, useRegistry(registry));
-	}
-	expect(renderToStaticMarkup(createElement(Page))).toBe("<span>Active</span>");
+	expect(renderToStaticMarkup(createElement(RegistryLabel, { registry: new Registry() }))).toBe("<span>Active</span>");
 });
 
 it("settles a completed change when the last reader leaves during a stuck refresh", async () => {

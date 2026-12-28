@@ -60,7 +60,7 @@ function decode<T extends object>(row: SqlRow): T {
 	return row as T;
 }
 
-class DurableObjectExecutor implements SqliteExecutor {
+abstract class DurableObjectExecutor implements SqliteExecutor {
 	protected readonly storage: DurableObjectSqliteStorage;
 
 	constructor(storage: DurableObjectSqliteStorage) {
@@ -92,7 +92,7 @@ class DurableObjectExecutor implements SqliteExecutor {
 			.toArray()
 			.map((row) => decode<T>(row));
 	}
-	protected check(): void {}
+	protected abstract check(): void;
 }
 
 class TransactionCommands extends DurableObjectExecutor {

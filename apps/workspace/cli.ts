@@ -29,7 +29,7 @@ Start server (default):
                         Stays enabled for this data directory on restart.
 
 Phone access (off until connected):
-  Settings → Devices → Pair a phone → Connect Tailscale    Set up private HTTPS access for your devices.
+  Settings → Devices → Connect Tailscale    Set up private HTTPS access for your devices.
   TOME_PHONE_ORIGIN      Use your own protected HTTPS proxy to http://127.0.0.1:4189 instead.
   TOME_PHONE_EMAIL        Temporary phone test with cloudflared and one allowed email address.
   TOME_MACHINE_GATEWAY    Trusted HTTPS group enrollment in Settings → Devices. Members start with status only.

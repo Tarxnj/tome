@@ -1,3 +1,4 @@
+import { WorkspaceOutlet, type WorkspacePart, type WorkspacePlaces } from "./workspace-parts";
 import type { CommandPalette } from "../components/command-palette";
 import type { SettingsRowProps } from "../components/ui/settings-rows";
 import type { ThreadMenuProps } from "../../../plugins/workspace/web/thread-list";
@@ -40,7 +41,7 @@ export interface WorkspaceSlots extends WorkspaceScene {
 }
 
 type Content = { children: ReactNode };
-type Controls = {
+export type Controls = {
 	ModelPicker: ModelPickerProps;
 	ThinkingLevelMenu: ThinkingLevelMenuProps;
 	CommandMenu: CommandMenuProps;
@@ -54,6 +55,16 @@ type Controls = {
 	ReplyStatus: ReplyStatusProps;
 	SettingsMenu: SettingsMenuProps;
 	SettingsSection: SettingsSectionProps;
+	Setting: SettingProps;
+	Message: { author: "user" | "assistant"; text: string; streaming: boolean };
+	ToolCall: { tool: TranscriptToolCall; steps: TranscriptToolCall[] };
+	Spinner: { retrying: boolean };
+	FilePreview: { channelId: string; path: string; content: string; truncated: boolean };
+	PhoneNavigation: {
+		items: readonly { id: string; label: string; active: boolean; onClick: () => void }[];
+		close: () => void;
+	};
+	TitleBar: { channelId: string; title: string; phone: boolean; navigate: (path: string) => void };
 };
 type ControlSlots = { [K in keyof Controls]?: ComponentType<Controls[K] & Content> };
 
@@ -65,7 +76,16 @@ type Field<Name extends string, Value> = {
 	onChange: (value: Value) => void;
 };
 type ChoiceField =
-	"font" | "bubbles" | "textSize" | "readingWidth" | "motion" | "sound" | "language" | "mode" | "wallpaper";
+	| "font"
+	| "bubbles"
+	| "textSize"
+	| "readingWidth"
+	| "chatActivity"
+	| "motion"
+	| "sound"
+	| "language"
+	| "mode"
+	| "wallpaper";
 type SettingProps =
 	| Field<"userName" | "defaultWorkspaceDir", string>
 	| Field<"conversationView" | "askFirst", boolean>
@@ -74,23 +94,22 @@ type SettingProps =
 			choices: readonly string[];
 	  });
 
+export type PromptProps = {
+	draft: string;
+	busy: boolean;
+	channelId: string | null;
+	disabled: boolean;
+	replaceDraft: (text: string) => void;
+};
+
 export interface Workspace extends ControlSlots {
-	Setting?: ComponentType<SettingProps & Content>;
+	parts?: WorkspacePart[];
 	Home: ComponentType<ComponentProps<typeof StartConversation>>;
 	Navigation: ComponentType<ComponentProps<typeof Desktop>>;
 	Layout: ComponentType<WorkspaceSlots>;
 	Transcript: ComponentType<ComponentProps<typeof ChatTranscript>>;
 	MessageInput: ComponentType<ComponentProps<typeof MessageInput>>;
-	ToolCall?: ComponentType<Content & { tool: TranscriptToolCall; steps: TranscriptToolCall[] }>;
-	Message?: ComponentType<Content & { author: "user" | "assistant"; text: string; streaming: boolean }>;
-	Spinner?: ComponentType<Content>;
-	AbovePrompt?: ComponentType<{
-		draft: string;
-		busy: boolean;
-		channelId: string | null;
-		disabled: boolean;
-		replaceDraft: (text: string) => void;
-	}>;
+	AbovePrompt?: ComponentType<PromptProps>;
 	Backdrop?: ComponentType<WorkspaceScene & { surface: "home" | "chat" }>;
 	commands?: WorkspaceCommand[];
 }
@@ -115,15 +134,25 @@ export function useWorkspace() {
 	return value;
 }
 
-export function workspaceControl<K extends keyof Controls>(name: K, Standard: ComponentType<Controls[K]>) {
-	return function Control(props: Controls[K]) {
-		const slots: ControlSlots | null = useContext(Selection);
-		const Override = slots?.[name];
-		const children = createElement(Standard, props);
-		return Override ? createElement<Controls[K] & Content>(Override, { key: name, ...props, children }) : children;
+export function WorkspaceView<K extends keyof Controls>({
+	slot,
+	value,
+	children,
+}: {
+	slot: K;
+	value: WorkspacePlaces[K];
+	children?: ReactNode;
+}) {
+	const slots: ControlSlots | null = useContext(Selection);
+	const Override = slots?.[slot];
+	const view = Override ? createElement<Controls[K] & Content>(Override, { key: slot, ...value, children }) : children;
+	return createElement(WorkspaceOutlet<K>, { slot, value }, view);
+}
+export function workspaceControl<K extends keyof Controls>(slot: K, Standard: ComponentType<Controls[K]>) {
+	return function Control(props: WorkspacePlaces[K]) {
+		return createElement(WorkspaceView<K>, { slot, value: props }, createElement(Standard, props));
 	};
 }
-
 export function WorkspaceChoice<T extends string>({
 	choices,
 	onChange,
@@ -148,7 +177,6 @@ export function WorkspaceChoice<T extends string>({
 	});
 }
 
-export function WorkspaceSetting(props: SettingProps & Content) {
-	const Override = useContext(Selection)?.Setting;
-	return Override ? createElement(Override, props) : props.children;
+export function WorkspaceSetting({ children, ...value }: SettingProps & Content) {
+	return createElement(WorkspaceView<"Setting">, { slot: "Setting", value }, children);
 }

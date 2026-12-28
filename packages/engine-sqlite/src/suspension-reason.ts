@@ -5,7 +5,7 @@ export type SuspendReason =
 	| { readonly kind: "sleep"; readonly wakeAt: number; readonly nonCancellable?: boolean }
 	| {
 			readonly kind: "signal";
-			readonly stepKey?: string;
+			readonly stepKey: string;
 			readonly subscriptions: readonly SignalSubscription[];
 			readonly wakeAt?: number;
 			readonly nonCancellable?: boolean;

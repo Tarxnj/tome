@@ -18,7 +18,7 @@ declare const DEFAULT_INTERRUPT_BUDGET = 100000;
 
 Kind: class.
 
-[Source declaration](../../../../../packages/codemode/src/executors/inline.ts#L72).
+[Source declaration](../../../../../packages/codemode/src/executors/inline.ts#L70).
 
 ```ts
 export declare class InlineCodemodeSandbox extends CodemodeSandboxBase {
@@ -32,7 +32,7 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `constructor` | [Source](../../../../../packages/codemode/src/executors/inline.ts#L73) |
+| `constructor` | [Source](../../../../../packages/codemode/src/executors/inline.ts#L71) |
 
 Referenced declarations: [`CodemodeSandboxBase`](../vm-execution.md#symbol-codemodesandboxbase), [`InlineCodemodeSandboxOptions`](inline.md#symbol-inlinecodemodesandboxoptions).
 

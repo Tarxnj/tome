@@ -138,7 +138,7 @@
 }
 .settings-row[aria-current="page"] > svg { color:inherit; }
 
-.settings-row:focus-visible,.settings-action:focus-visible {
+.settings-row:focus-visible,.settings-action:focus-visible,.settings-detail:focus-visible {
   outline:2px solid var(--ring);
   outline-offset:-2px;
 }

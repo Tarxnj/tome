@@ -1,6 +1,5 @@
 import { useLabels } from "@/lib/language";
-import { AgentMemorySchema } from "@tome/shared";
-import type { AgentMemory } from "@tome/shared";
+import { AgentMemorySchema, type AgentMemory } from "@tome/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { requestJson, requestData } from "@/lib/http-client";

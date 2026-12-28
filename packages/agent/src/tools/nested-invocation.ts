@@ -1,5 +1,5 @@
 import { toolStepStarted } from "./tool-step-claims.ts";
-import { CALL_IDENTITY, copyArguments, needsCallIdentity, toolMemoKey } from "./tool-input.ts";
+import { CALL_IDENTITY, callMemoKey, needsCallIdentity, toolMemoKey } from "./tool-input.ts";
 import { NestedCallConflict } from "../errors.ts";
 import { nestedSubject } from "./nested-subject.ts";
 import { resolveNestedTool } from "./resolve-nested-tool.ts";
@@ -36,7 +36,13 @@ import {
 	validateAndPrepareArgs,
 	runToolGate,
 } from "./tool-preparation.ts";
-import { readToolRecord, type NestedIntent, readNestedOutput, readNestedReceipt } from "./tool-receipts.ts";
+import {
+	assertToolControl,
+	readToolRecord,
+	type NestedIntent,
+	readNestedOutput,
+	readNestedReceipt,
+} from "./tool-receipts.ts";
 
 function nextAttempt(value: unknown, seen: Set<string>): string {
 	if (typeof value !== "string" || !value || seen.has(value)) throw new TypeError("Invalid nested retry identity");
@@ -70,13 +76,13 @@ export async function runNested(
 	const memoStepKey = params.memoStepKey ?? params.stepKey;
 
 	const started = host.now();
-	const memoKey = `nested-v2:${memoRunId}:${memoStepKey}:${key}`;
+	const memoKey = callMemoKey("nested", memoRunId, memoStepKey, key);
 	let executionRunId = runId;
 	const namespace = nestedOpts?.namespace;
 	const existing = await readCallMemo<unknown>("nested", key, nestedCtx);
 	if (existing !== undefined) return readNestedReceipt(existing, key, requestedName, namespace, normalizedArgs);
-	const startedKey = `nested-started:${memoRunId}:${memoStepKey}:${key}`;
-	let intent = readToolRecord("intent", await host.store.getMemo(startedKey, nestedCtx));
+	const startedKey = callMemoKey("nested-started", memoRunId, memoStepKey, key);
+	let intent = readToolRecord("intent", await readCallMemo("nested-started", key, nestedCtx));
 	if (
 		intent &&
 		((intent.requestedName ?? intent.name) !== requestedName ||
@@ -100,6 +106,7 @@ export async function runNested(
 		}
 	}
 
+	await readCallMemo("nested-wait", key, nestedCtx);
 	const resolved = await resolveNestedTool(
 		host,
 		conversationId,
@@ -107,7 +114,7 @@ export async function runNested(
 		requestedName,
 		namespace,
 		intent?.name,
-		`nested-wait:${memoRunId}:${memoStepKey}:${key}`,
+		callMemoKey("nested-wait", memoRunId, memoStepKey, key),
 	);
 	const { agent: currentAgent, token: gateRegistryToken, tool: nestedTool } = resolved;
 	const nestedName = nestedTool?.name ?? intent?.name ?? requestedName;
@@ -140,14 +147,15 @@ export async function runNested(
 			tool: nestedTool,
 			result: rawResult,
 			...(retained ? { retained } : {}),
-			...(reportedDiagnostics ? { reportedDiagnostics } : {}),
+			reportedDiagnostics,
 			...(reportedDetails === undefined ? {} : { reportedDetails }),
 			nested: true,
 			context: withAbortSignal(childSignal, nestedCtx),
 		});
-		const warnings = [...(prepared.diagnostics ?? [])];
+		assertToolControl(prepared.control);
+		const warnings = [...prepared.diagnostics];
 		const subject =
-			intent && nestedTool?.subject
+			intent && nestedTool
 				? await nestedSubject(host, nestedTool, executionRunId, intent, warnings, nestedCtx)
 				: undefined;
 		const nestedResult: NestedToolExecutionResult = {
@@ -165,7 +173,11 @@ export async function runNested(
 				"tools",
 				nestedName,
 				nestedResult.usage,
-				{ idempotencyKey: `${memoKey}:usage` },
+				{
+					idempotencyKey: intent
+						? (intent.usageKey ?? `nested-v2:${memoRunId}:${memoStepKey}:${key}:usage`)
+						: `${memoKey}:usage`,
+				},
 				nestedCtx,
 			);
 		}
@@ -327,15 +339,16 @@ export async function runNested(
 			) {
 				const interrupted = await handleInterruptedUnsafe();
 				if (interrupted !== undefined) return interrupted;
+			} else {
+				const successor: unknown = await host.store.putMemo(
+					`nested-retry:${executionRunId}`,
+					randomUUID(),
+					{ ifAbsent: true },
+					nestedCtx,
+				);
+				intent = { ...intent, invocationId: nextAttempt(successor, retries) };
+				executionRunId = `${runId}:nested:${intent.invocationId}`;
 			}
-			const successor: unknown = await host.store.putMemo(
-				`nested-retry:${executionRunId}`,
-				randomUUID(),
-				{ ifAbsent: true },
-				nestedCtx,
-			);
-			intent = { ...intent, invocationId: nextAttempt(successor, retries) };
-			executionRunId = `${runId}:nested:${intent.invocationId}`;
 		}
 	}
 	const checked = intent
@@ -408,6 +421,7 @@ export async function runNested(
 				arguments: finalArgs,
 				replay: nestedTool.replay ?? "unsafe",
 				invocationId,
+				usageKey: `${memoKey}:usage`,
 				...(pendingGate === undefined ? {} : { gate: pendingGate }),
 			},
 			{ ifAbsent: true },
@@ -522,7 +536,7 @@ export async function runNested(
 		legacyStepKeys: legacyNestedStepKeys,
 		call: { ...nestedCall, arguments: finalArgs },
 		tool: nestedTool,
-		args: nestedTool.subject ? copyArguments(finalArgs) : finalArgs,
+		args: finalArgs,
 		nested: true,
 		emitProgress: nestedOpts?.progress !== false,
 		progressCallId: key,

@@ -221,3 +221,25 @@ it("routes interim updates without settling a call or letting a late writer reac
 	handler.close();
 	client.close();
 });
+
+it("does not cancel a later call when an earlier reply beats its write error", async () => {
+	const send = Promise.withResolvers<void>();
+	const sent: number[] = [];
+	const client = createCallClient<string>(
+		(frame) => {
+			sent.push(frame.seq);
+			return frame.seq === 1 ? send.promise : undefined;
+		},
+		{ maxInFlight: 1 },
+	);
+	const a = client.call("one"),
+		b = client.call("two"),
+		c = client.call("three");
+	client.receive({ kind: "result", seq: 1, result: "saved" });
+	send.reject(new Error("outdated"));
+	await expect(a).resolves.toBe("saved");
+	expect(sent).toEqual([1, 2]);
+	client.receive({ kind: "result", seq: 2, result: "second" });
+	client.receive({ kind: "result", seq: 3, result: "last" });
+	await expect(Promise.all([b, c])).resolves.toEqual(["second", "last"]);
+});

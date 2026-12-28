@@ -11,7 +11,7 @@ Kind: class.
 [Source declaration](../../../../../packages/spine/src/sqlite/cloudflare.ts#L63).
 
 ```ts
-declare class DurableObjectExecutor implements SqliteExecutor {
+declare abstract class DurableObjectExecutor implements SqliteExecutor {
 	protected readonly storage: DurableObjectSqliteStorage;
 	constructor(storage: DurableObjectSqliteStorage);
 	exec(sql: string): Promise<void>;
@@ -19,7 +19,7 @@ declare class DurableObjectExecutor implements SqliteExecutor {
 	runCounted(sql: string, ...params: SqliteValue[]): Promise<number>;
 	get<T extends object>(sql: string, ...params: SqliteValue[]): Promise<T | undefined>;
 	all<T extends object>(sql: string, ...params: SqliteValue[]): Promise<T[]>;
-	protected check(): void;
+	protected abstract check(): void;
 }
 ```
 

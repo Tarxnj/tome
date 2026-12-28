@@ -8,6 +8,7 @@ const SECTION_KEY_PATTERN = /^[a-z][a-z0-9_-]*$/;
 
 const HOOK_NAMES: readonly (keyof AgentHooks)[] = [
 	"selectModel",
+	"selectTools",
 	"beforeRequest",
 	"beforeProviderRequest",
 	"afterResponse",

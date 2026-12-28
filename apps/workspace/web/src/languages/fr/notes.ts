@@ -1,4 +1,28 @@
 export default {
+	"Open in {count} connections": "Ouvert sur {count} connexions",
+	"The widget reported a script error.": "Le script du widget a rencontré une erreur.",
+	"The widget sent invalid state.": "Les données envoyées par le widget sont incorrectes.",
+	"Version {version}": "Version {version}",
+	"Widget version": "Version du widget",
+	"Older versions": "Versions précédentes",
+	"Saved · {revision}": "Enregistré · {revision}",
+	"Changes save with this file.": "Les modifications seront enregistrées avec ce fichier.",
+	"Saved states": "États enregistrés",
+	"Saved state": "État enregistré",
+	"Reload the saved state before making more changes.":
+		"Rechargez l’état enregistré avant de poursuivre les modifications.",
+	"Copy data from version {version}": "Copier les données de la version {version}",
+	"Only copy data if you trust this version.": "Ne copiez les données que si vous faites confiance à cette version.",
+	"Data copied. The original is unchanged.": "Données copiées. L’original reste intact.",
+	"Could not confirm the copy. Check the latest version.": "Copie non confirmée. Vérifiez la dernière version.",
+	"Changes merged. Reload to see them.": "Modifications fusionnées. Rechargez pour les voir.",
+	"Another window saved changes.": "Une autre fenêtre a enregistré des modifications.",
+	"Reload widget history": "Recharger l’historique du widget",
+	"Widget history": "Historique du widget",
+	"Run widget": "Démarrer le widget",
+	"Stop widget": "Arrêter le widget",
+	"Run a trusted widget here without installing it. Its saved state stays with this file.":
+		"Exécutez un widget de confiance sans l’installer. Son état est enregistré avec ce fichier.",
 	"+ New group": "+ Nouveau groupe",
 	"A document can contain up to 65,536 characters.": "Un document peut contenir jusqu’à 65 536 caractères.",
 	"A plugin with this ID is already installed. Manage it in Settings → Plugins.":

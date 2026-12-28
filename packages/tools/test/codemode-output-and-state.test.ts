@@ -129,6 +129,11 @@ describe("codemode output and state", () => {
 		);
 		expect(saved).toContain("image-1.png");
 		expect(saved).toContain("image-2.jpg");
+		expect(res.content.filter((item) => item.type === "image").map((item) => item.mimeType)).toEqual([
+			"image/png",
+			"image/jpeg",
+		]);
+		expect(saved.filter((name) => name.endsWith(".png"))).toEqual(["image-1.png"]);
 		expect(JSON.stringify(res.content)).toContain("could not be saved");
 	});
 });
@@ -197,4 +202,73 @@ it("limits nested truncation warnings while preserving the full output location"
 	expect(result.diagnostics).toHaveLength(6);
 	expect(result.diagnostics?.[0]?.message).toContain("See report.txt");
 	expect(result.diagnostics?.at(-1)?.message).toContain("Additional nested calls with truncated output: 2");
+});
+
+const formatOptions = {
+	generatedImages: 0,
+	wallMs: 10,
+	maxOutputTokens: 2048,
+	calls: [{ name: "write", status: "ok" }],
+	limits: { maxBytes: 65536, maxLines: 1024 },
+	write: async (name: string) => ({ kind: "saved" as const, path: name }),
+};
+it.each([
+	[{ kind: "script", message: "missing" }, "Error: missing"],
+	[{ kind: "script", name: "TypeError", message: "expected a number" }, "TypeError: expected a number"],
+	[{ kind: "script", message: "message", stack: "from helper" }, "from helper"],
+	[{ kind: "timeout", message: "deadline" }, "Script timed out: deadline"],
+	[{ kind: "aborted", message: "cancelled" }, "Script aborted: cancelled"],
+] as const)("includes the diagnostic and prior effects after %s", async (error, heading) => {
+	const result = await formatResult({ ok: false, error, calls: [], output: [] }, formatOptions);
+	expect(result.content[1]).toMatchObject({ text: expect.stringContaining(heading) });
+	expect(result.content[1]).toMatchObject({ text: expect.stringContaining("write (ok)") });
+});
+
+it("numbers explicit output blocks and only saves a repeated image once", async () => {
+	const writes: string[] = [];
+	const image = { type: "image" as const, data: "AQI=", mimeType: "image/png" };
+	const result = await formatResult(
+		{
+			ok: true,
+			output: [{ type: "text", text: "start" }, image, image],
+			calls: [],
+			storeWrites: { set: {}, delete: [] },
+			value: "end",
+		},
+		{
+			...formatOptions,
+			async write(name) {
+				writes.push(name);
+				return { kind: "saved", path: name };
+			},
+		},
+	);
+	expect(writes).toEqual(["image-1.png"]);
+	expect(result.content.filter((item) => item.type === "image")).toHaveLength(2);
+	const text = result.content.map((item) => (item.type === "text" ? item.text : "")).join("");
+	expect(text).toContain("text 1/2 <==\nstart");
+	expect(text).toContain("text 2/2 <==\nend");
+	expect(text.match(/image-1\.png/g)).toHaveLength(2);
+});
+
+it("warns on a generated but undisplayed image even when the script emits empty text", async () => {
+	const result = await formatResult(
+		{
+			ok: true,
+			output: [{ type: "text", text: "" }],
+			calls: [],
+			storeWrites: { set: {}, delete: [] },
+			value: undefined,
+		},
+		{ ...formatOptions, generatedImages: 1 },
+	);
+	expect(result.content[1]).toMatchObject({ text: expect.stringContaining("generated 1 image but displayed none") });
+});
+
+it("keeps a non-JSON primitive from a custom sandbox readable", async () => {
+	const result = await formatResult(
+		{ ok: true, output: [], calls: [], storeWrites: { set: {}, delete: [] }, value: Symbol("custom") },
+		formatOptions,
+	);
+	expect(result.content[1]).toEqual({ type: "text", text: "Symbol(custom)" });
 });

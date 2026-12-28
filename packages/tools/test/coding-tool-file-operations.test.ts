@@ -63,6 +63,7 @@ describe("coding tool file operations", () => {
 		try {
 			await mkdir(join(cwd, "types"));
 			await writeFile(join(cwd, "types/global.d.ts"), "another package");
+			expect(await resolveReadToolPath(env, "@missing.txt", context)).toBe(join(cwd, "@missing.txt"));
 			expect(await resolveReadToolPath(env, "@types/global.d.ts", context)).toBe(join(cwd, "@types/global.d.ts"));
 		} finally {
 			await env.cleanup(context);

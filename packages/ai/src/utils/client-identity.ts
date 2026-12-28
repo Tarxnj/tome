@@ -24,6 +24,8 @@ export const TOME_ATTRIBUTION: ClientAttribution = {
 	categories: ["cli-agent"],
 };
 
+export function mergeClientIdentity(first: ClientIdentity, ...sources: (ClientIdentity | undefined)[]): ClientIdentity;
+export function mergeClientIdentity(...sources: (ClientIdentity | undefined)[]): ClientIdentity | undefined;
 export function mergeClientIdentity(...sources: (ClientIdentity | undefined)[]): ClientIdentity | undefined {
 	let merged: ClientIdentity | undefined;
 	for (const source of sources) {
@@ -81,7 +83,7 @@ export function withClientIdentity(models: MutableModels, identity: ClientIdenti
 export function withClientIdentity(models: Models, identity: ClientIdentity): Models;
 export function withClientIdentity(models: Models, identity: ClientIdentity): Models {
 	const patch = (options?: { identity?: ClientIdentity }) => ({
-		identity: mergeClientIdentity(identity, options?.identity) ?? identity,
+		identity: mergeClientIdentity(identity, options?.identity),
 	});
 	const wrapped: Models = {
 		getProviders: () => models.getProviders(),

@@ -8,7 +8,7 @@ Source: [`packages/codemode/src/vm-execution.ts`](../../../../packages/codemode/
 
 Kind: class.
 
-[Source declaration](../../../../packages/codemode/src/vm-execution.ts#L507).
+[Source declaration](../../../../packages/codemode/src/vm-execution.ts#L509).
 
 ```ts
 export declare class CodemodeSandboxBase {
@@ -29,14 +29,14 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `constructor` | [Source](../../../../packages/codemode/src/vm-execution.ts#L515) |
-| `registerTool` | [Source](../../../../packages/codemode/src/vm-execution.ts#L526) |
-| `unregisterTool` | [Source](../../../../packages/codemode/src/vm-execution.ts#L530) |
-| `tools` | [Source](../../../../packages/codemode/src/vm-execution.ts#L533) |
-| `globals` | [Source](../../../../packages/codemode/src/vm-execution.ts#L536) |
-| `execute` | [Source](../../../../packages/codemode/src/vm-execution.ts#L571) |
-| `start` | [Source](../../../../packages/codemode/src/vm-execution.ts#L583) |
-| `close` | [Source](../../../../packages/codemode/src/vm-execution.ts#L603) |
+| `constructor` | [Source](../../../../packages/codemode/src/vm-execution.ts#L517) |
+| `registerTool` | [Source](../../../../packages/codemode/src/vm-execution.ts#L528) |
+| `unregisterTool` | [Source](../../../../packages/codemode/src/vm-execution.ts#L532) |
+| `tools` | [Source](../../../../packages/codemode/src/vm-execution.ts#L535) |
+| `globals` | [Source](../../../../packages/codemode/src/vm-execution.ts#L538) |
+| `execute` | [Source](../../../../packages/codemode/src/vm-execution.ts#L573) |
+| `start` | [Source](../../../../packages/codemode/src/vm-execution.ts#L585) |
+| `close` | [Source](../../../../packages/codemode/src/vm-execution.ts#L605) |
 
 Referenced declarations: [`CodemodeExecuteOptions`](sandbox/sandbox-types.md#symbol-codemodeexecuteoptions), [`CodemodeResult`](sandbox/sandbox-types.md#symbol-codemoderesult), [`CodemodeRun`](sandbox/sandbox-types.md#symbol-codemoderun), [`CodemodeRunOptions`](sandbox/sandbox-types.md#symbol-codemoderunoptions), [`CodemodeSandboxBaseOptions`](sandbox/sandbox-types.md#symbol-codemodesandboxbaseoptions), [`CodemodeTool`](sandbox/sandbox-types.md#symbol-codemodetool), [`VmLauncher`](vm-execution.md#symbol-vmlauncher).
 
@@ -44,7 +44,7 @@ Referenced declarations: [`CodemodeExecuteOptions`](sandbox/sandbox-types.md#sym
 
 Kind: value.
 
-[Source declaration](../../../../packages/codemode/src/vm-execution.ts#L505).
+[Source declaration](../../../../packages/codemode/src/vm-execution.ts#L507).
 
 ```ts
 declare const DEFAULT_CODEMODE_MEMORY_LIMIT_BYTES: number;
@@ -54,7 +54,7 @@ declare const DEFAULT_CODEMODE_MEMORY_LIMIT_BYTES: number;
 
 Kind: value.
 
-[Source declaration](../../../../packages/codemode/src/vm-execution.ts#L504).
+[Source declaration](../../../../packages/codemode/src/vm-execution.ts#L506).
 
 ```ts
 declare const DEFAULT_CODEMODE_TIMEOUT_MS = 30000;
@@ -114,7 +114,7 @@ Referenced declarations: [`CodemodeError`](sandbox/sandbox-types.md#symbol-codem
 
 Kind: type.
 
-[Source declaration](../../../../packages/codemode/src/vm-execution.ts#L21).
+[Source declaration](../../../../packages/codemode/src/vm-execution.ts#L23).
 
 ```ts
 export type VmLauncher = (data: VmStartData, events: VmEvents) => VmChannel | Promise<VmChannel>;

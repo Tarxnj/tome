@@ -4,7 +4,7 @@
 
 Source: [`packages/spine/src/state/watch.ts`](../../../packages/spine/src/state/watch.ts).
 
-5 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+6 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -13,3 +13,4 @@ Source: [`packages/spine/src/state/watch.ts`](../../../packages/spine/src/state/
 | [`NativeWatchHandle`](../declarations/spine/state/watch.md#symbol-nativewatchhandle) | type | interface | `NativeWatchHandle` |
 | [`NativeWatchable`](../declarations/spine/state/watch.md#symbol-nativewatchable) | type | interface | `NativeWatchable` |
 | [`WatchEnd`](../declarations/spine/state/watch.md#symbol-watchend) | type | type | `WatchEnd` |
+| [`coalesceReload`](../declarations/spine/state/reload.md#symbol-coalescereload) | runtime | function | `coalesceReload` |

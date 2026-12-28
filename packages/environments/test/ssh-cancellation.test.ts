@@ -125,3 +125,70 @@ it("does not dispatch a command cancelled while preparing its options", async ()
 	expect(getOrThrow(await env.exists("probe", context))).toBe(false);
 	expect(result).toMatchObject({ ok: false, error: { code: "aborted" } });
 });
+
+it("drops buffered changes after a watch fails to open and still accepts other requests", async () => {
+	const env = scriptedWorker(`
+ input.on("line", line => {
+ const {id,op}=JSON.parse(line);
+ if(op==="watch"){
+ const failure={id,kind:"return",value:{ok:false,error:{message:"private folder",code:"permission_denied"}}};
+ const change={id,kind:"change",change:{kind:"overflow"}};
+ process.stdout.write([failure,change].map(item=>JSON.stringify(item)).join("\\n")+"\\n");
+ }else if(op==="readTextFile")send({id,kind:"error",error:{message:"read failed"}});
+ else done(id,true);
+ });
+ `);
+	const events = vi.fn();
+	expect(await env.watch([{ path: "." }], events, context)).toMatchObject({
+		ok: false,
+		error: { code: "permission_denied" },
+	});
+	expect(await env.readTextFile("ignored", context)).toMatchObject({ ok: false, error: { message: "read failed" } });
+	expect(getOrThrow(await env.exists(".", context))).toBe(true);
+	expect(events).not.toHaveBeenCalled();
+});
+
+it("cancels a command only once if the output callback fails after aborting", async () => {
+	const env = scriptedWorker(`
+ let count=0;
+ input.on("line",line=>{
+ const {id,op}=JSON.parse(line);
+ if(op==="exec")send({id,kind:"output",text:"abort",info:{stream:"stdout"}});
+ if(op==="cancel")count++;
+ if(op==="readTextFile")done(id,String(count));
+ });
+ `);
+	const call = withCancel(context);
+	expect(
+		await env.exec(
+			"build",
+			{
+				onOutput() {
+					call.cancel();
+					throw new Error("stopped");
+				},
+			},
+			call.context,
+		),
+	).toMatchObject({ ok: false, error: { code: "callback_error" } });
+	expect(getOrThrow(await env.readTextFile("count", context))).toBe("1");
+});
+it("times out cancellation after input shutdown and stops an unresponsive worker", async () => {
+	const env = scriptedWorker(`
+ input.on("line",line=>{
+ const {op,id}=JSON.parse(line);
+ if(op==="exists")done(id,true);
+ });
+ setInterval(()=>{},1000);
+ `);
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+	const call = withCancel(context);
+	const op = env.openDirReader(".", call.context);
+	expect(getOrThrow(await env.exists("ping", context))).toBe(true);
+	call.cancel();
+	const stopped = env.cleanup();
+	await vi.advanceTimersByTimeAsync(1500);
+	expect(await op).toMatchObject({ ok: false, error: { code: "aborted" } });
+	await vi.advanceTimersByTimeAsync(1500);
+	await stopped;
+});

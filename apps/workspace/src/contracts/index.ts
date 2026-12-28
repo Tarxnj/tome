@@ -28,3 +28,4 @@ export * from "../../plugins/execution/contract.js";
 export * from "../../plugins/installation/contract.js";
 export * from "../../plugins/git/contract.js";
 export { csvCell } from "./csv.js";
+export * from "../../plugins/attachments/contract.js";

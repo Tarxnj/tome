@@ -63,6 +63,8 @@ export class MemoryRecords {
 		this.serialize = access.serialize;
 	}
 
+	// Local change counter also advances within a transaction that shares one entry sequence.
+	revision = 0;
 	transactionSequence?: number;
 	nextSubmissionId = 1;
 	seq = 0;
@@ -97,6 +99,9 @@ export class MemoryRecords {
 		return conv;
 	}
 
+	submissionIds(id: ConversationId) {
+		return requireStored(this.submissionsByConv.get(id), "submission index");
+	}
 	requireSubmission(id: SubmissionId) {
 		return requireStored(this.submissions.get(id), "submission");
 	}
@@ -143,9 +148,8 @@ export class MemoryRecords {
 		return created;
 	}
 
-	commitEntries(conversationId: ConversationId, created: readonly EntryRecord[]): void {
-		if (created[0] && created[0].id !== this.entries.length + 1)
-			throw new Error("Entry history changed during append");
+	commitEntries(conversationId: ConversationId, created: readonly EntryRecord[], revision: number): void {
+		if (revision !== this.revision) throw new Error("State changed during append");
 		const list = requireStored(this.entriesByConv.get(conversationId), "entry index");
 		for (const entry of created) {
 			list.push(entry);
@@ -156,15 +160,17 @@ export class MemoryRecords {
 	}
 
 	appendOne(conversationId: ConversationId, draft: EntryDraft, now: number): EntryRecord {
+		const revision = this.revision;
 		const id = parseEntryId(this.entries.length + 1);
 		const entry = materializeEntry(conversationId, id, this.transactionSequence ?? this.seq + 1, draft, now);
-		this.commitEntries(conversationId, [entry]);
+		this.commitEntries(conversationId, [entry], revision);
 		return copyEntry(entry);
 	}
 
 	appendRaw(conversationId: ConversationId, drafts: readonly EntryDraft[], now: number): EntryRecord[] {
+		const revision = this.revision;
 		const created = this.prepareEntries(conversationId, drafts, now);
-		this.commitEntries(conversationId, created);
+		this.commitEntries(conversationId, created, revision);
 		return created.map(copyEntry);
 	}
 
@@ -182,8 +188,7 @@ export class MemoryRecords {
 			if (found) return cur === ownerConvId || found.forkPolicy === "asOf" ? found : undefined;
 			const conv: ConversationRecord | undefined = this.conversations[cur - 1];
 			if (!conv || conv.parentId === undefined || conv.forkAtEntryId === undefined) break;
-			const forkEntry = this.entries[conv.forkAtEntryId - 1];
-			if (!forkEntry) break;
+			const forkEntry = requireStored(this.entries[conv.forkAtEntryId - 1], "fork entry");
 			cur = conv.parentId;
 			seqLimit = Math.min(seqLimit, forkEntry.seq);
 		}

@@ -1,5 +1,11 @@
 import { type CallReply, createCallHandler } from "@tome/spine/calls";
+import { createReferenceHost } from "@tome/spine/references";
+import type { ResourceContract } from "@tome/spine/resources";
 import { expectTypeOf } from "vitest";
+
+declare const contract: ResourceContract;
+declare const limit: number | undefined;
+createReferenceHost(contract, { limit, lifetimeMs: undefined });
 
 expectTypeOf<CallReply["kind"]>().toEqualTypeOf<"result">();
 createCallHandler<string>(

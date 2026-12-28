@@ -2,10 +2,11 @@ import { expectPresent } from "../../../test/expect-present.ts";
 import { once } from "node:events";
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { EventStreamCodec } from "@smithy/core/event-streams";
+import { bedrockReplyFrames } from "./fixtures/bedrock-frames.ts";
 import { Type } from "typebox";
 import { expect, test } from "vitest";
 import { stream, streamSimple } from "../src/api/bedrock/converse-stream.ts";
+import { fauxAssistantMessage } from "../src/providers/faux.ts";
 import type { Model, ProviderResponse } from "../src/types.ts";
 import { isRetryableAssistantError } from "../src/utils/retry.ts";
 import { normalizeContext } from "../src/utils/transcript.ts";
@@ -36,26 +37,7 @@ const env = {
 test.each(["full", "simple", "callback failure", "pending event", "pending response", "pending body"] as const)(
 	"Bedrock %s uses the native SDK transport and reports response headers once",
 	async (mode) => {
-		const codec = new EventStreamCodec(
-			(bytes) => new TextDecoder().decode(bytes),
-			(text) => new TextEncoder().encode(text),
-		);
-		const frames = Object.entries({
-			messageStart: { role: "assistant" },
-			contentBlockDelta: { contentBlockIndex: 0, delta: { text: "ready" } },
-			contentBlockStop: { contentBlockIndex: 0 },
-			messageStop: { stopReason: "end_turn" },
-			metadata: { usage: { inputTokens: 2, outputTokens: 3, totalTokens: 5 } },
-		}).map(([type, value]) =>
-			codec.encode({
-				headers: {
-					":message-type": { type: "string", value: "event" },
-					":event-type": { type: "string", value: type },
-					":content-type": { type: "string", value: "application/json" },
-				},
-				body: new TextEncoder().encode(JSON.stringify(value)),
-			}),
-		);
+		const frames = bedrockReplyFrames({ usage: true });
 		const requests: { path: string | undefined; headers: IncomingHttpHeaders; body: string }[] = [];
 		const server = createServer((request, response) => {
 			const chunks: Buffer[] = [];
@@ -138,6 +120,117 @@ test.each(["full", "simple", "callback failure", "pending event", "pending respo
 				});
 		} finally {
 			observer.resolve();
+			server.closeAllConnections();
+			await new Promise<void>((resolve) => server.close(() => resolve()));
+		}
+	},
+);
+
+test.each(["disabled", "removed", "available"] as const)(
+	"Bedrock keeps history when tools are %s without restoring withdrawn permissions",
+	async (mode) => {
+		const bodies: unknown[] = [];
+		const server = createServer(async (request, response) => {
+			let body = "";
+			for await (const chunk of request) body += chunk;
+			bodies.push(JSON.parse(body));
+			response.writeHead(200, { "content-type": "application/vnd.amazon.eventstream" });
+			response.end(Buffer.concat(bedrockReplyFrames({ usage: true })));
+		});
+		server.listen(0, "127.0.0.1");
+		await once(server, "listening");
+		try {
+			const model = loopbackModel(server);
+			model.input = ["text", "image"];
+			const output = mode === "disabled" ? 'Failed "read"\ntry again' : "Read file";
+			const transcript = normalizeContext({
+				tools: [{ name: "read", description: "Read", parameters: Type.Object({ file: Type.String() }) }],
+				messages: [
+					{ role: "user", content: "Look", timestamp: 0 },
+					{
+						...fauxAssistantMessage(
+							[
+								{ type: "thinking", thinking: "old", thinkingSignature: "signed" },
+								{ type: "toolCall", id: "abc", name: "read", arguments: { file: "one.png" } },
+							],
+							{ stopReason: "toolUse" },
+						),
+						provider: model.provider,
+						api: model.api,
+						model: model.id,
+					},
+					{
+						role: "toolResult",
+						toolName: "read",
+						toolCallId: "abc",
+						isError: mode === "disabled",
+						content: [
+							{ type: "text", text: output },
+							{ type: "image", data: "AQID", mimeType: "image/png" },
+						],
+						timestamp: 1,
+					},
+					{
+						role: "system",
+						content: "",
+						toolsRemoved: mode === "removed" ? [{ name: "read" }] : [],
+						timestamp: 2,
+					},
+					{ role: "user", content: "Summarize", timestamp: 3 },
+				],
+			});
+			const before = JSON.stringify(transcript);
+			const result = await stream(model, transcript, {
+				env,
+				toolChoice: mode === "disabled" ? "none" : "auto",
+			}).result();
+			expect(result.stopReason).toBe("stop");
+			expect(JSON.stringify(transcript)).toBe(before);
+			expect(bodies).toHaveLength(1);
+			const body = bodies[0];
+			if (mode === "available") {
+				expect(body).toMatchObject({
+					toolConfig: { tools: [{ toolSpec: { name: "read" } }], toolChoice: { auto: {} } },
+				});
+				expect(JSON.stringify(body)).toContain('"toolUse":');
+				expect(JSON.stringify(body)).toContain('"toolResult":');
+				return;
+			}
+			expect(body).not.toHaveProperty("toolConfig");
+			expect(body).toMatchObject({
+				messages: [
+					{ role: "user", content: [{ text: "Look" }] },
+					{
+						role: "assistant",
+						content: [
+							{
+								text: JSON.stringify({
+									pastToolCall: { id: "abc", name: "read", arguments: { file: "one.png" } },
+								}),
+							},
+						],
+					},
+					{
+						role: "user",
+						content: [
+							{
+								text: JSON.stringify({
+									pastToolResult: {
+										id: "abc",
+										name: "read",
+										status: mode === "disabled" ? "error" : "success",
+										content: [output, { image: "image/png" }],
+									},
+								}),
+							},
+							{ image: { format: "png", source: { bytes: "AQID" } } },
+						],
+					},
+					{ role: "user", content: [{ text: "Summarize" }] },
+				],
+			});
+			expect(JSON.stringify(body)).not.toMatch(/"(?:toolUse|toolResult|reasoningContent)":/);
+		} finally {
 			server.closeAllConnections();
 			await new Promise<void>((resolve) => server.close(() => resolve()));
 		}

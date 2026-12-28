@@ -1,8 +1,16 @@
 import { createModels, registerSessionResourceCleanup } from "@tome/ai";
 import { describe, expect, it, vi } from "vitest";
 import { createActivityHost } from "../src/activities/index.ts";
-import { conversationId, ConversationTranscript, defineState, errorMessage } from "../src/index.ts";
-import { createRegistry, createRuntime, InProcessEngine, MemoryConversationStore } from "../src/index.ts";
+import {
+	conversationId,
+	ConversationTranscript,
+	defineState,
+	errorMessage,
+	createRegistry,
+	createRuntime,
+	InProcessEngine,
+	MemoryConversationStore,
+} from "../src/index.ts";
 import { LiveStreamHub } from "../src/stream/index.ts";
 
 describe("runtime resource cleanup", () => {
@@ -159,4 +167,19 @@ it("reports thrown values even when they cannot be serialized or coerced to text
 		},
 	});
 	expect(errorMessage(error)).toBe("Unknown error");
+});
+
+it("drains already published events on close and releases idle stream watches", async () => {
+	const hub = new LiveStreamHub();
+	const id = conversationId(1);
+	const active = hub.watch(id);
+	const idle = hub.watch(id);
+	const receive = vi.fn(async () => {});
+	active.start(receive);
+	const event = { type: "run_start", conversationId: id, runId: "accepted" } as const;
+	hub.publish(event);
+	hub.close();
+	hub.publish({ ...event, runId: "late" });
+	for (const watch of [idle, active]) await expect(watch.closed).resolves.toEqual({ kind: "ended" });
+	expect(receive).toHaveBeenCalledExactlyOnceWith({ kind: "value", value: event }, expect.anything());
 });

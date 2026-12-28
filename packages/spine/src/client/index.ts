@@ -6,6 +6,7 @@ export {
 } from "./resource-view.ts";
 import type { Static, TSchema } from "typebox";
 import { Check } from "typebox/value";
+import { heartbeatIntervalMs, heartbeatFrame } from "../transport/heartbeat.ts";
 import { readEventData } from "../transport/event-data.ts";
 import { raceWithAbort } from "../platform.ts";
 import { isRecord, parseJson } from "../json.ts";
@@ -64,9 +65,18 @@ export function createClient(options: ClientOptions = {}) {
 			credentials: "same-origin",
 			redirect: "error",
 		});
-		signal?.throwIfAborted();
-		if (res.status === 401) options.unauthorized?.();
-		const text = await res.text();
+		try {
+			signal?.throwIfAborted();
+			if (res.status === 401) options.unauthorized?.();
+		} catch (error) {
+			void res.body?.cancel(error).catch(() => undefined);
+			throw error;
+		}
+		// A custom transport may ignore the abort signal even after it returns headers.
+		const text =
+			signal && res.body
+				? await new Response(res.body.pipeThrough(new TransformStream(), { signal })).text()
+				: await res.text();
 		if (!res.ok) throw new ResponseError(res.status, responseError(text, res.status));
 		if (!text) return undefined;
 		try {
@@ -134,6 +144,7 @@ const socketOpenTimeoutMs = 25_000;
 export function connectSocket(
 	open: (refresh: boolean, signal: AbortSignal) => WebSocket | undefined | Promise<WebSocket | undefined>,
 	handlers: SocketHandlers,
+	options: { heartbeat?: boolean } = {},
 ) {
 	const controller = new AbortController();
 	const { signal } = controller;
@@ -141,6 +152,17 @@ export function connectSocket(
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let attempt = 0;
 
+	function clearDeadline() {
+		clearTimeout(timer);
+		timer = undefined;
+	}
+	function deadline(ms: number, run: () => void) {
+		clearDeadline();
+		const ticket = setTimeout(() => {
+			if (timer === ticket) run();
+		}, ms);
+		timer = ticket;
+	}
 	function retry() {
 		if (signal.aborted) return;
 		timer = setTimeout(connect, Math.min(8000, 400 * 2 ** attempt++));
@@ -160,8 +182,20 @@ export function connectSocket(
 		if (next.readyState >= socketClosing) return retry();
 		const connection = next;
 		socket = connection;
+		const expectHeartbeat = () => {
+			deadline(2 * heartbeatIntervalMs, () => {
+				detach(connection);
+				connection.close();
+				attempt = 1;
+				handlers.disconnected();
+				void connect();
+			});
+		};
 		connection.onmessage = (event) => {
-			if (socket === connection) handlers.message(event);
+			if (socket !== connection) return;
+			// A quiet older host never opted in. Start its deadline only on an actual heartbeat.
+			if (options.heartbeat && event.data === heartbeatFrame) return expectHeartbeat();
+			handlers.message(event);
 		};
 		connection.onerror = () => connection.close();
 		connection.onclose = () => {
@@ -171,7 +205,7 @@ export function connectSocket(
 		};
 		const opened = () => {
 			if (socket !== connection) return;
-			clearTimeout(timer);
+			clearDeadline();
 			const reconnected = attempt > 0;
 			attempt = 0;
 			handlers.opened(connection, reconnected);
@@ -179,17 +213,16 @@ export function connectSocket(
 		if (connection.readyState === socketOpen) opened();
 		else {
 			connection.onopen = opened;
-			timer = setTimeout(() => {
-				if (socket !== connection) return;
+			deadline(socketOpenTimeoutMs, () => {
 				detach(connection);
 				connection.close();
 				retry();
-			}, socketOpenTimeoutMs);
+			});
 		}
 	}
 
 	function detach(connection: WebSocket) {
-		clearTimeout(timer);
+		clearDeadline();
 		connection.onopen = connection.onmessage = connection.onclose = connection.onerror = null;
 		socket = undefined;
 	}
@@ -197,7 +230,7 @@ export function connectSocket(
 	void connect();
 	return () => {
 		controller.abort();
-		clearTimeout(timer);
+		clearDeadline();
 		if (socket) {
 			const current = socket;
 			detach(current);

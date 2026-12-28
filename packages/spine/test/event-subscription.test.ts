@@ -1,4 +1,4 @@
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { createEventSubscription, connectSocket } from "@tome/spine/client";
 import { EventHub, type DeviceConnection } from "@tome/spine/sync";
 import { Type } from "typebox";
@@ -79,6 +79,87 @@ it("closes an overloaded socket instead of leaving a subscriber silently stale",
 		hub.close();
 	}
 });
+
+it.each(["events", "monitor"])(
+	"keeps a quiet %s connection alive when its adapter has no pong subscription",
+	async (mode) => {
+		vi.useFakeTimers();
+		const hub = new EventHub<string>();
+		const closed = vi.fn();
+		const socket = { readyState: 1, close: closed } as unknown as WebSocket;
+		const events = new EventEmitter();
+		const ping = vi.fn();
+		const send = vi.fn((data: string) => socket.onmessage?.(new MessageEvent("message", { data })));
+		const peer: DeviceConnection = {
+			readyState: 1,
+			OPEN: 1,
+			bufferedAmount: 0,
+			on: (event, listener) => events.on(event, listener),
+			ping,
+			send,
+			close() {},
+			terminate: vi.fn(),
+		};
+		const opened = vi.fn(() => {
+			if (mode === "events") hub.add(peer, { heartbeat: true });
+			else hub.monitor(peer, { heartbeat: true });
+		});
+		const disconnected = vi.fn();
+		const message = vi.fn();
+		const open = vi.fn(() => socket);
+		const stop = connectSocket(open, { opened, disconnected, message }, { heartbeat: true });
+		try {
+			await vi.advanceTimersByTimeAsync(125_000);
+			expect(open).toHaveBeenCalledOnce();
+			expect(opened).toHaveBeenCalledOnce();
+			expect(disconnected).not.toHaveBeenCalled();
+			expect(closed).not.toHaveBeenCalled();
+			expect(message).not.toHaveBeenCalled();
+			expect(ping).toHaveBeenCalledTimes(5);
+			expect(send.mock.calls).toEqual(Array.from({ length: 6 }, () => ['{"heartbeat":1}']));
+			events.emit("close");
+			await vi.advanceTimersByTimeAsync(25_000);
+			expect(ping).toHaveBeenCalledTimes(5);
+			expect(send).toHaveBeenCalledTimes(6);
+		} finally {
+			stop();
+			hub.close();
+			vi.useRealTimers();
+		}
+	},
+);
+
+it.each(["close", "error"] as const)(
+	"stops heartbeat delivery when a no-pong adapter emits %s while pinging",
+	(event) => {
+		vi.useFakeTimers();
+		const hub = new EventHub<string>();
+		const events = new EventEmitter();
+		const send = vi.fn();
+		const ping = vi.fn(() => events.emit(event));
+		try {
+			hub.monitor(
+				{
+					readyState: 1,
+					OPEN: 1,
+					bufferedAmount: 0,
+					on: (event, listener) => events.on(event, listener),
+					ping,
+					send,
+					close() {},
+					terminate() {},
+				},
+				{ heartbeat: true },
+			);
+			vi.advanceTimersByTime(75_000);
+			expect(ping).toHaveBeenCalledOnce();
+			expect(send).toHaveBeenCalledExactlyOnceWith('{"heartbeat":1}');
+		} finally {
+			hub.close();
+			vi.useRealTimers();
+		}
+	},
+);
 
 it("ignores invalid sequence numbers and network frames without poisoning the next sequence", () => {
 	const apply = vi.fn();

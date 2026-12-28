@@ -8,7 +8,7 @@ Source: [`packages/agent/src/store/sqlite/conversation-store.ts`](../../../../..
 
 Kind: class.
 
-[Source declaration](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L137).
+[Source declaration](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L138).
 
 <details>
 <summary>Declaration</summary>
@@ -129,28 +129,28 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `documents` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L138) |
-| `supportsRetainedActiveRun` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L140) |
-| `supportsIdempotentConversationCreation` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L141) |
-| `supportsIdempotentForks` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L142) |
-| `supportsAtomicContinuations` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L143) |
-| `supportsAtomicSubmissionState` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L144) |
-| `open` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L190) |
-| `observationSource` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L226) |
-| `subscribeCommits` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L246) |
-| `readTransaction` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L322) |
-| `transaction` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L341) |
-| `joinTransaction` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L396) |
-| `prepareTaskDocumentStart` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L438) |
-| `prepareTaskDocumentRetirement` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L449) |
-| `admitSubmissionWithState` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L456) |
-| `getConversationIdByCreationKey` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L533) |
-| `createConversation` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L566) |
-| `forkConversation` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L605) |
-| `getConversation` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L692) |
-| `listOwnedConversations` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L697) |
-| `listConversations` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L706) |
-| `appendEntries` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L727) |
+| `documents` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L139) |
+| `supportsRetainedActiveRun` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L141) |
+| `supportsIdempotentConversationCreation` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L142) |
+| `supportsIdempotentForks` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L143) |
+| `supportsAtomicContinuations` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L144) |
+| `supportsAtomicSubmissionState` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L145) |
+| `open` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L191) |
+| `observationSource` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L227) |
+| `subscribeCommits` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L247) |
+| `readTransaction` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L323) |
+| `transaction` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L342) |
+| `joinTransaction` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L393) |
+| `prepareTaskDocumentStart` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L435) |
+| `prepareTaskDocumentRetirement` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L446) |
+| `admitSubmissionWithState` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L453) |
+| `getConversationIdByCreationKey` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L534) |
+| `createConversation` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L567) |
+| `forkConversation` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L610) |
+| `getConversation` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L688) |
+| `listOwnedConversations` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L693) |
+| `listConversations` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L702) |
+| `appendEntries` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L723) |
 | `getEntry` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L786) |
 | `scanEntries` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L790) |
 | `latestEntryId` | [Source](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L794) |
@@ -188,7 +188,7 @@ Referenced declarations: [`ActiveRunRecord`](../../conversations/conversation-re
 
 Kind: type.
 
-[Source declaration](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L129).
+[Source declaration](../../../../../../packages/agent/src/store/sqlite/conversation-store.ts#L130).
 
 ```ts
 export type SqliteStoreOptions = {

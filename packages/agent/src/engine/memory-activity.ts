@@ -74,7 +74,6 @@ export function createMemoryActivity(options: Attempt, previous?: ReadonlyMap<st
 			}
 			const raw = await raceWithAbort(fn({ kind: "memory", scope: control.scope }), signal);
 			control.validate();
-			if (!active) throw new Error("Activity already completed");
 			signal.throwIfAborted();
 			const value = raw === undefined ? null : cloneJson(raw);
 			signal.removeEventListener("abort", rollback);
@@ -84,7 +83,7 @@ export function createMemoryActivity(options: Attempt, previous?: ReadonlyMap<st
 			control.commit();
 			return cloneJson(value) as T;
 		} catch (error) {
-			if (!committed) control.rollback();
+			control.rollback();
 			throw error;
 		} finally {
 			signal.removeEventListener("abort", rollback);

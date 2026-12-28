@@ -6,13 +6,20 @@ type Label = { label: string };
 type Input = Label & { id: string; value: number };
 type Range = Input & { kind: "range"; min: number; max: number; step: number };
 type Control =
-	Range | (Input & { kind: "toggle" }) | (Input & { kind: "choice"; options: { label: string; value: number }[] });
+	| Range
+	| (Input & { kind: "number"; min: number; max: number; step: number | "any" })
+	| (Input & { kind: "toggle" })
+	| (Input & { kind: "choice"; options: { label: string; value: number }[] });
 type Calculation = Label & { value: Expression; format: string };
+type Cell = Omit<Calculation, "label">;
+type TableRow = Label & { cells: Cell[] };
+type Comparison = Label & { kind: "table"; rowlabel: string; columns: string[]; rows: TableRow[] };
 export type Plot = Calculation & { kind: "plot"; x: Range };
 export type Item =
 	| Control
 	| Diagram
 	| Plot
+	| Comparison
 	| (Calculation & { kind: "stat" })
 	| (Calculation & { kind: "bar"; max: number })
 	| { kind: "text"; value: string }
@@ -33,6 +40,21 @@ function numeric(source: string) {
 	const result = Number(source);
 	if (!Number.isFinite(result)) throw new Error("Number too large");
 	return result;
+}
+
+function decimal(value: number) {
+	const [coefficient = "0", exponent = "0"] = String(value).split("e");
+	const fraction = coefficient.includes(".") ? coefficient.length - coefficient.indexOf(".") - 1 : 0;
+	return { coefficient: BigInt(coefficient.replace(".", "")), exponent: Number(exponent) - fraction };
+}
+
+function aligned(value: number, min: number, step: number) {
+	const current = decimal(value);
+	const base = decimal(min);
+	const increment = decimal(step);
+	const power = Math.min(current.exponent, base.exponent, increment.exponent);
+	const scaled = (part: ReturnType<typeof decimal>) => part.coefficient * 10n ** BigInt(part.exponent - power);
+	return (scaled(current) - scaled(base)) % scaled(increment) === 0n;
 }
 
 // Consume every attribute once. The renderer receives typed fields and never spreads model input onto a DOM element.
@@ -91,6 +113,24 @@ function input(kind: string, label: string, take: ReturnType<typeof attributes>[
 		if (value !== 0 && value !== 1) throw new Error("Invalid toggle");
 		return { kind, id, label, value };
 	}
+	if (kind === "number") {
+		const min = numeric(take("min", "-1e12"));
+		const max = numeric(take("max", "1e12"));
+		const value = numeric(take("value", String(Math.min(max, Math.max(min, 0)))));
+		const requested = take("step", "any");
+		const step = requested === "any" ? requested : numeric(requested);
+		if (
+			min >= max ||
+			Math.abs(min) > 1e12 ||
+			Math.abs(max) > 1e12 ||
+			value < min ||
+			value > max ||
+			(step !== "any" && (step <= 0 || step > max - min || min + step === min || max - step === max))
+		)
+			throw new Error("Invalid number input");
+		if (step !== "any" && !aligned(value, min, step)) throw new Error("Number does not match its step");
+		return { kind, id, label, value, min, max, step };
+	}
 	if (kind !== "range") throw new Error("Unknown control");
 	const min = numeric(take("min", "0"));
 	const max = numeric(take("max", "100"));
@@ -109,12 +149,17 @@ function input(kind: string, label: string, take: ReturnType<typeof attributes>[
 	return { kind, id, label, value, min, max, step };
 }
 
+function calculation(take: ReturnType<typeof attributes>["take"], controls: Map<string, Control>): Cell {
+	const value = compileExpression(take("value"), controls);
+	const format = take("format", "number");
+	if (!/^(?:number|percent|[A-Z]{3})$/.test(format)) throw new Error("Unknown number format");
+	return { value, format };
+}
+
 function leaf(kind: string, take: ReturnType<typeof attributes>["take"], controls: Map<string, Control>): Item {
 	const label = take("label");
 	if (kind === "stat" || kind === "plot" || kind === "bar") {
-		const value = compileExpression(take("value"), controls);
-		const format = take("format", "number");
-		if (!/^(?:number|percent|[A-Z]{3})$/.test(format)) throw new Error("Unknown number format");
+		const { value, format } = calculation(take, controls);
 		if (kind === "plot") {
 			const x = controls.get(take("x"));
 			if (x?.kind !== "range") throw new Error("Plot needs a range");
@@ -134,17 +179,24 @@ function leaf(kind: string, take: ReturnType<typeof attributes>["take"], control
 function hasContent(item: Item): boolean {
 	if ("children" in item) return item.children.some(hasContent);
 	if (item.kind === "text") return !!item.value;
+	if (item.kind === "table") return item.rows.length > 0;
 	return item.kind !== "diagram" || item.shapes.length > 0;
 }
 
 // Only completed tags become visible. A stream may end inside a tag or nested layout.
 export function parseAnswer(source: string, streaming = false): AnswerPanel | undefined {
 	if (source.length > 16_384) return;
-	const stack: ({ tag: string; children: Item[] } | { tag: "diagram"; picture: Diagram })[] = [];
+	const stack: (
+		| { tag: string; children: Item[] }
+		| { tag: "diagram"; picture: Diagram }
+		| { tag: "table"; table: Comparison }
+		| { tag: "tr"; table: Comparison; row: TableRow }
+	)[] = [];
 	const panel: AnswerPanel = { title: "", children: [], controls: new Map() };
 	let rest = source.trim();
 	let count = 0;
 	let plots = 0;
+	let tables = 0;
 	try {
 		while (rest) {
 			if (++count > 64 || stack.length > 5 || rest[0] !== "<") return;
@@ -161,6 +213,14 @@ export function parseAnswer(source: string, streaming = false): AnswerPanel | un
 			if (tag[1]) {
 				const open = stack.pop();
 				if (selfClosing || open?.tag !== name || ("picture" in open && !open.picture.shapes.length)) return;
+				if ("row" in open) {
+					if (
+						open.row.cells.length !== open.table.columns.length ||
+						open.table.rows.some((row) => row.label === open.row.label)
+					)
+						return;
+					open.table.rows.push(open.row);
+				} else if ("table" in open && !open.table.rows.length) return;
 			} else if (name === "panel") {
 				if (panel.title || selfClosing) return;
 				panel.title = take("title");
@@ -168,9 +228,32 @@ export function parseAnswer(source: string, streaming = false): AnswerPanel | un
 			} else {
 				const parent = stack.at(-1);
 				if (!parent) return;
-				if ("picture" in parent) {
+				if ("row" in parent) {
+					if (name !== "cell" || !selfClosing || parent.row.cells.length >= parent.table.columns.length) return;
+					parent.row.cells.push(calculation(take, panel.controls));
+				} else if ("table" in parent) {
+					if (name !== "tr" || selfClosing || parent.table.rows.length >= 12) return;
+					stack.push({ tag: "tr", table: parent.table, row: { label: take("label"), cells: [] } });
+				} else if ("picture" in parent) {
 					if (!selfClosing) return;
 					parent.picture.shapes.push(readShape(name, take, panel.controls));
+				} else if (name === "table") {
+					if (selfClosing || ++tables > 3) return;
+					const label = take("label");
+					const columns = take("columns")
+						.split("|")
+						.map((column) => column.trim());
+					if (columns.length > 8 || columns.some((column) => !column) || new Set(columns).size !== columns.length)
+						return;
+					const table: Comparison = {
+						kind: "table",
+						label,
+						columns,
+						rowlabel: take("rowlabel", "Option"),
+						rows: [],
+					};
+					parent.children.push(table);
+					stack.push({ tag: "table", table });
 				} else if (name === "diagram") {
 					if (selfClosing || ++plots > 3) return;
 					const picture: Diagram = { kind: "diagram", label: take("label"), shapes: [] };

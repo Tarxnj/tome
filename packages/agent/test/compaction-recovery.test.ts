@@ -286,3 +286,29 @@ it.each(["succeeds", "fails"])("rechecks queued background work after the earlie
 		release.resolve();
 	}
 });
+
+it("finishes without scheduling a summary if the provider was disconnected", async () => {
+	const { chat, models, model, logged } = await example();
+	const prior = logged.length;
+	models.deleteProvider(model.provider);
+	await expect(chat.compact()).resolves.toMatchObject({
+		value: { status: "failed", error: expect.stringContaining("not available") },
+	});
+	expect(logged).toHaveLength(prior);
+});
+
+it("omits blank user sections and reports the stop reason when summarization fails without details", async () => {
+	const { chat, provider, logged } = await example();
+	await (
+		await chat.submit({
+			type: "write",
+			entry: { kind: "note", model: [{ role: "user", content: [], timestamp: 1 }] },
+		})
+	).wait();
+	provider.setResponses([fauxAssistantMessage("Done."), fauxAssistantMessage("", { stopReason: "error" })]);
+	await chat.prompt("End of inspection");
+	await expect(chat.compact()).resolves.toMatchObject({
+		value: { status: "failed", error: "Summarization failed: error" },
+	});
+	expect(logged.at(-1)).not.toContain("[User]: \\n");
+});

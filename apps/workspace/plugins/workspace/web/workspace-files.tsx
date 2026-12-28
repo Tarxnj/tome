@@ -1,3 +1,4 @@
+import { WorkspaceView } from "@/extensions/workspace-context";
 import { useLabels } from "@/lib/language";
 import { ArrowLeft01Icon, File02Icon, Folder01Icon, RefreshIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -172,13 +173,23 @@ export function WorkspaceFilesPane({ agentId, channelId }: { agentId: string; ch
 									</div>
 								)}
 								{previewQuery.data && (
-									<Suspense fallback={<pre className="font-mono text-xs">{previewQuery.data.content}</pre>}>
-										<FilePreview
-											path={selectedFile}
-											content={previewQuery.data.content ?? ""}
-											truncated={previewQuery.data.truncated}
-										/>
-									</Suspense>
+									<WorkspaceView
+										slot="FilePreview"
+										value={{
+											channelId,
+											path: selectedFile,
+											content: previewQuery.data.content ?? "",
+											truncated: previewQuery.data.truncated,
+										}}
+									>
+										<Suspense fallback={<pre className="font-mono text-xs">{previewQuery.data.content}</pre>}>
+											<FilePreview
+												path={selectedFile}
+												content={previewQuery.data.content ?? ""}
+												truncated={previewQuery.data.truncated}
+											/>
+										</Suspense>
+									</WorkspaceView>
 								)}
 							</>
 						)}

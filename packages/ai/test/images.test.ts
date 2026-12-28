@@ -1,3 +1,4 @@
+import { retryRequest } from "./fixtures/retry-request.ts";
 import { expectPresent } from "../../../test/expect-present.ts";
 import { describe, expect, it } from "vitest";
 import { openrouterChatImagesApi } from "../src/api/openrouter/chat-images.lazy.ts";
@@ -175,25 +176,9 @@ describe("Image generation", () => {
 		});
 	});
 	it("keeps one selected request timeout across image retries", async () => {
-		let reads = 0,
-			calls = 0;
-		const result = await direct(model, context, {
-			apiKey: "test",
-			maxRetries: 1,
-			get timeoutMs() {
-				reads++;
-				return 1000;
-			},
-			fetch: async () => {
-				if (++calls === 1)
-					return Response.json(
-						{ error: { message: "Retry" } },
-						{ status: 429, headers: { "retry-after-ms": "0" } },
-					);
-				return answer();
-			},
-		});
-		expect({ reads, calls, reason: result.stopReason }).toEqual({ reads: 1, calls: 2, reason: "stop" });
+		const { counts, options } = retryRequest(answer);
+		const result = await direct(model, context, options);
+		expect({ ...counts, reason: result.stopReason }).toEqual({ reads: 1, calls: 2, reason: "stop" });
 	});
 	it("retains the indexed image when its catalog property is replaced", () => {
 		const image = getImageModels("openrouter")[0];

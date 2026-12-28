@@ -13,7 +13,15 @@ import {
 	type ScheduleRecord,
 	type UpdateScheduleOptions,
 } from "@tome/core/engine";
-import type { SqliteDatabase, SqliteValue } from "@tome/spine/sqlite";
+import type { SqliteDatabase, SqliteValue, SqliteExecutor } from "@tome/spine/sqlite";
+
+export async function updateScheduleRow(
+	sql: SqliteExecutor,
+	statement: string,
+	...params: SqliteValue[]
+): Promise<void> {
+	if ((await sql.runCounted(statement, ...params)) !== 1) throw new Error("Could not update schedule");
+}
 
 export class SqliteScheduleStore {
 	readonly #db: SqliteDatabase;
@@ -99,7 +107,8 @@ export class SqliteScheduleStore {
 			);
 			if (!row) return undefined;
 			const record = updateScheduleRecord(decodeScheduleRecord(row), patch, now);
-			await tx.run(
+			await updateScheduleRow(
+				tx,
 				`UPDATE ${this.#prefix}schedules
 				 SET spec_json = ?, workflow = ?, version = ?, input_json = ?, concurrency_key = ?,
 				     overlap = ?, misfire = ?, paused = ?, next_run_at = ?, max_runs = ?,
@@ -138,7 +147,8 @@ export class SqliteScheduleStore {
 			if (row.max_runs !== null && row.run_count >= row.max_runs) return false;
 			const spec = decodeScheduleSpec(row.spec_json);
 			const nextRunAt = nextScheduleRun(spec, now);
-			await tx.run(
+			await updateScheduleRow(
+				tx,
 				`UPDATE ${this.#prefix}schedules SET paused = 0, next_run_at = ?, updated_at = ? WHERE schedule_id = ?`,
 				nextRunAt,
 				now,

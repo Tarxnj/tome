@@ -1,11 +1,12 @@
 import { expectPresent } from "../../../test/expect-present.ts";
 import { it, expect, vi } from "vitest";
-import { entryId } from "../src/conversations/record-ids.ts";
+import { entryId, conversationId } from "../src/conversations/record-ids.ts";
 import {
 	exportConversationStore,
 	importConversationStore,
 	MemoryConversationStore,
 	parseStoreArchive,
+	serializeStoreArchive,
 } from "../src/store/index.ts";
 
 async function withFork() {
@@ -260,5 +261,28 @@ it("fails explicitly if an adapter drops an entry or a retry loses the fork mapp
 		expect((await dest.listConversations()).items).toHaveLength(1);
 	} finally {
 		await dest.close();
+	}
+});
+
+it("exports selected conversations once on adapters without namespace enumeration", async () => {
+	const store = new MemoryConversationStore();
+	Object.defineProperty(store, "listStateNamespaces", { value: undefined });
+	try {
+		const { id } = await store.createConversation();
+		await store.putState(id, "note", "kept");
+		await store.putState(id, "local", "unlisted");
+		const archive = await exportConversationStore(store, {
+			conversationIds: [id, id, conversationId(300)],
+			stateNamespaces: ["note"],
+		});
+		expect(archive.conversations).toMatchObject([
+			{ conversation: { id }, state: [{ namespace: "note", value: "kept" }] },
+		]);
+		expect(serializeStoreArchive(archive)).toBe(JSON.stringify(archive));
+		const text = serializeStoreArchive(archive, { pretty: true });
+		expect(text).toContain('\n  "format"');
+		expect(parseStoreArchive(text)).toEqual(archive);
+	} finally {
+		await store.close();
 	}
 });

@@ -8,7 +8,7 @@ Source: [`packages/environments/src/conformance/env-conformance.ts`](../../../..
 
 Kind: function.
 
-[Source declaration](../../../../../packages/environments/src/conformance/env-conformance.ts#L97).
+[Source declaration](../../../../../packages/environments/src/conformance/env-conformance.ts#L100).
 
 ```ts
 export declare function createEnvConformance(options: EnvConformanceOptions): readonly EnvConformanceCase[];

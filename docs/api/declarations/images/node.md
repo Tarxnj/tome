@@ -8,7 +8,7 @@ Source: [`packages/images/src/node.ts`](../../../../packages/images/src/node.ts)
 
 Kind: type.
 
-[Source declaration](../../../../packages/images/src/node.ts#L8).
+[Source declaration](../../../../packages/images/src/node.ts#L9).
 
 ```ts
 export type NodePhotonImagesOptions = {

@@ -1,8 +1,13 @@
+import { raceWithAbort, isTimerInterval } from "../platform.ts";
+import { ProcessSample, type SessionReport } from "../transport/protocol.ts";
+import { readJsonSchema } from "../transport/schema.ts";
 import { errorMessage } from "../error-message.ts";
 
 /** The host's queue of runnable session IDs and callback for worker exits. */
 export interface SessionSource {
 	settings: { files: readonly string[]; contract?: string };
+	/** Check the candidate in a fresh process when there is no live worker to stage it. */
+	checkIdleModules?(files: readonly string[], contract: string): Promise<void>;
 	runnable(): Promise<number[]>;
 	exited(id: number, failed: boolean): Promise<void>;
 }
@@ -15,29 +20,57 @@ export type WorkerModuleChange =
 export type SessionProcess = {
 	readonly done: Promise<boolean>;
 	readonly supportsBundles?: boolean;
+	readonly ready?: boolean;
+	inspect?(signal: AbortSignal): Promise<ProcessSample>;
 	lastActive: number;
 	reload(): void;
 	changeModules?(change: WorkerModuleChange): Promise<void>;
 	syncProviders(): void;
 	close(): Promise<unknown>;
 };
+export interface SessionPoolOptions {
+	capacity?: number;
+	idleMs?: number;
+	pollMs?: number;
+	inspectMs?: number;
+}
+
 /** Start workers on demand and retire idle workers while the source retains the queue. */
 export class SessionPool<Host extends SessionSource> {
-	readonly #running = new Map<number, SessionProcess>();
-	readonly #waiting = new Set<number>();
+	readonly #running = new Map<number, { worker: SessionProcess; started: number }>();
+	readonly #waiting = new Map<number, number>();
+	readonly #recovering = new WeakSet<SessionProcess>();
+	readonly #options: Required<SessionPoolOptions>;
+	#active = new Set<number>();
 	readonly #retiring = new WeakMap<SessionProcess, Promise<unknown>>();
 	readonly #host: Host;
 	readonly #launch: (id: number, host: Host) => SessionProcess;
 	#timer?: NodeJS.Timeout;
 	#closed = false;
 	#changing: Promise<void> | undefined;
-	constructor(host: Host, launch: (id: number, host: Host) => SessionProcess) {
+	constructor(
+		host: Host,
+		launch: (id: number, host: Host) => SessionProcess,
+		{ capacity = 4, idleMs = 3000, pollMs = 200, inspectMs = 1000 }: SessionPoolOptions = {},
+	) {
+		if (
+			!Number.isSafeInteger(capacity) ||
+			capacity < 1 ||
+			!(idleMs === 0 || isTimerInterval(idleMs)) ||
+			!isTimerInterval(pollMs) ||
+			!isTimerInterval(inspectMs)
+		)
+			throw new RangeError("Invalid worker pool capacity or timer.");
+		this.#options = { capacity, idleMs, pollMs, inspectMs };
 		this.#launch = launch;
 		this.#host = host;
 		void this.#poll();
 	}
-	#live(workers: Iterable<SessionProcess> = this.#running.values()) {
-		return Array.from(workers).filter((worker) => !this.#retiring.has(worker));
+	#workers() {
+		return Array.from(this.#running.values(), ({ worker }) => worker);
+	}
+	#live(workers: readonly SessionProcess[] = this.#workers()) {
+		return workers.filter((worker) => !this.#retiring.has(worker));
 	}
 	#retire(worker: SessionProcess) {
 		let pending = this.#retiring.get(worker);
@@ -53,18 +86,19 @@ export class SessionPool<Host extends SessionSource> {
 		try {
 			const active = new Set(await this.#host.runnable());
 			if (this.#closed || this.#changing) return;
+			this.#active = active;
 			const now = Date.now();
 			for (const id of active) {
 				const existing = this.#running.get(id);
-				if (existing) existing.lastActive = now;
-				else this.#waiting.add(id);
+				if (existing) existing.worker.lastActive = now;
+				else if (!this.#waiting.has(id)) this.#waiting.set(id, now);
 			}
-			for (const id of this.#waiting) {
+			for (const id of this.#waiting.keys()) {
 				if (!active.has(id)) {
 					this.#waiting.delete(id);
 					continue;
 				}
-				if (this.#running.size >= 4) continue;
+				if (this.#running.size >= this.#options.capacity) continue;
 				this.#waiting.delete(id);
 				let worker: SessionProcess;
 				try {
@@ -73,8 +107,9 @@ export class SessionPool<Host extends SessionSource> {
 					process.emitWarning(`Unable to start session worker ${id}: ${errorMessage(error)}`);
 					continue;
 				}
-				this.#running.set(id, worker);
+				this.#running.set(id, { worker, started: now });
 				const exited = async (failed: boolean) => {
+					this.#recovering.add(worker);
 					// Hold the session ID through recovery, but stop sending commands as soon as the worker exits.
 					const receipt = Promise.resolve()
 						.then(() => (this.#closed ? undefined : this.#host.exited(id, failed)))
@@ -93,10 +128,10 @@ export class SessionPool<Host extends SessionSource> {
 			}
 			// Make space for queued conversations without waiting out the warm period.
 			let waiting = this.#waiting.size;
-			for (const worker of this.#running.values()) if (this.#retiring.has(worker)) waiting--;
-			for (const [id, worker] of this.#running) {
+			for (const { worker } of this.#running.values()) if (this.#retiring.has(worker)) waiting--;
+			for (const [id, { worker }] of this.#running) {
 				if (active.has(id) || this.#retiring.has(worker)) continue;
-				if (waiting > 0 || now - worker.lastActive > 3000) {
+				if (waiting > 0 || now - worker.lastActive > this.#options.idleMs) {
 					void this.#retire(worker);
 					waiting--;
 				}
@@ -104,7 +139,55 @@ export class SessionPool<Host extends SessionSource> {
 		} catch (error) {
 			if (!this.#closed) process.emitWarning(errorMessage(error));
 		} finally {
-			if (!this.#closed) this.#timer = setTimeout(() => this.#poll(), 200).unref();
+			if (!this.#closed) this.#timer = setTimeout(() => this.#poll(), this.#options.pollMs).unref();
+		}
+	}
+	/** Read current capacity, queued sessions and optional per-worker samples. A stalled probe cannot delay work. */
+	async inspect(signal?: AbortSignal): Promise<SessionReport> {
+		signal?.throwIfAborted();
+		const workers: SessionReport["workers"] = [];
+		const samples: Promise<void>[] = [];
+		for (const [id, { worker, started }] of this.#running) {
+			const phase = this.#recovering.has(worker)
+				? "recovering"
+				: this.#retiring.has(worker)
+					? "stopping"
+					: worker.ready === false
+						? "starting"
+						: this.#active.has(id)
+							? "running"
+							: "idle";
+			const current: SessionReport["workers"][number] = {
+				id,
+				phase,
+				since: phase === "idle" ? worker.lastActive : started,
+			};
+			workers.push(current);
+			if (worker.inspect && (phase === "running" || phase === "idle")) {
+				const inspect = worker.inspect.bind(worker);
+				samples.push(
+					this.#sample(inspect, signal).then((value) => {
+						if (value) current.sample = value;
+					}),
+				);
+			}
+		}
+		for (const [id, since] of this.#waiting) workers.push({ id, phase: "queued", since });
+		await Promise.all(samples);
+		signal?.throwIfAborted();
+		return { capacity: this.#options.capacity, updating: !!this.#changing, workers };
+	}
+	async #sample(read: (abort: AbortSignal) => Promise<ProcessSample>, signal?: AbortSignal) {
+		const deadline = new AbortController();
+		const timer = setTimeout(() => deadline.abort(), this.#options.inspectMs);
+		const stop = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
+		try {
+			return readJsonSchema(ProcessSample, await raceWithAbort(read(stop), stop));
+		} catch {
+			// A starting, stopped or unresponsive worker can still be shown without process measurements.
+			return undefined;
+		} finally {
+			clearTimeout(timer);
 		}
 	}
 	syncProviders() {
@@ -151,6 +234,7 @@ export class SessionPool<Host extends SessionSource> {
 		this.#changing = finished.promise;
 		try {
 			try {
+				if (!workers.length && contract) await this.#host.checkIdleModules?.(selection, contract);
 				await apply(
 					workers,
 					Object.freeze({ phase: "stage", files: selection, ...(contract === undefined ? {} : { contract }) }),
@@ -176,6 +260,7 @@ export class SessionPool<Host extends SessionSource> {
 		this.#closed = true;
 		clearTimeout(this.#timer);
 		if (this.#changing) await this.#changing;
-		await Promise.all([...this.#running.values()].map((w) => this.#retire(w)));
+		await Promise.all(this.#workers().map((w) => this.#retire(w)));
 	}
 }
+export { sampleProcess, serveProcessSamples, connectProcessSamples } from "./process-samples.ts";

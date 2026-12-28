@@ -138,7 +138,7 @@ export async function buildWorkspace({
 			[
 				["Installing dependencies", "npm", ["ci", "--include=dev", ...flags]],
 				["Building workspace", "npm", ["run", "build"]],
-				["Preparing runtime", "npm", ["prune", "--omit=dev", ...flags]],
+				["Preparing runtime", "npm", ["prune", "--omit=dev", "--no-save", ...flags]],
 				["Checking startup", process.execPath, [entry, "--help"]],
 			],
 			desktop ? native : undefined,

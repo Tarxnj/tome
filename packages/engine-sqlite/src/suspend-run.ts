@@ -1,6 +1,6 @@
 import { decodeRunOutcome, type RunOutcome, type SignalSubscription, WaitCycleError } from "@tome/core/engine";
-import { findWaitCycle } from "./child-waits.ts";
-import { isSettledStatus, type RunRow } from "./engine-records.ts";
+import { findWaitCycle, recordChildResult } from "./child-waits.ts";
+import type { RunRow } from "./engine-records.ts";
 import type { ExecutionHost } from "./run-host.ts";
 import type { SqliteRunSettlement, RunSettlement } from "./run-settlement.ts";
 import type { SuspendReason } from "./suspension-reason.ts";
@@ -23,7 +23,7 @@ export function suspendRun(
 		if (reason.kind === "sleep") {
 			wakeAt = wakeAt === null ? reason.wakeAt : Math.min(wakeAt, reason.wakeAt);
 		} else if (reason.kind === "signal") {
-			if (reason.stepKey !== undefined) activeSignalStepKeys.add(reason.stepKey);
+			activeSignalStepKeys.add(reason.stepKey);
 			for (const sub of reason.subscriptions) {
 				const k = `${sub.signal}\0${sub.key}`;
 				signalMap.set(k, sub);
@@ -83,27 +83,11 @@ export function suspendRun(
 		if (!shouldResumeImmediately && childWaits.length > 0) {
 			for (const wait of childWaits) {
 				const target = await tx.get<RunRow>(`SELECT * FROM ${prefix}runs WHERE run_id = ?`, wait.targetRunId);
-				if (!target || isSettledStatus(target.status)) {
-					if (target && wait.stepKey.startsWith("wait_any_child:")) {
-						await tx.run(
-							`INSERT OR IGNORE INTO ${prefix}journal (run_id, step_key, kind, status, value_json, created_at) VALUES (?, ?, 'wait_any_child', 'ok', ?, ?)`,
-							runId,
-							wait.stepKey,
-							JSON.stringify({ runId: wait.targetRunId, outcome: decodeRunOutcome(target) }),
-							now,
-						);
-					} else if (target && wait.stepKey.startsWith("wait_child:")) {
-						await tx.run(
-							`INSERT OR IGNORE INTO ${prefix}journal (run_id, step_key, kind, status, value_json, created_at) VALUES (?, ?, 'wait_child', 'ok', ?, ?)`,
-							runId,
-							wait.stepKey,
-							JSON.stringify(decodeRunOutcome(target)),
-							now,
-						);
-					}
-					shouldResumeImmediately = true;
-					break;
-				}
+				const outcome = target && decodeRunOutcome(target);
+				if (target && !outcome) continue;
+				if (outcome) await recordChildResult(tx, prefix, runId, wait.stepKey, wait.targetRunId, outcome, now);
+				shouldResumeImmediately = true;
+				break;
 			}
 		}
 
@@ -118,7 +102,8 @@ export function suspendRun(
 				workerId,
 				leaseEpoch,
 			);
-			return changed > 0 ? "ready" : undefined;
+			if (!changed) throw new Error("Run changed during suspension");
+			return "ready";
 		}
 
 		if (childWaits.length > 0) {
@@ -161,7 +146,7 @@ export function suspendRun(
 			);
 		}
 
-		await tx.runCounted(
+		const changed = await tx.runCounted(
 			`UPDATE ${prefix}runs
 				 SET status = 'suspended', wake_at = ?, waiting_signals_json = ?, waiting_activities_json = ?,
 				     lease_owner = NULL, lease_expires_at = NULL, updated_at = ?
@@ -174,6 +159,7 @@ export function suspendRun(
 			workerId,
 			leaseEpoch,
 		);
+		if (!changed) throw new Error("Run changed during suspension");
 		return;
 	});
 }

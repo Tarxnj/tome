@@ -8,7 +8,7 @@ describe("automatic compaction", () => {
 		const { live } = await start();
 		const model = fauxProvider({
 			provider: "local-small-window",
-			models: [{ id: "small", name: "Small", contextWindow: 32768 }],
+			models: [{ id: "small", name: "Small", contextWindow: 24_576 }],
 		});
 		live.auth.models.setProvider(model.provider);
 		const chat = await live.runtime.createChannel({

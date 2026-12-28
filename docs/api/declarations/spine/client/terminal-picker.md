@@ -72,4 +72,4 @@ export declare function terminalConfirm(options: {
 }): TerminalScreen;
 ```
 
-Referenced declarations: [`TerminalScreen`](terminal.md#symbol-terminalscreen).
+Referenced declarations: [`TerminalScreen`](terminal-runner.md#symbol-terminalscreen).

@@ -1,8 +1,7 @@
 import type { Static, TSchema } from "typebox";
 import type { createClient } from "../client/index.ts";
 import type { SqliteDatabase, SqliteExecutor } from "../sqlite/database.ts";
-import { copyJson } from "../json.ts";
-import { readSchema } from "./schema.ts";
+import { readJsonSchema as checked } from "./schema.ts";
 
 /** One authorized view and the operations that can change it. */
 export interface ResourceContract {
@@ -24,10 +23,6 @@ function validate<S extends TSchema>(schema: S, input: unknown) {
 	} catch (error) {
 		throw new InvalidChange(error instanceof Error ? error.message : "Invalid change.");
 	}
-}
-
-function checked<S extends TSchema>(schema: S, input: unknown): Static<S> {
-	return readSchema(schema, copyJson(input, { omitUndefinedProperties: true }));
 }
 
 export interface ResourceHandlers<C extends ResourceContract, Scope> {

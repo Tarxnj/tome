@@ -378,3 +378,155 @@ it("retries a storage failure during child cleanup before acknowledging a step",
 		await db.close();
 	}
 });
+
+it("does not publish a late workflow result after another worker takes over", async () => {
+	const db = await openNodeSqliteDatabase(":memory:");
+	const engine = await SqliteDurableEngine.open(db, { ...manual, ownsDb: true });
+	try {
+		engine.register({
+			workflows: [
+				{
+					name: parent.workflow,
+					run: async () => {
+						await db.exec("UPDATE tome_engine_runs SET lease_owner='other',lease_epoch=2");
+						return "stale";
+					},
+				},
+			],
+			activities: {},
+		});
+		await engine.startRun(parent);
+		await engine.drive();
+		expect(await db.get("SELECT status,lease_owner, output_json FROM tome_engine_runs")).toEqual({
+			status: "running",
+			lease_owner: "other",
+			output_json: null,
+		});
+	} finally {
+		await engine.close();
+	}
+});
+
+it("stops accepting workflow operations when a write detects lease loss", async () => {
+	const db = await openNodeSqliteDatabase(":memory:");
+	const engine = await SqliteDurableEngine.open(db, { ...manual, ownsDb: true });
+	const errors: string[] = [];
+	try {
+		engine.register({
+			workflows: [
+				{
+					name: parent.workflow,
+					run: async (wf) => {
+						await db.exec("UPDATE tome_engine_runs SET lease_owner='other',lease_epoch=2");
+						for (const key of ["first", "second"])
+							try {
+								await wf.uuid(key);
+							} catch (error) {
+								errors.push(String(error));
+							}
+						await engine.nextWake();
+						return "stale";
+					},
+				},
+			],
+			activities: {},
+		});
+		await engine.startRun(parent);
+		await engine.drive();
+		expect(errors).toEqual([expect.stringMatching(/lease/i), expect.stringMatching(/lease/i)]);
+		expect(await engine.getRunHistory(parent.runId)).toEqual([]);
+		expect(await engine.getRunRecord(parent.runId)).toMatchObject({ leaseOwner: "other" });
+	} finally {
+		await engine.close();
+	}
+});
+
+it.each(["cancel", "handoff", "disconnect"])("observes a %s on the next activity heartbeat", async (mode) => {
+	const db = await openNodeSqliteDatabase(":memory:");
+	const errors: unknown[] = [];
+	const engine = await SqliteDurableEngine.open(db, {
+		...manual,
+		ownsDb: true,
+		heartbeatThrottleMs: 0,
+		onError: (e) => errors.push(e),
+	});
+	const observations: unknown[] = [];
+	try {
+		engine.register({
+			workflows: [{ name: parent.workflow, run: (wf) => wf.step("check", "check", null) }],
+			activities: {
+				check: async (_input, ctx) => {
+					const stop = Promise.withResolvers<void>();
+					ctx.signal.addEventListener(
+						"abort",
+						() => {
+							observations.push(String(ctx.signal.reason));
+							stop.resolve();
+						},
+						{ once: true },
+					);
+					if (mode === "cancel")
+						await db.exec("UPDATE tome_engine_runs SET cancel_requested=1,cancel_reason=NULL");
+					else if (mode === "handoff")
+						await db.exec("UPDATE tome_engine_runs SET lease_owner='other',lease_epoch=2");
+					else
+						vi.spyOn(db, "transaction").mockRejectedValueOnce(
+							Object.assign(new Error("database closed"), { code: "ERR_INVALID_STATE" }),
+						);
+					ctx.heartbeat?.("last");
+					if (mode !== "disconnect") await stop.promise;
+					else await new Promise<void>((resolve) => setImmediate(resolve));
+					return "done";
+				},
+			},
+		});
+		await engine.startRun(parent);
+		await engine.drive({ signal: AbortSignal.timeout(2000) });
+		expect(errors).toEqual([]);
+		if (mode === "cancel") {
+			expect(observations).toEqual([expect.stringContaining("cancelled")]);
+			expect(await engine.getRun(parent.runId)).toEqual({ status: "cancelled" });
+		} else if (mode === "handoff") {
+			expect(observations).toEqual([expect.stringMatching(/lease/i)]);
+			expect(await engine.getRunRecord(parent.runId)).toMatchObject({ leaseOwner: "other" });
+		} else expect(await engine.getRun(parent.runId)).toEqual({ status: "completed", value: "done" });
+	} finally {
+		await engine.close();
+	}
+});
+
+it("does not renew an outstanding lease while closing a long-running workflow", async () => {
+	const db = await openNodeSqliteDatabase(":memory:");
+	const start = Promise.withResolvers<void>(),
+		finish = Promise.withResolvers<void>();
+	const worker = await SqliteDurableEngine.open(db, { ...manual, leaseMs: 150, ownsDb: true });
+	vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+	try {
+		worker.register({
+			workflows: [
+				{
+					name: "parent",
+					run: async () => {
+						start.resolve();
+						await finish.promise;
+						return 1;
+					},
+				},
+			],
+			activities: {},
+		});
+		await worker.startRun(parent);
+		const drive = worker.drive();
+		await start.promise;
+		const closing = worker.close();
+		const writes = vi.spyOn(db, "transaction");
+		await vi.advanceTimersByTimeAsync(300);
+		expect(writes).not.toHaveBeenCalled();
+		finish.resolve();
+		await Promise.all([closing, drive]);
+	} finally {
+		vi.useRealTimers();
+		finish.resolve();
+		await worker.close();
+	}
+});

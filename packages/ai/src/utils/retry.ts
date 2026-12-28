@@ -1,4 +1,5 @@
 import { responseObserverFailure, waitForObserver } from "../internal/stream-cleanup.ts";
+import { formatThrownValue } from "./diagnostics.ts";
 import { operationSignal } from "./abort.ts";
 import { sleep } from "./sleep.ts";
 import type { AssistantMessage } from "../types.ts";
@@ -113,15 +114,21 @@ export interface RetryCallbacks {
 	onRetryAttemptStart?: () => void | Promise<void>;
 	onRetryFinished?: (success: boolean, attempt: number, finalError?: string) => void | Promise<void>;
 }
-export function isRetryableAssistantError(message: AssistantMessage): boolean {
-	return (
+function retryableMessage(message: AssistantMessage): string | undefined {
+	const { errorMessage } = message;
+	if (
 		message.stopReason === "error" &&
-		!!message.errorMessage &&
+		errorMessage &&
 		!message.diagnostics?.some((item) => item.type === responseObserverFailure) &&
-		!terminal.test(message.errorMessage) &&
+		!terminal.test(errorMessage) &&
 		((message.api === "anthropic-messages" && message.rawStopReason === "schema_enforcement_failed") ||
-			transient.test(message.errorMessage))
-	);
+			transient.test(errorMessage))
+	)
+		return errorMessage;
+	return undefined;
+}
+export function isRetryableAssistantError(message: AssistantMessage): boolean {
+	return retryableMessage(message) !== undefined;
 }
 export async function retryAssistantCall(
 	produce: () => Promise<AssistantMessage>,
@@ -137,8 +144,7 @@ export async function retryAssistantCall(
 		try {
 			response = await produce();
 		} catch (error) {
-			if (attempt)
-				await callbacks?.onRetryFinished?.(false, attempt, error instanceof Error ? error.message : String(error));
+			if (attempt) await callbacks?.onRetryFinished?.(false, attempt, formatThrownValue(error));
 			throw error;
 		}
 		if (response.stopReason === "aborted") {
@@ -149,13 +155,13 @@ export async function retryAssistantCall(
 			if (attempt) await callbacks?.onRetryFinished?.(true, attempt);
 			return response;
 		}
-		if (!policy || attempt >= maximum || !isRetryableAssistantError(response)) {
+		const errorMessage = retryableMessage(response);
+		if (!policy || attempt >= maximum || errorMessage === undefined) {
 			if (attempt) await callbacks?.onRetryFinished?.(false, attempt, response.errorMessage);
 			return response;
 		}
 		attempt++;
-		const errorMessage = response.errorMessage || "Unknown error",
-			delay = retryDelayMs(policy, attempt);
+		const delay = retryDelayMs(policy, attempt);
 		let inBackoff = false;
 		try {
 			await waitForObserver(callbacks?.onRetryScheduled?.(attempt, maximum, delay, errorMessage), signal);
@@ -171,7 +177,7 @@ export async function retryAssistantCall(
 				const { errorMessage: _error, ...rest } = response;
 				return { ...rest, stopReason: "aborted" };
 			}
-			const cause = inBackoff ? errorMessage : error instanceof Error ? error.message : String(error);
+			const cause = inBackoff ? errorMessage : formatThrownValue(error);
 			await callbacks?.onRetryFinished?.(false, attempt, cause);
 			throw error;
 		}

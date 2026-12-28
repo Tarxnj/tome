@@ -8,7 +8,7 @@ Source: [`packages/spine/src/client/index.ts`](../../../../../packages/spine/src
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/spine/src/client/index.ts#L15).
+[Source declaration](../../../../../packages/spine/src/client/index.ts#L16).
 
 ```ts
 export interface ClientOptions {
@@ -25,16 +25,16 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `origin` | [Source](../../../../../packages/spine/src/client/index.ts#L16) |
-| `authorize` | [Source](../../../../../packages/spine/src/client/index.ts#L17) |
-| `unauthorized` | [Source](../../../../../packages/spine/src/client/index.ts#L18) |
-| `fetch` | [Source](../../../../../packages/spine/src/client/index.ts#L19) |
+| `origin` | [Source](../../../../../packages/spine/src/client/index.ts#L17) |
+| `authorize` | [Source](../../../../../packages/spine/src/client/index.ts#L18) |
+| `unauthorized` | [Source](../../../../../packages/spine/src/client/index.ts#L19) |
+| `fetch` | [Source](../../../../../packages/spine/src/client/index.ts#L20) |
 
 ## Symbol `ResponseError`
 
 Kind: class.
 
-[Source declaration](../../../../../packages/spine/src/client/index.ts#L23).
+[Source declaration](../../../../../packages/spine/src/client/index.ts#L24).
 
 ```ts
 export declare class ResponseError extends Error {
@@ -49,14 +49,14 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `status` | [Source](../../../../../packages/spine/src/client/index.ts#L24) |
-| `constructor` | [Source](../../../../../packages/spine/src/client/index.ts#L25) |
+| `status` | [Source](../../../../../packages/spine/src/client/index.ts#L25) |
+| `constructor` | [Source](../../../../../packages/spine/src/client/index.ts#L26) |
 
 ## Symbol `SocketHandlers`
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/spine/src/client/index.ts#L87).
+[Source declaration](../../../../../packages/spine/src/client/index.ts#L97).
 
 ```ts
 export interface SocketHandlers {
@@ -72,18 +72,20 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `opened` | [Source](../../../../../packages/spine/src/client/index.ts#L88) |
-| `message` | [Source](../../../../../packages/spine/src/client/index.ts#L89) |
-| `disconnected` | [Source](../../../../../packages/spine/src/client/index.ts#L90) |
+| `opened` | [Source](../../../../../packages/spine/src/client/index.ts#L98) |
+| `message` | [Source](../../../../../packages/spine/src/client/index.ts#L99) |
+| `disconnected` | [Source](../../../../../packages/spine/src/client/index.ts#L100) |
 
 ## Symbol `connectSocket`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/client/index.ts#L134).
+[Source declaration](../../../../../packages/spine/src/client/index.ts#L144).
 
 ```ts
-export declare function connectSocket(open: (refresh: boolean, signal: AbortSignal) => WebSocket | undefined | Promise<WebSocket | undefined>, handlers: SocketHandlers): () => void;
+export declare function connectSocket(open: (refresh: boolean, signal: AbortSignal) => WebSocket | undefined | Promise<WebSocket | undefined>, handlers: SocketHandlers, options?: {
+	heartbeat?: boolean;
+}): () => void;
 ```
 
 Referenced declarations: [`SocketHandlers`](index.md#symbol-sockethandlers).
@@ -92,7 +94,7 @@ Referenced declarations: [`SocketHandlers`](index.md#symbol-sockethandlers).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/client/index.ts#L45).
+[Source declaration](../../../../../packages/spine/src/client/index.ts#L46).
 
 ```ts
 export declare function createClient(options?: ClientOptions): {
@@ -107,7 +109,7 @@ Referenced declarations: [`ClientOptions`](index.md#symbol-clientoptions).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/client/index.ts#L94).
+[Source declaration](../../../../../packages/spine/src/client/index.ts#L104).
 
 ```ts
 export declare function createEventSubscription<S extends TSchema>(schema: S, handlers: {

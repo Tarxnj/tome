@@ -1,4 +1,6 @@
 export { cloneJson } from "@tome/spine/json";
+export { readForkDocuments } from "../documents/fork-documents.ts";
+export { readForkHistory, type ForkLink, type HistorySegment } from "./fork-history.ts";
 export { readRecordCursor, recordPage, recordPageSize } from "./record-page.ts";
 export {
 	parseEntryMessages,

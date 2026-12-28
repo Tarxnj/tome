@@ -8,7 +8,7 @@ Source: [`packages/spine/src/context/index.ts`](../../../../../packages/spine/sr
 
 Kind: value.
 
-[Source declaration](../../../../../packages/spine/src/context/index.ts#L65).
+[Source declaration](../../../../../packages/spine/src/context/index.ts#L69).
 
 ```ts
 declare const BACKGROUND_CONTEXT: Context;
@@ -70,7 +70,7 @@ Private members are omitted. Public and protected declarations retain their Type
 
 Kind: value.
 
-[Source declaration](../../../../../packages/spine/src/context/index.ts#L66).
+[Source declaration](../../../../../packages/spine/src/context/index.ts#L70).
 
 ```ts
 declare const TODO_CONTEXT: Context;
@@ -82,7 +82,7 @@ Referenced declarations: [`Context`](index.md#symbol-context).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/context/index.ts#L113).
+[Source declaration](../../../../../packages/spine/src/context/index.ts#L114).
 
 ```ts
 export declare function awaitWithContext<T>(work: Promise<T>, context: Context): Promise<T>;
@@ -106,7 +106,7 @@ Referenced declarations: [`ContextKey`](index.md#symbol-contextkey).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/context/index.ts#L79).
+[Source declaration](../../../../../packages/spine/src/context/index.ts#L83).
 
 ```ts
 export declare function traceIn<T>(options: SpanOptions, fn: (context: Context) => T | Promise<T>, context: Context): Promise<T>;
@@ -118,7 +118,7 @@ Referenced declarations: [`Context`](index.md#symbol-context), [`SpanOptions`](.
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/context/index.ts#L87).
+[Source declaration](../../../../../packages/spine/src/context/index.ts#L91).
 
 ```ts
 export declare function withAbortSignal(signal: AbortSignal, parent: Context): Context;
@@ -130,7 +130,7 @@ Referenced declarations: [`Context`](index.md#symbol-context).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/context/index.ts#L100).
+[Source declaration](../../../../../packages/spine/src/context/index.ts#L101).
 
 ```ts
 export declare function withCancel(parent: Context): {
@@ -145,7 +145,7 @@ Referenced declarations: [`Context`](index.md#symbol-context).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/context/index.ts#L68).
+[Source declaration](../../../../../packages/spine/src/context/index.ts#L72).
 
 ```ts
 export declare function withContextValue<T>(key: ContextKey<T>, stored: T, parent: Context): Context;
@@ -157,7 +157,7 @@ Referenced declarations: [`Context`](index.md#symbol-context), [`ContextKey`](in
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/context/index.ts#L72).
+[Source declaration](../../../../../packages/spine/src/context/index.ts#L76).
 
 ```ts
 export declare function withTelemetry<T extends TelemetrySpan>(telemetry: T, context: Context): Context & {
@@ -171,7 +171,7 @@ Referenced declarations: [`Context`](index.md#symbol-context), [`TelemetrySpan`]
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/context/index.ts#L96).
+[Source declaration](../../../../../packages/spine/src/context/index.ts#L97).
 
 ```ts
 export declare function withoutAbortSignal(parent: Context): Context;

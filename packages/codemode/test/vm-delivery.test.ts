@@ -1,6 +1,9 @@
-import { expect, test } from "vitest";
+import { QuickJS } from "quickjs-wasi";
+import { expect, test, vi } from "vitest";
 import { loadQuickJSWasm } from "../src/sandbox/load-wasm.ts";
-import { startVm } from "../src/sandbox/vm.ts";
+import * as machine from "../src/sandbox/vm.ts";
+import { inlineLauncher } from "../src/executors/inline.ts";
+const { startVm } = machine;
 import type { HostToWorkerMessage, WorkerToHostMessage } from "../src/worker-messages.ts";
 
 async function fixture(code: string, deterministic = true) {
@@ -167,6 +170,80 @@ test("failure to read the host's script source reports a crash and leaves a disp
 	});
 	try {
 		expect(messages).toEqual([{ type: "crash", message: "Error: Source unavailable" }]);
+	} finally {
+		vm.dispose();
+	}
+});
+
+test("does not report a second failure if the host releases the VM during delivery", async () => {
+	const { vm, messages, call } = await fixture("return await tools.one()");
+	const id = call("one").id;
+	const count = messages.length;
+	using _reply = vi.spyOn(QuickJS.prototype, "callFunction").mockImplementationOnce(() => {
+		vm.dispose();
+		throw new Error("channel closed");
+	});
+	vm.deliver({ type: "result", id, seq: 1, ok: true, payload: "42" });
+	expect(messages).toHaveLength(count);
+});
+test("returns a deterministic syntax failure when the compiler provides no diagnostic", async () => {
+	const compile = QuickJS.prototype.compile;
+	using _compiler = vi
+		.spyOn(QuickJS.prototype, "compile")
+		.mockImplementationOnce(compile)
+		.mockImplementationOnce(() => {
+			throw "";
+		});
+	const { vm, messages } = await fixture("return 1");
+	try {
+		expect(messages).toContainEqual({
+			type: "done",
+			ok: false,
+			error: expect.stringContaining("Invalid script syntax"),
+			during: { seq: 0, issued: 0 },
+		});
+	} finally {
+		vm.dispose();
+	}
+});
+
+test("the inline launcher stops a completed VM from emitting a second outcome", async () => {
+	const observed: unknown[] = [];
+	const message = vi.fn((event: unknown) => observed.push(event));
+	const terminal = { type: "crash", message: "unavailable" } as const;
+	using _engine = vi.spyOn(machine, "startVm").mockImplementation(async (host) => {
+		expect(host.shouldInterrupt()).toBe(false);
+		host.post(terminal);
+		expect(host.shouldInterrupt()).toBe(true);
+		host.post({ type: "crash", message: "repeated" });
+		return { deliver: vi.fn(), dispose: vi.fn() };
+	});
+	const launch = inlineLauncher(loadQuickJSWasm());
+	const channel = await launch(
+		{ code: "", memoryLimitBytes: undefined, globals: [], tools: [], store: {} },
+		{ message, failure: message },
+	);
+	await channel.stop();
+	expect(observed).toEqual([terminal]);
+});
+
+test("an unknown VM notification cannot issue a host call", async () => {
+	const register = QuickJS.prototype.newFunction;
+	let checked = false;
+	using _register = vi.spyOn(QuickJS.prototype, "newFunction").mockImplementation(function (this: QuickJS, name, fn) {
+		if (name === "bridge") {
+			this.withScope(() => {
+				const value = this.newString("unexpected");
+				fn.call(this.undefined, value);
+				checked = true;
+			});
+		}
+		return register.call(this, name, fn);
+	});
+	const { vm, messages } = await fixture("return 7", false);
+	try {
+		expect(checked).toBe(true);
+		expect(messages).toEqual([expect.objectContaining({ type: "done", ok: true, value: "7" })]);
 	} finally {
 		vm.dispose();
 	}

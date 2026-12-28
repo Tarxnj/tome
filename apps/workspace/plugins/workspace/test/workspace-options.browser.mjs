@@ -72,7 +72,7 @@ export async function checkWorkspaceOptions(page, server) {
 	await click("Disable");
 	await wait(button("Enable this version"));
 	await visit("/settings/providers");
-	await page.getByText("OpenAI-compatible server", { exact: true }).click({ timeout: 5000 });
+	await page.getByText("Custom server", { exact: true }).click({ timeout: 5000 });
 	await page.getByRole("dialog").getByLabel("Name", { exact: true }).fill("Review server");
 	await page.getByPlaceholder("http://127.0.0.1:11434/v1").fill(`${server.url}/v1`);
 	await page.getByPlaceholder(/e.g. llama3.2/).fill("review");

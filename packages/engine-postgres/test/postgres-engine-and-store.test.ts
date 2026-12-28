@@ -1,3 +1,4 @@
+import { BACKGROUND_CONTEXT } from "@tome/spine/context";
 import { expectPresent } from "../../../test/expect-present.ts";
 import assert from "node:assert/strict";
 import { withDatabase } from "./database-fixture.ts";
@@ -1249,16 +1250,24 @@ it("reads state at a fork boundary and records state and tool usage idempotently
 			const [first] = await store.appendEntries(id, [{ kind: "test.note", data: {} }]);
 			assert(first);
 			await store.putState(id, "name", "after", { forkPolicy: "asOf" });
+			await store.putState(id, "future", true, { forkPolicy: "asOf" });
 			const [later] = await store.appendEntries(id, [{ kind: "test.note", data: {} }]);
 			assert(later);
 			const fork = await store.forkConversation(id, first.id);
 			const at = { atEntryId: first.id };
 			expect(await store.getState(fork.id, "name", at)).toBe("before");
 			expect(await store.getState(fork.id, "scratch", at)).toBeUndefined();
+			const nested = await store.forkConversation(id, later.id);
+			expect(await store.getState(nested.id, "name", at)).toBe("before");
+			expect(await store.getState(nested.id, "scratch", at)).toBeUndefined();
 			expect(await store.getState(fork.id, "missing", at)).toBeUndefined();
 			await expect(store.getState(fork.id, "name", { atEntryId: later.id })).rejects.toThrow();
 			expect(await store.scanEntries({ conversationId: fork.id }, 0)).toEqual({ items: [] });
-			expect(await store.listStateNamespaces(id)).toEqual(["name", "scratch"]);
+			expect(await store.listStateNamespaces(id)).toEqual(["future", "name", "scratch"]);
+			expect(await store.getState(fork.id, "future")).toBeUndefined();
+			expect(
+				(await store.observationSource((view) => view.getConversation(fork.id)).read(BACKGROUND_CONTEXT)).value?.id,
+			).toBe(fork.id);
 			let commits = 0;
 			const source = store.observationSource((view) => view.getState(id, "name"));
 			const stop = source.subscribe?.(() => {
@@ -1285,6 +1294,12 @@ it("reads state at a fork boundary and records state and tool usage idempotently
 			for (const key of ["first", "first", "next"])
 				await store.recordUsage(id, "tools", "read", sample, { idempotencyKey: key });
 			expect((await store.getUsage(id)).tools.read?.totalTokens).toBe(6);
+			await store.recordUsage(id, "models", "assistant", sample);
+			await db.query("UPDATE tome_store_usage SET bucket='future' WHERE conversation_id=$1 AND bucket='tools'", [
+				id,
+			]);
+			expect(await store.getUsage(id)).toEqual({ tools: {}, models: { assistant: sample } });
+			expect(await store.updateState(id, "name", () => undefined, { idempotencyKey: "same" })).toBe("after!");
 			expect(commits).toBe(count);
 			const stale = {
 				runId: "old",

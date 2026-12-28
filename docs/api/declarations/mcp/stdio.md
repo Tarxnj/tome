@@ -39,8 +39,8 @@ Private members are omitted. Public and protected declarations retain their Type
 | `running` | [Source](../../../../packages/mcp/src/stdio.ts#L67) |
 | `stderr` | [Source](../../../../packages/mcp/src/stdio.ts#L71) |
 | `start` | [Source](../../../../packages/mcp/src/stdio.ts#L75) |
-| `send` | [Source](../../../../packages/mcp/src/stdio.ts#L159) |
-| `close` | [Source](../../../../packages/mcp/src/stdio.ts#L173) |
+| `send` | [Source](../../../../packages/mcp/src/stdio.ts#L154) |
+| `close` | [Source](../../../../packages/mcp/src/stdio.ts#L168) |
 
 Referenced declarations: [`McpTransport`](mcp-messages.md#symbol-mcptransport), [`McpTransportMessage`](mcp-messages.md#symbol-mcptransportmessage), [`StdioMcpTransportOptions`](stdio.md#symbol-stdiomcptransportoptions).
 

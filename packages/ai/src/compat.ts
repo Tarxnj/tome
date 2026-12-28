@@ -130,7 +130,7 @@ export function resetApiProviders(): void {
 }
 registerBuiltInApiProviders();
 const models = builtinModels();
-const present = (value: string | undefined) => typeof value === "string" && !!value.trim();
+const present = (value: string | null | undefined) => typeof value === "string" && !!value.trim();
 function auth<O extends StreamOptions>(model: Model<Api>, options: O | undefined) {
 	if (present(options?.apiKey)) return options;
 	const key = getEnvApiKey(model.provider, options?.env);
@@ -146,7 +146,7 @@ function cloudflare(model: Model<Api>, options: StreamOptions | undefined): bool
 		model.provider.startsWith("cloudflare-") &&
 		!present(options?.apiKey) &&
 		!Object.entries(options?.headers ?? {}).some(
-			([name, value]) => name.toLowerCase() === "cf-aig-authorization" && present(value ?? undefined),
+			([name, value]) => name.toLowerCase() === "cf-aig-authorization" && present(value),
 		)
 	);
 }

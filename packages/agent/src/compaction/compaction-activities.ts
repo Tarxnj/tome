@@ -4,6 +4,7 @@ import { calculateContextTokens, estimateMessageTokens } from "@tome/ai/utils/to
 import { isRetryableAssistantError, retryDelayMs } from "@tome/ai/utils/retry";
 import type { Context } from "@tome/spine/context";
 import { orderToolResults, readContext } from "../agents/model-context.ts";
+import { requireStored } from "../store/require-stored.ts";
 import { compactionPolicy } from "../agents/resolve-agent.ts";
 import { CompactionEntry } from "../conversations/entries.ts";
 import {
@@ -65,7 +66,7 @@ function lastToolResult(rows: ContextView["contributions"], at: number, assistan
 	let last = at;
 	if (!calls.size) return last;
 	for (let i = at + 1; i < rows.length; i++) {
-		for (const message of rows[i] ?? []) {
+		for (const message of requireStored(rows[i], "compaction contribution")) {
 			if (message.role === "assistant") return last;
 			if (message.role === "toolResult" && calls.has(message.toolCallId)) last = i;
 		}
@@ -82,7 +83,8 @@ export function selectCut(view: ContextView, keepRecentTokens: number, contextWi
 	let tokens = 0;
 	let target = rows.length - 1;
 	for (; target >= from; target--) {
-		for (const message of rows[target] ?? []) tokens += estimateMessageTokens(message);
+		for (const message of requireStored(rows[target], "compaction contribution"))
+			tokens += estimateMessageTokens(message);
 		if (tokens >= keep) break;
 	}
 	if (target < from) return undefined;
@@ -90,7 +92,8 @@ export function selectCut(view: ContextView, keepRecentTokens: number, contextWi
 	let hasHistory = false;
 	let blockedThrough = -1;
 	let fallback: number | undefined;
-	for (const [at, row] of rows.entries()) {
+	for (const [at, contribution] of rows.entries()) {
+		const row = requireStored(contribution, "compaction contribution");
 		const role = row[0]?.role;
 		if (hasHistory && (role === "assistant" || (role === "user" && at > blockedThrough))) {
 			if (at >= target) return at;
@@ -333,13 +336,9 @@ export function createCompactionActivities(
 				if (text !== undefined) {
 					return { kind: "ok", summary: text };
 				}
+				const error = summaryFailureMessage(response);
 				const retryPolicy = settings.retry;
-				if (
-					response.stopReason === "error" &&
-					isRetryableAssistantError(response) &&
-					retryPolicy.enabled &&
-					input.attempt <= retryPolicy.maxRetries
-				) {
+				if (isRetryableAssistantError(response) && retryPolicy.enabled && input.attempt <= retryPolicy.maxRetries) {
 					const retryAt =
 						host.now() +
 						retryDelayMs(
@@ -355,13 +354,13 @@ export function createCompactionActivities(
 					});
 					return {
 						kind: "retryable_error",
-						error: response.errorMessage ?? "Transient summarization error",
+						error,
 						retryAt,
 					};
 				}
 				return {
 					kind: "error",
-					error: summaryFailureMessage(response),
+					error,
 				};
 			}),
 

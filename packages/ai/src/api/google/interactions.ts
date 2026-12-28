@@ -81,7 +81,8 @@ export const stream: StreamFunction<"google-interactions", GoogleInteractionsOpt
 				return res;
 			}, options);
 			if (!response.body) throw new Error("Google returned an empty interaction stream");
-			const open = new Map<number, { index: number; args?: ToolCallArgumentsStream }>();
+			type Block = (typeof output.content)[number];
+			const open = new Map<number, { index: number; block: Block; args?: ToolCallArgumentsStream }>();
 			events.push({ type: "start", partial: output });
 			const observe = streamObserver(options);
 			for await (const frame of readSseFrames(response.body, options.signal)) {
@@ -124,32 +125,36 @@ export const stream: StreamFunction<"google-interactions", GoogleInteractionsOpt
 					if (open.has(event.index)) throw new Error(`Duplicate interaction step at index ${event.index}`);
 					const index = output.content.length;
 					const { step } = event;
-					if (step.type === "model_output") {
-						output.content.push({ type: "text", text: "" });
-						events.push({ type: "text_start", contentIndex: index, partial: output });
-					} else if (step.type === "thought") {
-						output.content.push({
+					let block: Block;
+					if (step.type === "model_output") block = { type: "text", text: "" };
+					else if (step.type === "thought") {
+						block = {
 							type: "thinking",
 							thinking: "",
 							...(step.signature !== undefined && { thinkingSignature: step.signature }),
-						});
-						events.push({ type: "thinking_start", contentIndex: index, partial: output });
+						};
 					} else if (step.type === "function_call") {
-						output.content.push({
+						if (!step.name?.trim()) throw new Error("Google interaction is missing a tool name");
+						block = {
 							type: "toolCall",
 							id: step.id ?? `call-${event.index}`,
-							name: step.name ?? "",
+							name: step.name,
 							arguments: step.arguments ?? {},
-						});
-						events.push({ type: "toolcall_start", contentIndex: index, partial: output });
+						};
 					} else continue;
-					open.set(event.index, { index });
-				} else if (event.event_type === "step.delta" || event.event_type === "step.stop") {
+					output.content.push(block);
+					open.set(event.index, { index, block });
+					const type =
+						block.type === "text"
+							? "text_start"
+							: block.type === "thinking"
+								? "thinking_start"
+								: "toolcall_start";
+					events.push({ type, contentIndex: index, partial: output });
+				} else {
 					const item = open.get(event.index);
 					if (!item) continue;
-					const contentIndex = item.index;
-					const block = output.content[contentIndex];
-					if (!block) throw new Error("Missing content for interaction step");
+					const { index: contentIndex, block } = item;
 					if (event.event_type === "step.stop") {
 						if (block.type === "text")
 							events.push({ type: "text_end", contentIndex, content: block.text, partial: output });

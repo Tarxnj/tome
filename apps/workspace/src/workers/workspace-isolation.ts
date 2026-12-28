@@ -108,9 +108,7 @@ export class IsolatedEnvironment extends NodeExecutionEnv {
 	}
 }
 
-export function privateWorker(dataDir: string, id: number, files: readonly string[], source: boolean) {
-	const workspace = chatFolder(join(dataDir, "workspaces"), id);
-	const uploads = chatFolder(join(dataDir, "attachments"), id);
+export function privateWorker(dataDir: string, id: number | undefined, files: readonly string[], source: boolean) {
 	const flags = base();
 	// The trusted runtime needs shared SQLite state. Model shell commands run in a second namespace.
 	// Mount only explicitly selected bundles. Never mount an arbitrary entry file's parent.
@@ -130,14 +128,19 @@ export function privateWorker(dataDir: string, id: number, files: readonly strin
 	];
 	if (!process.execPath.startsWith("/usr/")) readOnly.push(process.execPath);
 	for (const path of readOnly) flags.push("--ro-bind", path, path);
-	for (const path of [
-		workspace,
-		uploads,
-		...["", "-wal", "-shm"].map((suffix) => join(dataDir, `tome.sqlite${suffix}`)),
-	]) {
-		flags.push("--bind", path, path);
-	}
-	flags.push("--chdir", workspace, process.execPath);
+	if (id !== undefined) {
+		const workspace = chatFolder(join(dataDir, "workspaces"), id);
+		const uploads = chatFolder(join(dataDir, "attachments"), id);
+		for (const path of [
+			workspace,
+			uploads,
+			...["", "-wal", "-shm"].map((suffix) => join(dataDir, `tome.sqlite${suffix}`)),
+		]) {
+			flags.push("--bind", path, path);
+		}
+		flags.push("--chdir", workspace);
+	} else flags.push("--chdir", "/tmp/home");
+	flags.push(process.execPath);
 	if (source) flags.push("--import", join(repo, "node_modules/tsx/dist/loader.mjs"));
 	return {
 		execPath: bwrap,

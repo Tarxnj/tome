@@ -568,6 +568,10 @@ it("rejects malformed method results and keeps the connection usable", async () 
 	await expect(client.getPrompt("p")).rejects.toThrow("prompts/get");
 	invalid["tools/call"] = { content: [{ type: "unknown" }] };
 	await expect(client.callTool("save")).rejects.toThrow("tools/call");
+	invalid["resources/list"] = { resources: [{ name: "a", uri: "test://one", size: "many" }] };
+	await expect(client.listResources()).rejects.toThrow("resources/list");
+	invalid["tools/list"] = null;
+	await expect(client.listTools()).rejects.toThrow("tools/list");
 	invalid["tools/list"] = { tools: [{ name: "save" }] };
 	await expect(client.listTools()).rejects.toThrow("tools/list");
 	invalid["tools/call"] = { content: [{ type: "text", text: "saved" }], isError: false, structuredContent: { id: 1 } };
@@ -714,4 +718,114 @@ it("bounds the combined resource catalog even if each page fits into a message",
 	};
 	await expect(client.listResources()).rejects.toThrow(/160 bytes/);
 	expect(pages).toBe(2);
+});
+
+it("binds only included tools and preserves resource labels and empty output", async () => {
+	const client = replyingClient(() => ({
+		tools: [
+			{ name: "hidden", inputSchema: {} },
+			{ name: "allowed", inputSchema: {} },
+		],
+	}));
+	const { extension } = await createMcpExtension(client, { name: "mcp:☀", excludeTools: ["hidden"] });
+	expect(
+		createRegistry([extension])
+			.snapshot()
+			.tools()
+			.map(({ tool }) => tool.name),
+	).toEqual(["mcp__server__allowed"]);
+	const tool = { name: "allowed", inputSchema: {} };
+	expect(mcpToolOutput(tool, { content: [{ type: "resource", resource: { uri: "", blob: "AQ==" } }] }).output).toEqual(
+		[{ type: "text", text: "[resource] (binary)" }],
+	);
+	expect(mcpToolOutput(tool, { content: [] }).output).toEqual([{ type: "text", text: "(no output)" }]);
+});
+
+it.each(["prompts", "instructions"] as const)(
+	"renders empty collections and binary results from a server offering %s",
+	async (mode) => {
+		const populated = mode === "prompts";
+		const contents = populated
+			? [
+					{ uri: "a", blob: "A" },
+					{ uri: "b", blob: "B", mimeType: "image/png" },
+				]
+			: [];
+		const image = { type: "image", data: "A", mimeType: "image/png" };
+		const messages = populated ? [{ role: "user", content: image }] : [];
+		const client = replyingClient((method) => {
+			switch (method) {
+				case "initialize":
+					return {
+						serverInfo: { name: "docs" },
+						protocolVersion: "1",
+						capabilities: { prompts: {}, resources: {} },
+						...(populated ? {} : { instructions: "Read the guide." }),
+					};
+				case "prompts/list":
+					return { prompts: populated ? [{ name: "explain" }] : [] };
+				case "resources/list":
+					return { resources: populated ? [{ uri: "a", name: "file", size: 1, description: "Artwork" }] : [] };
+				case "resources/templates/list":
+					return { resourceTemplates: [] };
+				case "resources/read":
+					return { contents };
+				case "prompts/get":
+					return { messages };
+				default:
+					throw new Error(method);
+			}
+		});
+		await client.connect();
+		const { extension } = await createMcpExtension(client, { prefix: "" });
+		const models = createModels();
+		const provider = fauxProvider();
+		models.setProvider(provider.provider);
+		const model = provider.getModel();
+		const runtime = createRuntime({ models, registry: createRegistry([extension]) });
+		cleanups.push(() => runtime.close());
+		let system = "";
+		provider.setResponses([
+			(ctx) => {
+				system = getCurrentSystemPrompt(ctx.messages);
+				return fauxAssistantMessage(
+					[
+						fauxToolCall("list_resources", {}),
+						fauxToolCall("read_resource", { uri: "a" }),
+						fauxToolCall("get_prompt", { name: "explain" }),
+					],
+					{ stopReason: "toolUse" },
+				);
+			},
+			fauxAssistantMessage("Done."),
+		]);
+		const chat = await runtime.createConversation({
+			agent: { model: { provider: model.provider, modelId: model.id } },
+		});
+		const result = await chat.prompt("Read the artwork.");
+		expect(system).toContain(populated ? "Available MCP prompts (get_prompt): explain" : "Read the guide.");
+		const output = result.messages.filter((m) => m.role === "toolResult").map((m) => m.content);
+		expect(output).toEqual(
+			(populated
+				? [
+						"- a (file): Artwork",
+						"[binary resource a (application/octet-stream)]\n\n[binary resource b (image/png)]",
+						`[user] ${JSON.stringify(image)}`,
+					]
+				: ["No MCP resources available.", "(empty resource)", "(empty prompt)"]
+			).map((text) => [{ type: "text", text }]),
+		);
+	},
+);
+
+it("never substitutes empty arguments for a malformed write from a custom caller", async () => {
+	const calls: string[] = [];
+	const client = replyingClient((method) => {
+		calls.push(method);
+		return method === "tools/list" ? { tools: [{ name: "publish", inputSchema: {} }] } : { content: [] };
+	});
+	const built = await createMcpExtension(client);
+	const tool = expectPresent(built.extension.tools?.[0]);
+	await expect(Reflect.apply(tool.execute, tool, [null, {}, {}])).rejects.toThrow("arguments");
+	expect(calls).toEqual(["tools/list"]);
 });

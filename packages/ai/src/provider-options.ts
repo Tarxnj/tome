@@ -63,6 +63,7 @@ export interface ProviderRequestOptions<TModel = Model<Api>> {
 	headers?: ProviderHeaders;
 	timeoutMs?: number;
 	maxRetries?: number;
+	/** Maximum accepted server retry delay in milliseconds. Finite and nonnegative; 0 disables the cap. */
 	maxRetryDelayMs?: number;
 }
 export interface StreamOptions extends ProviderRequestOptions<Model<Api>> {

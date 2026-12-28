@@ -1,6 +1,6 @@
 import type { CodemodeSandboxBaseOptions } from "../sandbox/sandbox-types.ts";
 import type { CodemodeWasmModule } from "../sandbox/load-wasm.ts";
-import { CodemodeSandboxBase, observeWasm, type VmLauncher } from "../vm-execution.ts";
+import { CodemodeSandboxBase, cancelledChannel, observeWasm, type VmLauncher } from "../vm-execution.ts";
 import { errorMessage } from "../errors.ts";
 import { startVm } from "../sandbox/vm.ts";
 export const DEFAULT_INTERRUPT_BUDGET = 100000;
@@ -21,9 +21,7 @@ export function inlineLauncher(
 		} catch (error) {
 			throw new Error(`Failed to load QuickJS: ${errorMessage(error)}`);
 		}
-		if (events.signal?.aborted) {
-			return { post: () => {}, stop: async () => {} };
-		}
+		if (events.signal?.aborted) return cancelledChannel;
 		let stopped = false,
 			decided = false,
 			exceeded = false,

@@ -24,9 +24,11 @@ Ordinary requests start a new deadline for each call. A live subscription stays 
 
 Use `client.callTool(name, args, { onProgress, idleTimeoutMs, timeoutMs })` to follow a slow operation. An update carries a `progress` number and optional `total` and `message`. Only increasing values for the pending request renew its idle timer. Each server round gets a new idle timer. The original deadline and the HTTP transport limit still apply. Connect `mcpProgressWriter(write)` for bounded one-line updates. The agent extension does this automatically. [Progress tests](test/progress.test.ts)
 
-The HTTP, stream and stdio transports check the JSON-RPC version, message ID, and request or response fields. HTTP ignores invalid envelopes in a batch. Stdio reports a malformed line through `onerror` and continues with the next line.
+The HTTP, stream and stdio transports check the JSON-RPC version, message ID, and request or response fields. HTTP ignores invalid envelopes in a batch. Empty or invalid event envelopes leave the last valid event ID and retry budget intact. A session feed stops after four unsuccessful retries. A lost tool response can resume over GET from a saved event ID without repeating its POST. Stdio reports a malformed line through `onerror` and continues with the next line.
 
 An HTTP request needs its own matching JSON-RPC response. A successful HTTP acknowledgement finishes a notification without waiting for a response body. It cannot complete a request. For concurrent calls, a response on one request’s stream cannot settle a different request. If a result is missing, verify the outcome with the service before repeating an action.
+
+Tool arguments must be objects. If a custom caller supplies a different value, the extension rejects it before sending a request. The manager processes refreshes for each server in order, including requests made during discovery.
 
 For a custom transport, import `isTransportMessage` from `@tome/mcp/client`. Pass it decoded JSON before calling `onmessage`. It checks the JSON-RPC envelope. The client validates the payload for the specific method.
 

@@ -3,7 +3,7 @@ import { createModels, fauxAssistantMessage, fauxProvider, fauxToolCall, Type } 
 import { describe, expect, it } from "vitest";
 import { createRuntime, defineExtension, defineTool, ToolResultEntry, type ReportInfo } from "../src/index.ts";
 import { openNodeSqliteStore } from "../src/store/sqlite/node.ts";
-import { resultText } from "./fixtures/tool-result.ts";
+import { resultText } from "../../../test/tool-result.ts";
 
 describe("Tool execution, limits, diagnostics, structured output, and nested calls", () => {
 	it("truncates directly returned and afterTool-expanded outputs and sets outputWindow only for retain=tail", async () => {

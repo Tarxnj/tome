@@ -34,3 +34,29 @@ registerStoreConformance({ describe, it }, "SqliteConversationStore (file)", asy
 		await rm(dir, { recursive: true, force: true });
 	}
 });
+
+registerStoreConformance({ describe, it }, "Store without optional transactions or idempotent forks", async (use) => {
+	const store = new MemoryConversationStore();
+	const unavailable = new Set([
+		"transaction",
+		"joinTransaction",
+		"supportsIdempotentConversationCreation",
+		"supportsIdempotentForks",
+		"supportsAtomicSubmissionState",
+		"admitSubmissionWithState",
+		"updateStateWithMemo",
+	]);
+	try {
+		await use(
+			new Proxy(store, {
+				get(target, key) {
+					if (typeof key === "string" && unavailable.has(key)) return undefined;
+					const value: unknown = Reflect.get(target, key);
+					return typeof value === "function" ? value.bind(target) : value;
+				},
+			}),
+		);
+	} finally {
+		await store.close();
+	}
+});

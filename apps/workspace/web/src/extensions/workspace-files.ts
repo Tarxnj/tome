@@ -1,10 +1,16 @@
 import type { DisplayLanguage } from "../languages/labels.js";
 
 export const installedPrefix = "local:";
+export const layoutPrefix = "tome.workspace.module.";
 export const moduleName = /^[a-z][a-z0-9-]{0,47}$/;
 export function installedName(id: string) {
 	const name = id.slice(installedPrefix.length);
 	return id.startsWith(installedPrefix) && moduleName.test(name) ? name : "";
+}
+
+export function workspaceFileName(id: string) {
+	const device = installedName(id);
+	return device ? `${device}.mjs` : `${id}.tsx`;
 }
 
 export function indexWorkspaces<Load extends () => Promise<unknown>>(files: Record<string, Load>) {

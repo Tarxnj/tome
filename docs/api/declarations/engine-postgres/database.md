@@ -8,7 +8,7 @@ Source: [`packages/engine-postgres/src/database.ts`](../../../../packages/engine
 
 Kind: type.
 
-[Source declaration](../../../../packages/engine-postgres/src/database.ts#L16).
+[Source declaration](../../../../packages/engine-postgres/src/database.ts#L18).
 
 ```ts
 export type PgLikeClient = {
@@ -27,7 +27,7 @@ export type PgLikeClient = {
 
 Kind: type.
 
-[Source declaration](../../../../packages/engine-postgres/src/database.ts#L28).
+[Source declaration](../../../../packages/engine-postgres/src/database.ts#L30).
 
 ```ts
 export type PgLikePool = {
@@ -46,7 +46,7 @@ Referenced declarations: [`PgLikeClient`](database.md#symbol-pglikeclient).
 
 Kind: type.
 
-[Source declaration](../../../../packages/engine-postgres/src/database.ts#L38).
+[Source declaration](../../../../packages/engine-postgres/src/database.ts#L40).
 
 ```ts
 export type PgliteLike = {
@@ -72,7 +72,7 @@ export type PgliteLike = {
 
 Kind: interface.
 
-[Source declaration](../../../../packages/engine-postgres/src/database.ts#L4).
+[Source declaration](../../../../packages/engine-postgres/src/database.ts#L6).
 
 ```ts
 export interface PostgresDatabase extends PostgresExecutor {
@@ -93,11 +93,11 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `persistent` | [Source](../../../../packages/engine-postgres/src/database.ts#L6) |
-| `transaction` | [Source](../../../../packages/engine-postgres/src/database.ts#L7) |
-| `listen` | [Source](../../../../packages/engine-postgres/src/database.ts#L9) |
-| `notify` | [Source](../../../../packages/engine-postgres/src/database.ts#L11) |
-| `close` | [Source](../../../../packages/engine-postgres/src/database.ts#L12) |
+| `persistent` | [Source](../../../../packages/engine-postgres/src/database.ts#L8) |
+| `transaction` | [Source](../../../../packages/engine-postgres/src/database.ts#L9) |
+| `listen` | [Source](../../../../packages/engine-postgres/src/database.ts#L11) |
+| `notify` | [Source](../../../../packages/engine-postgres/src/database.ts#L13) |
+| `close` | [Source](../../../../packages/engine-postgres/src/database.ts#L14) |
 
 Referenced declarations: [`PostgresExecutor`](../core/engine/transactions.md#symbol-postgresexecutor).
 
@@ -105,7 +105,7 @@ Referenced declarations: [`PostgresExecutor`](../core/engine/transactions.md#sym
 
 Kind: type.
 
-[Source declaration](../../../../packages/engine-postgres/src/database.ts#L59).
+[Source declaration](../../../../packages/engine-postgres/src/database.ts#L61).
 
 ```ts
 export type PostgresJsLike = {
@@ -128,7 +128,7 @@ export type PostgresJsLike = {
 
 Kind: type.
 
-[Source declaration](../../../../packages/engine-postgres/src/database.ts#L76).
+[Source declaration](../../../../packages/engine-postgres/src/database.ts#L78).
 
 ```ts
 export type PostgresMigration = {
@@ -141,7 +141,7 @@ export type PostgresMigration = {
 
 Kind: function.
 
-[Source declaration](../../../../packages/engine-postgres/src/database.ts#L119).
+[Source declaration](../../../../packages/engine-postgres/src/database.ts#L131).
 
 ```ts
 export declare function applyPostgresMigrations(db: PostgresDatabase, schemaTable: string, migrations: readonly PostgresMigration[]): Promise<number>;
@@ -153,12 +153,13 @@ Referenced declarations: [`PostgresDatabase`](database.md#symbol-postgresdatabas
 
 Kind: function.
 
-[Source declaration](../../../../packages/engine-postgres/src/database.ts#L157).
+[Source declaration](../../../../packages/engine-postgres/src/database.ts#L194).
 
 ```ts
 export declare function fromPgPool(pool: PgLikePool, options?: {
 	readonly persistent?: boolean;
 	readonly ownsPool?: boolean;
+	readonly onListenerError?: (error: unknown) => void;
 }): PostgresDatabase;
 ```
 
@@ -168,7 +169,7 @@ Referenced declarations: [`PgLikePool`](database.md#symbol-pglikepool), [`Postgr
 
 Kind: function.
 
-[Source declaration](../../../../packages/engine-postgres/src/database.ts#L308).
+[Source declaration](../../../../packages/engine-postgres/src/database.ts#L341).
 
 ```ts
 export declare function fromPglite(pglite: PgliteLike, options?: {
@@ -183,7 +184,7 @@ Referenced declarations: [`PgliteLike`](database.md#symbol-pglitelike), [`Postgr
 
 Kind: function.
 
-[Source declaration](../../../../packages/engine-postgres/src/database.ts#L367).
+[Source declaration](../../../../packages/engine-postgres/src/database.ts#L387).
 
 ```ts
 export declare function fromPostgresJs(sqlClient: PostgresJsLike, options?: {
@@ -198,7 +199,7 @@ Referenced declarations: [`PostgresDatabase`](database.md#symbol-postgresdatabas
 
 Kind: function.
 
-[Source declaration](../../../../packages/engine-postgres/src/database.ts#L105).
+[Source declaration](../../../../packages/engine-postgres/src/database.ts#L117).
 
 ```ts
 export declare function toNullableNumber(value: unknown): number | null;
@@ -208,7 +209,7 @@ export declare function toNullableNumber(value: unknown): number | null;
 
 Kind: function.
 
-[Source declaration](../../../../packages/engine-postgres/src/database.ts#L98).
+[Source declaration](../../../../packages/engine-postgres/src/database.ts#L110).
 
 ```ts
 export declare function toNumber(value: unknown): number;
@@ -218,7 +219,7 @@ export declare function toNumber(value: unknown): number;
 
 Kind: function.
 
-[Source declaration](../../../../packages/engine-postgres/src/database.ts#L91).
+[Source declaration](../../../../packages/engine-postgres/src/database.ts#L92).
 
 ```ts
 export declare function validatePostgresChannel(channel: string): string;
@@ -228,7 +229,7 @@ export declare function validatePostgresChannel(channel: string): string;
 
 Kind: function.
 
-[Source declaration](../../../../packages/engine-postgres/src/database.ts#L84).
+[Source declaration](../../../../packages/engine-postgres/src/database.ts#L85).
 
 ```ts
 export declare function validatePostgresSchemaPrefix(prefix: string): string;

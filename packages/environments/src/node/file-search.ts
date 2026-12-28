@@ -2,7 +2,7 @@ import { opendir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { Context } from "@tome/spine/context";
 import { isIgnored, loadIgnoreRules, type IgnoreRule } from "./ignore-rules.ts";
-import { FileError, type FileSearch, type FileSearchMatch, type FileSearchOptions } from "../execution-env.ts";
+import { FileError, toError, type FileSearch, type FileSearchMatch, type FileSearchOptions } from "../execution-env.ts";
 import { checkFileContext, fileOperation } from "./file-operations.ts";
 
 type SearchDirectory = { path: string; rules: readonly IgnoreRule[] };
@@ -87,16 +87,15 @@ export async function openNodeFileSearch(
 	const queue: SearchDirectory[] = [{ path: "", rules: [] }];
 	const parked = new Map<string, SearchDirectory>();
 	let prefix = "",
-		cursor = 0,
 		closed = false,
 		truncated = false;
 	let pending: Promise<void> | undefined;
 	let failure: Error | undefined;
 	function schedule() {
-		if (!pending && !closed && !truncated && !failure && cursor < queue.length)
+		if (!pending && !closed && !truncated && !failure && queue.length)
 			pending = walk()
 				.catch((err: unknown) => {
-					failure = err instanceof Error ? err : new Error(String(err));
+					failure = toError(err);
 				})
 				.finally(() => {
 					pending = undefined;
@@ -104,9 +103,7 @@ export async function openNodeFileSearch(
 				});
 	}
 	async function walk() {
-		while (!closed && cursor < queue.length) {
-			const directory = queue[cursor++];
-			if (!directory) break;
+		for (const directory of queue) {
 			const base = directory.path ? `${directory.path}/` : "";
 			const full = join(root, directory.path);
 			try {
@@ -147,13 +144,12 @@ export async function openNodeFileSearch(
 			}
 		}
 		queue.length = 0;
-		cursor = 0;
 	}
 	const stop = () => {
 		closed = true;
 		parked.clear();
 		entries.length = 0;
-		queue.length = cursor = 0;
+		queue.length = 0;
 	};
 	context.abortSignal?.addEventListener("abort", stop, { once: true });
 	schedule();

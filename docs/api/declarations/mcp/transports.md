@@ -8,7 +8,7 @@ Source: [`packages/mcp/src/transports.ts`](../../../../packages/mcp/src/transpor
 
 Kind: class.
 
-[Source declaration](../../../../packages/mcp/src/transports.ts#L74).
+[Source declaration](../../../../packages/mcp/src/transports.ts#L73).
 
 ```ts
 export declare class HttpMcpTransport implements McpTransport {
@@ -33,16 +33,16 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `bindTools` | [Source](../../../../packages/mcp/src/transports.ts#L76) |
-| `onmessage` | [Source](../../../../packages/mcp/src/transports.ts#L89) |
-| `onerror` | [Source](../../../../packages/mcp/src/transports.ts#L90) |
-| `onclose` | [Source](../../../../packages/mcp/src/transports.ts#L91) |
-| `constructor` | [Source](../../../../packages/mcp/src/transports.ts#L93) |
-| `sessionId` | [Source](../../../../packages/mcp/src/transports.ts#L105) |
-| `start` | [Source](../../../../packages/mcp/src/transports.ts#L109) |
-| `listen` | [Source](../../../../packages/mcp/src/transports.ts#L148) |
-| `send` | [Source](../../../../packages/mcp/src/transports.ts#L175) |
-| `close` | [Source](../../../../packages/mcp/src/transports.ts#L318) |
+| `bindTools` | [Source](../../../../packages/mcp/src/transports.ts#L75) |
+| `onmessage` | [Source](../../../../packages/mcp/src/transports.ts#L88) |
+| `onerror` | [Source](../../../../packages/mcp/src/transports.ts#L89) |
+| `onclose` | [Source](../../../../packages/mcp/src/transports.ts#L90) |
+| `constructor` | [Source](../../../../packages/mcp/src/transports.ts#L92) |
+| `sessionId` | [Source](../../../../packages/mcp/src/transports.ts#L104) |
+| `start` | [Source](../../../../packages/mcp/src/transports.ts#L108) |
+| `listen` | [Source](../../../../packages/mcp/src/transports.ts#L147) |
+| `send` | [Source](../../../../packages/mcp/src/transports.ts#L174) |
+| `close` | [Source](../../../../packages/mcp/src/transports.ts#L317) |
 
 Referenced declarations: [`HttpMcpTransportOptions`](transports.md#symbol-httpmcptransportoptions), [`McpToolDefinition`](mcp-messages.md#symbol-mcptooldefinition), [`McpTransport`](mcp-messages.md#symbol-mcptransport), [`McpTransportMessage`](mcp-messages.md#symbol-mcptransportmessage).
 
@@ -50,7 +50,7 @@ Referenced declarations: [`HttpMcpTransportOptions`](transports.md#symbol-httpmc
 
 Kind: type.
 
-[Source declaration](../../../../packages/mcp/src/transports.ts#L65).
+[Source declaration](../../../../packages/mcp/src/transports.ts#L64).
 
 ```ts
 export type HttpMcpTransportOptions = {
@@ -67,7 +67,7 @@ export type HttpMcpTransportOptions = {
 
 Kind: class.
 
-[Source declaration](../../../../packages/mcp/src/transports.ts#L20).
+[Source declaration](../../../../packages/mcp/src/transports.ts#L21).
 
 ```ts
 export declare class InMemoryMcpTransport implements McpTransport {
@@ -87,13 +87,13 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `onmessage` | [Source](../../../../packages/mcp/src/transports.ts#L23) |
-| `onerror` | [Source](../../../../packages/mcp/src/transports.ts#L24) |
-| `onclose` | [Source](../../../../packages/mcp/src/transports.ts#L25) |
-| `createLinkedPair` | [Source](../../../../packages/mcp/src/transports.ts#L27) |
-| `start` | [Source](../../../../packages/mcp/src/transports.ts#L35) |
-| `send` | [Source](../../../../packages/mcp/src/transports.ts#L37) |
-| `close` | [Source](../../../../packages/mcp/src/transports.ts#L49) |
+| `onmessage` | [Source](../../../../packages/mcp/src/transports.ts#L24) |
+| `onerror` | [Source](../../../../packages/mcp/src/transports.ts#L25) |
+| `onclose` | [Source](../../../../packages/mcp/src/transports.ts#L26) |
+| `createLinkedPair` | [Source](../../../../packages/mcp/src/transports.ts#L28) |
+| `start` | [Source](../../../../packages/mcp/src/transports.ts#L36) |
+| `send` | [Source](../../../../packages/mcp/src/transports.ts#L38) |
+| `close` | [Source](../../../../packages/mcp/src/transports.ts#L50) |
 
 Referenced declarations: [`McpTransport`](mcp-messages.md#symbol-mcptransport), [`McpTransportMessage`](mcp-messages.md#symbol-mcptransportmessage).
 
@@ -101,7 +101,7 @@ Referenced declarations: [`McpTransport`](mcp-messages.md#symbol-mcptransport), 
 
 Kind: function.
 
-[Source declaration](../../../../packages/mcp/src/transports.ts#L61).
+[Source declaration](../../../../packages/mcp/src/transports.ts#L60).
 
 ```ts
 export declare function createInMemoryMcpPair(): [InMemoryMcpTransport, InMemoryMcpTransport];

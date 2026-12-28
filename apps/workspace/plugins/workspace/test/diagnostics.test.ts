@@ -174,3 +174,26 @@ it("preserves one redacted trace when a parked approval resumes after the host r
 	expect(spans.filter((entry: { activity: string }) => entry.activity === "Model")).toHaveLength(2);
 	expect(JSON.stringify(spans)).not.toMatch(/ticket|hidden-name|sensitive-content|secret request|private reply/);
 }, 15000);
+
+it("reports live host resources without recording prompts, even when saved diagnostics are off", async () => {
+	const { live, call } = await start();
+	const path = "/api/diagnostics/workers";
+	expect((await fetch(live.url + path)).status).toBe(401);
+	const report = await (await call(path)).json();
+	expect(report).toMatchObject({
+		host: { pid: process.pid, heap: expect.any(Number), rss: expect.any(Number) },
+		pool: null,
+	});
+	expect(JSON.stringify(report)).not.toContain(live.db.dataDir);
+	expect(JSON.stringify(report)).not.toContain(live.token);
+	const snapshot = await (await call(`${path}?live=`)).json();
+	expect(snapshot).toMatchObject({ kind: "snapshot", value: { pool: null } });
+	expect((await call(path, { method: "POST", body: "{}" })).status).toBe(405);
+	expect(existsSync(join(live.db.dataDir, "diagnostics.sqlite"))).toBe(false);
+});
+
+it("shows an empty process pool when no conversation is running", async () => {
+	const { call } = await start({ useLock: true, sessionWorkers: true });
+	const report = await (await call("/api/diagnostics/workers")).json();
+	expect(report.pool).toMatchObject({ capacity: 4, updating: false, workers: [] });
+});

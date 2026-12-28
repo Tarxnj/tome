@@ -1,18 +1,52 @@
 import { workspaceFolders } from "./folders.js";
+import { pendingWork } from "./pending-work.js";
 import { Guard } from "typebox/guard";
 import { maxSearchCharacters } from "./search.js";
-import type { AppExtension } from "../../../src/extensions/app-registry.js";
-import { HttpError, sendJson, readJsonBody, parseSchema } from "@tome/spine/http";
+import { provideObject } from "@tome/spine/objects";
+import { sampleProcess } from "@tome/spine/workers";
+import type { AppExtension, HostSession } from "../../../src/extensions/app-registry.js";
+import { HttpError, objectRoute, sendJson, readJsonBody, parseSchema } from "@tome/spine/http";
 import { assertSafeWorkspaceDir } from "../../../src/security.js";
 import { sendAppearance } from "../../../src/http/web-assets.js";
-import { DiagnosticsChangeSchema, readSchema, UpdateSettingsSchema, UserSettingsSchema } from "@tome/shared";
+import {
+	workerActivity,
+	DiagnosticsChangeSchema,
+	readSchema,
+	UpdateSettingsSchema,
+	UserSettingsSchema,
+} from "@tome/shared";
 export const workspaceApp: AppExtension = {
 	name: "workspace",
 	toolGroups: ["history", "manuals"],
 	start({ db, runtime, events }) {
+		const activity = provideObject<typeof workerActivity, HostSession>(workerActivity, {
+			allow: ({ principal }) => !principal.device,
+			open: () => ({
+				read: async (signal) => ({
+					pool: await runtime.inspectWorkers(signal),
+					host: sampleProcess(),
+					at: Date.now(),
+				}),
+				methods: {},
+			}),
+		});
+		const workers = objectRoute(activity, { limit: 0 });
 		return {
-			async handle({ req, res, url, method, device }) {
+			objects: [activity],
+			async handle(request) {
+				const { req, res, url, method, device } = request;
 				const path = url.pathname;
+				if (path === "/api/diagnostics/tasks") {
+					if (device) throw new HttpError(403, "Inspect tasks on the host.");
+					if (method !== "GET") throw new HttpError(405, "Task inspection is read-only.");
+					sendJson(res, 200, await pendingWork(db, await runtime.taskGraph()));
+					return true;
+				}
+				if (path === "/api/diagnostics/workers") {
+					if (method !== "GET") throw new HttpError(405, "Worker activity is read-only.");
+					await workers(request, request, "local", "host");
+					return true;
+				}
 				if (path === "/api/diagnostics" || path === "/api/diagnostics/traces") {
 					if (device) throw new HttpError(403, "Manage diagnostics on the host.");
 					const recorder = runtime.diagnostics;

@@ -263,7 +263,9 @@ it("inherits opted-in machine access across linked projects and retains a blocke
 			projectMachine: "studio",
 			defaults: { parentId, model: false, instructions: false },
 		});
-	const p = await child(base);
+	const created = await child(base);
+	const p = { ...created, id: "studio.app" };
+	await server.db.sqlite.run("UPDATE tome_app_agents SET id=? WHERE id=?", p.id, created.id);
 	const update = (revision: number, projects?: Record<string, string>, agents: string[] | "all" = [base]) =>
 		api("/api/machines/work", {
 			method: "PUT",

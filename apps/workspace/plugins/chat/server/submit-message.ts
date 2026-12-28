@@ -3,7 +3,14 @@ import type { ExtensionHost } from "../../../src/extensions/host-context.js";
 import { prepareMessage } from "./prepare-message.js";
 import { previousMessage, requestHash } from "./message-receipts.js";
 import { restrictTools, AgentContextState, type AgentContextValue } from "../../../src/agent-context.js";
-import type { Builtin, Agent, ChannelSummary, SendMessageInput, GuestAuthor } from "@tome/shared";
+import {
+	isManagementTool,
+	type Builtin,
+	type Agent,
+	type ChannelSummary,
+	type SendMessageInput,
+	type GuestAuthor,
+} from "@tome/shared";
 import { configureAgent, conversationId } from "@tome/agent";
 import type { ExecutionEnv } from "@tome/environments";
 import { HttpError } from "@tome/spine/http";
@@ -61,18 +68,19 @@ export async function sendMessage(
 
 	const currentCtx = await conv.readState(AgentContextState);
 	const assigned = onMachine(agent, currentCtx.machine);
+	const permitted = restrictTools(
+		await host.workspace.availableTools(
+			assigned,
+			currentCtx.readOnly,
+			channel.startedBy === "user",
+			currentCtx.assignedDocument,
+			channel.id,
+		),
+		currentCtx.allowedTools,
+	);
 	const config = {
 		cwd: assigned.workspaceDir,
-		activeTools: restrictTools(
-			await host.workspace.availableTools(
-				assigned,
-				currentCtx.readOnly,
-				channel.startedBy === "user",
-				currentCtx.assignedDocument,
-				origin === "user" ? channel.id : undefined,
-			),
-			currentCtx.allowedTools,
-		),
+		activeTools: origin === "user" ? permitted : permitted.filter((name) => !isManagementTool(name)),
 		model: { provider: resolved.provider, modelId: resolved.modelId },
 		thinkingLevel: resolved.thinkingLevel,
 	};

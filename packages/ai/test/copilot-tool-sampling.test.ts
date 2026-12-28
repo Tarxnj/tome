@@ -21,12 +21,11 @@ test.each(["anthropic-messages", "openai-responses"] as const)(
 	},
 );
 
-for (const id of ["gpt-5.3-codex", "mai-code-1.1-flash", "grok-4.7"]) {
+for (const model of getBuiltinModels("github-copilot")) {
+	if (!hasApi(model, "openai-responses")) continue;
 	test.each([false, true])(
-		`Copilot ${id} sends an explicit tool sampling policy, constrained=%s`,
+		`Copilot ${model.id} sends an explicit tool sampling policy, constrained=%s`,
 		async (constrained) => {
-			const model = getBuiltinModels("github-copilot").find((model) => model.id === id);
-			if (!model || !hasApi(model, "openai-responses")) throw new Error(`Missing Responses model ${id}`);
 			let payload: unknown;
 			const result = await stream(
 				model,
@@ -57,16 +56,20 @@ for (const id of ["gpt-5.3-codex", "mai-code-1.1-flash", "grok-4.7"]) {
 				},
 			).result();
 			expect(result.stopReason).toBe("stop");
-			expect(payload).toMatchObject({
-				tools: [
-					{
-						type: "function",
-						name: "list",
-						strict: constrained,
-						parameters: { required: constrained ? ["path", "count"] : ["path"] },
-					},
-				],
-			});
+			const tools = [
+				{
+					type: "function",
+					name: "list",
+					strict: constrained,
+					parameters: { required: constrained ? ["path", "count"] : ["path"] },
+				},
+			];
+			if (model.compat?.supportsAdditionalTools) {
+				expect(payload).toMatchObject({
+					input: [{ type: "additional_tools", role: "developer", tools }, { role: "user" }],
+				});
+				expect(payload).not.toHaveProperty("tools");
+			} else expect(payload).toMatchObject({ tools });
 		},
 	);
 }

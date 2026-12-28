@@ -53,6 +53,7 @@ async function removeTempDirectory(path: string) {
 export class NodeExecutionEnv implements ExecutionEnv {
 	readonly id: string = "node:local";
 	cwd: string;
+	private readonly caseSensitivePaths: boolean;
 	private readonly shellPath: string | undefined;
 	private readonly shellEnv: NodeJS.ProcessEnv | undefined;
 	private readonly watchOptions: NodeWatchOptions;
@@ -61,11 +62,13 @@ export class NodeExecutionEnv implements ExecutionEnv {
 	private cleanupEpoch = 0;
 	constructor(options: {
 		cwd: string;
+		caseSensitivePaths?: boolean;
 		shellPath?: string;
 		shellEnv?: Record<string, string | undefined>;
 		watch?: NodeWatchOptions;
 	}) {
 		this.cwd = options.cwd;
+		this.caseSensitivePaths = options.caseSensitivePaths ?? process.platform !== "win32";
 		this.shellPath = options.shellPath;
 		this.shellEnv = options.shellEnv;
 		this.watchOptions = options.watch ?? {};
@@ -88,6 +91,9 @@ export class NodeExecutionEnv implements ExecutionEnv {
 	}
 	joinPath(parts: string[], _context: Context): Promise<Result<string, FileError>> {
 		return Promise.resolve(ok(join(...parts)));
+	}
+	pathCaseSensitive(_path: string, _context: Context): Promise<Result<boolean, FileError>> {
+		return Promise.resolve(ok(this.caseSensitivePaths));
 	}
 	readTextFile(path: string, context: Context): Promise<Result<string, FileError>> {
 		return withFile(this.resolvePath(path), context, constants.O_RDONLY, (file) =>

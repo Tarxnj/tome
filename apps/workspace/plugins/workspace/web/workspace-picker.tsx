@@ -1,5 +1,12 @@
+import {
+	changeAddition,
+	installAddition,
+	useInstalledAdditions,
+	reviewWorkspace,
+	WorkspaceChanged,
+} from "@/extensions/workspace-additions";
 import { useLabels } from "@/lib/language";
-import { installedName, moduleName, workspaceLabel } from "@/extensions/workspace-files";
+import { moduleName, workspaceLabel } from "@/extensions/workspace-files";
 import { useRef, useState } from "react";
 import {
 	bundledWorkspaces,
@@ -14,7 +21,7 @@ import { Button } from "@/components/ui/primitives";
 
 import { ProjectOptions, selectClass, useProjects } from "./project-workspace-settings";
 
-type PendingModule = { name: string; source: string; replacing: boolean; target: WorkspaceTarget };
+type PendingModule = ReturnType<typeof reviewWorkspace> & { name: string; source: string; target: WorkspaceTarget };
 function readSelection() {
 	return { id: currentWorkspace(), local: installedWorkspaces() };
 }
@@ -23,6 +30,7 @@ export function WorkspacePicker() {
 	const t = useLabels();
 
 	const projects = useProjects();
+	const additions = useInstalledAdditions();
 	const [{ id, local }, refresh] = useState(readSelection);
 	const [pending, setPending] = useState<PendingModule>();
 	const [error, setError] = useState("");
@@ -37,8 +45,12 @@ export function WorkspacePicker() {
 			refresh(readSelection());
 			setPending(undefined);
 			setError("");
-		} catch {
-			setError(t("Could not save the workspace. Check available storage and site permissions."));
+		} catch (cause) {
+			setError(
+				cause instanceof WorkspaceChanged
+					? t("This module changed in another tab. Select the file again to review the update.")
+					: t("Could not save the workspace. Check available storage and site permissions."),
+			);
 		}
 	}
 	async function choose(file: File) {
@@ -51,10 +63,10 @@ export function WorkspacePicker() {
 			return;
 		}
 		try {
+			const review = reviewWorkspace(name);
 			const source = await file.text();
-			const replacing = local.some((item) => installedName(item) === name);
 			if (request === selection.current)
-				setPending({ name, source, replacing, target: replacing ? "unchanged" : "device" });
+				setPending({ name, source, ...review, target: review.replacing ? "unchanged" : "device" });
 		} catch {
 			if (request === selection.current) setError(t("Could not read this file."));
 		}
@@ -115,7 +127,20 @@ export function WorkspacePicker() {
 						<summary className="cursor-pointer">{t("Review code")}</summary>
 						<pre className="max-h-52 overflow-auto py-2 text-xs">{pending.source}</pre>
 					</details>
-					{pending.replacing && (
+					<label className="flex items-center gap-2 pt-1 font-medium">
+						<input
+							type="checkbox"
+							className="size-4 accent-primary"
+							checked={pending.alongside}
+							disabled={pending.replacing}
+							onChange={(event) => setPending({ ...pending, alongside: event.target.checked })}
+						/>
+						{t("Add controls only")}
+					</label>
+					<p className="text-muted-foreground">
+						{t("Keep your layout. This module can add commands and add or replace individual controls.")}
+					</p>
+					{pending.replacing && !pending.alongside && (
 						<p className="text-muted-foreground">{t("All projects using this module will get the update.")}</p>
 					)}
 					{(pending.replacing || projects.length > 0 || unavailable) && (
@@ -133,7 +158,9 @@ export function WorkspacePicker() {
 								}}
 							>
 								{pending.replacing && <option value={keep}>{t("Keep current assignments")}</option>}
-								<option value="">{t("Device default")}</option>
+								<option value="">
+									{pending.alongside ? t("All workspaces on this device") : t("Device default")}
+								</option>
 								{unavailable && (
 									<option value={target.projectId} disabled>
 										{t("Project unavailable")}
@@ -144,13 +171,26 @@ export function WorkspacePicker() {
 						</label>
 					)}
 					<div className="flex flex-wrap gap-2">
-						<Button variant="outline" size="sm" onClick={() => setPending(undefined)}>
+						<Button
+							variant="outline"
+							size="sm"
+							onClick={() => {
+								setPending(undefined);
+								setError("");
+							}}
+						>
 							{t("Cancel installation")}
 						</Button>
 						<Button
 							size="sm"
 							disabled={unavailable}
-							onClick={() => change(() => installWorkspace(pending.name, pending.source, pending.target))}
+							onClick={() =>
+								change(() => {
+									pending.check();
+									const install = pending.alongside ? installAddition : installWorkspace;
+									install(pending.name, pending.source, pending.target);
+								})
+							}
 						>
 							{t("Trust and install")}
 						</Button>
@@ -180,6 +220,39 @@ export function WorkspacePicker() {
 				<p role="alert" className="text-sm text-destructive">
 					{error}
 				</p>
+			)}
+			{!pending && additions.length > 0 && (
+				<div className="divide-y divide-border border-t border-border">
+					{additions.map((item) => (
+						<div key={item.name} className="flex min-w-0 items-center gap-2 pt-2 pb-1">
+							<label className="flex min-w-0 flex-1 items-center gap-2 text-sm">
+								<input
+									type="checkbox"
+									checked={item.enabled}
+									aria-label={t("Enable {name}", { name: `${item.name}.mjs` })}
+									className="size-4 shrink-0 accent-primary"
+									onChange={(event) => change(() => changeAddition(item, event.target.checked))}
+								/>
+								<span className="min-w-0">
+									<span className="block truncate font-medium">{item.name}.mjs</span>
+									<span className="block truncate text-xs text-muted-foreground">
+										{item.projectId
+											? (projects.find((p) => p.id === item.projectId)?.name ?? t("Project unavailable"))
+											: t("All workspaces on this device")}
+									</span>
+								</span>
+							</label>
+							<Button
+								size="sm"
+								variant="ghost"
+								aria-label={t("Remove {name}", { name: `${item.name}.mjs` })}
+								onClick={() => change(() => changeAddition(item, null))}
+							>
+								{t("Remove")}
+							</Button>
+						</div>
+					))}
+				</div>
 			)}
 		</section>
 	);

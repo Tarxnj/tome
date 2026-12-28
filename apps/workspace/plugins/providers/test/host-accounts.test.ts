@@ -1,7 +1,19 @@
 import { createServer } from "node:http";
 import { fauxProvider } from "@tome/ai";
+import { builtinProviders } from "@tome/ai/providers/all";
 import { it, expect, vi } from "vitest";
 import { createTestHost } from "../../../src/extensions/testing.js";
+import { PROVIDER_CATALOG } from "../provider-catalog.js";
+
+it("offers only bundled chat models as preferences for built-in accounts", () => {
+	const providers = builtinProviders();
+	const missing = PROVIDER_CATALOG.filter((entry) => {
+		if (entry.supportsEndpoint || !entry.defaultModel) return false;
+		const provider = providers.find((item) => item.id === entry.id);
+		return !provider?.getModels().some((model) => model.id === entry.defaultModel);
+	});
+	expect(missing.map(({ id, defaultModel }) => [id, defaultModel])).toEqual([]);
+});
 
 it("distinguishes duplicate model names within one provider and keeps the selected ID", async () => {
 	const app = await createTestHost();
@@ -107,7 +119,10 @@ it("relays a cancelled and a completed account connection and drops providers re
 		expect((await post(`${first}/cancel`, {})).status).toBe(200);
 		expect(auth.getOAuthSession(first)?.status).toBe("cancelled");
 		const second = await start();
-		expect((await post(`${second}/submit`, { code: "local-code" })).status).toBe(200);
+		expect(
+			(await post(`${second}/submit`, { code: "local-code", promptId: auth.getOAuthSession(second)?.promptId }))
+				.status,
+		).toBe(200);
 		await expect.poll(() => auth.getOAuthSession(second)?.status).toBe("completed");
 		const response = await app.request(`/api/ai/oauth/${second}`);
 		expect(response.status).toBe(200);
@@ -118,7 +133,7 @@ it("relays a cancelled and a completed account connection and drops providers re
 		const pending = await start();
 		await auth.saveApiKey(provider, "saved-manually");
 		expect(auth.getOAuthSession(pending)?.status).toBe("cancelled");
-		expect(() => auth.submitOAuthCode(pending, "local-code")).toThrow();
+		expect(() => auth.submitOAuthCode(pending, "local-code", null)).toThrow();
 		expect((await auth.getCatalogue()).connections.find((item) => item.id === provider)?.login).toBe("api-key");
 		await auth.init();
 		expect(auth.models.getProvider(provider)).toBeUndefined();

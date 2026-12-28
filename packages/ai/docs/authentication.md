@@ -4,7 +4,7 @@ A provider declares its supported login methods. A `Models` collection resolves 
 
 ## Login and credential storage
 
-`models.login(providerId, "oauth", { prompt, notify, signal })` starts the provider's OAuth flow and stores its returned credential. Providers with API-key login use `"api_key"`. A cancelled prompt does not save its response.
+`models.login(providerId, "oauth", { prompt, notify, signal })` starts the provider's OAuth flow and stores its returned credential. Providers with API-key login use `"api_key"`. A cancelled prompt does not save its response. You can supply `onCredentialCommit()` on the interaction to disable cancellation as soon as the store starts the write. Wait for `models.login()` to settle before reporting success or failure.
 
 `prompt` receives selections, text, secret input or a manual authorization code. `notify` receives a browser URL, device code or progress message. The application displays these events and opens the browser. The AI library does not implement a terminal interface or launch the browser itself.
 
@@ -64,7 +64,28 @@ Qwen Token Plan separates Team and Individual keys in each region. Team uses `QW
 
 Anthropic resolves a stored key before `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_OAUTH_TOKEN` and `ANTHROPIC_API_KEY`. The auth token becomes a bearer header. Workload identity federation is the fallback after those credentials. It needs the federation rule ID, organization ID and identity-token file. Optional service-account and workspace IDs travel as provider configuration.
 
-Amazon Bedrock accepts a bearer token, a saved or ambient AWS profile, access keys, container credentials or web identity. Its login can store a bearer token or profile selection, or use the existing AWS credential chain. The runtime SDK resolves the actual AWS credentials. A detected credential source is configuration evidence; it does not prove service access.
+Amazon Bedrock can save a bearer key or a profile, or use the AWS SDK's credential chain. Connecting a source confirms configuration. Send a model request to verify access.
+
+```ts
+await models.completeSimple(model, context, {
+	env: { AWS_PROFILE: "scoped" },
+});
+```
+
+1. For Bedrock, `models.stream` and `models.complete` accept a `bearerToken` or `profile` directly. The token takes priority over `apiKey`, followed by a saved bearer key. A direct profile sets `AWS_PROFILE` for the request. Empty or whitespace-only values for either option fail.
+2. Providing a Bedrock credential field in the request's `env` selects credentials for that request alone. The resolver checks the supplied bearer token, profile, complete static key pair, container credentials and web identity in that order. Static keys need both `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. Include `AWS_SESSION_TOKEN` in the same request if needed. Blank or incomplete selections fail.
+3. Otherwise, a saved profile takes priority over the authentication context. A request that changes only the region or proxy keeps normal credential lookup.
+
+On Node, a profile selected by a request, saved configuration or custom `authContext` uses the SDK's profile provider. A missing or rejected profile fails. The SDK follows the profile's own `source_profile`, SSO or web identity configuration. Only profiles discovered by the default context keep the SDK's default chain. The SDK receives credentials separately from model content and observations.
+
+A custom API-key resolver can read the original request values in `requestEnv` and use `ctx.env` for merged lookups. On Node, a custom context can also supply either role source below.
+
+| Source       | Required settings                                                                | Optional settings                                                                                                                 |
+| ------------ | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| ECS          | `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` or `AWS_CONTAINER_CREDENTIALS_FULL_URI` | `AWS_CONTAINER_AUTHORIZATION_TOKEN` or `AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE`; the file takes precedence when both are supplied |
+| Web identity | `AWS_ROLE_ARN` and `AWS_WEB_IDENTITY_TOKEN_FILE`                                 | `AWS_ROLE_SESSION_NAME`; otherwise a new session name is generated                                                                |
+
+Unset scoped authorization tokens, token files, alternate container URIs and role-session names are not borrowed from ambient variables. Partial configuration for a selected role fails the request. The SDK validates container endpoint URLs and reads the selected token file. New invocations read rotated token files. Profile, SSO and STS web-identity requests share the selected proxy handler, including one selected after regional endpoint resolution. ECS metadata uses its SDK credential provider's own HTTP handler. Unscoped requests retain the SDK's ordinary credential chain.
 
 Google Vertex accepts `GOOGLE_CLOUD_API_KEY` or Application Default Credentials. ADC also needs a project and location. Configure `GOOGLE_CLOUD_PROJECT` or `GCLOUD_PROJECT`, plus `GOOGLE_CLOUD_LOCATION`. A saved credentials-file path overrides `GOOGLE_APPLICATION_CREDENTIALS`; otherwise the default gcloud ADC path is checked. The setup flow can save project, location and a service-account file path. The model collection passes the resolved project, location and any configured file path to the Vertex client, including values supplied by a custom `authContext`.
 

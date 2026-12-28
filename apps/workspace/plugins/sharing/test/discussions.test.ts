@@ -7,6 +7,7 @@ import { mkdtemp, open, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
+import { exportTomeArchive, importTomeArchive } from "../../backups/server/archive-service.js";
 import { createTomeServer } from "../../../src/http/http-server.js";
 
 it("keeps guest access scoped to authorized discussions through retries, role changes, restart and revocation", async () => {
@@ -70,7 +71,11 @@ it("keeps guest access scoped to authorized discussions through retries, role ch
 		expect((await remote(subtree, { headers })).ok).toBe(false);
 		expect((await scopedGrant("project", "editor")).status).toBe(200);
 		expect(await (await remote(subtree, { headers })).json()).toMatchObject({ role: "collaborator" });
-		const next = await host.runtime.createChannel({ agentId: "agent-tome" });
+		const { storeArchive } = await exportTomeArchive(host.db, host.runtime.store);
+		await importTomeArchive(host.db, host.runtime.store, storeArchive);
+		const next = expectPresent(
+			(await host.db.listChannels()).find((row) => row.summary?.startsWith("Imported conversation")),
+		);
 		expect((await remote(`${root}/in/${next.id}`, { headers })).status).toBe(200);
 		expect((await scopedGrant("conversation", "blocked", other.id)).status).toBe(200);
 		expect((await remote(subtree, { headers })).ok).toBe(false);

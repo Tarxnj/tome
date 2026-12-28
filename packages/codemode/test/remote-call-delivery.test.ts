@@ -245,6 +245,7 @@ it("drops work cancelled while the inline VM is loading", async () => {
 	);
 	controller.abort();
 	const channel = await pending;
+	channel.post({ type: "result", id: 1, ok: true, payload: "late" });
 	await channel.stop();
 	expect(message).not.toHaveBeenCalled();
 	expect(failure).not.toHaveBeenCalled();

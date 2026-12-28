@@ -48,11 +48,12 @@ export async function renderSections<T extends ToolRegistration>(
 }
 
 type ToolPatch = { readonly toolsRemoved: ToolReference[]; readonly toolsAdded: Tool[] };
+type SystemDraft = EntryBody<never> & { readonly model: readonly SystemMessage[] };
 function systemDraft(
 	sections: Record<string, string | null> | undefined,
 	tools: ToolPatch | undefined,
 	timestamp: number,
-): EntryBody<never> {
+): SystemDraft {
 	const message: SystemMessage = {
 		role: "system",
 		content: "",
@@ -75,13 +76,28 @@ function sectionPatches(changes: ReadonlyMap<string, string | null>): Record<str
 	return [patch];
 }
 
+/** Select the direct menu without changing tool registration or nested access. */
+export function directTools(agent: PromptInput["agent"]): readonly Tool[] {
+	let tools = agent.tools;
+	const reference = ({ name }: ToolReference) => ({ name });
+	for (const extension of agent.extensions) {
+		const select = extension.hooks?.selectTools;
+		if (!select) continue;
+		const selected = select({ tools: tools.map(reference), callable: agent.callable.map(reference) });
+		if (selected === undefined) continue;
+		const names = new Set(selected);
+		tools = tools.filter((tool) => names.has(tool.name));
+	}
+	return tools;
+}
+
 /** Compute the system entries needed to reflect changed instructions and tool declarations. */
 export function planSystemEntries(
 	view: ContextView,
 	desired: ReadonlyMap<string, string>,
 	tools: readonly Tool[],
 	timestamp: number,
-): EntryBody<never>[] {
+): SystemDraft[] {
 	const { head } = view;
 	if (head !== undefined && !view.entries.some((item) => SystemEntry.is(item) && item.id > head.id)) {
 		const [first, ...rest] = sectionPatches(desired);

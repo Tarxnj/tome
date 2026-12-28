@@ -1,6 +1,9 @@
 import { runSettingsCheck } from "./settings-browser.mjs";
+import { checkWidgets } from "../../plugins/attachments/test/widgets.browser.mjs";
+import { checkCommands } from "../../plugins/chat/test/commands.browser.mjs";
 import { checkFollowLatest } from "../../plugins/chat/test/follow-latest.browser.mjs";
 import { checkRetryProgress } from "../../plugins/chat/test/chat-recovery.browser.mjs";
+import { checkStreamingEndpoint } from "../../plugins/providers/test/streaming-endpoint.browser.mjs";
 import { checkMessageQueue } from "../../plugins/chat/test/message-queue.browser.mjs";
 import { checkReplyStream } from "../../plugins/chat/test/reply-stream.browser.mjs";
 import { setTimeout as delay } from "node:timers/promises";
@@ -8,6 +11,7 @@ import { Type } from "typebox";
 import { inviteHost, serveRelay } from "@tome/tunnel";
 import { checkDocuments } from "../../plugins/notes/test/documents.browser.mjs";
 import { checkSharing } from "../../plugins/sharing/test/sharing.browser.mjs";
+import { checkSettingsNavigation } from "../../plugins/workspace/test/settings-navigation.browser.mjs";
 import assert from "node:assert/strict";
 import { createECDH, randomBytes } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -137,10 +141,14 @@ try {
 				args: ["--ignore-certificate-errors"],
 			});
 	if (useWebKit) {
+		await runSettingsCheck(checkCommands, browser);
+		await runSettingsCheck(checkWidgets, browser);
+		await checkSettingsNavigation(browser);
 		await runSettingsCheck(checkFollowLatest, browser, devices[profile]);
 		await runSettingsCheck(checkRetryProgress, browser, devices[profile]);
 		await checkReplyStream(browser);
 		await checkMessageQueue(browser);
+		await checkStreamingEndpoint(browser);
 	}
 	const desktop = await browser.newPage();
 	desktop.setDefaultTimeout(15000);
@@ -507,6 +515,7 @@ try {
 	await showMenu();
 	await mobile.getByRole("button", { name: "Files" }).tap();
 	await view.getByRole("button", { name: "Files", exact: true, pressed: true }).waitFor();
+	await view.getByLabel("More panels").tap();
 	await view.getByRole("button", { name: "Preview", exact: true }).tap();
 	const preview = page.getByRole("complementary", { name: "Document preview" });
 	await preview.getByText("Ask the agent to open Preview, or start it on the host.").waitFor({ timeout: 3000 });

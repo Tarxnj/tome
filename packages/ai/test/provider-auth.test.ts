@@ -261,12 +261,27 @@ test("Bedrock resolves each documented credential source and interactive method 
 	for (const [env, source] of [
 		[{ AWS_BEARER_TOKEN_BEDROCK: "token" }, "AWS_BEARER_TOKEN_BEDROCK"],
 		[{ AWS_PROFILE: "profile" }, "AWS_PROFILE"],
-		[{ AWS_ACCESS_KEY_ID: "access", AWS_SECRET_ACCESS_KEY: "secret" }, "AWS access keys"],
+		[{ AWS_ACCESS_KEY_ID: "access", AWS_SECRET_ACCESS_KEY: "secret", AWS_SESSION_TOKEN: "" }, "AWS access keys"],
+	] satisfies [Record<string, string>, string][])
+		expect(await auth.resolve(input(env))).toEqual({ auth: {}, env, source });
+	const emptyRoleEnv = {
+		AWS_CONTAINER_CREDENTIALS_RELATIVE_URI: "",
+		AWS_CONTAINER_CREDENTIALS_FULL_URI: "",
+		AWS_CONTAINER_AUTHORIZATION_TOKEN: "",
+		AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE: "",
+		AWS_WEB_IDENTITY_TOKEN_FILE: "",
+		AWS_ROLE_ARN: "",
+		AWS_ROLE_SESSION_NAME: "",
+	};
+	for (const [env, source] of [
 		[{ AWS_CONTAINER_CREDENTIALS_RELATIVE_URI: "/role" }, "ECS task role"],
 		[{ AWS_CONTAINER_CREDENTIALS_FULL_URI: "http://local/role" }, "ECS task role"],
-		[{ AWS_WEB_IDENTITY_TOKEN_FILE: "/token" }, "web identity token"],
+		[
+			{ AWS_WEB_IDENTITY_TOKEN_FILE: "/token", AWS_ROLE_ARN: "arn:aws:iam::123456789012:role/scoped" },
+			"web identity token",
+		],
 	] satisfies [Record<string, string>, string][])
-		expect(await auth.resolve(input(env))).toEqual({ auth: {}, source });
+		expect(await auth.resolve(input(env))).toEqual({ auth: {}, env: { ...emptyRoleEnv, ...env }, source });
 	expect(await auth.resolve(input({ AWS_ACCESS_KEY_ID: "incomplete" }))).toBeUndefined();
 	const signal = AbortSignal.abort(new Error("cancelled"));
 	await expect(auth.resolve({ ...input(), signal })).rejects.toThrow("cancelled");
@@ -294,5 +309,17 @@ test("empty saved profile leaves the environment profile in effect", async () =>
 		await auth.resolve(
 			input({ AWS_PROFILE: "use-this" }, { type: "api_key", env: { AWS_PROFILE: "", AWS_REGION: "local" } }),
 		),
-	).toEqual({ auth: {}, env: { AWS_REGION: "local" }, source: "AWS_PROFILE" });
+	).toEqual({ auth: {}, env: { AWS_PROFILE: "use-this", AWS_REGION: "local" }, source: "AWS_PROFILE" });
+});
+
+test("an unreadable catalog timestamp leaves the generation time unknown", async () => {
+	vi.resetModules();
+	vi.doMock("../src/providers/data/.manifest.json", () => ({ default: { generatedAt: "not a date" } }));
+	try {
+		const { getBuiltinModelDataGeneratedAt } = await import("../src/providers/all.ts");
+		expect(getBuiltinModelDataGeneratedAt()).toBeUndefined();
+	} finally {
+		vi.doUnmock("../src/providers/data/.manifest.json");
+		vi.resetModules();
+	}
 });

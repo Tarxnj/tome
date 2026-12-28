@@ -104,7 +104,7 @@ export type UserAgentMode = "short" | "detailed" | {
 
 Kind: function.
 
-[Source declaration](../../../../../packages/ai/src/utils/client-identity.ts#L41).
+[Source declaration](../../../../../packages/ai/src/utils/client-identity.ts#L43).
 
 ```ts
 export declare function formatUserAgent(identity?: ClientIdentity): string;
@@ -116,7 +116,7 @@ Referenced declarations: [`ClientIdentity`](client-identity.md#symbol-clientiden
 
 Kind: function.
 
-[Source declaration](../../../../../packages/ai/src/utils/client-identity.ts#L57).
+[Source declaration](../../../../../packages/ai/src/utils/client-identity.ts#L59).
 
 ```ts
 export declare function getAttributionHeaders(target: ClientIdentityTarget, identity?: ClientIdentity): Record<string, string>;
@@ -128,7 +128,7 @@ Referenced declarations: [`ClientIdentity`](client-identity.md#symbol-clientiden
 
 Kind: function.
 
-[Source declaration](../../../../../packages/ai/src/utils/client-identity.ts#L38).
+[Source declaration](../../../../../packages/ai/src/utils/client-identity.ts#L40).
 
 ```ts
 export declare function getClientVersion(identity?: ClientIdentity): string;
@@ -140,7 +140,7 @@ Referenced declarations: [`ClientIdentity`](client-identity.md#symbol-clientiden
 
 Kind: function.
 
-[Source declaration](../../../../../packages/ai/src/utils/client-identity.ts#L77).
+[Source declaration](../../../../../packages/ai/src/utils/client-identity.ts#L79).
 
 ```ts
 export declare function getIdentityHeaders(target: ClientIdentityTarget, identity?: ClientIdentity): Record<string, string>;
@@ -152,7 +152,7 @@ Referenced declarations: [`ClientIdentity`](client-identity.md#symbol-clientiden
 
 Kind: function.
 
-[Source declaration](../../../../../packages/ai/src/utils/client-identity.ts#L71).
+[Source declaration](../../../../../packages/ai/src/utils/client-identity.ts#L73).
 
 ```ts
 export declare function getOpenCodeSessionHeaders(target: ClientIdentityTarget, sessionId: string | undefined): Record<string, string> | undefined;
@@ -167,6 +167,8 @@ Kind: function.
 [Source declaration](../../../../../packages/ai/src/utils/client-identity.ts#L27).
 
 ```ts
+export declare function mergeClientIdentity(first: ClientIdentity, ...sources: (ClientIdentity | undefined)[]): ClientIdentity;
+
 export declare function mergeClientIdentity(...sources: (ClientIdentity | undefined)[]): ClientIdentity | undefined;
 ```
 
@@ -176,7 +178,7 @@ Referenced declarations: [`ClientIdentity`](client-identity.md#symbol-clientiden
 
 Kind: function.
 
-[Source declaration](../../../../../packages/ai/src/utils/client-identity.ts#L80).
+[Source declaration](../../../../../packages/ai/src/utils/client-identity.ts#L82).
 
 ```ts
 export declare function withClientIdentity(models: MutableModels, identity: ClientIdentity): MutableModels;

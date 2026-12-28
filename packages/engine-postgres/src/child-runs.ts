@@ -1,3 +1,4 @@
+import { writeOne } from "./database.ts";
 import { parseJson } from "@tome/spine/json";
 import {
 	recordStepKey,
@@ -68,7 +69,9 @@ export function childLauncher(
 					)
 						throw new ChildAdmissionError(`Run ${childId} already has different ownership`);
 				}
-				await tx.query(
+				await writeOne(
+					tx,
+					"child history",
 					`INSERT INTO ${host.prefix}journal (run_id,step_key,kind,status,value_json,created_at)
      VALUES ($1,$2,$3,'ok',$4,$5)`,
 					[runId, key, kind, JSON.stringify(childId), now],

@@ -8,7 +8,7 @@ Source: [`packages/ai/src/auth/auth-provider.ts`](../../../../../packages/ai/src
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/ai/src/auth/auth-provider.ts#L69).
+[Source declaration](../../../../../packages/ai/src/auth/auth-provider.ts#L71).
 
 ```ts
 export interface ApiKeyAuth {
@@ -22,6 +22,8 @@ export interface ApiKeyAuth {
 	resolve(input: {
 		ctx: AuthContext;
 		credential?: ApiKeyCredential;
+		/** Unmerged environment values explicitly supplied for this auth resolution. */
+		requestEnv?: Readonly<ProviderEnv>;
 		signal: AbortSignal;
 	}): Promise<AuthResult | undefined>;
 }
@@ -33,12 +35,12 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `name` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L70) |
-| `login` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L71) |
-| `check` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L72) |
-| `resolve` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L77) |
+| `name` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L72) |
+| `login` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L73) |
+| `check` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L74) |
+| `resolve` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L79) |
 
-Referenced declarations: [`ApiKeyCredential`](auth-provider.md#symbol-apikeycredential), [`AuthCheck`](auth-provider.md#symbol-authcheck), [`AuthContext`](auth-provider.md#symbol-authcontext), [`AuthResult`](auth-provider.md#symbol-authresult), [`ProviderAuthInteraction`](auth-provider.md#symbol-providerauthinteraction).
+Referenced declarations: [`ApiKeyCredential`](auth-provider.md#symbol-apikeycredential), [`AuthCheck`](auth-provider.md#symbol-authcheck), [`AuthContext`](auth-provider.md#symbol-authcontext), [`AuthResult`](auth-provider.md#symbol-authresult), [`ProviderAuthInteraction`](auth-provider.md#symbol-providerauthinteraction), [`ProviderEnv`](../provider-options.md#symbol-providerenv).
 
 ## Symbol `ApiKeyCredential`
 
@@ -168,6 +170,8 @@ Kind: interface.
 ```ts
 export interface AuthInteraction {
 	signal?: AbortSignal;
+	/** Called when the credential store accepts a login write. Cancellation can no longer prevent this attempt. */
+	onCredentialCommit?(): void;
 	prompt(prompt: AuthPrompt): Promise<string>;
 	notify(event: AuthEvent): void;
 }
@@ -180,8 +184,9 @@ Private members are omitted. Public and protected declarations retain their Type
 | Member | Declaration |
 | --- | --- |
 | `signal` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L64) |
-| `prompt` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L65) |
-| `notify` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L66) |
+| `onCredentialCommit` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L66) |
+| `prompt` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L67) |
+| `notify` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L68) |
 
 Referenced declarations: [`AuthEvent`](auth-provider.md#symbol-authevent), [`AuthPrompt`](auth-provider.md#symbol-authprompt).
 
@@ -218,6 +223,7 @@ export type AuthPrompt = {
 	type: "text";
 	message: string;
 	placeholder?: string;
+	optional?: boolean;
 } | {
 	type: "secret";
 	message: string;
@@ -343,7 +349,7 @@ Referenced declarations: [`AuthOperationOptions`](auth-provider.md#symbol-authop
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/ai/src/auth/auth-provider.ts#L83).
+[Source declaration](../../../../../packages/ai/src/auth/auth-provider.ts#L87).
 
 ```ts
 export interface LoginOptions {
@@ -358,8 +364,8 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `getDeviceId` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L84) |
-| `agentName` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L85) |
+| `getDeviceId` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L88) |
+| `agentName` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L89) |
 
 ## Symbol `ModelAuth`
 
@@ -391,7 +397,7 @@ Referenced declarations: [`ProviderHeaders`](../provider-options.md#symbol-provi
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/ai/src/auth/auth-provider.ts#L87).
+[Source declaration](../../../../../packages/ai/src/auth/auth-provider.ts#L91).
 
 ```ts
 export interface OAuthAuth {
@@ -411,13 +417,13 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `name` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L88) |
-| `isSubscription` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L89) |
-| `loginLabel` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L90) |
-| `signedInLabel` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L91) |
-| `login` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L92) |
-| `refresh` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L93) |
-| `toAuth` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L94) |
+| `name` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L92) |
+| `isSubscription` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L93) |
+| `loginLabel` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L94) |
+| `signedInLabel` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L95) |
+| `login` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L96) |
+| `refresh` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L97) |
+| `toAuth` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L98) |
 
 Referenced declarations: [`LoginOptions`](auth-provider.md#symbol-loginoptions), [`ModelAuth`](auth-provider.md#symbol-modelauth), [`OAuthCredential`](auth-provider.md#symbol-oauthcredential), [`ProviderAuthInteraction`](auth-provider.md#symbol-providerauthinteraction).
 
@@ -447,7 +453,7 @@ Referenced declarations: [`OAuthCredentials`](../oauth.md#symbol-oauthcredential
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/ai/src/auth/auth-provider.ts#L96).
+[Source declaration](../../../../../packages/ai/src/auth/auth-provider.ts#L100).
 
 ```ts
 export interface ProviderAuth {
@@ -462,8 +468,8 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `apiKey` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L97) |
-| `oauth` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L98) |
+| `apiKey` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L101) |
+| `oauth` | [Source](../../../../../packages/ai/src/auth/auth-provider.ts#L102) |
 
 Referenced declarations: [`ApiKeyAuth`](auth-provider.md#symbol-apikeyauth), [`OAuthAuth`](auth-provider.md#symbol-oauthauth).
 
@@ -471,7 +477,7 @@ Referenced declarations: [`ApiKeyAuth`](auth-provider.md#symbol-apikeyauth), [`O
 
 Kind: type.
 
-[Source declaration](../../../../../packages/ai/src/auth/auth-provider.ts#L68).
+[Source declaration](../../../../../packages/ai/src/auth/auth-provider.ts#L70).
 
 ```ts
 export type ProviderAuthInteraction = AuthInteraction & {

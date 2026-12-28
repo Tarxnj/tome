@@ -27,10 +27,11 @@ export async function consumeMistral(
 ): Promise<void> {
 	const { append, endBlock } = textBlocks(output, events);
 	// Parser ownership follows the output position across draft replacements.
-	const argumentsByCall = new Map<number, ToolCallArgumentsStream>();
+	type Call = { position: number; parser: ToolCallArgumentsStream };
+	const calls = new Map<number, Call>();
 	const blocks = output.content;
-	const tools = new Map<string | number, number>();
-	let latest: number | undefined;
+	const tools = new Map<string | number, Call>();
+	let latest: Call | undefined;
 	let promptTokens: number | undefined;
 	for await (const chunk of source) {
 		await observer?.(chunk, model);
@@ -94,12 +95,11 @@ export async function consumeMistral(
 			const explicitId = call.id && call.id !== "null" ? call.id : undefined;
 			const id = explicitId ?? mistralToolId(`toolcall:${call.index ?? 0}`);
 			// Continuations can identify an existing call by either field.
-			let position = explicitId === undefined ? undefined : tools.get(explicitId);
-			if (position === undefined && call.index != null) position = tools.get(call.index);
-			if (call.index == null && explicitId === undefined) position = latest;
-			let block = position === undefined ? undefined : blocks[position];
+			let slot = explicitId === undefined ? undefined : tools.get(explicitId);
+			if (!slot && call.index != null) slot = tools.get(call.index);
+			if (call.index == null && explicitId === undefined) slot = latest;
+			let block = slot && blocks[slot.position];
 			if (
-				position !== undefined &&
 				block?.type === "toolCall" &&
 				explicitId !== undefined &&
 				block.id !== explicitId &&
@@ -108,29 +108,24 @@ export async function consumeMistral(
 			) {
 				block.id = explicitId;
 			}
-			if (
-				position === undefined ||
-				block?.type !== "toolCall" ||
-				(explicitId !== undefined && block.id !== explicitId)
-			) {
+			if (!slot || block?.type !== "toolCall" || (explicitId !== undefined && block.id !== explicitId)) {
 				block = { type: "toolCall", id, name: call.function.name ?? "", arguments: {} };
-				position = blocks.push(block) - 1;
-				argumentsByCall.set(position, new ToolCallArgumentsStream());
+				const position = blocks.push(block) - 1;
+				slot = { position, parser: new ToolCallArgumentsStream() };
+				calls.set(position, slot);
 				events.push({ type: "toolcall_start", contentIndex: position, partial: output });
 			} else if (!block.name && call.function.name) {
 				block.name = call.function.name;
 			}
-			latest = position;
-			if (call.index != null) tools.set(call.index, position);
-			if (explicitId) tools.set(explicitId, position);
+			latest = slot;
+			if (call.index != null) tools.set(call.index, slot);
+			if (explicitId) tools.set(explicitId, slot);
 			const text = typeof rawArgs === "string" ? rawArgs : rawArgs == null ? "" : JSON.stringify(rawArgs);
 			if (text !== "") {
-				const parser = argumentsByCall.get(position);
-				if (!parser) throw new Error("Missing tool argument stream");
-				block.arguments = parser.append(text);
+				block.arguments = slot.parser.append(text);
 				events.push({
 					type: "toolcall_delta",
-					contentIndex: position,
+					contentIndex: slot.position,
 					delta: text,
 					partial: output,
 				});
@@ -138,7 +133,7 @@ export async function consumeMistral(
 		}
 	}
 	endBlock();
-	for (const [position, parser] of argumentsByCall) {
+	for (const { position, parser } of calls.values()) {
 		const block = blocks[position];
 		if (block?.type !== "toolCall") continue;
 		Object.assign(block, parser.finish());

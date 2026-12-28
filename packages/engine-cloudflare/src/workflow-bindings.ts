@@ -78,6 +78,8 @@ export type CloudflareWorkflowsEngineOptions = {
 
 export type CloudflareWorkflowHandlerOptions = {
 	readonly ownership?: CloudflareOwnership;
+	/** Opt into coordinator activity receipts over RPC. Direct coordinators advertise support; false disables it. */
+	readonly activityChildReceipts?: boolean;
 	readonly workflows: readonly WorkflowDefinition[];
 	readonly activities: ActivityMap;
 	readonly binding?: CloudflareWorkflowBinding<CloudflareWorkflowPayload>;

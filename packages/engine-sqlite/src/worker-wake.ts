@@ -36,81 +36,51 @@ export async function listRunnablePartitions(host: SqliteEngineHost): Promise<nu
 	return rows.flatMap((row) => (row.id === null ? [] : [row.id]));
 }
 
+// Each aggregate can use its own index. The outer MIN ignores empty queues (NULL).
+export function wakeDeadlineSql({ prefix, worker, workflows }: SqliteEngineHost) {
+	const schedules = worker ? claimableWorkflows(workflows, "schedule") : { sql: "1", params: [] };
+	return {
+		sql: `SELECT MIN(deadline) AS next_at FROM (
+   SELECT MIN(wake_at) AS deadline FROM ${prefix}runs WHERE status='suspended' AND wake_at IS NOT NULL
+   UNION ALL SELECT MIN(lease_expires_at) FROM ${prefix}runs WHERE status='running' AND lease_expires_at IS NOT NULL
+   UNION ALL SELECT MIN(next_run_at) FROM ${prefix}schedules r WHERE paused=0 AND next_run_at IS NOT NULL AND ${schedules.sql}
+  )`,
+		params: schedules.params,
+	};
+}
+
 export async function nextWake(host: SqliteEngineHost): Promise<EngineWakeSchedule> {
 	if (host.isClosing()) return { active: false };
 	const now = host.now();
-	let row:
-		| {
-				readonly active: number;
-				readonly runnable: number;
-				readonly next_wake_at: number | null;
-				readonly next_lease_at: number | null;
-				readonly next_schedule_at: number | null;
-		  }
-		| undefined;
+	const { db, prefix } = host;
+	const deadline = wakeDeadlineSql(host);
+	const state = `EXISTS (SELECT 1 FROM ${prefix}runs WHERE status IN ('queued', 'running', 'completing')) AS active,
+  (${deadline.sql}) AS next_at`;
+	type WakeRow = { active: number; runnable: number; next_at: number | null };
+	let row: WakeRow | undefined;
 	if (host.worker) {
 		const eligible = eligibleRuns(host);
 		const scheduling = workerCapacitySql({
-			prefix: host.prefix,
+			prefix,
 			workerId: host.workerId,
 			active: host.active,
 			borrowedSlots: host.borrowedSlots,
 			childWaits: host.activityChildWaits,
 		});
-		row = await host.db.get<{
-			readonly active: number;
-			readonly runnable: number;
-			readonly next_wake_at: number | null;
-			readonly next_lease_at: number | null;
-			readonly next_schedule_at: number | null;
-		}>(
+		row = await db.get<WakeRow>(
 			`${scheduling.cte}
-				 SELECT
-				   EXISTS (SELECT 1 FROM ${host.prefix}runs WHERE status IN ('queued', 'running', 'completing')) AS active,
-				   (
-				     EXISTS (
-				       SELECT 1 FROM ${host.prefix}runs r
-				       WHERE ${eligible.sql}
-				         AND (${scheduling.keyAvailableSql})
-				         AND (${scheduling.childAvailableSql})
-				     )
-				     OR EXISTS (SELECT 1 FROM ${host.prefix}runs p WHERE ${readyToSettleSql(host.prefix)})
-				   ) AS runnable,
-				   (SELECT MIN(wake_at) FROM ${host.prefix}runs WHERE status = 'suspended' AND wake_at IS NOT NULL) AS next_wake_at,
-				   (SELECT MIN(lease_expires_at) FROM ${host.prefix}runs WHERE status = 'running' AND lease_expires_at IS NOT NULL) AS next_lease_at,
-				   (SELECT MIN(next_run_at) FROM ${host.prefix}schedules WHERE paused = 0 AND next_run_at IS NOT NULL) AS next_schedule_at`,
+ SELECT ${state},
+ (EXISTS (
+   SELECT 1 FROM ${prefix}runs r
+   WHERE ${eligible.sql} AND (${scheduling.keyAvailableSql}) AND (${scheduling.childAvailableSql})
+  ) OR EXISTS (SELECT 1 FROM ${prefix}runs p WHERE ${readyToSettleSql(prefix)})) AS runnable`,
 			...scheduling.params,
+			...deadline.params,
 			...eligible.params,
 		);
 	} else {
-		row = await host.db.get<{
-			readonly active: number;
-			readonly runnable: number;
-			readonly next_wake_at: number | null;
-			readonly next_lease_at: number | null;
-			readonly next_schedule_at: number | null;
-		}>(
-			`SELECT
-				   EXISTS (SELECT 1 FROM ${host.prefix}runs WHERE status IN ('queued', 'running', 'completing')) AS active,
-				   0 AS runnable,
-				   (SELECT MIN(wake_at) FROM ${host.prefix}runs WHERE status = 'suspended' AND wake_at IS NOT NULL) AS next_wake_at,
-				   (SELECT MIN(lease_expires_at) FROM ${host.prefix}runs WHERE status = 'running' AND lease_expires_at IS NOT NULL) AS next_lease_at,
-				   (SELECT MIN(next_run_at) FROM ${host.prefix}schedules WHERE paused = 0 AND next_run_at IS NOT NULL) AS next_schedule_at`,
-		);
+		row = await db.get<WakeRow>(`SELECT ${state}, 0 AS runnable`);
 	}
-	let at: number | undefined;
-	if (row?.runnable === 1) at = now;
-	if (row?.next_wake_at !== null && row?.next_wake_at !== undefined) {
-		at = at === undefined ? row.next_wake_at : Math.min(at, row.next_wake_at);
-	}
-	if (row?.next_lease_at !== null && row?.next_lease_at !== undefined) {
-		at = at === undefined ? row.next_lease_at : Math.min(at, row.next_lease_at);
-	}
-	if (row?.next_schedule_at !== null && row?.next_schedule_at !== undefined) {
-		at = at === undefined ? row.next_schedule_at : Math.min(at, row.next_schedule_at);
-	}
-	return {
-		active: row?.active === 1 || host.active.size > 0,
-		...(at === undefined ? {} : { at }),
-	};
+	const at = row?.runnable === 1 ? Math.min(now, row.next_at ?? now) : row?.next_at;
+	return { active: row?.active === 1 || host.active.size > 0, ...(at == null ? {} : { at }) };
 }

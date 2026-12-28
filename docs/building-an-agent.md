@@ -247,6 +247,23 @@ Each hook sees the preceding choice in `model`. Returning nothing preserves it. 
 
 Restrict targets to trusted providers in host code. Use an agent with a fixed local provider if the entire conversation must stay on one machine. [Request routing test](../packages/agent/test/model-routing.test.ts)
 
+## Choose which tools the model sees
+
+When an agent has many tools, you can reduce the number of direct tool definitions in a prompt. Add a synchronous `selectTools` hook to the extension that owns the menu.
+
+```ts
+const menu = defineExtension({
+	name: "menu",
+	hooks: {
+		selectTools({ tools }) {
+			return tools.filter((tool) => tool.name !== "lookup").map((tool) => tool.name);
+		},
+	},
+});
+```
+
+The runtime passes the current `tools` and the full `callable` list as name references. Return `undefined` to leave the menu unchanged or an empty array to hide all direct tools. The runtime preserves the original order, ignores unknown names and records menu changes in the transcript. If a hook throws, preparation stops before the model request. Use the agent’s access policy to restrict execution. A tool hidden from the direct menu can still be available through another tool. [Tests](../packages/agent/test/automatic-compaction.test.ts)
+
 ## Show live tool calls
 
 Subscribe before submitting the prompt. A provider can announce a tool while composing its arguments. Wait for `tool_start` before saying it is running. A gate can still pause or decline a proposed call.

@@ -8,7 +8,7 @@ Source: [`packages/agent/src/compaction/context-compaction.ts`](../../../../../p
 
 Kind: value.
 
-[Source declaration](../../../../../packages/agent/src/compaction/context-compaction.ts#L11).
+[Source declaration](../../../../../packages/agent/src/compaction/context-compaction.ts#L12).
 
 ```ts
 declare const contextCompaction: WorkflowDefinition<ContextCompactionInput, ContextCompactionOutput, AgentActivityMap>;

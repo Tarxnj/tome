@@ -210,3 +210,46 @@ describe("lease release and shutdown", () => {
 		await sharedDb.close();
 	});
 });
+
+it("observes an external completion between the first read and the registration recheck", async () => {
+	const db = await openNodeSqliteDatabase(":memory:");
+	const engine = await SqliteDurableEngine.open(db, { worker: false, hostTimers: false, ownsDb: true });
+	try {
+		engine.register({ workflows: [{ name: "watch", run: async () => null }], activities: {} });
+		await engine.startRun({ runId: "one", workflow: "watch", input: null });
+		const get = db.get.bind(db);
+		vi.spyOn(db, "get").mockImplementationOnce(async (sql, ...params) => {
+			const original = await get(sql, ...params);
+			await db.run("UPDATE tome_engine_runs SET status='completed', output_json='42' WHERE run_id='one'");
+			return original;
+		});
+		await expect(engine.waitForRun("one", AbortSignal.timeout(1500))).resolves.toEqual({
+			status: "completed",
+			value: 42,
+		});
+	} finally {
+		await engine.close();
+	}
+});
+
+it("stops watching a deleted task when the caller aborts during a sweep", async () => {
+	const db = await openNodeSqliteDatabase(":memory:");
+	const engine = await SqliteDurableEngine.open(db, { worker: false, hostTimers: false, ownsDb: true });
+	const abort = new AbortController();
+	try {
+		engine.register({ workflows: [{ name: "watch", run: async () => null }], activities: {} });
+		await engine.startRun({ runId: "gone", workflow: "watch", input: null });
+		const waiting = engine.waitForRun("gone", abort.signal).catch((error: unknown) => error);
+		await new Promise<void>((resolve) => setImmediate(resolve));
+		await db.run("DELETE FROM tome_engine_runs WHERE run_id='gone'");
+		const get = db.get.bind(db);
+		vi.spyOn(db, "get").mockImplementationOnce((sql, ...params) => {
+			abort.abort(null);
+			return get(sql, ...params);
+		});
+		await engine.drive();
+		expect(await waiting).toEqual(new Error("Aborted"));
+	} finally {
+		await engine.close();
+	}
+});

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { conversationId, UserEntry } from "@tome/agent";
-import { fauxAssistantMessage, fauxText, fauxThinking } from "@tome/ai";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fauxAssistantMessage, fauxText, fauxThinking, fauxToolCall } from "@tome/ai";
 import { visitPage } from "../../../test/browser/browser-host.mjs";
 
 export async function checkFollowLatest({ page, server, faux }) {
@@ -75,6 +77,19 @@ export async function checkFollowLatest({ page, server, faux }) {
 		await list.evaluate((el) => {
 			el.firstElementChild.style.removeProperty("padding-bottom");
 		});
+		await end();
+		// A streamed row can grow, collapse and be replaced again before the next frame.
+		await list.evaluate(async (el) => {
+			const column = el.firstElementChild;
+			await new Promise(requestAnimationFrame);
+			column.style.paddingBottom = "120px";
+			await new Promise(requestAnimationFrame);
+			column.style.removeProperty("padding-bottom");
+			void el.scrollTop;
+			column.style.paddingBottom = "180px";
+		});
+		await end();
+		await list.evaluate((el) => el.firstElementChild.style.removeProperty("padding-bottom"));
 		await end();
 		await list.evaluate((el) => {
 			el.scrollTop -= 110;
@@ -198,4 +213,65 @@ export async function checkFollowLatest({ page, server, faux }) {
 		await input.waitFor();
 		await end();
 	}
+}
+
+export async function checkFollowSteps({ page, server, faux }) {
+	const chat = await server.runtime.createChannel({ agentId: "agent-tome", approvalMode: "auto_approve" });
+	const agent = await server.db.getAgent("agent-tome", chat.id);
+	await writeFile(join(agent.workspaceDir, "chapter.md"), "Book draft");
+	const next = Promise.withResolvers(),
+		final = Promise.withResolvers(),
+		finish = Promise.withResolvers();
+	const step = (name) =>
+		fauxAssistantMessage(
+			[
+				fauxText(`${name}. ${"Reviewing the revised chapter before preparing a new draft. ".repeat(56)}`),
+				fauxToolCall("read", { path: "chapter.md" }, { id: name }),
+			],
+			{ stopReason: "toolUse" },
+		);
+	faux.setResponses([step("First"), () => next.promise, () => final.promise, () => finish.promise]);
+	const steps = page.getByRole("region", { name: "Conversation steps" });
+	const events = steps.getByRole("list").first();
+	const atEnd = () =>
+		page.waitForFunction(() => {
+			const box = document.querySelector(".chat-steps")?.parentElement;
+			return box && box.scrollHeight > box.clientHeight && box.scrollHeight - box.scrollTop - box.clientHeight < 2;
+		});
+	const move = (bottom) =>
+		events.evaluate((list, bottom) => {
+			const frame = list.parentElement;
+			return new Promise((resolve) => {
+				frame.addEventListener("scroll", () => resolve(frame.scrollTop), { once: true });
+				frame.scrollTop = bottom ? frame.scrollHeight : 0;
+			});
+		}, bottom);
+	try {
+		await visitPage(page, `${server.url}/channel/${chat.id}`);
+		await server.runtime.sendMessage(chat.id, { content: "Review the chapter" });
+		await page.getByRole("button", { name: "Show steps", exact: true }).click();
+		await steps.getByText(/^First\. Reviewing/).waitFor();
+		await atEnd();
+		assert.equal(await move(false), 0);
+		next.resolve(step("Second"));
+		await steps.getByText(/^Second\. Reviewing/).waitFor();
+		const top = await events.evaluate(async (list) => {
+			await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+			return list.parentElement.scrollTop;
+		});
+		assert.equal(top, 0, "Reading earlier steps must hold position as the agent adds work");
+		await move(true);
+		final.resolve(step("Third"));
+		await steps.getByText(/^Third\. Reviewing/).waitFor();
+		await atEnd();
+	} finally {
+		next.resolve(step("Second"));
+		final.resolve(step("Third"));
+		finish.resolve(fauxAssistantMessage("Ready."));
+	}
+	await page
+		.getByRole("region", { name: "Conversation history" })
+		.getByText("Ready.", { exact: true })
+		.first()
+		.waitFor();
 }

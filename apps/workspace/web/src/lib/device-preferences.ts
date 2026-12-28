@@ -10,18 +10,28 @@ function preferences(storage: () => Storage) {
 			return null;
 		}
 	}
-	function write(key: string, value: string | null) {
+	function persist(key: string, value: string | null) {
 		try {
 			if (value === null) storage().removeItem(key);
 			else storage().setItem(key, value);
 			fallback.delete(key);
+			return true;
 		} catch {
 			fallback.set(key, value);
+			return false;
 		}
 	}
-	return { read, write };
+	function write(key: string, value: string | null) {
+		persist(key, value);
+	}
+	return { read, write, persist };
 }
 
-export const { read: readPreference, write: writePreference } = preferences(() => localStorage);
-export const tabStorage = preferences(() => sessionStorage);
+export const {
+	read: readPreference,
+	write: writePreference,
+	persist: persistPreference,
+} = preferences(() => localStorage);
+const tabPreferences = preferences(() => sessionStorage);
+export const tabStorage = { read: tabPreferences.read, write: tabPreferences.write };
 export const draftKey = (channelId: string) => `tome.draft.${channelId}`;

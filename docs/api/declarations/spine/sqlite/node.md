@@ -8,7 +8,7 @@ Source: [`packages/spine/src/sqlite/node.ts`](../../../../../packages/spine/src/
 
 Kind: class.
 
-[Source declaration](../../../../../packages/spine/src/sqlite/node.ts#L164).
+[Source declaration](../../../../../packages/spine/src/sqlite/node.ts#L160).
 
 ```ts
 export declare class NodeSqliteDatabase extends Statements implements SqliteDatabase {
@@ -35,15 +35,15 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `persistent` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L165) |
-| `constructor` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L182) |
-| `readOnly` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L210) |
-| `groupCommitStats` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L213) |
-| `transaction` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L297) |
-| `readTransaction` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L323) |
-| `close` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L367) |
-| `runOperation` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L409) |
-| `runWriteOperation` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L412) |
+| `persistent` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L161) |
+| `constructor` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L177) |
+| `readOnly` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L204) |
+| `groupCommitStats` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L207) |
+| `transaction` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L289) |
+| `readTransaction` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L315) |
+| `close` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L359) |
+| `runOperation` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L401) |
+| `runWriteOperation` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L404) |
 
 Referenced declarations: [`NodeSqliteMode`](node.md#symbol-nodesqlitemode), [`SqliteDatabase`](database.md#symbol-sqlitedatabase), [`SqliteExecutor`](database.md#symbol-sqliteexecutor), [`SqliteGroupCommitOptions`](node.md#symbol-sqlitegroupcommitoptions), [`Statements`](node.md#symbol-statements).
 
@@ -51,7 +51,7 @@ Referenced declarations: [`NodeSqliteMode`](node.md#symbol-nodesqlitemode), [`Sq
 
 Kind: type.
 
-[Source declaration](../../../../../packages/spine/src/sqlite/node.ts#L74).
+[Source declaration](../../../../../packages/spine/src/sqlite/node.ts#L68).
 
 ```ts
 export type NodeSqliteDatabaseOptions = {
@@ -71,7 +71,7 @@ Referenced declarations: [`NodeSqliteMode`](node.md#symbol-nodesqlitemode), [`Sq
 
 Kind: type.
 
-[Source declaration](../../../../../packages/spine/src/sqlite/node.ts#L69).
+[Source declaration](../../../../../packages/spine/src/sqlite/node.ts#L63).
 
 ```ts
 export type NodeSqliteMode = "read-write" | "read-only";
@@ -81,7 +81,7 @@ export type NodeSqliteMode = "read-write" | "read-only";
 
 Kind: type.
 
-[Source declaration](../../../../../packages/spine/src/sqlite/node.ts#L470).
+[Source declaration](../../../../../packages/spine/src/sqlite/node.ts#L462).
 
 ```ts
 export type SqliteBackupOptions = {
@@ -98,7 +98,7 @@ export type SqliteBackupOptions = {
 
 Kind: type.
 
-[Source declaration](../../../../../packages/spine/src/sqlite/node.ts#L479).
+[Source declaration](../../../../../packages/spine/src/sqlite/node.ts#L471).
 
 ```ts
 export type SqliteBackupResult = {
@@ -114,7 +114,7 @@ export type SqliteBackupResult = {
 
 Kind: type.
 
-[Source declaration](../../../../../packages/spine/src/sqlite/node.ts#L70).
+[Source declaration](../../../../../packages/spine/src/sqlite/node.ts#L64).
 
 ```ts
 export type SqliteGroupCommitOptions = {
@@ -127,7 +127,7 @@ export type SqliteGroupCommitOptions = {
 
 Kind: class.
 
-[Source declaration](../../../../../packages/spine/src/sqlite/node.ts#L89).
+[Source declaration](../../../../../packages/spine/src/sqlite/node.ts#L83).
 
 ```ts
 declare abstract class Statements implements SqliteExecutor {
@@ -150,16 +150,16 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `database` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L90) |
-| `statements` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L91) |
-| `constructor` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L93) |
-| `exec` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L116) |
-| `run` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L121) |
-| `runCounted` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L126) |
-| `get` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L129) |
-| `all` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L132) |
-| `runOperation` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L135) |
-| `runWriteOperation` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L136) |
+| `database` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L84) |
+| `statements` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L85) |
+| `constructor` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L87) |
+| `exec` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L112) |
+| `run` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L117) |
+| `runCounted` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L122) |
+| `get` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L125) |
+| `all` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L128) |
+| `runOperation` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L131) |
+| `runWriteOperation` | [Source](../../../../../packages/spine/src/sqlite/node.ts#L132) |
 
 Referenced declarations: [`SqliteExecutor`](database.md#symbol-sqliteexecutor), [`SqliteValue`](database.md#symbol-sqlitevalue).
 
@@ -167,7 +167,7 @@ Referenced declarations: [`SqliteExecutor`](database.md#symbol-sqliteexecutor), 
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/sqlite/node.ts#L516).
+[Source declaration](../../../../../packages/spine/src/sqlite/node.ts#L508).
 
 ```ts
 export declare function backupNodeSqliteDatabase(source: string | SqliteDatabase, destinationPath: string, options?: SqliteBackupOptions): Promise<SqliteBackupResult>;
@@ -179,7 +179,7 @@ Referenced declarations: [`SqliteBackupOptions`](node.md#symbol-sqlitebackupopti
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/sqlite/node.ts#L417).
+[Source declaration](../../../../../packages/spine/src/sqlite/node.ts#L409).
 
 ```ts
 export declare function openNodeSqliteDatabase(path: string, options?: NodeSqliteDatabaseOptions): Promise<NodeSqliteDatabase>;

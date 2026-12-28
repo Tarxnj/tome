@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { stripVTControlCharacters } from "node:util";
 import { eastAsianWidth } from "get-east-asian-width";
 
@@ -11,10 +12,18 @@ export function plain(text: string) {
 export function splitInput(text: string) {
 	return ascii.test(text) ? text.split("") : Array.from(graphemes.segment(text), (part) => part.segment);
 }
+/** Terminal rows and grapheme buffers are dense. Missing cells shift the cursor. */
+export function cellAt<T>(values: readonly T[], index: number): T {
+	const cell = values[index];
+	if (cell === undefined) throw new RangeError("Missing terminal cell.");
+	return cell;
+}
 function cells(glyph: string) {
 	if (/^[\p{Mark}\p{Cf}]+$/u.test(glyph)) return 0;
 	if (/\p{Emoji_Presentation}|\ufe0f|\u20e3/u.test(glyph)) return 2;
-	return eastAsianWidth(glyph.codePointAt(0) ?? 0);
+	const point = glyph.codePointAt(0);
+	assert(point !== undefined, "Expected a grapheme.");
+	return eastAsianWidth(point);
 }
 export function columns(value: number) {
 	if (!Number.isSafeInteger(value) || value < 0 || value > 65536) throw new RangeError("Invalid terminal dimension.");
@@ -73,7 +82,7 @@ export function promptWindow(input: readonly string[], cursor: number, width: nu
 	let start = cursor,
 		used = 0;
 	while (start > 0) {
-		const count = cells(input[start - 1] ?? "");
+		const count = cells(cellAt(input, start - 1));
 		if (used + count > width) break;
 		used += count;
 		start--;

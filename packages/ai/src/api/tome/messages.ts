@@ -128,6 +128,17 @@ function failure(model: Model<"tome-messages">, url: URL, response: Response, bo
 		response.headers,
 	);
 }
+type Block = AssistantMessage["content"][number];
+function assertBlock<K extends Block["type"]>(
+	block: Block | undefined,
+	expected: K,
+	event: Extract<TomeMessagesEvent, { contentIndex: number }>,
+): asserts block is Extract<Block, { type: K }> {
+	if (block?.type !== expected)
+		throw new Error(
+			`Invalid tome-messages ${event.type} for ${block?.type ?? "missing"} block at ${event.contentIndex}`,
+		);
+}
 function converter(model: Model<"tome-messages">): {
 	partial: AssistantMessage;
 	convert: (event: TomeMessagesEvent) => AssistantMessageEvent;
@@ -183,28 +194,19 @@ function converter(model: Model<"tome-messages">): {
 				break;
 			case "text_delta": {
 				const block = partial.content[event.contentIndex];
-				if (block?.type !== "text")
-					throw new Error(
-						`Invalid tome-messages text_delta for ${block?.type ?? "missing"} block at ${event.contentIndex}`,
-					);
+				assertBlock(block, "text", event);
 				block.text += event.delta;
 				break;
 			}
 			case "thinking_delta": {
 				const block = partial.content[event.contentIndex];
-				if (block?.type !== "thinking")
-					throw new Error(
-						`Invalid tome-messages thinking_delta for ${block?.type ?? "missing"} block at ${event.contentIndex}`,
-					);
+				assertBlock(block, "thinking", event);
 				block.thinking += event.delta;
 				break;
 			}
 			case "text_end": {
 				const block = partial.content[event.contentIndex];
-				if (block?.type !== "text")
-					throw new Error(
-						`Invalid tome-messages text_end for ${block?.type ?? "missing"} block at ${event.contentIndex}`,
-					);
+				assertBlock(block, "text", event);
 				Object.assign(block, {
 					text: event.content,
 					textSignature: event.contentSignature,
@@ -213,10 +215,7 @@ function converter(model: Model<"tome-messages">): {
 			}
 			case "thinking_end": {
 				const block = partial.content[event.contentIndex];
-				if (block?.type !== "thinking")
-					throw new Error(
-						`Invalid tome-messages thinking_end for ${block?.type ?? "missing"} block at ${event.contentIndex}`,
-					);
+				assertBlock(block, "thinking", event);
 				Object.assign(block, {
 					thinking: event.content,
 					thinkingSignature: event.contentSignature,
@@ -235,20 +234,14 @@ function converter(model: Model<"tome-messages">): {
 				break;
 			case "toolcall_delta": {
 				const block = partial.content[event.contentIndex];
-				if (block?.type !== "toolCall")
-					throw new Error(
-						`Invalid tome-messages toolcall_delta for ${block?.type ?? "missing"} block at ${event.contentIndex}`,
-					);
+				assertBlock(block, "toolCall", event);
 				const argumentsStream = argumentsByIndex.get(event.contentIndex);
 				if (argumentsStream !== undefined) block.arguments = argumentsStream.append(event.delta);
 				break;
 			}
 			case "toolcall_end": {
 				const block = partial.content[event.contentIndex];
-				if (block?.type !== "toolCall")
-					throw new Error(
-						`Invalid tome-messages toolcall_end for ${block?.type ?? "missing"} block at ${event.contentIndex}`,
-					);
+				assertBlock(block, "toolCall", event);
 				if (!argumentsByIndex.delete(event.contentIndex)) throw new Error("Duplicate tome-messages toolcall_end");
 				Object.assign(block, event.toolCall);
 				return { type: "toolcall_end", contentIndex: event.contentIndex, toolCall: block, partial };
@@ -318,7 +311,7 @@ export const stream: StreamFunction<"tome-messages", TomeMessagesOptions> = (mod
 						});
 						attemptResponse = await waitForHeaders(request, combined.signal);
 						await observeResponse(attemptResponse, model, options, combined.signal);
-						if (options.signal?.aborted) throw options.signal.reason ?? new Error("Request aborted");
+						options.signal?.throwIfAborted();
 						if (timeout?.aborted)
 							throw new Error(`${model.provider} request timed out after ${options.timeoutMs}ms`);
 						if (!attemptResponse.ok) {

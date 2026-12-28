@@ -116,3 +116,17 @@ it("keeps the saved selection and the caller's history unchanged when publicatio
 	expect(fresh).not.toHaveProperty("history");
 	expect(store.read(id)).toEqual(original);
 });
+
+it("publishes the revision without a directory fsync on Windows", () => {
+	const { id, store } = revisions();
+	const hash = store.stage(id, "chosen");
+	vi.mocked(fsyncSync).mockClear();
+	vi.stubGlobal("process", Object.create(process, { platform: { value: "win32" } }));
+	try {
+		store.publish(id, { enabled: true, hash }, { action: "install", outcome: "applied", revision: hash });
+	} finally {
+		vi.unstubAllGlobals();
+	}
+	expect(fsyncSync).not.toHaveBeenCalled();
+	expect(store.read(id)).toMatchObject({ enabled: true, hash });
+});

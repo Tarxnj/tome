@@ -269,3 +269,16 @@ it("queues a flush started by a read while retrying an interrupted delivery", as
 	expect(write).toHaveBeenCalledOnce();
 	expect(queue.pending()).toEqual([]);
 });
+
+it("skips edits another tab acknowledges between enumeration and reading", () => {
+	const s = storage();
+	const q = openOutbox(Type.String(), "drafts", s);
+	q.stage("x", { value: "a", revision: 1, audience: "alice" }, "b");
+	const read = s.getItem;
+	s.getItem = (key) => {
+		s.removeItem(key);
+		return read(key);
+	};
+	expect(q.pending()).toEqual([]);
+	expect(s.length).toBe(0);
+});

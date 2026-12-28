@@ -1,16 +1,24 @@
 import * as childProcess from "node:child_process";
 import * as filesystem from "node:fs/promises";
+import { PassThrough } from "node:stream";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, expect, test, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@tome/spine/context";
 import { NodeExecutionEnv } from "../src/node/index.ts";
+import { TerminalSessions } from "../src/node/terminals.ts";
 import { terminate } from "../src/node/run-command.ts";
 import { getOrThrow } from "../src/execution-env.ts";
 
 vi.mock("node:child_process", async (importOriginal) => {
 	const original = await importOriginal<typeof childProcess>();
-	return { ...original, spawn: vi.fn(original.spawn) };
+	return {
+		...original,
+		spawn: vi.fn(original.spawn),
+		execFile: vi.fn(() => {
+			throw "terminal unavailable";
+		}),
+	};
 });
 vi.mock("node:fs/promises", async (importOriginal) => {
 	const original = await importOriginal<typeof filesystem>();
@@ -321,3 +329,53 @@ test.skipIf(process.platform === "win32").each(["abort", "cleanup"])(
 		}
 	},
 );
+
+function scriptedChild() {
+	const child = new childProcess.ChildProcess();
+	const stdout = new PassThrough(),
+		stderr = new PassThrough();
+	Object.assign(child, { stdout, stderr });
+	vi.mocked(childProcess.spawn).mockReturnValueOnce(child);
+	return { child, stdout, stderr };
+}
+test.each([
+	[null, 0],
+	["unknown", 128],
+] as const)("normalizes a missing exit status with signal %s", async (signal, expected) => {
+	await using app = await fixture();
+	const { child } = scriptedChild();
+	const result = app.env.exec(["test"], undefined, context);
+	await vi.waitFor(() => expect(child.listenerCount("exit")).toBeGreaterThan(0));
+	child.emit("exit", null, signal);
+	child.emit("close");
+	expect(getOrThrow(await result).exitCode).toBe(expected);
+});
+test("stops delivering the remaining buffered streams if the consumer throws", async () => {
+	await using app = await fixture();
+	const { child, stdout, stderr } = scriptedChild();
+	const chunks: string[] = [];
+	const result = app.env.exec(
+		["test"],
+		{
+			window: { maxBytes: 200, maxLines: 10, minIntervalMs: 10000, bytesPerSecond: 1000 },
+			onOutput: (text) => {
+				chunks.push(text);
+				if (text === "second") throw new Error("stop");
+			},
+		},
+		context,
+	);
+	await vi.waitFor(() => expect(child.listenerCount("exit")).toBeGreaterThan(0));
+	stdout.emit("data", Buffer.from("first"));
+	stderr.emit("data", Buffer.from("second"));
+	stdout.emit("data", Buffer.from("third"));
+	child.emit("exit", 0, null);
+	child.emit("close");
+	expect(await result).toMatchObject({ ok: false, error: { code: "callback_error", message: "stop" } });
+	expect(chunks).toEqual(["first", "second"]);
+});
+
+test("terminal discovery does not misclassify an untyped process failure as an empty session list", async () => {
+	const terminal = new TerminalSessions({ scope: "test", cwd: tmpdir() });
+	await expect(terminal.list()).rejects.toBe("terminal unavailable");
+});

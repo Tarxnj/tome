@@ -1,5 +1,6 @@
+import { WorkspaceView } from "@/extensions/workspace-context";
 import { useLabels } from "@/lib/language";
-import { AssistantReply, MessageContent } from "./reply-stream";
+import { AssistantReply } from "./reply-stream";
 import { plainReply } from "./answers/answer-fence";
 import { modelTimeout } from "../model-timeout";
 import { ReplyTimeout } from "./reply-timeout";
@@ -15,9 +16,9 @@ import {
 	MessageSquareQuoteIcon,
 	File02Icon,
 	SparklesIcon,
+	TimelineIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useWorkspace } from "@/extensions/workspace-context";
 import { type ReactNode, memo, useState, lazy, Suspense } from "react";
 import { ToolGroup } from "../../tools/web/tool-steps";
 import { cn } from "@/lib/class-names";
@@ -50,6 +51,7 @@ const ReportProposal = lazy(() => import("../../reports/web/proposal"));
 
 export interface MessageActions<EditResult = Promise<void>> {
 	onQuote?: (body: string) => void;
+	onShowSteps?: (id: string) => void;
 	onRetry?: (index: number) => void;
 	onRegenerate?: (index: number) => void;
 	onEditAndFork?: (index: number, content: string) => EditResult;
@@ -60,6 +62,8 @@ export type MessageEdit = { id: string; content: string; saving?: boolean; error
 export const SavedMessage = memo(function SavedMessage({
 	msg,
 	previousId,
+	showSummary,
+	expandTools,
 	index,
 	busy,
 	hiddenCalls,
@@ -70,10 +74,13 @@ export const SavedMessage = memo(function SavedMessage({
 	onRetry,
 	onEditAndFork,
 	onRegenerate,
+	onShowSteps,
 	onForkFromEntry,
 }: MessageActions<Promise<void> | undefined> & {
 	msg: TranscriptMessage;
 	previousId: string;
+	showSummary: boolean;
+	expandTools: boolean;
 	index: number;
 	busy: boolean;
 	hiddenCalls: ReadonlyMap<string, TranscriptToolCall> | undefined;
@@ -82,7 +89,6 @@ export const SavedMessage = memo(function SavedMessage({
 	setEdit: (next: MessageEdit) => void;
 }) {
 	const t = useLabels();
-	const { Message = MessageContent } = useWorkspace();
 	const entryId = msg.forkEntryId;
 	const fork = onForkFromEntry && entryId !== undefined && (
 		<Button
@@ -134,7 +140,7 @@ export const SavedMessage = memo(function SavedMessage({
 					</div>
 				)}
 				{msg.content && (
-					<Message author="user" text={msg.content} streaming={false}>
+					<WorkspaceView slot="Message" value={{ author: "user", text: msg.content, streaming: false }}>
 						<div
 							data-chat-message="user"
 							className="max-w-[82%] rounded-2xl bg-accent px-4 py-2.5 text-conversation leading-relaxed text-foreground whitespace-pre-wrap break-words"
@@ -146,7 +152,7 @@ export const SavedMessage = memo(function SavedMessage({
 							)}
 							{msg.content}
 						</div>
-					</Message>
+					</WorkspaceView>
 				)}
 				{edit?.id === msg.id && onEditAndFork ? (
 					<form
@@ -217,12 +223,12 @@ export const SavedMessage = memo(function SavedMessage({
 	if (msg.toolCalls?.length && !calls?.length && !msg.content && !msg.thinking && !msg.errorMessage) return null;
 	return (
 		<div data-message="" className="group space-y-2.5">
-			{msg.thinking && <ReasoningSummary summary={msg.thinking} />}
+			{msg.thinking && <ReasoningSummary summary={msg.thinking} defaultOpen={showSummary} />}
 
 			{calls && calls.length > 0 && (
 				<div className="flex items-start gap-1">
 					<div className="min-w-0 flex-1">
-						<ToolGroup tools={calls} />
+						<ToolGroup tools={calls} expand={expandTools ? "all" : "auto"} />
 					</div>
 					{!msg.content && fork && (
 						<div data-message-actions="" className="text-muted-foreground">
@@ -233,14 +239,19 @@ export const SavedMessage = memo(function SavedMessage({
 			)}
 
 			{msg.content && (
-				<AssistantReply content={msg.content} turn={previousId} stage={latest ? "latest" : "history"}>
+				<AssistantReply
+					content={msg.content}
+					turn={previousId}
+					stage={latest ? "latest" : "history"}
+					canAddToDraft={!msg.errorMessage && (!msg.toolCalls?.length || msg.isToolAnswer === true)}
+				>
 					<div
 						data-message-actions=""
 						data-reply-actions=""
 						className="flex items-center gap-0.5 text-muted-foreground"
 					>
 						<CopyButton compact label={t("Copy reply")} text={msg.content} />
-						{(onQuote || onRegenerate || fork) && (
+						{(onQuote || onRegenerate || onShowSteps || fork) && (
 							<SecondaryActions>
 								{onQuote && (
 									<Button
@@ -251,6 +262,17 @@ export const SavedMessage = memo(function SavedMessage({
 										onClick={() => onQuote(plainReply(msg.content))}
 									>
 										<HugeiconsIcon icon={MessageSquareQuoteIcon} size={15} />
+									</Button>
+								)}
+								{onShowSteps && (
+									<Button
+										size="icon"
+										variant="ghost"
+										aria-label={t("Steps for this reply")}
+										title={t("Steps for this reply")}
+										onClick={() => onShowSteps(msg.id)}
+									>
+										<HugeiconsIcon icon={TimelineIcon} size={15} />
 									</Button>
 								)}
 								{onRegenerate && (

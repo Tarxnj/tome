@@ -37,13 +37,12 @@ export async function recover(
 			now,
 		);
 	});
-	notifyReclaimFailures(host, reclaimed);
+	notifyRecoveredRuns(host, reclaimed);
 	host.poke();
 	return reclaimed.count;
 }
 
-export async function claimNextRun(host: SqliteEngineHost, borrowOnly = false): Promise<ClaimedRun | undefined> {
-	if (host.workflows.size === 0) return undefined;
+export async function claimNextRun(host: SqliteEngineHost, borrowOnly: boolean): Promise<ClaimedRun | undefined> {
 	const now = host.now();
 	const leaseExpiresAt = now + host.leaseMs;
 	const eligible = eligibleRuns(host);
@@ -64,14 +63,14 @@ export async function claimNextRun(host: SqliteEngineHost, borrowOnly = false): 
 		borrowOnly,
 	});
 	if (!claimed) return;
-	notifyReclaimFailures(host, claimed.reclaimed);
+	notifyRecoveredRuns(host, claimed.reclaimed);
 	return claimed.run;
 }
 
-function notifyReclaimFailures(
+function notifyRecoveredRuns(
 	host: SqliteEngineHost,
 	reclaimed: {
-		readonly failedRuns: readonly { readonly runId: string; readonly outcome: RunOutcome }[];
+		readonly settledRuns: readonly { readonly runId: string; readonly outcome: RunOutcome }[];
 		readonly settledChildren: readonly { readonly runId: string; readonly reason: string }[];
 		readonly abortLocal: readonly string[];
 	},
@@ -80,12 +79,9 @@ function notifyReclaimFailures(
 		host.notifySettled(item.runId, { status: "cancelled", reason: item.reason });
 	}
 	for (const runId of reclaimed.abortLocal) {
-		const live = host.active.get(runId);
-		if (live && !live.controller.signal.aborted) {
-			live.controller.abort(new Error("Parent run failed"));
-		}
+		host.active.get(runId)?.controller.abort(new Error("Parent run failed"));
 	}
-	for (const item of reclaimed.failedRuns) {
+	for (const item of reclaimed.settledRuns) {
 		host.notifySettled(item.runId, item.outcome);
 	}
 }

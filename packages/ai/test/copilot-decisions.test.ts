@@ -31,48 +31,53 @@ test.each([undefined, [], ["gpt-6-luna-decisions"], ["microsoft-decision-1"], [f
 	},
 );
 
-test("Decisions uses the authenticated account endpoint and supports image input", async () => {
-	const credentials = new InMemoryCredentialStore(),
-		models = createModels({ credentials });
-	models.setProvider(githubCopilotProvider());
-	const token = "offline;proxy-ep=proxy.business.githubcopilot.com;";
-	await credentials.modify("github-copilot", async () => ({
-		type: "oauth",
-		access: token,
-		refresh: "offline",
-		expires: Date.now() + 3_600_000,
-	}));
-	const model = models.getModelOfType("classifier", "github-copilot", "gpt-6-luna-decisions");
-	if (!model) throw new Error("Missing Decisions model");
-	expect(model).toMatchObject({ api: "openai-decisions", input: ["text", "image"], contextWindow: 872000 });
-	const requests: { url: string; headers: Headers; body: unknown }[] = [];
-	const result = await models.classify(
-		model,
-		{
-			state: { ready: true },
-			images: [{ type: "image", mimeType: "image/png", data: "aW1hZ2U=" }],
-			questions: { ready: { type: "bool", instructions: "Ready?", criteria: { true: "Yes", false: "No" } } },
-		},
-		{
-			fetch: async (url, init) => {
-				requests.push({
-					url: String(url),
-					headers: new Headers(init?.headers),
-					body: JSON.parse(String(init?.body)),
-				});
-				return Response.json({ answers: [{ type: "predicate", name: "ready", probability: 0.75 }] });
+test.each(["account", "versioned"])(
+	"Decisions uses the %s endpoint exactly once and supports image input",
+	async (mode) => {
+		const credentials = new InMemoryCredentialStore(),
+			models = createModels({ credentials });
+		models.setProvider(githubCopilotProvider());
+		const token = "offline;proxy-ep=proxy.business.githubcopilot.com;";
+		if (mode === "account")
+			await credentials.modify("github-copilot", async () => ({
+				type: "oauth",
+				access: token,
+				refresh: "offline",
+				expires: Date.now() + 3_600_000,
+			}));
+		const model = models.getModelOfType("classifier", "github-copilot", "gpt-6-luna-decisions");
+		if (!model) throw new Error("Missing Decisions model");
+		expect(model).toMatchObject({ api: "openai-decisions", input: ["text", "image"], contextWindow: 872000 });
+		const requests: { url: string; headers: Headers; body: unknown }[] = [];
+		const result = await models.classify(
+			mode === "account" ? model : { ...model, baseUrl: "https://api.business.githubcopilot.com/v1/" },
+			{
+				state: { ready: true },
+				images: [{ type: "image", mimeType: "image/png", data: "aW1hZ2U=" }],
+				questions: { ready: { type: "bool", instructions: "Ready?", criteria: { true: "Yes", false: "No" } } },
 			},
-		},
-	);
-	expect(result, JSON.stringify(result)).toMatchObject({
-		stopReason: "stop",
-		answers: { ready: { type: "bool", probability: 0.75 } },
-	});
-	expect(requests).toHaveLength(1);
-	expect(requests[0]?.url).toBe("https://api.business.githubcopilot.com/v1/decisions");
-	expect(requests[0]?.headers.get("authorization")).toBe(`Bearer ${token}`);
-	expect(requests[0]?.headers.get("copilot-integration-id")).toBe("vscode-chat");
-});
+			{
+				...(mode === "versioned" && { apiKey: token }),
+				fetch: async (url, init) => {
+					requests.push({
+						url: String(url),
+						headers: new Headers(init?.headers),
+						body: JSON.parse(String(init?.body)),
+					});
+					return Response.json({ answers: [{ type: "predicate", name: "ready", probability: 0.75 }] });
+				},
+			},
+		);
+		expect(result, JSON.stringify(result)).toMatchObject({
+			stopReason: "stop",
+			answers: { ready: { type: "bool", probability: 0.75 } },
+		});
+		expect(requests).toHaveLength(1);
+		expect(requests[0]?.url).toBe("https://api.business.githubcopilot.com/v1/decisions");
+		expect(requests[0]?.headers.get("authorization")).toBe(`Bearer ${token}`);
+		expect(requests[0]?.headers.get("copilot-integration-id")).toBe("vscode-chat");
+	},
+);
 
 test("refresh records enabled decision models separately from the chat picker", async () => {
 	vi.stubGlobal("fetch", async (url: unknown) =>
@@ -93,4 +98,30 @@ test("refresh records enabled decision models separately from the chat picker", 
 	);
 	expect(credential.availableModelIds).toEqual(["chat"]);
 	expect(credential.availableClassifierModelIds).toEqual(["gpt-6-luna-decisions"]);
+});
+
+test("account allowlists for chat and classifiers leave independently configured image models visible", () => {
+	const provider = githubCopilotProvider();
+	const image = {
+		id: "picture",
+		type: "image" as const,
+		api: "custom",
+		provider: provider.id,
+		name: "picture",
+		output: ["image" as const],
+		input: ["text" as const],
+		maxTokens: 5,
+		baseUrl: "https://example.invalid",
+		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+	};
+	expect(
+		provider.filterAllModels?.([image], {
+			type: "oauth",
+			access: "fixture",
+			refresh: "fixture",
+			expires: 1,
+			availableModelIds: [],
+			availableClassifierModelIds: [],
+		}),
+	).toEqual([image]);
 });

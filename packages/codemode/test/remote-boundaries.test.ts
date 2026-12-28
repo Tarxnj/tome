@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import {
 	CodemodeSandbox,
 	RemoteCodemodeSandbox,
@@ -30,6 +30,8 @@ test("a failed WASM compilation can be retried after repairing the file and succ
 test("remote protocol failures produce sandbox errors without adopting malformed state", async () => {
 	for (const [messages, message] of [
 		[[{ type: "unknown" }], "unknown message"],
+		[{ length: 1 }, "invalid batch"],
+		[[{ type: "failure", error: { kind: "other", message: "irrelevant" } }], "invalid failure"],
 		[
 			[
 				{ type: "output", item: { type: "text", text: 42 } },
@@ -346,8 +348,10 @@ test("a remote failure preserves buffered output and the terminal diagnostic", a
 	}
 });
 
-test("a remote script error preserves the script name, message and stack", async () => {
-	const error = { kind: "script", name: "SyntaxError", message: "bad input", stack: "script:1" } as const;
+test.each([
+	{ kind: "script", name: "SyntaxError", message: "bad input", stack: "script:1" },
+	{ kind: "script", message: "minimal" },
+] as const)("a remote script error preserves the fields supplied by the peer ($message)", async (error) => {
 	const sandbox = new RemoteCodemodeSandbox({
 		remote: () => ({
 			async execute(_request, exchange) {
@@ -359,5 +363,24 @@ test("a remote script error preserves the script name, message and stack", async
 		expect(await sandbox.execute("return 1")).toMatchObject({ ok: false, error });
 	} finally {
 		await sandbox.close();
+	}
+});
+
+test("rearms a deadline beyond the host timer limit without expiring the invocation early", async () => {
+	vi.useFakeTimers();
+	const remote = vi.fn(async () => new Promise<void>(() => {}));
+	const sandbox = new RemoteCodemodeSandbox({ remote: () => ({ execute: remote }), memoryLimitBytes: Infinity });
+	try {
+		const outcome = sandbox.execute("return 1", { timeoutMs: 3_000_000_000 });
+		const settled = vi.fn();
+		void outcome.then(settled);
+		await vi.advanceTimersByTimeAsync(2_147_483_647);
+		expect(remote).toHaveBeenCalledOnce();
+		expect(settled).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(3_000_000_000 - 2_147_483_647);
+		await expect(outcome).resolves.toMatchObject({ ok: false, error: { kind: "timeout" } });
+	} finally {
+		await sandbox.close();
+		vi.useRealTimers();
 	}
 });

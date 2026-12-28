@@ -148,6 +148,7 @@ it("preserves a winner recorded by an older indexed child wait", async () => {
 					name: "select",
 					async run(wf) {
 						if (indexed) {
+							await wf.uuid("other");
 							indexed = false;
 							return wf.waitForChild("winner:1", "second");
 						}
@@ -337,5 +338,131 @@ it("retires an unfinished child when another step interrupts its activity for re
 	} finally {
 		hold.resolve(null);
 		await engine.close();
+	}
+});
+
+it("resolves timers and both child joins inline when per-step replay is off", async () => {
+	const engine = new ReplayTestEngine({ replayOnEveryStep: false });
+	try {
+		engine.register({
+			activities: {},
+			workflows: [
+				{ name: "leaf", run: async () => "finished" },
+				{
+					name: "root",
+					async run(wf) {
+						await wf.sleepUntil("immediate", 0);
+						const child = await wf.startChild("task", { workflow: "leaf", runId: "child", input: null });
+						const one = await wf.waitForChild("one", child.runId);
+						if (!wf.waitForAnyChild) throw new Error("Missing child selection");
+						const any = await wf.waitForAnyChild("any", [child.runId]);
+						return { one, any };
+					},
+				},
+			],
+		});
+		await engine.startRun({ workflow: "root", runId: "root", input: null });
+		const outcome = { status: "completed", value: "finished" };
+		expect(await engine.waitForRun("root")).toEqual({
+			status: "completed",
+			value: { one: outcome, any: { runId: "child", outcome } },
+		});
+		expect(engine.replayCount("root")).toBe(1);
+	} finally {
+		await engine.close();
+	}
+});
+
+it("settles each signal wait once even when a synchronous observer sends a second signal", async () => {
+	const engine = new ReplayTestEngine({ replayOnEveryStep: false });
+	const ready = Promise.withResolvers<void>();
+	let second: Promise<string> | undefined;
+	const send = (key: string) => engine.sendSignal({ runId: "both", signal: "next", key, payload: key });
+	try {
+		engine.register({
+			activities: {},
+			workflows: [
+				{
+					name: "test",
+					async run(wf) {
+						const waits = ["a", "b"].map((key) => wf.waitForSignal(key, [{ signal: "next", key }]));
+						ready.resolve();
+						return Promise.all(waits);
+					},
+				},
+			],
+		});
+		await engine.startRun({ workflow: "test", runId: "both", input: null });
+		await ready.promise;
+		const stop = engine.subscribeChanges(() => {
+			stop();
+			second = send("b");
+		});
+		expect(await send("a")).toBe("delivered");
+		expect(await second).toBe("delivered");
+		expect(await engine.waitForRun("both")).toEqual({
+			status: "completed",
+			value: [
+				{ kind: "signal", key: "a", signal: "next", value: "a" },
+				{ kind: "signal", key: "b", signal: "next", value: "b" },
+			],
+		});
+	} finally {
+		await engine.close();
+	}
+});
+
+it.each(["workflow", "commit"])("normalizes a JavaScript %s without a return value", async (omitted) => {
+	const missing = vi.fn().mockResolvedValue(undefined);
+	const engine = new ReplayTestEngine();
+	try {
+		engine.register({
+			activities: {
+				async apply(_, ctx) {
+					if (!ctx.commit) throw new Error("No commit support");
+					return ctx.commit(missing);
+				},
+			},
+			workflows: [{ name: "test", run: omitted === "workflow" ? missing : (wf) => wf.step("do", "apply", null) }],
+		});
+		await engine.startRun({ workflow: "test", runId: "run", input: null });
+		expect(await engine.waitForRun("run")).toEqual({ status: "completed", value: null });
+		expect(missing).toHaveBeenCalledOnce();
+	} finally {
+		await engine.close();
+	}
+});
+
+it.each(["success", "failure"])("drops detached signal waits before publishing %s", async (mode) => {
+	vi.useFakeTimers();
+	const engine = new ReplayTestEngine();
+	const interrupted = vi.fn();
+	try {
+		engine.register({
+			activities: {},
+			workflows: [
+				{
+					name: "job",
+					async run(wf) {
+						void wf
+							.waitForSignal("wait", [{ signal: "resume", key: "draft" }], { deadlineMs: Date.now() + 10_000 })
+							.catch(interrupted);
+						if (mode === "failure") throw new Error("closed");
+						return "finished";
+					},
+				},
+			],
+		});
+		await engine.startRun({ runId: "output", workflow: "job", input: null });
+		const outcome = await engine.waitForRun("output");
+		expect(outcome.status).toBe(mode === "success" ? "completed" : "failed");
+		expect(interrupted).toHaveBeenCalledOnce();
+		expect(vi.getTimerCount()).toBe(0);
+		expect(await engine.sendSignal({ runId: "output", signal: "resume", key: "draft", payload: null })).toBe(
+			"closed",
+		);
+	} finally {
+		await engine.close();
+		vi.useRealTimers();
 	}
 });

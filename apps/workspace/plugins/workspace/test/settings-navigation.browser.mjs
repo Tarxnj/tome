@@ -185,6 +185,13 @@ export async function checkSettingsNavigation(browser) {
 		await page.getByRole("textbox", { name: "Your name", exact: true }).waitFor();
 		await button("Keyboard shortcuts", sections).click();
 		await page.getByRole("heading", { name: "Keyboard shortcuts" }).waitFor();
+		await page.setViewportSize({ width: 320, height: 530 });
+		await button("Done").press("Tab");
+		assert.ok(await details.evaluate((element) => document.activeElement === element));
+		await page.keyboard.press("PageDown");
+		await page.waitForFunction(() => document.querySelector(".settings-detail")?.scrollTop > 0);
+		await page.setViewportSize({ width: 1400, height: 820 });
+		await button("Close settings").waitFor();
 		await page.keyboard.press("Escape");
 		await page.waitForURL(host.url + path);
 		await files.waitFor();
@@ -219,8 +226,16 @@ export async function checkSettingsNavigation(browser) {
 		await page.locator('[role="dialog"] input').first().fill("Open settings");
 		await page.keyboard.press("Enter");
 		await chatPanel.waitFor();
-		await page.setViewportSize({ width: 360, height: 790 });
+		await page.setViewportSize({ width: 320, height: 790 });
 		await button("Close chat settings panel").waitFor();
+		const tabs = page.locator(".workspace-tabs");
+		await button("Preview", tabs).waitFor({ state: "hidden" });
+		assert.equal(await tabs.locator("button[aria-pressed]:visible").count(), 1);
+		const more = tabs.getByLabel("More panels");
+		await more.press("Enter");
+		await button("Preview", tabs).waitFor();
+		await more.press("Enter");
+		await button("Preview", tabs).waitFor({ state: "hidden" });
 		assert.equal(await policy.inputValue(), "ask_always");
 		await policy.selectOption("");
 		await page.waitForFunction(

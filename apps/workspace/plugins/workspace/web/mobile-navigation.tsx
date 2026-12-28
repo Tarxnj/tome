@@ -1,3 +1,4 @@
+import { WorkspaceView } from "@/extensions/workspace-context";
 import { useLabels } from "@/lib/language";
 import { Menu02Icon, MoreHorizontalIcon } from "@hugeicons/core-free-icons";
 import { type IconSvgElement, HugeiconsIcon } from "@hugeicons/react";
@@ -99,56 +100,58 @@ function MobileTabs({ items, pinnedCount, close, session }: MobileProps) {
 		},
 	];
 	return (
-		<nav
-			aria-label={t("Mobile navigation")}
-			style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0,1fr))` }}
-			className="grid border-y border-sidebar-border/60 py-1 md:hidden"
-		>
-			{tabs.map((item) => (
-				<button
-					type="button"
-					key={item.id}
-					aria-label={item.label}
-					aria-current={item.active ? "page" : undefined}
-					className={cn(
-						"flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium text-muted-foreground",
-						item.active && "text-foreground",
-					)}
-					onClick={() => {
-						if (item.id !== "more") close();
-						item.onClick();
-					}}
-				>
-					<span className="relative">
-						<HugeiconsIcon icon={item.icon} size={20} strokeWidth={item.active ? 2 : 1.5} />
-						{Boolean(item.badge) && (
-							<span className="absolute -right-3 -top-1 min-w-4 rounded-full bg-warning px-1 text-[10px] text-warning-foreground">
-								{item.badge}
-							</span>
+		<WorkspaceView slot="PhoneNavigation" value={{ items, close }}>
+			<nav
+				aria-label={t("Mobile navigation")}
+				style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0,1fr))` }}
+				className="grid border-y border-sidebar-border/60 py-1 md:hidden"
+			>
+				{tabs.map((item) => (
+					<button
+						type="button"
+						key={item.id}
+						aria-label={item.label}
+						aria-current={item.active ? "page" : undefined}
+						className={cn(
+							"flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium text-muted-foreground",
+							item.active && "text-foreground",
 						)}
-					</span>
-					<span className="w-full truncate px-1">{item.label}</span>
-				</button>
-			))}
-			<Modal open={more} title={t("More")} onOpenChange={setMore}>
-				<div className="grid grid-cols-2 gap-2">
-					{rest.map((item) => (
-						<button
-							key={item.id}
-							type="button"
-							className="flex min-h-16 items-center gap-2 rounded-xl border border-border px-3 text-sm hover:bg-muted"
-							onClick={() => {
-								setMore(false);
-								close();
-								item.onClick();
-							}}
-						>
-							<HugeiconsIcon icon={item.icon} size={18} />
-							{item.label}
-						</button>
-					))}
-				</div>
-			</Modal>
-		</nav>
+						onClick={() => {
+							if (item.id !== "more") close();
+							item.onClick();
+						}}
+					>
+						<span className="relative">
+							<HugeiconsIcon icon={item.icon} size={20} strokeWidth={item.active ? 2 : 1.5} />
+							{Boolean(item.badge) && (
+								<span className="absolute -right-3 -top-1 min-w-4 rounded-full bg-warning px-1 text-[10px] text-warning-foreground">
+									{item.badge}
+								</span>
+							)}
+						</span>
+						<span className="w-full truncate px-1">{item.label}</span>
+					</button>
+				))}
+				<Modal open={more} title={t("More")} onOpenChange={setMore}>
+					<div className="grid grid-cols-2 gap-2">
+						{rest.map((item) => (
+							<button
+								key={item.id}
+								type="button"
+								className="flex min-h-16 items-center gap-2 rounded-xl border border-border px-3 text-sm hover:bg-muted"
+								onClick={() => {
+									setMore(false);
+									close();
+									item.onClick();
+								}}
+							>
+								<HugeiconsIcon icon={item.icon} size={18} />
+								{item.label}
+							</button>
+						))}
+					</div>
+				</Modal>
+			</nav>
+		</WorkspaceView>
 	);
 }

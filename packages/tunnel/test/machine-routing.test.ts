@@ -1,4 +1,5 @@
 import { once } from "node:events";
+import { Server } from "node:net";
 import { request } from "node:https";
 import { rmSync, writeFileSync, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
@@ -49,7 +50,17 @@ async function expireAfterHeaders(gateway: string, ca: Buffer, source: ReturnTyp
 it("discovers and routes only within a machine group and checks revocation on each request", async () => {
 	const options = relayFixture();
 	const { dir, cert, ca } = options;
-	const relay = await serveRelay(options);
+	// Exercise wildcard routing while keeping both test sockets on loopback.
+	const listen = Server.prototype.listen;
+	const bind = vi.spyOn(Server.prototype, "listen").mockImplementation(function (
+		this: Server,
+		port: unknown,
+		host?: unknown,
+	) {
+		expect(host).toBe("0.0.0.0");
+		return Reflect.apply(listen, this, [port, options.bind]);
+	});
+	const relay = await serveRelay({ ...options, bind: "0.0.0.0" }).finally(() => bind.mockRestore());
 	const host = createServer();
 	let connection: RelayConnection | undefined;
 	try {
@@ -79,6 +90,7 @@ it("discovers and routes only within a machine group and checks revocation on ea
 		const output = await enrollFromCli("join", invite, enrolled, cert);
 		expect(output).toContain("grant access");
 		await expect(enrollHost(invite, `${enrolled}again`, ca, true)).rejects.toThrow();
+		await expect(enrollHost(invite, enrolled, ca, true)).rejects.toThrow(/new private relay file/);
 		const linked = readGrant(enrolled);
 		expect(linked.machine).toBe(gateway);
 		expect((await machineNetwork(linked, ca).list()).map((m) => m.id)).toEqual(["desk.tome.test", "mini.tome.test"]);
@@ -86,6 +98,8 @@ it("discovers and routes only within a machine group and checks revocation on ea
 		const a = machineNetwork(source, ca),
 			b = machineNetwork(target, ca);
 		expect(b.authorizes(undefined)).toBe(false);
+		await expect(a.call("../", {})).rejects.toThrow("Invalid machine.");
+		await expect(a.call("desk.tome.test", {})).rejects.toThrow("Check machine availability");
 		expect(b.authorizes(`Bearer ${source.token}`)).toBe(false);
 		const memberFile = join(dir, "mini.tome.test.grant.group");
 		const membership = readFileSync(memberFile);
@@ -121,6 +135,20 @@ it("discovers and routes only within a machine group and checks revocation on ea
 		connection = connectRelay({ grant: target, port: address.port, ca });
 		await expect.poll(() => connection?.status).toBe("connected");
 		expect(await a.list()).toEqual([{ id: "mini.tome.test", online: true, accessId }]);
+		const empty = request(`${gateway}/network/mini.tome.test`, {
+			method: "POST",
+			ca,
+			agent: false,
+			headers: { authorization: `Bearer ${source.token}`, "x-tome-origin": source.origin },
+		});
+		const emptyReply = new Promise<IncomingMessage>((resolve, reject) => {
+			empty.once("response", resolve);
+			empty.once("error", reject);
+		});
+		empty.end();
+		const res = await emptyReply;
+		expect(res.statusCode).toBe(413);
+		res.resume();
 		await expect(a.call("mini.tome.test", { action: "info" }, "0".repeat(43))).rejects.toThrow();
 		expect(await a.call("mini.tome.test", { action: "info" }, accessId)).toEqual({ action: "info" });
 		const incoming = (await b.list())[0]?.accessId;

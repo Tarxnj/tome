@@ -1,9 +1,8 @@
 import { useLabels } from "@/lib/language";
-import { MachineThreadSchema, MachineReceiptSchema } from "@tome/shared";
+import { MachineThreadSchema, MachineReceiptSchema, type MachineReceipt } from "@tome/shared";
 import { Type } from "typebox";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import type { MachineReceipt } from "@tome/shared";
 import { type Directory, request, useOwnerMachines } from "./machine-network";
 import { Button } from "@/components/ui/primitives";
 import { MachineAccess } from "./machine-access";

@@ -5,3 +5,8 @@ export function errorMessage(error: unknown): string {
 		return "Unknown error.";
 	}
 }
+
+export function warn(message: string) {
+	if (typeof globalThis.process?.emitWarning === "function") process.emitWarning(message);
+	else console.warn(message);
+}

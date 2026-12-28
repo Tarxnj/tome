@@ -127,12 +127,12 @@ export async function reclaimRowsTx(
 	now: number,
 ): Promise<{
 	readonly count: number;
-	readonly failedRuns: readonly { readonly runId: string; readonly outcome: RunOutcome }[];
+	readonly settledRuns: readonly { readonly runId: string; readonly outcome: RunOutcome }[];
 	readonly settledChildren: readonly { readonly runId: string; readonly reason: string }[];
 	readonly abortLocal: readonly string[];
 }> {
 	const rows = await tx.all<RunRow>(`SELECT * FROM ${ctx.prefix}runs WHERE ${whereSql}`, ...params);
-	const failedRuns: { readonly runId: string; readonly outcome: RunOutcome }[] = [];
+	const settledRuns: { readonly runId: string; readonly outcome: RunOutcome }[] = [];
 	const settledChildren: { readonly runId: string; readonly reason: string }[] = [];
 	const abortLocal: string[] = [];
 
@@ -143,41 +143,20 @@ export async function reclaimRowsTx(
 				code: "RESTART_LIMIT",
 				message: `Run exceeded maxReclaims (${ctx.maxReclaims}) after repeated worker interruptions`,
 			};
-			if (await ctx.settlement.needsTerminalDrain(tx, row)) {
-				await tx.run(
-					`UPDATE ${ctx.prefix}runs SET status = 'completing', completion_json = ?, reclaim_count = ?,
-						 lease_owner = NULL, lease_expires_at = NULL, wake_at = NULL, waiting_signals_json = NULL,
-						 updated_at = ? WHERE run_id = ?`,
-					JSON.stringify({ status: "failed", error: errorObj }),
-					nextCount,
-					now,
-					row.run_id,
-				);
-				await tx.run(`DELETE FROM ${ctx.prefix}waiters WHERE waiter_run_id = ?`, row.run_id);
-				const cascaded = await ctx.settlement.cancelTree(tx, row.run_id, "Parent run failed", now, false);
-				settledChildren.push(...cascaded.settledImmediately);
-				abortLocal.push(...cascaded.needsExecution);
-				continue;
-			}
-			await ctx.settlement.beforeTerminal(tx, row, { status: "failed", error: errorObj });
-			await tx.run(
-				`UPDATE ${ctx.prefix}runs
-					 SET status = 'failed', error_json = ?, reclaim_count = ?, concurrency_acquired = 0,
-					     lease_owner = NULL, lease_expires_at = NULL,
-					     wake_at = NULL, waiting_signals_json = NULL,
-					     settled_at = ?, updated_at = ?
-					 WHERE run_id = ?`,
-				JSON.stringify(errorObj),
-				nextCount,
+			await tx.run(`UPDATE ${ctx.prefix}runs SET reclaim_count = ? WHERE run_id = ?`, nextCount, row.run_id);
+			// A parent processed earlier in this batch may have requested cancellation.
+			const current = await tx.get<RunRow>(`SELECT * FROM ${ctx.prefix}runs WHERE run_id = ?`, row.run_id);
+			if (!current || current.reclaim_count !== nextCount) throw new Error("Run changed during recovery");
+			const result = await ctx.settlement.settle(
+				tx,
+				current,
+				{ status: "failed", error: errorObj },
 				now,
-				now,
-				row.run_id,
+				"Parent run failed",
 			);
-			await ctx.settlement.releaseWaiters(tx, row.run_id, { status: "failed", error: errorObj }, now);
-			const cascaded = await ctx.settlement.cancelTree(tx, row.run_id, "Parent run failed", now, false);
-			settledChildren.push(...cascaded.settledImmediately);
-			abortLocal.push(...cascaded.needsExecution);
-			failedRuns.push({ runId: row.run_id, outcome: { status: "failed", error: errorObj } });
+			settledChildren.push(...result.settledImmediately);
+			abortLocal.push(...result.needsExecution);
+			if (!result.completing) settledRuns.push({ runId: row.run_id, outcome: result.effectiveOutcome });
 		} else {
 			await tx.run(
 				`UPDATE ${ctx.prefix}runs
@@ -189,5 +168,5 @@ export async function reclaimRowsTx(
 			);
 		}
 	}
-	return { count: rows.length, failedRuns, settledChildren, abortLocal };
+	return { count: rows.length, settledRuns, settledChildren, abortLocal };
 }

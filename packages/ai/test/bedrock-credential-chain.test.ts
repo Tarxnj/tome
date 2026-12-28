@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { EventStreamCodec } from "@smithy/core/event-streams";
+import { bedrockReplyFrames } from "./fixtures/bedrock-frames.ts";
 import { afterEach, expect, test, vi } from "vitest";
 import { InMemoryCredentialStore } from "../src/auth/credential-store.ts";
 import { createModels } from "../src/model-registry.ts";
@@ -14,25 +14,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 test("selecting the Bedrock credential chain signs a collection request with its default SDK profile", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "tome-bedrock-chain-"));
-	const codec = new EventStreamCodec(
-		(bytes) => new TextDecoder().decode(bytes),
-		(text) => new TextEncoder().encode(text),
-	);
-	const frames = Object.entries({
-		messageStart: { role: "assistant" },
-		contentBlockDelta: { contentBlockIndex: 0, delta: { text: "ready" } },
-		contentBlockStop: { contentBlockIndex: 0 },
-		messageStop: { stopReason: "end_turn" },
-	}).map(([type, value]) =>
-		codec.encode({
-			headers: {
-				":message-type": { type: "string", value: "event" },
-				":event-type": { type: "string", value: type },
-				":content-type": { type: "string", value: "application/json" },
-			},
-			body: new TextEncoder().encode(JSON.stringify(value)),
-		}),
-	);
+	const frames = bedrockReplyFrames();
 	const authorizations: (string | undefined)[] = [];
 	const server = createServer((request, response) => {
 		request.resume();

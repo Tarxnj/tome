@@ -1,3 +1,5 @@
+import { entryAt, historyWhere } from "./entry-history.ts";
+import { readIdempotency, writeIdempotency } from "./idempotency.ts";
 import {
 	parseSettleResult,
 	parseActiveRun,
@@ -36,12 +38,12 @@ import type { JsonValue } from "@tome/spine/json";
 import type { PostgresDatabase, PostgresExecutor } from "./database.ts";
 
 export type SubmissionStore = {
-	appendRawTx(
+	appendEntryTx(
 		tx: PostgresExecutor,
 		conversationId: ConversationId,
-		drafts: readonly EntryDraft[],
+		draft: EntryDraft,
 		now: number,
-	): Promise<EntryRecord[]>;
+	): Promise<EntryRecord>;
 	bumpRevisionTx(tx: PostgresExecutor): Promise<number>;
 	readonly db: PostgresDatabase;
 	writeTransaction<T>(callback: (tx: PostgresExecutor) => Promise<T>): Promise<T>;
@@ -52,10 +54,6 @@ export type SubmissionStore = {
 		namespace: string,
 		options?: { readonly atEntryId?: EntryId },
 	): Promise<T | undefined>;
-	historyWhereTx(
-		tx: PostgresExecutor,
-		conversationId: ConversationId,
-	): Promise<{ sql: string; params: number[]; bind: (value: number) => string }>;
 	latestHeadMarkerTx(
 		tx: PostgresExecutor,
 		conversationId: ConversationId,
@@ -80,14 +78,13 @@ export type SubmissionStore = {
 		updater: (current: T | undefined) => T | undefined,
 		options?: { readonly forkPolicy?: ForkStatePolicy; readonly idempotencyKey?: string },
 	): Promise<T | undefined>;
-	entryTx(tx: PostgresExecutor, conversationId: ConversationId, id: EntryId): Promise<EntryRecord | undefined>;
 };
 
 export function writeHistory(host: SubmissionStore, tx: PostgresExecutor, conversationId: ConversationId) {
 	return {
 		head: () => host.latestHeadMarkerTx(tx, conversationId),
 		async editsAfter(tail: EntryId) {
-			const { sql, params, bind } = await host.historyWhereTx(tx, conversationId);
+			const { sql, params, bind } = await historyWhere(tx, host.prefix, conversationId);
 			const { rows } = await tx.query<{ edits_json: string }>(
 				`SELECT edits_json FROM ${host.prefix}entries WHERE ${sql} AND id > ${bind(tail)} AND edits_json IS NOT NULL`,
 				params,
@@ -116,7 +113,8 @@ export async function admitSubmission(
 		).rows[0];
 		if (existingRow) {
 			const sub = decodeSubmission(existingRow);
-			const entry = sub.entryId === undefined ? undefined : await host.entryTx(tx, conversationId, sub.entryId);
+			const entry =
+				sub.entryId === undefined ? undefined : (await entryAt(tx, host.prefix, conversationId, sub.entryId)).entry;
 			return { result: duplicateAdmission(sub, entry ? { entry } : {}, draft.type), changed: false };
 		}
 	}
@@ -149,11 +147,7 @@ export async function admitSubmission(
 			);
 			return rows.map(decodeSubmission);
 		},
-		async append(entry) {
-			const [saved] = await host.appendRawTx(tx, conversationId, [entry], options.now);
-			if (!saved) throw new Error("Missing entry after append");
-			return saved;
-		},
+		append: (entry) => host.appendEntryTx(tx, conversationId, entry, options.now),
 		insert: save,
 		update: save,
 		activate: (run) => host.putActiveRunTx(tx, conversationId, run),
@@ -173,12 +167,7 @@ export async function settleConversationRun(
 		const convRow = await host.lockConversationTx(tx, conversationId);
 		const idKey = options.idempotencyKey === undefined ? undefined : `${conversationId}:${options.idempotencyKey}`;
 		if (idKey !== undefined) {
-			const hit = (
-				await tx.query<{ result_json: string }>(
-					`SELECT result_json FROM ${host.prefix}idempotency WHERE scope = 'settle' AND idempotency_key = $1`,
-					[idKey],
-				)
-			).rows[0];
+			const hit = await readIdempotency(tx, host.prefix, "settle", idKey);
 			if (hit) return { result: parseSettleResult(hit.result_json), changed: false };
 		}
 		const active = convRow.active_run_json === null ? undefined : parseActiveRun(convRow.active_run_json);
@@ -206,8 +195,7 @@ export async function settleConversationRun(
 					settled.push(stale);
 					continue;
 				}
-				const [entry] = await host.appendRawTx(tx, conversationId, [sub.draft.entry], options.now);
-				if (!entry) throw new Error("Missing entry after append");
+				const entry = await host.appendEntryTx(tx, conversationId, sub.draft.entry, options.now);
 				const done: SettledSubmissionRecord = {
 					...sub,
 					status: "done",
@@ -221,10 +209,7 @@ export async function settleConversationRun(
 		};
 		const finish = async (result: SettleRunResult) => {
 			if (idKey !== undefined) {
-				await tx.query(
-					`INSERT INTO ${host.prefix}idempotency (scope, idempotency_key, result_json) VALUES ('settle', $1, $2) ON CONFLICT DO NOTHING`,
-					[idKey, JSON.stringify(result)],
-				);
+				await writeIdempotency(tx, host.prefix, "settle", idKey, JSON.stringify(result));
 			}
 			await host.bumpRevisionTx(tx);
 			return { result, changed: true };
@@ -235,7 +220,7 @@ export async function settleConversationRun(
 			if (!queued.some(blocksContinuation)) {
 				const continuation = buildInputEntry({ type: "input", content: options.continuation }, options.now);
 				await applyWrites(queued);
-				appendedEntries.push(...(await host.appendRawTx(tx, conversationId, [continuation], options.now)));
+				appendedEntries.push(await host.appendEntryTx(tx, conversationId, continuation, options.now));
 				return finish({ settled, appendedEntries, continued: true });
 			}
 		}
@@ -270,36 +255,31 @@ export async function settleConversationRun(
 				settled.push(sub);
 			}
 			await applyWrites(queued, stopBefore);
-			const first = inputs[0];
+			const [first, ...rest] = inputs;
 			if (first !== undefined) {
 				const runId = nextChainedRunId(conversationId, first.id);
-				const entries = await host.appendRawTx(
-					tx,
-					conversationId,
-					inputs.map((s) => buildInputEntry(s.draft, options.now)),
-					options.now,
-				);
-				if (entries.length !== inputs.length) throw new Error("Missing entries after batch append");
-				for (const [i, input] of inputs.entries()) {
-					const entry = entries[i];
-					if (!entry) throw new Error("Missing entry after batch append");
-					const record: SubmissionRecord = {
-						...input,
-						status: "placed",
-						entryId: entry.id,
-						runId,
-					};
-					await host.putSubmissionTx(tx, record);
-					if (i === 0) nextRun = { runId, submission: record, entry, ...(entries.length > 1 ? { entries } : {}) };
-				}
-				if (!nextRun?.entry) throw new Error("Missing first submission after batch append");
+				const place = async (input: (typeof inputs)[number]) => {
+					const entry = await host.appendEntryTx(
+						tx,
+						conversationId,
+						buildInputEntry(input.draft, options.now),
+						options.now,
+					);
+					const submission: SubmissionRecord = { ...input, status: "placed", entryId: entry.id, runId };
+					await host.putSubmissionTx(tx, submission);
+					return { submission, entry };
+				};
+				const head = await place(first);
+				const entries = [head.entry];
+				for (const input of rest) entries.push((await place(input)).entry);
+				nextRun = { runId, ...head, ...(entries.length > 1 ? { entries } : {}) };
 				await host.putActiveRunTx(tx, conversationId, {
 					runId,
 					pendingDispatch: { parentRunId: options.runId },
 					startedAt: options.now,
 					turn: 0,
 					submissions: inputs.map((s) => s.id),
-					firstEntryId: nextRun.entry.id,
+					firstEntryId: head.entry.id,
 				});
 			}
 		}

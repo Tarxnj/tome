@@ -1,5 +1,5 @@
 import { TomeDb } from "../../src/storage/database.js";
-import { chmod, mkdtemp, readdir, rm, stat, symlink } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink } from "node:fs/promises";
 import { request } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +9,30 @@ import { runCli } from "../../cli.js";
 import * as tunnel from "../../plugins/devices/server/phone-tunnel.js";
 import { acquireServerLock } from "../../src/host-lock.js";
 import { createTomeServer } from "../../src/http/http-server.js";
+
+it("starts the host with the service unit's home and data directories", async () => {
+	const unit = await readFile(new URL("../../deploy/tome.service", import.meta.url), "utf8");
+	const dirs = unit.match(/^StateDirectory=(.+)$/m)?.[1]?.split(/\s+/);
+	const home = unit.match(/^Environment=HOME=\/var\/lib\/([\w-]+)$/m)?.[1];
+	const data = unit.match(/^ExecStart=.* --data-dir \/var\/lib\/([\w-]+)(?=\s|$)/m)?.[1];
+	if (!dirs || !home || !data) throw new Error("Missing host service paths");
+	expect(dirs).toContain(home);
+	expect(dirs).toContain(data);
+	const root = await mkdtemp(join(tmpdir(), "tome-service-"));
+	try {
+		for (const dir of new Set([home, data])) await mkdir(join(root, dir), { mode: 0o700 });
+		vi.stubEnv(process.platform === "win32" ? "USERPROFILE" : "HOME", join(root, home));
+		const server = await createTomeServer({ dataDir: join(root, data), port: 0, webDistDir: null });
+		try {
+			expect(await (await fetch(`${server.url}/api/health`)).json()).toMatchObject({ ok: true, service: "tome" });
+		} finally {
+			await server.close();
+		}
+	} finally {
+		vi.unstubAllEnvs();
+		await rm(root, { recursive: true, force: true });
+	}
+});
 
 it("refuses the home folder before opening the host, including through a directory link", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "tome-data-dir-"));

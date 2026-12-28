@@ -1,7 +1,9 @@
-import { PassThrough } from "node:stream";
+import { bindTerminalExtension } from "../src/client/terminal-extension.ts";
+import { terminal } from "./fixtures/terminal.ts";
 import { setImmediate as next } from "node:timers/promises";
 import { CodemodeSandbox } from "@tome/codemode";
-import { launchTerminal, launchTerminalExtension, renderTerminal } from "@tome/spine/terminal";
+import { memoryState } from "@tome/spine/state";
+import { launchTerminal, launchTerminalExtension, renderTerminal, bindTerminal } from "@tome/spine/terminal";
 import { expect, it, vi } from "vitest";
 it("clips long rows and keeps control sequences and embedded commands out of terminal content", () => {
 	const content = renderTerminal(
@@ -32,22 +34,6 @@ it("requires an interactive terminal and leaves the process available after canc
 	await launchTerminal(idle, { signal: abort.signal });
 	if (!process.stdin.isTTY) await expect(launchTerminal(idle)).rejects.toThrow(/terminal/i);
 });
-
-function terminal() {
-	const input = Object.assign(new PassThrough(), {
-		isTTY: true,
-		isRaw: false,
-		setRawMode(raw: boolean) {
-			this.isRaw = raw;
-		},
-	});
-	const output = Object.assign(new PassThrough(), { isTTY: true, rows: 9, columns: 45 });
-	let frames = "";
-	output.on("data", (d) => {
-		frames += d.toString();
-	});
-	return { input, output, frames: () => frames };
-}
 
 it("edits input, handles bracketed paste, shows failures and restores the terminal", async () => {
 	const tty = terminal();
@@ -277,4 +263,261 @@ it("restores the terminal when the owner cancels on the first output", async () 
 		tty.input.write("\x03");
 		await done;
 	}
+});
+
+it("repaints a subscribed view with the latest value and detaches on terminal exit", async () => {
+	const tty = terminal();
+	const value = memoryState("draft");
+	const submit = vi.fn(async (text) => value.set(text));
+	const render = vi.fn((text: string) => ({ title: "Notes", lines: [text], status: "ready" }));
+	const finished = launchTerminal(bindTerminal(value, render, submit), {
+		...tty,
+		intervalMs: 60_000,
+		theme: { title: 37, prompt: 25 },
+	});
+	try {
+		await next();
+		expect(tty.frames()).toContain("\x1b[38;5;37mNotes\x1b[0m");
+		value.set("a");
+		value.set("b");
+		value.set("last");
+		await next();
+		expect(tty.frames()).toContain("\r\nlast\r\n");
+		tty.input.write("sent\r");
+		await next();
+		expect(tty.frames()).toContain("\r\nsent\r\n");
+	} finally {
+		tty.input.write("\x03");
+		await finished;
+	}
+	const count = render.mock.calls.length;
+	value.set("after");
+	await next();
+	expect(render.mock.calls.length).toBe(count);
+});
+
+it("routes a sandbox picker through trusted actions and never accepts names it cannot resolve", async () => {
+	for (const name of ["star", "stranger", 17, null]) {
+		const tty = terminal();
+		const seen: string[] = [];
+		const done = launchTerminalExtension(
+			{
+				Sandbox: CodemodeSandbox,
+				source:
+					'return {title:"Item",lines:[String(load("size").columns)],status:"Ready",actions:load("view")===null?[]:[load("view")]}',
+				read: async () => name,
+				submit: async () => {
+					throw Error("Unexpected submit");
+				},
+				actions: [
+					{
+						id: "star",
+						label: "Pin item",
+						run: async () => {
+							seen.push("star");
+						},
+					},
+				],
+			},
+			{ ...tty, intervalMs: 60_000 },
+		);
+		try {
+			if (name === "star") {
+				await vi.waitFor(() => expect(tty.frames()).toContain("Pin item"), { timeout: 5000 });
+				tty.input.write("\r");
+				await vi.waitFor(() => expect(seen).toEqual(["star"]));
+			} else {
+				await vi.waitFor(() => expect(tty.frames()).toContain("Invalid terminal action"), { timeout: 5000 });
+				expect(seen).toEqual([]);
+			}
+		} finally {
+			tty.input.write("\x03");
+			await done;
+		}
+	}
+});
+
+it("shows the latest change after a slow extension render and releases its subscription", async () => {
+	const tty = terminal();
+	const started = Promise.withResolvers<void>();
+	const resume = Promise.withResolvers<void>();
+	const state = memoryState("first");
+	const release = vi.fn();
+	const done = launchTerminalExtension(
+		{
+			Sandbox: CodemodeSandbox,
+			source: 'return {title:"Summary",status:"Ready",lines:[load("view")]}',
+			async read() {
+				const snapshot = state.getSnapshot();
+				started.resolve();
+				await resume.promise;
+				return snapshot;
+			},
+			subscribe(refresh) {
+				const off = state.subscribe(refresh);
+				return () => {
+					off();
+					release();
+				};
+			},
+			submit: idle.submit,
+		},
+		tty,
+	);
+	try {
+		await started.promise;
+		state.set("updated");
+		resume.resolve();
+		await vi.waitFor(() => expect(tty.frames()).toContain("updated"), { timeout: 4000 });
+	} finally {
+		resume.resolve();
+		tty.input.write("\x03");
+		await done;
+	}
+	expect(release).toHaveBeenCalledOnce();
+});
+
+it("renders a bound state with the default dimensions outside a running terminal", async () => {
+	const state = memoryState("view");
+	const render = vi.fn(() => ({ title: "Item", lines: [], status: "ok" }));
+	await bindTerminal(state, render, idle.submit).read(new AbortController().signal);
+	expect(render).toHaveBeenCalledWith("view", { columns: 80, rows: 24 });
+});
+
+it("rejects invalid palettes or extension entry points without taking control of the terminal", async () => {
+	const io = terminal();
+	const extension = { Sandbox: CodemodeSandbox, source: " ", read: async () => null, submit: idle.submit };
+	await expect(launchTerminal(idle, { ...io, theme: { title: 256 } })).rejects.toThrow(/color/);
+	await expect(launchTerminalExtension(extension)).rejects.toThrow(/source/);
+	await launchTerminalExtension(extension, { signal: AbortSignal.abort() });
+	const action = { id: "open", label: "Open", async run() {} };
+	await expect(
+		launchTerminalExtension({ ...extension, source: "return null", actions: [action, action] }, io),
+	).rejects.toThrow(/action/);
+	expect(io.frames()).toBe("");
+});
+
+it("cancels a picker without calling an extension action and reuses unchanged views", async () => {
+	const io = terminal();
+	const run = vi.fn(async () => {});
+	const execute = vi.fn(async () => ({
+		ok: true as const,
+		value: { title: "Program", lines: [], status: "Ready", actions: ["log"] },
+	}));
+	const close = vi.fn(async () => {});
+	const view = memoryState("Summary");
+	const done = launchTerminalExtension(
+		{
+			Sandbox: class {
+				execute = execute;
+				close = close;
+			},
+			source: "return load('view')",
+			read: async () => view.getSnapshot(),
+			subscribe: (refresh) => view.subscribe(refresh),
+			actions: [{ id: "log", label: "Show log", run }],
+			submit: idle.submit,
+		},
+		io,
+	);
+	try {
+		await next();
+		expect(io.frames()).toContain("Show log");
+		io.input.write("\x1b");
+		await vi.waitFor(() => expect(io.frames()).toContain("Loading"), { timeout: 2000 });
+		expect(run).not.toHaveBeenCalled();
+		expect(execute).toHaveBeenCalledOnce();
+		view.set("v".repeat(262144));
+		await next();
+		expect(io.frames()).toContain("Terminal view too large");
+		expect(execute).toHaveBeenCalledOnce();
+	} finally {
+		io.input.write("\x03");
+		await done;
+	}
+	expect(close).toHaveBeenCalledOnce();
+});
+
+it("forgets late read errors and reports failures without error objects", async () => {
+	const io = terminal();
+	const late = Promise.withResolvers<never>();
+	const read = vi.fn(idle.read).mockReturnValueOnce(late.promise).mockRejectedValueOnce("offline");
+	const done = launchTerminal({ read, submit: async () => Promise.reject("offline") }, io);
+	try {
+		io.output.emit("resize");
+		late.reject(new Error("stale response"));
+		await next();
+		expect(io.frames()).toContain("Cannot refresh");
+		expect(io.frames()).not.toContain("stale response");
+		io.input.write("retry\r");
+		await next();
+		expect(io.frames()).toContain("Cannot send");
+	} finally {
+		io.input.write("\x03");
+		await done;
+	}
+});
+it("coalesces eager subscriptions with the initial render and a resize in the same turn", async () => {
+	const io = terminal();
+	const read = vi.fn(idle.read);
+	const done = launchTerminal(
+		{
+			read,
+			submit: idle.submit,
+			subscribe(refresh) {
+				refresh();
+				return () => {};
+			},
+		},
+		io,
+	);
+	try {
+		await next();
+		expect(read).toHaveBeenCalledOnce();
+		expect(io.frames()).toContain("Here");
+	} finally {
+		io.input.write("\x03");
+		await done;
+	}
+});
+
+it("allows only the actions displayed by a sandbox view, even if registration inputs change", async () => {
+	const first = { id: "show", label: "Show", hint: "View", run: vi.fn(async () => {}) };
+	const hidden = { id: "hide", label: "Hide", run: vi.fn(async () => {}) };
+	const app = bindTerminalExtension({
+		Sandbox: CodemodeSandbox,
+		source: 'return { title: String(load("size").columns), status:"Ready", lines:[], actions:["show"] }',
+		actions: [first, hidden],
+		read: async () => null,
+		submit: idle.submit,
+	});
+	try {
+		first.id = "hide";
+		const signal = new AbortController().signal;
+		const { title, picker } = await app.read(signal);
+		expect(title).toBe("80");
+		if (!picker) throw Error("Missing picker");
+		expect(picker.items.map((item) => item.id)).toEqual(["show"]);
+		await expect(picker.choose("hide", signal)).rejects.toThrow(/Invalid terminal action/);
+		expect(hidden.run).not.toHaveBeenCalled();
+		await picker.choose("show", signal);
+		expect(first.run).toHaveBeenCalledOnce();
+	} finally {
+		await app.close();
+	}
+});
+it("erases a word with Ctrl+W and exits if a previously flowing input is destroyed", async () => {
+	const tty = terminal();
+	tty.input.resume();
+	const submit = vi.fn(idle.submit);
+	const done = launchTerminal({ ...idle, submit }, tty);
+	try {
+		tty.input.write("keep delete  \x17\r");
+		await next();
+		expect(submit).toHaveBeenCalledWith("keep", expect.any(AbortSignal));
+	} finally {
+		tty.input.destroy();
+		await done;
+	}
+	expect(tty.input.isRaw).toBe(false);
 });

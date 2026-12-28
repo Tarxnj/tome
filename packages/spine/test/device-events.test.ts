@@ -61,10 +61,13 @@ it("isolates a broken listener and cleans up disconnected devices", () => {
 		hub.add(connection);
 		vi.advanceTimersByTime(25_000);
 		hub.emit("update");
-		expect(terminate).toHaveBeenCalledTimes(2);
+		expect(terminate).toHaveBeenCalledOnce();
 		expect(warn).toHaveBeenCalledWith(expect.stringContaining("disconnected"));
 		disconnect();
 		hub.emit("again");
+		expect(terminate).toHaveBeenCalledOnce();
+		hub.add(connection);
+		hub.emit("retry");
 		expect(terminate).toHaveBeenCalledTimes(2);
 		hub.add(connection);
 		hub.close();
@@ -184,6 +187,87 @@ it("retires a silent peer on the next heartbeat and keeps responsive peers subsc
 		expect(live.ping).toHaveBeenCalledTimes(4);
 		expect(live.terminate).not.toHaveBeenCalled();
 		expect(live.send).toHaveBeenCalledExactlyOnceWith('{"sequence":1,"event":"saved"}');
+	} finally {
+		hub.close();
+		vi.useRealTimers();
+	}
+});
+
+it("isolates a failed connection shutdown and reports observer failures in a browser", () => {
+	const hub = new EventHub<string>();
+	const broken = () => {
+		throw new Error("offline");
+	};
+	const closed = vi.fn();
+	const sent = vi.fn();
+	const peer: DeviceConnection = {
+		readyState: 1,
+		OPEN: 1,
+		bufferedAmount: 0,
+		on() {},
+		ping() {},
+		send: sent,
+		close: closed,
+		terminate: broken,
+	};
+	const failed = vi.fn(broken);
+	using log = vi.spyOn(console, "warn").mockImplementation(() => {});
+	try {
+		hub.add({ ...peer, send: failed, close: broken });
+		hub.add(peer);
+		hub.observe(broken);
+		vi.stubGlobal("process", undefined);
+		hub.emit("one");
+		hub.emit("two");
+		hub.close();
+	} finally {
+		vi.unstubAllGlobals();
+		hub.close();
+	}
+	expect(log).toHaveBeenCalledWith(expect.stringContaining("Event listener failed: offline"));
+	expect(failed).toHaveBeenCalledOnce();
+	expect(sent.mock.calls).toEqual([['"one"'], ['"two"']]);
+	expect(closed).toHaveBeenCalledOnce();
+});
+
+it("detects abandoned object sockets without giving them access to event data", () => {
+	vi.useFakeTimers();
+	const hub = new EventHub<{ personal: string }>();
+	const peer = () =>
+		Object.assign(new EventEmitter(), {
+			readyState: 1,
+			OPEN: 1,
+			bufferedAmount: 0,
+			send: vi.fn(),
+			ping: vi.fn(),
+			terminate: vi.fn(),
+			close: vi.fn(),
+		});
+	const one = peer(),
+		two = peer(),
+		broken = peer();
+	try {
+		hub.monitor(one, { heartbeat: true });
+		hub.monitor(one, { heartbeat: true });
+		expect(one.listenerCount("close")).toBe(1);
+		hub.monitor(two);
+		broken.send.mockImplementation(() => {
+			throw Error("unavailable");
+		});
+		hub.monitor(broken, { heartbeat: true });
+		expect(broken.terminate).toHaveBeenCalledOnce();
+		hub.emit({ personal: "private" });
+		expect(one.send.mock.calls).toEqual([['{"heartbeat":1}']]);
+		expect(two.send).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(25_000);
+		one.emit("pong");
+		expect(one.send).toHaveBeenCalledTimes(2);
+		vi.advanceTimersByTime(25_000);
+		expect(two.terminate).toHaveBeenCalledOnce();
+		expect(one.terminate).not.toHaveBeenCalled();
+		one.emit("close");
+		one.emit("pong");
+		expect(one.send).toHaveBeenCalledTimes(2);
 	} finally {
 		hub.close();
 		vi.useRealTimers();

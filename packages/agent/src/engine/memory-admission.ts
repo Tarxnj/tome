@@ -13,7 +13,8 @@ import {
 } from "@tome/core/engine";
 
 type ClosePolicy = "cancel" | "abandon";
-export type MemoryParent = { kind: "conversation"; id: string } | { kind: "child"; id: string; signal: AbortSignal };
+export type MemoryParent =
+	{ kind: "conversation"; id: string } | { kind: "child"; id: string; signal: AbortSignal; policy: ClosePolicy };
 
 export function createMemoryRun(
 	options: StartRunOptions,
@@ -87,6 +88,8 @@ export async function startMemoryRun<R extends MemoryRun>(
 	const { runId } = options;
 	const existing = { runId, created: false } as const;
 	if (runs.has(runId)) return existing;
+	// Resolve the owner once. A finished ID may be evicted and reused during admission.
+	const owner = link && runs.get(link.id);
 	while (starting.has(runId)) {
 		await starting.get(runId);
 		if (host.closed()) throw new Error("Engine is closed");
@@ -95,7 +98,7 @@ export async function startMemoryRun<R extends MemoryRun>(
 	const definition = requireWorkflow(host.workflows.get(options.workflow), options);
 	function getParent() {
 		if (!link) return;
-		const parent = runs.get(link.id);
+		const parent = owner;
 		if (link.kind === "conversation") return parent?.outcome ? undefined : parent;
 		if (!parent || parent.outcome || parent.candidateOutcome) throw new Error(`Parent run ${link.id} is closing`);
 		return parent;
@@ -105,26 +108,27 @@ export async function startMemoryRun<R extends MemoryRun>(
 	starting.set(runId, gate.promise);
 	try {
 		const transition = { runId, workflow: options.workflow };
-		let apply = await prepareMemoryStart(
-			participants,
-			parent ? { ...transition, parentRunId: parent.runId } : transition,
-		);
-		if (runs.has(runId)) return existing;
-		if (host.closed()) throw new Error("Engine is closed");
-		// A conversation can outlive its owner. Discard changes staged against a finished owner.
-		if (parent && !getParent()) {
-			parent = undefined;
-			apply = await prepareMemoryStart(participants, transition);
+		for (;;) {
+			const apply = await prepareMemoryStart(
+				participants,
+				parent ? { ...transition, parentRunId: parent.runId } : transition,
+			);
 			if (runs.has(runId)) return existing;
 			if (host.closed()) throw new Error("Engine is closed");
+			// A conversation can outlive its owner. Discard changes staged against a finished owner.
+			if (parent && !getParent()) {
+				parent = undefined;
+				continue;
+			}
+			const policy = link?.kind === "child" ? link.policy : "cancel";
+			const run = host.create(options, definition, parent, parent && policy);
+			apply();
+			runs.set(runId, run);
+			if (policy === "cancel" && parent)
+				attachOwnedRun(parent, run, link?.kind === "child" ? link.signal : undefined);
+			host.enqueue(run);
+			return { runId, created: true } as const;
 		}
-		const policy = link?.kind === "child" ? (options.parentClosePolicy ?? "cancel") : "cancel";
-		const run = host.create(options, definition, parent, parent && policy);
-		apply();
-		runs.set(runId, run);
-		if (policy === "cancel" && parent) attachOwnedRun(parent, run, link?.kind === "child" ? link.signal : undefined);
-		host.enqueue(run);
-		return { runId, created: true } as const;
 	} finally {
 		starting.delete(runId);
 		gate.resolve();
@@ -154,7 +158,7 @@ export async function startMemoryChild(
 	checkOwnership();
 	await start(
 		{ ...request, runId, parentClosePolicy: policy, ...(trace === undefined ? {} : { trace }) },
-		{ kind: "child", id: parent.runId, signal },
+		{ kind: "child", id: parent.runId, signal, policy },
 	);
 	// Another start can win while the participant hooks run.
 	checkOwnership();

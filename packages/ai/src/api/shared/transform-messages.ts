@@ -8,6 +8,22 @@ import type {
 	ToolCall,
 	ToolResultMessage,
 } from "../../types.ts";
+// Adapters send all tools from one turn before any images that follow their results.
+export function* groupToolResults(messages: readonly Message[]) {
+	let results: ToolResultMessage[] = [];
+	for (const message of messages) {
+		if (message.role === "toolResult") {
+			results.push(message);
+			continue;
+		}
+		if (results.length) {
+			yield { role: "toolResults" as const, results };
+			results = [];
+		}
+		yield message;
+	}
+	if (results.length) yield { role: "toolResults" as const, results };
+}
 export interface SplitErrorToolResult {
 	content: TextContent[];
 	caption: string;
@@ -39,7 +55,7 @@ export function splitErrorToolResultImages(message: ToolResultMessage): SplitErr
 		: undefined;
 }
 // Responses appends an item ID to history, but pairs outputs by the call ID alone.
-function wireCallId(id: string): string {
+export function wireCallId(id: string): string {
 	const pipe = id.indexOf("|");
 	return pipe < 0 ? id : id.slice(0, pipe);
 }

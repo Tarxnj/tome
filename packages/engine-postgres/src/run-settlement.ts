@@ -1,10 +1,16 @@
 import { waitForChild } from "./child-runs.ts";
 import { fallbackVersion } from "./run-claim.ts";
 import { cloneJson } from "@tome/spine/json";
-import { assertRunId, LeaseLostError, WaitCycleError, type RunOutcome } from "@tome/core/engine";
+import {
+	assertRunId,
+	decodeCancellationRequest,
+	LeaseLostError,
+	WaitCycleError,
+	type RunOutcome,
+} from "@tome/core/engine";
 import { CancellationBatch, type ActiveExecution, type PostgresEngineHost } from "./run-host.ts";
 
-import { toNumber, type PostgresExecutor } from "./database.ts";
+import { writeOne, toNumber, type PostgresExecutor } from "./database.ts";
 import { type PgRunRow, isSettledStatus } from "./engine-records.ts";
 
 export async function cascadeCancelTx(
@@ -45,16 +51,20 @@ export async function cascadeCancelTx(
 				effects.settled.push({ runId: currentId, reason: effectiveReason });
 				continue;
 			}
-			await tx.query(
+			await writeOne(
+				tx,
+				"completion",
 				`UPDATE ${host.prefix}runs SET status='completing', completion_json=$1, cancel_requested=1,
 					cancel_reason=$2, updated_at=$3 WHERE run_id=$4`,
 				[JSON.stringify(outcome), effectiveReason, now, currentId],
 			);
 		} else {
 			const nextStatus = row.status === "suspended" ? "queued" : row.status;
-			await tx.query(
+			await writeOne(
+				tx,
+				"cancellation",
 				`UPDATE ${host.prefix}runs
-					 SET cancel_requested = 1, cancel_reason = COALESCE(cancel_reason, $1),
+			SET cancel_requested = 1, cancel_reason = COALESCE(cancel_reason, $1),
 					     status = $2, wake_at = CASE WHEN status = 'suspended' THEN NULL ELSE wake_at END,
 					     waiting_signals_json = CASE WHEN status = 'suspended' THEN NULL ELSE waiting_signals_json END,
 					     updated_at = $3
@@ -141,7 +151,7 @@ export async function recover(
 		for (const row of rows) {
 			if (host.active.has(row.run_id)) continue;
 			const nextReclaims = toNumber(row.reclaim_count) + 1;
-			if (Number.isFinite(host.maxReclaims) && nextReclaims > host.maxReclaims) {
+			if (nextReclaims > host.maxReclaims) {
 				const ownedChildren = (
 					await tx.query<{ run_id: string }>(
 						`SELECT run_id FROM ${host.prefix}runs
@@ -162,19 +172,24 @@ export async function recover(
 						deferTerminal,
 					);
 				}
-				const outcome = {
+				const [current] = (
+					await tx.query<Pick<PgRunRow, "cancel_requested" | "cancel_reason">>(
+						`UPDATE ${host.prefix}runs SET reclaim_count=$1 WHERE run_id=$2 RETURNING cancel_requested,cancel_reason`,
+						[nextReclaims, row.run_id],
+					)
+				).rows;
+				if (!current) throw new Error("Run changed during recovery");
+				const outcome: RunOutcome = decodeCancellationRequest(current) ?? {
 					status: "failed",
 					error: {
 						message: `Run exceeded maximum lease reclaims (${host.maxReclaims})`,
 						code: "RESTART_LIMIT",
 					},
-				} as const;
-				await tx.query(`UPDATE ${host.prefix}runs SET reclaim_count=$1 WHERE run_id=$2`, [
-					nextReclaims,
-					row.run_id,
-				]);
+				};
 				if (deferTerminal || (row.supervision === "drain" && ownedChildren.length)) {
-					await tx.query(
+					await writeOne(
+						tx,
+						"completion",
 						`UPDATE ${host.prefix}runs SET status='completing', completion_json=$1, lease_owner=NULL, lease_expires_at=NULL,
 							wake_at=NULL, waiting_signals_json=NULL, updated_at=$2 WHERE run_id=$3`,
 						[JSON.stringify(outcome), now, row.run_id],
@@ -183,9 +198,11 @@ export async function recover(
 					await commitTerminalTx(host, tx, row.run_id, outcome, now);
 				}
 			} else {
-				await tx.query(
+				await writeOne(
+					tx,
+					"recovered run",
 					`UPDATE ${host.prefix}runs
-						 SET status = 'queued', lease_owner = NULL, lease_expires_at = NULL,
+			SET status = 'queued', lease_owner = NULL, lease_expires_at = NULL,
 						     reclaim_count = $1, updated_at = $2
 						 WHERE run_id = $3`,
 					[nextReclaims, now, row.run_id],
@@ -243,54 +260,35 @@ export async function commitTerminalTx(
 	outcome: RunOutcome,
 	now: number,
 ): Promise<void> {
-	if (outcome.status === "completed") {
-		await tx.query(
+	const [row] = (
+		await tx.query<Pick<PgRunRow, "workflow" | "parent_run_id">>(
 			`UPDATE ${host.prefix}runs
-				 SET status = 'completed', output_json = $1, error_json = NULL, completion_json = NULL,
-				     concurrency_acquired = 0, lease_owner = NULL, lease_expires_at = NULL,
-				     wake_at = NULL, waiting_signals_json = NULL, updated_at = $2, settled_at = $2
-				 WHERE run_id = $3`,
-			[JSON.stringify(cloneJson(outcome.value)), now, runId],
+ SET status=$1,output_json=$2,error_json=$3,completion_json=NULL,
+ cancel_requested=CASE WHEN $1='cancelled' THEN 1 ELSE cancel_requested END,
+ cancel_reason=COALESCE(cancel_reason,$4), concurrency_acquired=0,
+ lease_owner=NULL,lease_expires_at=NULL,wake_at=NULL,waiting_signals_json=NULL,waiting_activities_json=NULL,
+ updated_at=$5,settled_at=$5 WHERE run_id=$6 RETURNING workflow,parent_run_id`,
+			[
+				outcome.status,
+				outcome.status === "completed" ? JSON.stringify(cloneJson(outcome.value)) : null,
+				outcome.status === "failed" ? JSON.stringify(outcome.error) : null,
+				outcome.status === "cancelled" ? (outcome.reason ?? null) : null,
+				now,
+				runId,
+			],
+		)
+	).rows;
+	if (!row) throw new Error(`Run ${runId} did not settle`);
+	for (const participant of host.participants)
+		await participant.beforeTerminal(
+			{
+				runId,
+				outcome,
+				workflow: row.workflow,
+				...(row.parent_run_id === null ? {} : { parentRunId: row.parent_run_id }),
+			},
+			{ kind: "postgres", owner: host.db, sql: tx },
 		);
-	} else if (outcome.status === "failed") {
-		await tx.query(
-			`UPDATE ${host.prefix}runs
-				 SET status = 'failed', error_json = $1, completion_json = NULL,
-				     concurrency_acquired = 0, lease_owner = NULL, lease_expires_at = NULL,
-				     wake_at = NULL, waiting_signals_json = NULL, updated_at = $2, settled_at = $2
-				 WHERE run_id = $3`,
-			[JSON.stringify(outcome.error), now, runId],
-		);
-	} else {
-		await tx.query(
-			`UPDATE ${host.prefix}runs
-				 SET status = 'cancelled', cancel_requested = 1, cancel_reason = COALESCE(cancel_reason, $1),
-				     completion_json = NULL, concurrency_acquired = 0, lease_owner = NULL, lease_expires_at = NULL,
-				     wake_at = NULL, waiting_signals_json = NULL, updated_at = $2, settled_at = $2
-				 WHERE run_id = $3`,
-			[outcome.reason ?? null, now, runId],
-		);
-	}
-
-	if (host.participants.length) {
-		const row = (
-			await tx.query<Pick<PgRunRow, "workflow" | "parent_run_id">>(
-				`SELECT workflow,parent_run_id FROM ${host.prefix}runs WHERE run_id=$1`,
-				[runId],
-			)
-		).rows[0];
-		if (!row) throw new Error(`Missing run during settlement: ${runId}`);
-		for (const participant of host.participants)
-			await participant.beforeTerminal(
-				{
-					runId,
-					outcome,
-					workflow: row.workflow,
-					...(row.parent_run_id === null ? {} : { parentRunId: row.parent_run_id }),
-				},
-				{ kind: "postgres", owner: host.db, sql: tx },
-			);
-	}
 	await wakeWaitersTx(host, tx, runId, outcome, now);
 }
 

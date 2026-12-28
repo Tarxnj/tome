@@ -1,6 +1,7 @@
 import { defineTool } from "@tome/agent";
 import type { FileError } from "@tome/environments";
 import { type Static, Type } from "typebox";
+import { editDiffLines } from "./edit-diff-lines.ts";
 import { applyEdits, generateDiffString, generateUnifiedPatch, stripBom } from "./edit-diff.ts";
 import { requireEnv } from "./require-environment.ts";
 import { withFileMutationQueue } from "./file-mutation-queue.ts";
@@ -91,10 +92,15 @@ export function createEditTool() {
 					}
 					const { bom, text } = stripBom(source);
 					const newContent = applyEdits(text, edits, path);
+					const changes = editDiffLines(text, newContent);
+					const details = {
+						path: displayPath,
+						...generateDiffString(changes),
+						patch: generateUnifiedPatch(path, changes),
+					};
 					check();
 					const written = await env.writeFile(absolute, bom + newContent, context);
 					if (!written.ok) throw accessError(written.error);
-					const { diff, firstChangedLine } = generateDiffString(text, newContent);
 					return {
 						output: [
 							{
@@ -102,12 +108,7 @@ export function createEditTool() {
 								text: `Successfully replaced ${edits.length} ${edits.length === 1 ? "block" : "blocks"} in ${path}.`,
 							},
 						],
-						details: {
-							path: displayPath,
-							diff,
-							patch: generateUnifiedPatch(path, text, newContent),
-							...(firstChangedLine === undefined ? {} : { firstChangedLine }),
-						},
+						details,
 					};
 				},
 				context,

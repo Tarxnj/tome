@@ -1,3 +1,5 @@
+import { writeOne } from "./write-one.ts";
+import { requireStored } from "../require-stored.ts";
 import { snapshotProgress } from "../history-validation.ts";
 import { captureSignalTargets, validateProgressAddress, validateSignalAddress } from "../record-validation.ts";
 import type { SignalBufferOutcome } from "../conversation-store.ts";
@@ -18,13 +20,23 @@ export async function saveSignal(
 	const encoded = JSON.stringify(copyJson(payload));
 	return host.write(async (tx) => {
 		const changes = await tx.runCounted(
-			`INSERT OR IGNORE INTO ${host.prefix}signals (run_id, signal, key, payload_json, consumed) VALUES (?, ?, ?, ?, 0)`,
+			`INSERT INTO ${host.prefix}signals (run_id, signal, key, payload_json, consumed) VALUES (?, ?, ?, ?, 0) ON CONFLICT(run_id, signal, key) DO NOTHING`,
 			runId,
 			signal,
 			key,
 			encoded,
 		);
-		return changes > 0 ? "delivered" : "duplicate";
+		if (changes > 0) return "delivered";
+		requireStored(
+			await tx.get(
+				`SELECT 1 FROM ${host.prefix}signals WHERE run_id = ? AND signal = ? AND key = ?`,
+				runId,
+				signal,
+				key,
+			),
+			"signal",
+		);
+		return "duplicate";
 	});
 }
 
@@ -51,7 +63,9 @@ export async function consumeSignal<T extends JsonValue = JsonValue>(
 		if (!match) return undefined;
 		const { signal, key } = match;
 		if (!match.consumed) {
-			await tx.run(
+			await writeOne(
+				tx,
+				"signal",
 				`UPDATE ${host.prefix}signals SET consumed = 1, consumed_by = ? WHERE run_id = ? AND signal = ? AND key = ?`,
 				consumerKey ?? null,
 				runId,
@@ -73,7 +87,9 @@ export async function putProgress(
 ): Promise<void> {
 	const record = snapshotProgress(conversationId, runId, key, payload, options?.now);
 	await host.write(async (tx) => {
-		await tx.run(
+		await writeOne(
+			tx,
+			"progress",
 			`INSERT INTO ${host.prefix}progress (conversation_id, run_id, progress_key, payload_json, updated_at)
 				 VALUES (?, ?, ?, ?, ?)
 				 ON CONFLICT(conversation_id, run_id, progress_key)

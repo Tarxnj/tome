@@ -8,7 +8,7 @@ Source: [`packages/ai/src/api/google/vertex.ts`](../../../../../../packages/ai/s
 
 Kind: value.
 
-[Source declaration](../../../../../../packages/ai/src/api/google/vertex.ts#L71).
+[Source declaration](../../../../../../packages/ai/src/api/google/vertex.ts#L67).
 
 ```ts
 declare const stream: StreamFunction<"google-vertex", GoogleVertexOptions>;
@@ -20,7 +20,7 @@ Referenced declarations: [`GoogleVertexOptions`](../shared/options.md#symbol-goo
 
 Kind: value.
 
-[Source declaration](../../../../../../packages/ai/src/api/google/vertex.ts#L85).
+[Source declaration](../../../../../../packages/ai/src/api/google/vertex.ts#L69).
 
 ```ts
 declare const streamSimple: StreamFunction<"google-vertex", SimpleStreamOptions>;

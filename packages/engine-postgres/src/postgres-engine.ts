@@ -4,11 +4,13 @@ import {
 	EngineShutdownError,
 	type ApplicationTransactionScope,
 	type RunTerminalParticipant,
+	decodeCancellationRequest,
 	decodeCandidateOutcome,
 	decodeRunOutcome,
 	registerWorkflowDefinitions,
 	selectWorkflowVersion,
 	resolveDefaultStepTimeout,
+	resolveMaxReclaims,
 	defineEngineFactory,
 	type ActivityMap,
 	type CreateScheduleOptions,
@@ -27,7 +29,7 @@ import {
 	type WorkflowDefinition,
 } from "@tome/core/engine";
 import { closeOnce, notifyObserver } from "@tome/spine/observer";
-import { claimNextRun, type ClaimedRun } from "./run-claim.ts";
+import { claimNextRun, releaseClaim, workerFilter, type ClaimedRun } from "./run-claim.ts";
 import { childLoans } from "./child-runs.ts";
 import type { ActiveExecution, PostgresEngineHost } from "./run-host.ts";
 import { executeRun } from "./execute-run.ts";
@@ -41,6 +43,7 @@ import {
 	validatePostgresChannel,
 	validatePostgresSchemaPrefix,
 	type PostgresDatabase,
+	type PostgresValue,
 } from "./database.ts";
 import { postgresEngineMigrations } from "./store-schema.ts";
 import type { PgRunRow, PostgresJournalEntry, PostgresRunRecord, ListPostgresRunsOptions } from "./engine-records.ts";
@@ -100,6 +103,10 @@ export type PostgresEngineOptions = {
 	readonly uuid?: () => string;
 	readonly onError?: (error: unknown) => void;
 };
+
+function abortRun(controller: AbortController, runId: string, reason: string | null) {
+	controller.abort(new Error(reason ?? `Run ${runId} cancelled`));
+}
 
 type LocalWaiter = {
 	readonly resolve: (outcome: RunOutcome) => void;
@@ -180,12 +187,7 @@ export class PostgresDurableEngine implements DurableEngine {
 			commitTerminalTx: (...args) => commitTerminalTx(this.#runHost, ...args),
 			db: this.#db,
 			defaultStepTimeoutMs: resolveDefaultStepTimeout(options.defaultStepTimeoutMs),
-			maxReclaims:
-				options.maxReclaims === undefined
-					? 5
-					: Number.isFinite(options.maxReclaims)
-						? Math.max(0, Math.floor(options.maxReclaims))
-						: Number.POSITIVE_INFINITY,
+			maxReclaims: resolveMaxReclaims(options.maxReclaims),
 			missingCodePolicy: this.#missingCodePolicy,
 			reportError: this.#reportError.bind(this),
 			notifyChannelPeers: this.#notifyChannelPeers.bind(this),
@@ -221,7 +223,7 @@ export class PostgresDurableEngine implements DurableEngine {
 		notifyObserver(() => this.#onError?.(error));
 	}
 
-	async #notifyChannelPeers(payload = "wake"): Promise<void> {
+	async #notifyChannelPeers(payload: string): Promise<void> {
 		if (!this.#notifyChannel || !this.#db.notify || this.#closing) return;
 		try {
 			await this.#db.notify(this.#notifyChannel, payload);
@@ -304,7 +306,7 @@ export class PostgresDurableEngine implements DurableEngine {
 		return listRunRecords(this.#runHost);
 	}
 
-	listRuns(options: ListPostgresRunsOptions = {}): Promise<readonly PostgresRunRecord[]> {
+	listRuns(options?: ListPostgresRunsOptions): Promise<readonly PostgresRunRecord[]> {
 		return listRuns(this.#runHost, options);
 	}
 
@@ -422,7 +424,6 @@ export class PostgresDurableEngine implements DurableEngine {
 		this.#cleanupScope.exit(() => {
 			queueMicrotask(() => {
 				this.#pumpScheduled = false;
-				if (this.#closing) return;
 				void this.#pump();
 			});
 		});
@@ -457,19 +458,16 @@ export class PostgresDurableEngine implements DurableEngine {
 
 	async #notifyExternalWaiters(): Promise<void> {
 		if (this.#waiters.size === 0) return;
-		for (const runId of [...this.#waiters.keys()]) {
+		for (const [runId, waiters] of [...this.#waiters]) {
 			const row = (await this.#db.query<PgRunRow>(`SELECT * FROM ${this.#p}runs WHERE run_id = $1`, [runId]))
 				.rows[0];
 			if (!row) {
-				const set = this.#waiters.get(runId);
-				if (set) {
-					const err = new Error(`Unknown run: ${runId}`);
-					for (const waiter of [...set]) waiter.reject(err);
-				}
+				const err = new Error(`Unknown run: ${runId}`);
+				for (const waiter of [...waiters]) waiter.reject(err);
 				continue;
 			}
 			const outcome = decodeRunOutcome(row);
-			if (outcome) this.#notifySettled(runId, outcome);
+			if (outcome) for (const waiter of [...waiters]) waiter.resolve(outcome);
 		}
 	}
 
@@ -512,13 +510,9 @@ export class PostgresDurableEngine implements DurableEngine {
 							const claimed = await claimNextRun(this.#runHost, this.#leaseMs, loans);
 							if (!claimed) break;
 							if (this.#closing) {
-								await this.#db
-									.query(
-										`UPDATE ${this.#p}runs SET status = 'queued', lease_owner = NULL, lease_expires_at = NULL, updated_at = $1
-										 WHERE run_id = $2 AND status = 'running' AND lease_owner = $3 AND lease_epoch = $4`,
-										[this.#now(), claimed.run_id, this.#workerId, toNumber(claimed.lease_epoch)],
-									)
-									.catch((error) => this.#reportError(error));
+								await releaseClaim(this.#runHost, claimed.run_id, toNumber(claimed.lease_epoch)).catch(
+									this.#runHost.reportError,
+								);
 								break;
 							}
 							this.#launchRun(claimed);
@@ -527,10 +521,8 @@ export class PostgresDurableEngine implements DurableEngine {
 					if (!this.#closing) await this.#scheduleNextSweep();
 				} while (this.#pumpAgain && !this.#closing);
 			} catch (error) {
-				if (!this.#closing) {
-					this.#reportError(error);
-					this.#ensureSweepTimer();
-				}
+				this.#reportError(error);
+				this.#ensureSweepTimer();
 			} finally {
 				this.#pumping = false;
 				this.#pumpPromise = undefined;
@@ -553,9 +545,7 @@ export class PostgresDurableEngine implements DurableEngine {
 		).rows;
 		for (const row of rows) {
 			const exec = this.#active.get(row.run_id);
-			if (exec && !exec.controller.signal.aborted) {
-				exec.controller.abort(new Error(row.cancel_reason ?? `Run ${row.run_id} cancelled`));
-			}
+			if (exec) abortRun(exec.controller, row.run_id, row.cancel_reason);
 		}
 	}
 
@@ -582,15 +572,18 @@ export class PostgresDurableEngine implements DurableEngine {
 		if (expired.length > 0) await this.recover();
 	}
 
-	async #drainCompletingRuns(): Promise<void> {
-		const now = this.#now();
-		const ready = `FROM ${this.#p}runs r
+	#readyToComplete(): string {
+		return `FROM ${this.#p}runs r
 			WHERE r.status = 'completing'
 			  AND NOT EXISTS (
 			    SELECT 1 FROM ${this.#p}runs c
 			    WHERE r.supervision = 'drain' AND c.parent_run_id = r.run_id AND c.parent_close_policy = 'cancel'
 			      AND c.status NOT IN ('completed', 'failed', 'cancelled')
 			  )`;
+	}
+	async #drainCompletingRuns(): Promise<void> {
+		const now = this.#now();
+		const ready = this.#readyToComplete();
 		const candidates = await this.#db.query<{ run_id: string }>(`SELECT r.run_id ${ready}`);
 		for (const { run_id: runId } of candidates.rows) {
 			try {
@@ -600,10 +593,7 @@ export class PostgresDurableEngine implements DurableEngine {
 					).rows[0];
 					if (!row) return;
 					if (row.completion_json === null) throw new Error(`Completing run ${runId} has no saved outcome`);
-					const result: RunOutcome =
-						toNumber(row.cancel_requested) === 1
-							? { status: "cancelled", ...(row.cancel_reason === null ? {} : { reason: row.cancel_reason }) }
-							: decodeCandidateOutcome(row.completion_json);
+					const result = decodeCancellationRequest(row) ?? decodeCandidateOutcome(row.completion_json);
 					await commitTerminalTx(this.#runHost, tx, runId, result, now);
 					return result;
 				});
@@ -618,7 +608,6 @@ export class PostgresDurableEngine implements DurableEngine {
 	}
 
 	async #scheduleNextSweep(): Promise<void> {
-		if (this.#closing) return;
 		if (!this.#worker || !this.#workflows.size) {
 			if (this.#waiters.size > 0) this.#ensureSweepTimer();
 			return;
@@ -629,6 +618,7 @@ export class PostgresDurableEngine implements DurableEngine {
 
 	async #timeToNextWork(): Promise<number | undefined> {
 		const now = this.#now();
+		const params: PostgresValue[] = [];
 		const wakeRow = (
 			await this.#db.query<{
 				next_wake: number | string | null;
@@ -639,8 +629,9 @@ export class PostgresDurableEngine implements DurableEngine {
 				`SELECT
 				   (SELECT MIN(wake_at) FROM ${this.#p}runs WHERE status = 'suspended' AND wake_at IS NOT NULL) AS next_wake,
 				   (SELECT MIN(lease_expires_at) FROM ${this.#p}runs WHERE status = 'running' AND lease_expires_at IS NOT NULL) AS next_lease,
-				   (SELECT MIN(next_run_at) FROM ${this.#p}schedules WHERE paused = 0 AND next_run_at IS NOT NULL) AS next_sched,
-				   EXISTS (SELECT 1 FROM ${this.#p}runs WHERE status IN ('queued', 'completing')) AS has_queued`,
+				   (SELECT MIN(next_run_at) FROM ${this.#p}schedules r WHERE paused = 0 AND next_run_at IS NOT NULL AND ${workerFilter(this.#runHost, params, "schedule")}) AS next_sched,
+ (EXISTS (SELECT 1 FROM ${this.#p}runs r WHERE ${workerFilter(this.#runHost, params, "run")}) OR EXISTS (SELECT 1 ${this.#readyToComplete()})) AS has_queued`,
+				params,
 			)
 		).rows[0];
 		let soonest: number | undefined;
@@ -661,7 +652,7 @@ export class PostgresDurableEngine implements DurableEngine {
 		const controller = new AbortController();
 		const infraController = new AbortController();
 		if (toNumber(row.cancel_requested) === 1) {
-			controller.abort(new Error(row.cancel_reason ?? `Run ${runId} cancelled`));
+			abortRun(controller, runId, row.cancel_reason);
 		}
 		const doneDeferred = Promise.withResolvers<void>();
 		const exec: ActiveExecution = {
@@ -677,38 +668,48 @@ export class PostgresDurableEngine implements DurableEngine {
 		};
 		this.#active.set(runId, exec);
 
-		const renewIntervalMs = Math.min(2_147_483_647, Math.max(100, Math.floor(this.#leaseMs / 3)));
-		const renewTimer = setInterval(() => {
-			if (exec.shutdownAborted || exec.leaseLost || this.#closing) return;
-			void this.#db
-				.query<{ cancel_requested: number | string; cancel_reason: string | null }>(
+		const interval = Math.floor(this.#leaseMs / 3);
+		let pending: Promise<void> | undefined;
+		let finished = false;
+		const arm = () =>
+			scheduleDeadline(
+				Date.now() + interval,
+				() => {
+					pending = renew()
+						.catch(this.#runHost.reportError)
+						.then(() => {
+							if (!finished && !this.#closing && !exec.leaseLost) cancel = arm();
+						});
+				},
+				{ ref: false },
+			);
+		const renew = async () => {
+			const now = this.#now();
+			const [updated] = (
+				await this.#db.query<Pick<PgRunRow, "cancel_requested" | "cancel_reason">>(
 					`UPDATE ${this.#p}runs SET lease_expires_at = $1, updated_at = $2
-					 WHERE run_id = $3 AND status = 'running' AND lease_owner = $4 AND lease_epoch = $5
-					 RETURNING cancel_requested, cancel_reason`,
-					[this.#now() + this.#leaseMs, this.#now(), runId, this.#workerId, leaseEpoch],
+ WHERE run_id = $3 AND status = 'running' AND lease_owner = $4 AND lease_epoch = $5
+ RETURNING cancel_requested, cancel_reason`,
+					[now + this.#leaseMs, now, runId, this.#workerId, leaseEpoch],
 				)
-				.then((res) => {
-					const updated = res.rows[0];
-					if (!updated && !exec.shutdownAborted) {
-						exec.leaseLost = true;
-						infraController.abort(new LeaseLostError(runId));
-						return;
-					}
-					if (updated && toNumber(updated.cancel_requested) === 1 && !exec.controller.signal.aborted) {
-						exec.controller.abort(new Error(updated.cancel_reason ?? `Run ${runId} cancelled`));
-					}
-				})
-				.catch((error) => this.#reportError(error));
-		}, renewIntervalMs);
-		if (typeof renewTimer === "object" && "unref" in renewTimer) renewTimer.unref();
+			).rows;
+			if (finished) return;
+			if (!updated) {
+				exec.leaseLost = true;
+				infraController.abort(new LeaseLostError(runId));
+			} else if (toNumber(updated.cancel_requested) === 1) {
+				abortRun(controller, runId, updated.cancel_reason);
+			}
+		};
+		let cancel = arm();
 
 		void this.#cleanupScope
 			.exit(() => executeRun(this.#runHost, row, exec))
-			.catch((error) => {
-				if (!this.#closing) this.#reportError(error);
-			})
-			.finally(() => {
-				clearInterval(renewTimer);
+			.catch(this.#runHost.reportError)
+			.finally(async () => {
+				finished = true;
+				cancel();
+				await pending;
 				this.#active.delete(runId);
 				doneDeferred.resolve();
 				if (!this.#closing) this.#poke();
@@ -723,7 +724,7 @@ export class PostgresDurableEngine implements DurableEngine {
 		this.#shutdown.abort(new Error("Engine closed"));
 		this.#sweep?.cancel();
 		this.#sweep = undefined;
-		if (this.#pumpPromise) await this.#pumpPromise.catch((error) => this.#reportError(error));
+		await this.#pumpPromise;
 		while (this.#active.size > 0) {
 			const snapshot = [...this.#active.values()];
 			for (const exec of snapshot) {

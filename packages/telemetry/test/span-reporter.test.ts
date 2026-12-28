@@ -81,6 +81,9 @@ it("keeps completed reports independent of arrays and later writes through a ret
 	});
 	labels.push("changed");
 	retained.setAttributes({ stage: "late" });
+	retained.setStatus({ status: "error" });
+	expect(reports[0]?.outcome).toBe("ok");
+	expect(reporter.propagation.inject(reporter)).toBeUndefined();
 	expect(reports[0]?.attributes).toEqual({ labels: ["old"], stage: "build", attempts: [1] });
 });
 

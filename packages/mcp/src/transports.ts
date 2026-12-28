@@ -10,6 +10,7 @@ import {
 	MCP_STATELESS_VERSION,
 	type McpToolDefinition,
 	mcpTimeout,
+	transportError,
 	McpError,
 	HeaderMismatch,
 	isTransportMessage,
@@ -49,12 +50,10 @@ export class InMemoryMcpTransport implements McpTransport {
 	async close(): Promise<void> {
 		if (this.#closed) return;
 		this.#closed = true;
-		this.onclose?.();
 		const peer = this.#peer;
-		if (peer && !peer.#closed) {
-			peer.#closed = true;
-			peer.onclose?.();
-		}
+		if (peer) peer.#closed = true;
+		notifyObserver(() => this.onclose?.());
+		notifyObserver(() => peer?.onclose?.());
 	}
 }
 
@@ -344,8 +343,7 @@ export class HttpMcpTransport implements McpTransport {
 					throw new McpError(`MCP session cleanup failed (${res.status})`, res.status);
 				}
 			} catch (error) {
-				if (lifetime === this.#lifetime)
-					notifyObserver(() => this.onerror?.(error instanceof Error ? error : new McpError(String(error))));
+				if (lifetime === this.#lifetime) notifyObserver(() => this.onerror?.(transportError(error)));
 			}
 		}
 		if (lifetime === this.#lifetime) this.onclose?.();

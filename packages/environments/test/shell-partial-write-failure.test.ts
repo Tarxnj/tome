@@ -7,8 +7,9 @@ import { expect, test, vi } from "vitest";
 import { getOrThrow, ok } from "../src/execution-env.ts";
 import { NodeExecutionEnv } from "../src/node/index.ts";
 
-const disk = vi.hoisted((): { fail: boolean; failure: Error; wroteAfterFailure: boolean } => ({
+const disk = vi.hoisted((): { fail: boolean; emitOnly: boolean; failure: Error; wroteAfterFailure: boolean } => ({
 	fail: false,
+	emitOnly: false,
 	wroteAfterFailure: false,
 	failure: new Error("The spill device failed after its first write"),
 }));
@@ -34,7 +35,8 @@ vi.mock("node:fs", async (importOriginal) => {
 					done?.(error);
 					if (!error && disk.fail) {
 						disk.fail = false;
-						stream.destroy(disk.failure);
+						if (disk.emitOnly) stream.emit("error", disk.failure);
+						else stream.destroy(disk.failure);
 					}
 				};
 				return typeof encoding === "string" ? write(chunk, encoding, completed) : write(chunk, completed);
@@ -45,36 +47,44 @@ vi.mock("node:fs", async (importOriginal) => {
 	};
 });
 
-test("a storage failure after one saved prefix chunk reports the incomplete output and leaves the next command usable", async () => {
-	const cwd = await mkdtemp(join(tmpdir(), "tome-shell-storage-error-")),
-		path = join(cwd, "retained.log"),
-		env = new NodeExecutionEnv({ cwd });
-	vi.spyOn(env, "createTempFile").mockResolvedValueOnce(ok(path));
-	let delivered = 0;
-	disk.fail = true;
-	disk.wroteAfterFailure = false;
-	try {
-		const result = await env.exec(
-			[process.execPath, "-e", "process.stdout.write(Buffer.alloc(1024 * 1024, 88)); setInterval(() => {}, 1000)"],
-			{
-				spill: { afterBytes: 128 * 1024, afterLines: 1000000 },
-				timeout: 5,
-				onOutput(text) {
-					delivered += text.length;
+test.each([false, true])(
+	"a storage failure reports incomplete output and leaves commands usable (event only %s)",
+	async (emitOnly) => {
+		const cwd = await mkdtemp(join(tmpdir(), "tome-shell-storage-error-")),
+			path = join(cwd, "retained.log"),
+			env = new NodeExecutionEnv({ cwd });
+		vi.spyOn(env, "createTempFile").mockResolvedValueOnce(ok(path));
+		let delivered = 0;
+		disk.fail = true;
+		disk.emitOnly = emitOnly;
+		disk.wroteAfterFailure = false;
+		try {
+			const result = await env.exec(
+				[
+					process.execPath,
+					"-e",
+					"process.stdout.write(Buffer.alloc(1024 * 1024, 88)); setInterval(() => {}, 1000)",
+				],
+				{
+					spill: { afterBytes: 128 * 1024, afterLines: 1000000 },
+					timeout: 5,
+					onOutput(text) {
+						delivered += text.length;
+					},
 				},
-			},
-			context,
-		);
-		expect(disk.wroteAfterFailure).toBe(false);
-		expect(result).toMatchObject({ ok: false, error: { code: "unknown", cause: disk.failure } });
-		const saved = await readFile(path);
-		expect(saved.length).toBeGreaterThan(0);
-		expect(saved.length).toBeLessThan(delivered);
-		expect(getOrThrow(await env.exec([process.execPath, "-e", ""], undefined, context))).toEqual({ exitCode: 0 });
-	} finally {
-		disk.fail = false;
-		vi.restoreAllMocks();
-		await env.cleanup(context);
-		await rm(cwd, { recursive: true, force: true });
-	}
-});
+				context,
+			);
+			expect(disk.wroteAfterFailure).toBe(false);
+			expect(result).toMatchObject({ ok: false, error: { code: "unknown", cause: disk.failure } });
+			const saved = await readFile(path);
+			expect(saved.length).toBeGreaterThan(0);
+			expect(saved.length).toBeLessThan(delivered);
+			expect(getOrThrow(await env.exec([process.execPath, "-e", ""], undefined, context))).toEqual({ exitCode: 0 });
+		} finally {
+			disk.fail = false;
+			vi.restoreAllMocks();
+			await env.cleanup(context);
+			await rm(cwd, { recursive: true, force: true });
+		}
+	},
+);

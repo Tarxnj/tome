@@ -1,3 +1,5 @@
+import { saveStreamProgress } from "../src/store/stream-checkpoints.ts";
+import { MemoryConversationStore } from "../src/index.ts";
 import { BACKGROUND_CONTEXT } from "@tome/spine/context";
 import type { SignalSubscription } from "@tome/core/engine";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -140,4 +142,33 @@ describe.each(stores)("$name progress and signals", ({ open }) => {
 		expect(callbacks).toBe(0);
 		expect(await store.getActiveRun(id)).toBeUndefined();
 	});
+});
+
+it("separates drafts with the same run key and reports unavailable checkpoint storage", async () => {
+	const store = new MemoryConversationStore();
+	try {
+		const a = await store.createConversation(),
+			b = await store.createConversation();
+		await store.putProgress(a.id, "run", "first", draft);
+		await store.putProgress(b.id, "run", "first", { ...draft, output: "separate" });
+		expect(await store.listProgress(a.id)).toMatchObject([{ payload: draft }]);
+		Object.defineProperty(store, "putProgress", { value: undefined });
+		await expect(saveStreamProgress(store, b.id, "run", "second", draft)).rejects.toThrow(
+			/does not support streaming/,
+		);
+		expect(await store.listProgress(b.id)).toMatchObject([{ payload: { output: "separate" } }]);
+	} finally {
+		await store.close();
+	}
+});
+
+it("does not treat a malformed subscription list as an empty list", async () => {
+	const store = new MemoryConversationStore();
+	try {
+		await expect(Reflect.apply(store.consumeSignal, store, ["run", {}])).rejects.toThrow(
+			/Invalid signal subscriptions/,
+		);
+	} finally {
+		await store.close();
+	}
 });

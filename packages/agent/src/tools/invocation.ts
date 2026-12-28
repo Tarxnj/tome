@@ -5,12 +5,11 @@ import { withAbortSignal, withoutAbortSignal, type Context } from "@tome/spine/c
 import { cloneJson, copyJson, jsonEqual, type JsonValue, type JsonObject } from "@tome/spine/json";
 import { OutputBuffer, PROGRESS_BYTES_PER_SECOND, Progress, type BoundedOutput } from "@tome/spine/output";
 import { invalidPark, isToolPark, parkOrigins, type ParkCarrier } from "../agents/tool-suspension.ts";
-import { readDefinedState, updateDefinedState, writeDefinedState } from "../conversations/state.ts";
+import { conversationAccess } from "../conversations/state.ts";
 import { errorMessage } from "../errors.ts";
 import { createWorkflowLauncher, type WorkflowRequest } from "../runtime/extension-workflows.ts";
 import type { ChildRunHandle, EngineJsonValue, RunOutcome } from "@tome/core/engine";
 import { isEngineInterruption } from "../execution/interruption.ts";
-import type { ForkStatePolicy } from "../conversations/conversation-records.ts";
 import type {
 	NestedCallOptions,
 	NestedToolCall,
@@ -28,20 +27,37 @@ import {
 	toolProgressKeyForStep,
 	validateAndPrepareArgs,
 } from "./tool-preparation.ts";
-import { copyArguments, copyToolWake, toolMemoKey } from "./tool-input.ts";
+import { callMemoKey, copyArguments, copyToolWake, toolMemoKey } from "./tool-input.ts";
 import { runNested } from "./nested-invocation.ts";
 
 export async function executeSingleInvocation(params: SingleInvocationParams): Promise<SingleInvocationOutcome> {
 	const { host, conversationId, runId, call, tool, args, emitProgress, signal, context } = params;
+	let ended = false;
+	const ensureOpen = () => {
+		if (ended) throw new Error(`Tool call ${call.id} has settled`);
+	};
 	const memoStepKey = params.memoStepKey ?? params.stepKey;
 	const memoRunId = params.memoRunId ?? runId;
 	const readCallMemo = async <T>(prefix: string, key: string, ctx: Context): Promise<T | undefined> => {
-		const scopeKey = `${prefix}-v2:${memoRunId}:${memoStepKey}:${key}`;
+		const scopeKey = callMemoKey(prefix, memoRunId, memoStepKey, key);
 		const current = await host.store.getMemo<T>(scopeKey, ctx);
 		if (current !== undefined) return current;
-		for (const legacy of new Set([...(params.legacyStepKeys ?? []), params.stepKey, memoStepKey])) {
-			const saved = await host.store.getMemo<T>(`${prefix}:${memoRunId}:${legacy}:${key}`, ctx);
-			if (saved !== undefined) return host.store.putMemo(scopeKey, saved, { ifAbsent: true }, ctx);
+		const legacySteps = new Set([
+			...(prefix === "nested-started" || prefix === "nested-wait" ? [memoStepKey] : []),
+			...(params.legacyStepKeys ?? []),
+			params.stepKey,
+			memoStepKey,
+		]);
+		const legacyKeys = [
+			`${prefix}-v2:${memoRunId}:${memoStepKey}:${key}`,
+			...Array.from(legacySteps, (step) => `${prefix}:${memoRunId}:${step}:${key}`),
+		];
+		for (const legacy of legacyKeys) {
+			const saved = await host.store.getMemo<T>(legacy, ctx);
+			if (saved !== undefined) {
+				ensureOpen();
+				return host.store.putMemo(scopeKey, saved, { ifAbsent: true }, ctx);
+			}
 		}
 		return undefined;
 	};
@@ -59,9 +75,8 @@ export async function executeSingleInvocation(params: SingleInvocationParams): P
 	};
 	const persistEnabled = settings.progress.persist !== false && host.store.putProgress !== undefined;
 	const persistContext = withoutAbortSignal(context);
-	let ended = false;
 	const persistToolProgress = async (snap: BoundedOutput): Promise<void> => {
-		if (!persistEnabled || !host.store.putProgress) return;
+		if (!persistEnabled || (snap.text.length === 0 && detailsValue === undefined && !diagnostics.length)) return;
 		await saveStreamProgress(
 			host.store,
 			conversationId,
@@ -85,7 +100,6 @@ export async function executeSingleInvocation(params: SingleInvocationParams): P
 	};
 	const progress = new Progress(
 		async () => {
-			if (ended) return 0;
 			const snap = buffer.snapshot();
 			if (emitProgress) {
 				host.stream.publish({
@@ -97,16 +111,10 @@ export async function executeSingleInvocation(params: SingleInvocationParams): P
 					droppedBytes: snap.droppedBytes,
 					droppedLines: snap.droppedLines,
 					...(detailsValue === undefined ? {} : { details: copyJson(detailsValue) }),
-					...(diagnostics.length ? { diagnostics: [...diagnostics] } : {}),
+					...(diagnostics.length ? { diagnostics: cloneJson(diagnostics) } : {}),
 				});
 			}
-			if (
-				!ended &&
-				persistEnabled &&
-				(snap.text.length > 0 || detailsValue !== undefined || diagnostics.length > 0)
-			) {
-				await persistToolProgress(snap);
-			}
+			await persistToolProgress(snap);
 			return new TextEncoder().encode(snap.text).byteLength;
 		},
 		(error) => {
@@ -149,7 +157,7 @@ export async function executeSingleInvocation(params: SingleInvocationParams): P
 		nestedCtx: Context,
 		nestedOpts?: NestedCallOptions & { readonly wait?: boolean },
 	): Promise<NestedToolExecutionResult | NestedToolCall> {
-		if (ended) throw new Error(`Tool call ${call.id} has settled`);
+		ensureOpen();
 		signal.throwIfAborted();
 		const seq = ++nestedCounter;
 		const key = nestedOpts?.key ?? (execRoundIndex > 0 ? `r${execRoundIndex}:nested-${seq}` : `nested-${seq}`);
@@ -257,22 +265,21 @@ export async function executeSingleInvocation(params: SingleInvocationParams): P
 					childPromises.push(run);
 					return run;
 				},
-				() => {
-					if (ended) throw new Error(`Tool call ${call.id} has settled`);
-				},
+				ensureOpen,
 			)
 		: undefined;
 
+	const taskTree = host.engine?.taskTreeSource?.bind(host.engine);
 	const api: ToolExecutionApi & ParkCarrier = {
 		[parkOrigins]: origins,
-		...(params.startChild && host.engine?.taskTreeSource
+		...(startChild && taskTree
 			? {
-					async suspendedNestedRunIds(keys: readonly string[]) {
+					async suspendedNestedRunIds(request: readonly string[]) {
+						ensureOpen();
+						const keys = [...request];
 						const ids = keys.flatMap((key) => activeNested.get(key) ?? []);
 						if (!ids.length || ids.length !== keys.length) return;
-						const source = host.engine?.taskTreeSource?.(runId);
-						if (!source) return;
-						const { value } = await source.read(context);
+						const { value } = await taskTree(runId).read(context);
 						const waiting = new Set(
 							value.nodes
 								.filter(
@@ -318,16 +325,14 @@ export async function executeSingleInvocation(params: SingleInvocationParams): P
 		...(params.wake === undefined ? {} : { wake: copyToolWake(params.wake) }),
 		agent: (c?: Context) => host.resolveAgent(conversationId, c ?? context),
 		now: () => host.now(),
-		entry: (id, c) => host.store.getEntry(conversationId, id, c ?? context),
-		entries: (query = {}, limit = 100, cursor, c) =>
-			host.store.scanEntries({ ...query, conversationId }, limit, cursor, c ?? context),
+		...conversationAccess(host.store, conversationId, context, ensureOpen),
 		...(runWorkflow === undefined ? {} : { runWorkflow }),
 		output(chunk, skipped) {
-			if (ended) throw new Error(`Tool call ${call.id} has settled`);
+			ensureOpen();
 			if (buffer.push(chunk, skipped)) progress.mark();
 		},
 		retainedOutput() {
-			if (ended) throw new Error(`Tool call ${call.id} has settled`);
+			ensureOpen();
 			const snap = buffer.snapshot();
 			return {
 				text: snap.text,
@@ -337,26 +342,15 @@ export async function executeSingleInvocation(params: SingleInvocationParams): P
 			};
 		},
 		diagnostic(diag) {
-			if (ended) throw new Error(`Tool call ${call.id} has settled`);
+			ensureOpen();
 			diagnostics.push(cloneJson(diag));
 			progress.mark();
 		},
 		details(value) {
-			if (ended) throw new Error(`Tool call ${call.id} has settled`);
+			ensureOpen();
 			detailsValue = copyJson(value, { omitUndefinedProperties: true });
 			progress.mark();
 		},
-		getState: <T = JsonValue>(namespace: string, c?: Context) =>
-			host.store.getState<T>(conversationId, namespace, undefined, c ?? context),
-		putState: <T = JsonValue>(
-			namespace: string,
-			value: T,
-			putOpts?: { readonly forkPolicy?: ForkStatePolicy },
-			c?: Context,
-		) => host.store.putState(conversationId, namespace, value, putOpts, c ?? context),
-		readState: (state, c) => readDefinedState(host.store, conversationId, state, undefined, c ?? context),
-		writeState: (state, value, c) => writeDefinedState(host.store, conversationId, state, value, c ?? context),
-		updateState: (state, updater, c) => updateDefinedState(host.store, conversationId, state, updater, c ?? context),
 		getMemo: <T = JsonValue>(key: string, c?: Context) => readCallMemo<T>("tool-memo", key, c ?? context),
 		putMemo: async <T = JsonValue>(
 			key: string,
@@ -364,14 +358,20 @@ export async function executeSingleInvocation(params: SingleInvocationParams): P
 			memoOpts?: { readonly ifAbsent?: boolean },
 			c?: Context,
 		) => {
-			if (memoOpts?.ifAbsent) await readCallMemo<T>("tool-memo", key, c ?? context);
+			ensureOpen();
+			if (memoOpts?.ifAbsent) {
+				await readCallMemo<T>("tool-memo", key, c ?? context);
+				ensureOpen();
+			}
 			return host.store.putMemo<T>(toolMemoKey(memoRunId, memoStepKey, key), value, memoOpts, c ?? context);
 		},
 		updateStateWithMemo: async (namespace, updater, memo, options, c) => {
+			ensureOpen();
 			if (!host.store.updateStateWithMemo) {
 				throw new Error("ConversationStore does not support atomic state and memo updates");
 			}
 			await readCallMemo("tool-memo", memo.key, c ?? context);
+			ensureOpen();
 			return host.store.updateStateWithMemo(
 				conversationId,
 				namespace,
@@ -450,6 +450,7 @@ export async function executeSingleInvocation(params: SingleInvocationParams): P
 		};
 	} finally {
 		ended = true;
+		const drained = progress.stop();
 		const unwindReason = parked
 			? new ToolParkUnwindError(`Parent tool call ${call.id} parked`)
 			: (interruption ?? signal.reason ?? new Error(`Parent tool call ${call.id} finished`));
@@ -465,13 +466,10 @@ export async function executeSingleInvocation(params: SingleInvocationParams): P
 			}
 		} finally {
 			buffer.end();
-			await progress.stop();
-			if (persistEnabled && (interruption || signal.aborted)) {
+			await drained;
+			if (interruption || signal.aborted) {
 				try {
-					const snap = buffer.snapshot();
-					if (snap.text.length > 0 || detailsValue !== undefined || diagnostics.length > 0) {
-						await persistToolProgress(snap);
-					}
+					await persistToolProgress(buffer.snapshot());
 				} catch (error) {
 					host.report(error, { kind: "host_error", callback: "store.putProgress" }, persistContext);
 				}

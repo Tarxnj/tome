@@ -1,20 +1,24 @@
-import { randomUUID } from "node:crypto";
-import { errorMessage } from "../error-message.ts";
+import { errorMessage, warn } from "../error-message.ts";
+import type { Contribution } from "./catalog.ts";
+import type { ObjectService } from "../objects/service.ts";
 import type { SharedResources } from "./permissions.ts";
 
 /** Routes, shared resources and cleanup returned from a plugin's start callback. */
-export type PluginHandlers<Request, Transaction = never> = {
+export type PluginHandlers<Request, Transaction = never, Principal = Request> = {
 	resources?: SharedResources<Transaction>;
+	/** The host stamps each object connection with the authenticated principal. */
+	objects?: readonly ObjectService<Principal>[];
+	contributions?: readonly Contribution[];
 	handle?: (request: Request) => boolean | Promise<boolean>;
 	close?(): void | Promise<void>;
 };
 
 /** Keep one revision alive until all requests and tools using its handlers finish. */
-export class PluginService<Request, Transaction> {
+export class PluginService<Request, Transaction, Principal = Request> {
 	readonly #pending = new Set<Promise<unknown>>();
 	readonly name: string;
 	readonly revision: number;
-	readonly instance = randomUUID();
+	readonly instance = globalThis.crypto.randomUUID();
 	validateResources() {
 		const api = this.app.resources;
 		if (api === undefined) return;
@@ -28,8 +32,8 @@ export class PluginService<Request, Transaction> {
 		)
 			throw new Error("Invalid shared resource service.");
 	}
-	app: PluginHandlers<Request, Transaction>;
-	constructor(name: string, app: PluginHandlers<Request, Transaction>, revision = 1) {
+	app: PluginHandlers<Request, Transaction, Principal>;
+	constructor(name: string, app: PluginHandlers<Request, Transaction, Principal>, revision = 1) {
 		this.name = name;
 		this.app = app;
 		this.revision = revision;
@@ -60,7 +64,7 @@ export class PluginService<Request, Transaction> {
 		try {
 			await this.app.close?.();
 		} catch (error) {
-			process.emitWarning(`Closing ${this.name}: ${errorMessage(error)}`);
+			warn(`Closing ${this.name}: ${errorMessage(error)}`);
 		}
 	}
 }

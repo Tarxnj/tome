@@ -13,6 +13,8 @@ In a source checkout run `npm run build`. For another application, [install the 
 | `@tome/core/engine` | Engine and workflow interfaces, factories, checkpoints, transactions, replay, signals, schedules and run records.                       |
 | `@tome/core`        | `snapshotScheduleOptions` captures schedule input before a write. `watchActivityDeadlines` tracks one attempt's timeout and heartbeats. |
 
+`resolveMaxReclaims` validates the recovery limit used by both SQL workers. The default allows five interruptions. Set `0` to fail the first reclaim or `Infinity` to retry without a limit. Other values must be non-negative safe integers.
+
 `resolveStepOptions` captures retry and timeout settings for one step. Use those values for each attempt. `watchActivityDeadlines` returns `heartbeat()` to renew the idle deadline and `close()` to release both timers. If the runner waits for an activity to finish after cancellation, pass a separate wait controller as the fifth argument. The deadline also interrupts that wait. [Engine guide](../../docs/engines.md)
 
 ## Start with a checkpoint
@@ -28,6 +30,8 @@ Engine authors can call `registerWorkflowDefinitions(registry, workflows, activi
 Use `snapshotRunOptions()` and `snapshotSignalWait()` before yielding control. The engine then uses the same run, signal name and key it validated. Workflow children may use `cancel` or `abandon` as their parent close policy. Activity children must stay owned.
 
 For schedules, use `snapshotScheduleOptions()` from `@tome/core` before writing a definition or patch. Use `assertScheduleId()` for lookups and mutations and `snapshotScheduleFilter()` for list queries. Schedule IDs, workflow names and concurrency keys must be well-formed Unicode text without NUL. Versions and run limits must be positive safe integers. A patch can use `null` to clear the version, concurrency key, run limit or metadata.
+
+Use `scheduleRunOptions(record, scheduledFor)` from `@tome/core/engine` for a timer. Pass a fresh nonce as the third argument for a manual trigger. Only count a new run and cancel its predecessor after successful admission. In a SQL engine, `scheduleRunValues(record, runId, now, due)` returns the timestamp, run ID, count, pause flag, next run time, update time and schedule ID for that transaction. Pass `{ scheduledFor, following }` for a timer. Omit `due` for a manual run to preserve the timer. Reaching the run limit pauses either kind of schedule. [Scheduling rules](../../docs/spec.md#native-scheduling-and-recovery)
 
 When implementing a SQL adapter, call `prepareRunMigration()` before opening the transaction, then check `applies()` against the locked run. `buildWorkflowMigration()` decodes the stored steps, runs the synchronous migration and returns the replacements for the adapter to commit together. [Workflow upgrades](../../docs/operations.md#upgrade-in-flight-workflows)
 

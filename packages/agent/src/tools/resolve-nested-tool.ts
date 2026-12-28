@@ -35,6 +35,7 @@ export async function resolveNestedTool(
 	for (;;) {
 		context.abortSignal?.throwIfAborted();
 		const token = host.gateRegistryToken?.();
+		const observed = token ?? host.registry.snapshot();
 		const agent = await host.resolveAgent(conversationId, context);
 		if (namespace === undefined) return { agent, token, tool: agent.callable.find((t) => t.name === name) };
 		const { byTool, declared } = toolNamespaces(agent.extensions);
@@ -51,7 +52,7 @@ export async function resolveNestedTool(
 		const timer = setTimeout(() => changed.resolve(false), remaining);
 		try {
 			// A reload during the asynchronous lookup must also wake this call.
-			if (token !== host.gateRegistryToken?.()) continue;
+			if (observed !== (host.gateRegistryToken?.() ?? host.registry.snapshot())) continue;
 			if (!(await raceWithAbort(changed.promise, context.abortSignal)))
 				return { agent, token, tool, connecting: true };
 		} finally {

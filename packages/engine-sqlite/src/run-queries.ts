@@ -84,7 +84,7 @@ export async function getRunHistory(host: SqliteEngineHost, runId: string): Prom
 
 export async function listRuns(
 	host: SqliteEngineHost,
-	options: ListRunsOptions = {},
+	options: ListRunsOptions,
 ): Promise<{ readonly items: readonly EngineRunRecord[]; readonly next?: string }> {
 	const limit =
 		options.limit !== undefined && Number.isFinite(options.limit) ? Math.max(1, Math.floor(options.limit)) : 100;
@@ -129,7 +129,7 @@ export async function listRuns(
 	};
 }
 
-export async function purgeSettledRuns(host: SqliteEngineHost, options: PurgeRunsOptions = {}): Promise<number> {
+export async function purgeSettledRuns(host: SqliteEngineHost, options: PurgeRunsOptions): Promise<number> {
 	host.ensureWritable();
 	if (host.isClosing()) throw new Error("Engine is closed");
 	const statuses = options.statuses === undefined ? ["completed", "failed", "cancelled"] : [...options.statuses];
@@ -182,33 +182,20 @@ export async function waitForRun<R extends EngineJsonValue = EngineJsonValue>(
 	if (settled) return settled;
 
 	return new Promise<RunOutcome<R>>((resolve, reject) => {
-		let set = host.waiters.get(runId);
-		if (!set) {
-			set = new Set();
-			host.waiters.set(runId, set);
-		}
-		let settledWaiter = false;
+		const set = host.waiters.get(runId) ?? new Set<LocalWaiter>();
+		host.waiters.set(runId, set);
+		const onAbort = () => waiter.reject(signal.reason ?? new Error("Aborted"));
 		const cleanup = () => {
-			set?.delete(waiter);
-			if (set && set.size === 0) host.waiters.delete(runId);
+			set.delete(waiter);
+			if (!set.size) host.waiters.delete(runId);
 			signal.removeEventListener("abort", onAbort);
-		};
-		const onAbort = () => {
-			if (settledWaiter) return;
-			settledWaiter = true;
-			cleanup();
-			reject(signal.reason ?? new Error("Aborted"));
 		};
 		const waiter: LocalWaiter = {
 			resolve(outcome) {
-				if (settledWaiter) return;
-				settledWaiter = true;
 				cleanup();
 				resolve(cloneJson(outcome) as RunOutcome<R>);
 			},
 			reject(error) {
-				if (settledWaiter) return;
-				settledWaiter = true;
 				cleanup();
 				reject(error);
 			},
@@ -219,16 +206,16 @@ export async function waitForRun<R extends EngineJsonValue = EngineJsonValue>(
 		void host.db
 			.get<RunRow>(`SELECT * FROM ${host.prefix}runs WHERE run_id = ?`, runId)
 			.then((recheck) => {
-				if (settledWaiter) return;
+				if (!set.has(waiter)) return;
 				if (!recheck) {
 					waiter.reject(new Error(`Unknown run: ${runId}`));
 					return;
 				}
 				const done = decodeRunOutcome(recheck);
-				if (done && set?.has(waiter)) waiter.resolve(done);
+				if (done) waiter.resolve(done);
 			})
 			.catch((error) => {
-				if (settledWaiter) return;
+				if (!set.has(waiter)) return;
 				host.reportError(error);
 				waiter.reject(error);
 			});

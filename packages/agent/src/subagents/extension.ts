@@ -1,4 +1,5 @@
 import { Type } from "@tome/ai";
+import type { Context } from "@tome/spine/context";
 import { CALL_IDENTITY, needsCallIdentity } from "../tools/tool-input.ts";
 import { defineExtension, defineTool, section, type AgentBlueprint } from "../extensions/agent-definitions.ts";
 import type { AgentRuntime } from "../runtime/agent-runtime.ts";
@@ -8,6 +9,7 @@ import type { Extension } from "../extensions/agent-extension.ts";
 import type { ToolExecutionApi, ToolRegistration } from "../tools/tool-execution.ts";
 import {
 	cancelChildRequest,
+	cancelChildRequests,
 	cancelSubagents,
 	DEFAULT_MAX_SUBAGENT_DEPTH,
 	isAgentBlueprint,
@@ -15,7 +17,12 @@ import {
 	spawnSubagent,
 	type SubagentRecord,
 } from "./subagent-lifecycle.ts";
-import { DEFAULT_TASK_GRAPH_CONCURRENCY, advanceTaskGraph, type TaskGraphNode } from "./task-graph.ts";
+import {
+	DEFAULT_TASK_GRAPH_CONCURRENCY,
+	advanceTaskGraph,
+	type TaskGraphNode,
+	type TaskGraphSnapshot,
+} from "./task-graph.ts";
 
 async function delegationKey(api: ToolExecutionApi) {
 	const identity = await api.getMemo(CALL_IDENTITY);
@@ -51,32 +58,26 @@ export function createSubagentsExtension<T extends ToolRegistration = ToolRegist
 	const maxDepth = options.maxDepth ?? DEFAULT_MAX_SUBAGENT_DEPTH;
 	const maxConcurrency = options.maxConcurrency ?? DEFAULT_TASK_GRAPH_CONCURRENCY;
 
+	async function scope(id: ConversationId, context: Context) {
+		const runtime = options.runtime();
+		const parentConversation = await runtime.openConversation(id, context);
+		if (!parentConversation) throw new Error("The parent conversation is unavailable");
+		return { runtime, parentConversation };
+	}
 	const resolveRoleAgent = (
 		role: string | undefined,
 		instructions: string | undefined,
 		activeTools: readonly string[] | undefined,
 	): AgentBlueprint<T> | AgentChange | undefined => {
 		const preset = role && Object.hasOwn(roles, role) ? roles[role] : undefined;
-		if (isAgentBlueprint(preset)) {
-			if (instructions === undefined && activeTools === undefined) return preset;
-			return {
-				...preset,
-				config: {
-					...preset.config,
-					...(instructions === undefined ? {} : { instructions }),
-					...(activeTools === undefined ? {} : { activeTools }),
-				},
-			};
-		}
-		const baseChange: AgentChange = preset ?? {};
-		if (instructions === undefined && activeTools === undefined && Object.keys(baseChange).length === 0) {
-			return undefined;
-		}
-		return {
-			...baseChange,
+		if (instructions === undefined && activeTools === undefined) return preset;
+		const change = {
 			...(instructions === undefined ? {} : { instructions }),
 			...(activeTools === undefined ? {} : { activeTools }),
 		};
+		return isAgentBlueprint(preset)
+			? { ...preset, config: { ...preset.config, ...change } }
+			: { ...preset, ...change };
 	};
 
 	function report(
@@ -119,10 +120,9 @@ export function createSubagentsExtension<T extends ToolRegistration = ToolRegist
 		}),
 		replay: "safe",
 		async execute(args, api, context) {
-			const runtime = options.runtime();
-			const parentConversation = await runtime.openConversation(api.conversationId, context);
+			const { runtime, parentConversation } = await scope(api.conversationId, context);
 			if (api.wake?.kind === "children") {
-				const children = parentConversation ? await listSubagents(runtime, parentConversation, context) : [];
+				const children = await listSubagents(runtime, parentConversation, context);
 				const child = typeof api.checkpoint === "string" ? indexChildren(children)(api.checkpoint) : undefined;
 				if (!child || child.status === "running") throw new Error("Missing settled subagent");
 				return report(child);
@@ -136,7 +136,7 @@ export function createSubagentsExtension<T extends ToolRegistration = ToolRegist
 				owned: args.owned ?? true,
 				parentRunId: api.runId,
 				idempotencyKey: await delegationKey(api),
-				...(parentConversation === undefined ? {} : { parentConversation }),
+				parentConversation,
 				context,
 			});
 			if (args.wait === false) {
@@ -179,9 +179,8 @@ export function createSubagentsExtension<T extends ToolRegistration = ToolRegist
 		}),
 		replay: "safe",
 		async execute(args, api, context) {
-			const runtime = options.runtime();
-			const parentConversation = await runtime.openConversation(api.conversationId, context);
-			const existing = parentConversation ? await listSubagents(runtime, parentConversation, context) : [];
+			const { runtime, parentConversation } = await scope(api.conversationId, context);
+			const existing = await listSubagents(runtime, parentConversation, context);
 			const byId = indexChildren(existing);
 			const records = args.ids.map((id) => {
 				const record = byId(id);
@@ -196,13 +195,8 @@ export function createSubagentsExtension<T extends ToolRegistration = ToolRegist
 					return record.runId;
 				});
 				const failed = args.policy === "failFast" && finished.some((record) => record.status !== "completed");
-				if (failed) {
-					for (const record of pending) {
-						const child = await runtime.openConversation(record.conversationId, context);
-						if (child)
-							await cancelChildRequest(runtime, child, record, "Sibling subagent failed (failFast)", context);
-					}
-				}
+				if (failed)
+					await cancelChildRequests(runtime, pending, "Sibling subagent failed (failFast)", context, "report");
 				return {
 					kind: "wait",
 					runIds,
@@ -242,9 +236,8 @@ export function createSubagentsExtension<T extends ToolRegistration = ToolRegist
 		parameters: Type.Object({}),
 		replay: "safe",
 		async execute(_args, api, context) {
-			const runtime = options.runtime();
-			const parentConversation = await runtime.openConversation(api.conversationId, context);
-			const items = parentConversation ? await listSubagents(runtime, parentConversation, context) : [];
+			const { runtime, parentConversation } = await scope(api.conversationId, context);
+			const items = await listSubagents(runtime, parentConversation, context);
 			const text =
 				items.length === 0
 					? "No subagents spawned in this conversation."
@@ -282,11 +275,10 @@ export function createSubagentsExtension<T extends ToolRegistration = ToolRegist
 		}),
 		replay: "unsafe",
 		async execute(args, api, context) {
-			const runtime = options.runtime();
+			const { runtime, parentConversation } = await scope(api.conversationId, context);
 			const reason = args.reason ?? "Cancelled by parent agent";
 			if (args.id !== undefined) {
-				const parentConversation = await runtime.openConversation(api.conversationId, context);
-				const items = parentConversation ? await listSubagents(runtime, parentConversation, context) : [];
+				const items = await listSubagents(runtime, parentConversation, context);
 				const found = indexChildren(items)(args.id);
 				if (found && found.status !== "running")
 					return { output: [{ type: "text", text: `Subagent ${args.id} already settled.` }] };
@@ -296,8 +288,7 @@ export function createSubagentsExtension<T extends ToolRegistration = ToolRegist
 					return { output: [{ type: "text", text: `Subagent ${args.id} is no longer running.` }] };
 				return { output: [{ type: "text", text: `Cancelled subagent ${args.id}.` }] };
 			}
-			const parentConversation = await runtime.openConversation(api.conversationId, context);
-			const count = parentConversation ? await cancelSubagents(runtime, parentConversation, reason, context) : 0;
+			const count = await cancelSubagents(runtime, parentConversation, reason, context);
 			return { output: [{ type: "text", text: `Cancelled ${count} running subagent(s).` }] };
 		},
 	});
@@ -328,8 +319,7 @@ export function createSubagentsExtension<T extends ToolRegistration = ToolRegist
 		}),
 		replay: "unsafe",
 		async execute(args, api, context) {
-			const runtime = options.runtime();
-			const parentConversation = await runtime.openConversation(api.conversationId, context);
+			const { runtime, parentConversation } = await scope(api.conversationId, context);
 			const nodes: TaskGraphNode<T>[] = args.tasks.map((task) => {
 				const agent = resolveRoleAgent(task.role, task.instructions, task.activeTools);
 				return {
@@ -353,42 +343,14 @@ export function createSubagentsExtension<T extends ToolRegistration = ToolRegist
 					failurePolicy: args.failurePolicy ?? "skipDependents",
 					parentRunId: api.runId,
 					idempotencyKeyPrefix: key,
-					...(parentConversation === undefined ? {} : { parentConversation }),
+					parentConversation,
 					context,
 				},
 				parked,
 			);
 			if (parked.size) return { kind: "wait", policy: "any", runIds: [...parked.keys()] };
 
-			const ordered = snapshot.order.map((nodeId) => {
-				const result = snapshot.nodes[nodeId];
-				if (!result) throw new Error(`Missing result for ${nodeId}`);
-				return result;
-			});
-			const lines = ordered.map((r) => {
-				return r.status === "completed"
-					? `### ${r.id} [completed]\n${r.answerText || "(no text output)"}`
-					: `### ${r.id} [${r.status}]\n${r.error ?? "Did not complete"}`;
-			});
-			return {
-				output: [
-					{ type: "text", text: `Task graph ${snapshot.id} (${snapshot.status}):\n\n${lines.join("\n\n")}` },
-				],
-				isError: snapshot.status !== "completed",
-				details: {
-					id: snapshot.id,
-					status: snapshot.status,
-					order: [...snapshot.order],
-					nodes: Object.fromEntries(
-						ordered.map((r) => {
-							return [
-								r.id,
-								{ status: r.status, conversationId: r.conversationId ? Number(r.conversationId) : null },
-							];
-						}),
-					),
-				},
-			};
+			return graphReport(snapshot);
 		},
 	});
 
@@ -418,4 +380,33 @@ export function createSubagentsExtension<T extends ToolRegistration = ToolRegist
 		],
 		...(sections.length > 0 ? { sections } : {}),
 	});
+}
+
+export function graphReport(snapshot: TaskGraphSnapshot) {
+	const ordered = snapshot.order.map((nodeId) => {
+		const result = Object.hasOwn(snapshot.nodes, nodeId) && snapshot.nodes[nodeId];
+		if (!result) throw new Error(`Missing result for ${nodeId}`);
+		return result;
+	});
+	const lines = ordered.map((r) => {
+		return r.status === "completed"
+			? `### ${r.id} [completed]\n${r.answerText || "(no text output)"}`
+			: `### ${r.id} [${r.status}]\n${r.error ?? "Did not complete"}`;
+	});
+	return {
+		output: [
+			{ type: "text" as const, text: `Task graph ${snapshot.id} (${snapshot.status}):\n\n${lines.join("\n\n")}` },
+		],
+		isError: snapshot.status !== "completed",
+		details: {
+			id: snapshot.id,
+			status: snapshot.status,
+			order: [...snapshot.order],
+			nodes: Object.fromEntries(
+				ordered.map((r) => {
+					return [r.id, { status: r.status, conversationId: r.conversationId ?? null }];
+				}),
+			),
+		},
+	};
 }

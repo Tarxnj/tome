@@ -1,3 +1,4 @@
+import { WorkspaceOutlet } from "@/extensions/workspace-parts";
 import { useLabels } from "@/lib/language";
 import { Schedule, canSchedule, schedulingAvailable } from "../../inbox/web/automations";
 import { latestReply } from "../latest-reply";
@@ -7,35 +8,45 @@ import { SearchResult } from "./search-result";
 import { isModalOpen, useViewport } from "@/lib/use-viewport";
 import { PageRequest } from "@/components/page-request";
 import { modelSelection } from "../../providers/model-selection";
-import { PreviewDraftSchema, canUseApp, type McpServerConfig } from "@tome/shared";
+import {
+	PreviewDraftSchema,
+	canUseApp,
+	type McpServerConfig,
+	type ChannelDetail,
+	type ApprovalDecision,
+	type DiscussionSummary,
+	type ModelCatalogue,
+	type Skill,
+	type TranscriptMessage,
+} from "@tome/shared";
 import { Type } from "typebox";
 import { type Navigate, channelPath } from "../../../web/src/lib/workspace-routes";
 import { ShareButton, ShareSetup } from "../../sharing/web/share-button";
 import { readPreference, writePreference } from "@/lib/device-preferences";
 import { QuoteSelection } from "./quote-selection";
 import { WorkLocation } from "../../devices/web/work-location";
-import { groupMessages, MessageQueue } from "./message-queue";
+import { groupMessages, MessageQueue, SendingMessage } from "./message-queue";
 import { AgentBar } from "../../subagents/web/agent-bar";
 import { mergeLiveReply, unreadReplyAt } from "./live-reply";
+import { useReplySteps } from "./reply-steps";
 import { useReadReceipt } from "./use-read-receipt";
 import { exportTranscript, previousInput, prependHistory, refreshHistory } from "./transcript-history";
 import { availablePanels } from "../../workspace/web/project-view";
 import { useLayout } from "../../workspace/web/layout";
-import type {
-	ChannelDetail,
-	ApprovalDecision,
-	DiscussionSummary,
-	ModelCatalogue,
-	Skill,
-	TranscriptMessage,
-} from "@tome/shared";
-import { ArrowLeft01Icon, ComputerIcon, SidebarRight01Icon, CommandLineIcon } from "@hugeicons/core-free-icons";
+import {
+	ArrowLeft01Icon,
+	ComputerIcon,
+	SidebarRight01Icon,
+	CommandLineIcon,
+	TimelineIcon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { NavigationMenu, OpenNavigation, MobileNavigation } from "../../workspace/web/mobile-navigation";
 import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMessageRequest } from "./use-message-request";
 import { useConversationDraft } from "./conversation-draft";
+import { AnswerDraft, useAnswerDraft } from "./answer-draft";
 import { useCompaction } from "./compaction";
 
 import { SubagentThreads } from "../../subagents/web/threads";
@@ -44,7 +55,7 @@ import { ThreadSidebar } from "../../workspace/web/thread-sidebar";
 import { OpenDocument } from "../../attachments/web/document-preview";
 import { ApprovalCard } from "../../approvals/web/approval-card";
 import { ConversationDetails } from "./conversation-details";
-import { useWorkspace } from "@/extensions/workspace-context";
+import { useWorkspace, WorkspaceView } from "@/extensions/workspace-context";
 import { Badge, Button } from "@/components/ui/primitives";
 import { api } from "@/lib/workspace-api";
 import { requestData } from "@/lib/http-client";
@@ -57,6 +68,7 @@ import { chatTitle } from "@/lib/display-format";
 import { subscribeStreamErrors } from "@/lib/server-events";
 
 const ContextPicker = lazy(() => import("../../connections/web/context-picker"));
+const ChatSteps = lazy(() => import("./chat-steps"));
 const ConversationSettings = lazy(() => import("./conversation-settings"));
 const ShareDialog = lazy(async () => ({ default: (await import("../../sharing/web/access-panel")).ShareDialog }));
 
@@ -102,11 +114,11 @@ export function ChannelPage({
 	const sharedDraft = useRef({ text: "" });
 	const [streamError, setStreamError] = useState<string | null>(null);
 	const detailsTrigger = useRef<HTMLButtonElement>(null);
+	const view = useRef<HTMLDivElement>(null);
 	const [forking, setForking] = useState(false);
 	const [scheduling, setScheduling] = useState(false);
 	const [editingTitle, setEditingTitle] = useState(false);
 	const [titleDraft, setTitleDraft] = useState("");
-	const view = useRef<HTMLDivElement>(null);
 	const titleInputRef = useRef<HTMLInputElement>(null);
 	const titleButtonRef = useRef<HTMLButtonElement>(null);
 	const restoreTitleFocus = useRef(false);
@@ -131,6 +143,8 @@ export function ChannelPage({
 	}, [editingTitle]);
 
 	const readingHistory = useRef(false);
+	const readingSteps = useRef(false);
+	const approvals = useRef<HTMLElement>(null);
 	const [reading, setReading] = useState(false);
 	const followLatest = useRef<() => void>(null);
 	const onReadingHistory = useCallback((reading: boolean) => {
@@ -146,7 +160,11 @@ export function ChannelPage({
 			const cached = () => queryClient.getQueryData<ChannelDetail>(queryKey);
 			const before = cached();
 			const snapshot = await api.getChannel(channelId);
-			const history = await refreshHistory(snapshot, () => (readingHistory.current ? cached() : undefined), signal);
+			const history = await refreshHistory(
+				snapshot,
+				() => (readingHistory.current || readingSteps.current ? cached() : undefined),
+				signal,
+			);
 			return {
 				...history,
 				streaming: mergeLiveReply(snapshot, before, cached()?.streaming),
@@ -161,7 +179,7 @@ export function ChannelPage({
 	}, [channelId]);
 
 	const detail = detailQuery.data;
-	const inputDraft = useConversationDraft(channelId, !!detail);
+	const inputDraft = useConversationDraft(channelId, detail);
 	const { send, forget } = useMessageRequest(inputDraft.retry);
 	const { appendDraft } = inputDraft;
 	const compaction = useCompaction(channelId, detail?.compaction);
@@ -171,6 +189,7 @@ export function ChannelPage({
 		if (detail?.streaming.runId) setStreamError((error) => (modelTimeout(error) ? null : error));
 	}, [detail?.streaming.runId]);
 	const last = detail?.messages.at(-1);
+	const steps = useReplySteps(detail?.messages);
 	const reply = detail && latestReply(detail.messages);
 
 	const { disabled, openingPanel } = useLayout();
@@ -276,6 +295,12 @@ export function ChannelPage({
 		if (workspace.tab?.startsWith("view:") && !panes.some((pane) => pane.tab === workspace.tab))
 			workspace.select(null);
 	}, [panes, workspace.tab, workspace.select]);
+	const answerDraft = useAnswerDraft(
+		channelId,
+		!!detail && !detail.readOnly && !detail.channel.movedTo,
+		inputDraft,
+		workspace.select,
+	);
 
 	if (!detail) return <PageRequest subject="conversation" query={detailQuery} home={() => onNavigate("/")} />;
 
@@ -444,7 +469,7 @@ export function ChannelPage({
 		</button>
 	));
 
-	return (
+	const content = (
 		<ActiveViews.Provider value={activeViews}>
 			<div ref={view} className="relative min-h-0 flex-1">
 				{quote.onQuote && (
@@ -461,163 +486,171 @@ export function ChannelPage({
 					busy={channel.busy || streaming.active}
 					{...(replyId !== undefined && { replyId })}
 					header={
-						<header className="chat-header flex h-13 shrink-0 items-center justify-between gap-1 pl-1 pr-2 sm:gap-3 sm:px-4 md:px-5">
-							{mobile && !workspace.tab && <OpenNavigation menu={mobile} />}
-							<div className="chat-heading flex min-w-0 flex-1 items-center gap-1.5 md:gap-2.5">
-								{parentChannelId && (
-									<Button
-										aria-label={t("Back to parent conversation")}
-										onClick={() => onNavigate(channelPath(parentChannelId))}
-										size="icon-sm"
-										title={t("Back to parent conversation")}
-										variant="ghost"
-									>
-										<HugeiconsIcon icon={ArrowLeft01Icon} size={15} />
-									</Button>
-								)}
-								{(pendingApprovals.length > 0 || channel.busy || streaming.active) && (
-									<span
-										className={
-											"size-2 shrink-0 rounded-full " +
-											(pendingApprovals.length ? "bg-warning" : "motion-safe:animate-pulse bg-primary")
-										}
-										role="status"
-										aria-label={pendingApprovals.length ? t("Waiting for approval") : t("Working")}
-									/>
-								)}
-								<div className={editingTitle ? "chat-title flex-1" : "chat-title"}>
-									<h1 className={editingTitle ? "min-w-0 flex-1" : "min-w-0 max-w-full"}>
-										{editingTitle ? (
-											<input
-												aria-label={t("Conversation name")}
-												className="w-full max-w-md rounded border border-ring bg-card px-1.5 py-0.5 text-sm font-medium text-foreground outline-none"
-												onBlur={saveTitle}
-												onChange={(e) => setTitleDraft(e.target.value)}
-												onKeyDown={(e) => {
-													if (e.nativeEvent.isComposing || (e.key !== "Enter" && e.key !== "Escape"))
-														return;
-													e.preventDefault();
-													if (e.key === "Enter") e.currentTarget.blur();
-													else setEditingTitle(false);
-													restoreTitleFocus.current = true;
-												}}
-												ref={titleInputRef}
-												value={titleDraft}
-											/>
-										) : (
-											<button
-												className="block min-h-8 w-full truncate text-left text-[14px] font-semibold tracking-[-0.01em] text-foreground hover:underline cursor-pointer"
-												onClick={() => {
-													setTitleDraft(displayTitle);
-													setEditingTitle(true);
-												}}
-												ref={titleButtonRef}
-												title={t("Rename conversation")}
-												type="button"
-											>
-												{displayTitle}
-											</button>
-										)}
-									</h1>
-									<div className="chat-context flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground empty:hidden">
-										{project && (
-											<button
-												className="min-h-9 min-w-0 cursor-pointer truncate rounded-sm text-left hover:text-foreground hover:underline"
-												type="button"
-												title={agent.name}
-												aria-label={t("Back to {name} project", { name: agent.name })}
-												onClick={() => onNavigate(`/projects/${agent.id}`)}
-											>
-												{agent.name}
-											</button>
-										)}
-										{!project && !agent.builtIn && channel.startedBy !== "subagent" && (
-											<span className="truncate" title={agent.name}>
-												{agent.name}
-											</span>
-										)}
-										{channel.startedBy === "subagent" && (
-											<Badge className="block min-w-0 truncate" variant="in-progress">
-												{channel.subagentRole || "Subagent"}
-											</Badge>
-										)}
-										{channel.startedBy === "a2a" && (
-											<Badge className="block min-w-0 truncate" variant="secondary">
-												A2A
-											</Badge>
-										)}
+						<WorkspaceView
+							slot="TitleBar"
+							value={{ channelId, title: displayTitle, phone: viewport === "phone", navigate: onNavigate }}
+						>
+							<header className="chat-header flex h-13 shrink-0 items-center justify-between gap-1 pl-1 pr-2 sm:gap-3 sm:px-4 md:px-5">
+								{mobile && !workspace.tab && <OpenNavigation menu={mobile} />}
+								<div className="chat-heading flex min-w-0 flex-1 items-center gap-1.5 md:gap-2.5">
+									{parentChannelId && (
+										<Button
+											aria-label={t("Back to parent conversation")}
+											onClick={() => onNavigate(channelPath(parentChannelId))}
+											size="icon-sm"
+											title={t("Back to parent conversation")}
+											variant="ghost"
+										>
+											<HugeiconsIcon icon={ArrowLeft01Icon} size={15} />
+										</Button>
+									)}
+									{(pendingApprovals.length > 0 || channel.busy || streaming.active) && (
+										<span
+											className={
+												"size-2 shrink-0 rounded-full " +
+												(pendingApprovals.length ? "bg-warning" : "motion-safe:animate-pulse bg-primary")
+											}
+											role="status"
+											aria-label={pendingApprovals.length ? t("Waiting for approval") : t("Working")}
+										/>
+									)}
+									<div className={editingTitle ? "chat-title flex-1" : "chat-title"}>
+										<h1 className={editingTitle ? "min-w-0 flex-1" : "min-w-0 max-w-full"}>
+											{editingTitle ? (
+												<input
+													aria-label={t("Conversation name")}
+													className="w-full max-w-md rounded border border-ring bg-card px-1.5 py-0.5 text-sm font-medium text-foreground outline-none"
+													onBlur={saveTitle}
+													onChange={(e) => setTitleDraft(e.target.value)}
+													onKeyDown={(e) => {
+														if (e.nativeEvent.isComposing || (e.key !== "Enter" && e.key !== "Escape"))
+															return;
+														e.preventDefault();
+														if (e.key === "Enter") e.currentTarget.blur();
+														else setEditingTitle(false);
+														restoreTitleFocus.current = true;
+													}}
+													ref={titleInputRef}
+													value={titleDraft}
+												/>
+											) : (
+												<button
+													className="block min-h-8 w-full truncate text-left text-[14px] font-semibold tracking-[-0.01em] text-foreground hover:underline cursor-pointer"
+													onClick={() => {
+														setTitleDraft(displayTitle);
+														setEditingTitle(true);
+													}}
+													ref={titleButtonRef}
+													title={t("Rename conversation")}
+													type="button"
+												>
+													{displayTitle}
+												</button>
+											)}
+										</h1>
+										<div className="chat-context flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground empty:hidden">
+											{project && (
+												<button
+													className="min-h-9 min-w-0 cursor-pointer truncate rounded-sm text-left hover:text-foreground hover:underline"
+													type="button"
+													title={agent.name}
+													aria-label={t("Back to {name} project", { name: agent.name })}
+													onClick={() => onNavigate(`/projects/${agent.id}`)}
+												>
+													{agent.name}
+												</button>
+											)}
+											{!project && !agent.builtIn && channel.startedBy !== "subagent" && (
+												<span className="truncate" title={agent.name}>
+													{agent.name}
+												</span>
+											)}
+											{channel.startedBy === "subagent" && (
+												<Badge className="block min-w-0 truncate" variant="in-progress">
+													{channel.subagentRole || "Subagent"}
+												</Badge>
+											)}
+											{channel.startedBy === "a2a" && (
+												<Badge className="block min-w-0 truncate" variant="secondary">
+													A2A
+												</Badge>
+											)}
+										</div>
 									</div>
-								</div>
-								<ConversationDetails
-									triggerRef={detailsTrigger}
-									openSettings={() => workspace.select("settings")}
-									key={channelId}
-									detail={detail}
-									{...(canShowThreads && { openAgents: () => workspace.select("subagents") })}
-									{...(contextApps.length > 0 && { openContext: () => setPickingContext(true) })}
-									{...(scheduleEnabled && { openSchedule: () => setScheduling(true) })}
-								/>
-							</div>
-
-							<div className="chat-actions flex shrink-0 items-center gap-1">
-								{(!showSidebar || workspace.tab) && (
-									<RepositoryMenu
+									<ConversationDetails
+										triggerRef={detailsTrigger}
+										openSettings={() => workspace.select("settings")}
 										key={channelId}
 										detail={detail}
-										catalogue={catalogue}
-										navigate={onNavigate}
+										{...(canShowThreads && { openAgents: () => workspace.select("subagents") })}
+										{...(contextApps.length > 0 && { openContext: () => setPickingContext(true) })}
+										{...(scheduleEnabled && { openSchedule: () => setScheduling(true) })}
 									/>
-								)}
-								{(sharing || canSetUpSharing) && (
-									<ShareButton
-										channelId={channelId}
-										shared={!!sharing && !!discussion}
-										open={accessOpen}
-										onClick={() => setAccessOpen(true)}
-									/>
-								)}
-								{computerEnabled && (
+								</div>
+
+								<div className="chat-actions flex max-w-full shrink-0 items-center gap-1">
+									<div className="flex min-w-0 max-w-[24cqw] items-center gap-1 overflow-x-auto empty:hidden">
+										<WorkspaceOutlet slot="ChatHeader" value={{ channelId, navigate: onNavigate }} />
+									</div>
+									{(!showSidebar || workspace.tab) && (
+										<RepositoryMenu
+											key={channelId}
+											detail={detail}
+											catalogue={catalogue}
+											navigate={onNavigate}
+										/>
+									)}
+									{(sharing || canSetUpSharing) && (
+										<ShareButton
+											channelId={channelId}
+											shared={!!sharing && !!discussion}
+											open={accessOpen}
+											onClick={() => setAccessOpen(true)}
+										/>
+									)}
+									{computerEnabled && (
+										<Button
+											aria-label={t("Computer")}
+											aria-expanded={workspace.computerOpen}
+											onClick={workspace.toggle}
+											title={t("Computer")}
+											size="icon-sm"
+											variant={workspace.computerOpen ? "secondary" : "ghost"}
+										>
+											<HugeiconsIcon icon={ComputerIcon} size={17} />
+										</Button>
+									)}
+									{computerEnabled && (
+										<Button
+											size="icon-sm"
+											className="hidden @md/chat:inline-flex"
+											variant={workspace.tab === "terminal" ? "secondary" : "ghost"}
+											aria-label={t("Toggle terminal")}
+											title={t("Terminal")}
+											onClick={() => workspace.select(workspace.tab === "terminal" ? null : "terminal")}
+										>
+											<HugeiconsIcon icon={CommandLineIcon} size={17} />
+										</Button>
+									)}
+									{wide && panelButtons}
 									<Button
-										aria-label={t("Computer")}
-										aria-expanded={workspace.computerOpen}
-										onClick={workspace.toggle}
-										title={t("Computer")}
 										size="icon-sm"
-										variant={workspace.computerOpen ? "secondary" : "ghost"}
+										variant={showSidebar && !workspace.tab ? "secondary" : "ghost"}
+										aria-label={t("Thread sidebar")}
+										aria-expanded={showSidebar && !workspace.tab}
+										title={t("Thread sidebar")}
+										onClick={() => {
+											if (workspace.tab) {
+												workspace.select(null);
+												sidebar(true);
+											} else sidebar(!showSidebar);
+										}}
 									>
-										<HugeiconsIcon icon={ComputerIcon} size={17} />
+										<HugeiconsIcon icon={SidebarRight01Icon} size={17} />
 									</Button>
-								)}
-								{computerEnabled && (
-									<Button
-										size="icon-sm"
-										className="hidden @md/chat:inline-flex"
-										variant={workspace.tab === "terminal" ? "secondary" : "ghost"}
-										aria-label={t("Toggle terminal")}
-										title={t("Terminal")}
-										onClick={() => workspace.select(workspace.tab === "terminal" ? null : "terminal")}
-									>
-										<HugeiconsIcon icon={CommandLineIcon} size={17} />
-									</Button>
-								)}
-								{wide && panelButtons}
-								<Button
-									size="icon-sm"
-									variant={showSidebar && !workspace.tab ? "secondary" : "ghost"}
-									aria-label={t("Thread sidebar")}
-									aria-expanded={showSidebar && !workspace.tab}
-									title={t("Thread sidebar")}
-									onClick={() => {
-										if (workspace.tab) {
-											workspace.select(null);
-											sidebar(true);
-										} else sidebar(!showSidebar);
-									}}
-								>
-									<HugeiconsIcon icon={SidebarRight01Icon} size={17} />
-								</Button>
-							</div>
-						</header>
+								</div>
+							</header>
+						</WorkspaceView>
 					}
 					transcript={
 						<OpenDocument.Provider value={openDocument}>
@@ -659,6 +692,11 @@ export function ChannelPage({
 										void handleSend({ content: text, attachmentIds: [], skillSlug: null }).catch(reportError);
 									}}
 									onRegenerate={handleRegenerate}
+									stepAnswers={steps.answers}
+									onShowSteps={(id) => {
+										steps.select(id);
+										workspace.select("steps");
+									}}
 									onRetry={retry}
 									pendingCount={pendingApprovals.length}
 									streaming={streaming}
@@ -671,6 +709,8 @@ export function ChannelPage({
 						<>
 							{pendingApprovals.length > 0 && (
 								<section
+									ref={approvals}
+									tabIndex={-1}
 									aria-label={t("Needs you")}
 									className="thread-width max-h-[min(42dvh,24rem)] shrink overflow-y-auto pt-2"
 								>
@@ -688,6 +728,18 @@ export function ChannelPage({
 							<div className="shrink-0 pb-4 pt-2">
 								<div className="thread-width">
 									<div className="work-strip mb-1 flex flex-wrap items-center gap-y-1 text-xs">
+										{(steps.hasSteps || streaming.active || channel.busy) && (
+											<button
+												type="button"
+												aria-label={t("Show steps")}
+												aria-expanded={workspace.tab === "steps"}
+												className="inline-flex min-h-7 items-center gap-1.5 px-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent aria-expanded:bg-secondary cursor-pointer pointer-coarse:min-h-10"
+												onClick={() => workspace.select(workspace.tab === "steps" ? null : "steps")}
+											>
+												<HugeiconsIcon icon={TimelineIcon} size={15} />
+												{t("Steps")}
+											</button>
+										)}
 										{!wide && panelButtons}
 										{subagents.length > 0 && (
 											<AgentBar
@@ -710,6 +762,9 @@ export function ChannelPage({
 											inputDraft.withdrawn(message, edit);
 										}}
 									/>
+									{(channel.busy || streaming.active) && (
+										<SendingMessage editor={inputDraft} waiting={queues.get(channelId)} />
+									)}
 									{draft && (workspace.tab !== "preview" || preview) && (
 										<button
 											type="button"
@@ -735,7 +790,7 @@ export function ChannelPage({
 											)}
 										</div>
 									) : (
-										<div className="prompt-stack chat-prompt">
+										<div className="prompt-stack chat-prompt" ref={answerDraft.attach}>
 											<MessageInput
 												onChatCreated={onChatCreated}
 												appendDraft={appendDraft}
@@ -760,6 +815,14 @@ export function ChannelPage({
 												onNavigate={onNavigate}
 												readOnly={detail.readOnly ?? false}
 												actions={[
+													{
+														slug: "steps",
+														title: t("Show steps"),
+														run: () => {
+															steps.select("");
+															workspace.select("steps");
+														},
+													},
 													{
 														slug: "status",
 														title: t("Conversation details and usage"),
@@ -875,6 +938,21 @@ export function ChannelPage({
 								wide={workspace.expanded}
 								setWide={workspace.setExpanded}
 								automatic={workspace.automatic}
+								steps={
+									<OpenDocument.Provider value={openDocument}>
+										<ChatSteps
+											key={channelId}
+											detail={detail}
+											loadEarlier={loadEarlier}
+											reading={readingSteps}
+											history={steps}
+											review={() => {
+												workspace.select(null);
+												requestAnimationFrame(() => approvals.current?.focus());
+											}}
+										/>
+									</OpenDocument.Provider>
+								}
 								userConversation={channel.startedBy === "user"}
 								settings={
 									<ConversationSettings
@@ -975,4 +1053,5 @@ export function ChannelPage({
 			)}
 		</ActiveViews.Provider>
 	);
+	return <AnswerDraft.Provider value={answerDraft.add}>{content}</AnswerDraft.Provider>;
 }

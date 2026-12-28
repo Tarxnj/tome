@@ -1,6 +1,6 @@
 import type { Static, TSchema } from "typebox";
 import { Check } from "typebox/value";
-import { copyJson, parseJson } from "../json.ts";
+import { copyJson, parseJson, stringifyJson } from "../json.ts";
 import type { SnapshotSource } from "../state/index.ts";
 import type { SqliteExecutor } from "./database.ts";
 import type { ObservedSqliteDatabase } from "./observation.ts";
@@ -28,7 +28,7 @@ export class DocumentConflict extends Error {
 	}
 }
 
-function validateKey(key: string) {
+export function validateKey(key: string) {
 	if (!key.trim() || key.includes("\0") || !key.isWellFormed()) throw new TypeError("Invalid document key or scope.");
 }
 
@@ -74,7 +74,7 @@ export async function openDocuments<S extends TSchema>(
 				if (!Number.isSafeInteger(expected) || expected < 0 || expected === Number.MAX_SAFE_INTEGER)
 					throw new RangeError("Invalid document revision.");
 				if (edit.kind !== "set" && edit.kind !== "delete") throw new TypeError("Invalid document edit.");
-				const body = edit.kind === "delete" ? null : JSON.stringify(checked(copyJson(edit.value)));
+				const body = edit.kind === "delete" ? null : stringifyJson(checked(copyJson(edit.value)));
 				return { key, expected, body };
 			});
 			await db.transaction(async (sql) => {

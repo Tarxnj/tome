@@ -123,3 +123,29 @@ test.each([
 		}
 	},
 );
+
+test.each([
+	[[10, 10], "\n\n"],
+	[[0xe2, 0x82], "\ufffd"],
+] as const)("flushes a boundary chunk %j before the live window closes", async (data, expected) => {
+	const env = new NodeExecutionEnv({ cwd: process.cwd() });
+	let output = "";
+	try {
+		const status = getOrThrow(
+			await env.exec(
+				[process.execPath, "-e", `process.stdout.write(Buffer.from(${JSON.stringify(data)}))`],
+				{
+					window: { maxBytes: 100, maxLines: 1, minIntervalMs: NaN, bytesPerSecond: 0 },
+					onOutput: (text) => {
+						output += text;
+					},
+				},
+				context,
+			),
+		);
+		expect(status.exitCode).toBe(0);
+		expect(output).toBe(expected);
+	} finally {
+		await env.cleanup(context);
+	}
+});

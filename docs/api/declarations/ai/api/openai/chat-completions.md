@@ -8,7 +8,7 @@ Source: [`packages/ai/src/api/openai/chat-completions.ts`](../../../../../../pac
 
 Kind: value.
 
-[Source declaration](../../../../../../packages/ai/src/api/openai/chat-completions.ts#L129).
+[Source declaration](../../../../../../packages/ai/src/api/openai/chat-completions.ts#L127).
 
 ```ts
 declare const stream: StreamFunction<"openai-completions", OpenAICompletionsOptions>;
@@ -20,7 +20,7 @@ Referenced declarations: [`OpenAICompletionsOptions`](../shared/options.md#symbo
 
 Kind: value.
 
-[Source declaration](../../../../../../packages/ai/src/api/openai/chat-completions.ts#L419).
+[Source declaration](../../../../../../packages/ai/src/api/openai/chat-completions.ts#L406).
 
 ```ts
 declare const streamSimple: StreamFunction<"openai-completions", SimpleStreamOptions>;

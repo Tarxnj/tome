@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { API } from "typescript/unstable/sync";
-import { moduleDependencies, workspaceRuntimeViolation } from "./module-dependencies.ts";
+import { importedPackage, moduleDependencies, workspaceRuntimeViolation } from "./module-dependencies.ts";
 import { markdownFiles, verifyMarkdown } from "./markdown.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -20,7 +20,7 @@ const allowed = new Map([
 	["@tome/tunnel", []],
 	["@tome/images", ["@tome/ai"]],
 	["@tome/agent", ["@tome/ai", "@tome/core", "@tome/environments", "@tome/telemetry", "@tome/spine"]],
-	["@tome/tables", ["@tome/agent", "@tome/spine"]],
+	["@tome/tables", ["@tome/agent", "@tome/core", "@tome/spine"]],
 	["@tome/engine-sqlite", ["@tome/core", "@tome/spine"]],
 	["@tome/engine-postgres", ["@tome/agent", "@tome/ai", "@tome/core", "@tome/spine"]],
 	["@tome/engine-cloudflare", ["@tome/core", "@tome/spine"]],
@@ -118,12 +118,15 @@ function checkImports(file, owner, source) {
 				failures.push(`${label}: import framework code through a public entry point`);
 			continue;
 		}
-		if (!specifier.startsWith("@tome/")) continue;
-		const dependency = specifier.split("/").slice(0, 2).join("/");
-		if (!workspaces.has(dependency)) failures.push(`${label}: unknown workspace ${dependency}`);
+		const dependency = importedPackage(specifier);
+		if (!dependency || dependency === owner) continue;
+		if (dependency.startsWith("@tome/") && !workspaces.has(dependency))
+			failures.push(`${label}: unknown workspace ${dependency}`);
 		else if (
-			dependency !== owner &&
-			![value.dependencies, value.peerDependencies, value.optionalDependencies].some((field) => field?.[dependency])
+			!(label === "apps/workspace/web/vite.config.ts" && value.devDependencies?.[dependency]) &&
+			![value.dependencies, value.peerDependencies, value.optionalDependencies].some(
+				(field) => field && Object.hasOwn(field, dependency),
+			)
 		)
 			failures.push(`${label}: undeclared source dependency ${dependency}`);
 	}

@@ -10,8 +10,6 @@ export {
 import { Format } from "typebox/format";
 import { Type, type Static } from "typebox";
 
-Format.Set("tome-url", (value) => URL.canParse(value));
-
 function httpUrl(value: string) {
 	const url = URL.parse(value);
 	return url?.protocol === "https:" || url?.protocol === "http:" ? url : undefined;

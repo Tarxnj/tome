@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import type { Message } from "@tome/ai";
 import { ContextCache, readContext } from "../agents/model-context.ts";
 import { CompactionEntry, ResetEntry, UserEntry } from "../conversations/entries.ts";
 import { ConversationBusy, EntryNotVisible } from "../errors.ts";
@@ -7,6 +8,11 @@ import type { ConversationReadStore, ConversationStore } from "../store/conversa
 export interface StoreConformanceRunner {
 	readonly describe: (name: string, suite: () => void) => unknown;
 	readonly it: (name: string, test: () => Promise<void>) => unknown;
+}
+
+function userContent(message: Message) {
+	assert.equal(message.role, "user");
+	return message.content;
 }
 
 export function registerStoreConformance(
@@ -396,19 +402,13 @@ export function registerStoreConformance(
 				const view = await readContext(store, conv.id, { cache });
 				assert.ok(compact);
 				assert.equal(view.head?.id, compact.id);
-				assert.deepEqual(
-					view.messages.map((m) => (m.role === "user" ? m.content : "")),
-					["compacted summary", "keep"],
-				);
+				assert.deepEqual(view.messages.map(userContent), ["compacted summary", "keep"]);
 
 				await store.appendEntries(conv.id, [
 					{ kind: UserEntry.kind, model: [{ role: "user", content: "after", timestamp: 6 }] },
 				]);
 				const extended = await readContext(store, conv.id, { cache });
-				assert.deepEqual(
-					extended.messages.map((m) => (m.role === "user" ? m.content : "")),
-					["compacted summary", "keep", "after"],
-				);
+				assert.deepEqual(extended.messages.map(userContent), ["compacted summary", "keep", "after"]);
 				await store.appendEntries(conv.id, [
 					{
 						kind: "edit",
@@ -422,10 +422,7 @@ export function registerStoreConformance(
 					},
 				]);
 				const revised = await readContext(store, conv.id, { cache });
-				assert.deepEqual(
-					revised.messages.map((m) => (m.role === "user" ? m.content : "")),
-					["compacted summary", "revised", "after"],
-				);
+				assert.deepEqual(revised.messages.map(userContent), ["compacted summary", "revised", "after"]);
 				assert.ok(e1.id < e2.id);
 			});
 		});
@@ -433,7 +430,7 @@ export function registerStoreConformance(
 		runner.it("keeps storage identities distinct across Unicode and rejects ambiguous keys", async () => {
 			await withStore(async (store) => {
 				const { id } = await store.createConversation();
-				const options = { now: 1, runIdFactory: () => "unexpected-run" };
+				const options = { now: 1, runIdFactory: () => assert.fail("unexpected run allocation") };
 				const save = (requestId: string) =>
 					store.admitSubmission(id, { type: "write", requestId, entry: { kind: "note" } }, options);
 				for (const key of ["", "a\0b", "\ud800", "\udc00"]) {
@@ -502,7 +499,7 @@ export function registerStoreConformance(
 				const { id } = await store.createConversation();
 				const other = await store.createConversation();
 				const requestId = "shared-key";
-				const options = { now: 1, runIdFactory: () => "unexpected-run" };
+				const options = { now: 1, runIdFactory: () => assert.fail("unexpected run allocation") };
 				const write = { type: "write", entry: { kind: "note" }, requestId } as const;
 				const first = await store.admitSubmission(id, write, options);
 				const retry = await store.admitSubmission(id, { ...write, entry: { kind: "other" } }, options);
@@ -548,7 +545,6 @@ export function registerStoreConformance(
 					);
 					assert.equal(first.action, "start_run");
 					assert.equal(first.duplicate, false);
-					if (first.action !== "start_run") throw new Error("expected start_run");
 
 					const dup = await store.admitSubmission(
 						conv.id,
@@ -680,7 +676,7 @@ export function registerStoreConformance(
 				const { id } = await store.createConversation();
 				const admit = { now: 1, runIdFactory: () => "before-reset" };
 				const first = await store.admitSubmission(id, { type: "input", content: "old" }, admit);
-				if (first.action !== "start_run") throw new Error("expected an active conversation");
+				assert.equal(first.action, "start_run");
 				const reset = await store.admitSubmission(
 					id,
 					{
@@ -722,7 +718,7 @@ export function registerStoreConformance(
 					const { id } = await store.createConversation();
 					const admit = { now: 1, runIdFactory: () => `before-${afterFailedRun}` };
 					const turn = await store.admitSubmission(id, { type: "input", content: "before" }, admit);
-					if (turn.action !== "start_run") throw new Error("expected a running conversation");
+					assert.equal(turn.action, "start_run");
 					const next = await store.admitSubmission(
 						id,
 						{ type: "input", content: "after", whenBusy: "followUp" },

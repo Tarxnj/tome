@@ -2,7 +2,9 @@ import { recordedCalls, usageKinds, usageTotals } from "./recorded-usage.js";
 import {
 	compactionPolicy,
 	conversationId,
-	DEFAULT_SETTINGS,
+	AGENT_STATE_NS,
+	type AgentState,
+	resolveSettings,
 	estimateContext,
 	readContext,
 	replaySections,
@@ -94,7 +96,12 @@ export async function usageReport(
 	const modelId = chat.modelId;
 	const model = provider && modelId ? auth.models.getModels(provider).find((m) => m.id === modelId) : undefined;
 	const window = model?.contextWindow || null;
-	const policy = compactionPolicy(DEFAULT_SETTINGS, { provider: provider ?? "", modelId: modelId ?? "" });
+	const agent = await runtime.store.getState<AgentState>(conversationId(chat.runtimeConversationId), AGENT_STATE_NS);
+	const policy = compactionPolicy(
+		resolveSettings(undefined, window ?? 0),
+		{ provider: provider ?? "", modelId: modelId ?? "" },
+		agent?.compaction,
+	);
 	const blocking = window && policy.enabled ? Math.max(0, window - policy.reserveTokens) : null;
 	// Group original replies and specialist calls once, even when forks share their history.
 	const workspace = await db.sqlite.all<UsageReport["workspace"][number]>(

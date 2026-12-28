@@ -8,7 +8,7 @@ Source: [`packages/agent/src/extensions/extension-registry.ts`](../../../../../p
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/extensions/extension-registry.ts#L104).
+[Source declaration](../../../../../packages/agent/src/extensions/extension-registry.ts#L105).
 
 ```ts
 export declare function createRegistry<T extends ToolRegistration = ToolRegistration>(initial?: readonly Extension<T>[]): Registry<T>;

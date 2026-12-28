@@ -1,19 +1,13 @@
-import type { LivePublisher } from "../transport/live.ts";
-import { InvalidChange, type Resource, type ResourceContract } from "../transport/resources.ts";
-import { parseJson } from "../json.ts";
+import type { ObjectContract } from "../objects/contract.ts";
+import type { ObjectService } from "../objects/service.ts";
+import type { Resource, ResourceContract } from "../transport/resources.ts";
+import { HttpError, decodeBody, resourceValue, objectHandler, type LiveScope } from "./resource.ts";
+export { HttpError } from "./resource.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { trySchema } from "../transport/schema.ts";
 import type { TSchema, Static, TOptional } from "typebox";
 
 const MAX_JSON_BODY = 28 * 1024 * 1024;
-
-export class HttpError extends Error {
-	readonly status: number;
-	constructor(status: number, message: string) {
-		super(message);
-		this.status = status;
-	}
-}
 
 /** Send an HTTP response with a JSON body and the selected status. */
 export function sendJson(
@@ -52,13 +46,7 @@ export async function readRequestBody(req: IncomingMessage, limit: number): Prom
 
 /** Decode a bounded request body as JSON. Validate the returned value against the route schema. */
 export async function readJsonBody(req: IncomingMessage, limit = MAX_JSON_BODY): Promise<unknown> {
-	const body = await readRequestBody(req, limit);
-	if (!body.length) return {};
-	try {
-		return parseJson(new TextDecoder("utf-8", { fatal: true }).decode(body));
-	} catch {
-		throw new HttpError(400, "Invalid JSON request body.");
-	}
+	return decodeBody(await readRequestBody(req, limit));
 }
 
 export function parseSchema<S extends TSchema>(schema: TOptional<S>, raw: unknown): Static<S> | undefined;
@@ -91,25 +79,37 @@ export async function serveResource(
 	{ req, res, method, url }: ApiRequest,
 	resource: Resource<ResourceContract>,
 	limit: number,
-	live?: { publisher: LivePublisher; scope: string },
+	live?: LiveScope,
 ) {
-	if (method === "GET") {
-		const value = await resource.read();
-		const after = url.searchParams.get("live");
-		return sendJson(
-			res,
-			200,
-			live && after !== null
-				? live.publisher.frame(live.scope, value, after, { text: url.searchParams.get("textEdits") === "1" })
-				: value,
-		);
-	}
-	if (method !== "POST") throw new HttpError(405, "Method not allowed.");
-	const input = await readJsonBody(req, limit);
-	try {
-		sendJson(res, 200, await resource.change(input));
-	} catch (error) {
-		if (error instanceof InvalidChange) throw new HttpError(400, error.message);
-		throw error;
-	}
+	sendJson(res, 200, await resourceValue({ method, url, body: () => readJsonBody(req, limit) }, resource, live));
 }
+
+/** Create one endpoint per service. Derive scope from the authenticated caller, never from a cache token. */
+export function objectRoute<Principal, C extends ObjectContract>(
+	service: ObjectService<Principal, C>,
+	options: { limit: number },
+) {
+	const dispatch = objectHandler(service);
+	return async (request: ApiRequest, principal: Principal, key: Static<C["key"]>, scope: string) => {
+		const lifetime = new AbortController();
+		const { signal } = lifetime;
+		const close = () => lifetime.abort();
+		request.res.on("close", close);
+		try {
+			if (request.res.destroyed) close();
+			const result = await dispatch(
+				{ ...request, body: () => readJsonBody(request.req, options.limit) },
+				signal,
+				principal,
+				key,
+				scope,
+			);
+			sendJson(request.res, 200, result);
+		} finally {
+			request.res.off("close", close);
+		}
+	};
+}
+export { webMimeTypes, serveWebPage, type WebPage } from "./web-page.ts";
+export { listenHttp, canSendError, closeHttp, type ShutdownOptions } from "./listener.ts";
+export { fetchListener } from "./fetch-listener.ts";

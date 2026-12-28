@@ -1,6 +1,8 @@
 import { expectTypeOf } from "vitest";
-import { definePlugin, PluginHost } from "@tome/spine";
+import { definePlugin, PluginHost, type PluginService } from "@tome/spine";
 import { createRegistry, type Extension } from "@tome/agent";
+
+expectTypeOf<PluginService<string, never>["instance"]>().toEqualTypeOf<ReturnType<typeof crypto.randomUUID>>();
 
 const status = definePlugin({
 	name: "status",

@@ -1,6 +1,13 @@
 import { memoryObservations } from "./memory-observations.ts";
 import { MemoryRunQueue } from "./memory-run-queue.ts";
-import { cancelMemoryRun, readMemoryRun, waitForMemoryRun, closeMemoryRuns, settleMemoryRun } from "./memory-runs.ts";
+import {
+	cancelledOutcome,
+	cancelMemoryRun,
+	readMemoryRun,
+	waitForMemoryRun,
+	closeMemoryRuns,
+	settleMemoryRun,
+} from "./memory-runs.ts";
 import { snapshotScheduleOptions } from "@tome/core";
 import {
 	requireWorkflow,
@@ -12,6 +19,7 @@ import {
 import { closeOnce, notifyObserver } from "@tome/spine/observer";
 import { type InProcessHost, type LiveRun, createInProcessContext } from "./in-process-context.ts";
 import {
+	compareRecordKeys,
 	extractErrorMeta,
 	snapshotRunOptions,
 	registerWorkflowDefinitions,
@@ -20,6 +28,7 @@ import {
 	assertScheduleId,
 	snapshotScheduleFilter,
 	createScheduleRecord,
+	scheduleRunOptions,
 	updateScheduleRecord,
 	nextScheduleRun,
 	prepareMemoryStart,
@@ -47,13 +56,14 @@ import {
 	type WorkflowDefinition,
 } from "@tome/core/engine";
 import { createAsyncScope, randomUUID, scheduleDeadline } from "@tome/spine/platform";
-import { cloneJson, copyJson } from "@tome/spine/json";
+import { cloneJson } from "@tome/spine/json";
 import type { SnapshotSource } from "@tome/spine/state";
 
 /** Configure local workflow execution and step deadlines. */
 export type InProcessEngineOptions = {
 	readonly now?: () => number;
 	readonly uuid?: () => string;
+	/** Completed runs to retain. Accepts a non-negative integer or Infinity. Defaults to 1,000. */
 	readonly maxSettledRuns?: number;
 	/** Default step timeout in milliseconds when StepOptions.timeoutMs is omitted. Defaults to 300000ms (5m); pass 0 to disable. */
 	readonly defaultStepTimeoutMs?: number;
@@ -90,14 +100,9 @@ export class InProcessEngine implements DurableEngine {
 		related: (a, b) => a.ancestorRunIds.has(b.runId) || b.ancestorRunIds.has(a.runId),
 		changed: () => this.#observations.changed(),
 		execute: (run) => this.#execute(run),
-		cancel: (run) =>
-			this.#complete(run, {
-				status: "cancelled",
-				...(run.cancelReason === undefined ? {} : { reason: run.cancelReason }),
-			}),
+		cancel: (run) => this.#complete(run, cancelledOutcome(run)),
 	});
-	readonly #settledOrder: string[] = [];
-	#oldest = 0;
+	readonly #settled = new Set<LiveRun>();
 	readonly #host: InProcessHost;
 	readonly #closeController = new AbortController();
 	readonly #now: () => number;
@@ -113,6 +118,11 @@ export class InProcessEngine implements DurableEngine {
 	constructor(options: InProcessEngineOptions = {}) {
 		this.#now = options.now ?? Date.now;
 		this.#maxSettledRuns = options.maxSettledRuns ?? 1_000;
+		if (
+			this.#maxSettledRuns !== Infinity &&
+			(!Number.isSafeInteger(this.#maxSettledRuns) || this.#maxSettledRuns < 0)
+		)
+			throw new RangeError("maxSettledRuns must be a non-negative safe integer or Infinity");
 		const defaultStepTimeoutMs = resolveDefaultStepTimeout(options.defaultStepTimeoutMs);
 		this.#terminalParticipants = options.terminalParticipants ?? [];
 		this.#onError = options.onError;
@@ -151,11 +161,15 @@ export class InProcessEngine implements DurableEngine {
 		return records.filter((record): record is RunRecord => record !== undefined);
 	}
 
+	#assertOpen() {
+		if (this.#closed) throw new Error("Engine is closed");
+	}
+
 	register(definitions: {
 		readonly workflows: readonly WorkflowDefinition[];
 		readonly activities: ActivityMap;
 	}): void {
-		if (this.#closed) throw new Error("Engine is closed");
+		this.#assertOpen();
 		const handlers = registerWorkflowDefinitions(this.#workflows, definitions.workflows, definitions.activities);
 		Object.assign(this.#activities, handlers);
 	}
@@ -210,7 +224,7 @@ export class InProcessEngine implements DurableEngine {
 		if (scope.kind !== "memory") throw new Error("In-process admission requires a memory transaction");
 		let prepared: PromiseWithResolvers<void> | undefined;
 		try {
-			if (this.#closed) throw new Error("Engine is closed");
+			this.#assertOpen();
 			const options = snapshotRunOptions(request);
 			const { runId } = options;
 			if (this.#runs.has(runId)) return { runId, created: false };
@@ -236,7 +250,7 @@ export class InProcessEngine implements DurableEngine {
 			let applyStart: (() => void) | undefined;
 			scope.validate(() => {
 				if (!applyStart) throw new Error(`Run ${runId} admission is still pending`);
-				if (this.#closed) throw new Error("Engine is closed");
+				this.#assertOpen();
 				if (owner?.outcome !== undefined)
 					throw new Error("Conversation owner settled during admission; retry the transaction");
 				if (this.#runs.has(live.runId))
@@ -278,6 +292,7 @@ export class InProcessEngine implements DurableEngine {
 	async #startRunInternal<I extends EngineJsonValue>(
 		options: ChildRunOptions<I>,
 		link?: MemoryParent,
+		onAdmitted?: () => void,
 	): Promise<{ readonly runId: string; readonly created: boolean }> {
 		return startMemoryRun(
 			{
@@ -287,7 +302,10 @@ export class InProcessEngine implements DurableEngine {
 				workflows: this.#workflows,
 				closed: () => this.#closed,
 				create: (request, definition, parent, policy) => this.#createLiveRun(request, definition, parent, policy),
-				enqueue: (run) => this.#queue.enqueue(run),
+				enqueue: (run) => {
+					onAdmitted?.();
+					this.#queue.enqueue(run);
+				},
 			},
 			options,
 			link,
@@ -315,10 +333,7 @@ export class InProcessEngine implements DurableEngine {
 			const ctx = createInProcessContext(this.#host, live);
 			const value = await live.definition.run(ctx, cloneJson(live.input));
 			if (live.controller.signal.aborted) {
-				outcome = {
-					status: "cancelled",
-					...(live.cancelReason === undefined ? {} : { reason: live.cancelReason }),
-				};
+				outcome = cancelledOutcome(live);
 			} else {
 				outcome = {
 					status: "completed",
@@ -326,14 +341,9 @@ export class InProcessEngine implements DurableEngine {
 				};
 			}
 		} catch (error) {
-			if (live.controller.signal.aborted) {
-				outcome = {
-					status: "cancelled",
-					...(live.cancelReason === undefined ? {} : { reason: live.cancelReason }),
-				};
-			} else {
-				outcome = { status: "failed", error: extractErrorMeta(error) };
-			}
+			outcome = live.controller.signal.aborted
+				? cancelledOutcome(live)
+				: { status: "failed", error: extractErrorMeta(error) };
 		}
 
 		await this.#complete(live, outcome);
@@ -352,9 +362,7 @@ export class InProcessEngine implements DurableEngine {
 	}
 
 	#publishTerminal(live: LiveRun, outcome: RunOutcome): void {
-		if (!live.settledController.signal.aborted) {
-			live.settledController.abort(new Error(`Run ${live.runId} settled`));
-		}
+		live.settledController.abort(new Error(`Run ${live.runId} settled`));
 		for (const waiter of [...live.waiters]) {
 			waiter.reject(new Error(`Run ${live.runId} settled`));
 		}
@@ -363,19 +371,12 @@ export class InProcessEngine implements DurableEngine {
 		live.done.resolve(outcome);
 		this.#observations.changed();
 		this.#queue.release(live);
-		this.#settledOrder.push(live.runId);
-		let remaining = this.#settledOrder.length - this.#oldest;
-		while (this.#settledOrder.length - this.#oldest > this.#maxSettledRuns && remaining-- > 0) {
-			const oldest = this.#settledOrder[this.#oldest++];
-			if (oldest === undefined) break;
-			const entry = this.#runs.get(oldest);
-			if (!entry?.outcome) continue;
-			if (entry.pendingReaders) this.#settledOrder.push(oldest);
-			else this.#runs.delete(oldest);
-		}
-		if (this.#oldest * 2 >= this.#settledOrder.length) {
-			this.#settledOrder.splice(0, this.#oldest);
-			this.#oldest = 0;
+		this.#settled.add(live);
+		for (const entry of this.#settled) {
+			if (this.#settled.size <= this.#maxSettledRuns) break;
+			if (entry.pendingReaders) continue;
+			this.#settled.delete(entry);
+			this.#runs.delete(entry.runId);
 		}
 	}
 
@@ -410,9 +411,7 @@ export class InProcessEngine implements DurableEngine {
 		return cancelMemoryRun(this.#runs, runId, reason, () => this.#observations.changed(), this.#complete.bind(this));
 	}
 
-	#armSchedule(scheduleId: string): void {
-		const entry = this.#schedules.get(scheduleId);
-		if (!entry) return;
+	#armSchedule(scheduleId: string, entry: ScheduleEntry): void {
 		entry.cancelTimer?.();
 		delete entry.cancelTimer;
 		if (this.#closed || entry.record.paused || entry.record.nextRunAt === undefined) return;
@@ -454,26 +453,26 @@ export class InProcessEngine implements DurableEngine {
 				if (record.misfire === "skip" && nextScheduleRun(record.spec, dueAt) <= now) return;
 				if (!selectWorkflowVersion(this.#workflows.get(record.workflow), record.version)) return;
 			}
-			if (record.lastRunId !== undefined && record.overlap !== "allow") {
-				const prev = this.#runs.get(record.lastRunId);
-				if (prev && prev.outcome === undefined) {
-					if (record.overlap === "skip") return { scheduleId, scheduledFor, action: "skipped_overlap" };
-					void this.cancelRun(record.lastRunId, `Superseded by schedule ${scheduleId}`).catch((error) =>
-						notifyObserver(() => this.#onError?.(error)),
-					);
-				}
+			const previous = record.lastRunId === undefined ? undefined : this.#runs.get(record.lastRunId);
+			let replace: (() => void) | undefined;
+			if (previous && previous.outcome === undefined) {
+				if (record.overlap === "skip") return { scheduleId, scheduledFor, action: "skipped_overlap" };
+				// Keep the previous run alive until admission succeeds, then cancel before the new work starts.
+				if (record.overlap === "cancel_previous")
+					replace = () => {
+						void this.cancelRun(previous.runId, `Superseded by schedule ${scheduleId}`).catch((error) =>
+							notifyObserver(() => this.#onError?.(error)),
+						);
+					};
 			}
-			const runId =
-				dueAt === undefined ? `sched:${scheduleId}:manual:${now}:${randomUUID()}` : `sched:${scheduleId}:${dueAt}`;
-			const started = await this.startRun({
-				runId,
-				workflow: record.workflow,
-				...(record.version === undefined ? {} : { version: record.version }),
-				...(record.concurrencyKey === undefined ? {} : { concurrencyKey: record.concurrencyKey }),
-				input: copyJson(record.input),
-			});
+			const options = scheduleRunOptions(record, scheduledFor, dueAt === undefined ? this.#host.uuid() : undefined);
+			const { created, runId } = await this.#startRunInternal(options, undefined, replace);
+			if (!created) {
+				if (dueAt !== undefined) return;
+				throw new Error("Manual schedule run ID already exists");
+			}
 			const current = entry.record;
-			const runCount = current.runCount + Number(started.created);
+			const runCount = current.runCount + 1;
 			const reachedCap = current.maxRuns !== undefined && runCount >= current.maxRuns;
 			if (reachedCap) entry.cancelTimer?.();
 			entry.record = {
@@ -494,20 +493,21 @@ export class InProcessEngine implements DurableEngine {
 					nextRunAt: nextScheduleRun(current.spec, Math.max(updatedAt, dueAt)),
 					updatedAt,
 				};
-				this.#armSchedule(scheduleId);
+				this.#armSchedule(scheduleId, entry);
 			}
 		}
 	}
 
 	async createSchedule<I extends EngineJsonValue>(request: CreateScheduleOptions<I>): Promise<ScheduleRecord> {
-		if (this.#closed) throw new Error("Engine is closed");
+		this.#assertOpen();
 		const options = snapshotScheduleOptions(request);
 		const scheduleId = options.scheduleId.trim();
 		const existing = this.#schedules.get(scheduleId);
 		if (existing) return structuredClone(existing.record);
 		const record = createScheduleRecord(options, this.#now());
-		this.#schedules.set(scheduleId, { record });
-		if (!record.paused) this.#armSchedule(scheduleId);
+		const entry = { record };
+		this.#schedules.set(scheduleId, entry);
+		if (!record.paused) this.#armSchedule(scheduleId, entry);
 		return structuredClone(record);
 	}
 
@@ -525,10 +525,7 @@ export class InProcessEngine implements DurableEngine {
 			if (workflow !== undefined && record.workflow !== workflow) continue;
 			out.push(structuredClone(record));
 		}
-		out.sort(
-			(a, b) =>
-				a.createdAt - b.createdAt || (a.scheduleId < b.scheduleId ? -1 : a.scheduleId > b.scheduleId ? 1 : 0),
-		);
+		out.sort((a, b) => a.createdAt - b.createdAt || compareRecordKeys(a.scheduleId, b.scheduleId));
 		return out;
 	}
 
@@ -536,18 +533,18 @@ export class InProcessEngine implements DurableEngine {
 		scheduleId: string,
 		request: UpdateScheduleOptions<I>,
 	): Promise<ScheduleRecord | undefined> {
-		if (this.#closed) throw new Error("Engine is closed");
+		this.#assertOpen();
 		assertScheduleId(scheduleId);
 		const patch = snapshotScheduleOptions(request);
 		const entry = this.#schedules.get(scheduleId);
 		if (!entry) return undefined;
 		entry.record = updateScheduleRecord(entry.record, patch, this.#now());
-		this.#armSchedule(scheduleId);
+		this.#armSchedule(scheduleId, entry);
 		return structuredClone(entry.record);
 	}
 
 	async pauseSchedule(scheduleId: string): Promise<boolean> {
-		if (this.#closed) throw new Error("Engine is closed");
+		this.#assertOpen();
 		assertScheduleId(scheduleId);
 		const entry = this.#schedules.get(scheduleId);
 		if (!entry || entry.record.paused) return false;
@@ -558,7 +555,7 @@ export class InProcessEngine implements DurableEngine {
 	}
 
 	async resumeSchedule(scheduleId: string): Promise<boolean> {
-		if (this.#closed) throw new Error("Engine is closed");
+		this.#assertOpen();
 		assertScheduleId(scheduleId);
 		const entry = this.#schedules.get(scheduleId);
 		if (!entry?.record.paused) return false;
@@ -570,12 +567,12 @@ export class InProcessEngine implements DurableEngine {
 			nextRunAt: nextScheduleRun(entry.record.spec, now),
 			updatedAt: now,
 		};
-		this.#armSchedule(scheduleId);
+		this.#armSchedule(scheduleId, entry);
 		return true;
 	}
 
 	async deleteSchedule(scheduleId: string): Promise<boolean> {
-		if (this.#closed) throw new Error("Engine is closed");
+		this.#assertOpen();
 		assertScheduleId(scheduleId);
 		const entry = this.#schedules.get(scheduleId);
 		if (!entry) return false;
@@ -585,7 +582,7 @@ export class InProcessEngine implements DurableEngine {
 	}
 
 	async triggerSchedule(scheduleId: string): Promise<ScheduleTriggerResult> {
-		if (this.#closed) throw new Error("Engine is closed");
+		this.#assertOpen();
 		assertScheduleId(scheduleId);
 		const entry = this.#schedules.get(scheduleId);
 		if (!entry) throw new Error(`Unknown schedule: ${scheduleId}`);

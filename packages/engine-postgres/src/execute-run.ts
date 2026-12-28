@@ -20,6 +20,7 @@ import {
 	recordedActivityChildren,
 	resolveActivity,
 	resolveStepOptions,
+	decodeCancellationRequest,
 	decodeRunOutcome,
 	recordStepKey,
 	workflowVersionGate,
@@ -39,8 +40,9 @@ import {
 } from "@tome/core/engine";
 import { raceWithAbort } from "@tome/spine/platform";
 import { watchActivityDeadlines } from "@tome/core";
-import { toNullableNumber, toNumber } from "./database.ts";
+import { writeOne, toNullableNumber, toNumber } from "./database.ts";
 import { decodePgJournalEntry, type PgJournalRow, type PgRunRow } from "./engine-records.ts";
+import { releaseClaim } from "./run-claim.ts";
 import { CancellationBatch, type ActiveExecution, type ExecutionHost } from "./run-host.ts";
 
 class UnknownChildError extends Error {}
@@ -53,15 +55,19 @@ type SuspendReason = {
 	readonly waitingChildren?: readonly string[];
 };
 
+function holdsLease(row: PgRunRow | undefined, workerId: string, epoch: number): row is PgRunRow {
+	return row?.status === "running" && row.lease_owner === workerId && toNumber(row.lease_epoch) === epoch;
+}
+
 export async function executeRun(host: ExecutionHost, row: PgRunRow, exec: ActiveExecution): Promise<void> {
 	const runId = row.run_id;
 	const leaseEpoch = exec.leaseEpoch;
 	let def = host.resolveWorkflow(row.workflow, toNumber(row.version));
 	if (!def) {
 		const latest = host.resolveWorkflow(row.workflow);
-		const expectedVersion = latest?.version ?? 1;
+		const expectedVersion = latest?.version;
 		const migrate = latest?.migrate;
-		if (latest && migrate !== undefined && toNumber(row.version) < expectedVersion) {
+		if (latest && migrate && expectedVersion !== undefined && toNumber(row.version) < expectedVersion) {
 			try {
 				const migrated = await host.db.transaction(async (tx) => {
 					const current = (
@@ -117,10 +123,7 @@ export async function executeRun(host: ExecutionHost, row: PgRunRow, exec: Activ
 				},
 			});
 		} else {
-			await host.db.query(
-				`UPDATE ${host.prefix}runs SET status = 'queued', lease_owner = NULL, lease_expires_at = NULL WHERE run_id = $1 AND lease_epoch = $2`,
-				[runId, leaseEpoch],
-			);
+			await releaseClaim(host, runId, leaseEpoch);
 			return;
 		}
 	}
@@ -156,10 +159,7 @@ export async function executeRun(host: ExecutionHost, row: PgRunRow, exec: Activ
 
 	const beginOp = (): (() => void) => {
 		pendingOps++;
-		let ended = false;
 		return () => {
-			if (ended) return;
-			ended = true;
 			pendingOps--;
 			if (pendingOps === 0 && suspensions.length > 0) {
 				scheduleQuiescence();
@@ -183,29 +183,40 @@ export async function executeRun(host: ExecutionHost, row: PgRunRow, exec: Activ
 		activity: string | null,
 		status: "ok" | "err",
 		value: EngineJsonValue,
-	): Promise<void> => {
+	): Promise<PgJournalRow> => {
 		const now = host.now();
 		const encoded = JSON.stringify(cloneJson(value));
-		await host.db
-			.transaction(async (tx) => {
+		const saved = await host.db
+			.transaction(async (tx): Promise<PgJournalRow> => {
 				await host.assertLeaseTx(tx, runId, leaseEpoch);
-				await tx.query(
-					`INSERT INTO ${host.prefix}journal (run_id, step_key, kind, activity, status, value_json, created_at)
-					 VALUES ($1, $2, $3, $4, $5, $6, $7)
-					 ON CONFLICT (run_id, step_key) DO NOTHING`,
+				const inserted = await tx.query(
+					`INSERT INTO ${host.prefix}journal (run_id,step_key,kind,activity,status,value_json,created_at)
+ VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (run_id,step_key) DO NOTHING RETURNING 1`,
 					[runId, stepKey, kind, activity, status, encoded, now],
 				);
+				if (inserted.rows.length)
+					return {
+						run_id: runId,
+						step_key: stepKey,
+						kind,
+						activity,
+						status,
+						value_json: encoded,
+						created_at: now,
+					};
+				// A child can record the winning selection after this pass read its history.
+				const [prior] = (
+					await tx.query<PgJournalRow>(`SELECT * FROM ${host.prefix}journal WHERE run_id=$1 AND step_key=$2`, [
+						runId,
+						stepKey,
+					])
+				).rows;
+				if (!prior) throw new Error(`Missing journal record after write: ${stepKey}`);
+				return prior;
 			})
 			.catch(storageFailure);
-		journal.set(stepKey, {
-			run_id: runId,
-			step_key: stepKey,
-			kind,
-			activity,
-			status,
-			value_json: encoded,
-			created_at: now,
-		});
+		journal.set(stepKey, saved);
+		return saved;
 	};
 
 	const registerChildWait = async <R extends EngineJsonValue>(
@@ -391,13 +402,13 @@ export async function executeRun(host: ExecutionHost, row: PgRunRow, exec: Activ
 										await host.assertLeaseTx(tx, runId, leaseEpoch).catch(storageFailure);
 										const encoded = JSON.stringify(value);
 										const now = host.now();
-										await tx
-											.query(
-												`INSERT INTO ${host.prefix}journal (run_id,step_key,kind,activity,status,value_json,created_at)
+										await writeOne(
+											tx,
+											"activity journal",
+											`INSERT INTO ${host.prefix}journal (run_id,step_key,kind,activity,status,value_json,created_at)
         VALUES ($1,$2,'step',$3,'ok',$4,$5)`,
-												[runId, key, activityName, encoded, now],
-											)
-											.catch(storageFailure);
+											[runId, key, activityName, encoded, now],
+										).catch(storageFailure);
 										await tx
 											.query(`DELETE FROM ${host.prefix}step_attempts WHERE run_id=$1 AND step_key=$2`, [
 												runId,
@@ -441,8 +452,8 @@ export async function executeRun(host: ExecutionHost, row: PgRunRow, exec: Activ
 							if (details !== undefined) {
 								void host.db
 									.query(
-										`UPDATE ${host.prefix}runs SET heartbeat_json = $1, updated_at = $2 WHERE run_id = $3 AND lease_epoch = $4`,
-										[JSON.stringify(cloneJson(details)), host.now(), runId, leaseEpoch],
+										`UPDATE ${host.prefix}runs SET heartbeat_json = $1, updated_at = $2 WHERE run_id = $3 AND lease_epoch = $4 AND status = 'running' AND lease_owner = $5`,
+										[JSON.stringify(cloneJson(details)), host.now(), runId, leaseEpoch, host.workerId],
 									)
 									.catch(host.reportError);
 							}
@@ -497,7 +508,9 @@ export async function executeRun(host: ExecutionHost, row: PgRunRow, exec: Activ
 											[runId, `child:${childKey}`],
 										);
 									}
-									await tx.query(
+									await writeOne(
+										tx,
+										"step attempt",
 										`INSERT INTO ${host.prefix}step_attempts (run_id, step_key, attempts, last_error_json, next_retry_at)
 									 VALUES ($1, $2, $3, $4, $5)
 									 ON CONFLICT (run_id, step_key)
@@ -596,7 +609,9 @@ export async function executeRun(host: ExecutionHost, row: PgRunRow, exec: Activ
 											}
 										}
 									}
-									await tx.query(
+									await writeOne(
+										tx,
+										"signal receipt",
 										`UPDATE ${host.prefix}signals SET consumed = 1, consumed_by = $1 WHERE run_id = $2 AND signal = $3 AND key = $4`,
 										[key, runId, sub.signal, sub.key],
 									);
@@ -611,7 +626,9 @@ export async function executeRun(host: ExecutionHost, row: PgRunRow, exec: Activ
 							if (resolved === undefined) {
 								if (deadlineMs === undefined && consumed === subscriptions.length) return "consumed";
 								for (const sub of subscriptions) {
-									await tx.query(
+									await writeOne(
+										tx,
+										"signal wait",
 										`INSERT INTO ${host.prefix}signal_waits (run_id, signal, key, step_key, deadline_ms)
 									 VALUES ($1, $2, $3, $4, $5)
 									 ON CONFLICT (run_id, signal, key, step_key) DO UPDATE SET deadline_ms = EXCLUDED.deadline_ms`,
@@ -622,7 +639,9 @@ export async function executeRun(host: ExecutionHost, row: PgRunRow, exec: Activ
 								resolved = { kind: "timeout" };
 							}
 							const encoded = JSON.stringify(resolved);
-							await tx.query(
+							await writeOne(
+								tx,
+								"signal journal",
 								`INSERT INTO ${host.prefix}journal (run_id, step_key, kind, activity, status, value_json, created_at)
 									 VALUES ($1, $2, 'signal', NULL, 'ok', $3, $4)
 									 ON CONFLICT (run_id, step_key) DO NOTHING`,
@@ -715,8 +734,8 @@ export async function executeRun(host: ExecutionHost, row: PgRunRow, exec: Activ
 					assertActive();
 					const winner = await registerChildWait<ChildResult>(key, runIds);
 					if (winner !== undefined) {
-						await writeJournal(key, "wait_any_child", null, "ok", winner);
-						return winner;
+						const saved = await writeJournal(key, "wait_any_child", null, "ok", winner);
+						return readChildSelection<ChildResult>(parseJson(saved.value_json), runIds);
 					}
 					parked = true;
 					return parkOp({ waitingChildren: [...runIds] }, endOp);
@@ -729,7 +748,7 @@ export async function executeRun(host: ExecutionHost, row: PgRunRow, exec: Activ
 	};
 
 	const wfCtx = makeWorkflowContext(false);
-	let finalOutcome: RunOutcome | undefined;
+	let finalOutcome: RunOutcome;
 
 	type PassResult =
 		| { readonly kind: "completed"; readonly value: EngineJsonValue }
@@ -767,7 +786,7 @@ export async function executeRun(host: ExecutionHost, row: PgRunRow, exec: Activ
 				const fresh = (
 					await tx.query<PgRunRow>(`SELECT * FROM ${host.prefix}runs WHERE run_id = $1 FOR UPDATE`, [runId])
 				).rows[0];
-				if (fresh?.status !== "running" || toNumber(fresh.lease_epoch) !== leaseEpoch) return;
+				if (!holdsLease(fresh, host.workerId, leaseEpoch)) return;
 				let shouldRequeue =
 					toNumber(fresh.cancel_requested) === 1 && pass.reasons.some((reason) => !reason.nonCancellable);
 				if (!shouldRequeue && wakeAt !== undefined && wakeAt <= now) {
@@ -809,18 +828,22 @@ export async function executeRun(host: ExecutionHost, row: PgRunRow, exec: Activ
 					shouldRequeue = children.rows.some((row) => row.done);
 				}
 				if (shouldRequeue) {
-					await tx.query(
+					await writeOne(
+						tx,
+						"suspension",
 						`UPDATE ${host.prefix}runs
-							 SET status = 'queued', lease_owner = NULL, lease_expires_at = NULL,
+		SET status = 'queued', lease_owner = NULL, lease_expires_at = NULL,
 							     wake_at = NULL, waiting_signals_json = NULL, updated_at = $1
 							 WHERE run_id = $2 AND lease_epoch = $3`,
 						[now, runId, leaseEpoch],
 					);
 					return;
 				}
-				await tx.query(
+				await writeOne(
+					tx,
+					"suspension",
 					`UPDATE ${host.prefix}runs
-						 SET status = 'suspended', lease_owner = NULL, lease_expires_at = NULL,
+		SET status = 'suspended', lease_owner = NULL, lease_expires_at = NULL,
 						     wake_at = $1, waiting_signals_json = $2, updated_at = $3, waiting_activities_json = $6
 						 WHERE run_id = $4 AND lease_epoch = $5`,
 					[
@@ -846,13 +869,7 @@ export async function executeRun(host: ExecutionHost, row: PgRunRow, exec: Activ
 			exec.leaseLost
 		) {
 			if (exec.shutdownAborted) {
-				await host.db
-					.query(
-						`UPDATE ${host.prefix}runs SET status = 'queued', lease_owner = NULL, lease_expires_at = NULL, updated_at = $1
-							 WHERE run_id = $2 AND status = 'running' AND lease_owner = $3 AND lease_epoch = $4`,
-						[host.now(), runId, host.workerId, leaseEpoch],
-					)
-					.catch(host.reportError);
+				await releaseClaim(host, runId, leaseEpoch).catch(host.reportError);
 			}
 			return;
 		}
@@ -867,7 +884,7 @@ export async function executeRun(host: ExecutionHost, row: PgRunRow, exec: Activ
 		}
 	}
 
-	if (finalOutcome) await settleRun(host, exec, finalOutcome);
+	await settleRun(host, exec, finalOutcome);
 }
 
 async function settleRun(host: ExecutionHost, { runId, leaseEpoch }: ActiveExecution, finalOutcome: RunOutcome) {
@@ -877,13 +894,8 @@ async function settleRun(host: ExecutionHost, { runId, leaseEpoch }: ActiveExecu
 	const settledNow = await host.db.transaction(async (tx): Promise<boolean> => {
 		const fresh = (await tx.query<PgRunRow>(`SELECT * FROM ${host.prefix}runs WHERE run_id = $1 FOR UPDATE`, [runId]))
 			.rows[0];
-		if (fresh?.status !== "running" || toNumber(fresh.lease_epoch) !== leaseEpoch) return false;
-		if (fresh.lease_owner !== host.workerId) return false;
-		if (toNumber(fresh.cancel_requested) === 1)
-			settledOutcome = {
-				status: "cancelled",
-				...(fresh.cancel_reason === null ? {} : { reason: fresh.cancel_reason }),
-			};
+		if (!holdsLease(fresh, host.workerId, leaseEpoch)) return false;
+		settledOutcome = decodeCancellationRequest(fresh) ?? settledOutcome;
 		const ownedChildren = (
 			await tx.query<{ run_id: string }>(
 				`SELECT run_id FROM ${host.prefix}runs
@@ -899,7 +911,9 @@ async function settleRun(host: ExecutionHost, { runId, leaseEpoch }: ActiveExecu
 			}
 		}
 		if (deferTerminal || (fresh.supervision === "drain" && ownedChildren.length)) {
-			await tx.query(
+			await writeOne(
+				tx,
+				"completion",
 				`UPDATE ${host.prefix}runs SET status='completing', completion_json=$1,
                     lease_owner=NULL, lease_expires_at=NULL, updated_at=$2 WHERE run_id=$3`,
 				[JSON.stringify(settledOutcome), now, runId],

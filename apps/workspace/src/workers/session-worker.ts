@@ -1,3 +1,5 @@
+import { objectInbox } from "@tome/spine/objects";
+import { serveProcessSamples } from "@tome/spine/workers";
 import { createCallClient } from "@tome/spine/calls";
 import { stepTelemetry } from "../../plugins/workspace/server/step-timing.js";
 import { ModuleStore } from "../extensions/module-store.js";
@@ -31,6 +33,14 @@ class SessionEvents extends EventHub {
 	override emit(event: ServerEvent) {
 		if (event.type !== "tools.updated") send({ kind: "event", event });
 	}
+}
+
+async function loadModules(dataDir: string, paths: readonly string[], contract?: string) {
+	const modules = new ModuleStore(dataDir);
+	const extensions = (await Promise.all(paths.map((file) => modules.load(file)))).flat();
+	if (bundleContract(extensions) !== contract)
+		throw new Error("Chat worker and host disagree on the extension bundle.");
+	return extensions;
 }
 
 let timingEpoch = 0;
@@ -90,14 +100,7 @@ async function start({ settings, id, sources, sessionKey }: Extract<SessionComma
 			toolsChanged: () => send({ kind: "tools" }),
 		},
 	});
-	const modules = new ModuleStore(dataDir);
-	const load = async (paths: readonly string[], contract?: string) => {
-		const extensions = (await Promise.all(paths.map((file) => modules.load(file)))).flat();
-		if (bundleContract(extensions) !== contract)
-			throw new Error("Chat worker and host disagree on the extension bundle.");
-		return extensions;
-	};
-	const current = await load(files, settings.contract);
+	const current = await loadModules(dataDir, files, settings.contract);
 	let staged: typeof current | undefined;
 	await runtime.init(current);
 	return {
@@ -108,7 +111,7 @@ async function start({ settings, id, sources, sessionKey }: Extract<SessionComma
 		},
 		async modules(change: Extract<SessionCommand, { kind: "modules" }>["change"]) {
 			if (change.phase === "stage") {
-				staged = await load(change.files, change.contract);
+				staged = await loadModules(dataDir, change.files, change.contract);
 				runtime.validateExtensions(staged);
 				return;
 			}
@@ -118,17 +121,20 @@ async function start({ settings, id, sources, sessionKey }: Extract<SessionComma
 		},
 		async close() {
 			await runtime.close();
-			auth.close();
+			await auth.close();
 			events.close();
 			await db.close();
 		},
 	};
 }
 
+const inspection = objectInbox((frame) => send({ kind: "inspection", frame }));
+serveProcessSamples(inspection);
 let session: Awaited<ReturnType<typeof start>> | undefined;
 let control = Promise.resolve();
 process.once("disconnect", () => process.exit(1));
 process.on("message", (message: SessionCommand) => {
+	if (message.kind === "inspection") return inspection.receive(message.frame);
 	if (message.kind === "diagnostics") {
 		timingEpoch = message.epoch;
 		return;
@@ -141,6 +147,12 @@ process.on("message", (message: SessionCommand) => {
 	control = control
 		.then(async () => {
 			switch (message.kind) {
+				case "check":
+					await loadModules(message.dataDir, message.files, message.contract);
+					process.send?.({ kind: "ready" } satisfies SessionEvent, (error: Error | null) =>
+						process.exit(error ? 1 : 0),
+					);
+					return;
 				case "start":
 					session = await start(message);
 					send({ kind: "ready" });
@@ -165,6 +177,7 @@ process.on("message", (message: SessionCommand) => {
 					}
 					return;
 				case "close":
+					inspection.close();
 					calls.close();
 					await session?.close();
 					process.exit(0);

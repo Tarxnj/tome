@@ -1,14 +1,16 @@
 import { once } from "node:events";
 import { createServer, request } from "node:http";
+import { Settings } from "typebox/system";
 import { Type } from "typebox";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { HttpError, parseSchema, readJsonBody, safeDecodeParam, sendJson } from "@tome/spine/http";
-import { readSchema, trySchema } from "@tome/spine/schema";
+import { readSchema, trySchema, readJsonSchema } from "@tome/spine/schema";
 
 describe("standalone application boundary", () => {
 	it("reads bounded payloads, validates JSON and rejects a bad limit before reading", async () => {
 		const server = createServer(async (req, res) => {
 			try {
+				if (req.url === "/text") req.setEncoding("utf8");
 				const body = await readJsonBody(req, req.url === "/bad" ? NaN : 12);
 				sendJson(res, 200, body, { "x-example": "tome" });
 			} catch (error) {
@@ -28,6 +30,7 @@ describe("standalone application boundary", () => {
 			expect(ok.headers.get("x-example")).toBe("tome");
 			expect(ok.headers.get("cache-control")).toBe("no-store");
 			expect(await ok.json()).toEqual({ a: "✓" });
+			expect(await (await post('{"a":"✓"}', "/text")).json()).toEqual({ a: "✓" });
 			expect(await (await post("")).json()).toEqual({});
 			expect((await post("1234567890123")).status).toBe(413);
 			for (const bad of ["{", "1e1000", new Uint8Array([34, 255, 34])]) expect((await post(bad)).status).toBe(400);
@@ -67,6 +70,19 @@ describe("standalone application boundary", () => {
 		}
 	});
 
+	it("keeps explicitly declared JSON keys as data during normalization", () => {
+		const schema = Type.Object({
+			["__proto__"]: Type.Object({ title: Type.String({ trim: true }) }),
+			constructor: Type.String(),
+		});
+		const value = readJsonSchema(
+			schema,
+			JSON.parse('{"__proto__":{"title":" sample "},"constructor":"label","extra":42}'),
+		);
+		expect(Object.getPrototypeOf(value)).toBe(Object.prototype);
+		expect(Object.hasOwn(value, "__proto__")).toBe(true);
+		expect(JSON.stringify(value)).toBe('{"__proto__":{"title":"sample"},"constructor":"label"}');
+	});
 	it("normalizes only declared fields and copies defaults for each call", () => {
 		const name = Type.String({ trim: true, minLength: 1 });
 		const record = Type.Object({ name, items: Type.Array(name, { default: [] }) });
@@ -95,4 +111,19 @@ describe("standalone application boundary", () => {
 		expect(safeDecodeParam("a%20b")).toBe("a b");
 		for (const bad of ["%XX", undefined]) expect(() => safeDecodeParam(bad)).toThrow(HttpError);
 	});
+});
+
+it("keeps validation failures visible when diagnostics are disabled", () => {
+	const maxErrors = Settings.Get().maxErrors;
+	try {
+		Settings.Set({ maxErrors: 0 });
+		expect(() => readSchema(Type.String(), 123)).toThrow("input: Invalid value.");
+	} finally {
+		Settings.Set({ maxErrors });
+	}
+});
+it("preserves data on a dynamically opened record with no matching rule", () => {
+	const record = Type.Record(Type.String(), Type.String({ trim: true }));
+	Reflect.set(record, "patternProperties", {});
+	expect(readSchema(record, { key: "  keep  " })).toEqual({ key: "  keep  " });
 });

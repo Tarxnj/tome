@@ -78,3 +78,22 @@ describe("HTTP audio transcription", () => {
 		expect(body.locked).toBe(false);
 	});
 });
+
+it.each([
+	["audio/mp4;codecs=aac", "m4a"],
+	["audio/mpeg", "mp3"],
+	["audio/not+recognized", "bin"],
+])("uses a safe upload name for %s", async (type, ext) => {
+	const recording = new Blob(["sample"], { type });
+	const transcribe = createHttpTranscriber({ url: "http://localhost/audio", model: "local" });
+	vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+		const body = await new Request(input, init).formData();
+		expect(body.get("file")).toMatchObject({ name: `speech.${ext}` });
+		return Response.json({ text: "yes" });
+	});
+	try {
+		await expect(transcribe(recording)).resolves.toBe("yes");
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});

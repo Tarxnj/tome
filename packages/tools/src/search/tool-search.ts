@@ -2,7 +2,7 @@ import { isRecord } from "@tome/spine/json";
 import { resolveSchemaRef } from "@tome/codemode/declarations";
 import { defineExtension, defineTool, type ToolRegistration } from "@tome/agent";
 import { Type } from "@tome/ai";
-import { rankDocuments } from "./rank-tools.ts";
+import { rankedDocuments } from "./rank-tools.ts";
 
 export const TOOL_SEARCH_TOOL_NAME = "tool_search";
 export const DEFAULT_TOOL_SEARCH_LIMIT = 8;
@@ -26,30 +26,35 @@ function escapeLiteralPercent(segment: string): string {
 	}
 }
 
-function schemaTerms(value: unknown, root: unknown, terms: string[], visited: Set<unknown>): void {
-	if (!isRecord(value) || visited.has(value)) return;
-	visited.add(value);
-	if (typeof value.$ref === "string") {
-		const target = resolveSchemaRef(value.$ref.replace(/[^/]+/g, escapeLiteralPercent), root);
-		schemaTerms(target, root, terms, visited);
-	}
-	if (typeof value.description === "string") terms.push(value.description);
-	if (isRecord(value.properties)) {
-		for (const [key, child] of Object.entries(value.properties)) {
-			terms.push(key);
-			schemaTerms(child, root, terms, visited);
+function document(tool: ToolRegistration) {
+	const parts = [tool.description];
+	const pending: unknown[] = [tool.parameters];
+	const visited = new Set<object>();
+	while (pending.length) {
+		const value = pending.pop();
+		if (!isRecord(value) || visited.has(value)) continue;
+		visited.add(value);
+		if (typeof value.$ref === "string") {
+			pending.push(resolveSchemaRef(value.$ref.replace(/[^/]+/g, escapeLiteralPercent), tool.parameters));
+		}
+		if (typeof value.description === "string") parts.push(value.description);
+		if (isRecord(value.properties)) {
+			for (const [key, child] of Object.entries(value.properties)) {
+				parts.push(key);
+				pending.push(child);
+			}
+		}
+		for (const key of ["items", "prefixItems", "anyOf", "oneOf", "allOf"]) {
+			const child = value[key];
+			if (Array.isArray(child)) for (const item of child) pending.push(item);
+			else if (key === "items" && child !== undefined) pending.push(child);
 		}
 	}
-	schemaTerms(value.items, root, terms, visited);
-	for (const key of ["items", "prefixItems", "anyOf", "oneOf", "allOf"]) {
-		if (Array.isArray(value[key])) for (const child of value[key]) schemaTerms(child, root, terms, visited);
-	}
-}
-
-function document(tool: ToolRegistration): { name: string; text: string } {
-	const parts = [tool.description];
-	schemaTerms(tool.parameters, tool.parameters, parts, new Set());
-	return { name: tool.name, text: parts.filter((part) => part.trim() !== "").join(" ") };
+	return {
+		name: tool.name,
+		description: tool.description,
+		text: parts.filter((part) => part.trim() !== "").join(" "),
+	};
 }
 
 export function createToolSearchTool() {
@@ -65,19 +70,16 @@ export function createToolSearchTool() {
 			if (!Number.isInteger(count) || count <= 0)
 				throw new Error("Choose a whole number of results greater than zero.");
 			const tools = (await api.agent(context)).deferred;
-			const loaded = rankDocuments(query, tools.map(document), count);
+			const matches = rankedDocuments(query, tools.map(document), count);
+			const loaded = matches.map(({ name }) => name);
 			const details: ToolSearchToolDetails = { loaded };
 			if (!loaded.length)
 				return {
 					output: [{ type: "text", text: "No tools matched. Try another name or describe the task." }],
 					details,
 				};
-			const byName = new Map(tools.map((tool) => [tool.name, tool.description]));
-			const available = loaded.map((name) => {
-				const firstLine = byName
-					.get(name)
-					?.trim()
-					.split(/[\r\n]/, 1)[0];
+			const available = matches.map(({ name, description }) => {
+				const firstLine = description.trim().split(/[\r\n]/, 1)[0];
 				return firstLine ? `- ${name} — ${firstLine}` : `- ${name}`;
 			});
 			const text = ["Available on your next request", ...available].join("\n");

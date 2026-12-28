@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { loseQueueReceipt } from "./lost-receipt.mjs";
 import { fauxAssistantMessage, fauxProvider } from "@tome/ai";
 import { collectPage, createTestHost, visitPage, webDistDir } from "../../../test/browser/browser-host.mjs";
 
@@ -67,12 +68,16 @@ export async function checkMessageQueue(browser) {
 				await send("Check the listings.");
 				const steer = page.getByRole("button", { name: "Steer now", exact: true });
 				await steer.waitFor();
-				const path = `${host.url}/api/channels/${chat.id}/messages`;
+				const url = `${host.url}/api/channels/${chat.id}`;
+				const path = `${url}/messages`;
 				const oldSchedule = waiting.getByText("Check the old schedule.", { exact: true });
+				const sending = page.getByRole("status").filter({ hasText: "Sending correction…" });
+				const post = Promise.withResolvers();
 				const receipt = Promise.withResolvers();
 				await page.route(
 					path,
 					async (route) => {
+						await post.promise;
 						const response = await route.fetch();
 						await receipt.promise;
 						await route.fulfill({ response });
@@ -81,10 +86,23 @@ export async function checkMessageQueue(browser) {
 				);
 				try {
 					await send("Check the old schedule.");
+					await sending.getByText("Check the old schedule.", { exact: true }).waitFor();
+					assert.equal(await waiting.count(), 0, "Do not report a queued message before the host receives it.");
+					post.resolve();
+					await oldSchedule.waitFor();
+					await sending.waitFor({ state: "hidden" });
+					await field.fill("Next while the first receipt is late.");
+					await field.press("Alt+Enter");
+					const next = waiting.getByText("Next while the first receipt is late.", { exact: true });
+					await next.waitFor();
+					await next.click();
+					await waiting.getByRole("button", { name: "Cancel", exact: true }).click();
+					await next.waitFor({ state: "hidden" });
 					await oldSchedule.click();
 					await waiting.getByRole("button", { name: "Edit", exact: true }).click();
 					await oldSchedule.waitFor({ state: "hidden" });
 				} finally {
+					post.resolve();
 					receipt.resolve();
 				}
 				await page.getByRole("button", { name: "Send message", exact: true }).waitFor({ timeout: 3000 });
@@ -100,10 +118,8 @@ export async function checkMessageQueue(browser) {
 						},
 						{ times: 1 },
 					);
-				await failSend({ accepted: true });
 				const lost = page.waitForRequest(path);
-				await field.press("Enter");
-				await page.getByText("Queue acknowledgement lost.").waitFor();
+				await loseQueueReceipt(page, url, () => field.press("Enter"));
 				await oldSchedule.click();
 				await waiting.getByRole("button", { name: "Edit", exact: true }).click();
 				await oldSchedule.waitFor({ state: "hidden" });
@@ -167,14 +183,19 @@ export async function checkMessageQueue(browser) {
 					assert.equal(await field.inputValue(), "New request.\n\nEarlier draft.");
 				}
 				const original = page.waitForRequest(path);
-				await failSend({ accepted: true });
-				await field.fill(item);
-				await field.press("Alt+Enter");
-				await page.getByText("Queue acknowledgement lost.").waitFor();
+				await loseQueueReceipt(page, url, async () => {
+					await field.fill(item);
+					await field.press("Alt+Enter");
+					await page
+						.getByRole("status")
+						.filter({ hasText: "Sending follow-up…" })
+						.getByText(item, { exact: true })
+						.waitFor();
+				});
 				await waiting.getByText(item, { exact: true }).waitFor();
 				if (helper) await visitPage(page);
 				else {
-					const details = `${host.url}/api/channels/${chat.id}?history=page`;
+					const details = `${url}?history=page`;
 					const release = Promise.withResolvers();
 					const hold = async (route) => {
 						await release.promise;
@@ -213,6 +234,25 @@ export async function checkMessageQueue(browser) {
 				await waiting.getByText(update, { exact: true }).waitFor();
 				await elsewhere.getByText(item, { exact: true }).waitFor();
 				await elsewhere.getByText(update, { exact: true }).waitFor();
+				if (helper) {
+					const extra = Array.from({ length: 5 }, (_, i) => `Check section ${i + 1}`);
+					for (const text of extra) {
+						await field.fill(text);
+						await page.getByRole("button", { name: "Send message", exact: true }).click();
+						await waiting.getByText(text, { exact: true }).waitFor();
+					}
+					assert.ok(
+						await waiting.evaluate(
+							(el) => el.scrollHeight > el.clientHeight && el.scrollHeight - el.scrollTop - el.clientHeight <= 1,
+						),
+						"Keep the latest waiting message visible",
+					);
+					for (const text of extra) {
+						await waiting.getByText(text, { exact: true }).click();
+						await waiting.getByRole("button", { name: "Cancel", exact: true }).click();
+						await waiting.getByText(text, { exact: true }).waitFor({ state: "hidden" });
+					}
+				}
 				if (helper) {
 					const pending = Promise.withResolvers();
 					await failSend({ accepted: false, delay: pending.promise });
@@ -451,6 +491,7 @@ export async function checkMessageQueue(browser) {
 		await collectPage(page);
 		await collectPage(observer);
 	} finally {
+		await page.unrouteAll({ behavior: "wait" });
 		await page.close();
 		await observer.close();
 		await fixture.dispose();

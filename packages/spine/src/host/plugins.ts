@@ -3,19 +3,21 @@ import type { PluginHandlers } from "./plugin-service.ts";
 type NamedContribution = { readonly name: string };
 
 /** A host service definition with optional dependencies and agent contributions. */
-export interface PluginDefinition<Context, Request, Transaction = unknown> {
+export interface PluginDefinition<Context, Request, Transaction = unknown, Principal = Request> {
 	readonly name: string;
 	readonly apiVersion?: 1;
 	readonly version?: string;
 	readonly requires?: readonly string[];
 	readonly reload?: "live" | "restart";
 	readonly agent?: NamedContribution;
-	start?: (context: Context) => PluginHandlers<Request, Transaction> | Promise<PluginHandlers<Request, Transaction>>;
+	start?: (
+		context: Context,
+	) => PluginHandlers<Request, Transaction, Principal> | Promise<PluginHandlers<Request, Transaction, Principal>>;
 }
 
 /** Configuration for definePlugin. Supply a version and let the host choose the API version. */
-export type PluginOptions<Context, Request, Transaction, Agent extends object> = Omit<
-	PluginDefinition<Context, Request, Transaction>,
+export type PluginOptions<Context, Request, Transaction, Agent extends object, Principal = Request> = Omit<
+	PluginDefinition<Context, Request, Transaction, Principal>,
 	"apiVersion" | "agent" | "version"
 > & {
 	readonly version: string;
@@ -36,9 +38,10 @@ export function definePlugin<
 	Request = unknown,
 	Transaction = unknown,
 	Agent extends object = Record<string, unknown>,
+	Principal = Request,
 >(
-	options: PluginOptions<Context, Request, Transaction, Agent>,
-): Omit<PluginOptions<Context, Request, Transaction, Agent>, "agent"> & {
+	options: PluginOptions<Context, Request, Transaction, Agent, Principal>,
+): Omit<PluginOptions<Context, Request, Transaction, Agent, Principal>, "agent"> & {
 	readonly apiVersion: 1;
 	readonly agent?: Agent & NamedContribution;
 } {
@@ -109,3 +112,4 @@ export function pluginStartOrder<P extends PluginIdentity>(plugins: readonly P[]
 	for (const plugin of plugins) visit(plugin);
 	return [...ordered];
 }
+export { defineCatalog, type Catalog, type CatalogItem, type Contribution } from "./catalog.ts";

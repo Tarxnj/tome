@@ -1,7 +1,104 @@
-import { createModels, fauxAssistantMessage, fauxProvider } from "@tome/ai";
+import { createModels, fauxAssistantMessage, fauxProvider, getCurrentTools, Type } from "@tome/ai";
 import { expect, it, onTestFinished } from "vitest";
-import { createRuntime, defineExtension, ReplayTestEngine } from "../src/index.ts";
+import { createRuntime, defineExtension, ReplayTestEngine, resolveSettings, defineTool } from "../src/index.ts";
 import { CONTEXT_COMPACTION_ID } from "../src/execution/workflow-steps.ts";
+
+it("scales only omitted token thresholds to the chosen model", () => {
+	const small = resolveSettings(undefined, 8_192).compaction;
+	expect(small).toMatchObject({ reserveTokens: 1048, backgroundTokens: 2097 });
+	expect(
+		resolveSettings({ compaction: { reserveTokens: 16_384, backgroundTokens: 0 } }, 8192).compaction,
+	).toMatchObject({ reserveTokens: 16_384, backgroundTokens: 0 });
+	expect(resolveSettings({ compaction: { reserveTokens: 64 } }, 8192).compaction).toMatchObject({
+		reserveTokens: 64,
+		backgroundTokens: 2097,
+	});
+	for (const window of [0, 128_000, 200_000])
+		expect(resolveSettings(undefined, window).compaction).toEqual(resolveSettings().compaction);
+});
+
+it("avoids a summary for a short chat after routing to a small model", async () => {
+	const models = createModels();
+	const source = fauxProvider({ models: [{ id: "wide" }, { id: "desk", contextWindow: 8192, maxTokens: 1024 }] });
+	models.setProvider(source.provider);
+	const provider = source.getModel().provider;
+	const calls: string[] = [];
+	source.setResponses(
+		Array.from({ length: 3 }, () => (request) => {
+			calls.push(JSON.stringify(request.messages).includes("<conversation>") ? "summary" : "answer");
+			return fauxAssistantMessage("Done");
+		}),
+	);
+	const runtime = createRuntime({
+		models,
+		extensions: [defineExtension({ name: "route", hooks: { selectModel: () => ({ provider, modelId: "desk" }) } })],
+	});
+	onTestFinished(() => runtime.close());
+	const chat = await runtime.createConversation({
+		agent: { model: { provider, modelId: "wide" }, compaction: { keepRecentTokens: 1 } },
+	});
+	await chat.prompt("What time?");
+	await chat.prompt("And tomorrow?");
+	await chat.waitForIdle();
+	expect(calls).toEqual(["answer", "answer"]);
+});
+
+it("intersects model tool selections before saving the prompt and counting tokens", async () => {
+	const models = createModels();
+	const source = fauxProvider();
+	models.setProvider(source.provider);
+	const model = source.getModel();
+	const offers: string[][] = [];
+	source.setResponses(
+		Array.from({ length: 3 }, () => (request) => {
+			offers.push(getCurrentTools(request.messages).map((tool) => tool.name));
+			return fauxAssistantMessage("Ready");
+		}),
+	);
+	const tools = ["alpha", "bravo", "charlie"].map((name) =>
+		defineTool({ name, description: name, parameters: Type.Object({}), execute: async () => ({}) }),
+	);
+	const first = defineExtension({ name: "first", tools, hooks: { selectTools: () => ["bravo", "alpha", "missing"] } });
+	const seen: string[][] = [];
+	const second = defineExtension({
+		name: "second",
+		hooks: {
+			selectTools: ({ tools }) => {
+				seen.push(tools.map((tool) => tool.name));
+				return ["charlie", "bravo", "bravo"];
+			},
+		},
+	});
+	let hidden: boolean | undefined;
+	const gate = defineExtension({
+		name: "gate",
+		hooks: {
+			selectTools() {
+				if (hidden === undefined) return undefined;
+				if (hidden) return [];
+				throw new Error("Unavailable");
+			},
+		},
+	});
+	const runtime = createRuntime({ models, extensions: [first, second, gate] });
+	onTestFinished(() => runtime.close());
+	const chat = await runtime.createConversation({ agent: { model: { provider: model.provider, modelId: model.id } } });
+	await chat.prompt("Hello");
+	expect(seen).toEqual([["alpha", "bravo"]]);
+	expect(offers).toEqual([["bravo"]]);
+	const history = (await chat.snapshot()).entries.flatMap((row) => row.model ?? []);
+	expect(getCurrentTools(history).map((tool) => tool.name)).toEqual(["bravo"]);
+	expect((await chat.agent()).callable.map((tool) => tool.name)).toEqual(["alpha", "bravo", "charlie"]);
+	hidden = true;
+	await chat.prompt("Hide tools");
+	hidden = undefined;
+	await chat.prompt("Restore tools");
+	hidden = false;
+	const rejected = await chat.submit({ type: "input", content: "Unavailable" });
+	expect((await rejected.wait()).settlement).toMatchObject({ status: "unanswered", reason: "failed" });
+	expect(offers).toEqual([["bravo"], [], ["bravo"]]);
+	expect(source.state.callCount).toBe(3);
+});
 
 async function routed(mode: string) {
 	const models = createModels();

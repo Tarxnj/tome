@@ -5,9 +5,9 @@ After=network-online.target
 
 [Service]
 DynamicUser=yes
-StateDirectory=tome
+StateDirectory=tome tome-home
 StateDirectoryMode=0700
-Environment=HOME=/var/lib/tome
+Environment=HOME=/var/lib/tome-home
 EnvironmentFile=/etc/tome/host.env
 WorkingDirectory=/opt/tome
 ExecStart=/usr/bin/node /opt/tome/apps/workspace/server/dist/cli.js --data-dir /var/lib/tome --port 4188

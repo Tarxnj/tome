@@ -1,3 +1,4 @@
+import { WorkspaceView } from "@/extensions/workspace-context";
 import { useLabels } from "@/lib/language";
 import {
 	isCommandTool,
@@ -12,7 +13,6 @@ import {
 import { ArrowRight01Icon, Download01Icon, File02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { memo, lazy, Suspense, useContext, useMemo, useState } from "react";
-import { useWorkspace } from "@/extensions/workspace-context";
 import { ActiveViews } from "@/extensions/conversation-views";
 import { cn } from "@/lib/class-names";
 import { formatBytes } from "@/lib/display-format";
@@ -63,21 +63,26 @@ export function showResult(tool: TranscriptToolCall) {
 	return tool.name === "propose_appearance" || tool.name === "send_file" || modelResult(tool) || documentResult(tool);
 }
 
+type ToolExpansion = "auto" | "active" | "all";
+
+function isActive(tool: TranscriptToolCall) {
+	return tool.status === "preparing" || tool.status === "running" || tool.status === "waiting_approval";
+}
+
 type RowProps = {
+	expand?: ToolExpansion;
 	defaultOpen?: boolean;
 	tool: TranscriptToolCall;
 	steps?: TranscriptToolCall[];
 };
 
 export const ToolRow = memo(function ToolRow(props: RowProps) {
-	const { ToolCall } = useWorkspace();
 	const row = <DefaultToolRow {...props} />;
-	return ToolCall ? (
-		<ToolCall tool={props.tool} steps={props.steps ?? []}>
+	const value = { tool: props.tool, steps: props.steps ?? [] };
+	return (
+		<WorkspaceView slot="ToolCall" value={value}>
 			{row}
-		</ToolCall>
-	) : (
-		row
+		</WorkspaceView>
 	);
 });
 
@@ -92,7 +97,7 @@ function fileLocation(path: string, root: string) {
 	return { folder: parts.slice(0, -1).join("/") || ".", file: parts.join("/") };
 }
 
-function DefaultToolRow({ tool, steps = [], defaultOpen }: RowProps) {
+function DefaultToolRow({ tool, steps = [], defaultOpen, expand = "auto" }: RowProps) {
 	const t = useLabels();
 
 	const active = tool.status === "running";
@@ -100,7 +105,7 @@ function DefaultToolRow({ tool, steps = [], defaultOpen }: RowProps) {
 	const meta = readToolName(tool.name, false, t);
 	const detail = toolDetailSummary(tool.name, tool.arguments);
 	const script = tool.name === "codemode" && typeof tool.arguments.code === "string" ? tool.arguments.code : undefined;
-	const [chosenOpen, setChosenOpen] = useState(defaultOpen);
+	const [chosenOpen, setChosenOpen] = useState<boolean>();
 	const hasResultCard = steps.some(showResult);
 	const draft = tool.status === "preparing" || active ? tool.draft : undefined;
 	const reading = tool.name === "read";
@@ -117,7 +122,14 @@ function DefaultToolRow({ tool, steps = [], defaultOpen }: RowProps) {
 		Number.isSafeInteger(first + count - 1)
 			? t("Lines {first}–{last}", { first: String(first), last: String(first + count - 1) })
 			: undefined;
-	const expanded = chosenOpen ?? (!!draft || hasResultCard || (active && (tool.name === "codemode" || command)));
+	const expanded =
+		chosenOpen ??
+		defaultOpen ??
+		(expand === "all" ||
+			(expand === "active" && isActive(tool)) ||
+			!!draft ||
+			hasResultCard ||
+			(active && (tool.name === "codemode" || command)));
 	const output = running && !expanded ? tool.result?.trimEnd() : undefined;
 	const progress = output?.slice(output.lastIndexOf("\n") + 1).trim();
 	const readInHeader =
@@ -125,12 +137,10 @@ function DefaultToolRow({ tool, steps = [], defaultOpen }: RowProps) {
 		reading &&
 		path &&
 		path === detail &&
-		tool.status === "done" &&
-		!tool.isError &&
-		tool.result &&
 		Object.keys(tool.arguments).every(
 			(name) => name === "path" || (range && (name === "offset" || name === "limit")),
 		);
+	const missingFile = reading && tool.status === "error" && tool.result?.startsWith("<runtime>\n[error] ENOENT:");
 	const fileTool = tool.name === "write" || tool.name === "edit";
 	const failed = steps.filter((step) => step.status === "error" || step.isError).length;
 	const workspace = useContext(ActiveViews);
@@ -311,9 +321,25 @@ function DefaultToolRow({ tool, steps = [], defaultOpen }: RowProps) {
 											</pre>
 										)
 									)}
-									{tool.result && steps.length === 0 && (
-										<ToolOutput text={tool.result} path={reading ? path : ""} live={running} />
-									)}
+									{tool.result &&
+										steps.length === 0 &&
+										(missingFile ? (
+											<>
+												<p className="text-sm">{t("File not found.")}</p>
+												<details className="text-muted-foreground">
+													<summary className="w-fit cursor-pointer py-1 text-xs">
+														{t("Technical details")}
+													</summary>
+													<ToolOutput text={tool.result} />
+												</details>
+											</>
+										) : (
+											<ToolOutput
+												text={tool.result}
+												path={reading && !tool.isError ? path : ""}
+												live={running}
+											/>
+										))}
 								</>
 							))
 						)}
@@ -329,7 +355,7 @@ function DefaultToolRow({ tool, steps = [], defaultOpen }: RowProps) {
 						{steps.length > 0 && (
 							<fieldset aria-label={t("Script calls")} className="min-w-0 space-y-1 border-l border-border pl-2">
 								{steps.map((step) => (
-									<ToolRow key={step.id} tool={step} />
+									<ToolRow key={step.id} tool={step} expand={expand} />
 								))}
 							</fieldset>
 						)}
@@ -399,13 +425,19 @@ function DefaultToolRow({ tool, steps = [], defaultOpen }: RowProps) {
 	);
 }
 
-export const ToolGroup = memo(function ToolGroup({ tools }: { tools: TranscriptToolCall[] }) {
+export const ToolGroup = memo(function ToolGroup({
+	tools,
+	expand = "auto",
+}: {
+	tools: TranscriptToolCall[];
+	expand?: ToolExpansion;
+}) {
 	const labels = useLabels();
-	const hasActive = tools.some(
-		(t) => t.status === "preparing" || t.status === "running" || t.status === "waiting_approval",
-	);
+	const hasActive = tools.some(isActive);
 	const [chosen, setChosen] = useState<boolean>();
-	const open = chosen ?? (hasActive || tools.some((t) => showResult(t) || t.isError || t.status === "error"));
+	const open =
+		chosen ??
+		(expand === "all" || hasActive || tools.some((t) => showResult(t) || t.isError || t.status === "error"));
 	const scripts = new Map<string, TranscriptToolCall[]>();
 	for (const tool of tools) if (tool.name === "codemode") scripts.set(tool.id, []);
 	const rows = tools.filter((tool) => {
@@ -416,7 +448,7 @@ export const ToolGroup = memo(function ToolGroup({ tools }: { tools: TranscriptT
 	});
 	const render = (tool: TranscriptToolCall) => {
 		const steps = scripts.get(tool.id);
-		return <ToolRow key={tool.id} tool={tool} {...(steps && { steps })} />;
+		return <ToolRow key={tool.id} tool={tool} expand={expand} {...(steps && { steps })} />;
 	};
 	if (rows.length === 1 && rows[0]) return render(rows[0]);
 	const summary = summarizeToolSteps(tools, labels);

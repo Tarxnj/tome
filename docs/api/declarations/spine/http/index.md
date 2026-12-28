@@ -8,7 +8,7 @@ Source: [`packages/spine/src/http/index.ts`](../../../../../packages/spine/src/h
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/spine/src/http/index.ts#L82).
+[Source declaration](../../../../../packages/spine/src/http/index.ts#L70).
 
 ```ts
 export interface ApiRequest {
@@ -25,38 +25,30 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `req` | [Source](../../../../../packages/spine/src/http/index.ts#L83) |
-| `res` | [Source](../../../../../packages/spine/src/http/index.ts#L84) |
-| `method` | [Source](../../../../../packages/spine/src/http/index.ts#L85) |
-| `url` | [Source](../../../../../packages/spine/src/http/index.ts#L86) |
+| `req` | [Source](../../../../../packages/spine/src/http/index.ts#L71) |
+| `res` | [Source](../../../../../packages/spine/src/http/index.ts#L72) |
+| `method` | [Source](../../../../../packages/spine/src/http/index.ts#L73) |
+| `url` | [Source](../../../../../packages/spine/src/http/index.ts#L74) |
 
-## Symbol `HttpError`
+## Symbol `objectRoute`
 
-Kind: class.
+Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/http/index.ts#L10).
+[Source declaration](../../../../../packages/spine/src/http/index.ts#L88).
 
 ```ts
-export declare class HttpError extends Error {
-	readonly status: number;
-	constructor(status: number, message: string);
-}
+export declare function objectRoute<Principal, C extends ObjectContract>(service: ObjectService<Principal, C>, options: {
+	limit: number;
+}): (request: ApiRequest, principal: Principal, key: Static<C["key"]>, scope: string) => Promise<void>;
 ```
 
-### Members
-
-Private members are omitted. Public and protected declarations retain their TypeScript modifiers.
-
-| Member | Declaration |
-| --- | --- |
-| `status` | [Source](../../../../../packages/spine/src/http/index.ts#L11) |
-| `constructor` | [Source](../../../../../packages/spine/src/http/index.ts#L12) |
+Referenced declarations: [`ApiRequest`](index.md#symbol-apirequest), [`ObjectContract`](../objects/contract.md#symbol-objectcontract), [`ObjectService`](../objects/service.md#symbol-objectservice).
 
 ## Symbol `parseSchema`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/http/index.ts#L64).
+[Source declaration](../../../../../packages/spine/src/http/index.ts#L52).
 
 ```ts
 export declare function parseSchema<S extends TSchema>(schema: TOptional<S>, raw: unknown): Static<S> | undefined;
@@ -68,7 +60,7 @@ export declare function parseSchema<S extends TSchema>(schema: S, raw: unknown):
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/http/index.ts#L54).
+[Source declaration](../../../../../packages/spine/src/http/index.ts#L48).
 
 ```ts
 export declare function readJsonBody(req: IncomingMessage, limit?: number): Promise<unknown>;
@@ -78,7 +70,7 @@ export declare function readJsonBody(req: IncomingMessage, limit?: number): Prom
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/http/index.ts#L35).
+[Source declaration](../../../../../packages/spine/src/http/index.ts#L29).
 
 ```ts
 export declare function readRequestBody(req: IncomingMessage, limit: number): Promise<Buffer>;
@@ -88,7 +80,7 @@ export declare function readRequestBody(req: IncomingMessage, limit: number): Pr
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/http/index.ts#L72).
+[Source declaration](../../../../../packages/spine/src/http/index.ts#L60).
 
 ```ts
 export declare function safeDecodeParam(raw: string | undefined): string;
@@ -98,7 +90,7 @@ export declare function safeDecodeParam(raw: string | undefined): string;
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/http/index.ts#L19).
+[Source declaration](../../../../../packages/spine/src/http/index.ts#L13).
 
 ```ts
 export declare function sendJson(res: ServerResponse, status: number, body: unknown, extraHeaders?: Record<string, string>): void;
@@ -108,13 +100,10 @@ export declare function sendJson(res: ServerResponse, status: number, body: unkn
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/http/index.ts#L90).
+[Source declaration](../../../../../packages/spine/src/http/index.ts#L78).
 
 ```ts
-export declare function serveResource({ req, res, method, url }: ApiRequest, resource: Resource<ResourceContract>, limit: number, live?: {
-	publisher: LivePublisher;
-	scope: string;
-}): Promise<void>;
+export declare function serveResource({ req, res, method, url }: ApiRequest, resource: Resource<ResourceContract>, limit: number, live?: LiveScope): Promise<void>;
 ```
 
-Referenced declarations: [`ApiRequest`](index.md#symbol-apirequest), [`LivePublisher`](../transport/frames.md#symbol-livepublisher), [`Resource`](../transport/resources.md#symbol-resource), [`ResourceContract`](../transport/resources.md#symbol-resourcecontract).
+Referenced declarations: [`ApiRequest`](index.md#symbol-apirequest), [`LiveScope`](resource.md#symbol-livescope), [`Resource`](../transport/resources.md#symbol-resource), [`ResourceContract`](../transport/resources.md#symbol-resourcecontract).

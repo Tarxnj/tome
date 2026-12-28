@@ -102,3 +102,31 @@ describe("ConversationTranscript reconnects", () => {
 		expect(result.items.map((row) => row.kind === "entry" && row.entry.id)).toEqual([1, 2, 3, 5, 6, 7]);
 	});
 });
+
+it.each(["earlier", "gap"])("keeps %s history retryable after an empty page with a continuation", async (edge) => {
+	const load = vi
+		.fn(async (): Promise<{ items: ReturnType<typeof entry>[]; next?: string }> => ({ items: [entry(2)] }))
+		.mockResolvedValueOnce({ items: [], next: "continued" });
+	const history = new ConversationTranscript(load);
+	if (edge === "gap") history.merge({ entries: [entry(1)] });
+	const view = history.merge({ before: entryId(2), entries: [entry(3)] });
+	const request = () =>
+		edge === "gap" ? history.fillGap(gap(view), BACKGROUND_CONTEXT) : history.loadEarlier(BACKGROUND_CONTEXT);
+	await expect(request()).rejects.toThrow(/empty page/);
+	const restored = await request();
+	expect(restored.items).toContainEqual({ kind: "entry", entry: entry(2) });
+	expect(load).toHaveBeenCalledTimes(2);
+});
+
+it("follows a continuation through multiple earlier pages", async () => {
+	const history = new ConversationTranscript(async ({ maxEntryId }) =>
+		maxEntryId === 3 ? { items: [entry(3), entry(2)], next: "one left" } : { items: [entry(1)] },
+	);
+	history.merge({ before: entryId(3), entries: [entry(4)] });
+	const read = async () =>
+		(await history.loadEarlier(BACKGROUND_CONTEXT)).items.map((row) =>
+			row.kind === "entry" ? row.entry.id : row.kind,
+		);
+	expect(await read()).toEqual(["earlier", 2, 3, 4]);
+	expect(await read()).toEqual([1, 2, 3, 4]);
+});

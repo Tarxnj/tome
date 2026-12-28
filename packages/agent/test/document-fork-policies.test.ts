@@ -19,10 +19,38 @@ describe("document and state forks", () => {
 		expect(() => defineDocument({ ...latest, forkPolicy: "asOf" })).toThrow(/rewindable/);
 	});
 
-	for (const backend of [
+	it("returns identical sorted document scan order on memory and sqlite", async () => {
+		const mem = new MemoryConversationStore();
+		const sql = await openNodeSqliteStore(":memory:");
+		try {
+			const Keyed = defineDocument({
+				name: "item",
+				scope: "session",
+				keyed: true,
+				schema: Type.Object({ v: Type.Number() }),
+				initial: () => ({ v: 0 }),
+			});
+			for (const store of [mem, sql]) {
+				const docs = createDocuments(store);
+				await docs.create(Keyed, { sessionId: "s1", key: "z" }, { v: 1 });
+				await docs.create(Keyed, { sessionId: "s1", key: "a" }, { v: 2 });
+				await docs.create(Keyed, { sessionId: "s1", key: "m" }, { v: 3 });
+			}
+			const memKeys = (await mem.documents.scan({ name: "item" })).map((d) => d.identity.key);
+			const sqlKeys = (await sql.documents.scan({ name: "item" })).map((d) => d.identity.key);
+			expect(memKeys).toEqual(["a", "m", "z"]);
+			expect(sqlKeys).toEqual(memKeys);
+		} finally {
+			await mem.close();
+			await sql.close();
+		}
+	});
+
+	const backends = [
 		{ name: "memory", open: async () => new MemoryConversationStore() },
 		{ name: "sqlite", open: () => openNodeSqliteStore(":memory:") },
-	]) {
+	];
+	for (const backend of backends) {
 		it(`does not leak grandparent initial documents on grandchild fork (${backend.name})`, async () => {
 			const store = await backend.open();
 			try {
@@ -55,6 +83,39 @@ describe("document and state forks", () => {
 			}
 		});
 
+		it(`keeps an older keyed version and shadows a retired sibling on a nested fork (${backend.name})`, async () => {
+			const store = await backend.open();
+			try {
+				const docs = createDocuments(store);
+				const page = defineDocument({
+					name: "article",
+					scope: "conversation",
+					keyed: true,
+					schema: Type.String(),
+					initial: () => "",
+				});
+				const { id: root } = await store.createConversation();
+				const first = await docs.create(page, { conversationId: root, key: "a" }, "A1");
+				await docs.create(page, { conversationId: root, key: "b" }, "B1");
+				const old = expectPresent((await store.appendEntries(root, [{ kind: "before" }]))[0]);
+				await docs.write(first, "A2");
+				const now = expectPresent((await store.appendEntries(root, [{ kind: "after" }]))[0]);
+				const parent = await store.forkConversation(root, now.id);
+				await docs.retire(expectPresent(await docs.open(page, { conversationId: parent.id, key: "b" })));
+				const next = expectPresent((await store.appendEntries(parent.id, [{ kind: "retired" }]))[0]);
+				const snapshot = async (entry: typeof old) => {
+					const { id: conversationId } = await store.forkConversation(parent.id, entry.id);
+					return (await store.documents.scan({ scope: { kind: "conversation", conversationId } })).map(
+						({ value }) => value,
+					);
+				};
+				expect(await snapshot(old)).toEqual(["A1", "B1"]);
+				expect(await snapshot(next)).toEqual(["A2"]);
+			} finally {
+				await store.close();
+			}
+		});
+
 		it(`rejects reserved tome.* target names in Documents.copy (${backend.name})`, async () => {
 			const store = await backend.open();
 			try {
@@ -77,39 +138,7 @@ describe("document and state forks", () => {
 				await store.close();
 			}
 		});
-	}
 
-	it("returns identical sorted document scan order on memory and sqlite", async () => {
-		const mem = new MemoryConversationStore();
-		const sql = await openNodeSqliteStore(":memory:");
-		try {
-			const Keyed = defineDocument({
-				name: "item",
-				scope: "session",
-				keyed: true,
-				schema: Type.Object({ v: Type.Number() }),
-				initial: () => ({ v: 0 }),
-			});
-			for (const store of [mem, sql]) {
-				const docs = createDocuments(store);
-				await docs.create(Keyed, { sessionId: "s1", key: "z" }, { v: 1 });
-				await docs.create(Keyed, { sessionId: "s1", key: "a" }, { v: 2 });
-				await docs.create(Keyed, { sessionId: "s1", key: "m" }, { v: 3 });
-			}
-			const memKeys = (await mem.documents.scan({ name: "item" })).map((d) => d.identity.key);
-			const sqlKeys = (await sql.documents.scan({ name: "item" })).map((d) => d.identity.key);
-			expect(memKeys).toEqual(["a", "m", "z"]);
-			expect(sqlKeys).toEqual(memKeys);
-		} finally {
-			await mem.close();
-			await sql.close();
-		}
-	});
-
-	for (const backend of [
-		{ name: "memory", open: async () => new MemoryConversationStore() },
-		{ name: "sqlite", open: () => openNodeSqliteStore(":memory:") },
-	]) {
 		it(`preserves historical asOf state across overwrites, excludes ancestor initial state, and caches undefined updateState idempotency (${backend.name})`, async () => {
 			const store = await backend.open();
 			try {
@@ -184,12 +213,7 @@ describe("document and state forks", () => {
 				await store.close();
 			}
 		});
-	}
 
-	for (const backend of [
-		{ name: "memory", open: async () => new MemoryConversationStore() },
-		{ name: "sqlite", open: () => openNodeSqliteStore(":memory:") },
-	]) {
 		it(`does not resurrect overwritten asOf state after initial overwrite across forks (${backend.name})`, async () => {
 			const store = await backend.open();
 			try {

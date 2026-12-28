@@ -26,7 +26,10 @@ export interface ForwardOptions {
 
 export interface ReferenceHost<C extends ResourceContract> {
 	/** Publish only resources for this connection. Return undefined when access ends. Authority is checked before invoking the operation and before replying. */
-	publish(resolve: () => Resource<C> | undefined): string;
+	publish(
+		resolve: (operation: ReferenceOperation, signal: AbortSignal) => Resource<C> | undefined,
+		onRelease?: () => Promise<void>,
+	): string;
 	/** Give this peer a new key for a dedicated upstream reference. Releasing it ends both handles. */
 	forward(client: ReferenceClient, key: string, options: ForwardOptions): string;
 	call(request: unknown, signal?: AbortSignal): Promise<unknown>;
@@ -39,9 +42,17 @@ const denied = () => new Error("Reference unavailable.");
 /** Bind one host to one authenticated channel. Disconnects and expirations invalidate pending reads. */
 export function createReferenceHost<C extends ResourceContract>(
 	contract: C,
-	{ limit = 128, lifetimeMs = 300_000 } = {},
+	{
+		limit = 128,
+		lifetimeMs = 300_000,
+		onReleaseError,
+	}: {
+		limit?: number | undefined;
+		lifetimeMs?: number | null | undefined;
+		onReleaseError?(error: unknown): void;
+	} = {},
 ): ReferenceHost<C> {
-	if (!Number.isSafeInteger(limit) || limit < 1 || !isTimerInterval(lifetimeMs))
+	if (!Number.isSafeInteger(limit) || limit < 1 || (lifetimeMs !== null && !isTimerInterval(lifetimeMs)))
 		throw new RangeError("Invalid reference limits.");
 	type Target = {
 		read(): Promise<unknown>;
@@ -51,13 +62,13 @@ export function createReferenceHost<C extends ResourceContract>(
 		resolve: (op: ReferenceOperation, signal: AbortSignal) => Target | undefined;
 		detach?: () => Promise<void>;
 		expires: number;
-		timer: ReturnType<typeof setTimeout>;
+		timer: ReturnType<typeof setTimeout> | undefined;
 		revoked: AbortController;
 	};
 	const references = new Map<string, Entry>();
 	const frames = frameStore();
 	let closed = false;
-	function revoke(key: string) {
+	function releaseEntry(key: string) {
 		const entry = references.get(key);
 		if (!entry) return;
 		references.delete(key);
@@ -65,6 +76,9 @@ export function createReferenceHost<C extends ResourceContract>(
 		frames.clear(key);
 		entry.revoked.abort(denied());
 		return entry.detach?.();
+	}
+	function revoke(key: string) {
+		notifyObserver(() => releaseEntry(key), onReleaseError);
 	}
 	function find(key: string) {
 		const entry = references.get(key);
@@ -83,13 +97,13 @@ export function createReferenceHost<C extends ResourceContract>(
 			if (references.size >= limit) throw new Error("Reference limit reached.");
 		}
 		const key = globalThis.crypto.randomUUID();
-		const timer = setTimeout(() => revoke(key), lifetimeMs);
+		const timer = lifetimeMs === null ? undefined : setTimeout(() => revoke(key), lifetimeMs);
 		if (typeof timer === "object") timer.unref?.();
 		references.set(key, {
 			resolve,
 			...(detach && { detach }),
 			timer,
-			expires: Date.now() + lifetimeMs,
+			expires: lifetimeMs === null ? Infinity : Date.now() + lifetimeMs,
 			revoked: new AbortController(),
 		});
 		return key;
@@ -149,7 +163,7 @@ export function createReferenceHost<C extends ResourceContract>(
 			if (!isRecord(request) || typeof request.key !== "string") throw denied();
 			const { key, op } = request;
 			if (op === "release") {
-				const releasing = revoke(key);
+				const releasing = releaseEntry(key);
 				if (releasing) await raceWithAbort(releasing, signal);
 				return null;
 			}

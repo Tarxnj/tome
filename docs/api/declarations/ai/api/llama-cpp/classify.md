@@ -32,7 +32,7 @@ Private members are omitted. Public and protected declarations retain their Type
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/ai/src/api/llama-cpp/classify.ts#L96).
+[Source declaration](../../../../../../packages/ai/src/api/llama-cpp/classify.ts#L97).
 
 ```ts
 export declare function answerFromProbabilities(question: ClassifierQuestion, keys: readonly string[], probabilities: readonly number[]): ClassifierAnswer;
@@ -44,7 +44,7 @@ Referenced declarations: [`ClassifierAnswer`](../../message-types.md#symbol-clas
 
 Kind: value.
 
-[Source declaration](../../../../../../packages/ai/src/api/llama-cpp/classify.ts#L227).
+[Source declaration](../../../../../../packages/ai/src/api/llama-cpp/classify.ts#L228).
 
 ```ts
 declare const classify: ClassifierFunction;
@@ -76,7 +76,7 @@ export declare function llamaServerRoot(url: string): string;
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/ai/src/api/llama-cpp/classify.ts#L90).
+[Source declaration](../../../../../../packages/ai/src/api/llama-cpp/classify.ts#L91).
 
 ```ts
 export declare function peakConfidence(probabilities: readonly number[]): number;

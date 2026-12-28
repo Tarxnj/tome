@@ -67,7 +67,7 @@ Model providers, streaming, authentication, images, and classifiers.
 | `@tome/ai/api/shared/system-one-protocol` | 5 | [Reference](api/shared/system-one-protocol.md) |
 | `@tome/ai/api/shared/system-one-shared` | 5 | [Reference](api/shared/system-one-shared.md) |
 | `@tome/ai/api/shared/text-blocks` | 1 | [Reference](api/shared/text-blocks.md) |
-| `@tome/ai/api/shared/transform-messages` | 3 | [Reference](api/shared/transform-messages.md) |
+| `@tome/ai/api/shared/transform-messages` | 5 | [Reference](api/shared/transform-messages.md) |
 | `@tome/ai/api/tome/decision` | 4 | [Reference](api/tome/decision.md) |
 | `@tome/ai/api/tome/decision.lazy` | 1 | [Reference](api/tome/decision.lazy.md) |
 | `@tome/ai/api/tome/image` | 4 | [Reference](api/tome/image.md) |

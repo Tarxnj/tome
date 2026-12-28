@@ -1,3 +1,4 @@
+import { formatThrownValue } from "../../utils/diagnostics.ts";
 import { getProviderEnvValue } from "../../utils/provider-env.ts";
 import { sleep } from "../../utils/sleep.ts";
 import type { OAuthAuth, OAuthCredential, ProviderAuthInteraction } from "../auth-provider.ts";
@@ -61,13 +62,8 @@ async function login(interaction: ProviderAuthInteraction): Promise<OAuthCredent
 					message: `Kimi Code device token request failed with status ${response.status}${oauthErrorDetail(json)}`,
 				};
 			}
-			if (response.ok && typeof json?.access_token === "string") {
-				try {
-					return { status: "complete", value: credential(json, "poll") };
-				} catch (error) {
-					return { status: "failed", message: error instanceof Error ? error.message : String(error) };
-				}
-			}
+			if (response.ok && typeof json?.access_token === "string")
+				return { status: "complete", value: credential(json, "poll") };
 			switch (json?.error) {
 				case "authorization_pending":
 					return { status: "pending" };
@@ -91,8 +87,8 @@ async function login(interaction: ProviderAuthInteraction): Promise<OAuthCredent
 }
 async function refresh(credentialValue: OAuthCredential, signal: AbortSignal): Promise<OAuthCredential> {
 	const base = host();
-	let last: Error | undefined;
-	for (let attempt = 0; attempt <= 3; attempt++) {
+	const retries = 3;
+	for (let attempt = 0; ; attempt++) {
 		if (attempt) await sleep(1000 * 2 ** (attempt - 1), signal);
 		if (signal.aborted) throw new Error("Kimi Code token refresh aborted");
 		let response: Response;
@@ -103,20 +99,17 @@ async function refresh(credentialValue: OAuthCredential, signal: AbortSignal): P
 				signal,
 			);
 		} catch (error) {
-			last = error instanceof Error ? error : new Error(String(error));
+			if (attempt === retries)
+				throw error instanceof Error ? error : new Error(formatThrownValue(error), { cause: error });
 			continue;
 		}
 		const json = await oauthJson(response);
 		if (response.ok) return credential(json, "refresh");
 		if (response.status === 401 || response.status === 403 || json?.error === "invalid_grant")
 			throw new Error(`Kimi Code token refresh unauthorized (status ${response.status})${oauthErrorDetail(json)}`);
-		if ((response.status === 429 || response.status >= 500) && attempt < 3) {
-			last = new Error(`Kimi Code token refresh failed with status ${response.status}`);
-			continue;
-		}
+		if ((response.status === 429 || response.status >= 500) && attempt < retries) continue;
 		throw new Error(`Kimi Code token refresh failed with status ${response.status}${oauthErrorDetail(json)}`);
 	}
-	throw last ?? new Error("Kimi Code token refresh failed");
 }
 export const kimiCodingOAuth: OAuthAuth = {
 	name: "Kimi Code (subscription)",

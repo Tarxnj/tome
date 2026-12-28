@@ -30,7 +30,7 @@ Referenced declarations: [`GoogleApi`](protocol.md#symbol-googleapi), [`Model`](
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/ai/src/api/google/protocol.ts#L303).
+[Source declaration](../../../../../../packages/ai/src/api/google/protocol.ts#L282).
 
 ```ts
 export declare function convertTools(tools: Tool[], useParameters?: boolean, supportsStrictMode?: boolean): {
@@ -88,7 +88,7 @@ export declare function isThinkingPart(part: Pick<Part, "thought" | "thoughtSign
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/ai/src/api/google/protocol.ts#L351).
+[Source declaration](../../../../../../packages/ai/src/api/google/protocol.ts#L330).
 
 ```ts
 export declare function mapStopReason(reason: FinishReason): StopReason;
@@ -100,7 +100,7 @@ Referenced declarations: [`StopReason`](../../message-types.md#symbol-stopreason
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/ai/src/api/google/protocol.ts#L330).
+[Source declaration](../../../../../../packages/ai/src/api/google/protocol.ts#L309).
 
 ```ts
 export declare function mapToolChoice(choice: string): FunctionCallingConfigMode;
@@ -120,7 +120,7 @@ export declare function requiresToolCallId(modelId: string): boolean;
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/ai/src/api/google/protocol.ts#L337).
+[Source declaration](../../../../../../packages/ai/src/api/google/protocol.ts#L316).
 
 ```ts
 export declare function resolveGoogleFunctionCallingMode(tools: Tool[], toolChoice: string | undefined, supportsStrictMode: boolean): FunctionCallingConfigMode | undefined;
@@ -154,7 +154,7 @@ export declare function retainThoughtSignature(existing: string | undefined, inc
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/ai/src/api/google/protocol.ts#L386).
+[Source declaration](../../../../../../packages/ai/src/api/google/protocol.ts#L365).
 
 ```ts
 export declare function retryGoogleRequest<T>(request: () => Promise<T>, model: Model<Api>, options?: Pick<StreamOptions, "maxRetries" | "maxRetryDelayMs" | "signal" | "onResponse">): Promise<T>;
@@ -166,7 +166,7 @@ Referenced declarations: [`Api`](../../model-types.md#symbol-api), [`Model`](../
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/ai/src/api/google/protocol.ts#L327).
+[Source declaration](../../../../../../packages/ai/src/api/google/protocol.ts#L306).
 
 ```ts
 export declare function supportsGoogleStrictToolSampling<T extends GoogleApi>(model: Model<T>): boolean;

@@ -2,13 +2,13 @@ import { isTimerInterval, raceWithAbort } from "@tome/spine/platform";
 import type { AssistantMessage } from "@tome/ai";
 import { BACKGROUND_CONTEXT, type Context } from "@tome/spine/context";
 import type { JsonValue } from "@tome/spine/json";
-import type { NativeObservation, NativeObserver } from "@tome/spine/observer";
 import type { ObservationPosition } from "@tome/spine/state";
-import { detachOnce, notifyObserver } from "@tome/spine/observer";
+import { detachOnce, notifyObserver, type NativeObservation, type NativeObserver } from "@tome/spine/observer";
 import { NativeWatch, type NativeWatchHandle } from "@tome/spine/watch";
 import type { Conversation, ConversationStateSnapshot } from "../runtime/agent-runtime.ts";
 import { entryId as parseEntryId, type ConversationId, type EntryId } from "./record-ids.ts";
 import type { AgentStreamEvent } from "../stream/agent-stream-events.ts";
+import { MAX_SNAPSHOT_ENTRIES } from "./transcript.ts";
 import type { StreamProgressRecord, ToolProgressPayload } from "./conversation-records.ts";
 
 import { compactionMode, type CompactionProgress } from "../observations.ts";
@@ -21,8 +21,8 @@ export async function readConversationSnapshot(
 	context: Context,
 ): Promise<ConversationStateSnapshot> {
 	const limit = snapOpts?.limit ?? 50;
-	if (!Number.isSafeInteger(limit) || limit < 1 || limit > 10_000) {
-		throw new RangeError(`Snapshot limit must be an integer between 1 and 10000, got ${limit}`);
+	if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_SNAPSHOT_ENTRIES) {
+		throw new RangeError(`Snapshot limit must be an integer between 1 and ${MAX_SNAPSHOT_ENTRIES}, got ${limit}`);
 	}
 	if (
 		snapOpts?.after !== undefined &&
@@ -117,8 +117,8 @@ function mergeConversationLiveState(
 	persisted: readonly StreamProgressRecord[],
 	activeRunId?: string,
 ): ConversationLiveState {
-	const localMatches = activeRunId === undefined || local.runId === undefined || local.runId === activeRunId;
-	if (persisted.length === 0 && (activeRunId === undefined || local.runId === activeRunId)) return local;
+	if (activeRunId === undefined || (persisted.length === 0 && local.runId === activeRunId)) return local;
+	const localMatches = local.runId === undefined || local.runId === activeRunId;
 	let generation: AssistantMessage | undefined = localMatches ? local.generation : undefined;
 	const toolsById = new Map<string, LiveTool>();
 	for (const record of persisted) {
@@ -127,7 +127,7 @@ function mergeConversationLiveState(
 			if (generation === undefined && !(localMatches && local.retry)) {
 				generation = structuredClone(record.payload.message);
 			}
-		} else if (record.payload.kind === "tool") {
+		} else {
 			const address = toolAddress(record.payload, record.runId);
 			toolsById.set(toolKey(address), {
 				...address,
@@ -142,9 +142,8 @@ function mergeConversationLiveState(
 			toolsById.set(toolKey(tool), tool);
 		}
 	}
-	const runId = (localMatches ? local.runId : undefined) ?? activeRunId;
 	return {
-		...(runId === undefined ? {} : { runId }),
+		runId: activeRunId,
 		...(generation === undefined ? {} : { generation }),
 		...(local.compaction && { compaction: local.compaction }),
 		...(localMatches && local.thinkingActive && { thinkingActive: true }),
@@ -286,6 +285,8 @@ export class ConversationViewSource {
 			...(options.after === undefined ? {} : { after: options.after }),
 			...(options.namespaces === undefined ? {} : { namespaces: [...options.namespaces] }),
 		};
+		const { after: reconnectAfter, ...tailOptions } = snapshotOptions;
+		let followTail = false;
 
 		if (context.abortSignal?.aborted) {
 			if (this.#attachments.size === 0) this.#onEmpty();
@@ -312,7 +313,11 @@ export class ConversationViewSource {
 					notifyObserver(() => this.#onError(error));
 				}
 			}
-			const { persistedProgress, ...base } = await this.#read(snapshotOptions, context);
+			const { persistedProgress, ...base } = await this.#read(followTail ? tailOptions : snapshotOptions, context);
+			if (!followTail && reconnectAfter !== undefined && base.hasMore) {
+				followTail = true;
+				dirty = true;
+			}
 			return {
 				...base,
 				live: mergeConversationLiveState(this.#live(), persistedProgress ?? [], base.activeRun?.runId),
@@ -343,7 +348,7 @@ export class ConversationViewSource {
 			dirty = true;
 			void refresh();
 		};
-		let detachStream = () => {};
+		let detachStream: (() => void) | undefined;
 		let detachCommits: (() => void) | undefined;
 		const detach = () => {
 			if (detached) return;
@@ -356,7 +361,7 @@ export class ConversationViewSource {
 			if (watch) this.#watches.delete(watch);
 			try {
 				try {
-					detachStream();
+					detachStream?.();
 				} finally {
 					detachCommits?.();
 				}
@@ -364,19 +369,20 @@ export class ConversationViewSource {
 				if (this.#attachments.size === 0) this.#onEmpty();
 			}
 		};
-		this.#attachments.add(detach);
 		try {
 			detachStream = this.#conversation.subscribe(changed);
-			detachCommits = this.#subscribeCommits?.(changed);
+			if (!this.#closed) detachCommits = this.#subscribeCommits?.(changed);
+			if (this.#closed) detach();
+			else this.#attachments.add(detach);
 			const value = await raceWithAbort(read(), context.abortSignal);
 			context.abortSignal?.throwIfAborted();
 			delivered = JSON.stringify(value);
 			watch = new NativeWatch(value, detach, this.#onError, undefined, true);
-			this.#watches.add(watch);
 			if (this.#closed) {
 				watch.end({ kind: "ended" });
 				return watch;
 			}
+			this.#watches.add(watch);
 			if (context.abortSignal) watch.observeAbort(context.abortSignal);
 			if (this.#checkPosition && pollIntervalMs > 0) {
 				const checkPosition = this.#checkPosition;

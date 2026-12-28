@@ -40,18 +40,73 @@ it("keeps tools available to accepted work before its worker starts", async () =
 	expect((await disable()).status).toBe(200);
 });
 
-it("keeps the published tool list consistent while a settings change is being saved", async () => {
+it("rolls back a failed tool update and detaches the failed save before the next change", async () => {
 	const { server } = await startTestServer();
 	const { runtime } = server;
-	const before = runtime.extensionTools;
-	let during: string[] | undefined;
+	const agent = expectPresent(await server.db.getAgent("agent-tome"));
+	const tools = () => runtime.availableTools({ ...agent, enabledTools: ["save_skill"] }, false, true);
+	expect(await tools()).toEqual(["save_skill"]);
 	const save = () => {
-		during = runtime.extensionTools;
 		throw new Error("Could not save settings");
 	};
-	expect(() => runtime.updateTools(true, undefined, false, save)).toThrow("Could not save settings");
-	expect(during).toEqual(before);
-	expect(runtime.extensionTools).toEqual(before);
+	expect(() => runtime.updateTools(false, undefined, false, save)).toThrow("Could not save settings");
+	expect(await tools()).toEqual(["save_skill"]);
+	const retry = vi.fn();
+	expect(runtime.updateTools(false, undefined, false, retry)).toBe(true);
+	expect(await tools()).toEqual([]);
+	runtime.reloadExtensions([]);
+	expect(retry).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the old modules visible until the new selection is saved", async () => {
+	const { server } = await startTestServer([defineExtension({ name: "old" })]);
+	const { runtime } = server;
+	const next = [defineExtension({ name: "new" })];
+	const save = vi.fn(() => {
+		expect(runtime.extensionNames).toEqual(["old"]);
+		throw new Error("Could not save modules");
+	});
+	await expect(runtime.changeModules(next, [], save)).rejects.toThrow("Could not save modules");
+	expect(runtime.extensionNames).toEqual(["old"]);
+	const retry = vi.fn(() => expect(runtime.extensionNames).toEqual(["old"]));
+	await runtime.changeModules(next, [], retry);
+	expect(runtime.extensionNames).toEqual(["new"]);
+	runtime.reloadExtensions([]);
+	expect(save).toHaveBeenCalledTimes(1);
+	expect(retry).toHaveBeenCalledTimes(1);
+});
+
+it("limits helpers to assigned documents and keeps read-only work independent of connected apps", async () => {
+	const { server } = await startTestServer();
+	const agent = {
+		...expectPresent(await server.db.getAgent("agent-tome")),
+		allowDelegation: false,
+		allowSubagents: false,
+		enabledTools: [
+			"read",
+			"read_document",
+			"edit_document",
+			"create_document",
+			"app_access",
+			"search_history",
+			"preview_app",
+			"spawn_subagent",
+			"message_subagent",
+			"delegate_to_agent",
+		],
+	};
+	const doc = { id: "notes", channel: "owner", access: "edit" } as const;
+	const { runtime } = server;
+	expect(await runtime.availableTools(agent, false)).toEqual(["read"]);
+	expect(await runtime.availableTools(agent, false, false, { ...doc, access: "read" })).toEqual([
+		"read",
+		"read_document",
+	]);
+	expect(await runtime.availableTools(agent, false, false, doc)).toEqual(["read", "read_document", "edit_document"]);
+	using offline = vi.spyOn(server.db, "listMcpServersRaw").mockRejectedValue(new Error("Apps unavailable"));
+	expect(await runtime.availableTools(agent, true, false, doc)).toEqual(["read", "read_document"]);
+	expect(await runtime.availableTools(agent, true, true)).toEqual(["read", "read_document", "search_history"]);
+	expect(offline).not.toHaveBeenCalled();
 });
 
 it("returns the finished answer without stale busy or approval flags when a chat settles during a read", async () => {

@@ -1,5 +1,5 @@
 import { clipTerminal, plain, terminalWidth } from "./terminal-text.ts";
-import type { TerminalScreen } from "./terminal.ts";
+import type { TerminalScreen } from "./terminal-runner.ts";
 
 export interface TerminalChoice {
 	readonly id: string;

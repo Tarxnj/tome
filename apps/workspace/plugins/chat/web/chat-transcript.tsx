@@ -1,14 +1,15 @@
+import { WorkspaceView } from "@/extensions/workspace-context";
 import { useLabels } from "@/lib/language";
-import { AssistantReply, MessageContent, ReplyStream } from "./reply-stream";
+import { AssistantReply, ReplyStream } from "./reply-stream";
 import { lastTurnMessage } from "../latest-reply";
-import { matchingToolCalls } from "../live-tools";
+import { useLiveTools } from "./live-reply";
+import { useChatActivity } from "../../appearance/web/theme";
 import { renderHistory } from "./turn-activity";
 import { ArrowDown02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { AnswerMemory, createAnswerMemory } from "./answers/answer-memory";
 import { ReasoningSummary, RetryStatus, WaitingForReply } from "./reasoning-summary";
 import type { Agent, ChannelDetail, SubagentRunSummary, TranscriptMessage } from "@tome/shared";
-import { useWorkspace } from "@/extensions/workspace-context";
 import {
 	type ReactNode,
 	type Ref,
@@ -66,6 +67,8 @@ export function ChatTranscript({
 	onQuickPrompt,
 	onRetry: retry,
 	onQuote: quote,
+	onShowSteps: showSteps,
+	stepAnswers,
 	onRegenerate: regenerate,
 	onEditAndFork: editAndFork,
 	onForkFromEntry: forkFromEntry,
@@ -76,6 +79,7 @@ export function ChatTranscript({
 	agent: Agent;
 	messages: TranscriptMessage[];
 	pendingCount: number;
+	stepAnswers?: ReadonlySet<string>;
 	subagents?: SubagentRunSummary[];
 	streaming: ChannelDetail["streaming"];
 
@@ -87,9 +91,10 @@ export function ChatTranscript({
 	onQuickPrompt?: (text: string) => void;
 }) {
 	const t = useLabels();
+	const { compact, summaries, expanded } = useChatActivity();
 
-	const { Spinner = MessageContent } = useWorkspace();
 	const onRetry = useMessageAction(retry);
+	const onShowSteps = useMessageAction(showSteps);
 	const onQuote = useMessageAction(quote);
 	const onRegenerate = useMessageAction(regenerate);
 	const onEditAndFork = useMessageAction(editAndFork);
@@ -228,6 +233,8 @@ export function ChatTranscript({
 				content - height > lastTop.current + 1 &&
 				list.scrollTop >= lastTop.current - 1
 			) {
+				// Keep this new position reachable if another row collapses before align runs.
+				preserveScrollRange(list, column);
 				list.scrollTop = list.scrollHeight;
 				lastTop.current = list.scrollTop;
 			}
@@ -256,27 +263,12 @@ export function ChatTranscript({
 	const latest = lastTurnMessage(messages);
 
 	const saved = !streaming.text && latest?.role === "assistant" && !latest.errorMessage ? latest : undefined;
-	const { hiddenCalls, liveTools } = useMemo(() => {
-		const tools = streaming.toolCalls;
-		const hiddenCalls = matchingToolCalls(streaming.active ? latest : undefined, tools, streaming.assistantEntryId);
-		if (!hiddenCalls) return { liveTools: tools };
-		const liveTools = tools.map((live) => {
-			const call = hiddenCalls.get(live.id);
-			return call &&
-				(call.status === "done" ||
-					call.status === "denied" ||
-					call.status === "error" ||
-					call.status === "cancelled")
-				? call
-				: live;
-		});
-		return { hiddenCalls, liveTools };
-	}, [streaming.active, streaming.toolCalls, streaming.assistantEntryId, latest]);
+	const { hiddenCalls, liveTools } = useLiveTools(latest, streaming);
 
 	const busy = streaming.active || !!edit?.saving;
 	const history = useMemo(
 		() =>
-			renderHistory(messages, start, (msg, index) => {
+			renderHistory(messages, start, compact, (msg, index) => {
 				const row =
 					msg.errorMessage && hasLaterAttempt(messages, index, streaming.active) ? (
 						<details
@@ -295,6 +287,8 @@ export function ChatTranscript({
 							key={msg.id}
 							previousId={messages[index - 1]?.id ?? ""}
 							msg={msg}
+							showSummary={summaries}
+							expandTools={expanded}
 							index={index}
 							busy={busy}
 							hiddenCalls={msg === latest ? hiddenCalls : undefined}
@@ -302,6 +296,7 @@ export function ChatTranscript({
 							edit={edit?.id === msg.id ? edit : null}
 							setEdit={setEdit}
 							{...(onRetry && { onRetry })}
+							{...(onShowSteps && stepAnswers?.has(msg.id) && { onShowSteps })}
 							{...(!msg.isImported && onEditAndFork && { onEditAndFork })}
 							{...(onQuote && { onQuote })}
 							{...(!msg.isImported && onRegenerate && { onRegenerate })}
@@ -325,6 +320,9 @@ export function ChatTranscript({
 		[
 			t,
 			messages,
+			compact,
+			summaries,
+			expanded,
 			start,
 			highlightLast,
 			streaming.active,
@@ -334,6 +332,8 @@ export function ChatTranscript({
 			hiddenCalls,
 			edit,
 			onRetry,
+			onShowSteps,
+			stepAnswers,
 			onEditAndFork,
 			onQuote,
 			onRegenerate,
@@ -426,9 +426,9 @@ export function ChatTranscript({
 										key={streaming.runId}
 										summary={streaming.thinking}
 										active={streaming.thinkingActive ?? false}
-										live
+										defaultOpen
 									/>
-									{liveTools.length > 0 && <ToolGroup tools={liveTools} />}
+									{liveTools.length > 0 && <ToolGroup tools={liveTools} expand={expanded ? "all" : "auto"} />}
 
 									{streaming.text ? (
 										<AssistantReply turn={latest?.id ?? ""} content={streaming.text} stage="live" />
@@ -437,7 +437,7 @@ export function ChatTranscript({
 										!streaming.thinkingActive &&
 										!streaming.thinking &&
 										pendingCount === 0 && (
-											<Spinner>
+											<WorkspaceView slot="Spinner" value={{ retrying: !!streaming.retry }}>
 												<div className="flex min-h-7 items-center">
 													{streaming.retry ? (
 														<RetryStatus
@@ -448,7 +448,7 @@ export function ChatTranscript({
 														<WaitingForReply key={streaming.runId} />
 													)}
 												</div>
-											</Spinner>
+											</WorkspaceView>
 										)
 									)}
 								</div>

@@ -140,3 +140,20 @@ test("a model without reasoning support omits the requested effort from the prov
 	expect(request).not.toHaveProperty("reasoning_effort");
 	expect(result).toMatchObject({ stopReason: "stop", content: [{ type: "text", text: "Direct answer" }] });
 });
+
+test("a reused position follows the most recent explicit call ID, including a returning call", async () => {
+	const result = await stream(model, context, {
+		apiKey: "offline",
+		fetch: async () =>
+			response([
+				frame({ tool_calls: [{ index: 0, id: "a", function: { name: "inspect", arguments: '{"name":"' } }] }),
+				frame({ tool_calls: [{ index: 0, id: "b", function: { name: "inspect", arguments: '{"name":"B"}' } }] }),
+				frame({ tool_calls: [{ index: 0, id: "a", function: { arguments: "A" } }] }),
+				frame({ tool_calls: [{ index: 0, function: { arguments: '"}' } }] }, "tool_calls"),
+			]),
+	}).result();
+	expect(result.stopReason).toBe("toolUse");
+	expect(result.content).toEqual(
+		["a", "b"].map((id) => ({ type: "toolCall", id, name: "inspect", arguments: { name: id.toUpperCase() } })),
+	);
+});

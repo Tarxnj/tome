@@ -19,7 +19,13 @@ On the host, open **Automations** in the sidebar and choose a chat to [schedule 
 
 To work with someone else, open **Settings → Devices** and choose [private invitations](sharing.md#enable-invitations) or [temporary guest links](sharing.md#invite-a-guest-without-a-vpn). In a chat, **Share** shows who has joined. Select a name to see their permissions.
 
-Press **Alt+N** for a new chat. If you filtered the sidebar to a project, the shortcut starts there. Clear the filter to start outside that project.
+## Keyboard shortcuts
+
+In **Settings → Keyboard shortcuts**, choose **Change** beside an action. Press the keys you want, then choose **Save shortcut**. The new combination replaces all the defaults for that action. For example, if you change **Send message** to Ctrl+Enter, pressing Enter by itself inserts a line break. Escape cancels recording. If another action already uses the same keys, change or disable that action first. To put one shortcut back, choose **Reset**. To undo all changes, choose **Restore default shortcuts** and confirm.
+
+Changes apply immediately in this browser or desktop app. Open tabs on the same origin pick them up. Your paired phone keeps its own choices. If the browser cannot save a preference, the change lasts for the current page. Actions marked **Built in** always keep their keys, including Shift+Enter for a new line and the number keys for approval decisions.
+
+With the default keys, press **?** outside a text field for the list. Press **Alt+N** for a new chat. If you filtered the sidebar to a project, the shortcut starts there. Clear the filter to start outside that project.
 
 ## Find a setting
 
@@ -42,6 +48,8 @@ If a page fails or an old link shows **Page unavailable**, go back or choose **B
 
 ## Find an action
 
+For one conversation, open [Steps](chat-and-voice.md#review-steps-for-a-reply) above the message box or type `/steps`. Choose an earlier reply to see its saved activity.
+
 Open **Activity**. **Work in progress** lists chats on this host that are running, queued, waiting or finishing. A child chat appears under its parent while both are active. Each row shows its own queued follow-ups and steering messages. **Waiting for another task** means a related task needs to finish first. **Waiting for a compatible worker** means the host needs an operation supplied by a worker or extension. If that continues after an update, check which extensions are enabled. When a task waits on a timer, you can see the next scheduled wake in your local time. While tools are running, you can see how many are active. A script calling a tool counts once. Choose a chat to open it. If a tool needs permission, review the request there. When all work finishes, the list disappears.
 
 Choose a profile or project to filter live work and the 200 most recent matching events under **History**. A profile includes personal chats and project chats that used it. A project includes chats across profiles. On a phone, the details of each event stack together so you can see the decision beside the action. Search the history by tool, action, subject, decision or agent name. Choose an outcome to narrow the list. **Clear filters** appears when no results match. If the host cannot load activity, choose **Retry**. **Export CSV** includes up to 1,000 recent events across all workspaces, even when the screen is filtered.
@@ -54,7 +62,7 @@ The choice stays in this browser or desktop profile. Open tabs in the same profi
 
 ## Choose a theme
 
-Open **Settings → Appearance**, or type `/theme` in a conversation. **Black** keeps the background still. **Nocturne** adds silver folds that move behind the workspace. Select **Still** to freeze the scene. [Adjust motion, contrast and text](desktop-and-cli.md#customize-the-desktop-theme) on each device.
+Open **Settings → Appearance**, or type `/theme` in a conversation. **Black** keeps the background still. **Nocturne** adds silver folds that move behind the workspace. Select **Still** to freeze the scene. [Adjust motion, contrast and text](desktop-and-cli.md#customize-the-desktop-theme) on each device. Use [Chat activity](chat-and-voice.md#choose-how-much-activity-to-show) to fold routine work or open tool details by default.
 
 ## Set up a project workspace
 
@@ -117,7 +125,7 @@ Reopen **Memory** to edit the text. Choose **Clear text → Save memory** to for
 1. On **Home**, choose **Connect AI** and [connect a model](providers-and-auth.md). Select the model in the message box. Open [Thinking level](chat-and-voice.md#read-a-live-reply) beside it when available. You can explore the interface before connecting.
 2. Ask “Make a monthly budget as a single HTML page with income, expenses and a savings total. Show me a draft, then add a chart.”
 3. Read the [reply as it arrives](chat-and-voice.md#read-a-live-reply) and follow [live tool activity](chat-and-voice.md#watch-tools-and-read-code). If a decision appears, review the action and the file it affects before allowing it.
-4. While the agent works, type “Use Canadian dollars” and press Enter to [steer](chat-and-voice.md#queue-or-steer). Try “Then add a print view” with Alt+Enter. Open a waiting message above the input to edit or cancel it.
+4. While the agent works, type “Use Canadian dollars” and press Enter to [steer](chat-and-voice.md#queue-or-steer). Try “Then add a print view” with Alt+Enter. These examples use the [default keys](#keyboard-shortcuts). Open a waiting message above the input to edit or cancel it.
 5. Open [Preview](chat-and-voice.md#live-preview) if it did not open automatically. Check the totals and ask for a change in the same chat.
 6. Open **Chat files** on desktop or **Files** on a phone. Select **Artifacts** to find files shared in chat. A draft on disk can appear in Preview before the agent shares it. Use **Computer → Files** to browse workspace files.
 
@@ -162,6 +170,16 @@ Quitting the desktop app stops the foreground host it launched. A host you start
 ## Back up your work
 
 On the host, go to **Settings → Data & Backup → Automatic backups** and choose a private folder on a separate drive. After the first save, choose **Verify backup**. Save the [exported workspace key](credential-storage.md) and any external project folders separately. On the new computer, choose **Restore a workspace** in the same section. The [recovery guide](recovery.md#from-the-desktop) explains how to review a revision, reconnect projects and start the recovered host.
+
+## Live worker activity
+
+On the host computer, open **Settings → Data & Backup → Local diagnostics → Live worker activity**. With the backup plugin disabled, look in **Workspace defaults**.
+
+Expand **Host process** or a session to see the process ID, memory use, total CPU time, and uptime. The list shows which sessions are queued, starting, running, idle, stopping, or recovering. A busy or starting process can appear before its measurements arrive.
+
+Under **Live chat tasks**, expand a task to see its status and what it’s waiting for. For example, **Needs approval** means you can use **Open chat** to review the request. Under **Waiting on tasks**, select a task to jump to its current status. Select **Parent task** to jump back to the task that started it. The **Last saved step** can be different from the step still waiting.
+
+The panel refreshes every two seconds while open. Collapse it to stop sampling. The host saves no measurement history here. You can inspect live work across profiles and private chat folders even when saved timings are off or unavailable. The list [has limits](http-api.md#live-worker-activity) and tells you when it omits data. A host that runs chats in the same process shows no separate worker pool.
 
 ## Local diagnostics
 

@@ -227,3 +227,22 @@ it("retains the most recently edited panels while scrolling and clears a reset p
 	cache.save("128", new Map());
 	expect(cache.get("128")).toBeUndefined();
 });
+
+it("evicts and resets number drafts together with the values used for calculations", () => {
+	const cache = createAnswerMemory();
+	cache.saveDraft("bill", "tax", "8.5");
+	cache.save("bill", new Map([["tax", 8.5]]));
+	for (let i = 0; i < 128; i++) cache.save(String(i), new Map([["people", i]]));
+	expect(cache.get("bill")).toBeUndefined();
+	expect(cache.getDraft("bill", "tax")).toBeUndefined();
+
+	cache.saveDraft("0", "people", "-");
+	cache.saveDraft("1", "people", "2.");
+	cache.save("1", new Map());
+	expect(cache.getDraft("1", "people")).toBeUndefined();
+	cache.save("new", new Map([["people", 3]]));
+	cache.saveDraft("other", "people", "-");
+	expect(cache.getDraft("0", "people")).toBe("-");
+	expect(cache.get("0")?.get("people")).toBe(0);
+	expect(cache.get("2")).toBeUndefined();
+});

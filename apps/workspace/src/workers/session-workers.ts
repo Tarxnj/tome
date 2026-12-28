@@ -2,7 +2,13 @@ import type { Management } from "../../plugins/extension-manager/server/manageme
 import type { OpenPreview } from "../../plugins/preview/server/output-watcher.js";
 import type { LocalDiagnostics } from "../../plugins/workspace/server/local-diagnostics.js";
 import { createCallHandler, type CallRequest, type CallReply } from "@tome/spine/calls";
-import type { SessionProcess, WorkerModuleChange, SessionSource } from "@tome/spine/workers";
+import { objectInbox } from "@tome/spine/objects";
+import {
+	connectProcessSamples,
+	type SessionProcess,
+	type WorkerModuleChange,
+	type SessionSource,
+} from "@tome/spine/workers";
 export type { SessionProcess } from "@tome/spine/workers";
 import { readWorkspaceKey } from "../storage/workspace-key.js";
 import { privateWorker } from "./workspace-isolation.js";
@@ -26,6 +32,8 @@ type WorkerSettings = {
 	disabledExtensions: readonly Builtin[];
 };
 export type SessionCommand =
+	| { kind: "check"; dataDir: string; files: readonly string[]; contract: string }
+	| { kind: "inspection"; frame: object }
 	| { kind: "diagnostics"; epoch: number }
 	| { kind: "modules"; seq: number; change: WorkerModuleChange }
 	| {
@@ -42,6 +50,7 @@ export type SessionCommand =
 	| CallReply<string>;
 
 export type SessionEvent =
+	| { kind: "inspection"; frame: object }
 	| { kind: "ready" }
 	| { kind: "timing"; epoch: number; entry: StepTiming }
 	| { kind: "modules"; seq: number; error?: string }
@@ -76,15 +85,35 @@ export function localSessionLauncher(key: Buffer): SessionLauncher {
 	return (id, host) => startWorker(id, host, key);
 }
 
-function startWorker(id: number, host: SessionHost, sessionKey: Buffer): SessionProcess {
+function forkWorker({ dataDir, files, isolate }: Pick<WorkerSettings, "dataDir" | "isolate" | "files">, id?: number) {
 	const source = import.meta.url.endsWith(".ts");
-	const child = fork(new URL(source ? "./session-worker.ts" : "./session-worker.js", import.meta.url), [], {
-		...(host.settings.isolate
-			? privateWorker(host.settings.dataDir, id, host.settings.files, source)
-			: { execArgv: source ? ["--import", "tsx"] : [] }),
-		stdio: ["ignore", "inherit", "inherit", "ipc"],
+	return fork(new URL(source ? "./session-worker.ts" : "./session-worker.js", import.meta.url), [], {
+		...(isolate ? privateWorker(dataDir, id, files, source) : { execArgv: source ? ["--import", "tsx"] : [] }),
+		...(id === undefined && { timeout: 30_000, killSignal: "SIGKILL" as const }),
+		stdio: id === undefined ? ["ignore", "ignore", "ignore", "ipc"] : ["ignore", "inherit", "inherit", "ipc"],
 		serialization: "advanced",
 	});
+}
+
+// No conversation or credential key is needed to compare a fresh worker's public module declarations.
+export function checkLocalModules(dataDir: string, isolate: boolean, files: readonly string[], contract: string) {
+	return new Promise<void>((resolve, reject) => {
+		const child = forkWorker({ dataDir, isolate, files });
+		let checked = false;
+		child.once("error", reject);
+		child.once("message", (reply: SessionEvent) => {
+			checked = reply.kind === "ready";
+		});
+		child.once("close", (code) => {
+			if (checked && code === 0) resolve();
+			else reject(new Error("The new chat worker could not load the plugins or disagrees with the host."));
+		});
+		child.send({ kind: "check", dataDir, files, contract } satisfies SessionCommand);
+	});
+}
+
+function startWorker(id: number, host: SessionHost, sessionKey: Buffer): SessionProcess {
+	const child = forkWorker(host.settings, id);
 	let closing: "requested" | "failed" | undefined;
 	const startup = setTimeout(() => {
 		process.emitWarning(`Session worker ${id} timed out during startup.`);
@@ -104,6 +133,9 @@ function startWorker(id: number, host: SessionHost, sessionKey: Buffer): Session
 				if (error && child.connected) child.kill();
 			});
 	};
+	let ready = false;
+	const inbox = objectInbox((frame) => send({ kind: "inspection", frame }));
+	const samples = connectProcessSamples(inbox);
 	const calls = createCallHandler<HostCall, string>(async (request, signal, report) => {
 		if (
 			(request.method === "management" && request.call.conversation !== id) ||
@@ -115,7 +147,10 @@ function startWorker(id: number, host: SessionHost, sessionKey: Buffer): Session
 	child.on("error", (error) => process.emitWarning(error));
 	child.on("message", (message: SessionEvent) => {
 		switch (message.kind) {
+			case "inspection":
+				return inbox.receive(message.frame);
 			case "ready":
+				ready = true;
 				clearTimeout(startup);
 				return;
 			case "timing":
@@ -152,6 +187,7 @@ function startWorker(id: number, host: SessionHost, sessionKey: Buffer): Session
 		child.once("close", (code) => {
 			clearTimeout(startup);
 			unsubscribe?.();
+			inbox.close();
 			pending?.settle("Chat worker exited during extension update.");
 			calls.close();
 			resolve(closing !== "requested" || code !== 0);
@@ -167,6 +203,10 @@ function startWorker(id: number, host: SessionHost, sessionKey: Buffer): Session
 	});
 	return {
 		done,
+		get ready() {
+			return ready;
+		},
+		inspect: samples.inspect,
 		supportsBundles: true,
 		lastActive: Date.now(),
 		reload: () => send({ kind: "reload", sources: host.apps.sources }),

@@ -36,7 +36,7 @@ A provider created with `createProvider()` uses its original provider ID for sto
 
 `parseStreamingJson()` returns `unknown` by default. A complete root can be a scalar or `null`. An incomplete value may yield an empty object. Check the shape before reading fields. An explicit type argument to this helper or `parseJsonWithRepair()` is a caller assumption. Use `parseToolCallArguments()` to require an object and report malformed tool input.
 
-A chat stream is an async iterable with a `result()` method. Completion methods return that final result directly. Lazy adapters settle on the first terminal event. Cancelling while an adapter loads ends the request without dispatching it.
+A chat stream is an async iterable with a `result()` method. Completion methods return that final result directly. Lazy adapters settle on the first terminal event. Cancelling while an adapter loads ends the request without dispatching it. Cancelling a live lazy stream settles the caller with the partial reply even if the underlying provider takes longer to stop.
 
 tome messages and Anthropic SSE adapters cancel an unfinished response body and release its reader lock after a terminal frame, a parsing failure, an observer failure or cancellation.
 
@@ -129,13 +129,15 @@ Constraint errors explain bounds and allowed values. A failing union reports the
 
 Constrained sampling accepts JSON-schema preferences or grammar variants. JSON-schema strictness is `prefer` or `require`. Grammar formats are `openai_lark` and `openai_regex`. Support depends on the transport and model metadata.
 
+Mistral waits up to 60 seconds by default for headers, the response callback and any HTTP error body on each attempt. Set a positive `timeoutMs` to change that deadline. The timer stops before the first successful stream event. A cancelled stream preserves the content received so far.
+
 Mistral retries eligible HTTP errors before streaming when `maxRetries` is positive. Each attempt sends the same payload and reports its response through `onResponse`. A failure while reading the stream preserves partial output and ends the request.
 
 Mistral sends ordinary function schemas unless the model sets `compat.supportsStrictMode` to `true`. Without that capability, a preferred strict schema keeps its optional fields optional. A required strict schema fails before the request is sent. Enabling the capability permits strict sampling and its schema conversion.
 
 Google and Vertex detect Gemini version 3 or later anywhere in the model ID, including IDs with a host prefix. These models send tool-call IDs and keep tool-result images inside function responses. Gemini aliases without a version use named thinking levels, tool-call IDs and strict sampling when their `thinkingLevelMap` declares effort levels. Setting `compat.supportsStrictMode` overrides strict-tool detection in either direction. Leave it unset to detect support from the model ID and effort map, or set it to `true` for a custom alias that supports `VALIDATED` tool calling. This switch does not change image routing or tool-call ID detection.
 
-Google AI Ultra uses ordinary tool schemas for `prefer` and rejects `require` before sending the request.
+Google AI Ultra uses ordinary tool schemas for `prefer` and rejects `require` before sending the request. A streamed function call requires a nonempty tool name. Initial arguments must be a JSON object with finite numbers.
 
 A strict schema needs a type, a supported `anyOf`, or an `enum` at every node. An empty schema, an untyped value, or `const` alone makes `prefer` use ordinary tool sampling. With `require`, conversion fails before the request is sent. An enum without a type can still use strict sampling.
 
@@ -156,6 +158,8 @@ The Google finish reasons `MISSING_THOUGHT_SIGNATURE`, `MALFORMED_RESPONSE`, `ES
 The legacy ChatGPT WebSocket connection-lifetime error is retryable, including its `websocket_connection_limit_reached` code. A generic connection-limit message is not. A retry after streaming starts issues a fresh request; it cannot continue the interrupted response. Durable retains the failed attempt in history, excludes it from the next model context and preserves earlier completed tool results.
 
 Transient failures also include HTTP 525, queue admission limits, Anthropic-style `api_error` frames, empty provider replies and interrupted generation. Temporary provider unavailability is retryable; a plain routing failure is not. Quota and billing failures still stop retries. A completed retry delay removes its abort listener.
+
+Adapters using the shared request retry policy and legacy ChatGPT accept `maxRetryDelayMs` as a finite, nonnegative limit on server-requested waits. The default is 60,000 milliseconds; zero disables that cap. A larger server hint fails rather than shortening the wait. This limit does not cap ordinary fallback backoff. Accepted waits longer than the JavaScript timer range use successive timers and remain cancellable between them. Bedrock delegates request retries to its SDK.
 
 Cancelling `retryAssistantCall` during `onRetryScheduled`, backoff or `onRetryAttemptStart` skips the next request. The helper reports the interrupted attempt once through `onRetryFinished` and returns an aborted message. A pending scheduling or start callback can finish later.
 
@@ -216,6 +220,8 @@ Chat Completions selects compatibility defaults by provider ID and the hostname 
 The deprecated `compat.thinkingFormat: "ant-ling"` value remains valid in saved model settings. It selects the same `thinking.type` encoding as `"deepseek"`, including an explicit disabled value when thinking is off. New configurations should use `"deepseek"`.
 
 The legacy ChatGPT models with `compat.supportsMidConvoEffort` use the earliest retained reply from the requested model to reconstruct their initial request effort. Without such a reply, the current selection becomes the baseline. Only later level changes add `configuration_update` input items. Replies retain the resolved effort in `providerThinkingLevel`. Removing that history establishes a new baseline. Simple requests map an omitted reasoning choice to the model's off level. A null off mapping omits reasoning. Models without the capability keep the effort in the request field. Public OpenAI and Azure request-level effort rules remain unchanged.
+
+In Chat Completions, an explicit call ID identifies a streaming tool call. When a later fragment omits the ID, the parser uses the most recent call associated with its index. An ID can arrive after the first arguments. Tool argument previews are incomplete until the call ends.
 
 A Responses stream must keep each tool call’s name, namespace and IDs consistent. Repeated call IDs, missing names or call IDs, updates for another item, and non-string text fragments fail the response. A tool call without an item ID uses its call ID alone. Treat `toolcall_end` as progress and wait for a successful assistant result before executing any tool.
 
@@ -280,7 +286,9 @@ The international gateway is `https://token-plan.maas.qwencloudapi.com/compatibl
 
 `AuthInteraction` supplies `prompt` and `notify`, plus an optional cancellation signal. Prompts distinguish text, secrets, manual codes, and selections. Notifications distinguish information, authorization URLs, device codes, and progress. The host owns display and input. Device-code events can set `openBrowserOnConfirm` and `copyCodeOnConfirm`. Both default to true: a host can offer to open the browser or copy the code after confirmation. These are UI hints; the host may ignore them. Copying replaces the current clipboard contents.
 
-`models.login()` uses the registered provider's login method. An interaction can implement `prompt` and `notify` as class methods that use private fields. Expired OAuth credentials refresh through the credential store. Logout deletes the stored record. Login availability and model availability are separate checks.
+A text prompt can set `optional: true` to accept an empty answer. An omitted flag means an answer is required. Secrets, manual codes and selections do not have this flag. GitHub Copilot uses an optional text prompt for its Enterprise domain; an empty answer selects github.com. An extension provider can use the same prompt contract through `models.login()`.
+
+`models.login()` uses the registered provider's login method. An interaction can implement `prompt` and `notify` as class methods that use private fields. Expired OAuth credentials refresh through the credential store. Logout deletes the stored record. Login availability and model availability are separate checks. Cancelling while a sign-in waits for the credential store prevents a delayed write. Once the store admits the update, the registry calls the optional `interaction.onCredentialCommit()` callback and waits for the write to succeed or fail. The callback signals the start of the write, never successful persistence.
 
 The OpenAI provider accepts ChatGPT subscription login when the application supplies a UUID through `LoginOptions.getDeviceId`. Registration saves the issued client ID and granted scopes. Renewal uses that client ID, and both exchanges require the direct token-use scope. Subscription credentials on the official OpenAI endpoint omit API-key-only output-limit, temperature and prompt-cache-retention fields. Classifier models require API-key authentication. The legacy ChatGPT provider has its own credentials and transport.
 
@@ -392,7 +400,7 @@ Connection errors retain details from at most five `Error` causes. Normalization
 
 The Anthropic adapter pins `anthropic-version` to `2023-06-01` unless caller headers override it. Updating the SDK does not silently change the request protocol. Compatible endpoints can still receive `temperature` when enabled by model compatibility settings and not suppressed by thinking controls.
 
-An Anthropic message-thread request retries once with the complete history after `thread_not_found`, `thread_already_continued`, `thread_continue_in_flight`, or `thread_fingerprint_mismatch`. An unsupported thread request retries without a thread and disables threads for that session after the retry succeeds. Other errors and aborted calls are not reclassified as thread failures. Error codes are read from the SDK error body's readable `error.details.error_code` fields, including wrapped objects. These retries happen before streaming begins. A stream failure does not resend an already started response.
+An Anthropic message-thread request retries once with the complete history after `thread_not_found`, `thread_already_continued`, `thread_continue_in_flight`, or `thread_fingerprint_mismatch`. An unsupported thread request retries without a thread and disables threads for that session after the retry succeeds. This also removes the thread flag from a concurrent request still preparing its payload. Other feature flags remain in place. Other errors and aborted calls are not reclassified as thread failures. Error codes are read from the SDK error body's readable `error.details.error_code` fields, including wrapped objects. These retries happen before streaming begins. A stream failure does not resend an already started response.
 
 Google and Vertex use the supplied `fetch` or the current global fetch with its dispatcher settings. A positive `timeoutMs` bounds the wait for response headers on each HTTP attempt. The timer stops when the headers arrive. This applies to model requests from Vertex API-key and application-credential clients. Application-credential token requests still use the authentication library's HTTP client.
 
@@ -423,6 +431,8 @@ ignored. Changing the destination model removes incompatible reasoning state.
 ## Bedrock family controls
 
 For Bedrock families other than Claude and GPT, request encoding sends flat `reasoning_effort` only when the catalog or override explicitly maps that level. A supported off mapping is sent as well. Claude and GPT keep their family-specific request formats.
+
+When `toolChoice` is `"none"` or the last active tool is removed, the Bedrock adapter omits `toolConfig`. Earlier calls and results become JSON text records labeled `pastToolCall` and `pastToolResult`, with supported images attached separately. Rewriting those exchanges invalidates reasoning signatures, so the adapter skips reasoning replay for that request. The stored transcript stays unchanged.
 
 `BedrockCompat.supportsReasoningReplay` defaults to true. Setting it to false omits retained thinking blocks when building the next request, while preserving ordinary message content. The built-in Kimi metadata selects that behavior.
 

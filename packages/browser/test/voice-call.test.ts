@@ -454,3 +454,88 @@ it("keeps recognition paused while replacing a spoken reply", async () => {
 	expect(mic.start).toHaveBeenCalledTimes(2);
 	call.close();
 });
+
+it.each(["missing", "error"])(
+	"ignores a queued recognition error after hangup and reports %s speech playback",
+	async (mode) => {
+		vi.stubGlobal("SpeechRecognition", Recognition);
+		vi.stubGlobal("SpeechSynthesisUtterance", class {});
+		vi.stubGlobal(
+			"speechSynthesis",
+			mode === "missing"
+				? undefined
+				: {
+						speak(message: { onerror(): void }) {
+							message.onerror();
+						},
+					},
+		);
+		const onError = vi.fn(),
+			onPlaybackError = vi.fn();
+		const call = await openVoiceCall({ onText: vi.fn(), onError, onPlaybackError });
+		const delayed = Recognition.last.onerror;
+		call.speak("no synthesizer");
+		expect(onPlaybackError).toHaveBeenCalledOnce();
+		call.close();
+		delayed?.({ error: "network" });
+		expect(onError).not.toHaveBeenCalled();
+	},
+);
+
+it("leaves the mic muted when cancellation immediately starts new playback", async () => {
+	vi.stubGlobal("SpeechRecognition", Recognition);
+	const pending = Promise.withResolvers<void>();
+	const speaking: boolean[] = [];
+	const call = await openVoiceCall({
+		onText: vi.fn(),
+		onError: vi.fn(),
+		onSpeakingChange: (active) => speaking.push(active),
+		playReply(text, signal) {
+			if (text === "first") signal.addEventListener("abort", () => call.speak("second"), { once: true });
+			return pending.promise;
+		},
+	});
+	const input = Recognition.last;
+	call.speak("first");
+	input.onend?.();
+	call.interrupt();
+	call.setMuted(true);
+	pending.resolve();
+	await pending.promise;
+	expect(speaking).toEqual([true, true, false]);
+	expect(input.start).toHaveBeenCalledOnce();
+	call.setMuted(false);
+	expect(input.start).toHaveBeenCalledTimes(2);
+	call.close();
+});
+
+it("does not restart input if a playback completion arrives inside microphone shutdown", async () => {
+	vi.stubGlobal("SpeechRecognition", Recognition);
+	vi.stubGlobal("SpeechSynthesisUtterance", class {});
+	let finish = () => {};
+	vi.stubGlobal("speechSynthesis", {
+		speak(utterance: { onend(): void }) {
+			finish = () => utterance.onend();
+		},
+		cancel: vi.fn(),
+	});
+	const speaking = vi.fn();
+	const call = await openVoiceCall({ onText: vi.fn(), onError: vi.fn(), onSpeakingChange: speaking });
+	call.speak("done");
+	const input = Recognition.last;
+	input.onend?.();
+	input.abort.mockImplementationOnce(() => finish());
+	call.close();
+	expect(input.start).toHaveBeenCalledOnce();
+	expect(speaking.mock.calls).toEqual([[true], [false]]);
+});
+it("delivers a non-Error transcription failure once and stops recording", async () => {
+	const { deliver, track } = captureDevice();
+	const onError = vi.fn();
+	const call = await openVoiceCall({ onText: vi.fn(), onError, transcribe: () => Promise.reject("stream ended") });
+	deliver(new Float32Array(2048).fill(0.8));
+	call.finishUtterance();
+	await vi.waitFor(() => expect(onError).toHaveBeenCalledExactlyOnceWith("stream ended"));
+	expect(track.stop).toHaveBeenCalledOnce();
+	call.close();
+});

@@ -25,6 +25,7 @@ test.each(["bedrock", "google"] as const)(
 	"%s translates foreign tool IDs and retains successful image results",
 	(provider) => {
 		const context = normalizeContext({
+			tools: [{ name: "inspect", description: "Inspect", parameters: Type.Object({}) }],
 			messages: [
 				fauxAssistantMessage([{ type: "toolCall", id: "a.b c/d", name: "inspect", arguments: {} }], {
 					stopReason: "toolUse",

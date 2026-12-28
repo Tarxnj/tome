@@ -16,6 +16,10 @@ import {
 	prepareSignal,
 	compareRecordKeys,
 	decodeScheduleSpec,
+	decodeScheduleRecord,
+	taskGraph,
+	taskTree,
+	validateWorkflowMigration,
 	decodeSignalSubscriptions,
 	decodeJournalEntry,
 	buildWorkflowMigration,
@@ -74,6 +78,8 @@ describe("shared engine records", () => {
 		};
 		const context = { runId: "job", stepKey: "read", attempt: 1, signal: new AbortController().signal };
 		expect(resolveActivity(handlers, "toString")).toBeUndefined();
+		Object.defineProperty(handlers, "removed", { value: null });
+		expect(resolveActivity(handlers, "removed")).toBeUndefined();
 		await expect(resolveActivity(handlers, "read")?.(3, context)).resolves.toBe(4);
 		await expect(resolveActivity(handlers, "fail")?.(null, context)).rejects.toBe(failure);
 	});
@@ -95,21 +101,33 @@ describe("shared engine records", () => {
 		expect(selectWorkflowVersion(versions, 4)).toBeUndefined();
 		expect(selectWorkflowVersion(undefined)).toBeUndefined();
 	});
-	it.each(["blank name", "missing run"])("rejects a %s before installing any workflow in a batch", (issue) => {
+	it.each([
+		["name", "  "],
+		["run", undefined],
+		["supervision", "wait"],
+		["migrate", true],
+		["signals", false],
+		["version", null],
+	] as const)("rejects invalid %s before installing any workflow in a batch", (field, value) => {
 		const registry = new Map<string, Map<number, WorkflowDefinition>>();
 		const original = { name: "job", run: async () => "current" };
 		registerWorkflowDefinitions(registry, [original]);
-		const invalid = { ...original, name: issue === "blank name" ? "  " : "next" };
-		if (issue === "missing run") Reflect.deleteProperty(invalid, "run");
+		const invalid = { ...original, name: "next" };
+		Reflect.set(invalid, field, value);
 		expect(() =>
 			registerWorkflowDefinitions(registry, [{ ...original, run: async () => "changed" }, invalid]),
-		).toThrow(issue === "blank name" ? /name/ : /run/);
+		).toThrow(field);
 		expect(registry.size).toBe(1);
 		expect(selectWorkflowVersion(registry.get("job"))).toBe(original);
 	});
 	it("keeps unfinished work distinct from a completed null result", () => {
 		const row = { status: "completing", output_json: null, error_json: null, cancel_reason: null };
 		expect(decodeRunOutcome(row)).toBeUndefined();
+		expect(decodeRunOutcome({ ...row, status: "failed" })).toEqual({
+			status: "failed",
+			error: { message: "Run failed" },
+		});
+		expect(decodeRunOutcome({ ...row, status: "cancelled" })).toStrictEqual({ status: "cancelled" });
 		expect(decodeRunOutcome({ ...row, status: "completed" })).toEqual({ status: "completed", value: null });
 		expect(decodeRunOutcome({ ...row, status: "cancelled", cancel_reason: "withdrawn" })).toEqual({
 			status: "cancelled",
@@ -325,4 +343,93 @@ it("rejects an unknown child policy before the run reaches storage", () => {
 	expect(() => Reflect.apply(snapshotRunOptions, undefined, [{ ...child, parentClosePolicy: "detached" }])).toThrow(
 		/parent close policy/i,
 	);
+});
+
+it("keeps a run's admission constraints during an offline migration and refuses a failed version gate", async () => {
+	const saved = {
+		run_id: "job",
+		workflow: "review",
+		version: "1",
+		input_json: "true",
+		definition_revision: "revision",
+		signal_schemas_json: '[{"name":"ready"}]',
+		supervision: "drain",
+	};
+	const gate = { stepKey: "version:review", kind: "version", value: 1 };
+	const migrate = (status: "err" | "ok") =>
+		buildWorkflowMigration(saved, [], [], {
+			toVersion: 2,
+			targetDefinition: () => undefined,
+			migrate: () => ({ journal: [{ ...gate, status }] }),
+		});
+	await expect(migrate("err")).rejects.toThrow("Invalid version gate");
+	await expect(migrate("ok")).resolves.toMatchObject({
+		revision: saved.definition_revision,
+		nextSignalSchemasJson: saved.signal_schemas_json,
+		nextSupervision: "drain",
+		nextInputJson: "true",
+		seenKeys: new Set(["version:review"]),
+	});
+});
+
+it.each(["then", "signals"])("does not invoke a migration result's %s accessor", (property) => {
+	let reads = 0;
+	const result = Object.defineProperty({ input: true }, property, {
+		enumerable: true,
+		get() {
+			reads++;
+			return undefined;
+		},
+	});
+	expect(() => validateWorkflowMigration(result)).toThrow(/strict JSON/);
+	expect(reads).toBe(0);
+});
+
+it("rejects async migrations synchronously and observes the late rejection", async () => {
+	const pending = Promise.withResolvers<never>();
+	const result = Object.assign(pending.promise, { input: true });
+	expect(() => validateWorkflowMigration(result)).toThrow("synchronously");
+	pending.reject(new Error("late failure"));
+	await new Promise<void>((resolve) => setImmediate(resolve));
+});
+
+it("does not duplicate cyclic ownership or publish invalid conversation links", () => {
+	const row = { workflow: "work", status: "running", blocked: [] } as const;
+	const records = [
+		{ ...row, runId: "a", parentRunId: "b", input: { conversationId: 0 } },
+		{ ...row, runId: "b", parentRunId: "a", input: { conversationId: 8 } },
+	];
+	expect(taskTree(records, "a").nodes).toEqual(records);
+	const { nodes } = taskGraph(records);
+	expect(nodes[0]).not.toHaveProperty("conversationId");
+	expect(nodes[1]?.conversationId).toBe(8);
+});
+
+it("keeps a schedule's concurrency group and rejects malformed stored metadata", () => {
+	const row = {
+		schedule_id: "nightly",
+		spec_json: '{"kind":"interval","everyMs":100}',
+		workflow: "collect",
+		version: null,
+		input_json: "null",
+		concurrency_key: "same-job",
+		overlap: "skip",
+		misfire: "fire_once",
+		paused: 0,
+		next_run_at: "101",
+		last_run_at: null,
+		last_run_id: null,
+		run_count: 0,
+		max_runs: null,
+		metadata_json: '{"group":"audit"}',
+		created_at: 1n,
+		updated_at: 1n,
+	} as const;
+	expect(decodeScheduleRecord(row)).toMatchObject({
+		concurrencyKey: "same-job",
+		metadata: { group: "audit" },
+		nextRunAt: 101,
+	});
+	for (const metadataJson of ["null", "false", "[]"])
+		expect(() => decodeScheduleRecord({ ...row, metadata_json: metadataJson })).toThrow("Invalid schedule metadata");
 });

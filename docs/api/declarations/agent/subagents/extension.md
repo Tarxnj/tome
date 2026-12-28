@@ -8,7 +8,7 @@ Source: [`packages/agent/src/subagents/extension.ts`](../../../../../packages/ag
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/subagents/extension.ts#L38).
+[Source declaration](../../../../../packages/agent/src/subagents/extension.ts#L45).
 
 ```ts
 export type SubagentsExtensionOptions<T extends ToolRegistration = ToolRegistration> = {
@@ -26,7 +26,7 @@ Referenced declarations: [`AgentBlueprint`](../extensions/agent-definitions.md#s
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/subagents/extension.ts#L47).
+[Source declaration](../../../../../packages/agent/src/subagents/extension.ts#L54).
 
 ```ts
 export declare function createSubagentsExtension<T extends ToolRegistration = ToolRegistration>(options: SubagentsExtensionOptions<T>): Extension<ToolRegistration>;

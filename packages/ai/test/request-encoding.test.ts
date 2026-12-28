@@ -387,6 +387,7 @@ test("Bedrock converts images, tool arguments and signed reasoning while preserv
 		timestamp: 3,
 	};
 	const transcript = normalizeContext({
+		tools: [{ name: "inspect", description: "Inspect", parameters: Type.Object({}) }],
 		messages: [
 			{
 				role: "user",

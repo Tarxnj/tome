@@ -8,7 +8,7 @@ Source: [`packages/agent/src/extensions/hot-reload.ts`](../../../../../packages/
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/extensions/hot-reload.ts#L7).
+[Source declaration](../../../../../packages/agent/src/extensions/hot-reload.ts#L8).
 
 ```ts
 export type ExtensionReloadResult<T extends ToolRegistration = ToolRegistration> = {
@@ -25,7 +25,7 @@ Referenced declarations: [`Extension`](agent-extension.md#symbol-extension), [`T
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/agent/src/extensions/hot-reload.ts#L25).
+[Source declaration](../../../../../packages/agent/src/extensions/hot-reload.ts#L26).
 
 ```ts
 export interface ExtensionReloader<T extends ToolRegistration = ToolRegistration> {
@@ -40,8 +40,8 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `reload` | [Source](../../../../../packages/agent/src/extensions/hot-reload.ts#L26) |
-| `managed` | [Source](../../../../../packages/agent/src/extensions/hot-reload.ts#L27) |
+| `reload` | [Source](../../../../../packages/agent/src/extensions/hot-reload.ts#L27) |
+| `managed` | [Source](../../../../../packages/agent/src/extensions/hot-reload.ts#L28) |
 
 Referenced declarations: [`ExtensionReloadResult`](hot-reload.md#symbol-extensionreloadresult), [`ToolRegistration`](../tools/tool-execution.md#symbol-toolregistration).
 
@@ -49,7 +49,7 @@ Referenced declarations: [`ExtensionReloadResult`](hot-reload.md#symbol-extensio
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/extensions/hot-reload.ts#L15).
+[Source declaration](../../../../../packages/agent/src/extensions/hot-reload.ts#L16).
 
 ```ts
 export type ExtensionReloaderOptions<T extends ToolRegistration = ToolRegistration> = {
@@ -68,7 +68,7 @@ Referenced declarations: [`Extension`](agent-extension.md#symbol-extension), [`E
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/extensions/hot-reload.ts#L44).
+[Source declaration](../../../../../packages/agent/src/extensions/hot-reload.ts#L89).
 
 ```ts
 export declare function createExtensionReloader<T extends ToolRegistration = ToolRegistration>(options: ExtensionReloaderOptions<T>): ExtensionReloader<T>;

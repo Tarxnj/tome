@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it, expect, vi } from "vitest";
 import { BACKGROUND_CONTEXT } from "@tome/spine/context";
-import { IsolatedEnvironment, requireIsolation } from "../../src/workers/workspace-isolation.js";
+import { IsolatedEnvironment, privateWorker, requireIsolation } from "../../src/workers/workspace-isolation.js";
 
 const unavailable = vi.hoisted(() => ({ mount: false, program: false }));
 vi.mock("node:fs", async (importOriginal) => {
@@ -67,3 +67,18 @@ it.runIf(process.platform === "linux" && existsSync("/usr/bin/bwrap"))(
 		}
 	},
 );
+
+it("mounts candidate files without a conversation or the database while checking an idle update", async () => {
+	const dataDir = await realpath(await mkdtemp(join(tmpdir(), "tome-module-check-")));
+	try {
+		const file = join(dataDir, "modules", "candidate.mjs");
+		const { execArgv } = privateWorker(dataDir, undefined, [file], false);
+		expect(execArgv).toContain(file);
+		expect(execArgv).not.toContain("--bind");
+		expect(execArgv).not.toContain(join(dataDir, "tome.sqlite"));
+		expect(existsSync(join(dataDir, "workspaces"))).toBe(false);
+		expect(existsSync(join(dataDir, "attachments"))).toBe(false);
+	} finally {
+		await rm(dataDir, { recursive: true, force: true });
+	}
+});

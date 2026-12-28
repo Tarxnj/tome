@@ -1,4 +1,4 @@
-import { createScheduleRecord, updateScheduleRecord } from "@tome/core/engine";
+import { createScheduleRecord, scheduleRunOptions, scheduleRunValues, updateScheduleRecord } from "@tome/core/engine";
 import { snapshotScheduleOptions } from "@tome/core";
 import { describe, expect, it } from "vitest";
 import { nextScheduleRun, parseCronExpression, validateScheduleSpec } from "../src/engine/schedules.ts";
@@ -88,6 +88,27 @@ describe("Cron expression parser and nextScheduleRun", () => {
 	});
 });
 
+it("preserves the scheduled time on manual runs and clears it at the limit", () => {
+	const schedule = createScheduleRecord(
+		{ scheduleId: "hourly", workflow: "report", spec: { kind: "interval", everyMs: 60 }, input: null },
+		0,
+	);
+	expect(scheduleRunValues(schedule, "manual", 10)).toEqual([10, "manual", 1, 0, 60, 10, "hourly"]);
+	const paused = updateScheduleRecord(schedule, { paused: true }, 15);
+	expect(scheduleRunValues(paused, "once", 20)).toEqual([20, "once", 1, 1, null, 20, "hourly"]);
+	const due = { scheduledFor: 60, following: 125 };
+	expect(scheduleRunValues(schedule, "late", 65, due)).toEqual([60, "late", 1, 0, 125, 65, "hourly"]);
+	expect(scheduleRunValues({ ...schedule, maxRuns: 2, runCount: 1 }, "last", 65, due)).toEqual([
+		60,
+		"last",
+		2,
+		1,
+		null,
+		65,
+		"hourly",
+	]);
+});
+
 it("applies the run limit, keeps the previous fire and distinguishes clearing from omission", () => {
 	const start = createScheduleRecord(
 		{
@@ -102,6 +123,13 @@ it("applies the run limit, keeps the previous fire and distinguishes clearing fr
 		200,
 	);
 	const fired = { ...start, lastRunAt: 225, lastRunId: "manual", runCount: 1 };
+	expect(scheduleRunOptions(start, 225, "one")).toStrictEqual({
+		runId: "sched:weekly:manual:225:one",
+		workflow: "report",
+		version: 7,
+		concurrencyKey: "one",
+		input: "source",
+	});
 	const edited = updateScheduleRecord(fired, { input: null }, 240);
 	expect(edited).toStrictEqual({ ...fired, scheduleId: "weekly", input: null, nextRunAt: 260, updatedAt: 240 });
 	const capped = updateScheduleRecord(edited, { maxRuns: 1, paused: false }, 250);
@@ -134,6 +162,11 @@ it("applies the run limit, keeps the previous fire and distinguishes clearing fr
 		overlap: "skip",
 	});
 	expect(start.metadata).toEqual({ area: "ops" });
+	expect(scheduleRunOptions(resumed, 360)).toStrictEqual({
+		runId: "sched:weekly:360",
+		workflow: "report",
+		input: null,
+	});
 });
 
 it("rejects a cron stride or a next interval that cannot be represented exactly", () => {
@@ -154,6 +187,14 @@ it("runs on weekends across the numeric Sunday alias", () => {
 	const spec = { kind: "cron", expression: "0 9 * * 6-7" } as const;
 	expect(nextScheduleRun(spec, Date.UTC(2026, 0, 3, 9))).toBe(Date.UTC(2026, 0, 4, 9));
 	expect(nextScheduleRun(spec, Date.UTC(2026, 0, 4, 9))).toBe(Date.UTC(2026, 0, 10, 9));
+});
+
+it("normalizes a single Sunday alias before applying its weekday stride", () => {
+	for (const weekday of ["7/2", "0/2", "SUN/2"]) {
+		const spec = { kind: "cron", expression: `0 9 * * ${weekday}` } as const;
+		expect([...parseCronExpression(spec.expression).daysOfWeek]).toEqual([0, 2, 4, 6]);
+		expect(nextScheduleRun(spec, Date.UTC(2026, 0, 4, 9))).toBe(Date.UTC(2026, 0, 6, 9));
+	}
 });
 
 it("rejects an invalid date, timestamp, month or schedule kind", () => {
@@ -184,4 +225,16 @@ it("refuses schedules that cannot start the requested workflow", () => {
 	}
 	const clear = { version: null, concurrencyKey: null, metadata: null };
 	expect(snapshotScheduleOptions(clear)).toEqual(clear);
+});
+
+it("keeps weekday aliases and local time stable after cycling through many time zones", () => {
+	const spec = { kind: "cron", expression: "5 8 * * MON", timezone: "America/Los_Angeles" } as const;
+	const start = Date.UTC(2025, 0, 5);
+	const expected = Date.UTC(2025, 0, 6, 16, 5);
+	expect(nextScheduleRun(spec, start)).toBe(expected);
+	for (const timezone of Intl.supportedValuesOf("timeZone").slice(0, 135)) {
+		validateScheduleSpec({ ...spec, timezone });
+	}
+	expect(nextScheduleRun(spec, start)).toBe(expected);
+	expect(() => parseCronExpression("constructor")).toThrow("5 fields");
 });

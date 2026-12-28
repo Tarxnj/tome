@@ -32,6 +32,14 @@ export function resolveWakeAt(
 	return Math.ceil(timestampMs);
 }
 
+/** SQL workers stop reclaiming interrupted runs after this many retries. Only explicit Infinity removes the ceiling. */
+export function resolveMaxReclaims(maxReclaims = 5): number {
+	if (maxReclaims !== Infinity && (!Number.isSafeInteger(maxReclaims) || maxReclaims < 0)) {
+		throw new RangeError("Engine maxReclaims must be a non-negative safe integer or Infinity");
+	}
+	return maxReclaims;
+}
+
 /** Engines share a five-minute step deadline. Zero and positive infinity disable it. */
 export function resolveDefaultStepTimeout(timeoutMs = DEFAULT_STEP_TIMEOUT_MS): number {
 	if (typeof timeoutMs !== "number" || Number.isNaN(timeoutMs) || timeoutMs < 0)

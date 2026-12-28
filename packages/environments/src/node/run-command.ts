@@ -104,11 +104,9 @@ class LiveOutputWindow {
 			if (remaining > 0) this.#skippedStream = segment.stream;
 			const slice = remaining > 0 ? Buffer.from(segment.bytes.subarray(remaining)) : segment.bytes;
 			remaining = 0;
-			if (slice.length > 0) {
-				keptSegments.push({ stream: segment.stream, bytes: slice });
-				pendingBytes += slice.length;
-				pendingNewlines += countByteNewlines(slice);
-			}
+			keptSegments.push({ stream: segment.stream, bytes: slice });
+			pendingBytes += slice.length;
+			pendingNewlines += countByteNewlines(slice);
 		}
 		this.#segments = keptSegments;
 		this.#pendingBytes = pendingBytes;
@@ -262,9 +260,7 @@ async function commandOutput(executable: string, args: string[]): Promise<string
 			return;
 		}
 		let output = "";
-		const timer = setTimeout(() => {
-			if (child.pid !== undefined) terminate(child);
-		}, 5000);
+		const timer = setTimeout(() => terminate(child), 5000);
 		child.stdout?.setEncoding("utf8");
 		child.stdout?.on("data", (text: string) => {
 			output += text;
@@ -441,9 +437,8 @@ export async function runCommand(
 			outputError = spill?.errored ?? toError(error);
 			terminate(child);
 		};
-		const write = async (chunk: Buffer) => {
-			const stream = spill;
-			if (stream === undefined || outputError) return;
+		const write = async (stream: WriteStream, chunk: Buffer) => {
+			if (outputError) return;
 			if (stream.errored) throw stream.errored;
 			await new Promise<void>((accept, reject) => {
 				stream.write(chunk, (error) => (error ? reject(error) : accept()));
@@ -452,7 +447,7 @@ export async function runCommand(
 		const retain = async (chunk: Buffer) => {
 			const limits = options?.spill;
 			if (!limits || outputError || host.isCleanedUp?.()) return;
-			if (spill) return write(chunk);
+			if (spill) return write(spill, chunk);
 			bytes += chunk.length;
 			newlines += countByteNewlines(chunk);
 			prefix.push(chunk);
@@ -463,7 +458,7 @@ export async function runCommand(
 			spillPath = created.value;
 			spill = createWriteStream(spillPath, { flags: "a", highWaterMark: SPILL_BUFFER_BYTES });
 			spill.on("error", failOutput);
-			for (const part of prefix) await write(part);
+			for (const part of prefix) await write(spill, part);
 			prefix = [];
 		};
 		const finish = async (outputDetached = false) => {

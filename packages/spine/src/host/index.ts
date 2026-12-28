@@ -1,8 +1,12 @@
+import type { TSchema, Static } from "typebox";
+import { derived, type ReadableState } from "../state/derived.ts";
+import { Catalogs, type Catalog, type CatalogItem } from "./catalog.ts";
+import { ObjectHost, type ObjectLink } from "../objects/host.ts";
 import { validatePlugin, pluginStartOrder, type PluginDefinition } from "./plugins.ts";
 import type { ResourceRegistry, SharedResources } from "./permissions.ts";
 import { PluginService, type PluginHandlers } from "./plugin-service.ts";
 import { ListenerSet, notifyObserver } from "../state/observer.ts";
-import { errorMessage } from "../error-message.ts";
+import { errorMessage, warn } from "../error-message.ts";
 
 /** The definition and service state published together for one active plugin. */
 export type ActivePlugin<P> = {
@@ -12,13 +16,13 @@ export type ActivePlugin<P> = {
 };
 
 // A mixed host can also include plugins that use definePlugin's default startup context.
-type HostPlugin<Context, Request, Transaction, NoContext = void> = Omit<
-	PluginDefinition<Context, Request, Transaction>,
+type HostPlugin<Context, Request, Transaction, Principal, NoContext = void> = Omit<
+	PluginDefinition<Context, Request, Transaction, Principal>,
 	"start"
 > & {
 	start?(
 		context: Context | NoContext,
-	): PluginHandlers<Request, Transaction> | Promise<PluginHandlers<Request, Transaction>>;
+	): PluginHandlers<Request, Transaction, Principal> | Promise<PluginHandlers<Request, Transaction, Principal>>;
 };
 
 /** Start services in dependency order and replace compatible services while earlier requests finish. */
@@ -26,9 +30,20 @@ export class PluginHost<
 	Context,
 	Request,
 	Transaction = never,
-	P extends HostPlugin<Context, Request, Transaction> = PluginDefinition<Context, Request, Transaction>,
+	P extends HostPlugin<Context, Request, Transaction, Principal> = PluginDefinition<
+		Context,
+		Request,
+		Transaction,
+		unknown
+	>,
+	Principal = Request,
 > {
-	#active = new Map<string, PluginService<Request, Transaction>>();
+	#mounted: readonly PluginService<Request, Transaction, Principal>[] = [];
+	#active = new Map<string, PluginService<Request, Transaction, Principal>>();
+	#catalogs = new Catalogs();
+	readonly #objects = new ObjectHost<Principal>([], {
+		onError: (error) => warn(`Object service failed: ${errorMessage(error)}`),
+	});
 	#plugins: readonly P[];
 	readonly #listeners = new ListenerSet();
 	#snapshot: readonly ActivePlugin<P>[] | undefined;
@@ -37,8 +52,8 @@ export class PluginHost<
 	#closing?: Promise<void>;
 
 	// Infer the service contract alongside P, which preserves each plugin's agent contribution.
-	constructor(plugins: readonly (P & PluginDefinition<Context, Request, Transaction>)[]);
-	constructor(plugins: readonly (P & HostPlugin<Context, Request, Transaction>)[]);
+	constructor(plugins: readonly (P & PluginDefinition<Context, Request, Transaction, Principal>)[]);
+	constructor(plugins: readonly (P & HostPlugin<Context, Request, Transaction, Principal>)[]);
 	constructor(plugins: readonly P[]) {
 		this.#plugins = Object.freeze(pluginStartOrder(plugins));
 		for (const plugin of plugins) this.#checkReload(plugin);
@@ -76,7 +91,7 @@ export class PluginHost<
 		const listeners = this.#listeners.snapshot();
 		queueMicrotask(() => {
 			for (const notify of listeners) {
-				notifyObserver(notify, (error) => process.emitWarning(`Plugin listener failed: ${errorMessage(error)}`));
+				notifyObserver(notify, (error) => warn(`Plugin listener failed: ${errorMessage(error)}`));
 			}
 			if (!this.#running) this.#listeners.clear();
 		});
@@ -114,6 +129,84 @@ export class PluginHost<
 		return this.#plugins.map((p) => p.agent).filter((agent): agent is NonNullable<P["agent"]> => !!agent);
 	}
 
+	/** Accept a connection only after the application authenticates the request. */
+	connectObjects(principal: Principal, options?: { signal?: AbortSignal }): ObjectLink {
+		if (this.#closing || !this.#running) throw new Error("Host is not running.");
+		return this.#objects.connect(principal, options);
+	}
+	revokeObjects(matches: (principal: Principal) => boolean) {
+		this.#objects.revoke(matches);
+	}
+	readonly presence = this.#objects.presence.bind(this.#objects);
+	readonly invalidate = this.#objects.invalidate.bind(this.#objects);
+	catalog<S extends TSchema>(catalog: Catalog<S>): ReadableState<readonly CatalogItem<Static<S>>[]> {
+		const selection = { subscribe: this.subscribe.bind(this), getSnapshot: this.snapshot.bind(this) };
+		return derived((read) => {
+			read(selection);
+			return this.#catalogs.read(catalog);
+		});
+	}
+	#stage(services: ReadonlyMap<string, PluginService<Request, Transaction, Principal>>, mounted = this.#mounted) {
+		const names = new Set(services.keys());
+		for (const service of mounted) {
+			if (names.has(service.name)) throw new Error(`Duplicate service: ${service.name}`);
+			names.add(service.name);
+			service.validateResources();
+		}
+		const all = [...services.values(), ...mounted];
+		const catalogs = new Catalogs();
+		for (const service of all) catalogs.add(service.name, service.app.contributions ?? []);
+		const publish = this.#objects.prepare(all.flatMap((service) => service.app.objects ?? []));
+		return () => {
+			this.#catalogs = catalogs;
+			this.#mounted = mounted;
+			return publish();
+		};
+	}
+
+	/** Publish externally prepared services with a worker or registry selection.
+	 * Keep existing instances in the list to retain them. New candidates are discarded on failure. */
+	mount(
+		services: Iterable<PluginService<Request, Transaction, Principal>>,
+		apply: (publish: (save?: () => void) => void) => Promise<void>,
+	) {
+		const next = Array.from(services);
+		return this.#change(async () => {
+			const previous = this.#mounted;
+			let selected = false;
+			let expired = false;
+			let drained: Promise<void> | undefined;
+			try {
+				if (!this.#running) throw new Error("Host is not running.");
+				const commit = this.#stage(this.#active, next);
+				await apply((save) => {
+					if (expired || this.#closing) throw new Error("Service selection expired.");
+					expired = true;
+					save?.();
+					drained = commit();
+					selected = true;
+					this.#changed();
+				});
+				if (!selected) throw new Error("Service selection was not published.");
+			} finally {
+				expired = true;
+				await drained;
+				const retained = new Set(this.#mounted);
+				for (const service of (selected ? previous : next).toReversed())
+					if (!retained.has(service)) await service.close();
+			}
+		});
+	}
+	#stageChange(name: string, next: PluginService<Request, Transaction, Principal> | undefined) {
+		const services = new Map(this.#active);
+		if (next) services.set(name, next);
+		else services.delete(name);
+		const publish = this.#stage(services);
+		return () => {
+			this.#active = services;
+			return publish();
+		};
+	}
 	async #build(context: Context, plugin: P, revision: number) {
 		const app = await plugin.start?.(context);
 		if (
@@ -123,7 +216,7 @@ export class PluginHost<
 			(app.close !== undefined && typeof app.close !== "function")
 		)
 			throw new TypeError(`Invalid service handlers for ${plugin.name}.`);
-		const service = new PluginService<Request, Transaction>(plugin.name, app, revision);
+		const service = new PluginService<Request, Transaction, Principal>(plugin.name, app, revision);
 		try {
 			if (app.handle !== undefined && typeof app.handle !== "function")
 				throw new TypeError(`Invalid route handler for ${plugin.name}.`);
@@ -146,16 +239,17 @@ export class PluginHost<
 		}
 	}
 
-	start(context: Context) {
+	start(context: Context, mounted: Iterable<PluginService<Request, Transaction, Principal>> = []) {
 		return this.#change(async () => {
 			if (this.#running) throw new Error("Host already started.");
-			const starting = new Map<string, PluginService<Request, Transaction>>();
+			const starting = new Map<string, PluginService<Request, Transaction, Principal>>();
 			try {
 				for (const plugin of this.#plugins) {
 					if (this.#closing) throw new Error("Host closed.");
 					if (plugin.start) starting.set(plugin.name, await this.#build(context, plugin, 1));
 				}
 				if (this.#closing) throw new Error("Host closed.");
+				await this.#stage(starting, Array.from(mounted))();
 				this.#active = starting;
 				this.#running = { context };
 				this.#changed();
@@ -167,7 +261,11 @@ export class PluginHost<
 	}
 
 	/** Publish a service selection after validation. A failed save leaves the previous service active. */
-	setEnabled(plugin: P, enabled: boolean, publish: () => void | Promise<void>) {
+	setEnabled(
+		plugin: P & HostPlugin<Context, Request, Transaction, Principal>,
+		enabled: boolean,
+		publish: () => void | Promise<void>,
+	) {
 		return this.#change(async () => {
 			if (!this.#running) throw new Error("Host closed.");
 			validatePlugin(plugin);
@@ -181,22 +279,23 @@ export class PluginHost<
 			const next = enabled && plugin.start ? await this.#build(this.#running.context, plugin, 1) : undefined;
 			try {
 				if (this.#closing) throw new Error("Host closed.");
+				const commit = this.#stageChange(plugin.name, next);
 				const saved = publish();
 				if (saved) await saved;
+				const old = this.#active.get(plugin.name);
+				this.#plugins = Object.freeze(nextPlugins);
+				const drained = commit();
+				this.#changed();
+				await drained;
+				await old?.close();
 			} catch (error) {
 				await next?.close();
 				throw error;
 			}
-			const old = this.#active.get(plugin.name);
-			this.#plugins = Object.freeze(nextPlugins);
-			if (next) this.#active.set(plugin.name, next);
-			else this.#active.delete(plugin.name);
-			this.#changed();
-			await old?.close();
 		});
 	}
 
-	reload(plugin: P) {
+	reload(plugin: P & HostPlugin<Context, Request, Transaction, Principal>) {
 		return this.#change(async () => {
 			if (!this.#running) throw new Error("Host closed.");
 			validatePlugin(plugin);
@@ -216,21 +315,24 @@ export class PluginHost<
 			const next = await this.#build(context, plugin, old.revision + 1);
 			let selected = false;
 			let expired = false;
-			const publish = () => {
-				if (expired || selected) throw new Error("This plugin update expired.");
-				if (this.#closing) throw new Error("Host closed.");
-				this.#plugins = Object.freeze(this.#plugins.with(index, plugin));
-				this.#active.set(plugin.name, next);
-				selected = true;
-				this.#changed();
-			};
+			let drained: Promise<void> | undefined;
 			try {
+				const commit = this.#stageChange(plugin.name, next);
+				const publish = () => {
+					if (expired || selected) throw new Error("This plugin update expired.");
+					if (this.#closing) throw new Error("Host closed.");
+					this.#plugins = Object.freeze(this.#plugins.with(index, plugin));
+					drained = commit();
+					selected = true;
+					this.#changed();
+				};
 				const agent = plugin.agent;
 				if (agent && this.replaceAgent) await this.replaceAgent(context, agent, next.revision, publish);
 				else publish();
 				if (!selected) throw new Error("The agent update was not published.");
 			} finally {
 				expired = true;
+				await drained;
 				await (selected ? old : next).close();
 			}
 		});
@@ -238,12 +340,12 @@ export class PluginHost<
 
 	withResources<T>(
 		use: (resources: ResourceRegistry<Transaction>) => Promise<T>,
-		additional: Iterable<PluginService<Request, Transaction>> = [],
+		additional: Iterable<PluginService<Request, Transaction, Principal>> = [],
 	) {
 		const resources = new Map<string, { api: SharedResources<Transaction>; instance: string }>();
 		if (this.#closing) return use(resources);
 		const services = [];
-		for (const service of [...this.#active.values(), ...additional]) {
+		for (const service of [...this.#active.values(), ...this.#mounted, ...additional]) {
 			const api = service.resources;
 			if (!api) continue;
 			if (resources.has(service.name)) throw new Error(`Duplicate shared resource service: ${service.name}`);
@@ -257,7 +359,7 @@ export class PluginHost<
 
 	async handle(request: Request) {
 		if (!this.#running || this.#closing) return false;
-		for (const service of this.#active.values()) {
+		for (const service of [...this.#mounted, ...this.#active.values()]) {
 			const result = service.handle(request);
 			if (typeof result === "boolean" ? result : await result) return true;
 		}
@@ -267,8 +369,14 @@ export class PluginHost<
 	async #stop(services = this.#active) {
 		if (this.#running) {
 			this.#running = undefined;
+			this.#catalogs = new Catalogs();
 			this.#changed();
 		} else if (services === this.#active) this.#listeners.clear();
+		if (services === this.#active) {
+			await this.#objects.close();
+			for (const service of this.#mounted.toReversed()) await service.close();
+			this.#mounted = [];
+		}
 		const active = [...services.values()].reverse();
 		services.clear();
 		for (const service of active) await service.close();
@@ -283,4 +391,3 @@ export class PluginHost<
 }
 
 export { PluginService, type PluginHandlers } from "./plugin-service.ts";
-export { RevisionStore, type ModuleSelection, type BuildInputs } from "./revision-store.ts";

@@ -104,8 +104,13 @@ export async function admitRunTx<I extends EngineJsonValue>(
 			reason === undefined ? null : JSON.stringify({ status: "cancelled", reason }),
 		],
 	);
-	if (res.rows.length) await prepareStart(host, tx, options);
-	return res.rows.length > 0;
+	if (!res.rows.length) {
+		const prior = await tx.query(`SELECT 1 FROM ${host.prefix}runs WHERE run_id=$1`, [options.runId]);
+		if (!prior.rows.length) throw new Error("Could not create run");
+		return false;
+	}
+	await prepareStart(host, tx, options);
+	return true;
 }
 
 export async function prepareStart(
@@ -281,7 +286,14 @@ export async function sendSignal<T extends EngineJsonValue>(
 				 RETURNING run_id`,
 			[options.runId, options.signal, options.key, JSON.stringify(payload), validated, now],
 		);
-		if (inserted.rows.length === 0) return "duplicate" as const;
+		if (!inserted.rows.length) {
+			const prior = await tx.query(
+				`SELECT 1 FROM ${host.prefix}signals WHERE run_id=$1 AND signal=$2 AND key=$3`,
+				address,
+			);
+			if (!prior.rows.length) throw new Error("Could not save signal");
+			return "duplicate" as const;
+		}
 
 		if (row.status === "suspended") {
 			const waiting = row.waiting_signals_json ? decodeSignalSubscriptions(row.waiting_signals_json) : [];

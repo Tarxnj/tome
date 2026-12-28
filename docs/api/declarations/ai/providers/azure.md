@@ -8,7 +8,7 @@ Source: [`packages/ai/src/providers/azure.ts`](../../../../../packages/ai/src/pr
 
 Kind: function.
 
-[Source declaration](../../../../../packages/ai/src/providers/azure.ts#L40).
+[Source declaration](../../../../../packages/ai/src/providers/azure.ts#L42).
 
 ```ts
 export declare function azureProvider(): Provider<"azure-openai-responses" | "openai-completions">;

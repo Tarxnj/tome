@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { formatThrownValue } from "./utils/diagnostics.ts";
 import { isRecord } from "./internal/is-record.ts";
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -64,6 +65,10 @@ async function main(args: string[]): Promise<void> {
 			else terminal.question(text, onAnswer);
 		});
 	};
+	const readIndex = async (count: number, signal?: AbortSignal) => {
+		const number = (await ask(`Enter number (1-${count}): `, signal)).trim();
+		return /^\d+$/.test(number) ? Number(number) - 1 : -1;
+	};
 	const prompt = async (question: AuthPrompt): Promise<string> => {
 		const signal = question.signal
 			? AbortSignal.any([loginController.signal, question.signal])
@@ -73,7 +78,7 @@ async function main(args: string[]): Promise<void> {
 		process.stdout.write(
 			`\n${question.message}\n${question.options.map((option, index) => `  ${index + 1}. ${option.label}`).join("\n")}\n`,
 		);
-		const index = Number.parseInt(await ask(`Enter number (1-${question.options.length}): `, signal), 10) - 1;
+		const index = await readIndex(question.options.length, signal);
 		const option = question.options[index];
 		if (!option) throw new Error("Invalid selection");
 		return option.id;
@@ -83,7 +88,7 @@ async function main(args: string[]): Promise<void> {
 		if (!id) {
 			for (const [index, provider] of providers.entries())
 				process.stdout.write(`  ${index + 1}. ${provider.name}\n`);
-			const index = Number.parseInt(await ask(`Enter number (1-${providers.length}): `), 10) - 1;
+			const index = await readIndex(providers.length);
 			id = providers[index]?.id;
 		}
 		const provider = providers.find((provider) => provider.id === id);
@@ -139,6 +144,6 @@ async function main(args: string[]): Promise<void> {
 	}
 }
 void main(process.argv.slice(2)).catch((error) => {
-	process.stderr.write(`Error: ${error instanceof Error ? error.message : String(error)}\n`);
+	process.stderr.write(`Error: ${formatThrownValue(error)}\n`);
 	process.exitCode = 1;
 });

@@ -79,6 +79,7 @@ it.each(["NORMAL", "FULL"].flatMap((sync) => interruptions.map((test) => ({ ...t
 			expect((await killed)[1]).toBe("SIGKILL");
 			rebooted = true;
 			second = start("recover");
+			const recoveredExit = once(second, "exit");
 			if (point === "approval" || nested) {
 				const [pending] = await nextReport(second);
 				expect(pending.approvalId).toBe(before.approvalId);
@@ -86,6 +87,7 @@ it.each(["NORMAL", "FULL"].flatMap((sync) => interruptions.map((test) => ({ ...t
 				second.send("approve");
 			}
 			const [result] = await nextReport(second);
+			expect(await recoveredExit).toEqual([0, null]);
 			expect(result.sync.synchronous).toBe(sync === "NORMAL" ? 1 : 2);
 			expect(result.pendingApprovals).toEqual([]);
 			expect(result.messages).toEqual(expect.arrayContaining([expect.objectContaining({ content: "Recovered." })]));

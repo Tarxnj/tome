@@ -53,10 +53,11 @@ export function watchFiles(root: string, options: FileWatchOptions): FileWatch {
 			// File system watches can stay attached to an old inode after a build replaces a folder.
 			for (const [dir, folder] of folders) if (dir === path || dir.startsWith(path + sep)) reset(folder);
 		}
+		const { signal } = view;
 		timer ??= setTimeout(() => {
 			timer = undefined;
 			for (const [dir, folder] of folders) if (!folder.watcher) attach(dir, folder);
-			if (!view.signal.aborted) notifyObserver(() => options.onChange(), report);
+			if (!signal.aborted) notifyObserver(() => options.onChange(), report);
 		}, delayMs);
 	}
 	function attach(dir: string, folder: Folder) {

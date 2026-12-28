@@ -117,11 +117,25 @@ export type WaitRow = {
 
 Referenced declarations: [`SqlNumber`](persisted-records.md#symbol-sqlnumber).
 
+## Symbol `decodeCancellationRequest`
+
+Kind: function.
+
+[Source declaration](../../../../../packages/core/src/engine/persisted-records.ts#L107).
+
+```ts
+export declare function decodeCancellationRequest(row: Pick<PersistedRunRow<SqlNumber>, "cancel_requested" | "cancel_reason">): Extract<RunOutcome, {
+	status: "cancelled";
+}> | undefined;
+```
+
+Referenced declarations: [`PersistedRunRow`](persisted-records.md#symbol-persistedrunrow), [`RunOutcome`](durable-engine.md#symbol-runoutcome), [`SqlNumber`](persisted-records.md#symbol-sqlnumber).
+
 ## Symbol `decodeJournalEntry`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/persisted-records.ts#L131).
+[Source declaration](../../../../../packages/core/src/engine/persisted-records.ts#L139).
 
 ```ts
 export declare function decodeJournalEntry(row: PersistedJournalRow<SqlNumber>): EngineJournalEntry;
@@ -133,7 +147,7 @@ Referenced declarations: [`EngineJournalEntry`](persisted-records.md#symbol-engi
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/persisted-records.ts#L107).
+[Source declaration](../../../../../packages/core/src/engine/persisted-records.ts#L117).
 
 ```ts
 export declare function decodePersistedRun(row: PersistedRunRow<SqlNumber>): PersistedRunRecord;

@@ -17,7 +17,12 @@ try {
 		projectMachine: "",
 		enabledTools: ["bash", "send_file"],
 	});
-	execFileSync("git", ["init", "-q"], { cwd: project.workspaceDir });
+	const git = (...args) =>
+		execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", ...args], {
+			cwd: project.workspaceDir,
+		});
+	git("init", "-q");
+	git("commit", "--allow-empty", "-qm", "Start");
 	const chat = await host.runtime.createChannel({ agentId: project.id, approvalMode: "auto_approve" });
 	const call = (name, args) =>
 		fauxAssistantMessage([fauxToolCall(name, args, { id: name })], { stopReason: "toolUse" });
@@ -37,6 +42,20 @@ try {
 	const owner = async (path, method = "GET", body) =>
 		fetch(`${host.url}/api${path}`, { method, headers: { "x-tome-token": host.token }, body: JSON.stringify(body) });
 	const repository = await (await owner(`/projects/${project.id}/git`)).json();
+	git("add", "report.html");
+	git("commit", "-qm", "First draft");
+	const reviews = `/projects/${project.id}/git/reviews?channel=${chat.id}`;
+	const comparison = await (await owner(`${reviews}&base=HEAD~1&head=HEAD`)).json();
+	const review = await owner(reviews, "POST", {
+		kind: "comment",
+		requestId: crypto.randomUUID(),
+		selection: comparison.selection,
+		path: "report.html",
+		anchor: { side: "new", line: 1 },
+		body: "Private review note",
+	});
+	assert.equal(review.status, 200);
+	const reviewPath = `/api${reviews}&id=${(await review.json()).id}`;
 	const share = `/channels/${chat.id}/sharing`;
 	const invitation = await owner(share, "POST", { name: "Reader", role: "viewer" });
 	const link = new URL((await invitation.json()).url);
@@ -82,6 +101,7 @@ try {
 	process.send({
 		folder: project.workspaceDir,
 		chat: chat.id,
+		reviewPath,
 		port: Number(await readFile(join(project.workspaceDir, "server.port"), "utf8")),
 		repository,
 		link: link.href,

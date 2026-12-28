@@ -1,4 +1,4 @@
-import type { EntryRecord } from "../../src/conversations/conversation-records.ts";
+import type { EntryRecord } from "@tome/agent";
 
 export function resultText(entry: EntryRecord | undefined): string {
 	if (!entry) throw new Error("Expected a tool result entry");

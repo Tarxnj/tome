@@ -59,15 +59,17 @@ The [engine switch example](engines.md#verify-an-engine-change) verifies the sam
 
 ## Native scheduling and recovery
 
-The in-process, SQLite and PostgreSQL engines capture schedule definitions, patches and list filters before waiting for storage. Later edits to the request cannot change the saved schedule or the filter. Creation requires a JSON input. Use `null` for an empty input. On update, omitting `input` preserves it and sending `null` replaces it.
+The in-process, SQLite and PostgreSQL engines capture schedule definitions, patches and list filters before waiting for storage. Definitions and patches require plain JSON data properties; accessors are rejected before policy validation. Later edits to the request cannot change the saved schedule or the filter. Creation requires a JSON input. Use `null` for an empty input. On update, omitting `input` preserves it and sending `null` replaces it.
 
-Schedule IDs, workflow names and concurrency keys require nonempty, well-formed Unicode text without NUL. Schedule IDs and workflow names also reject whitespace-only strings. `version`, `maxRuns`, cron steps and interval lengths must be positive safe integers. `nextScheduleRun` rejects an interval if its next timestamp exceeds the safe integer range.
+Schedule IDs, workflow names and concurrency keys require nonempty, well-formed Unicode text without NUL. Schedule IDs and workflow names also reject whitespace-only strings. `version`, `maxRuns`, cron steps and interval lengths must be positive safe integers. A single weekday stride normalizes `SUN` and numeric `7` to `0` before expanding through `0`–`6`; `7/2` and `0/2` select the same weekdays. `nextScheduleRun` rejects an interval if its next timestamp exceeds the safe integer range.
+
+Only a newly admitted run counts toward `maxRuns` and replaces `lastRunId`. With `cancel_previous`, a rejected replacement leaves the active run alone. A manual trigger rejects a duplicate run ID. A timer skips an occupied ID and advances to the next deadline without taking ownership of the existing run.
 
 An engine that supports active observation returns a [task graph](../packages/agent/docs/observation.md#all-active-tasks) containing queued, running, suspended and completing work. The graph excludes workflow inputs and settled outcomes. A detached child or active run with an absent parent counts as a root. Closing parents can report the children they are draining. A custom engine may omit this source.
 
 The SQLite engine persists workflow inputs, detailed scheduling state, keyed journal results, signals, retry attempts, timers, parent relationships, concurrency reservations, and leases. Detailed states include `queued`, `running`, `suspended`, `completing`, and terminal outcomes. Portable `getRun()` reports unfinished states as `running`. For serverless and Durable Object hosts without persistent timers, `hostTimers: false`, `onWake`, `nextWake()`, and `drive()` hand wakeup scheduling to the host alarm system.
 
-Workflow upgrades support multi-version registration for draining in-flight runs, atomic state migration via `WorkflowDefinition.migrate` or `migrateRun()`, and deterministic in-workflow gates via `wf.version()`. On SQLite and PostgreSQL, migrations return synchronously. Both adapters [validate history before the callback](../test/workflow-migration.test.ts). An unknown journal kind or status blocks the migration. Explicit migration commits the version, input, journal and buffered signals together or leaves the run unchanged. [Workflow upgrades](operations.md#upgrade-in-flight-workflows)
+Workflow upgrades support multi-version registration for draining in-flight runs, atomic state migration via `WorkflowDefinition.migrate` or `migrateRun()`, and deterministic in-workflow gates via `wf.version()`. On SQLite and PostgreSQL, migrations return synchronously. Both adapters [validate history before the callback](../test/workflow-migration.test.ts). An unknown journal kind or status blocks the migration. Replacement fields are captured as plain JSON data before validation. Explicit migration commits the version, input, journal and buffered signals together or leaves the run unchanged. [Workflow upgrades](operations.md#upgrade-in-flight-workflows)
 
 SQLite, PostgreSQL and the replay test engine check the recorded activity name before reusing a completed step. The current name or an explicit `previousActivity` must match. This also applies to recorded failures and results saved by an activity commit. [Replay tests](../packages/agent/test/replay-boundaries.test.ts)
 
@@ -119,11 +121,26 @@ A browser recognition failure such as a permission or network error stops automa
 
 `defineCheckpointTask()` produces one workflow and a set of activities. Register both on each host. When a task resumes it uses the journaled phase result and saved wait. External actions with no recorded outcome may repeat. The [two-process example](../examples/checkpoint-task.ts) verifies that a completed preparation phase runs once across a restart.
 
+## Application objects and jobs
+
+- A [connection](../packages/spine/test/objects.test.ts) owns its handles. Two handles on one connection can share an activation. A second connection always receives its own activation. A service checks the authenticated principal before issuing a handle. A forwarded object must satisfy local and upstream access checks.
+- A [SQLite object](../packages/spine/test/objects-sqlite.test.ts) authorizes the current action and checks the result inside the operation's transaction. An invalid result rolls back the transaction. A journal or an application subscription refreshes observers after a change.
+- The [object client](../packages/spine/test/objects-reconnect.test.ts) forgets the prior snapshot when the authenticated link changes. Reopening reads the current value. The client does not replay a write after a lost reply.
+- A [plugin change](../packages/spine/test/objects-plugins.test.ts) publishes compatible object services and contributions with the selected service revision. Disabled objects become unavailable. The host closes retired activations before their service.
+- A [history](../packages/spine/test/history.test.ts) accepts a write only at the expected revision. Restoring a retained value appends a revision. It never decrements the current revision.
+- A [job](../packages/spine/test/job-queue.test.ts) has a stable scope, queue name, and ID. A duplicate request at the same version does not enqueue another job. A worker must have a current lease to publish a result. After an interruption the owner decides whether to retry.
+
 ## Shared application views
 
 A local [state store](../packages/spine/src/state/index.ts) owns one source watch. Its immutable snapshot keeps the same identity between deliveries. Listeners subscribe independently. Closing the store detaches the source. A failed read ends the watch and preserves the last complete value.
 
-A [change feed](../packages/spine/src/sqlite/change-feed.ts) commits a domain write, the feed revision and a JSON change in one transaction. A failed write publishes nothing. Consumers may resume from the same source within its retention window. Every delta starts at the supplied revision and includes one change per revision up to the new cursor. The server returns a complete view when it cannot supply a contiguous batch. [Client validation](../packages/spine/src/client/replica.ts) rejects incorrect bases, revision counts and invalid data before advancing. The host must authorize each read for the full feed scope.
+[Derived values](../packages/spine/src/state/derived.ts) follow only the current inputs. One read checks each shared calculation once. A listener can receive an error and stay subscribed through recovery. The [projection tests](../packages/spine/test/derived-state.test.ts) cover conditional inputs, nested failures and recovery to the same value.
+
+[Shared JSON edits](../packages/spine/src/state/delta.ts) merge disjoint object fields, leave all inputs intact and reject overlaps. The [offline outbox](../packages/spine/src/client/outbox.ts) coalesces equal assignments and rechecks the audience. The [chat widget service](../apps/workspace/plugins/attachments/server/widgets.ts) rejects equal concurrent edits to the same field. It applies a merge against the current revision in a single transaction.
+
+A [change feed](../packages/spine/src/sqlite/change-feed.ts) commits a domain write, the feed revision and a JSON change in one transaction. A failed write publishes nothing. Consumers may resume from the same source within its retention window. Every delta starts at the supplied revision and includes one change per revision up to the new cursor. The server returns a complete view when it cannot supply a contiguous batch. [Batch validation](../packages/spine/src/state/batch.ts) rejects incorrect bases, revision counts and invalid data before advancing. The host must authorize each read for the full feed scope. Use `writeIn` when updating the same database from an object or job transaction.
+
+A [SQLite mirror](../packages/spine/src/sqlite/mirror.ts) pins the source on first sync. It accepts only a complete snapshot or a contiguous batch, never a lower revision or a conflicting value at the same cursor. A pull releases its local database before requesting the batch. The local grant runs before the request and again before committing the frame and derived rows. An intervening commit or clear invalidates the request. Offline reads depend on local authorization. Clear the mirror on sign-out.
 
 A [versioned document](../packages/spine/test/documents.test.ts) has a scope, key and revision. A successful edit increments its revision once. Deletion retains the new revision. A batch with stale revisions, duplicate keys or an invalid value commits no changes. Documents are independent of agent conversations.
 
@@ -149,6 +166,10 @@ A session pool obtains runnable IDs from the application. Waiting IDs keep their
 
 During turn preparation, [`selectModel`](building-an-agent.md#choose-a-model-for-one-request) hooks run in extension order on the configured model and conversation messages. The last returned model reference controls context sizing, model execution and deferred polling for that preparation. No hook changes the saved default through this return value. A selection error ends preparation and an unavailable final model produces `no_model`. A completed preparation replays its recorded choice.
 
+The runtime scales the default summary reserve and background band by `min(1, contextWindow / 128000)` for known positive context windows and rounds down. Explicit thresholds and per-model overrides remain in tokens. Unknown windows keep the full defaults.
+
+[`selectTools`](building-an-agent.md#choose-which-tools-the-model-sees) hooks narrow the tool menu in extension order before the runtime records system changes and estimates prompt size. Each hook sees only the previous selection and the callable catalog. Returning an array cannot add tools or change the agent's permission to call them.
+
 A text response that reaches the model's output limit can still answer the input. When a `length` response includes tool calls, the runtime runs none of them. It keeps the partial text, usage and raw stop reason in an error entry and excludes that entry from model context. The submission settles as `unanswered` with reason `failed` without an automatic retry.
 
 After a tool round, termination takes precedence over `maxTurns`. Otherwise the runtime checks the saved limit after `afterTools` hooks and before placing queued steering. Reaching the limit settles the input as `unanswered` with reason `turn_limit`. The queue follows `afterFailedRun`. [Turn limit tests](../packages/agent/test/turn-limits.test.ts)
@@ -167,7 +188,7 @@ A nested call with `namespace` resolves only callable tools in that namespace. E
 
 ## Documents and atomic application work
 
-Typed documents have a definition, scope/owner, optional key, schema version, and incarnation. Session scopes are explicit application namespaces. Conversation documents follow their fork policy. Task documents require a live native owner and retire with its terminal transaction.
+Typed documents have a definition, scope/owner, optional key, schema version, and incarnation. Session scopes are explicit application namespaces. Conversation documents follow their fork policy. Rewindable documents keep historical versions. For each incarnation of a latest-only document, a successful write replaces the saved progress in the same transaction. Task documents require a live native owner and retire with its terminal transaction.
 
 Memory, SQLite and PostgreSQL support shared application writes. Native transactions stage conversation, state, document, and application writes together. SQLite additionally exposes its SQL executor. Transaction-bound handles expire and cannot be replaced with copied or foreign scope tokens. `startRunInTransaction()` is an optional native extension of the engine contract, not a requirement imposed on a seven-method engine. Inside activities, `ActivityContext.commit()` and `ConversationStore.joinTransaction()` commit application data and the step's journal row in one fenced engine transaction.
 

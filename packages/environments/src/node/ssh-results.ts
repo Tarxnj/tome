@@ -70,6 +70,7 @@ const isBytes = (value: unknown) => value instanceof Uint8Array;
 const fileValues: { [K in FileMethod]: (value: unknown, id: number) => value is FileValues[K] } = {
 	absolutePath: isString,
 	joinPath: isString,
+	pathCaseSensitive: (value) => typeof value === "boolean",
 	readTextFile: isString,
 	canonicalPath: isString,
 	createTempFile: isString,

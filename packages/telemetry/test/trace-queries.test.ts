@@ -36,6 +36,8 @@ test("trace and metric queries preserve filtering, pagination and detached snaps
 			throw new TypeError("bad input");
 		}),
 	).rejects.toThrow("bad input");
+	expect((await recorder.findTraces({ startMax: 1000 })).traces.map((row) => row.spans.length)).toEqual([2]);
+	expect((await recorder.findTraces({ errors: true })).traces.map((row) => row.spans.length)).toEqual([1]);
 	const first = await recorder.findTraces({ name: "request", limit: 1 });
 	expect(first.traces.map((trace) => trace.spans.map((span) => span.name))).toEqual([["request"]]);
 	expect(first.cursor).toBeTypeOf("string");

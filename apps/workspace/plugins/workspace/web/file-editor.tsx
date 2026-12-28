@@ -1,3 +1,5 @@
+import { shortcutDefinition } from "@/lib/keyboard-shortcuts";
+import { useShortcuts } from "@/lib/use-shortcuts";
 import { useLabels } from "@/lib/language";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -24,6 +26,7 @@ export function FileEditor({
 	content: string;
 }) {
 	const t = useLabels();
+	const shortcuts = useShortcuts();
 
 	const [draft, setDraft] = useState<FileEdit | null>(null);
 	const cache = useQueryClient();
@@ -79,7 +82,7 @@ export function FileEditor({
 							value={draft.text}
 							onChange={(e) => setDraft({ ...draft, text: e.target.value })}
 							onKeyDown={(e) => {
-								if ((e.metaKey || e.ctrlKey) && e.key === "s") {
+								if (shortcuts.matches("saveFile", e.nativeEvent)) {
 									e.preventDefault();
 									if (dirty && !save.isPending) save.mutate(draft);
 								}
@@ -97,8 +100,12 @@ export function FileEditor({
 							<Button variant="ghost" onClick={close}>
 								{t("Cancel")}
 							</Button>
-							<Button disabled={!dirty || save.isPending} onClick={() => save.mutate(draft)}>
-								{t("Save file")}
+							<Button
+								aria-keyshortcuts={shortcuts.aria("saveFile")}
+								disabled={!dirty || save.isPending}
+								onClick={() => save.mutate(draft)}
+							>
+								{t(shortcutDefinition("saveFile").label)}
 							</Button>
 						</div>
 					</>

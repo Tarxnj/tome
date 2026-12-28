@@ -1,6 +1,8 @@
 import { retryLimit } from "../../utils/retry.ts";
+import { retryDelayLimit } from "../../internal/retry-after.ts";
 import { requestPayload } from "../../internal/request-payload.ts";
-import { cancelStream } from "../../utils/abort.ts";
+import { cancelStream, operationSignal } from "../../utils/abort.ts";
+import { sleep } from "../../utils/sleep.ts";
 import {
 	observeResponse,
 	streamObserver,
@@ -125,22 +127,13 @@ function compress(json: string): Uint8Array<ArrayBuffer> | string {
 		return json;
 	}
 }
-function delay(ms: number, signal?: AbortSignal): Promise<void> {
-	return new Promise((resolve, reject) => {
-		if (signal?.aborted) {
-			reject(new Error("Request was aborted"));
-			return;
-		}
-		const abort = () => {
-			clearTimeout(timer);
-			reject(new Error("Request was aborted"));
-		};
-		const timer = setTimeout(() => {
-			signal?.removeEventListener("abort", abort);
-			resolve();
-		}, ms);
-		signal?.addEventListener("abort", abort, { once: true });
-	});
+async function delay(ms: number, signal?: AbortSignal): Promise<void> {
+	try {
+		await sleep(ms, operationSignal(signal));
+	} catch (error) {
+		if (signal?.aborted) throw new Error("Request was aborted");
+		throw error;
+	}
 }
 async function http(
 	url: string,
@@ -268,6 +261,7 @@ export const stream: StreamFunction<"openai-codex-responses", OpenAICodexRespons
 				"websocket",
 				wsRequestId,
 			);
+			retryDelayLimit(options.maxRetryDelayMs);
 			const json = JSON.stringify(body),
 				timeout = codexTimeout(options.timeoutMs),
 				connectTimeout = codexTimeout(options.websocketConnectTimeoutMs);

@@ -19,6 +19,33 @@ const model: Model<"google-generative-ai"> = {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it("keeps parallel calls distinct when a provider ID collides with a generated one", async () => {
+	const clock = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
+	try {
+		const id = "lookup_1800000000000_1";
+		const parts = [{ id }, {}, { id }].map((fields, index) => ({
+			functionCall: { name: "lookup", args: { index }, ...fields },
+		}));
+		const chunk = { candidates: [{ content: { parts }, finishReason: "STOP" }] };
+		const result = await stream(
+			model,
+			normalizeContext({ messages: [{ role: "user", content: "lookup", timestamp: 1 }] }),
+			{
+				apiKey: "fixture",
+				fetch: async () =>
+					new Response(`data: ${JSON.stringify(chunk)}\n\n`, { headers: { "content-type": "text/event-stream" } }),
+				maxRetries: 0,
+			},
+		).result();
+		const calls = result.content.filter((part) => part.type === "toolCall");
+		expect(calls.map((call) => call.arguments)).toEqual([{ index: 0 }, { index: 1 }, { index: 2 }]);
+		expect(calls[0]?.id).toBe(id);
+		expect(new Set(calls.map((call) => call.id)).size).toBe(3);
+	} finally {
+		clock.mockRestore();
+	}
+});
+
 it.each(["MISSING_THOUGHT_SIGNATURE", "MALFORMED_RESPONSE", "ESCALATION", "PUP_LIMITED_DISABLED", "MODEL_ARMOR"])(
 	"preserves partial text and the provider's %s rejection reason",
 	async (reason) => {

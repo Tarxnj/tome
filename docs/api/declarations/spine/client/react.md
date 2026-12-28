@@ -8,7 +8,7 @@ Source: [`packages/spine/src/client/react.ts`](../../../../../packages/spine/src
 
 Kind: type.
 
-[Source declaration](../../../../../packages/spine/src/client/react.ts#L4).
+[Source declaration](../../../../../packages/spine/src/client/react.ts#L5).
 
 ```ts
 type ExternalStore = <T>(subscribe: Subscribe, read: () => T, server?: () => T) => T;
@@ -20,7 +20,7 @@ Referenced declarations: [`Subscribe`](react.md#symbol-subscribe).
 
 Kind: type.
 
-[Source declaration](../../../../../packages/spine/src/client/react.ts#L3).
+[Source declaration](../../../../../packages/spine/src/client/react.ts#L4).
 
 ```ts
 type Subscribe = (notify: () => void) => () => void;
@@ -30,10 +30,11 @@ type Subscribe = (notify: () => void) => () => void;
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/client/react.ts#L7).
+[Source declaration](../../../../../packages/spine/src/client/react.ts#L8).
 
 ```ts
 export declare function bindReact(useSyncExternalStore: ExternalStore): {
+	useSnapshot<T>(source: ReadableState<T>): T;
 	useResource<T>(view: ResourceView<T>): ResourceViewSnapshot<T>;
 	useRegistry<T>(registry: {
 		subscribe: Subscribe;
@@ -42,4 +43,4 @@ export declare function bindReact(useSyncExternalStore: ExternalStore): {
 };
 ```
 
-Referenced declarations: [`ExternalStore`](react.md#symbol-externalstore), [`ResourceView`](resource-view.md#symbol-resourceview), [`ResourceViewSnapshot`](resource-view.md#symbol-resourceviewsnapshot), [`Subscribe`](react.md#symbol-subscribe).
+Referenced declarations: [`ExternalStore`](react.md#symbol-externalstore), [`ReadableState`](../state/derived.md#symbol-readablestate), [`ResourceView`](resource-view.md#symbol-resourceview), [`ResourceViewSnapshot`](resource-view.md#symbol-resourceviewsnapshot), [`Subscribe`](react.md#symbol-subscribe).

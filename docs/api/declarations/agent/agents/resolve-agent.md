@@ -40,7 +40,7 @@ declare const PROVIDER_STATE_NS = "tome.provider";
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/agents/resolve-agent.ts#L148).
+[Source declaration](../../../../../packages/agent/src/agents/resolve-agent.ts#L153).
 
 ```ts
 export declare function addToolsToAgent(store: ConversationStore, conversationId: ConversationId, names: readonly string[], options?: {
@@ -54,7 +54,7 @@ Referenced declarations: [`Context`](../../spine/context/index.md#symbol-context
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/agents/resolve-agent.ts#L115).
+[Source declaration](../../../../../packages/agent/src/agents/resolve-agent.ts#L119).
 
 ```ts
 export declare function applyAgentChange(current: AgentState, change: AgentChange): AgentState;
@@ -78,7 +78,7 @@ Referenced declarations: [`CompactionPolicy`](agent-options.md#symbol-compaction
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/agents/resolve-agent.ts#L126).
+[Source declaration](../../../../../packages/agent/src/agents/resolve-agent.ts#L130).
 
 ```ts
 export declare function configureAgent(store: Pick<ConversationStore, "updateState">, conversationId: ConversationId, change: AgentChange, options?: {
@@ -107,7 +107,7 @@ Kind: function.
 [Source declaration](../../../../../packages/agent/src/agents/resolve-agent.ts#L54).
 
 ```ts
-export declare function resolveSettings(override?: RuntimeSettings): ResolvedRuntimeSettings;
+export declare function resolveSettings(override?: RuntimeSettings, contextWindow?: number): ResolvedRuntimeSettings;
 ```
 
 Referenced declarations: [`ResolvedRuntimeSettings`](agent-options.md#symbol-resolvedruntimesettings), [`RuntimeSettings`](agent-options.md#symbol-runtimesettings).

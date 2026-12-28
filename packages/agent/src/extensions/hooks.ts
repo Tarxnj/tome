@@ -1,17 +1,10 @@
-import type { Api, AssistantMessage, Message, Model, Models } from "@tome/ai";
+import type { Api, AssistantMessage, Message, Model, Models, ToolReference } from "@tome/ai";
 import type { Context } from "@tome/spine/context";
 import type { ChildRunOptions, EngineJsonValue, RunOutcome } from "@tome/core/engine";
 import type { JsonValue } from "@tome/spine/json";
 import type { ExecutionEnv } from "@tome/environments";
-import type {
-	EntryQuery,
-	EntryRecord,
-	StateDefinition,
-	Cursor,
-	ForkStatePolicy,
-	Page,
-	UserInput,
-} from "../conversations/conversation-records.ts";
+import type { EntryRecord, StateDefinition, UserInput } from "../conversations/conversation-records.ts";
+import type { ConversationAccess } from "../conversations/state.ts";
 import type { ConversationId, EntryId } from "../conversations/record-ids.ts";
 import type { CompactionReason, ModelRef } from "../agents/agent-options.ts";
 import type {
@@ -48,7 +41,7 @@ export type Wrap<T extends ToolRegistration = ToolRegistration> =
 	| { readonly kind: "section"; readonly section: string; wrap(section: PromptSection<T>): PromptSection<T> };
 
 /** Conversation services available while an extension hook runs. */
-export type HookApi = {
+export type HookApi = ConversationAccess & {
 	readonly conversationId: ConversationId;
 	readonly runId: string;
 	readonly models: Models;
@@ -66,23 +59,6 @@ export type HookApi = {
 	): Promise<RunOutcome<R>>;
 	agent(context?: Context): Promise<ResolvedAgent>;
 	now(): number;
-	entry(id: EntryId, context?: Context): Promise<EntryRecord | undefined>;
-	entries(
-		query?: Omit<EntryQuery, "conversationId">,
-		limit?: number,
-		cursor?: Cursor,
-		context?: Context,
-	): Promise<Page<EntryRecord, Cursor>>;
-	getState<T = JsonValue>(namespace: string, context?: Context): Promise<T | undefined>;
-	putState<T = JsonValue>(
-		namespace: string,
-		value: T,
-		options?: { readonly forkPolicy?: ForkStatePolicy },
-		context?: Context,
-	): Promise<void>;
-	readState<T>(state: StateDefinition<T>, context?: Context): Promise<T>;
-	writeState<T>(state: StateDefinition<T>, value: T, context?: Context): Promise<void>;
-	updateState<T>(state: StateDefinition<T>, updater: (current: T) => T, context?: Context): Promise<T>;
 };
 
 /** Return type accepted from a synchronous or asynchronous hook. */
@@ -133,6 +109,11 @@ export type AgentHooks = {
 		api: HookApi,
 		context: Context,
 	): HookResult<ModelRef>;
+	/** Narrow the direct tool menu before recording and sizing the prompt. Nested permissions stay unchanged. */
+	selectTools?(request: {
+		readonly tools: readonly ToolReference[];
+		readonly callable: readonly ToolReference[];
+	}): readonly string[] | undefined;
 	beforeRequest?(
 		request: { readonly messages: readonly Message[] },
 		api: HookApi,

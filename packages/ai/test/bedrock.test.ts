@@ -386,6 +386,8 @@ describe("Bedrock adapter", () => {
 		).result();
 		expect(sdk.configs[1]).toEqual({
 			customUserAgent: [["tome", "0.0.1"]],
+			authSchemePreference: ["sigv4"],
+			credentials: expect.any(Function),
 			profile: "scoped",
 			endpoint: "https://proxy.invalid",
 			region: "us-gov-west-1",
@@ -751,3 +753,12 @@ it.each(["user start", "missing stop", "stream failure", "cancelled"] as const)(
 			]);
 	},
 );
+
+it("fails predictably when the SDK accepts the request but returns no event stream", async () => {
+	sdk.send.mockResolvedValueOnce({ $metadata: { httpStatusCode: 200, requestId: "empty" } });
+	const result = await stream(model, context, {}).result();
+	expect(result).toMatchObject({
+		stopReason: "error",
+		errorMessage: expect.stringContaining("Missing Bedrock response stream"),
+	});
+});

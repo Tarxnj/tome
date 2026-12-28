@@ -325,3 +325,45 @@ return {rejected, description:await describeTool("find"), group:await describeNa
 		await runtime.close();
 	}
 });
+
+it("resolves script identifiers without revealing hidden, ambiguous or unrelated pending tools", () => {
+	const catalog = {
+		tools: [
+			{ name: "sales-export", jsName: "sales_export", description: "Export this report" },
+			{ name: "hidden", jsName: "internal", description: "Export private data", hidden: true as const },
+		],
+		namespaces: [
+			{ name: "events", tools: [], pending: true, description: "Agenda" },
+			{ name: "reports", tools: ["sales-export"], description: "Analytics", instructions: "Include totals" },
+		],
+	};
+	const ask = (name: string, ...args: unknown[]) => discover(catalog, { id: 4, target: "global", name, args });
+	expect(ask("api", "sales.export")).toBe("Export this report");
+	expect(ask("api", { query: "export" })).toBe("events is connecting.\nExport this report");
+	expect(ask("api", { query: "export", namespace: "events" })).toBe("events is connecting.");
+	expect(ask("api", { query: "export", namespace: "reports" })).toBe("Export this report");
+	expect(ask("describeTool", "sales_export")).toBe("Export this report");
+	expect(ask("describeNamespace", "reports")).toMatchObject({
+		instructions: "Include totals",
+		tools: ["sales_export"],
+	});
+	expect(ask("searchTools", "totals")).toEqual([{ name: "sales_export", description: "Export this report" }]);
+	expect(() => discover(catalog, { id: 5, target: "global", name: "searchTools", args: null })).toThrow(
+		"expects a query string",
+	);
+	catalog.tools.push({ name: "salesExport", jsName: "salesExport", description: "Older report" });
+	expect(ask("api", "sales.export")).toBe("");
+});
+
+it("shows the wire name with its script identifier only when the sample fits the budget", () => {
+	const daily = defineTool({
+		name: "daily-report",
+		description: "List entries",
+		parameters: Type.Object({}),
+		async execute() {
+			return { output: [] };
+		},
+	});
+	expect(codemodeSection([daily], [], 1)).not.toContain("daily-report");
+	expect(codemodeSection([daily], [], 1500)).toContain("`daily_report` (`daily-report`)");
+});

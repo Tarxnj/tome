@@ -6,7 +6,6 @@ import {
 	mkdirSync,
 	lstatSync,
 	readlinkSync,
-	type Stats,
 	openSync,
 	readFileSync,
 	realpathSync,
@@ -16,6 +15,7 @@ import {
 import { basename, dirname, join, resolve } from "node:path";
 import { constants, DatabaseSync, type Session } from "node:sqlite";
 import type { SqliteDatabase, SqliteExecutor, SqliteValue } from "../database.ts";
+import { acquireProcessLock, type ProcessLock } from "../ownership.ts";
 import { OperationQueue } from "../operation-queue.ts";
 
 type Operation = { readonly sql: string } | { readonly changeset: string };
@@ -204,28 +204,15 @@ function journalPath(path: string, links = 0): { readonly canonical: string; rea
 	const createdDirs: string[] = [];
 	const parent = dirname(target);
 	const missing: string[] = [];
-	for (let dir = parent; ; dir = dirname(dir)) {
-		try {
-			lstatSync(dir);
-			break;
-		} catch (error) {
-			if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
-			missing.push(dir);
-			if (dirname(dir) === dir) break;
-		}
-	}
+	for (let dir = parent; dir !== dirname(dir) && !lstatSync(dir, { throwIfNoEntry: false }); dir = dirname(dir))
+		missing.push(dir);
 	mkdirSync(parent, { recursive: true });
 	for (const dir of missing) {
 		createdDirs.push(realpathSync(dir));
 	}
 	const canonical = join(realpathSync(parent), basename(target));
-	let stat: Stats;
-	try {
-		stat = lstatSync(canonical);
-	} catch (error) {
-		if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
-		return { canonical, createdDirs };
-	}
+	const stat = lstatSync(canonical, { throwIfNoEntry: false });
+	if (!stat) return { canonical, createdDirs };
 	if (stat.isSymbolicLink()) {
 		const resolved = journalPath(resolve(dirname(canonical), readlinkSync(canonical)), links + 1);
 		return { canonical: resolved.canonical, createdDirs: [...createdDirs, ...resolved.createdDirs] };
@@ -240,14 +227,14 @@ export class NodeJsonlDatabase implements SqliteDatabase {
 	readonly #queue = new OperationQueue();
 	readonly #scope = new AsyncLocalStorage<{ active: boolean }>();
 	readonly #native: DatabaseSync;
-	readonly #lock: DatabaseSync;
+	readonly #lock: ProcessLock;
 	readonly #fd: number;
 	#sequence = 0;
 	#previous = "";
 	#closed = false;
 	#failure: unknown;
 
-	private constructor(native: DatabaseSync, lock: DatabaseSync, fd: number) {
+	private constructor(native: DatabaseSync, lock: ProcessLock, fd: number) {
 		this.#native = native;
 		this.#lock = lock;
 		this.#fd = fd;
@@ -255,12 +242,10 @@ export class NodeJsonlDatabase implements SqliteDatabase {
 
 	static async open(path: string): Promise<NodeJsonlDatabase> {
 		const { canonical, createdDirs } = journalPath(path);
-		const lock = new DatabaseSync(`${canonical}.lock.sqlite`, { timeout: 0 });
+		const lock = acquireProcessLock(`${canonical}.lock.sqlite`, "exclusive");
 		let fd: number | undefined;
 		let native: DatabaseSync | undefined;
 		try {
-			// Never unlink this inode. SQLite's OS lock releases on close or process death.
-			lock.exec("BEGIN EXCLUSIVE");
 			fd = openSync(canonical, "a+", 0o600);
 			// Changesets contain cascade effects already. Replay actual rows without repeating FK actions.
 			native = new DatabaseSync(":memory:", { enableForeignKeyConstraints: false });
@@ -298,17 +283,14 @@ export class NodeJsonlDatabase implements SqliteDatabase {
 			// Windows Node file descriptors can flush the journal but cannot open directories for fsync.
 			if (process.platform !== "win32") {
 				const dirs = new Set<string>([dirname(canonical), ...createdDirs]);
-				for (const dir of createdDirs) {
-					const parent = dirname(dir);
-					if (parent !== dir) dirs.add(parent);
-				}
+				for (const dir of createdDirs) dirs.add(dirname(dir));
 				for (const dir of dirs) syncDirectory(dir);
 			}
 			return db;
 		} catch (error) {
 			native?.close();
 			if (fd !== undefined) closeSync(fd);
-			lock.close();
+			lock.release();
 			throw error;
 		}
 	}
@@ -475,7 +457,7 @@ export class NodeJsonlDatabase implements SqliteDatabase {
 				try {
 					closeSync(this.#fd);
 				} finally {
-					this.#lock.close();
+					this.#lock.release();
 				}
 			}
 		});

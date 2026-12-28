@@ -105,7 +105,8 @@ it("registers a public client, completes once and carries a rotated grant forwar
 	expect(second).toMatchObject({ access: "second", refresh: "rotated", scope: "docs" });
 	expect(second).not.toHaveProperty("expires");
 	http.respond({ token_type: "Bearer", access_token: "final" });
-	const third = await refreshMcpGrant(second, options);
+	vi.stubGlobal("fetch", http.fetch);
+	const third = await refreshMcpGrant(second).finally(() => vi.unstubAllGlobals());
 	expect(third.refresh).toBe("rotated");
 	expect(http.posts.at(-1)?.get("refresh_token")).toBe("rotated");
 	expect(http.posts.at(-1)?.get("resource")).toBe(settings.resource);

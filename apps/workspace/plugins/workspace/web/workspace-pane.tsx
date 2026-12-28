@@ -1,4 +1,5 @@
 import { useLabels } from "@/lib/language";
+import { WorkspaceOutlet } from "@/extensions/workspace-parts";
 import { ActiveViews } from "@/extensions/conversation-views";
 import { isModalOpen, useViewport } from "@/lib/use-viewport";
 import { ResizeHandle } from "./resize-handle";
@@ -8,6 +9,7 @@ import { isPairedDevice } from "@/lib/session-token";
 import type { Agent, PreviewDraft } from "@tome/shared";
 import {
 	Settings01Icon,
+	TimelineIcon,
 	Note01Icon,
 	MoreHorizontalIcon,
 	Cancel01Icon,
@@ -43,6 +45,7 @@ const SharingPanel = lazy(() => import("../../sharing/web/access-panel"));
 const tabs = [
 	{ id: "preview", label: "Preview", icon: File02Icon },
 	{ id: "activity", label: "Activity", icon: Activity01Icon },
+	{ id: "steps", label: "Steps", icon: TimelineIcon },
 	{ id: "files", label: "Files", icon: Folder01Icon },
 	{ id: "screen", label: "Screen", icon: ComputerIcon },
 	{ id: "terminal", label: "Terminal", icon: CommandLineIcon },
@@ -84,6 +87,7 @@ export function WorkspacePane({
 	sharing,
 	subagents,
 	settings,
+	steps,
 }: {
 	userConversation: boolean;
 	wide: boolean;
@@ -100,6 +104,7 @@ export function WorkspacePane({
 	sharing?: SharingPanelProps;
 	subagents?: ReactNode;
 	settings: ReactNode;
+	steps: ReactNode;
 }) {
 	const t = useLabels();
 
@@ -180,6 +185,8 @@ export function WorkspacePane({
 			>
 				{selected === "settings" ? (
 					settings
+				) : selected === "steps" ? (
+					steps
 				) : selected === "subagents" ? (
 					<div className="min-h-0 flex-1 overflow-y-auto p-3">{subagents}</div>
 				) : selected === "notes" ? (
@@ -193,8 +200,7 @@ export function WorkspacePane({
 					sharing && <SharingPanel {...sharing} />
 				) : selected === "preview" ? (
 					preview && !("revision" in preview) ? (
-						<div className="min-h-0 flex-1 overflow-auto bg-muted/20 p-4">
-							<h2 className="mb-4 truncate text-sm font-semibold">{preview.filename}</h2>
+						<div className="flex min-h-0 flex-1 flex-col overflow-auto bg-muted/20 p-4">
 							<DocumentContent key={preview.id} file={preview} />
 						</div>
 					) : (
@@ -233,15 +239,17 @@ export function WorkspacePane({
 	const name =
 		tab === "settings"
 			? "chat settings"
-			: tab === "subagents"
-				? "subagents"
-				: tab === "preview"
-					? "document"
-					: tab === "notes"
-						? "notes"
-						: tab === "sharing"
-							? "discussion"
-							: (active?.view.name.toLowerCase() ?? "computer");
+			: tab === "steps"
+				? t("steps")
+				: tab === "subagents"
+					? "subagents"
+					: tab === "preview"
+						? "document"
+						: tab === "notes"
+							? "notes"
+							: tab === "sharing"
+								? "discussion"
+								: (active?.view.name.toLowerCase() ?? "computer");
 	const buttons: { id: WorkspaceTab; label: string; icon?: IconSvgElement }[] = [
 		...tabs.map((item) => ({ ...item, label: t(item.label) })),
 		...panes.map(({ view, tab }) => ({
@@ -258,7 +266,7 @@ export function WorkspacePane({
 		if (id === "sharing") return !!sharing;
 		return true;
 	});
-	const priority: WorkspaceTab[] = ["preview", "view:changes", "files", "terminal", "subagents"];
+	const priority: WorkspaceTab[] = phone ? [] : ["preview", "view:changes", "files", "terminal", "subagents"];
 	const order = (id: WorkspaceTab) =>
 		priority.includes(id) ? priority.indexOf(id) : id === tab ? priority.length : priority.length + 1;
 
@@ -288,6 +296,15 @@ export function WorkspacePane({
 	}
 	const second = mapPanels(layout?.split ?? null, (tab) => (choices.some((item) => item.id === tab) ? tab : null));
 	const defaultSplit = choices.find(({ id }) => id === "files" || id === "activity") ?? choices[0];
+	const contributions = {
+		channelId,
+		active: tab,
+		panels: visible.map(({ id, label }) => ({ id, label })),
+		show: (id: string) => {
+			const panel = visible.find((item) => item.id === id);
+			if (panel) choose(panel.id);
+		},
+	};
 	return (
 		<>
 			{!wide && (
@@ -336,7 +353,7 @@ export function WorkspacePane({
 									aria-label={label}
 									title={label}
 									data-primary-tab={priority.includes(id) || undefined}
-									className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg px-2 py-2 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted aria-pressed:bg-secondary aria-pressed:text-foreground"
+									className="inline-flex h-9 max-md:max-w-full shrink-0 items-center justify-center rounded-lg px-2 py-2 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted aria-pressed:bg-secondary aria-pressed:text-foreground"
 									onClick={() => choose(id)}
 								>
 									{icon && <HugeiconsIcon className="shrink-0" icon={icon} size={16} />}
@@ -425,6 +442,12 @@ export function WorkspacePane({
 					>
 						<HugeiconsIcon icon={Cancel01Icon} size={16} />
 					</Button>
+				</div>
+				<div className="flex min-w-0 max-h-32 shrink-0 flex-wrap items-center gap-2 overflow-auto px-2 py-1 empty:hidden">
+					<WorkspaceOutlet slot="PanelActions" value={contributions} />
+				</div>
+				<div className="min-w-0 max-h-32 shrink-0 overflow-auto px-3 empty:hidden">
+					<WorkspaceOutlet slot="PanelHeader" value={contributions} />
 				</div>
 				<SplitWorkspace
 					primary={render(tab)}

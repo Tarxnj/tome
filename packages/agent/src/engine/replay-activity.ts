@@ -83,7 +83,7 @@ export async function performReplayActivity(
 	for (let attempt = 1; ; attempt++) {
 		signal.throwIfAborted();
 		closeSignal.throwIfAborted();
-		if (replaySignal.aborted) throw new ReplayYield();
+		replaySignal.throwIfAborted();
 		const controller = new AbortController();
 		const hardController = new AbortController();
 		const onAbort = () => controller.abort(signal.reason);
@@ -93,8 +93,8 @@ export async function performReplayActivity(
 		};
 		const onReplayAbort = () => {
 			const err = new ReplayYield();
-			if (!controller.signal.aborted) controller.abort(err);
-			if (!hardController.signal.aborted) hardController.abort(err);
+			controller.abort(err);
+			hardController.abort(err);
 		};
 		signal.addEventListener("abort", onAbort, { once: true });
 		closeSignal.addEventListener("abort", onClose, { once: true });
@@ -156,7 +156,7 @@ export async function performReplayActivity(
 		}
 		if (stepError instanceof ReplayYield) throw stepError;
 		if (current.committed || succeeded) {
-			if (current.committed && closeSignal.aborted) throw closeSignal.reason ?? stepError;
+			if (current.committed) closeSignal.throwIfAborted();
 			if (!succeeded) notifyObserver(() => onError?.(stepError));
 			if (crashAfterActivity.size && crashAfterActivity.delete(crashPoint(run.runId, stepKey))) triggerYield();
 			const stored = current.committed ? current.committed.value : output;

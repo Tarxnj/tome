@@ -1,7 +1,7 @@
 export type ComputerTab = "screen" | "terminal" | "files" | "activity";
 
 export type ViewTab = `view:${string}`;
-export type WorkspaceTab = ComputerTab | ViewTab | "preview" | "settings" | "sharing" | "notes" | "subagents";
+export type WorkspaceTab = ComputerTab | ViewTab | "preview" | "settings" | "sharing" | "notes" | "subagents" | "steps";
 
 export function isComputerTab(tab: WorkspaceTab): tab is ComputerTab {
 	return tab === "screen" || tab === "terminal" || tab === "files" || tab === "activity";

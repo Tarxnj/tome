@@ -1,13 +1,12 @@
 import { useLabels } from "@/lib/language";
 import { useMachineList } from "../../execution/web/machine-list";
-import { AppFrameSchema } from "@tome/shared";
+import { AppFrameSchema, type PreviewDraft, type PreviewAction } from "@tome/shared";
 import { Type } from "typebox";
 import { usePreviewSize } from "./use-preview-size";
 import { PreviewScreen, usePreviewFrame } from "./preview-screen";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import LivePreview from "./live-preview";
-import type { PreviewDraft, PreviewAction } from "@tome/shared";
 import { requestJson, requestData } from "@/lib/http-client";
 import { useViewport } from "@/lib/use-viewport";
 import { isPairedDevice } from "@/lib/session-token";

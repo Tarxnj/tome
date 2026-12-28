@@ -1,6 +1,7 @@
 import { Type, type Static, type TSchema } from "typebox";
 import { Check } from "typebox/value";
-import { copyJson, isRecord, jsonEqual, parseJson, type JsonValue } from "../json.ts";
+import { copyJson, jsonEqual, parseJson, stringifyJson } from "../json.ts";
+import { mergeJson } from "../state/delta.ts";
 
 export interface OfflineStorage {
 	readonly length: number;
@@ -35,27 +36,6 @@ export interface Outbox<T> {
 	pending(): PendingEdit<T>[];
 	discard(id: string): void;
 	flush(target: OfflineTarget<T>): Promise<OfflineConflict[]>;
-}
-
-const conflict = Symbol("conflict");
-type Field = JsonValue | undefined;
-
-function merge(base: Field, local: Field, remote: Field): Field | typeof conflict {
-	if (jsonEqual(local, remote) || jsonEqual(base, remote)) return local;
-	if (jsonEqual(base, local)) return remote;
-	if (!isRecord(base) || !isRecord(local) || !isRecord(remote)) return conflict;
-	const keys = new Set([...Object.keys(base), ...Object.keys(local), ...Object.keys(remote)]);
-	const result: [string, JsonValue][] = [];
-	for (const key of keys) {
-		const value = merge(
-			Object.hasOwn(base, key) ? base[key] : undefined,
-			Object.hasOwn(local, key) ? local[key] : undefined,
-			Object.hasOwn(remote, key) ? remote[key] : undefined,
-		);
-		if (value === conflict) return conflict;
-		if (value !== undefined) result.push([key, value]);
-	}
-	return Object.fromEntries(result);
 }
 
 const label = Type.String({ minLength: 1 });
@@ -110,9 +90,9 @@ export function openOutbox<S extends TSchema>(schema: S, scope: string, storage:
 			}
 			const combined =
 				current.revision < base.revision
-					? conflict
-					: merge(copyJson(base.value), copyJson(value), copyJson(current.value));
-			if (combined !== conflict && jsonEqual(combined, current.value)) {
+					? undefined
+					: mergeJson(base.value, value, current.value, { overlap: "coalesce" });
+			if (combined !== undefined && jsonEqual(combined, current.value)) {
 				discard(id);
 				continue;
 			}
@@ -120,11 +100,11 @@ export function openOutbox<S extends TSchema>(schema: S, scope: string, storage:
 				conflicts.push({ id, reason: "uncertain" });
 				continue;
 			}
-			if (combined === conflict || combined === undefined || !Check(schema, combined)) {
+			if (combined === undefined || !Check(schema, combined)) {
 				conflicts.push({ id, reason: "conflict" });
 				continue;
 			}
-			const attempted = JSON.stringify({ ...edit, attempt: current.revision });
+			const attempted = stringifyJson({ ...edit, attempt: current.revision });
 			storage.setItem(prefix + id, attempted);
 			await target.write(key, current.revision, combined, current.audience);
 			if (storage.getItem(prefix + id) === attempted) discard(id);
@@ -134,7 +114,7 @@ export function openOutbox<S extends TSchema>(schema: S, scope: string, storage:
 	return {
 		stage(key, base, value) {
 			const id = globalThis.crypto.randomUUID();
-			const text = JSON.stringify(copyJson({ id, key, base, value }));
+			const text = stringifyJson({ id, key, base, value });
 			decode(id, text);
 			storage.setItem(prefix + id, text);
 			return id;

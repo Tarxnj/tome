@@ -8,10 +8,10 @@ Source: [`packages/agent/src/store/sqlite/node.ts`](../../../../../../packages/a
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/agent/src/store/sqlite/node.ts#L4).
+[Source declaration](../../../../../../packages/agent/src/store/sqlite/node.ts#L5).
 
 ```ts
-export declare function openNodeSqliteStore(path: string, options?: NodeSqliteDatabaseOptions & SqliteStoreOptions): Promise<SqliteConversationStore>;
+export declare function openNodeSqliteStore(path: string, options?: NodeSqliteDatabaseOptions & Omit<SqliteStoreOptions, "ownsDb">): Promise<SqliteConversationStore>;
 ```
 
 Referenced declarations: [`NodeSqliteDatabaseOptions`](../../../spine/sqlite/node.md#symbol-nodesqlitedatabaseoptions), [`SqliteConversationStore`](conversation-store.md#symbol-sqliteconversationstore), [`SqliteStoreOptions`](conversation-store.md#symbol-sqlitestoreoptions).

@@ -30,13 +30,21 @@ export function encodeSignalSchemas(def: WorkflowDefinition | undefined): string
 
 /** Validate replacement history before changing stored run state. */
 export function validateWorkflowMigration(migrated: WorkflowMigrationResult): ReadonlySet<string> {
-	if (!migrated || typeof migrated !== "object" || Array.isArray(migrated))
+	return captureMigration(migrated).seenKeys;
+}
+
+function captureMigration(result: WorkflowMigrationResult): {
+	migrated: WorkflowMigrationResult;
+	seenKeys: ReadonlySet<string>;
+} {
+	if (!result || typeof result !== "object" || Array.isArray(result))
 		throw new TypeError("Workflow migration must return an object");
-	if ("then" in migrated && typeof migrated.then === "function") {
+	if (result instanceof Promise || typeof Object.getOwnPropertyDescriptor(result, "then")?.value === "function") {
 		// Report the synchronous contract violation even if the accidental promise later rejects.
-		void Promise.resolve(migrated).catch(() => undefined);
+		void Promise.resolve(result).catch(() => undefined);
 		throw new TypeError("Workflow migration must return synchronously");
 	}
+	const migrated = cloneJson(result);
 	if (migrated.journal !== undefined && !Array.isArray(migrated.journal))
 		throw new TypeError("Workflow migration journal must be an array");
 	if (migrated.signals !== undefined && !Array.isArray(migrated.signals))
@@ -79,7 +87,7 @@ export function validateWorkflowMigration(migrated: WorkflowMigrationResult): Re
 		seenKeys.add(entry.stepKey);
 	}
 
-	return seenKeys;
+	return { migrated, seenKeys };
 }
 
 /** Validate an operator's upgrade request before locking the run, then check its locked state. */
@@ -143,8 +151,7 @@ export async function buildWorkflowMigration(
 			createdAt: storedInteger(entry.created_at),
 		})),
 	});
-	const seenKeys = validateWorkflowMigration(result);
-	const migrated = cloneJson(result);
+	const { migrated, seenKeys } = captureMigration(result);
 	const target = targetDefinition();
 	return {
 		migrated,

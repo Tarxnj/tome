@@ -662,3 +662,54 @@ it.each(["running", "settled"])("handles placement during a queued abort when th
 		second.resolve();
 	}
 });
+
+it("freezes a child request before inherited settings resolve", async () => {
+	const { parent, runtime } = await family();
+	const request = {
+		input: [{ type: "text" as const, text: "Original" }],
+		agent: { instructions: "Review the original" },
+		metadata: { task: { priority: 1 } },
+	};
+	const opening = parent.spawnSubagent(request);
+	request.input[0] = { type: "text", text: "Modified" };
+	request.agent.instructions = "Modified instructions";
+	request.metadata.task.priority = 2;
+	const child = await opening;
+	await child.wait();
+	const chat = expectPresent(await child.conversation());
+	expect.soft((await chat.agent()).instructions).toBe("Review the original");
+	expect.soft((await runtime.store.getConversation(chat.id))?.metadata).toMatchObject({ task: { priority: 1 } });
+	expect(JSON.stringify((await chat.entries({}, 10)).items)).toContain("Original");
+});
+
+it.each(["missing", "unrelated"])("ignores later answers when the submission is %s", async (kind) => {
+	const { runtime, parent, provider } = await family();
+	const child = await parent.spawnSubagent({ input: "First." });
+	await child.wait();
+	const chat = expectPresent(await child.conversation());
+	provider.setResponses([fauxAssistantMessage("Unrelated later answer.")]);
+	await chat.prompt("Next");
+	const other = await runtime.createConversation();
+	const state = await parent.readState(SubagentContextState);
+	const previous = expectPresent(state.children[0]);
+	const saved = expectPresent(await runtime.store.getSubmission(expectPresent(previous.submissionId)));
+	await parent.writeState(SubagentContextState, {
+		depth: 0,
+		children: [
+			{
+				id: child.id,
+				conversationId: child.conversationId,
+				submissionId: saved.id,
+				depth: 1,
+				status: "running",
+				createdAt: 0,
+			},
+		],
+	});
+	vi.spyOn(runtime.store, "getSubmission").mockResolvedValueOnce(
+		kind === "missing" ? undefined : { ...saved, conversationId: other.id },
+	);
+	const listed = await parent.subagents();
+	expect(listed).toMatchObject([{ status: "failed", error: expect.stringMatching(/submission/i) }]);
+	expect(JSON.stringify(listed)).not.toContain("Unrelated");
+});

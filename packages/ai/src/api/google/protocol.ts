@@ -127,24 +127,8 @@ export function requiresToolCallId(modelId: string): boolean {
 }
 export function convertMessages<T extends GoogleApi>(model: Model<T>, context: TranscriptContext): Content[] {
 	const includeIds = requiresToolCallId(model.id) || hasGeminiAliasLevels(model);
-	const normalizedIds = new Map<string, string>();
-	const idOwners = new Map<string, string>();
-	const normalizeGoogleToolId = (id: string): string => {
-		if (!includeIds) return id;
-		const existing = normalizedIds.get(id);
-		if (existing !== undefined) return existing;
-		let candidate = id.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64);
-		if (!candidate) candidate = `call_${shortHash(id)}`;
-		let counter = 0;
-		while (idOwners.has(candidate) && idOwners.get(candidate) !== id) {
-			const suffix = `_${shortHash(counter === 0 ? id : `${id}:${counter}`)}`;
-			candidate = `${candidate.slice(0, Math.max(0, 64 - suffix.length))}${suffix}`;
-			counter++;
-		}
-		normalizedIds.set(id, candidate);
-		idOwners.set(candidate, id);
-		return candidate;
-	};
+	const normalizeGoogleToolId = (id: string): string =>
+		includeIds ? id.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64) || `call_${shortHash(id)}` : id;
 	const messages = transformMessages(
 		withoutInitialSystemMessage(collapseSystemMessages(context).messages),
 		model,
@@ -164,16 +148,11 @@ export function convertMessages<T extends GoogleApi>(model: Model<T>, context: T
 	for (const message of messages) {
 		if (message.role !== "toolResult") flushPendingImages();
 		if (message.role === "user") {
-			const supportsImages = model.input.includes("image");
 			const parts =
 				typeof message.content === "string"
 					? [{ text: sanitizeSurrogates(message.content) }]
-					: message.content.flatMap<Part>((block) =>
-							block.type === "text"
-								? [{ text: sanitizeSurrogates(block.text) }]
-								: supportsImages
-									? [imagePart(block)]
-									: [],
+					: message.content.map<Part>((block) =>
+							block.type === "text" ? { text: sanitizeSurrogates(block.text) } : imagePart(block),
 						);
 			if (parts.length) result.push({ role: "user", parts });
 		} else if (message.role === "assistant") {

@@ -20,7 +20,7 @@ Referenced declarations: [`EngineJournalEntry`](persisted-records.md#symbol-engi
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/step-options.ts#L79).
+[Source declaration](../../../../../packages/core/src/engine/step-options.ts#L87).
 
 ```ts
 export declare function recordStepKey(seen: Set<string>, runId: string, key: string): void;
@@ -30,17 +30,27 @@ export declare function recordStepKey(seen: Set<string>, runId: string, key: str
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/step-options.ts#L36).
+[Source declaration](../../../../../packages/core/src/engine/step-options.ts#L44).
 
 ```ts
 export declare function resolveDefaultStepTimeout(timeoutMs?: number): number;
+```
+
+## Symbol `resolveMaxReclaims`
+
+Kind: function.
+
+[Source declaration](../../../../../packages/core/src/engine/step-options.ts#L36).
+
+```ts
+export declare function resolveMaxReclaims(maxReclaims?: number): number;
 ```
 
 ## Symbol `resolveStepOptions`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/step-options.ts#L47).
+[Source declaration](../../../../../packages/core/src/engine/step-options.ts#L55).
 
 ```ts
 export declare function resolveStepOptions(stepKey: string, options?: StepOptions): {

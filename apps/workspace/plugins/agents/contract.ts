@@ -2,11 +2,12 @@ import { Type, type Static } from "typebox";
 import { THINKING_LEVELS } from "../providers/contract.js";
 import { TOOL_POLICY_MODES } from "../approvals/contract.js";
 
-export const ProjectAccessSchema = Type.Record(
-	Type.String({ pattern: "^[a-zA-Z0-9_-]{1,128}$" }),
-	Type.Enum(["allow", "block"]),
-	{ additionalProperties: false, maxProperties: 256 },
-);
+// Profile and project IDs restored from backups may contain periods.
+export const AgentIdSchema = Type.String({ pattern: "^[A-Za-z0-9_.-]{0,127}[A-Za-z0-9_-]$" });
+export const ProjectAccessSchema = Type.Record(AgentIdSchema, Type.Enum(["allow", "block"]), {
+	additionalProperties: false,
+	maxProperties: 256,
+});
 export type ProjectAccess = Static<typeof ProjectAccessSchema>;
 
 export const ProjectDefaultsSchema = Type.Object(

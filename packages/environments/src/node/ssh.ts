@@ -77,10 +77,11 @@ export class SshMachine {
 				stdio: ["pipe", "pipe", "ignore"],
 				windowsHide: true,
 			});
-			socket.on("error", () => socket.destroy());
-			tunnel.once("error", () => socket.destroy());
-			tunnel.stdin.on("error", () => socket.destroy());
-			tunnel.stdout.on("error", () => socket.destroy());
+			const disconnect = () => socket.destroy();
+			socket.on("error", disconnect);
+			tunnel.once("error", disconnect);
+			tunnel.stdin.on("error", disconnect);
+			tunnel.stdout.on("error", disconnect);
 			socket.once("close", () => {
 				sockets.delete(socket);
 				tunnel.kill();

@@ -154,34 +154,34 @@ function schemaForValidation(schema: SchemaNode, root: ToolSchema, patterns?: Pa
 		if (!link || resolve(schema, root) === schema) return Type.Never();
 		copy.$ref = link.name;
 	}
-	let fields: Record<string, Schema> | undefined;
-	for (const keyword of ["pattern", "patternProperties"]) {
-		const sources = keyword === "pattern" ? [copy.pattern] : Object.keys(schema.patternProperties ?? {});
-		for (const pattern of sources) {
-			if (typeof pattern !== "string") continue;
+	if (typeof copy.pattern === "string") {
+		const expression = patternExpression(copy.pattern);
+		if (!expression.unicode) copy.pattern = expression;
+	}
+	if (patterns) {
+		let fields: Record<string, Schema> | undefined;
+		for (const [pattern, field] of Object.entries(schema.patternProperties ?? {})) {
 			const expression = patternExpression(pattern);
 			if (expression.unicode) continue;
-			// Keep legacy flags in the compiled copy without changing the caller's JSON schema.
-			if (keyword === "pattern") copy.pattern = expression;
-			else if (patterns) {
-				patterns.legacyProperties = true;
-				if (patterns.keys) {
-					const names = [...patterns.keys].filter((key) => expression.test(key));
-					const alternatives = names.map((key) => key.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"));
-					let exact = names.length ? `^(?:${alternatives.join("|")})$(?![\\s\\S])` : "(?!)";
-					fields ??= { ...schema.patternProperties };
-					while (Object.hasOwn(fields, exact)) exact = `(?:${exact})`;
-					const field = fields[pattern];
-					if (field === undefined) continue;
-					fields[exact] = field;
-					delete fields[pattern];
-					copy.patternProperties = fields;
-				}
-			}
+			patterns.legacyProperties = true;
+			if (!patterns.keys) continue;
+			// The input fixes the set of keys, so an older expression can use an exact Unicode match.
+			const names = [...patterns.keys].filter((key) => expression.test(key));
+			const alternatives = names.map((key) => key.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"));
+			let exact = names.length ? `^(?:${alternatives.join("|")})$(?![\\s\\S])` : "(?!)";
+			fields ??= { ...schema.patternProperties };
+			while (Object.hasOwn(fields, exact)) exact = `(?:${exact})`;
+			fields[exact] = field;
+			delete fields[pattern];
 		}
+		if (fields) copy.patternProperties = fields;
 	}
 	mapSubschemas(copy, (child) => schemaForValidation(child, root, patterns));
 	return copy;
+}
+function schemaBranch(value: unknown): Schema {
+	if (typeof value === "boolean" || isRecord(value)) return value;
+	throw new TypeError("Invalid schema branch");
 }
 function mapSubschemas(copy: Record<string, unknown>, visit: (child: SchemaNode) => Tool["parameters"]): void {
 	for (const key of ["$defs", "definitions", "properties", "patternProperties", "dependentSchemas", "dependencies"]) {
@@ -209,7 +209,11 @@ function mapSubschemas(copy: Record<string, unknown>, visit: (child: SchemaNode)
 		"unevaluatedItems",
 	]) {
 		const child = copy[key];
-		if (Array.isArray(child)) copy[key] = child.map((item: unknown) => (isRecord(item) ? visit(item) : item));
+		if (Array.isArray(child))
+			copy[key] = Array.from(child, (item: unknown) => {
+				const branch = schemaBranch(item);
+				return typeof branch === "boolean" ? branch : visit(branch);
+			});
 		else if (isRecord(child)) copy[key] = visit(child);
 	}
 }
@@ -350,12 +354,14 @@ interface ConversionContext {
 	values: Map<Schema, Map<unknown, Conversion>>;
 	cycles: number;
 }
-function convert(
+function transformValues(
 	value: unknown,
 	schema: Schema,
 	root: ToolSchema,
+	step: typeof convertNode,
 	context: ConversionContext = { values: new Map(), cycles: 0 },
 ): unknown {
+	if (typeof schema === "boolean") return value;
 	let values = context.values.get(schema);
 	if (!values) {
 		values = new Map();
@@ -370,7 +376,7 @@ function convert(
 	values.set(value, { state: "active" });
 	const cycles = context.cycles;
 	try {
-		const result = convertNode(value, schema, root, (input, target) => convert(input, target, root, context));
+		const result = step(value, schema, root, (input, target) => transformValues(input, target, root, step, context));
 		// A result reached through an active cycle depends on that call stack and must not enter the cache.
 		if (context.cycles === cycles) values.set(value, { state: "complete", value: result });
 		return result;
@@ -378,12 +384,10 @@ function convert(
 		if (values.get(value)?.state === "active") values.delete(value);
 	}
 }
-function convertNode(value: unknown, schema: Schema, root: ToolSchema, descend: Transform): unknown {
-	if (!schema || typeof schema !== "object") return value;
-	const visit = descend;
+function convertNode(value: unknown, schema: SchemaNode, root: ToolSchema, visit: Transform): unknown {
 	if (typeof schema.$ref === "string") {
 		const target = resolve(schema, root);
-		return target === schema ? value : descend(value, target);
+		return target === schema ? value : visit(value, target);
 	}
 	if (Object.hasOwn(schema, "const")) return literal(value, schema.const);
 	if (Array.isArray(schema.enum)) {
@@ -418,65 +422,38 @@ function convertNode(value: unknown, schema: Schema, root: ToolSchema, descend: 
 	if (type === "array") {
 		if (Array.isArray(value)) return arrayMembers(value, schema, visit);
 		if (schema.prefixItems || Array.isArray(schema.items)) return value;
-		return [schema.items && typeof schema.items === "object" ? descend(value, schema.items) : value];
+		return [schema.items && typeof schema.items === "object" ? visit(value, schema.items) : value];
 	}
 	const target = typeof type === "string" ? conversions.get(type) : undefined;
 	return target ? Value.Convert(target, value) : value;
 }
-function coerceTypes(
-	value: unknown,
-	schema: Schema,
-	root: ToolSchema,
-	context: ConversionContext = { values: new Map(), cycles: 0 },
-): unknown {
-	if (!schema || typeof schema !== "object") return value;
-	let values = context.values.get(schema);
-	if (!values) {
-		values = new Map();
-		context.values.set(schema, values);
-	}
-	const cached = values.get(value);
-	if (cached) {
-		if (cached.state === "active") {
-			context.cycles++;
-			return value;
-		}
-		return cached.value;
-	}
-	values.set(value, { state: "active" });
-	const cycles = context.cycles;
-	try {
-		let nextValue = value;
-		const visit: Transform = (input, target) => coerceTypes(input, target, root, context);
-		const target = root.links.get(schema)?.target;
-		if (target !== undefined) nextValue = visit(nextValue, target);
-		if (Array.isArray(schema.allOf)) for (const branch of schema.allOf) nextValue = visit(nextValue, branch);
-		for (const branches of [schema.anyOf, schema.oneOf]) {
-			if (!Array.isArray(branches) || branches.some((branch) => checkSubschema(nextValue, branch, root))) continue;
-			for (const branch of branches) {
-				const next = visit(nextValue, branch);
-				if (checkSubschema(next, branch, root)) {
-					nextValue = next;
-					break;
-				}
+function coerceNode(value: unknown, schema: SchemaNode, root: ToolSchema, visit: Transform): unknown {
+	let nextValue = value;
+	const target = root.links.get(schema)?.target;
+	if (target !== undefined) nextValue = visit(nextValue, target);
+	if (Array.isArray(schema.allOf)) for (const branch of schema.allOf) nextValue = visit(nextValue, branch);
+	for (const branches of [schema.anyOf, schema.oneOf]) {
+		if (!Array.isArray(branches) || branches.some((branch) => checkSubschema(nextValue, branch, root))) continue;
+		for (const branch of branches) {
+			const next = visit(nextValue, branch);
+			if (checkSubschema(next, branch, root)) {
+				nextValue = next;
+				break;
 			}
 		}
-		const types = typeof schema.type === "string" ? [schema.type] : (schema.type ?? []);
-		if (!(types.length > 1 && types.some((type) => matches(nextValue, type))))
-			for (const type of types) {
-				const next = primitive(nextValue, type);
-				if (next !== nextValue) {
-					nextValue = next;
-					break;
-				}
-			}
-		if (types.includes("array") && Array.isArray(nextValue)) nextValue = arrayMembers(nextValue, schema, visit);
-		else if (types.includes("object")) nextValue = objectMembers(nextValue, schema, visit);
-		if (context.cycles === cycles) values.set(value, { state: "complete", value: nextValue });
-		return nextValue;
-	} finally {
-		if (values.get(value)?.state === "active") values.delete(value);
 	}
+	const types = typeof schema.type === "string" ? [schema.type] : (schema.type ?? []);
+	if (!(types.length > 1 && types.some((type) => matches(nextValue, type))))
+		for (const type of types) {
+			const next = primitive(nextValue, type);
+			if (next !== nextValue) {
+				nextValue = next;
+				break;
+			}
+		}
+	if (types.includes("array") && Array.isArray(nextValue)) nextValue = arrayMembers(nextValue, schema, visit);
+	else if (types.includes("object")) nextValue = objectMembers(nextValue, schema, visit);
+	return nextValue;
 }
 function omitOptionalNulls(value: unknown, schema: Schema, root: ToolSchema): unknown {
 	if (!schema || typeof schema !== "object") return value;
@@ -560,7 +537,7 @@ function diagnostic(error: TLocalizedValidationError, value: unknown, root: Tool
 				? Array.from(input).length
 				: Array.isArray(input)
 					? input.length
-					: Object.keys(input ?? {}).length;
+					: Object.keys(Object(input)).length;
 		const difference = Math.abs(size - Number(error.params.limit));
 		message += `, got ${size} (${difference} ${minimum ? "short" : "over"})`;
 	} else if (
@@ -689,10 +666,10 @@ function errorPosition(error: TLocalizedValidationError, schema: ToolSchema): nu
 	});
 }
 function comparePosition(a: number[], b: number[]): number {
-	for (const [i, left] of a.entries()) {
-		const right = b[i];
-		if (right === undefined) break;
-		if (left !== right) return left - right;
+	const length = Math.min(a.length, b.length);
+	for (let index = 0; index < length; index++) {
+		const delta = Number(a[index]) - Number(b[index]);
+		if (delta !== 0) return delta;
 	}
 	return a.length - b.length;
 }
@@ -858,16 +835,16 @@ function failures(
 						fields && typeof value === "object" && value !== null
 							? Object.keys(value).filter((key) => Object.hasOwn(fields, key)).length
 							: 0;
-					const first = failures(value, branch, root, memo, active, state)[0];
-					const failureDepth = first ? diagnosticDepth(first) : 0;
+					let failureDepth = 0;
+					for (const error of failures(value, branch, root, memo, active, state))
+						failureDepth = Math.max(failureDepth, diagnosticDepth(error));
 					if (declared > score || (declared === score && failureDepth > depth)) {
 						selected = index;
 						score = declared;
 						depth = failureDepth;
 					}
 				}
-			const selectedBranch = branches[selected];
-			if (selectedBranch === undefined) throw new TypeError("Invalid schema branch");
+			const selectedBranch = schemaBranch(branches[selected]);
 			append(selectedBranch, value, `#/${keyword}/${selected}`);
 		}
 		if ("if" in schema && (typeof schema.if === "boolean" || Type.IsSchema(schema.if))) {
@@ -921,7 +898,8 @@ function checkedArguments(tool: Tool, call: ToolCall): Record<string, unknown> {
 	const input = ownProperties(structuredClone(call.arguments), null),
 		root = prepareSchema(tool.parameters),
 		schema = root.schema;
-	const args = coerceTypes(convert(omitOptionalNulls(input, schema, root), schema, root), schema, root);
+	const converted = transformValues(omitOptionalNulls(input, schema, root), schema, root, convertNode);
+	const args = transformValues(converted, schema, root, coerceNode);
 	const compiled = validator(schema, root);
 	if (compiled.Check(args)) {
 		if (!isRecord(args)) throw new Error(`Validation failed for tool "${call.name}": expected an argument object`);

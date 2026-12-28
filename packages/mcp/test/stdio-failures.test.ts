@@ -148,3 +148,98 @@ it.skipIf(process.platform === "win32")("waits for group cleanup after a server 
 	}
 	expect(closed).toBe(true);
 });
+
+function command() {
+	const child = Object.assign(new EventEmitter(), {
+		pid: 28,
+		exitCode: 0,
+		signalCode: null,
+		killed: false,
+		stdin: new PassThrough(),
+		stdout: new PassThrough(),
+		stderr: new PassThrough(),
+	});
+	spawn.mockReturnValueOnce(child);
+	return child;
+}
+
+it("drops obsolete lines and errors when the message handler closes the process", async () => {
+	const child = command();
+	const stopProcessGroup = vi.fn();
+	const transport = new StdioMcpTransport({ command: "local", cwd: process.cwd(), stopProcessGroup });
+	const ready = transport.start();
+	child.emit("spawn");
+	await ready;
+	await transport.start();
+	expect(spawn).toHaveBeenLastCalledWith("local", [], expect.objectContaining({ cwd: process.cwd() }));
+	child.stderr.write("partial");
+	expect(transport.stderr).toBe("partial");
+	vi.spyOn(child.stdin, "write").mockImplementationOnce((_data, ...tail) => {
+		const callback = tail.at(-1);
+		if (typeof callback === "function") callback(new Error("broken pipe"));
+		return false;
+	});
+	await expect(transport.send({ jsonrpc: "2.0", method: "ping" })).rejects.toThrow("broken pipe");
+	const messages: unknown[] = [];
+	transport.onmessage = (message) => {
+		messages.push(message);
+		void transport.close();
+	};
+	const line = '{"jsonrpc":"2.0","method":"tick"}\n';
+	child.stdout.write(line + line);
+	child.stdout.emit("data", line);
+	child.emit("exit");
+	await transport.close();
+	expect(messages).toHaveLength(1);
+	expect(stopProcessGroup).toHaveBeenCalledTimes(process.platform === "win32" ? 0 : 1);
+});
+
+it("permits an error observer to disconnect a faulty stream before automatic cleanup", async () => {
+	const child = command();
+	const transport = new StdioMcpTransport({ command: "local", maxMessageBytes: 3 });
+	const closed = vi.fn();
+	transport.onclose = closed;
+	transport.onerror = () => {
+		void transport.close();
+	};
+	const ready = transport.start();
+	child.emit("spawn");
+	await ready;
+	child.stdout.write("overflow");
+	await transport.close();
+	expect(transport.lastError).toContain("3 bytes");
+	expect(closed).toHaveBeenCalledOnce();
+});
+
+it("does not let a late spawn error overwrite a replacement's diagnostics", async () => {
+	const child = command();
+	const transport = new StdioMcpTransport({ command: "local" });
+	const start = transport.start();
+	await transport.close();
+	const second = command();
+	const opening = transport.start();
+	second.emit("spawn");
+	await opening;
+	second.emit("close", null);
+	child.emit("error", new Error("spawn failed"));
+	await expect(start).rejects.toThrow("spawn failed");
+	expect(transport.lastError).toBe("MCP process exited with code unknown");
+});
+
+it("does not terminate an already exited Windows process group", async () => {
+	const previous = Object.getOwnPropertyDescriptor(process, "platform");
+	if (!previous) throw new Error("Missing platform");
+	const child = command();
+	const stopProcessGroup = vi.fn();
+	try {
+		Object.defineProperty(process, "platform", { value: "win32" });
+		const transport = new StdioMcpTransport({ command: "group", stopProcessGroup });
+		const start = transport.start();
+		child.emit("spawn");
+		await start;
+		await transport.close();
+		expect(stopProcessGroup).not.toHaveBeenCalled();
+	} finally {
+		Object.defineProperty(process, "platform", previous);
+	}
+});

@@ -8,6 +8,7 @@ import {
 	type ImageModel,
 	type Provider,
 } from "@tome/ai";
+import { restoreUploads } from "../../devices/server/transfer-uploads.js";
 import { useChatHost } from "../../../test/support/chat-host.js";
 import { toolTurn } from "../../../test/support/tool-turn.js";
 import { expectPresent } from "../../../../../test/expect-present.ts";
@@ -138,6 +139,31 @@ it("stores all generated images as chat artifacts and can classify a selected im
 	const another = await live.runtime.createChannel({ agentId, approvalMode: "auto_approve" });
 	expect((await toolTurn(host, another.id, "classify", { ...check, imageIds })).isError).toBe(true);
 	expect(classify).toHaveBeenCalledTimes(1);
+});
+
+it("accepts an image transferred with a conversation only in the receiving chat", async () => {
+	const { live, chat, host, generateImages, classify } = await open();
+	const { uploads, summaries } = await restoreUploads(live.db, "image-from-host", [
+		{ filename: "color.png", mimeType: image.mimeType, createdAt: new Date().toISOString(), data: image.data },
+	]);
+	const key = "received-image";
+	const target = await live.runtime.createChannel({
+		agentId,
+		approvalMode: "auto_approve",
+		history: { key, text: "Sample", uploads },
+	});
+	const imageIds = [expectPresent(summaries[0]).id];
+	for (const [tool, args] of [
+		["classify", check],
+		["generate_image", draw],
+	] as const) {
+		const result = await toolTurn(host, target.id, tool, { ...args, imageIds });
+		expect(result.isError, result.text).toBe(false);
+		expect((await toolTurn(host, chat.id, tool, { ...args, imageIds })).isError).toBe(true);
+	}
+	expect(classify).toHaveBeenCalledOnce();
+	expect(generateImages).toHaveBeenCalledOnce();
+	expect(classify.mock.calls[0]?.[1].images).toEqual([image]);
 });
 
 it("asks before a billable action, honors a decline and checks the account again after an approval", async () => {
@@ -271,7 +297,7 @@ it("keeps other models usable when a specialist rejects its credentials", async 
 	live.auth.models.setProvider({
 		...service,
 		filterAllModels: () => {
-			throw new Error("secret 583782");
+			throw new Error("secret private-connection-credential");
 		},
 	});
 	const catalogue = await live.auth.getCatalogue();
@@ -280,25 +306,25 @@ it("keeps other models usable when a specialist rejects its credentials", async 
 		error: expect.stringMatching(/access|connect/i),
 	});
 	expect(catalogue.defaultProvider).toBe("chat-fixture");
-	expect(JSON.stringify(catalogue)).not.toContain("583782");
+	expect(JSON.stringify(catalogue)).not.toContain("private-connection-credential");
 	const partial = await run("list_models", { provider });
 	expect(JSON.parse(partial.text)).toEqual({ models: [], incomplete: true });
 	const result = await run("generate_image", draw);
 	expect(result.isError).toBe(true);
 	expect(result.text).toMatch(/reconnect/i);
-	expect(result.text).not.toContain("583782");
+	expect(result.text).not.toContain("private-connection-credential");
 });
 it("reports provider errors without leaking raw errors or retrying a charge", async () => {
 	const { run, generateImages, classify, live } = await open();
-	generateImages.mockRejectedValueOnce(new Error("image 88371"));
-	classify.mockRejectedValueOnce(new Error("classifier 33881"));
+	generateImages.mockRejectedValueOnce(new Error("image private-image-error"));
+	classify.mockRejectedValueOnce(new Error("classifier private-classifier-error"));
 	const gen = await run("generate_image", draw);
 	expect(gen.isError).toBe(true);
 	expect(gen.text).toMatch(/did not complete/i);
 	const answer = await run("classify", check);
 	expect(answer.isError).toBe(true);
 	expect(answer.text).toMatch(/did not complete/i);
-	expect(JSON.stringify([gen, answer])).not.toMatch(/88371|33881/);
+	expect(JSON.stringify([gen, answer])).not.toMatch(/private-image-error|private-classifier-error/);
 	expect(await live.db.listChatFiles("", "artifact")).toEqual([]);
 	expect(generateImages).toHaveBeenCalledTimes(1);
 	expect(classify).toHaveBeenCalledTimes(1);

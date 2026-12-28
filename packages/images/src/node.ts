@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { extname } from "node:path";
 import { Worker } from "node:worker_threads";
 import type { ImageLimits, ImageProcessor, PreparedImage } from "./processor.ts";
 import { createPhotonImages } from "./photon.ts";
@@ -26,9 +27,8 @@ class ImageWorker {
 		this.idleMs = idleMs;
 		this.onExit = onExit;
 		try {
-			this.worker = new Worker(
-				new URL(import.meta.url.endsWith(".ts") ? "./node-worker.ts" : "./node-worker.js", import.meta.url),
-			);
+			const extension = extname(import.meta.filename);
+			this.worker = new Worker(new URL(`./node-worker${extension}`, import.meta.url));
 		} catch (error) {
 			throw new WorkerUnavailable("The Photon image worker cannot start", { cause: error });
 		}
@@ -101,13 +101,10 @@ export async function createNodePhotonImages(options: NodePhotonImagesOptions = 
 				return await worker.prepare(bytes, mimeType, limits);
 			} catch (error) {
 				if (!(error instanceof WorkerUnavailable)) throw error;
-				if (fallback === undefined) {
-					const pending = inline().catch((inlineError) => {
-						if (fallback === pending) fallback = undefined;
-						throw inlineError;
-					});
-					fallback = pending;
-				}
+				fallback ??= inline().catch((inlineError) => {
+					fallback = undefined;
+					throw inlineError;
+				});
 				return (await fallback).prepare(bytes, mimeType, limits);
 			}
 		},

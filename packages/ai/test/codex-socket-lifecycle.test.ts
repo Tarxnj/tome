@@ -461,3 +461,64 @@ test.each(["cancel", "throw"] as const)(
 		expect(created[1]?.sent).toEqual(['{"type":"response.create","model":"test"}']);
 	},
 );
+
+test("a non-string event type cannot terminate the stream before the real completion", async () => {
+	const received: unknown[] = [];
+	sockets(opened, (socket) => {
+		socket.emit("message", { data: '{"type":["response.completed"]}' });
+		complete(socket);
+	});
+	await run({
+		async consume(events) {
+			for await (const event of events) received.push(event);
+			return { items: [] };
+		},
+	});
+	expect(received.at(-1)).toEqual({ type: "response.completed" });
+});
+
+test("a completion queued behind a binary frame wins over closure and later payloads stay unopened", async () => {
+	const late = vi.fn();
+	const created = sockets(opened, (socket) => {
+		socket.emit("message", { data: new Blob(['{"type":"response.created"}']) });
+		complete(socket);
+		socket.emit("message", { data: { arrayBuffer: late } });
+		socket.emit("close", { code: 1000 });
+	});
+	const received: unknown[] = [];
+	await run({
+		async consume(events) {
+			for await (const event of events) received.push(event);
+			return { items: [] };
+		},
+	});
+	expect(received).toEqual([{ type: "response.created" }, { type: "response.completed" }]);
+	expect(late).not.toHaveBeenCalled();
+	expect(created[0]?.listenerCount).toBe(0);
+});
+
+test("a cancelled frame decoder can finish late without reading later frames or replacing the abort", async () => {
+	const abort = new AbortController();
+	const pending = Promise.withResolvers<ArrayBuffer>();
+	const started = Promise.withResolvers<void>();
+	const late = vi.fn();
+	const created = sockets(opened, (socket) => {
+		socket.emit("message", {
+			data: {
+				arrayBuffer() {
+					started.resolve();
+					return pending.promise;
+				},
+			},
+		});
+		socket.emit("message", { data: { arrayBuffer: late } });
+	});
+	const result = run({ signal: abort.signal });
+	await started.promise;
+	abort.abort();
+	await expect(result).rejects.toThrow("aborted");
+	pending.reject(new Error("late failure"));
+	await new Promise<void>((resolve) => setImmediate(resolve));
+	expect(created[0]?.listenerCount).toBe(0);
+	expect(late).not.toHaveBeenCalled();
+});

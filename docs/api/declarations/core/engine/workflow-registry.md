@@ -20,7 +20,7 @@ Referenced declarations: [`ActivityMap`](durable-engine.md#symbol-activitymap), 
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/workflow-registry.ts#L52).
+[Source declaration](../../../../../packages/core/src/engine/workflow-registry.ts#L56).
 
 ```ts
 export declare function selectWorkflowVersion(versions: ReadonlyMap<number, WorkflowDefinition> | undefined, version?: number): WorkflowDefinition | undefined;

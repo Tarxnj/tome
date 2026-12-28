@@ -48,6 +48,7 @@ describe("Cloudflare workflow instance lifecycle", () => {
 			{ status: "errored", error: { name: "Error", message: "offline" } },
 			{ status: "failed", error: { message: "offline" } },
 		],
+		[{ status: "errored" }, { status: "failed", error: { message: "Cloudflare Workflow instance errored" } }],
 		[{ status: "terminated" }, { status: "cancelled" }],
 	] as const)("leaves settled instances untouched for %j", async (status, outcome) => {
 		const { instance, engine } = setup();
@@ -157,6 +158,16 @@ it("requires an unambiguous signal validator when reconnecting to an existing wo
 			return null;
 		},
 	}));
+	const single = setup().engine;
+	try {
+		single.register({ workflows: definitions.slice(0, 1), activities: {} });
+		await expect(single.sendSignal({ ...signal, signal: "reply", payload: "wrong" })).rejects.toThrow(
+			/reply|boolean/i,
+		);
+		await expect(single.sendSignal({ ...signal, signal: "reply" })).resolves.toBe("delivered");
+	} finally {
+		await single.close();
+	}
 	const { engine } = setup();
 	engine.register({ workflows: definitions, activities: {} });
 	try {

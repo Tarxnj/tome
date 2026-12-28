@@ -11,7 +11,7 @@ import type {
 	NestedToolGate,
 	ExecToolResult,
 } from "../execution/workflow-steps.ts";
-import type { NestedToolExecutionResult } from "./tool-execution.ts";
+import type { NestedToolExecutionResult, ToolControl } from "./tool-execution.ts";
 
 export type NestedIntent = {
 	readonly name: string;
@@ -21,6 +21,7 @@ export type NestedIntent = {
 	readonly arguments: JsonObject;
 	readonly replay: "safe" | "unsafe";
 	readonly invocationId: string;
+	readonly usageKey?: string;
 	readonly gate?: NestedToolGate;
 };
 
@@ -64,6 +65,7 @@ function buildSchemas() {
 	};
 	const park = (name: string) => Type.Intersect([Type.Object({ kind: literal(name) }), sleep]);
 	return {
+		control: result.control,
 		intent: Type.Object({
 			name: text,
 			namespace: optional(text),
@@ -72,6 +74,7 @@ function buildSchemas() {
 			arguments: object,
 			replay: Type.Union([literal("safe"), literal("unsafe")]),
 			invocationId: Type.String({ minLength: 1 }),
+			usageKey: optional(Type.String({ minLength: 1 })),
 			gate: optional(gate),
 		}),
 		gate: Type.Union([
@@ -111,6 +114,10 @@ let schemas: ReturnType<typeof buildSchemas> | undefined;
 function receiptSchemas() {
 	schemas ??= buildSchemas();
 	return schemas;
+}
+
+export function assertToolControl(value: unknown): asserts value is ToolControl | undefined {
+	if (value !== undefined && !Check(receiptSchemas().control, value)) throw new TypeError("Invalid tool control.");
 }
 
 function isCompleted(value: unknown): value is NestedToolExecutionResult {

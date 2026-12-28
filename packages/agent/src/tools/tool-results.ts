@@ -11,6 +11,9 @@ import {
 import type { ExecutionEnv } from "@tome/environments";
 import { Compile } from "typebox/compile";
 import { toolExtension } from "../agents/resolve-agent.ts";
+import type { EntryRecord } from "../conversations/conversation-records.ts";
+import { readToolRecord, assertToolControl } from "./tool-receipts.ts";
+import type { ExecToolResult } from "../execution/workflow-steps.ts";
 import { ToolResultEntry } from "../conversations/entries.ts";
 import type { ConversationId, EntryId } from "../conversations/record-ids.ts";
 import type { ToolDiagnostic, ToolExecutionResult, ToolHookCall, ToolRegistration } from "./tool-execution.ts";
@@ -101,18 +104,24 @@ export function boundContent(
 	limits: OutputLimits,
 ): { readonly content: ToolContent; readonly droppedBytes: number; readonly droppedLines: number } {
 	const texts = content.filter((item): item is TextContent => item.type === "text");
-	const bounded = boundOutput(texts.map((item) => item.text).join(""), limits);
+	const text = texts.map((item) => item.text).join("");
+	const bounded = boundOutput(text, limits);
 	if (bounded.droppedBytes === 0 && bounded.droppedLines === 0) {
 		return { content, droppedBytes: 0, droppedLines: 0 };
 	}
-	const anchorIndex =
-		limits.retain === "head"
-			? content.findIndex((item) => item.type === "text")
-			: content.findLastIndex((item) => item.type === "text");
+	// Slice the retained text back into its original positions around images.
+	const first = limits.retain === "head" ? 0 : text.length - bounded.text.length;
+	let offset = -first;
 	const result: (TextContent | ImageContent)[] = [];
-	for (const [i, item] of content.entries()) {
-		if (item.type !== "text") result.push(item);
-		else if (i === anchorIndex) result.push({ ...item, text: bounded.text });
+	for (const item of content) {
+		if (item.type !== "text") {
+			result.push(item);
+			continue;
+		}
+		const start = Math.max(0, offset);
+		offset += item.text.length;
+		if (offset > start && start < bounded.text.length)
+			result.push({ ...item, text: bounded.text.slice(start, offset) });
 	}
 	return { content: result, droppedBytes: bounded.droppedBytes, droppedLines: bounded.droppedLines };
 }
@@ -177,7 +186,7 @@ export async function prepareToolResult(params: {
 	readonly nested: boolean;
 	readonly skipAfterTool?: boolean;
 	readonly context: Context;
-}): Promise<ToolExecutionResult> {
+}): Promise<ToolExecutionResult & { readonly diagnostics: readonly ToolDiagnostic[] }> {
 	const {
 		host,
 		conversationId,
@@ -289,7 +298,7 @@ export async function commitToolResultEntry(
 		readonly durationMs?: number;
 		readonly execution?: { readonly assistantEntryId: EntryId; readonly runId: string };
 	},
-): Promise<EntryId> {
+): Promise<Extract<ExecToolResult, { kind: "done" }>> {
 	const now = host.now();
 	const diagnostics = [...(result.diagnostics ?? [])];
 	const message: ToolResultMessage = {
@@ -303,6 +312,28 @@ export async function commitToolResultEntry(
 		...(options?.durationMs === undefined ? {} : { durationMs: options.durationMs }),
 		timestamp: now,
 	};
+	const savedResult = (entry: EntryRecord) => {
+		const saved = entry.model?.find((item) => item.role === "toolResult");
+		if (
+			!saved ||
+			!ToolResultEntry.is(entry) ||
+			saved.toolCallId !== message.toolCallId ||
+			saved.toolName !== message.toolName
+		)
+			throw new Error("Invalid saved tool result.");
+		return { saved, diagnostics: entry.data?.diagnostics };
+	};
+	const execution = options?.execution && { ...options.execution };
+	const control =
+		result.control === undefined ? undefined : copyJson(result.control, { omitUndefinedProperties: true });
+	assertToolControl(control);
+	const scopeKey = options?.doneMemoScopeKey;
+	const completion = (entryId: EntryId, saved: ToolResultMessage) => ({
+		kind: "done" as const,
+		entryId,
+		isError: saved.isError,
+		...(control === undefined ? {} : { control }),
+	});
 	const [entry] = await host.store.appendEntries(
 		conversationId,
 		[
@@ -317,21 +348,14 @@ export async function commitToolResultEntry(
 			idempotencyKey,
 			now,
 			...(result.usage === undefined ? {} : { usage: { bucket: "tools", key: call.name, usage: result.usage } }),
-			...(options?.doneMemoScopeKey === undefined
+			...(scopeKey === undefined
 				? {}
 				: {
 						memo: {
-							scopeKey: options.doneMemoScopeKey,
+							scopeKey,
 							makeValue: ([committed]) => {
 								if (!committed) throw new Error("Cannot commit a result without its tool entry.");
-								return {
-									kind: "done",
-									entryId: committed.id,
-									isError: result.isError === true,
-									...(result.control === undefined
-										? {}
-										: { control: copyJson(result.control, { omitUndefinedProperties: true }) }),
-								};
+								return completion(committed.id, savedResult(committed).saved);
 							},
 						},
 					}),
@@ -339,20 +363,24 @@ export async function commitToolResultEntry(
 		context,
 	);
 	if (!entry) throw new Error("Missing saved tool result.");
+	const { saved, diagnostics: savedDiagnostics } = savedResult(entry);
+	const receipt =
+		scopeKey === undefined
+			? completion(entry.id, saved)
+			: readToolRecord("exec", await host.store.getMemo(scopeKey, context));
+	if (receipt?.kind !== "done" || receipt.entryId !== entry.id || receipt.isError !== saved.isError)
+		throw new Error("Missing or inconsistent tool completion.");
 	host.stream.publish({ type: "entry_appended", conversationId, entries: [entry] });
-	if (options?.execution) {
-		const saved = entry.model?.find((item) => item.role === "toolResult");
-		if (!saved || !ToolResultEntry.is(entry)) throw new Error("Invalid saved tool result.");
-		const diagnostics = entry.data?.diagnostics;
+	if (execution) {
 		host.stream.publish({
 			type: "tool_end",
 			conversationId,
-			...options.execution,
-			...(diagnostics?.length && { diagnostics }),
+			...execution,
+			...(savedDiagnostics?.length && { diagnostics: savedDiagnostics }),
 			callId: saved.toolCallId,
 			name: saved.toolName,
 			isError: saved.isError,
 		});
 	}
-	return entry.id;
+	return receipt;
 }

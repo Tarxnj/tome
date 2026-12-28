@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { afterEach, expect, test, vi } from "vitest";
 import { loadQuickJSWasm } from "../src/sandbox/load-wasm.ts";
-import type { WorkerData, WorkerToHostMessage } from "../src/worker-messages.ts";
+import { isHostToWorkerMessage, type WorkerData, type WorkerToHostMessage } from "../src/worker-messages.ts";
 
 const worker: {
 	port: (EventEmitter & { postMessage(message: WorkerToHostMessage): void }) | null;
@@ -88,4 +88,11 @@ test("a compiled module without a QuickJS runtime reports startup failure to its
 	};
 	await import("../src/executors/worker.ts");
 	expect(await complete.promise).toMatchObject({ type: "crash", message: expect.stringContaining("TypeError:") });
+});
+
+test("accepts ordered host results only with a valid sequence and clock", () => {
+	const message = { type: "result", id: 0, ok: true, seq: 1, now: 222 };
+	expect(isHostToWorkerMessage(message)).toBe(true);
+	for (const bad of [{ seq: -1 }, { seq: 1.2 }, { now: NaN }, { now: Infinity }])
+		expect(isHostToWorkerMessage({ ...message, ...bad })).toBe(false);
 });

@@ -184,8 +184,31 @@ export async function checkCommands({ page, server, faux }) {
 	await visitPage(page, `${server.url}/channel/${chat.id}`);
 	assert.equal(await input.inputValue(), "", "The completed command should not become a draft on return.");
 	await visitPage(page, fork);
+	// The host can create a chat before the client loses the response.
+	const channels = `${server.url}/api/channels`;
+	let opened;
+	const dropReply = async (route) => {
+		if (route.request().method() !== "POST") return route.continue();
+		const response = await route.fetch();
+		assert.equal(response.status(), 201);
+		opened = (await response.json()).channel.id;
+		await unavailable(route);
+	};
+	await page.route(channels, dropReply);
+	try {
+		await enter("/new");
+		await page.getByText("Offline in this test", { exact: true }).first().waitFor();
+		assert.equal(await input.inputValue(), "/new");
+	} finally {
+		await page.unroute(channels, dropReply);
+	}
 	await enter("/new");
 	await page.waitForURL((url) => url.href !== fork && url.pathname.startsWith("/channel/"));
+	assert.equal(page.url(), `${server.url}/channel/${opened}`, "Retry must reopen the chat already created.");
+	const recovered = page.url();
+	await enter("/new");
+	await page.waitForURL((url) => url.href !== recovered && url.pathname.startsWith("/channel/"));
+	assert.notEqual(page.url(), fork);
 	await input.fill("");
 	await input.press("Shift+?");
 	const shortcuts = page.getByRole("dialog", { name: "Keyboard shortcuts" });

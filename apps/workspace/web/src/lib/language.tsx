@@ -1,9 +1,9 @@
+import { preferredLanguage } from "@tome/spine/web";
 import { createLabels, createTranslator, type TranslationCatalog, type MessageBook } from "@tome/spine/messages";
 import { createContext, useContext, useEffect, useLayoutEffect, useState, useMemo, type ReactNode } from "react";
 import { readPreference, writePreference } from "./device-preferences";
 import type { DisplayLanguage, Phrases, Phrase } from "../languages/labels";
 
-export type Label = Exclude<Phrase, `${string}{${string}`>;
 type Choice = "system" | DisplayLanguage["locale"];
 interface Language extends DisplayLanguage {
 	choice: Choice;
@@ -17,11 +17,7 @@ function selection(value: string | null): Choice {
 	return value === "fr" || value === "en" ? value : "system";
 }
 function systemLanguage() {
-	for (const language of navigator.languages) {
-		const base = language.split("-")[0]?.toLowerCase();
-		if (base === "fr" || base === "en") return base;
-	}
-	return "en";
+	return preferredLanguage(["en", "fr"]);
 }
 
 const english = createLabels<Phrase>("en");

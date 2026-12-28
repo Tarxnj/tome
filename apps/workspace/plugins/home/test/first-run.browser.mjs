@@ -24,13 +24,13 @@ export async function checkFirstRun(page, server) {
 		assert.ok(await ollama.evaluate((el) => el === document.activeElement));
 		assert.equal(await page.getByRole("dialog").count(), 0, "Searching must not start a connection");
 		await search.fill("vLLM");
-		await page.getByRole("button", { name: /^OpenAI-compatible server/ }).waitFor();
+		await page.getByRole("button", { name: /^Custom server/ }).waitFor();
 		await search.fill("anthropic api key");
 		await page.getByRole("button", { name: /^Anthropic/ }).waitFor();
 		assert.equal(await page.getByRole("button", { name: /^OpenRouter/ }).count(), 0);
 		assert.equal(await page.getByRole("button", { name: /^Sign in/ }).count(), 0);
 		await search.fill("custom endpoint");
-		await page.getByRole("button", { name: /^OpenAI-compatible server/ }).waitFor();
+		await page.getByRole("button", { name: /^Custom server/ }).waitFor();
 		assert.equal(await ollama.count(), 0);
 		await search.fill("missing-provider");
 		await page.getByText("No providers found.", { exact: true }).waitFor({ timeout: 3000 });

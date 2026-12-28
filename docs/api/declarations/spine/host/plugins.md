@@ -23,14 +23,14 @@ Kind: interface.
 [Source declaration](../../../../../packages/spine/src/host/plugins.ts#L6).
 
 ```ts
-export interface PluginDefinition<Context, Request, Transaction = unknown> {
+export interface PluginDefinition<Context, Request, Transaction = unknown, Principal = Request> {
 	readonly name: string;
 	readonly apiVersion?: 1;
 	readonly version?: string;
 	readonly requires?: readonly string[];
 	readonly reload?: "live" | "restart";
 	readonly agent?: NamedContribution;
-	start?: (context: Context) => PluginHandlers<Request, Transaction> | Promise<PluginHandlers<Request, Transaction>>;
+	start?: (context: Context) => PluginHandlers<Request, Transaction, Principal> | Promise<PluginHandlers<Request, Transaction, Principal>>;
 }
 ```
 
@@ -54,7 +54,7 @@ Referenced declarations: [`NamedContribution`](plugins.md#symbol-namedcontributi
 
 Kind: type.
 
-[Source declaration](../../../../../packages/spine/src/host/plugins.ts#L51).
+[Source declaration](../../../../../packages/spine/src/host/plugins.ts#L54).
 
 ```ts
 type PluginIdentity = Pick<PluginDefinition<unknown, never>, "name" | "version" | "apiVersion" | "requires">;
@@ -66,10 +66,10 @@ Referenced declarations: [`PluginDefinition`](plugins.md#symbol-plugindefinition
 
 Kind: type.
 
-[Source declaration](../../../../../packages/spine/src/host/plugins.ts#L17).
+[Source declaration](../../../../../packages/spine/src/host/plugins.ts#L19).
 
 ```ts
-export type PluginOptions<Context, Request, Transaction, Agent extends object> = Omit<PluginDefinition<Context, Request, Transaction>, "apiVersion" | "agent" | "version"> & {
+export type PluginOptions<Context, Request, Transaction, Agent extends object, Principal = Request> = Omit<PluginDefinition<Context, Request, Transaction, Principal>, "apiVersion" | "agent" | "version"> & {
 	readonly version: string;
 	readonly agent?: Agent & {
 		readonly name?: never;
@@ -83,10 +83,10 @@ Referenced declarations: [`PluginDefinition`](plugins.md#symbol-plugindefinition
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/host/plugins.ts#L34).
+[Source declaration](../../../../../packages/spine/src/host/plugins.ts#L36).
 
 ```ts
-export declare function definePlugin<Context = void, Request = unknown, Transaction = unknown, Agent extends object = Record<string, unknown>>(options: PluginOptions<Context, Request, Transaction, Agent>): Omit<PluginOptions<Context, Request, Transaction, Agent>, "agent"> & {
+export declare function definePlugin<Context = void, Request = unknown, Transaction = unknown, Agent extends object = Record<string, unknown>, Principal = Request>(options: PluginOptions<Context, Request, Transaction, Agent, Principal>): Omit<PluginOptions<Context, Request, Transaction, Agent, Principal>, "agent"> & {
 	readonly apiVersion: 1;
 	readonly agent?: Agent & NamedContribution;
 };
@@ -98,7 +98,7 @@ Referenced declarations: [`NamedContribution`](plugins.md#symbol-namedcontributi
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/host/plugins.ts#L25).
+[Source declaration](../../../../../packages/spine/src/host/plugins.ts#L27).
 
 ```ts
 export declare function isPluginName(name: unknown): name is string;
@@ -108,7 +108,7 @@ export declare function isPluginName(name: unknown): name is string;
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/host/plugins.ts#L29).
+[Source declaration](../../../../../packages/spine/src/host/plugins.ts#L31).
 
 ```ts
 export declare function isPluginVersion(version: unknown): version is string;
@@ -118,7 +118,7 @@ export declare function isPluginVersion(version: unknown): version is string;
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/host/plugins.ts#L93).
+[Source declaration](../../../../../packages/spine/src/host/plugins.ts#L96).
 
 ```ts
 export declare function pluginStartOrder<P extends PluginIdentity>(plugins: readonly P[]): P[];
@@ -130,7 +130,7 @@ Referenced declarations: [`PluginIdentity`](plugins.md#symbol-pluginidentity).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/host/plugins.ts#L73).
+[Source declaration](../../../../../packages/spine/src/host/plugins.ts#L76).
 
 ```ts
 export declare function selectPlugins<P extends PluginIdentity>(defaults: readonly P[], overrides?: readonly P[], disabled?: readonly string[]): {
@@ -146,7 +146,7 @@ Referenced declarations: [`PluginIdentity`](plugins.md#symbol-pluginidentity).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/host/plugins.ts#L53).
+[Source declaration](../../../../../packages/spine/src/host/plugins.ts#L56).
 
 ```ts
 export declare function validatePlugin(plugin: PluginIdentity): void;

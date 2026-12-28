@@ -1,16 +1,25 @@
 import { randomUUID } from "node:crypto";
 import type { AuthInteraction } from "@tome/ai";
 import type { OAuthSessionState } from "@tome/shared";
+import { HttpError } from "@tome/spine/http";
 
 interface ActiveOAuthFlow {
 	session: OAuthSessionState;
 	controller: AbortController;
 	timer: ReturnType<typeof setTimeout>;
 	submit?: (value: string) => void;
+	commit?: ReturnType<typeof Promise.withResolvers<void>>;
 }
 
 const DEFAULT_TTL_MS = 5 * 60_000;
-const clearPrompt = { promptType: null, promptMessage: null, promptPlaceholder: null, promptOptions: null };
+const clearPrompt = {
+	promptId: null,
+	promptOptional: false,
+	promptType: null,
+	promptMessage: null,
+	promptPlaceholder: null,
+	promptOptions: null,
+};
 
 export class ProviderSignIns {
 	readonly #flows = new Map<string, ActiveOAuthFlow>();
@@ -19,6 +28,7 @@ export class ProviderSignIns {
 	constructor(readonly emit?: (session: OAuthSessionState) => void) {}
 
 	start(provider: string, login: (interaction: AuthInteraction) => Promise<void>): OAuthSessionState {
+		this.ensureEditable(provider);
 		this.cancelOAuthForProvider(provider);
 		const id = `oauth-${randomUUID()}`;
 		const controller = new AbortController();
@@ -50,8 +60,14 @@ export class ProviderSignIns {
 
 		const interaction: AuthInteraction = {
 			signal: controller.signal,
+			onCredentialCommit: () => {
+				controller.signal.throwIfAborted();
+				clearTimeout(flow.timer);
+				flow.commit = Promise.withResolvers<void>();
+				update({ ...clearPrompt, status: "saving", authUrl: null, verificationUrl: null, userCode: null });
+			},
 			notify: (event) => {
-				if (this.#byProvider.get(provider) !== id) return;
+				if (this.#byProvider.get(provider) !== id || flow.commit) return;
 				if (event.type === "auth_url") {
 					update({ status: flow.submit ? "waiting_code" : "waiting_browser", authUrl: event.url });
 				} else if (event.type === "device_code") {
@@ -98,6 +114,8 @@ export class ProviderSignIns {
 					};
 					update({
 						status: "waiting_code",
+						promptId: randomUUID(),
+						promptOptional: prompt.type === "text" && prompt.optional === true,
 						promptType: prompt.type,
 						promptMessage: prompt.message,
 						promptPlaceholder: "placeholder" in prompt ? (prompt.placeholder ?? null) : null,
@@ -121,6 +139,8 @@ export class ProviderSignIns {
 		const { provider, id } = flow.session;
 		if (this.#byProvider.get(provider) !== id) return;
 		this.#byProvider.delete(provider);
+		flow.commit?.resolve();
+		delete flow.commit;
 		clearTimeout(flow.timer);
 		if (status !== "completed") flow.controller.abort();
 		delete flow.submit;
@@ -139,14 +159,16 @@ export class ProviderSignIns {
 		this.emit?.(flow.session);
 	}
 
-	submitOAuthCode(id: string, code: string): OAuthSessionState {
+	submitOAuthCode(id: string, code: string, promptId: string | null): OAuthSessionState {
 		const flow = this.#flows.get(id);
 		if (!flow) throw new Error("Sign-in session not found or already finished.");
 		if (!flow.submit) throw new Error("This sign-in flow is not waiting for input.");
+		if (flow.session.promptId !== promptId)
+			throw new HttpError(409, "The sign-in question changed. Answer the current question.");
 		const answer = code.trim();
-		if (!answer) throw new Error("Input cannot be empty.");
+		if (!answer && !flow.session.promptOptional) throw new HttpError(400, "Input cannot be empty.");
 		if (flow.session.promptType === "select" && !flow.session.promptOptions?.some(({ id }) => id === answer))
-			throw new Error("Choose one of the available sign-in options.");
+			throw new HttpError(400, "Choose one of the available sign-in options.");
 		flow.submit(answer);
 		return flow.session;
 	}
@@ -155,9 +177,15 @@ export class ProviderSignIns {
 		return this.#flows.get(id)?.session;
 	}
 
+	ensureEditable(provider: string) {
+		const id = this.#byProvider.get(provider);
+		if (id && this.#flows.get(id)?.commit)
+			throw new HttpError(409, "This connection is saving. Try again when it finishes.");
+	}
+
 	cancelOAuth(id: string): void {
 		const flow = this.#flows.get(id);
-		if (flow) this.#finish(flow, "cancelled");
+		if (flow && !flow.commit) this.#finish(flow, "cancelled");
 	}
 
 	cancelOAuthForProvider(provider: string): void {
@@ -165,11 +193,14 @@ export class ProviderSignIns {
 		if (id) this.cancelOAuth(id);
 	}
 
-	close(): void {
+	async close(): Promise<void> {
+		const pending: Promise<void>[] = [];
 		for (const flow of this.#flows.values()) {
-			this.#finish(flow, "cancelled");
-			clearTimeout(flow.timer);
+			if (flow.commit) pending.push(flow.commit.promise);
+			else this.#finish(flow, "cancelled");
 		}
+		if (pending.length) await Promise.all(pending);
+		for (const flow of this.#flows.values()) clearTimeout(flow.timer);
 		this.#flows.clear();
 	}
 }

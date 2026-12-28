@@ -1,3 +1,4 @@
+import { formatThrownValue } from "./diagnostics.ts";
 import { parse } from "partial-json";
 import { isJsonObject } from "../internal/is-record.ts";
 import type { ToolCall } from "../types.ts";
@@ -52,7 +53,7 @@ export function parseToolCallArguments(json: string | undefined): Pick<ToolCall,
 	} catch (error) {
 		return {
 			arguments: {},
-			argumentsError: `${error instanceof Error ? error.message : String(error)}\n\nReceived arguments:\n${json}`,
+			argumentsError: `${formatThrownValue(error)}\n\nReceived arguments:\n${json}`,
 		};
 	}
 }

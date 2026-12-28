@@ -225,7 +225,10 @@ chmod +x "$CARGO_TARGET_DIR/launcher/tome-desktop"
 				await rm(menu);
 			}
 		}
+		const lockfile = await readFile(join(source, "package-lock.json"), "utf8");
+		const installedLockfile = () => readFile(join(paths.current, "package-lock.json"), "utf8");
 		await installApp(paths, undefined, source, desktop);
+		expect(await installedLockfile()).toBe(lockfile);
 		expect(existsSync(launcher)).toBe(desktop);
 		expect(existsSync(menu)).toBe(desktop);
 		if (desktop) {
@@ -259,6 +262,7 @@ chmod +x "$CARGO_TARGET_DIR/launcher/tome-desktop"
 			await rm(fail);
 		}
 		await installApp(paths, app);
+		expect(await installedLockfile()).toBe(lockfile);
 		expect(await readFile(paths.bin, "utf8")).toContain("two");
 		expect(await readFile(join(paths.data, "work.txt"), "utf8")).toBe("mine");
 		expect(existsSync(app)).toBe(false);

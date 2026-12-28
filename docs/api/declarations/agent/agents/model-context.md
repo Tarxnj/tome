@@ -46,8 +46,8 @@ Private members are omitted. Public and protected declarations retain their Type
 | `constructor` | [Source](../../../../../packages/agent/src/agents/model-context.ts#L162) |
 | `get` | [Source](../../../../../packages/agent/src/agents/model-context.ts#L168) |
 | `set` | [Source](../../../../../packages/agent/src/agents/model-context.ts#L177) |
-| `delete` | [Source](../../../../../packages/agent/src/agents/model-context.ts#L186) |
-| `clear` | [Source](../../../../../packages/agent/src/agents/model-context.ts#L190) |
+| `delete` | [Source](../../../../../packages/agent/src/agents/model-context.ts#L188) |
+| `clear` | [Source](../../../../../packages/agent/src/agents/model-context.ts#L192) |
 
 Referenced declarations: [`ContextRange`](model-context.md#symbol-contextrange), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid).
 
@@ -75,7 +75,7 @@ Referenced declarations: [`ContextBounds`](model-context.md#symbol-contextbounds
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/agents/model-context.ts#L273).
+[Source declaration](../../../../../packages/agent/src/agents/model-context.ts#L275).
 
 ```ts
 export declare function orderToolResults(messages: readonly Message[]): Message[];
@@ -87,7 +87,7 @@ Referenced declarations: [`Message`](../../ai/message-types.md#symbol-message).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/agents/model-context.ts#L199).
+[Source declaration](../../../../../packages/agent/src/agents/model-context.ts#L201).
 
 ```ts
 export declare function readContext(store: ConversationStore, id: ConversationId, options?: {

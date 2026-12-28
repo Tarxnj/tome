@@ -1,5 +1,5 @@
 import { BACKGROUND_CONTEXT, withCancel } from "@tome/spine/context";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { watchSnapshots, type ObservationFrame } from "../src/state/index.ts";
 import { OperationQueue } from "../src/sqlite/operation-queue.ts";
 
@@ -141,4 +141,69 @@ it("detaches a cancelled subscription while the first read is still pending", as
 		gate.reject(new Error("late failure"));
 	}
 	expect(released).toBe(1);
+});
+
+it("ignores a refresh that finishes after teardown and stale invalidations", async () => {
+	const next = Promise.withResolvers<{
+		cursor: { source: string; revision: number };
+		retainedFrom: number;
+		value: number;
+	}>();
+	const initial = { cursor: { source: "a", revision: 1 }, retainedFrom: 0, value: 1 };
+	const read = vi.fn().mockResolvedValueOnce(initial).mockReturnValueOnce(next.promise);
+	let refresh = () => {};
+	const watch = await watchSnapshots({
+		read,
+		subscribe(listener) {
+			refresh = listener;
+			return () => {};
+		},
+	});
+	refresh();
+	await watch.stop();
+	refresh();
+	next.resolve({ ...initial, cursor: { source: "a", revision: 2 }, value: 2 });
+	await next.promise;
+	expect(read).toHaveBeenCalledTimes(2);
+	expect(watch.value.value).toBe(1);
+});
+it("clears numeric browser poll handles when closed", async () => {
+	const initial = { cursor: { source: "page", revision: 1 }, retainedFrom: 0 };
+	const started = vi.fn(() => 11),
+		stopped = vi.fn();
+	vi.stubGlobal("setTimeout", started);
+	vi.stubGlobal("clearTimeout", stopped);
+	try {
+		const watch = await watchSnapshots({
+			read: async () => ({ ...initial, value: 1 }),
+			position: async () => initial,
+		});
+		await Promise.resolve();
+		await watch.stop();
+		expect(started).toHaveBeenCalledTimes(1);
+		expect(stopped).toHaveBeenCalledWith(11);
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});
+
+it("ends the snapshot watch with the observer error and detaches a failed subscriber", async () => {
+	let revision = 1;
+	let refresh = () => {};
+	const detach = vi.fn();
+	const watch = await watchSnapshots({
+		read: async () => ({ cursor: { source: "page", revision }, retainedFrom: 0, value: revision }),
+		subscribe(fn) {
+			refresh = fn;
+			return detach;
+		},
+	});
+	const error = Error("view failed");
+	watch.start(() => {
+		throw error;
+	});
+	revision++;
+	refresh();
+	expect(await watch.closed).toEqual({ kind: "listener_error", error });
+	expect(detach).toHaveBeenCalledOnce();
 });

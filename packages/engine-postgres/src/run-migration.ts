@@ -45,7 +45,7 @@ export async function applyRunMigration(
 	if (lease) {
 		const updated = await tx.query(
 			`UPDATE ${prefix}runs SET version = $1, input_json = $2, signal_schemas_json = $3, updated_at = $4, definition_revision = $8, supervision = $9, waiting_activities_json = NULL
-			 WHERE run_id = $5 AND status = 'running' AND lease_owner = $6 AND lease_epoch = $7`,
+			 WHERE run_id = $5 AND status = 'running' AND lease_owner = $6 AND lease_epoch = $7 RETURNING 1`,
 			[
 				toVersion,
 				nextInputJson,
@@ -58,13 +58,13 @@ export async function applyRunMigration(
 				nextSupervision,
 			],
 		);
-		if ((updated.rowCount ?? 0) === 0) throw new LeaseLostError(row.run_id);
+		if (!updated.rows.length) throw new LeaseLostError(row.run_id);
 	} else {
 		const updated = await tx.query(
 			`UPDATE ${prefix}runs
 			 SET version = $1, input_json = $2, signal_schemas_json = $3, definition_revision = $7, supervision = $8, waiting_activities_json = NULL,
 			     status = 'queued', wake_at = NULL, waiting_signals_json = NULL, updated_at = $4
-			 WHERE run_id = $5 AND status IN ('queued', 'suspended') AND version = $6`,
+			 WHERE run_id = $5 AND status IN ('queued', 'suspended') AND version = $6 RETURNING 1`,
 			[
 				toVersion,
 				nextInputJson,
@@ -76,7 +76,7 @@ export async function applyRunMigration(
 				nextSupervision,
 			],
 		);
-		if ((updated.rowCount ?? 0) === 0) {
+		if (!updated.rows.length) {
 			throw new Error(`Run ${row.run_id} changed state before migration could apply`);
 		}
 	}

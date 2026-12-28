@@ -58,6 +58,41 @@ export async function checkDataSettings(page, server) {
 		.click();
 	await useKeychain.waitFor();
 	await page.unroute(storage);
+	const activity = button("Live worker activity");
+	await activity.press("Enter");
+	const live = page.getByRole("region", { name: "Live worker activity" });
+	await live.getByText("Host process", { exact: true }).waitFor();
+	await live.locator("summary").first().press("Enter");
+	await live.getByText("Process ID", { exact: true }).waitFor();
+	await live.getByText("Chats run in the host process.").waitFor();
+	await activity.press("Space");
+	await live.waitFor({ state: "detached" });
+	const workers = "**/api/diagnostics/workers*";
+	await page.route(workers, (route) => route.fulfill({ status: 503, json: { error: "Workers unavailable." } }));
+	await activity.press("Enter");
+	const retry = live.getByRole("button", { name: "Retry" });
+	await retry.waitFor();
+	await page.unroute(workers);
+	await page.route(workers, (route) => {
+		const at = Date.now();
+		const host = { pid: 1075, rss: 162666000, heap: 56109144, cpuMs: 20843, uptimeMs: 121352 };
+		const workers = ["running", "starting", "idle", "recovering", "queued"].map((phase, i) => ({
+			id: 19310 + i,
+			phase,
+			since: at - 24000,
+			...(phase === "running" || phase === "idle" ? { sample: { ...host, pid: 2000 + i } } : {}),
+		}));
+		return route.fulfill({
+			json: { kind: "snapshot", token: "a", value: { pool: { capacity: 4, updating: true, workers }, at, host } },
+		});
+	});
+	await retry.click();
+	await live.getByText("Queued", { exact: true }).waitFor();
+	await live.locator("summary").nth(1).press("Space");
+	await live.getByText("2000", { exact: true }).waitFor();
+	await activity.click();
+	await live.waitFor({ state: "detached" });
+	await page.unroute(workers);
 	const diagnostics = page
 		.getByRole("switch", { name: "Record local diagnostics" })
 		.and(page.locator(':not([aria-disabled="true"])'));

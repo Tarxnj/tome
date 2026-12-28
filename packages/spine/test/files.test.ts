@@ -191,3 +191,36 @@ it.skipIf(process.platform === "win32")("declines a path with a directory link",
 	files.track("site/file.txt");
 	expect(warn).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("canonical") }));
 });
+
+it.each(["clear", "close"] as const)(
+	"skips a pending notification after %s in a reattach error handler",
+	async (action) => {
+		const root = await folder();
+		await fsp.mkdir(join(root, "assets"));
+		const watch = vi.spyOn(fs, "watch"),
+			onChange = vi.fn();
+		using files = watchFiles(root, {
+			delayMs: 1,
+			onChange,
+			onError() {
+				files[action]();
+			},
+		});
+		files.track("assets/index");
+		const initial = files.signal;
+		const parent = watch.mock.results[0];
+		if (parent?.type !== "return") throw new Error("Watch missing");
+		vi.useFakeTimers();
+		try {
+			watch.mockImplementationOnce(() => {
+				throw Error("closed by owner");
+			});
+			parent.value.emit("change", "rename", "assets");
+			vi.runAllTimers();
+			expect(initial.aborted).toBe(true);
+			expect(onChange).not.toHaveBeenCalled();
+		} finally {
+			vi.useRealTimers();
+		}
+	},
+);

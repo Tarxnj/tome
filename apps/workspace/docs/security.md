@@ -14,7 +14,7 @@ Before updating, [copy the stopped workspace](desktop-and-cli.md#copy-a-stopped-
 
 ## Trusted workspaces and session workers
 
-A [workspace module](ui-extensions.md#install-a-workspace-module) runs with all of the signed-in client's permissions, whether bundled or installed on this device. Treat it like a change to the app. Check the entire source before selecting **Trust and install**. A malicious module could read messages, approve tools, act as the owner or hide controls. Choosing one project controls when tome selects the module. This does not isolate a module from other chats or projects. Replacing its file updates all assignments on the device. To recover the built-in interface, open `/settings/extensions` directly. Sandboxed HTML panels use a separate installation flow and cannot replace React components.
+A [workspace module](ui-extensions.md#install-a-workspace-module) runs with all of the signed-in client's permissions, whether bundled or installed on this device. Treat it like a change to the app. Check the entire source before selecting **Trust and install**. A malicious module could read messages, approve tools, act as the owner or hide controls. Choosing one project controls when tome selects the module. This does not isolate a module from other chats or projects. A [controls-only module](ui-extensions.md#combine-workspace-controls) has the same permissions. Replacing a file updates all its assignments on this device. Disabling or removing a module cannot reverse actions it already took. Reload any open tabs to clear running JavaScript. To recover the built-in interface, open `/settings/extensions` directly. Sandboxed HTML panels use a separate installation flow and cannot replace React components.
 
 [Dedicated workers](desktop-and-cli.md#run-chats-in-separate-processes) limit the impact of a chat process crash. By default these processes share a system account, environment, workspace and database. Trusted extension files can access host resources. Never use a worker to run a hostile module or to separate unrelated customers. Use separate OS accounts and storage for those workloads. Account renewal, the browser and MCP connections stay coordinated by the host.
 
@@ -86,9 +86,13 @@ A trusted peer can request tool names and states on exposed tasks. It can also d
 
 [Local diagnostics](desktop.md#local-diagnostics) cover all profiles on the host. Anyone holding a host session can see activity labels and timing patterns while recording is enabled. Even without message contents, these can reveal work patterns. Keep the data folder private. Backing up the whole folder manually can include the diagnostics database. Clear it before handing a copy to someone else.
 
+[Live worker activity](desktop.md#live-worker-activity) lets the local owner inspect current work across all profiles. It includes private chat folders. The task list identifies chats, dependencies and wait reasons without disclosing prompts, tool arguments, results, file paths or signal contents. Paired devices and guests cannot read either live report.
+
 ## Paired phone access
 
 By default the phone listener stays off. After **Connect Tailscale**, tome uses Tailscale Serve over private HTTPS to reach a separate, randomly assigned loopback port. It never starts Funnel. Network access still requires a device pairing or a guest invitation to open workspace content. Limit access to the host in your network policy.
+
+The optional [Linux operator prompt](phone.md#if-setup-stops) asks the operating system to let the host account manage Tailscale across the computer. Only **Allow and connect** requests it. The [host helper](../plugins/devices/server/tailscale-operator.ts) checks the current operator, uses fixed system executables and looks up the account locally. The app never collects a system password. A paired phone cannot request this change. Disconnecting the workspace leaves the operator setting intact.
 
 If you use your own HTTPS proxy, restrict it to authorized users and forward to the configured phone port (4189 by default). Keep the local desktop port 4188 private. A paired phone has owner access. Five-minute, single-use codes have a shared five-attempt limit. Redeeming a code consumes it even if the response is lost. The device then has five minutes to return its cookie. The deadline persists across host restarts. A confirmed session expires 365 days after redemption unless revoked earlier.
 
@@ -108,7 +112,9 @@ On the host, the local file tools (`read`, `write`, `edit`, `grep`, `find`, `ls`
 
 ## Chat deletion
 
-**Delete conversation** stops work, removes the chat from the workspace and clears its search entries and approval requests. Removing a project does the same for its chats across all profiles and closes their running previews. Archiving a thread keeps its history available.
+[File reviews](chat-and-voice.md#compare-revisions-and-comment-on-a-line) save a copy of the reviewed patch, which can contain private code or deleted text. Only the host can open them. This device also remembers the selected revisions, file path and review ID in browser storage.
+
+**Delete conversation** stops work, removes the chat from the workspace and clears its search entries, approval requests and saved file reviews. Removing a project does the same for its chats across all profiles and closes their running previews. Archiving a thread keeps its history available.
 
 The host can retain underlying conversation records, including text and tool results used by durable runs. Files written to disk, earlier backups and copies saved on other devices can also remain. For a full local reset, follow [Remove tome and its data](desktop-and-cli.md#restart-update-or-remove). Manage project folders, backups and downloaded copies separately.
 
@@ -196,6 +202,14 @@ Select **This computer → Revoke access** to cancel queued changes and remove t
 ## Running an application preview
 
 The host owner can launch a project manually. In an owner chat the agent can also call `preview_app` with command access, the preview permission and the usual tool policy. Saving a file alone never executes a project script. A separate Chromium profile renders the project and sends images to the workspace. The browser restricts requests to the preview origin. Starting a development server executes the project’s `npm run dev` script on the host with the configured workspace restrictions. Review scripts and dependencies first. The browser profile cannot protect the host from an unsafe development script. Paired devices can interact with an active preview. A direct guest can [watch or interact with one shared preview](sharing.md#share-a-running-app) after the owner grants access. Anyone watching sees the same page, including typed data. A guest can cause changes in that app. A new launch gets a fresh ID and needs new grants. Forwarded ports, server lifecycle and owner browser controls stay private.
+
+## Interactive chat files
+
+The host indexes a widget only when the agent shares an eligible HTML artifact. Preview checks the file digest before offering **Run widget**. A static preview leaves scripts disabled. The user must start the interactive frame. The sandbox can render untrusted content and consume CPU. Review the file first.
+
+A running chat widget can [suggest a short message](ui-extensions.md#suggest-a-follow-up-from-a-widget) to the owner. The workspace displays the suggestion as plain text outside the frame. Adding the text and sending it are separate user actions. A leading slash in the added text stays literal. The host does not expose the existing draft or an action for sending it to the widget.
+
+A device paired as an owner can access the widget's saved state. Guest file access covers the shared bytes alone. The host checks the latest revision in the write transaction. A frame can reconcile independent field edits from a recent revision. An older frame cannot overwrite a conflicting value or undo a restore. Each file has separate storage. An owner can copy the latest saved data from the previous saved version of the same widget in the same chat into an empty file. This makes that data available to the new script when you run it. The browser checks the source window before it accepts a frame message. Deleting the attachment also deletes its widget history.
 
 ## Chat files
 

@@ -35,7 +35,7 @@ Referenced declarations: [`ReferenceOperation`](references.md#symbol-referenceop
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/spine/src/transport/references.ts#L192).
+[Source declaration](../../../../../packages/spine/src/transport/references.ts#L206).
 
 ```ts
 export interface LiveReference<C extends ResourceContract> extends LiveResource<C> {
@@ -50,7 +50,7 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `release` | [Source](../../../../../packages/spine/src/transport/references.ts#L194) |
+| `release` | [Source](../../../../../packages/spine/src/transport/references.ts#L208) |
 
 Referenced declarations: [`LiveResource`](live.md#symbol-liveresource), [`ResourceContract`](resources.md#symbol-resourcecontract).
 
@@ -75,7 +75,7 @@ Kind: interface.
 ```ts
 export interface ReferenceHost<C extends ResourceContract> {
 	/** Publish only resources for this connection. Return undefined when access ends. Authority is checked before invoking the operation and before replying. */
-	publish(resolve: () => Resource<C> | undefined): string;
+	publish(resolve: (operation: ReferenceOperation, signal: AbortSignal) => Resource<C> | undefined, onRelease?: () => Promise<void>): string;
 	/** Give this peer a new key for a dedicated upstream reference. Releasing it ends both handles. */
 	forward(client: ReferenceClient, key: string, options: ForwardOptions): string;
 	call(request: unknown, signal?: AbortSignal): Promise<unknown>;
@@ -91,12 +91,12 @@ Private members are omitted. Public and protected declarations retain their Type
 | Member | Declaration |
 | --- | --- |
 | `publish` | [Source](../../../../../packages/spine/src/transport/references.ts#L29) |
-| `forward` | [Source](../../../../../packages/spine/src/transport/references.ts#L31) |
-| `call` | [Source](../../../../../packages/spine/src/transport/references.ts#L32) |
-| `revoke` | [Source](../../../../../packages/spine/src/transport/references.ts#L33) |
-| `close` | [Source](../../../../../packages/spine/src/transport/references.ts#L34) |
+| `forward` | [Source](../../../../../packages/spine/src/transport/references.ts#L34) |
+| `call` | [Source](../../../../../packages/spine/src/transport/references.ts#L35) |
+| `revoke` | [Source](../../../../../packages/spine/src/transport/references.ts#L36) |
+| `close` | [Source](../../../../../packages/spine/src/transport/references.ts#L37) |
 
-Referenced declarations: [`ForwardOptions`](references.md#symbol-forwardoptions), [`ReferenceClient`](references.md#symbol-referenceclient), [`Resource`](resources.md#symbol-resource), [`ResourceContract`](resources.md#symbol-resourcecontract).
+Referenced declarations: [`ForwardOptions`](references.md#symbol-forwardoptions), [`ReferenceClient`](references.md#symbol-referenceclient), [`ReferenceOperation`](references.md#symbol-referenceoperation), [`Resource`](resources.md#symbol-resource), [`ResourceContract`](resources.md#symbol-resourcecontract).
 
 ## Symbol `ReferenceOperation`
 
@@ -134,7 +134,7 @@ export type ReferenceRequest = {
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/transport/references.ts#L198).
+[Source declaration](../../../../../packages/spine/src/transport/references.ts#L212).
 
 ```ts
 export declare function connectReference<C extends ResourceContract>(contract: C, key: string, client: ReferenceClient, options?: ResourceViewOptions & {
@@ -148,12 +148,13 @@ Referenced declarations: [`LiveReference`](references.md#symbol-livereference), 
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/transport/references.ts#L40).
+[Source declaration](../../../../../packages/spine/src/transport/references.ts#L43).
 
 ```ts
-export declare function createReferenceHost<C extends ResourceContract>(contract: C, { limit, lifetimeMs }?: {
-	lifetimeMs?: number | undefined;
+export declare function createReferenceHost<C extends ResourceContract>(contract: C, { limit, lifetimeMs, onReleaseError, }?: {
 	limit?: number | undefined;
+	lifetimeMs?: number | null | undefined;
+	onReleaseError?(error: unknown): void;
 }): ReferenceHost<C>;
 ```
 

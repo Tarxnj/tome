@@ -46,7 +46,7 @@ export interface AuthCheck {
 }
 export type AuthType = Credential["type"];
 export type AuthPrompt = { signal?: AbortSignal } & (
-	| { type: "text"; message: string; placeholder?: string }
+	| { type: "text"; message: string; placeholder?: string; optional?: boolean }
 	| { type: "secret"; message: string; placeholder?: string }
 	| { type: "manual_code"; message: string; placeholder?: string }
 	| { type: "select"; message: string; options: readonly { id: string; label: string; description?: string }[] }
@@ -62,6 +62,8 @@ export type AuthEvent =
 	| { type: "progress"; message: string };
 export interface AuthInteraction {
 	signal?: AbortSignal;
+	/** Called when the credential store accepts a login write. Cancellation can no longer prevent this attempt. */
+	onCredentialCommit?(): void;
 	prompt(prompt: AuthPrompt): Promise<string>;
 	notify(event: AuthEvent): void;
 }
@@ -77,6 +79,8 @@ export interface ApiKeyAuth {
 	resolve(input: {
 		ctx: AuthContext;
 		credential?: ApiKeyCredential;
+		/** Unmerged environment values explicitly supplied for this auth resolution. */
+		requestEnv?: Readonly<ProviderEnv>;
 		signal: AbortSignal;
 	}): Promise<AuthResult | undefined>;
 }

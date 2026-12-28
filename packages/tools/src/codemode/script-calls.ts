@@ -1,7 +1,7 @@
 import type { NestedToolExecutionResult } from "@tome/agent";
 import type { CodemodeHostCall, CodemodeOutcome } from "@tome/codemode";
 import type { JsonValue } from "@tome/spine/json";
-import { rankDocuments } from "../search/rank-tools.ts";
+import { rankedDocuments } from "../search/rank-tools.ts";
 import { describeApi, namespaceNamed, type discoveryCatalog } from "./tool-catalog.ts";
 import { MODEL_CALLS } from "./models.ts";
 
@@ -70,7 +70,7 @@ export function discover(catalog: Catalog, call: CodemodeHostCall): JsonValue | 
 			: {
 					name: namespace.name,
 					...(namespace.pending ? { pending: true } : {}),
-					...(namespace.description === undefined ? {} : { description: namespace.description }),
+					description: namespace.description,
 					...(namespace.instructions === undefined ? {} : { instructions: namespace.instructions }),
 					tools: namespace.tools
 						.map((toolName) => tools.find((tool) => tool.name === toolName)?.jsName)
@@ -98,13 +98,10 @@ export function discover(catalog: Catalog, call: CodemodeHostCall): JsonValue | 
 			{
 				name: tool.name,
 				text: tool.description,
-				namespaceText: own === undefined ? "" : [own.name, own.description ?? "", own.instructions ?? ""].join(" "),
+				jsName: tool.jsName,
+				namespaceText: own === undefined ? "" : [own.name, own.description, own.instructions ?? ""].join(" "),
 			},
 		];
 	});
-	return rankDocuments(query, documents, limit).map((name) => {
-		const tool = tools.find((item) => item.name === name);
-		if (!tool) throw new Error(`Unknown tool ${name}`);
-		return { name: tool.jsName, description: tool.description };
-	});
+	return rankedDocuments(query, documents, limit).map(({ jsName, text }) => ({ name: jsName, description: text }));
 }

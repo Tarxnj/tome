@@ -12,6 +12,7 @@ Each conversation uses one [profile](desktop.md#switch-profiles) and, optionally
 | Change my layout or navigation                                 | Choose a [device workspace](ui-extensions.md#install-a-workspace-module)            |
 | Require a one-time decision or block a tool                    | Install an [approval policy](#add-an-approval-policy) on the host                   |
 | Ask tome to create or change a plugin                          | [Manage plugins in a chat](#manage-plugins-in-a-chat)                               |
+| Supply a model or a sign-in option                             | [Add a model provider](#add-a-model-provider) to the plugin’s agent contribution    |
 | Run trusted JavaScript on the host                             | Offer a standalone module in **Settings → Plugins**                                 |
 | Serve a new API, start a service or replace a built-in feature | Register an `AppExtension` when starting the server                                 |
 
@@ -221,6 +222,68 @@ tome checks the installed bytes before it loads a file. Node can reuse the same 
 
 Keep the extension name, file path and view IDs stable. Use a lowercase name that starts with a letter and contains only letters, digits or hyphens. Pick a version that begins with a letter or digit. Subsequent characters may include `.`, `_`, `+` and `-`. Both fields allow up to 64 characters. Change the version whenever you change the installed bytes. To change identity, remove the old offer first.
 
+### Add a model provider
+
+Use this when your model needs its own protocol or sign-in flow. For an ordinary compatible server, [enter its address in Settings](providers-and-auth.md). A provider plugin runs as trusted code and receives the requests sent to its models. Review the plugin and the destination of those requests before connecting an account.
+
+Save this local demonstration as `sample.ts`. It needs no network access. Offer it with `--offer-extension /absolute/path/sample.ts`, choose **Install** in **Settings → Plugins** and select **Sample reply** in a new chat. Send a short message. The example has a single scripted reply per process.
+
+```ts
+import { definePlugin } from "@tome/server/v1";
+import { fauxAssistantMessage, fauxProvider } from "@tome/ai";
+
+const sample = fauxProvider({
+	provider: "plugin.sample",
+	api: "sample-chat",
+	models: [{ id: "hello", name: "Sample reply" }],
+});
+sample.setResponses([fauxAssistantMessage("Your model plugin is connected.")]);
+
+export default definePlugin({
+	name: "sample",
+	version: "1",
+	agent: { providers: [sample.provider] },
+});
+```
+
+For a live model, supply a [provider](../../../packages/ai/README.md) with its own streams, catalog and authentication. The host bundles imports from `@tome/ai` and `@tome/server/v1` when it builds the file. Use `plugin.<plugin-name>` for one provider or `plugin.<plugin-name>.<suffix>` for several. Each suffix follows the plugin naming rules. Give every model its provider’s exact ID and use stable model and API identifiers in every process.
+
+The host derives the API key and OAuth choices from `provider.auth`. The API key form appears when `auth.apiKey.login` exists. Use `envApiKeyAuth` to read an owner-supplied key. For a custom login, call `interaction.prompt` for each choice, text field or secret in sequence. Return the credential only after collecting the required answers. The host stores the credential and runs the provider’s access check before choosing a chat default. Keep keys out of the plugin source, model names and descriptions. A provider that needs no login can return an empty `auth` object from its API key resolver. Review the [account lifecycle](providers-and-auth.md#plugin-providers) before changing a provider ID.
+
+Declare providers on `agent.providers` so the host and chat workers load the same set. A call to `context.auth.models.setProvider` in a startup callback changes only that process. Bump the plugin version to update the provider. A duplicate ID, another plugin’s ID, a conflicting model list or a worker reporting a different catalog prevents activation. The host and worker compare model IDs, supported inputs, reasoning options, limits and token prices, including tiered rates. Keep rates finite and nonnegative. Headers and credentials stay outside this comparison. The previous revision remains available when staging fails. If no conversation worker is running, the built-in session launcher checks a versioned update in a short-lived worker before saving it. This check loads the declarations without a conversation or credential key. It does not sign in or send a request to a model.
+
+### Publish live data with a file plugin
+
+A trusted TypeScript file can import `Type`, `defineCatalog`, `defineObject`, `provideObject`, and `sqliteObject` from `@tome/server/v1`. An offered file can use these exports outside the source checkout. The following service exposes a read-only object on the host computer.
+
+```ts
+import { Type, defineObject, definePlugin, provideObject, type HostSession } from "@tome/server/v1";
+
+const status = defineObject({
+	name: "report.state",
+	version: 1,
+	key: Type.Null(),
+	view: Type.String(),
+	methods: {},
+});
+
+export default definePlugin({
+	name: "report",
+	version: "1",
+	start() {
+		const report = provideObject<typeof status, HostSession>(status, {
+			allow: ({ principal }) => !principal.device,
+			open: () => ({ read: () => "Ready", methods: {} }),
+		});
+		return { objects: [report] };
+	},
+});
+```
+
+Open `report.state` with key `null` on the authenticated [object connection](http-api.md#event-streams-and-host-apis). The initial value is `"Ready"`. A file plugin's routes and live objects are host-only. A sandboxed panel receives no host socket credentials.
+
+Return `contributions` from `start` for entries that other services can read with `context.objects?.catalog(catalog)`. Use `context.objects?.presence` for counts and `context.objects?.invalidate` to announce changes. A duplicate catalog entry or object service rejects the replacement. Keep the old object contract compatible when you change the plugin's version. The [file plugin test](../test/host/extensions/module-updates.test.ts) exercises a live catalog over a WebSocket.
+
 ### Restore an extension
 
 1. On the host, open **Settings → Plugins → Trusted host plugins**.
@@ -231,7 +294,7 @@ A successful restore swaps the two saved revisions. You can switch back again. T
 
 ### What happens during an update
 
-The host checks the selected file and starts the optional service. Each active chat worker compares its bundle declarations with the host, including the version, tools, views, prompt sections, workflows and presence of callbacks such as approval policies. This checks which callbacks exist. Their implementation and captured values stay local to each process. tome pauses new worker launches during these checks. If a check or the save fails, the previous selection stays active. Settings sends the last change number with each action. The host returns HTTP 409 for a stale selection, a revision mismatch or an input change it detects during a rebuild. A file that no longer compiles returns HTTP 400. Refresh the list and review the current version before trying again. If the host cannot record a failed update, it reports that separately in the host log. The original failure still reaches the caller.
+The host checks the selected file and starts the optional service. Each active chat worker compares its bundle declarations with the host, including the version, provider and model identifiers, sign-in methods, tools, views, prompt sections, workflows and presence of callbacks such as approval policies. This checks which callbacks exist. Their implementation and captured values stay local to each process. tome pauses new worker launches during these checks. If a check or the save fails, the previous selection stays active. Settings sends the last change number with each action. The host returns HTTP 409 for a stale selection, a revision mismatch or an input change it detects during a rebuild. A file that no longer compiles returns HTTP 400. Refresh the list and review the current version before trying again. If the host cannot record a failed update, it reports that separately in the host log. The original failure still reaches the caller.
 
 After the host saves the selection, each worker switches to the new registrations. If a worker cannot apply the saved change, tome stops that worker. A later launch reads the selected files. Clients refresh [one view list](http-api.md#extension-views) on change or reconnect. A disconnected client can display an older view until it reconnects.
 

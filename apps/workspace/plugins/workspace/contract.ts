@@ -116,3 +116,4 @@ export const BootstrapDataSchema = Type.Object({
 });
 export type BootstrapData = Static<typeof BootstrapDataSchema>;
 export * from "./diagnostics.js";
+export * from "./pending-work.js";

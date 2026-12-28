@@ -29,7 +29,7 @@ curl -fsSL https://raw.githubusercontent.com/Tarxnj/tome/main/scripts/install.sh
 "$HOME/.local/bin/tome" --open
 ```
 
-To inspect the full source first, clone `https://github.com/Tarxnj/tome.git` and run `npm run install:app` from the checkout. Both paths use committed files and the dependency lockfile. Only the one-line installer removes its temporary checkout. The launcher at `~/.local/bin/tome` follows the active release in `~/.local/share/tome`. Add `~/.local/bin` to your PATH to use the short commands. Managed app data lives in `~/.local/share/tome/data`. A standalone source checkout defaults to `~/.tome-workspace`. Neither mode moves the other's files.
+To inspect the full source first, clone `https://github.com/Tarxnj/tome.git` and run `npm run install:app` from the checkout. Both paths use committed files and the dependency lockfile. After building, the installer removes development dependencies and keeps the committed lockfile unchanged. Only the one-line installer removes its temporary checkout. The launcher at `~/.local/bin/tome` follows the active release in `~/.local/share/tome`. Add `~/.local/bin` to your PATH to use the short commands. Managed app data lives in `~/.local/share/tome/data`. A standalone source checkout defaults to `~/.tome-workspace`. Neither mode moves the other's files.
 
 If another program uses the `tome` command, run `type -a tome` to see which executable your shell selects. Use `"$HOME/.local/bin/tome" status` for a managed installation or `npm exec --no -- tome status` from a built checkout. The installer refuses to overwrite an existing command or app shortcut. A managed Linux desktop install adds `~/.local/bin/tome-desktop` and `tome.desktop` under the user applications directory. Use `npm run install:app -- --web` from a checkout to skip these launchers.
 
@@ -266,7 +266,7 @@ Shell commands and terminals see the chat folder, temporary space and system too
 
 ## Host access choices
 
-On first launch the desktop is private. Choose **Settings → Devices → Pair a phone → Connect Tailscale** to [pair a phone](phone.md) without a separate gateway. Your choice survives host restarts. **Enable invitations** lets you share individual discussions on that network. For a short demo, [start temporary guest links](sharing.md#invite-a-guest-without-a-vpn) independently.
+On first launch the desktop is private. Choose **Settings → Devices → Connect Tailscale** to [pair a phone](phone.md) without a separate gateway. Your choice survives host restarts. **Enable invitations** lets you share individual discussions on that network. For a short demo, [start temporary guest links](sharing.md#invite-a-guest-without-a-vpn) independently.
 
 For a manually configured route, set `TOME_PHONE_ORIGIN` to use HTTPS through a proxy. Enable `TOME_SHARING=1` for [guest discussion links](sharing.md). Set `TOME_REMOTE_TASKS=1` together with `TOME_A2A_TOKEN` for [trusted computers](subagents-and-a2a.md#send-a-task-from-the-app). Restart the host to change these options. A [dedicated Linux service](hosting.md) can run independently of the launcher.
 
@@ -357,7 +357,7 @@ Home blends custom gradients and photos with the selected mode to keep labels re
 
 1. Under **Theme colors**, set **Light accent** and **Dark accent**. Enter a name and press Enter.
 2. For a color blend, choose **Gradient** under **Custom background**. Adjust **Sky color** and **Horizon color**. For an image, choose **Upload photo**. Use a JPG, PNG or WebP up to 12 MiB.
-3. Set the font, message bubbles and text size. The standard reading width is 48 rem. **Wide** allows up to 60 rem. Both fit the available space on a phone.
+3. Set the font, message bubbles and text size. The standard reading width is 48 rem. **Wide** allows up to 60 rem. Both fit the available space on a phone. [Chat activity](chat-and-voice.md#choose-how-much-activity-to-show) controls which tools and reasoning summaries open automatically on this device.
 4. Select **Export theme** to save `tome-theme.json`. Use **Import theme** on another device to apply it there.
 
 Photos stay in this browser profile and require site storage on localhost or HTTPS. The photo survives a reload. Closing a private browsing session can clear the photo. Choosing a different theme keeps the photo available. **Remove photo** deletes the local copy. You can also [describe a design in chat](ui-extensions.md#customize-by-chat) and preview it before saving.

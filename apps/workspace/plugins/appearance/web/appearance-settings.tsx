@@ -1,5 +1,6 @@
 import { WorkspaceSetting, WorkspaceChoice } from "@/extensions/workspace-context";
-import { useLanguage, useLabels, type Label } from "@/lib/language";
+import { useLanguage, useLabels } from "@/lib/language";
+import type { Label } from "@/languages/labels";
 import {
 	motions,
 	chatFonts,
@@ -19,7 +20,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { defaultPalette, gradientColors, themeChanges } from "./theme-colors";
 import { playChime } from "./reply-effect";
 import { WorkspaceBackdrop } from "./workspace-backdrop";
-import { defaultChatScene, useTheme } from "./theme";
+import { activityLevels, defaultChatScene, useTheme } from "./theme";
 import { Button } from "@/components/ui/primitives";
 import { TomeMark } from "@/components/tome-mark";
 import { ThemePicker } from "./theme-picker";
@@ -37,7 +38,7 @@ function Choice<T extends Label>({
 	value,
 	select,
 }: {
-	field: "font" | "bubbles" | "textSize" | "readingWidth" | "motion" | "sound";
+	field: "font" | "bubbles" | "textSize" | "readingWidth" | "chatActivity" | "motion" | "sound";
 	title: string;
 	choices: readonly T[];
 	value: T;
@@ -143,6 +144,8 @@ export function AppearanceSettings() {
 		setTextSize,
 		readingWidth,
 		setReadingWidth,
+		chatActivity,
+		setChatActivity,
 	} = useTheme();
 	const colors: ThemePalette = palette ?? defaultPalette;
 	function colorInput(key: "light" | "dark" | "sky" | "horizon", title: string) {
@@ -388,6 +391,13 @@ export function AppearanceSettings() {
 					select={setReadingWidth}
 				/>
 				<Choice
+					field="chatActivity"
+					title={t("Chat activity")}
+					choices={activityLevels}
+					value={chatActivity}
+					select={setChatActivity}
+				/>
+				<Choice
 					field="sound"
 					title={t("Reply sound")}
 					choices={replySounds}
@@ -425,6 +435,7 @@ export function AppearanceSettings() {
 						setChatBlur(defaultChatScene.chatBlur);
 						setTextSize(textSizes[0]);
 						setReadingWidth(readingWidths[0]);
+						setChatActivity(activityLevels[0]);
 						setFont(chatFonts[0]);
 						setBubbles(bubbleStyles[0]);
 						setMotion(motions[0]);

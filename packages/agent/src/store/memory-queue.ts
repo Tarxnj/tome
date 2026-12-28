@@ -135,7 +135,7 @@ function drainForStart(host: MemoryRecords, conversationId: ConversationId, runI
 	const drainedSettled: SettledSubmissionRecord[] = [];
 	let input: SubmissionRecord | undefined;
 	let entry: EntryRecord | undefined;
-	for (const id of host.submissionsByConv.get(conversationId) ?? []) {
+	for (const id of host.submissionIds(conversationId)) {
 		const sub = host.requireSubmission(id);
 		if (sub.status !== "queued") continue;
 		if (sub.draft.type === "input") {
@@ -144,8 +144,7 @@ function drainForStart(host: MemoryRecords, conversationId: ConversationId, runI
 			host.storeSubmission(id, input);
 			break;
 		}
-		const write = applyQueuedWrite(host, sub, now, runId);
-		if (!write) continue;
+		const write = requireStored(applyQueuedWrite(host, sub, now, runId), "queued write");
 		drainedSettled.push(write.settled);
 		if (write.entry) drainedEntries.push(write.entry);
 	}
@@ -173,9 +172,10 @@ export async function admitSubmission(
 			request = { ...options };
 		return host.serialize(() => admitSubmission(host, conversationId, saved, request));
 	}
+	const { now } = options;
 	host.requireConversation(conversationId);
 	draft = cloneJson(draft);
-	validateSubmissionDraft(draft, options.now);
+	validateSubmissionDraft(draft, now);
 	if (draft.requestId !== undefined) {
 		const existingId = host.submissionByRequest.get(`${conversationId}:${draft.requestId}`);
 		if (existingId !== undefined) {
@@ -185,16 +185,22 @@ export async function admitSubmission(
 		}
 	}
 
+	const createRunId = () => {
+		const before = host.revision;
+		const runId = options.runIdFactory();
+		if (host.revision !== before) throw new Error("State changed during submission admission");
+		return runId;
+	};
 	const active = host.activeRuns.get(conversationId);
 	const id = parseSubmissionId(host.nextSubmissionId);
-	const base = submissionFields(id, conversationId, draft, options.now);
+	const base = submissionFields(id, conversationId, draft, now);
 	const register = (
 		fields: Pick<SubmissionRecord, "status" | "entryId" | "runId" | "settlement">,
 	): SubmissionRecord => {
 		const record = { ...base, ...fields };
 		host.storeSubmission(id, record);
 		host.nextSubmissionId++;
-		requireStored(host.submissionsByConv.get(conversationId), "submission index").push(id);
+		host.submissionIds(conversationId).push(id);
 		if (draft.requestId !== undefined) host.submissionByRequest.set(`${conversationId}:${draft.requestId}`, id);
 		return record;
 	};
@@ -208,7 +214,7 @@ export async function admitSubmission(
 			return { action: "stale", submission: stale, duplicate: false };
 		}
 		if (!active) {
-			const entry = host.appendOne(conversationId, draft.entry, options.now);
+			const entry = host.appendOne(conversationId, draft.entry, now);
 			const done = register({
 				status: "done",
 				entryId: entry.id,
@@ -224,8 +230,8 @@ export async function admitSubmission(
 
 	if (draft.type === "continue") {
 		if (active) throw new ConversationBusy(conversationId);
-		const runId = options.runIdFactory();
-		const start = drainForStart(host, conversationId, runId, options.now);
+		const runId = createRunId();
+		const start = drainForStart(host, conversationId, runId, now);
 		const placed = register({
 			status: "placed",
 			runId,
@@ -233,7 +239,7 @@ export async function admitSubmission(
 		host.activeRuns.set(conversationId, {
 			runId,
 			pendingDispatch: true,
-			startedAt: options.now,
+			startedAt: now,
 			turn: 0,
 			submissions: start.input ? [start.input.id, id] : [id],
 			...start.firstEntry,
@@ -244,7 +250,7 @@ export async function admitSubmission(
 	const delivery = draft.whenBusy ?? "followUp";
 	if (active) {
 		if (delivery === "reject") throw new ConversationBusy(conversationId);
-		buildInputEntry(draft, options.now);
+		buildInputEntry(draft, now);
 		const queued = register({
 			status: "queued",
 		});
@@ -252,18 +258,18 @@ export async function admitSubmission(
 	}
 
 	if (draft.whenIdle === "reject") throw new ConversationIdle(conversationId);
-	if (host.submissionsByConv.get(conversationId)?.some((sid) => host.submissions.get(sid)?.status === "queued")) {
-		buildInputEntry(draft, options.now);
-		const runId = options.runIdFactory();
+	if (host.submissionIds(conversationId).some((sid) => host.requireSubmission(sid).status === "queued")) {
+		buildInputEntry(draft, now);
+		const runId = createRunId();
 		const queuedNew = register({
 			status: "queued",
 		});
-		const start = drainForStart(host, conversationId, runId, options.now);
+		const start = drainForStart(host, conversationId, runId, now);
 		const placed = requireStored(start.input, "queued input");
 		host.activeRuns.set(conversationId, {
 			runId,
 			pendingDispatch: true,
-			startedAt: options.now,
+			startedAt: now,
 			turn: 0,
 			submissions: [placed.id],
 			...start.firstEntry,
@@ -277,9 +283,9 @@ export async function admitSubmission(
 		};
 	}
 
-	const entryDraft = buildInputEntry(draft, options.now);
-	const runId = options.runIdFactory();
-	const entry = host.appendOne(conversationId, entryDraft, options.now);
+	const entryDraft = buildInputEntry(draft, now);
+	const runId = createRunId();
+	const entry = host.appendOne(conversationId, entryDraft, now);
 	const placed = register({
 		status: "placed",
 		entryId: entry.id,
@@ -288,7 +294,7 @@ export async function admitSubmission(
 	host.activeRuns.set(conversationId, {
 		runId,
 		pendingDispatch: true,
-		startedAt: options.now,
+		startedAt: now,
 		turn: 0,
 		submissions: [id],
 		firstEntryId: entry.id,
@@ -357,7 +363,7 @@ export async function drainBoundary(
 		return empty;
 	}
 
-	const subIds = host.submissionsByConv.get(conversationId) ?? [];
+	const subIds = host.submissionIds(conversationId);
 	const queued = subIds.map((sid) => host.requireSubmission(sid)).filter((s) => s.status === "queued");
 
 	for (const sub of queued) {
@@ -471,7 +477,7 @@ export async function settleRun(
 	const ownsRun = active?.runId === options.runId;
 
 	const settled: SettledSubmissionRecord[] = [];
-	const subIds = host.submissionsByConv.get(conversationId) ?? [];
+	const subIds = host.submissionIds(conversationId);
 	if (ownsRun && options.settlement.status === "done" && options.continuation !== undefined) {
 		const queued = subIds
 			.map((id) => host.requireSubmission(id))
@@ -480,8 +486,7 @@ export async function settleRun(
 			const continuation = buildInputEntry({ type: "input", content: options.continuation }, options.now);
 			const entries: EntryRecord[] = [];
 			for (const submission of queued) {
-				const write = applyQueuedWrite(host, submission, options.now);
-				if (!write) continue;
+				const write = requireStored(applyQueuedWrite(host, submission, options.now), "queued write");
 				settled.push(write.settled);
 				if (write.entry) entries.push(write.entry);
 			}
@@ -506,6 +511,8 @@ export async function settleRun(
 	}
 
 	const retained = ownsRun && options.retainActiveRun === true;
+	let nextRun: SettleRunResult["nextRun"];
+	const appendedEntries: EntryRecord[] = [];
 	if (ownsRun && !retained) {
 		host.activeRuns.delete(conversationId);
 		for (const [compound, record] of host.progress) {
@@ -514,11 +521,6 @@ export async function settleRun(
 			}
 		}
 		host.changed();
-	}
-
-	let nextRun: SettleRunResult["nextRun"];
-	const appendedEntries: EntryRecord[] = [];
-	if (ownsRun && !retained) {
 		const queued = subIds
 			.map((id) => host.requireSubmission(id))
 			.filter((submission) => submission.status === "queued");
@@ -558,7 +560,7 @@ export async function withdrawQueuedSubmissions(
 	if (host.mustWait()) return host.serialize(() => withdrawQueuedSubmissions(host, conversationId, reason));
 	host.requireConversation(conversationId);
 	const withdrawn: SettledSubmissionRecord[] = [];
-	for (const sid of host.submissionsByConv.get(conversationId) ?? []) {
+	for (const sid of host.submissionIds(conversationId)) {
 		const sub = host.requireSubmission(sid);
 		if (sub.status === "queued" && sub.type === "input") {
 			const done: SettledSubmissionRecord = {

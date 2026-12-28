@@ -4,7 +4,7 @@
 
 Source: [`packages/spine/src/json.ts`](../../../packages/spine/src/json.ts).
 
-10 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+11 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -18,3 +18,4 @@ Source: [`packages/spine/src/json.ts`](../../../packages/spine/src/json.ts).
 | [`isRecord`](../declarations/spine/json.md#symbol-isrecord) | runtime | function | `isRecord` |
 | [`jsonEqual`](../declarations/spine/json.md#symbol-jsonequal) | runtime | function | `jsonEqual` |
 | [`parseJson`](../declarations/spine/json.md#symbol-parsejson) | runtime | function | `parseJson` |
+| [`stringifyJson`](../declarations/spine/json.md#symbol-stringifyjson) | runtime | function | `stringifyJson` |

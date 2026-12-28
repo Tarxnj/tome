@@ -10,7 +10,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { tryProcessLock } from "@tome/spine/sqlite/node";
 import { prepareDataDirectory } from "./security.js";
 import { systemErrorCode } from "./system-error.js";
 
@@ -77,13 +77,11 @@ function removeMarker(path: string, expected?: string) {
 export function acquireServerLock(directory: string, port: number): ServerLock {
 	const dataDir = prepareDataDirectory(directory);
 	// SQLite releases this lock on process exit. It never locks the application database.
-	const owner = join(dataDir, "owner.sqlite");
-	checkLockFile(owner);
-	const guard = new DatabaseSync(owner);
+	const guard = tryProcessLock(join(dataDir, "owner.sqlite"));
+	if (!guard) throw new Error("tome is already running in this data directory.");
 	const path = join(dataDir, "server.lock");
 	const marker = JSON.stringify({ pid: process.pid, port, startedAt: new Date().toISOString() });
 	try {
-		guard.exec("BEGIN IMMEDIATE");
 		checkLegacyOwner(path);
 		const temporary = `${path}.${randomUUID()}`;
 		const file = openSync(temporary, "wx", 0o600);
@@ -99,9 +97,7 @@ export function acquireServerLock(directory: string, port: number): ServerLock {
 			throw error;
 		}
 	} catch (error) {
-		guard.close();
-		if (error instanceof Error && "errcode" in error && error.errcode === 5)
-			throw new Error("tome is already running in this data directory.");
+		guard.release();
 		throw error;
 	}
 	let released = false;
@@ -110,7 +106,7 @@ export function acquireServerLock(directory: string, port: number): ServerLock {
 			if (released) return;
 			released = true;
 			removeMarker(path, marker);
-			guard.close();
+			guard.release();
 		},
 	};
 }

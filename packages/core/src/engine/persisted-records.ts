@@ -1,7 +1,7 @@
 import { readSubscriptions } from "./signal-validation.ts";
 import { parseJson } from "@tome/spine/json";
 import { decodeRunSummary, type RunSummaryRow, type PersistedRunRecord } from "./run-record.ts";
-import type { EngineJsonValue, SignalSubscription } from "./durable-engine.ts";
+import type { EngineJsonValue, RunOutcome, SignalSubscription } from "./durable-engine.ts";
 
 export type SqlNumber = number | string | bigint;
 /** Driver-specific number columns in a stored workflow run. */
@@ -103,10 +103,18 @@ export function decodeWaits(row: WaitRow) {
 	};
 }
 
+/** Apply a previously committed cancellation before publishing a normal or recovered outcome. */
+export function decodeCancellationRequest(
+	row: Pick<PersistedRunRow<SqlNumber>, "cancel_requested" | "cancel_reason">,
+): Extract<RunOutcome, { status: "cancelled" }> | undefined {
+	const flag = storedInteger(row.cancel_requested);
+	if (flag === 0) return;
+	if (flag !== 1) throw new TypeError("Invalid stored cancellation flag");
+	return { status: "cancelled", ...(row.cancel_reason === null ? {} : { reason: row.cancel_reason }) };
+}
+
 /** Decode a full SQL run, including driver-specific integer representations. */
 export function decodePersistedRun(row: PersistedRunRow<SqlNumber>): PersistedRunRecord {
-	const cancelled = storedInteger(row.cancel_requested);
-	if (cancelled !== 0 && cancelled !== 1) throw new TypeError("Invalid stored cancellation flag");
 	const leaseExpiresAt = nullableInteger(row.lease_expires_at);
 	const settledAt = nullableInteger(row.settled_at);
 	return {
@@ -119,7 +127,7 @@ export function decodePersistedRun(row: PersistedRunRow<SqlNumber>): PersistedRu
 		reclaimCount: storedInteger(row.reclaim_count),
 		...(row.heartbeat_json === null ? {} : { heartbeat: parseJson(row.heartbeat_json) }),
 		...decodeWaits(row),
-		cancelRequested: cancelled === 1,
+		cancelRequested: decodeCancellationRequest(row) !== undefined,
 		...(row.cancel_reason === null ? {} : { cancelReason: row.cancel_reason }),
 		createdAt: storedInteger(row.created_at),
 		updatedAt: storedInteger(row.updated_at),

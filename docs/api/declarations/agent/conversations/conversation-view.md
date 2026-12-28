@@ -8,7 +8,7 @@ Source: [`packages/agent/src/conversations/conversation-view.ts`](../../../../..
 
 Kind: class.
 
-[Source declaration](../../../../../packages/agent/src/conversations/conversation-view.ts#L165).
+[Source declaration](../../../../../packages/agent/src/conversations/conversation-view.ts#L164).
 
 ```ts
 export declare class ConversationLiveProjection {
@@ -24,9 +24,9 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `current` | [Source](../../../../../packages/agent/src/conversations/conversation-view.ts#L168) |
-| `accept` | [Source](../../../../../packages/agent/src/conversations/conversation-view.ts#L173) |
-| `clear` | [Source](../../../../../packages/agent/src/conversations/conversation-view.ts#L236) |
+| `current` | [Source](../../../../../packages/agent/src/conversations/conversation-view.ts#L167) |
+| `accept` | [Source](../../../../../packages/agent/src/conversations/conversation-view.ts#L172) |
+| `clear` | [Source](../../../../../packages/agent/src/conversations/conversation-view.ts#L235) |
 
 Referenced declarations: [`AgentStreamEvent`](../stream/agent-stream-events.md#symbol-agentstreamevent), [`ConversationId`](record-ids.md#symbol-conversationid), [`ConversationLiveState`](conversation-view.md#symbol-conversationlivestate).
 
@@ -80,7 +80,7 @@ Referenced declarations: [`ConversationLiveState`](conversation-view.md#symbol-c
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/conversations/conversation-view.ts#L156).
+[Source declaration](../../../../../packages/agent/src/conversations/conversation-view.ts#L155).
 
 ```ts
 export type ConversationViewOptions = {

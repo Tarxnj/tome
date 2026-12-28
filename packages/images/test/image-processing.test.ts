@@ -1,5 +1,5 @@
 import { PhotonImage } from "@silvia-odwyer/photon/photon_rs.js";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import {
 	detectSupportedImageMimeType,
 	detectSupportedImageMimeTypeOf,
@@ -197,4 +197,25 @@ it("keeps the rest of a model request when an image processor rejects with an un
 		content: [caption],
 		notes: ["An image (image/png) cannot be prepared for the model and was left out."],
 	});
+});
+
+it("reports format conversion independently from resizing and rejects zero-sized decodes", async () => {
+	const processor = await createNodePhotonImages({ worker: false });
+	const source = new PhotonImage(new Uint8Array(8).fill(255), 1, 2);
+	const bytes = source.get_bytes();
+	source.free();
+	const limits = { maxWidth: 8, maxHeight: 8, maxBytes: 5000 };
+	const converted = await processor.prepare(bytes, "image/gif", limits);
+	expect(converted).toMatchObject({ mimeType: "image/png", convertedFrom: "image/gif" });
+	expect(converted).not.toHaveProperty("resized");
+	expect((await processor.prepare(bytes, "image/png", { ...limits, maxHeight: 1 }))?.resized).toEqual({
+		from: { width: 1, height: 2 },
+		to: { width: 1, height: 1 },
+	});
+	const width = vi.spyOn(PhotonImage.prototype, "get_width").mockReturnValue(0);
+	try {
+		expect(await processor.prepare(bytes, "image/gif", limits)).toBeUndefined();
+	} finally {
+		width.mockRestore();
+	}
 });

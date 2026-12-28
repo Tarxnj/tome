@@ -62,6 +62,6 @@ The llama.cpp adapter turns chat-model token probabilities into classifier answe
 
 Choice questions support 2 to 62 options. Score questions support 2 to 10 levels. Boolean labels are `Yes` and `No`. The adapter caches labels per server and model only after each label resolves to a distinct reply token. A later call can retry a failed mapping.
 
-All question shapes are checked before the first request. Each question uses a shared prompt prefix and its own final labeled question. Missing labels cause deeper probability reads before the call fails. Temperature must be finite and positive. It divides label log-probabilities before normalization.
+All question shapes are checked before the first request. Each question uses a shared prompt prefix and its own final labeled question. Missing labels cause deeper probability reads before the call fails. Temperature must be finite and positive. It scales label log-probabilities before normalization. A nonfinite log-probability for an answer label fails the complete result with empty answers, including when an earlier question succeeded.
 
 The adapter sends request hooks for probability reads. Tokenization and template requests do not invoke those hooks. A timeout applies separately to every HTTP attempt. Caller cancellation ends the caller's request. Retry policies do not make external requests exactly once.

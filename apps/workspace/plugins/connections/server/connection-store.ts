@@ -1,9 +1,15 @@
 import { HttpError } from "@tome/spine/http";
-import { sameAppEndpoint } from "@tome/shared";
+import {
+	sameAppEndpoint,
+	type A2aPeerConfig,
+	type McpServerConfig,
+	type McpEndpoint,
+	McpEndpointSchema,
+	trySchema,
+} from "@tome/shared";
 import { randomUUID } from "node:crypto";
 import { retireMcpAccess } from "../../approvals/server/mcp-approvals.js";
 import type { SqliteDatabase, SqliteExecutor } from "@tome/spine/sqlite";
-import { type A2aPeerConfig, type McpServerConfig, type McpEndpoint, McpEndpointSchema, trySchema } from "@tome/shared";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { parseJsonStringArray } from "../../../src/storage/database-records.js";

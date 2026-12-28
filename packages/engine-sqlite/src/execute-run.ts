@@ -1,4 +1,5 @@
 import { cloneJson, parseJson } from "@tome/spine/json";
+import { insertRun } from "./run-admission.ts";
 import { createStep } from "./execute-step.ts";
 import { assertNoWaitCycle } from "./child-waits.ts";
 import { takeSignal } from "./signal-delivery.ts";
@@ -15,7 +16,6 @@ import {
 	resolveWakeAt,
 	snapshotSignalWait,
 	readTrace,
-	encodeSignalSchemas,
 	SignalValidationError,
 	decodeRunOutcome,
 	snapshotRunOptions,
@@ -160,7 +160,6 @@ export async function executeRun(host: ExecutionHost, row: RunRow, exec: ActiveE
 	};
 
 	const scheduleActivityHeartbeat = (value?: EngineJsonValue): void => {
-		if (host.isClosing() || exec.leaseLost) return;
 		const details = value === undefined ? undefined : cloneJson(value);
 		const nowMs = host.now();
 		const elapsed = nowMs - lastHeartbeatSentAt;
@@ -218,7 +217,7 @@ export async function executeRun(host: ExecutionHost, row: RunRow, exec: ActiveE
 			exec.leaseLost = true;
 			const err = new LeaseLostError(row.run_id);
 			abortPassInfra(err);
-			if (!exec.controller.signal.aborted) exec.controller.abort(err);
+			exec.controller.abort(err);
 			throw err;
 		}
 	};
@@ -536,28 +535,12 @@ export async function executeRun(host: ExecutionHost, row: RunRow, exec: ActiveE
 								) {
 									throw new ChildOwnershipError(`Run ${options.runId} already has different ownership`);
 								}
-								const created = await tx.runCounted(
-									`INSERT OR IGNORE INTO ${host.prefix}runs (
-										run_id, workflow, version, concurrency_key, status, input_json, trace_json,
-										parent_run_id, parent_close_policy, supervision, signal_schemas_json, definition_revision, cancel_requested, created_at, updated_at
-									) VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
-									options.runId,
-									options.workflow,
-									childDef.version ?? 1,
-									options.concurrencyKey ?? null,
-									JSON.stringify(options.input),
-									(options.trace ?? trace) === undefined ? null : JSON.stringify(options.trace ?? trace),
-									row.run_id,
-									policy,
-									childDef.supervision ?? row.supervision,
-									encodeSignalSchemas(childDef),
-									await workflowRevision(childDef),
-									now,
-									now,
-								);
-								if (created > 0) await host.beforeStartTx(tx, options.runId, options.workflow, row.run_id);
+								if (!existing) {
+									const child = options.trace === undefined && trace ? { ...options, trace } : options;
+									await insertRun(host, tx, child, childDef, now, { row, policy });
+								}
 								const childKind = activityChildKeys.has(stepKey) ? "activity_child" : "child";
-								await tx.run(
+								const recorded = await tx.runCounted(
 									`INSERT OR IGNORE INTO ${host.prefix}journal (run_id, step_key, kind, status, value_json, created_at)
 									 VALUES (?, ?, ?, 'ok', ?, ?)`,
 									row.run_id,
@@ -566,6 +549,7 @@ export async function executeRun(host: ExecutionHost, row: RunRow, exec: ActiveE
 									JSON.stringify(options.runId),
 									now,
 								);
+								if (!recorded) throw new Error(`Could not record child run ${options.runId}`);
 								journalCache.set(jk, {
 									run_id: row.run_id,
 									step_key: jk,
@@ -802,37 +786,13 @@ export async function executeRun(host: ExecutionHost, row: RunRow, exec: ActiveE
 			return;
 		}
 
-		if (pass.kind === "settled") {
-			if (exec.controller.signal.aborted) {
-				const latestRow = await host.db.get<RunRow>(
-					`SELECT * FROM ${host.prefix}runs WHERE run_id = ?`,
-					row.run_id,
-				);
-				await host.settleRun(row.run_id, exec.leaseEpoch, {
-					status: "cancelled",
-					...(latestRow?.cancel_reason ? { reason: latestRow.cancel_reason } : {}),
-				});
-				return;
-			}
-			await host.settleRun(row.run_id, exec.leaseEpoch, {
-				status: "completed",
-				value: pass.value,
-			});
-			return;
-		}
-
-		const latestRow = await host.db.get<RunRow>(`SELECT * FROM ${host.prefix}runs WHERE run_id = ?`, row.run_id);
-		if (exec.controller.signal.aborted || latestRow?.cancel_requested === 1) {
-			await host.settleRun(row.run_id, exec.leaseEpoch, {
-				status: "cancelled",
-				...(latestRow?.cancel_reason ? { reason: latestRow.cancel_reason } : {}),
-			});
-		} else {
-			await host.settleRun(row.run_id, exec.leaseEpoch, {
-				status: "failed",
-				error: extractErrorMeta(pass.error),
-			});
-		}
+		// Settlement reads the cancellation request and reason under the lease fence.
+		const outcome: RunOutcome = exec.controller.signal.aborted
+			? { status: "cancelled" }
+			: pass.kind === "settled"
+				? { status: "completed", value: pass.value }
+				: { status: "failed", error: extractErrorMeta(pass.error) };
+		await host.settleRun(row.run_id, exec.leaseEpoch, outcome);
 	} finally {
 		settled = true;
 		heartbeatThrottleTimer?.();

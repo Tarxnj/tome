@@ -1,5 +1,5 @@
 import { compareRecordKeys } from "@tome/core/engine";
-import { copyJson } from "@tome/spine/json";
+import { documentFork } from "./fork-documents.ts";
 import { type ConversationId, validateStorageKey } from "../conversations/record-ids.ts";
 import {
 	checkedBody,
@@ -25,6 +25,19 @@ type MemoryDocumentContext = {
 	sequence(): number;
 	conversation(id: ConversationId): void;
 };
+
+function saveVersion(versions: StoredDocument[], record: StoredDocument): void {
+	const current = versions.at(-1);
+	if (
+		current &&
+		(current.sequence === record.sequence ||
+			(record.history === "latest" && current.history === "latest" && current.incarnation === record.incarnation))
+	) {
+		versions[versions.length - 1] = record;
+	} else {
+		versions.push(record);
+	}
+}
 
 export class MemoryDocumentStorage implements DocumentStorage {
 	readonly #context: MemoryDocumentContext;
@@ -98,8 +111,7 @@ export class MemoryDocumentStorage implements DocumentStorage {
 					identity,
 					sequence: this.#context.sequence(),
 				};
-				if (versions.at(-1)?.sequence === record.sequence) versions[versions.length - 1] = record;
-				else versions.push(record);
+				saveVersion(versions, record);
 				this.#versions.set(key, versions);
 			}
 			return outcome.result;
@@ -124,9 +136,7 @@ export class MemoryDocumentStorage implements DocumentStorage {
 		if (liveVersions.length === 0) return;
 		const sequence = this.#context.sequence();
 		for (const { versions, current } of liveVersions) {
-			const record = { ...current, retired: true, sequence };
-			if (current.sequence === sequence) versions[versions.length - 1] = record;
-			else versions.push(record);
+			saveVersion(versions, { ...current, retired: true, sequence });
 		}
 	}
 	fork(
@@ -134,37 +144,18 @@ export class MemoryDocumentStorage implements DocumentStorage {
 		atSequence: number,
 		ancestry: readonly { readonly id: ConversationId; readonly maxSequence: number }[],
 	): void {
-		const candidates = new Map<string, StoredDocument>();
+		const fork = documentFork(childId, atSequence);
 		for (const ancestor of ancestry) {
 			for (const versions of this.#versions.values()) {
 				const record = versions.findLast((item) => item.sequence <= ancestor.maxSequence);
 				if (record?.identity.scope.kind !== "conversation" || record.identity.scope.conversationId !== ancestor.id)
 					continue;
-				const key = JSON.stringify([record.identity.name, record.identity.key]);
-				if (!candidates.has(key)) candidates.set(key, record);
-			}
-		}
-		for (const record of candidates.values()) {
-			if (record.forkPolicy === "initial") continue;
-			let chosen: StoredDocument | undefined = record;
-			if (record.forkPolicy === "asOf") {
-				chosen = undefined;
-				for (const ancestor of ancestry) {
-					const identity = {
-						...record.identity,
-						scope: { kind: "conversation" as const, conversationId: ancestor.id },
-					};
-					chosen = this.#versions
-						.get(documentKey(identity))
-						?.findLast((item) => item.sequence <= Math.min(atSequence, ancestor.maxSequence));
-					if (chosen) break;
+				if (fork.include(record)) {
+					const earlier = versions.findLast((item) => item.sequence <= atSequence);
+					if (earlier) fork.include(earlier);
 				}
 			}
-			if (!chosen || chosen.retired || chosen.forkPolicy === "initial") continue;
-			const identity = { ...record.identity, scope: { kind: "conversation" as const, conversationId: childId } };
-			this.#versions.set(documentKey(identity), [
-				{ ...chosen, identity, incarnation: 1, sequence: atSequence, value: copyJson(chosen.value) },
-			]);
 		}
+		for (const copy of fork.copies()) this.#versions.set(documentKey(copy.identity), [detachedDocument(copy)]);
 	}
 }

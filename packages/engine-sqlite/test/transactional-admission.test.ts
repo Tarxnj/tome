@@ -328,3 +328,18 @@ describe("SQLite transaction-bound workflow admission", () => {
 		}
 	});
 });
+
+it("admits races over a shared transaction once, including the start hook", async () => {
+	const fixture = await setup();
+	const { store, engine, db } = fixture;
+	const job = { runId: "raced", workflow: "custom.atomic", input: null };
+	try {
+		const results = await store.transaction((tx) =>
+			Promise.all([engine.startRunInTransaction(tx, job), engine.startRunInTransaction(tx, job)]),
+		);
+		expect(results.map((result) => result.created).sort()).toEqual([false, true]);
+		expect(await db.all("SELECT * FROM start_hooks")).toEqual([{ run_id: "raced" }]);
+	} finally {
+		await fixture.close();
+	}
+});

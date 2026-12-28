@@ -1,3 +1,4 @@
+import type { Provider } from "@tome/ai";
 import { definePlugin, type AppExtension } from "@tome/server/v1";
 import type { createTestHost } from "@tome/server/v1/testing";
 
@@ -17,6 +18,9 @@ const files: Parameters<typeof createTestHost>[0] = {
 	offeredExtensions: ["counter.ts"],
 	watchExtensions: true,
 };
+export function supportModels(provider: Provider): AppExtension {
+	return definePlugin({ name: "support", version: "1", agent: { providers: [provider] } });
+}
 void [service, agentPlugin, workspace, files];
 
 // @ts-expect-error The host assigns the version of the plugin protocol.

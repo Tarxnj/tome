@@ -34,6 +34,11 @@ const fixture = path.join(root, "packages", "browser", "test", "fixtures");
 const unshimmedPublicBuilds = [];
 for (const [entry, symbol] of [
 	["@tome/browser", "openBrowserRuntime"],
+	["@tome/spine", "PluginHost"],
+	["@tome/spine/sync", "EventHub"],
+	["@tome/spine/http/fetch", "createFetchHandler"],
+	["@tome/spine/objects", "ObjectHost"],
+	["@tome/spine/jobs", "openJobs"],
 	["@tome/agent", "createRuntime"],
 	["@tome/engine-sqlite", "SqliteDurableEngine"],
 ]) {

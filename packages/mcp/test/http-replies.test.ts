@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { HttpMcpTransport, McpClient } from "../src/index.ts";
 
 const ping = { jsonrpc: "2.0", id: 1, method: "ping" } as const;
@@ -200,5 +200,164 @@ it("ignores stray response bodies on acknowledgement so notifications cannot hol
 	} finally {
 		await transport.close();
 		await acknowledged.catch(() => undefined);
+	}
+});
+
+it("bounds reconnects even if each broken feed ends in an invalid envelope and a partial ID", async () => {
+	vi.useFakeTimers();
+	const lastIds: (string | null)[] = [];
+	const transport = new HttpMcpTransport({
+		url,
+		fetch: async (_url, init) => {
+			lastIds.push(new Headers(init?.headers).get("last-event-id"));
+			return new Response("id: bogus\ndata: {}\n\nid: partial", {
+				headers: { "content-type": "text/event-stream" },
+			});
+		},
+	});
+	const controller = new AbortController();
+	try {
+		const listening = transport.listen(controller.signal).catch((error: unknown) => error);
+		await vi.advanceTimersByTimeAsync(7500);
+		expect(lastIds).toEqual([null, null, null, null, null]);
+		expect(await listening).toMatchObject({ message: expect.stringContaining("did not recover") });
+	} finally {
+		controller.abort();
+		await transport.close();
+		vi.useRealTimers();
+	}
+});
+
+it("ignores responses on a standalone feed and propagates permanent failures", async () => {
+	const received: unknown[] = [];
+	const transport = new HttpMcpTransport({
+		url,
+		fetch: async () =>
+			new Response('data: {"jsonrpc":"2.0","id":1,"result":true}\n\ndata: invalid\n\n', {
+				headers: { "content-type": "text/event-stream" },
+			}),
+	});
+	transport.onmessage = (message) => received.push(message);
+	await expect(transport.listen(new AbortController().signal)).rejects.toThrow(SyntaxError);
+	expect(received).toEqual([]);
+	await transport.close();
+	await expect(transport.send(ping)).rejects.toThrow("closed");
+});
+
+it.each(["subscriptions/listen", "tools/call"])("handles a lost %s stream without a resume ID", async (method) => {
+	const transport = new HttpMcpTransport({
+		url,
+		fetch: async () =>
+			new Response(
+				new ReadableStream({
+					start(controller) {
+						controller.error(new TypeError("network offline"));
+					},
+				}),
+				{ headers: { "content-type": "text/event-stream" } },
+			),
+	});
+	await expect(transport.send({ ...ping, method })).rejects.toThrow(
+		method === "subscriptions/listen" ? "subscription closed" : "network offline",
+	);
+	await transport.close();
+});
+
+it("resumes a transport read failure once over GET and never resends a POST", async () => {
+	const calls: string[] = [];
+	const transport = new HttpMcpTransport({
+		url,
+		fetch: async (_url, init) => {
+			calls.push(init?.method ?? "");
+			if (init?.method === "GET")
+				return new Response('data: {"jsonrpc":"2.0","id":1,"result":7}\n\n', {
+					headers: { "content-type": "text/event-stream" },
+				});
+			let started = false;
+			return new Response(
+				new ReadableStream({
+					pull(controller) {
+						if (started) controller.error(new TypeError("reset"));
+						else controller.enqueue(new TextEncoder().encode("id: resume\n\n"));
+						started = true;
+					},
+				}),
+				{ headers: { "content-type": "text/event-stream" } },
+			);
+		},
+	});
+	const client = new McpClient({ transport });
+	try {
+		await expect(client.request("publish")).resolves.toBe(7);
+		expect(calls).toEqual(["POST", "GET"]);
+	} finally {
+		await client.close();
+	}
+});
+
+it("rejects empty subscriptions and discards a cancelled batch's trailing messages", async () => {
+	const stop = new AbortController();
+	const responses = [
+		new Response(null, { status: 202 }),
+		Response.json([{ jsonrpc: "2.0", id: 1, result: { protocolVersion: 12 } }, notification]),
+	];
+	const transport = new HttpMcpTransport({ url, fetch: async () => responses.shift() ?? Response.error() });
+	await expect(transport.send({ ...ping, method: "subscriptions/listen" })).rejects.toThrow(
+		"Missing MCP event stream",
+	);
+	const received: unknown[] = [];
+	transport.onmessage = (reply) => {
+		received.push(reply);
+		stop.abort();
+	};
+	await transport.send({ ...ping, method: "initialize" }, { signal: stop.signal });
+	expect(received).toEqual([{ jsonrpc: "2.0", id: 1, result: { protocolVersion: 12 } }]);
+	await transport.close();
+});
+
+it("keeps a session when the caller cancels while reading an HTTP error", async () => {
+	const started = Promise.withResolvers<void>();
+	const stop = new AbortController();
+	const transport = new HttpMcpTransport({
+		url,
+		timeoutMs: 0,
+		fetch: async (_url, init) => {
+			if (init?.method === "DELETE") return new Response(null, { status: 204 });
+			if (!new Headers(init?.headers).has("mcp-session-id"))
+				return new Response(null, { status: 202, headers: { "mcp-session-id": "session" } });
+			return new Response(
+				new ReadableStream(
+					{
+						pull() {
+							started.resolve();
+						},
+					},
+					{ highWaterMark: 0 },
+				),
+				{ status: 404 },
+			);
+		},
+	});
+	await transport.send(notification);
+	const request = transport.send(ping, { signal: stop.signal });
+	await started.promise;
+	stop.abort();
+	await request;
+	await new Promise<void>((resolve) => setImmediate(resolve));
+	expect(transport.sessionId).toBe("session");
+	await transport.close();
+});
+
+it("backs off on temporary HTTP errors and respects an unsupported event feed", async () => {
+	const statuses = [503, 405];
+	const transport = new HttpMcpTransport({
+		url,
+		fetch: async () => new Response(null, { status: statuses.shift() ?? 500 }),
+	});
+	try {
+		await transport.listen(new AbortController().signal);
+		expect(statuses).toEqual([]);
+	} finally {
+		await transport.close();
 	}
 });

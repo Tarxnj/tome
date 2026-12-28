@@ -1,6 +1,15 @@
 import { expectPresent } from "../../../test/expect-present.ts";
 import { afterEach, expect, test, vi } from "vitest";
-import { boundOutput, OutputBuffer, Progress, sanitizeOutput, truncateHead, truncateHeadOf } from "../src/output.ts";
+import {
+	characterEnd,
+	ownedSlice,
+	boundOutput,
+	OutputBuffer,
+	Progress,
+	sanitizeOutput,
+	truncateHead,
+	truncateHeadOf,
+} from "../src/output.ts";
 
 test("stopping progress cancels a pending wall-clock update and prevents later writes", async () => {
 	vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
@@ -18,6 +27,7 @@ test("stopping progress cancels a pending wall-clock update and prevents later w
 		await new Promise<void>((resolve) => setImmediate(resolve));
 		progress.mark();
 		await progress.stop();
+		await progress.markAndWait();
 		await vi.advanceTimersByTimeAsync(200);
 		expect(write).toHaveBeenCalledOnce();
 		expect(errors).toEqual([]);
@@ -279,4 +289,23 @@ test.each([
 	expect(expected.text).toEqual(text);
 	expect(bytes).toBe(new TextEncoder().encode(text).length);
 	expect(stream.snapshot()).toEqual(expected);
+});
+
+test("keeps full Unicode suffixes at the byte boundary and distinguishes exhausted budgets", () => {
+	const encoded = new TextEncoder().encode("家");
+	expect(characterEnd(encoded, encoded.length)).toBe(encoded.length);
+	expect(characterEnd(encoded, 2)).toBe(0);
+	expect(ownedSlice("_家", 1)).toBe("家");
+	expect(truncateHead("note")).toMatchObject({ content: "note", truncated: false });
+	expect(truncateHead("body", { maxLines: 0 })).toMatchObject({
+		content: "",
+		truncatedBy: "lines",
+		firstLineExceedsLimit: false,
+	});
+	expect(truncateHead("body", { maxLines: 0, maxBytes: 0 })).toMatchObject({
+		content: "",
+		truncatedBy: "bytes",
+		firstLineExceedsLimit: true,
+	});
+	expect(truncateHead("a\n", { maxLines: 1, maxBytes: 1 })).toMatchObject({ content: "a", truncatedBy: "bytes" });
 });

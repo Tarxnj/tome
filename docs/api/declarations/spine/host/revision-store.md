@@ -134,3 +134,13 @@ declare const Selection: Type.TObject<{
 	}>>>;
 }>;
 ```
+
+## Symbol `sha256Hex`
+
+Kind: function.
+
+[Source declaration](../../../../../packages/spine/src/host/revision-store.ts#L19).
+
+```ts
+export declare function sha256Hex(source: string): string;
+```

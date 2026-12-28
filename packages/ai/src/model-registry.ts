@@ -3,6 +3,8 @@ import { lazyStream } from "./api/shared/lazy.ts";
 import { observeModelRequest } from "./telemetry.ts";
 export { AI_TELEMETRY_SCHEMA } from "./telemetry.ts";
 import { defaultProviderAuthContext } from "./auth/context.ts";
+import { bedrockAuthOptions } from "./internal/bedrock-auth.ts";
+import { mergeProviderEnv } from "./internal/provider-env.ts";
 import { InMemoryCredentialStore } from "./auth/credential-store.ts";
 import {
 	type AuthResolutionOverrides,
@@ -226,6 +228,9 @@ function mergeHeaders(
 	next: ProviderHeaders | undefined,
 ): ProviderHeaders | undefined {
 	if (!base && !next) return undefined;
+	return combineHeaders(base, next);
+}
+function combineHeaders(base: ProviderHeaders | undefined, next: ProviderHeaders | undefined): ProviderHeaders {
 	const headers = { ...base };
 	for (const [name, value] of Object.entries(next ?? {})) {
 		const normalized = name.toLowerCase();
@@ -409,7 +414,7 @@ class Collection implements MutableModels {
 			return { provider, previous, signal };
 		});
 		for (const { previous } of batch) previous?.controller.abort();
-		const all = Promise.all(
+		await Promise.all(
 			batch.map(async ({ provider, signal }) => {
 				const operation = async () => {
 					signal.throwIfAborted();
@@ -445,11 +450,6 @@ class Collection implements MutableModels {
 				}
 			}),
 		);
-		try {
-			await raceWithAbortSignal(all, caller);
-		} catch (error) {
-			if (!caller.aborted) throw error;
-		}
 		return { aborted: caller.aborted, errors: new Map(errors) };
 	}
 	async #check(
@@ -557,44 +557,25 @@ class Collection implements MutableModels {
 			),
 			signal,
 		);
-		let started = false;
 		const waiting = new AbortController();
 		const cancelWaiting = () => waiting.abort(signal.reason);
+		signal.throwIfAborted();
 		signal.addEventListener("abort", cancelWaiting, { once: true });
-		if (signal.aborted) cancelWaiting();
-		const admission = Promise.withResolvers<void>();
-		const mutation = this.#credentials.modify(
-			id,
-			async () => {
-				started = true;
-				signal.removeEventListener("abort", cancelWaiting);
-				admission.resolve();
-				return credential;
-			},
-			{ signal: waiting.signal },
-		);
-		void mutation.catch(() => {});
 		try {
-			await new Promise<void>((resolve, reject) => {
-				const cancel = () => {
-					if (!started) reject(signal.reason);
-				};
-				signal.addEventListener("abort", cancel, { once: true });
-				void Promise.race([admission.promise, mutation]).then(
-					() => {
-						signal.removeEventListener("abort", cancel);
-						resolve();
-					},
-					(error) => {
-						signal.removeEventListener("abort", cancel);
-						reject(error);
-					},
-				);
-				if (signal.aborted) cancel();
-			});
-			await mutation;
+			const mutation = this.#credentials.modify(
+				id,
+				async () => {
+					// A queued login can be cancelled until the store admits its mutation.
+					waiting.signal.throwIfAborted();
+					signal.removeEventListener("abort", cancelWaiting);
+					interaction.onCredentialCommit?.();
+					return credential;
+				},
+				{ signal: waiting.signal },
+			);
+			await raceWithAbortSignal(mutation, waiting.signal);
 		} catch (cause) {
-			if (!started) signal.throwIfAborted();
+			waiting.signal.throwIfAborted();
 			throw new ModelsError("auth", `Credential store modify failed for ${id}`, { cause });
 		} finally {
 			signal.removeEventListener("abort", cancelWaiting);
@@ -625,14 +606,15 @@ class Collection implements MutableModels {
 		options?: ProviderRequestOptions<M> & ModelsRequestTransforms & { sessionId?: string },
 	) {
 		const signal = options?.signal;
+		const credentials = model.api === "bedrock-converse-stream" && options ? bedrockAuthOptions(options) : options;
 		const resolved = await this.getAuth(model, {
-			...(options?.apiKey !== undefined && { apiKey: options.apiKey }),
-			...(options?.env !== undefined && { env: options.env }),
+			...(credentials?.apiKey !== undefined && { apiKey: credentials.apiKey }),
+			...(credentials?.env !== undefined && { env: credentials.env }),
 			...(signal !== undefined && { signal }),
 		});
 		signal?.throwIfAborted();
 		if (!resolved) throw new ModelsError("auth", `Provider is not configured: ${model.provider}`);
-		const apiKey = options?.apiKey ?? resolved.auth.apiKey;
+		const apiKey = credentials?.apiKey ?? resolved.auth.apiKey;
 		let requestModel: M = resolved.auth.baseUrl ? { ...model, baseUrl: resolved.auth.baseUrl } : model;
 		const sessionId = typeof options?.sessionId === "string" ? options.sessionId : undefined;
 		let headers = mergeHeaders(
@@ -643,14 +625,14 @@ class Collection implements MutableModels {
 			const transform = options.transformHeaders(headers ?? {});
 			headers = await (signal ? raceWithAbortSignal(Promise.resolve(transform), signal) : transform);
 			signal?.throwIfAborted();
-			headers = mergeHeaders(undefined, headers) ?? {};
+			headers = combineHeaders(undefined, headers);
 			transformedHeaders.set(headers, model.provider);
 			if (requestModel.headers) {
 				requestModel = { ...requestModel };
 				delete requestModel.headers;
 			}
 		}
-		const env = resolved.env || options?.env ? { ...resolved.env, ...options?.env } : undefined;
+		const env = mergeProviderEnv(resolved.env, credentials?.env);
 		const identity = mergeClientIdentity(this.#identity, options?.identity);
 		const { transformHeaders: _transform, ...rest } = options ?? {};
 		return {

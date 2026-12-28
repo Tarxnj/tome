@@ -1,5 +1,6 @@
 import { inlineImageFormats } from "@tome/shared";
 import { isRemote, remoteSearch } from "../../execution/server/remote-workspace.js";
+import { createSearchMatcher, SearchPatternTimeout } from "../../execution/server/search-pattern.js";
 import { getOrThrow } from "@tome/environments";
 import { readStableFile } from "@tome/spine/files";
 import { saveAttachment, sharedFile } from "../../attachments/server/save-attachment.js";
@@ -83,11 +84,14 @@ export function fileTools({ db, resolveToolContext: context }: ExtensionHost) {
 			const target = assertWithinWorkspace(root, args.path || ".", blockedRoots, scope);
 			const maxResults = Math.min(Math.max(args.maxResults ?? 60, 1), 200);
 			const regex = compileSafeSearchRegex(args.pattern);
+			let matcher: ReturnType<typeof createSearchMatcher> | undefined;
 
 			const matches: string[] = [];
 			let scannedFiles = 0;
 			let partial = false;
-			const walk = (candidate: string, depth: number) => {
+			let patternTimedOut = false;
+			const walk = async (candidate: string, depth: number): Promise<void> => {
+				ctx.abortSignal?.throwIfAborted();
 				if (depth > 8 || scannedFiles >= 1000) {
 					partial = true;
 					return;
@@ -110,21 +114,23 @@ export function fileTools({ db, resolveToolContext: context }: ExtensionHost) {
 						return;
 					}
 					scannedFiles++;
+					let text: string;
 					try {
-						const lines = readFileSync(safePath, "utf8").split("\n");
-						const rel = relative(root, safePath).split(sep).join("/") || basename(safePath);
-						for (const [i, line] of lines.entries()) {
-							if (regex.test(line)) {
-								if (matches.length >= maxResults) {
-									partial = true;
-									break;
-								}
-								matches.push(`${rel}:${i + 1}: ${line.slice(0, 220)}`);
-							}
-						}
+						text = readFileSync(safePath, "utf8");
 					} catch (error) {
 						if (!depth) throw error;
 						partial = true;
+						return;
+					}
+					matcher ??= createSearchMatcher(regex, ctx);
+					const lines = await matcher.matchLines(text, maxResults - matches.length);
+					const rel = relative(root, safePath).split(sep).join("/") || basename(safePath);
+					for (const line of lines) {
+						if (matches.length >= maxResults) {
+							partial = true;
+							break;
+						}
+						matches.push(`${rel}:${line.line}: ${line.text}`);
 					}
 					return;
 				}
@@ -145,13 +151,23 @@ export function fileTools({ db, resolveToolContext: context }: ExtensionHost) {
 					if (entry.name === ".git" || entry.name === "node_modules" || entry.name === "dist") continue;
 					if (entry.isSymbolicLink()) continue;
 					if (entry.isDirectory() || entry.isFile()) {
-						walk(join(safePath, entry.name), depth + 1);
+						await walk(join(safePath, entry.name), depth + 1);
 					}
 				}
 			};
-			walk(target, 0);
+			try {
+				await walk(target, 0);
+			} catch (error) {
+				ctx.abortSignal?.throwIfAborted();
+				if (!(error instanceof SearchPatternTimeout)) throw error;
+				patternTimedOut = true;
+				partial = true;
+			} finally {
+				await matcher?.close();
+			}
 			let text = matches.length > 0 ? matches.join("\n") : `No matches found for "${args.pattern}".`;
 			if (partial) text += "\nSearch incomplete. Some paths were unreadable or exceeded the search limits.";
+			if (patternTimedOut) text += " The pattern exceeded the one second matching limit. Simplify the pattern.";
 			return { output: [{ type: "text", text }], details: { matchCount: matches.length } };
 		},
 	});
@@ -260,7 +276,7 @@ export function fileTools({ db, resolveToolContext: context }: ExtensionHost) {
 	const sendFileTool = defineTool({
 		name: "send_file",
 		description:
-			'Share a workspace file as a downloadable chat card. For an installable widget or panel, share self-contained HTML starting with <!-- tome {"id":"my-view","name":"My view","views":["widget","panel"]} -->. Installed views can use window.tome.view, .theme, .state and .save(json), without account or host access.',
+			'Share a workspace file as a downloadable chat card. For an installable widget or panel, share self-contained HTML starting with <!-- tome {"id":"my-view","name":"My view","views":["widget","panel"]} -->. Installed views can use window.tome.view, .theme, .state and .save(json), without account or host access. In a running widget in chat, window.tome.offerDraft?.(text) suggests plain text for user review. Only the user can add or send it.',
 		parameters: Type.Object({
 			path: Type.String({ description: "Path to the file inside this agent's workspace" }),
 			label: Type.Optional(Type.String({ description: "Optional display filename" })),

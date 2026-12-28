@@ -88,15 +88,15 @@ export type ParsedCronExpression = {
 	readonly dayOfWeekWildcard: boolean;
 };
 
-const CRON_ALIASES: Readonly<Record<string, string>> = {
-	"@yearly": "0 0 1 1 *",
-	"@annually": "0 0 1 1 *",
-	"@monthly": "0 0 1 * *",
-	"@weekly": "0 0 * * 0",
-	"@daily": "0 0 * * *",
-	"@midnight": "0 0 * * *",
-	"@hourly": "0 * * * *",
-};
+const CRON_ALIASES = new Map([
+	["@yearly", "0 0 1 1 *"],
+	["@annually", "0 0 1 1 *"],
+	["@monthly", "0 0 1 * *"],
+	["@weekly", "0 0 * * 0"],
+	["@daily", "0 0 * * *"],
+	["@midnight", "0 0 * * *"],
+	["@hourly", "0 * * * *"],
+]);
 
 const MONTH_NAMES: Readonly<Record<string, number>> = {
 	jan: 1,
@@ -121,16 +121,6 @@ const WEEKDAY_NAMES: Readonly<Record<string, number>> = {
 	thu: 4,
 	fri: 5,
 	sat: 6,
-};
-
-const WEEKDAY_SHORT_INDEX: Readonly<Record<string, number>> = {
-	Sun: 0,
-	Mon: 1,
-	Tue: 2,
-	Wed: 3,
-	Thu: 4,
-	Fri: 5,
-	Sat: 6,
 };
 
 function parseFieldAtom(
@@ -165,20 +155,17 @@ function parseCronField(
 	names?: Readonly<Record<string, number>>,
 	normalizeSeven?: boolean,
 ): { readonly values: Set<number>; readonly wildcard: boolean } {
-	const field = raw.trim();
-	if (!field) throw new RangeError("Empty cron field");
 	const values = new Set<number>();
-	const wildcard = field === "*";
+	const wildcard = raw === "*";
 
-	for (const part of field.split(",")) {
-		const segment = part.trim();
+	for (const segment of raw.split(",")) {
 		if (!segment) throw new RangeError(`Invalid empty list entry in cron field "${raw}"`);
-		const slashParts = segment.split("/");
-		if (slashParts.length > 2) throw new RangeError(`Invalid step syntax in cron field "${raw}"`);
-		const [rangeText = "", stride] = slashParts;
+		const slash = segment.indexOf("/");
+		if (slash !== segment.lastIndexOf("/")) throw new RangeError(`Invalid step syntax in cron field "${raw}"`);
+		const rangeText = slash < 0 ? segment : segment.slice(0, slash);
 		let step = 1;
-		if (stride !== undefined) {
-			const stepRaw = stride.trim();
+		if (slash >= 0) {
+			const stepRaw = segment.slice(slash + 1);
 			if (!/^\d+$/.test(stepRaw)) throw new RangeError(`Invalid step "${stepRaw}" in cron field "${raw}"`);
 			step = Number(stepRaw);
 			if (!Number.isSafeInteger(step) || step <= 0)
@@ -190,19 +177,19 @@ function parseCronField(
 			continue;
 		}
 
-		if (rangeText.includes("-")) {
-			const bounds = rangeText.split("-");
-			if (bounds.length !== 2) throw new RangeError(`Invalid range "${rangeText}" in cron field "${raw}"`);
-			const [startRaw = "", endRaw = ""] = bounds;
-			const start = parseFieldAtom(startRaw, min, max, names, false);
-			const end = parseFieldAtom(endRaw, min, max, names, false);
+		const dash = rangeText.indexOf("-");
+		if (dash >= 0) {
+			if (dash !== rangeText.lastIndexOf("-"))
+				throw new RangeError(`Invalid range "${rangeText}" in cron field "${raw}"`);
+			const start = parseFieldAtom(rangeText.slice(0, dash), min, max, names);
+			const end = parseFieldAtom(rangeText.slice(dash + 1), min, max, names);
 			if (start > end) throw new RangeError(`Reversed range "${rangeText}" in cron field "${raw}"`);
 			for (let v = start; v <= end; v += step) values.add(normalizeSeven && v === 7 ? 0 : v);
 			continue;
 		}
 
 		const single = parseFieldAtom(rangeText, min, max, names, normalizeSeven);
-		if (stride !== undefined) {
+		if (slash >= 0) {
 			const upper = normalizeSeven ? 6 : max;
 			for (let v = single; v <= upper; v += step) values.add(v);
 		} else {
@@ -210,7 +197,6 @@ function parseCronField(
 		}
 	}
 
-	if (values.size === 0) throw new RangeError(`Cron field "${raw}" matched no values`);
 	return { values, wildcard };
 }
 
@@ -218,8 +204,7 @@ function parseCronField(
 export function parseCronExpression(expression: string): ParsedCronExpression {
 	const trimmed = expression.trim();
 	if (!trimmed) throw new RangeError("Cron expression must be non-empty");
-	const alias = trimmed.toLowerCase();
-	const expanded = Object.hasOwn(CRON_ALIASES, alias) ? (CRON_ALIASES[alias] ?? trimmed) : trimmed;
+	const expanded = CRON_ALIASES.get(trimmed.toLowerCase()) ?? trimmed;
 	const parts = expanded.split(/\s+/);
 	const [minute, hour, day, month, weekday] = parts;
 	if (parts.length !== 5 || !minute || !hour || !day || !month || !weekday) {
@@ -257,7 +242,7 @@ function getTimezoneFormatter(timezone: string): Intl.DateTimeFormat {
 			minute: "2-digit",
 			hourCycle: "h23",
 		});
-		if (formatterCache.size > 128) formatterCache.clear();
+		if (formatterCache.size >= 128) formatterCache.clear();
 		formatterCache.set(timezone, fmt);
 	}
 	return fmt;
@@ -364,7 +349,7 @@ function readZonedParts(ms: number, timezone: string): ZonedParts {
 		if (part.type === "year") year = Number(part.value);
 		else if (part.type === "month") month = Number(part.value);
 		else if (part.type === "day") day = Number(part.value);
-		else if (part.type === "weekday") weekday = WEEKDAY_SHORT_INDEX[part.value] ?? 0;
+		else if (part.type === "weekday") weekday = parseFieldAtom(part.value, 0, 6, WEEKDAY_NAMES);
 		else if (part.type === "hour") hour = Number(part.value) % 24;
 		else if (part.type === "minute") minute = Number(part.value);
 	}

@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import {
 	ConversationTranscript,
 	createRuntime,
+	defineEntry,
+	MemoryConversationStore,
 	defineExtension,
 	defineState,
 	defineTool,
@@ -217,4 +219,21 @@ describe("Custom durable workflows, typed state definitions, and UI snapshot rec
 			await runtime.close();
 		}
 	});
+});
+
+it("rejects unnamed entries and returns a detached initial value if the store leaves state absent", async () => {
+	expect(() => defineEntry("")).toThrow(/kind/);
+	const store = new MemoryConversationStore();
+	const runtime = createRuntime({ models: createModels(), store, ownsStore: true });
+	const state = defineState({ namespace: "cache", initial: () => ({ items: ["first"] }) });
+	try {
+		const chat = await runtime.createConversation();
+		store.updateState = async () => undefined;
+		const result = await chat.updateState(state, () => ({ items: ["deferred"] }));
+		expect(result.items).toEqual(["first"]);
+		result.items.push("changed");
+		expect(await chat.readState(state)).toEqual({ items: ["first"] });
+	} finally {
+		await runtime.close();
+	}
 });

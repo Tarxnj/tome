@@ -3,6 +3,7 @@ import { getOrThrow, type FileListEntry, type ExecutionEnv } from "@tome/environ
 import { BACKGROUND_CONTEXT, type Context } from "@tome/spine/context";
 import { Type } from "typebox";
 import { type Agent, readSchema } from "@tome/shared";
+import { createSearchMatcher, SearchPatternTimeout } from "./search-pattern.js";
 
 export class WorkspaceUnavailable extends Error {}
 
@@ -59,38 +60,61 @@ export async function remoteSearch(env: ExecutionEnv, path: string, max: number,
 		partial = listing.truncated;
 	}
 	const found: string[] = [];
-	for (const entry of entries) {
-		if (entry.kind !== "file") continue;
-		const file = posix.resolve(base.path, entry.path);
-		const name = posix.relative(env.cwd, file);
-		if (typeof match === "string") {
-			const key = match.includes("/") ? entry.path : posix.basename(name);
-			const needle = match.toLowerCase();
-			if (/[*?]/.test(needle) ? posix.matchesGlob(key.toLowerCase(), needle) : name.toLowerCase().includes(needle))
-				found.push(name);
-		} else {
-			const info = base.kind === "file" ? source : await env.fileInfo(file, ctx);
-			if (!info.ok && info.error.code === "aborted") throw info.error;
-			if (!info.ok || info.value.kind !== "file" || info.value.size > 1024 * 1024) {
-				if (base.kind === "file") throw new Error("The requested file exceeds the 1 MiB search limit.");
-				partial = true;
-				continue;
+	let matcher: ReturnType<typeof createSearchMatcher> | undefined;
+	let patternTimedOut = false;
+	try {
+		for (const [entryIndex, entry] of entries.entries()) {
+			ctx.abortSignal?.throwIfAborted();
+			if (entry.kind !== "file") continue;
+			const file = posix.resolve(base.path, entry.path);
+			const name = posix.relative(env.cwd, file);
+			if (typeof match === "string") {
+				const key = match.includes("/") ? entry.path : posix.basename(name);
+				const needle = match.toLowerCase();
+				if (
+					/[*?]/.test(needle) ? posix.matchesGlob(key.toLowerCase(), needle) : name.toLowerCase().includes(needle)
+				)
+					found.push(name);
+			} else {
+				const info = base.kind === "file" ? source : await env.fileInfo(file, ctx);
+				if (!info.ok && info.error.code === "aborted") throw info.error;
+				if (!info.ok || info.value.kind !== "file" || info.value.size > 1024 * 1024) {
+					if (base.kind === "file") throw new Error("The requested file exceeds the 1 MiB search limit.");
+					partial = true;
+					continue;
+				}
+				const text = await env.readTextFile(file, ctx);
+				if (!text.ok) {
+					if (base.kind === "file" || text.error.code === "aborted") throw text.error;
+					partial = true;
+					continue;
+				}
+				matcher ??= createSearchMatcher(match, ctx);
+				const lines = await matcher.matchLines(text.value, cap - found.length);
+				for (const line of lines) {
+					if (found.length >= cap) {
+						partial = true;
+						break;
+					}
+					found.push(`${name}:${line.line}: ${line.text}`);
+				}
 			}
-			const text = await env.readTextFile(file, ctx);
-			if (!text.ok) {
-				if (base.kind === "file" || text.error.code === "aborted") throw text.error;
-				partial = true;
-				continue;
-			}
-			for (const [i, line] of text.value.split("\n").entries()) {
-				if (match.test(line)) found.push(`${name}:${i + 1}: ${line.slice(0, 220)}`);
-				if (found.length >= cap) break;
+			if (found.length >= cap) {
+				if (entryIndex < entries.length - 1) partial = true;
+				break;
 			}
 		}
-		if (found.length >= cap) break;
+	} catch (error) {
+		ctx.abortSignal?.throwIfAborted();
+		if (!(error instanceof SearchPatternTimeout)) throw error;
+		patternTimedOut = true;
+		partial = true;
+	} finally {
+		await matcher?.close();
 	}
 	let text = found.join("\n") || "No matches.";
 	if (partial) text += "\nSearch incomplete. Some paths were unreadable or exceeded the search limits.";
+	if (patternTimedOut) text += " The pattern exceeded the one second matching limit. Simplify the pattern.";
 	return {
 		output: [{ type: "text" as const, text }],
 		details: { count: found.length },

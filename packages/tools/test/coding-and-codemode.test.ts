@@ -1,44 +1,26 @@
+import { resultText } from "../../../test/tool-result.ts";
+import { classifierModel, imageModel } from "./fixtures/script-models.ts";
+import { scriptHost } from "./fixtures/script-host.ts";
 import { assertPresent, expectPresent } from "../../../test/expect-present.ts";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-	createAgentActivities,
-	createRuntime,
-	defineExtension,
-	defineTool,
-	ToolResultEntry,
-	type EntryRecord,
-} from "@tome/agent";
+import { createAgentActivities, createRuntime, defineExtension, defineTool, ToolResultEntry } from "@tome/agent";
 import { openNodeSqliteStore } from "@tome/agent/store/sqlite/node";
-import {
-	createModels,
-	createProvider,
-	fauxAssistantMessage,
-	fauxProvider,
-	fauxToolCall,
-	Type,
-	type ClassifierModel,
-	type ImageModel,
-} from "@tome/ai";
+import { createModels, createProvider, fauxAssistantMessage, fauxProvider, fauxToolCall, Type } from "@tome/ai";
 import { InlineCodemodeSandbox, loadQuickJSWasm } from "@tome/codemode";
 import { BACKGROUND_CONTEXT as context } from "@tome/spine/context";
 import { NodeExecutionEnv } from "@tome/environments";
 import { createNodePhotonImages } from "@tome/images/node";
 import { describe, expect, it, vi } from "vitest";
-import { CodingTools, createCodingTools, createCodemodeExtension, createFitImagesExtension } from "../src/index.ts";
-
-function resultText(entry: EntryRecord | undefined): string {
-	if (!entry) throw new Error("Expected a tool result entry");
-	const result = entry.model?.find((message) => message.role === "toolResult");
-	return (
-		result?.content
-			.filter((part) => part.type === "text")
-			.map((part) => part.text)
-			.join("\n") ?? ""
-	);
-}
+import {
+	CodingTools,
+	createReadTool,
+	createCodingTools,
+	createCodemodeExtension,
+	createFitImagesExtension,
+} from "../src/index.ts";
 
 const ONE_BY_ONE_PNG_BASE64 =
 	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AP8AAP8FAAH/+lyI0QAAAABJRU5ErkJggg==";
@@ -202,29 +184,6 @@ describe("Codemode start(), model calls, concurrency cap, custom sandbox, replay
 
 		let activeModelCalls = 0;
 		let peakModelCalls = 0;
-
-		const classifierModel: ClassifierModel<"test-cls"> = {
-			type: "classifier",
-			api: "test-cls",
-			provider: "mock-models",
-			id: "cls-1",
-			name: "Classifier",
-			baseUrl: "https://mock.invalid",
-			input: ["text"],
-			contextWindow: 4096,
-			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-		};
-		const imageModel: ImageModel<"test-img"> = {
-			type: "image",
-			api: "test-img",
-			provider: "mock-models",
-			id: "img-1",
-			name: "Painter",
-			baseUrl: "https://mock.invalid",
-			input: ["text"],
-			output: ["image"],
-			cost: { input: 0, output: 0, imageOutput: 0, cacheRead: 0, cacheWrite: 0 },
-		};
 
 		const baseProvider = createProvider({
 			id: "mock-models",
@@ -708,4 +667,64 @@ describe("createFitImagesExtension", () => {
 			await runtime.close();
 		}
 	});
+});
+
+it("fits top-level images once and preserves diagnostics through a format change", async () => {
+	const api = scriptHost().makeApi();
+	const prepare = vi.fn(async () => ({ mimeType: "image/png", data: "AQI=" }));
+	const fit = expectPresent(createFitImagesExtension({ prepare }).hooks?.afterTool);
+	const call = fauxToolCall("screenshot", {}, { id: "picture" });
+	const output = [{ type: "image" as const, mimeType: "image/png", data: "AA==" }];
+	expect(await fit({ ...call, parent: { runId: "a", callId: "b" } }, { output }, api, context)).toBeUndefined();
+	expect(await fit(call, { output: [{ type: "text", text: "none" }] }, api, context)).toBeUndefined();
+	expect(prepare).not.toHaveBeenCalled();
+	const result = await fit(call, { output }, api, context);
+	expect(result).toEqual({ output: [{ type: "image", mimeType: "image/png", data: "AQI=" }] });
+	const diagnostic = { severity: "info" as const, code: "source", message: "new image" };
+	const invalid = await fit(
+		call,
+		{ output: [{ type: "image", mimeType: "image/png", data: "%%%" }], diagnostics: [diagnostic] },
+		api,
+		context,
+	);
+	expect(invalid).toMatchObject({ output: [], diagnostics: [diagnostic, { code: "image" }] });
+	expect(
+		await fit(call, { output: [{ type: "image", mimeType: "image/png", data: "%%%" }] }, api, context),
+	).toMatchObject({ output: [], diagnostics: [{ code: "image" }] });
+	expect(prepare).toHaveBeenCalledOnce();
+});
+
+it("keeps image data available to the UI and warns only for a known text-only model", async () => {
+	const cwd = await mkdtemp(join(tmpdir(), "tome-read-model-"));
+	const env = new NodeExecutionEnv({ cwd });
+	const { checkpoint: _checkpoint, ...host } = scriptHost().makeApi();
+	const api = { ...host, env, details() {} };
+	const read = createReadTool();
+	const path = "icon.png";
+	try {
+		await writeFile(join(cwd, path), Buffer.from(ONE_BY_ONE_PNG_BASE64, "base64"));
+		const unset = await read.execute({ path }, api, context);
+		expect(unset).toMatchObject({ output: [{ type: "image" }] });
+		expect(unset).not.toHaveProperty("details");
+		const provider = fauxProvider({ models: [{ id: "text-only", input: ["text"] }] });
+		const models = createModels();
+		models.setProvider(provider.provider);
+		const { id: modelId, provider: name } = provider.getModel();
+		const limited = await read.execute(
+			{ path },
+			{ ...api, models, agent: async () => ({ ...(await host.agent()), model: { provider: name, modelId } }) },
+			context,
+		);
+		expect(limited).toMatchObject({ details: { imageUnsupportedByModel: "text-only" }, output: [{ type: "image" }] });
+		const note = "draft.txt";
+		await writeFile(join(cwd, note), "original\n");
+		await expect(read.execute({ path: note, offset: Number.MAX_VALUE }, api, context)).rejects.toThrow(
+			"beyond end of file",
+		);
+		const empty = await read.execute({ path: note, limit: Number.NaN }, api, context);
+		expect(empty).toMatchObject({ structuredOutput: "" });
+	} finally {
+		await env.cleanup(context);
+		await rm(cwd, { recursive: true, force: true });
+	}
 });

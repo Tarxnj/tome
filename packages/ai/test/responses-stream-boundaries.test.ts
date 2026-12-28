@@ -428,3 +428,54 @@ test("a token limit closes every active block and keeps the unfinished input for
 		],
 	});
 });
+
+test("terminal frames retain a provider's failure message even on a completion event", async () => {
+	const failure = await run([terminal("failed", { error: { message: "No capacity" } })]).result();
+	expect(failure).toMatchObject({ stopReason: "error", rawStopReason: "failed", errorMessage: "No capacity" });
+	const missing = await run([{ type: "response.failed" }]).result();
+	expect(missing).toMatchObject({ stopReason: "error", errorMessage: expect.stringContaining("no error details") });
+	const legacy = await run([{ type: "response.completed", response: { id: "legacy" } }]).result();
+	expect(legacy).toMatchObject({ stopReason: "stop", responseId: "legacy" });
+	expect(legacy.rawStopReason).toBeUndefined();
+});
+test("summary parts can arrive without deltas and empty or repeated final text contributes no extra separator", async () => {
+	const item = { type: "reasoning", id: "r", summary: [] };
+	const source = run([
+		{ type: "response.output_item.added", output_index: 0, item },
+		{ type: "response.reasoning_summary_part.done", output_index: 0, part: { text: "" } },
+		{ type: "response.reasoning_summary_text.done", output_index: 0, text: "Checked" },
+		{ type: "response.reasoning_summary_text.done", output_index: 0, text: "Checked" },
+		{ type: "response.reasoning_summary_part.done", output_index: 0, part: { text: "Checked" } },
+		{ type: "response.reasoning_summary_part.done", output_index: 0, part: { text: "Ready" } },
+		{
+			type: "response.output_item.done",
+			output_index: 0,
+			item: { ...item, summary: ["Checked", "Ready"].map((text) => ({ type: "summary_text", text })) },
+		},
+		terminal(),
+	]);
+	const deltas: string[] = [];
+	for await (const event of source) if (event.type === "thinking_delta") deltas.push(event.delta);
+	expect(deltas).toEqual(["Checked", "\n\n", "Ready\n\n"]);
+	expect(await source.result()).toMatchObject({
+		stopReason: "stop",
+		content: [{ type: "thinking", thinking: "Checked\n\nReady" }],
+	});
+});
+test("a disabled reasoning level on a direct request omits both the effort and encrypted output", async () => {
+	let sent: unknown;
+	const result = await stream({ ...model, thinkingLevelMap: { high: null } }, context, {
+		apiKey: "fixture",
+		reasoningEffort: "high",
+		fetch: async (_url, init) => {
+			sent = JSON.parse(String(init?.body));
+			return new Response(
+				'data: {"type":"response.completed","response":{"id":"result","status":"completed"}}\n\n',
+				{ headers: { "content-type": "text/event-stream" } },
+			);
+		},
+	}).result();
+	expect(result.stopReason).toBe("stop");
+	expect(sent).not.toHaveProperty("reasoning");
+	expect(sent).not.toHaveProperty("include");
+});

@@ -371,7 +371,9 @@ for (const harness of harnesses) {
 				description: "Parks until cancelled",
 				parameters: Type.Object({}),
 				replay: "safe",
-				async execute() {
+				async execute(_args, api) {
+					const phase = await api.getState<string>("app.cleanup");
+					await api.putState("app.cleanup", `${phase}:waiting`);
 					return {
 						kind: "sleep",
 						signals: [{ signal: "never", key: "k" }],
@@ -392,6 +394,7 @@ for (const harness of harnesses) {
 						api.updateStateWithMemo("app.released", () => 5, { key: "ticket", value: 1 }),
 					).rejects.toThrow(/cancel/);
 					await expect(api.executeTool("wait_forever", {}, context)).rejects.toThrow(/nested tools/);
+					expect(await api.getState("app.cleanup")).toBe("assigned:waiting");
 					await api.putState("app.cleanup", "started");
 					expect(await api.getState("app.cleanup")).toBe("started");
 					expect(await api.readState(cleared)).toBe(0);
@@ -409,7 +412,17 @@ for (const harness of harnesses) {
 				models,
 				engine,
 				store,
-				extensions: [defineExtension({ name: "wait", tools: [waitTool] })],
+				extensions: [
+					defineExtension({
+						name: "wait",
+						tools: [waitTool],
+						hooks: {
+							async beforeTool(_call, api, context) {
+								await api.putState("app.cleanup", "assigned", undefined, context);
+							},
+						},
+					}),
+				],
 				ownsEngine: true,
 				ownsStore: true,
 			});
@@ -432,6 +445,7 @@ for (const harness of harnesses) {
 				expect(settled.settlement).toMatchObject({ status: "unanswered", reason: "aborted" });
 				expect(cancelledCheckpoint).toEqual({ ticket: "T-42" });
 				expect(await conv.readState(cleared)).toBe(2);
+				expect(await conv.getState("app.cleanup")).toBe("started");
 			} finally {
 				await runtime.close();
 			}

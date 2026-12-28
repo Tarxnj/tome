@@ -1,6 +1,6 @@
 import { expectPresent } from "../../../test/expect-present.ts";
 import { expect, test } from "vitest";
-import { classify, renderQuestion } from "../src/api/llama-cpp/classify.ts";
+import { answerFromProbabilities, classify, renderQuestion } from "../src/api/llama-cpp/classify.ts";
 import type { ClassifierContext, ClassifierModel, FetchFunction } from "../src/types.ts";
 
 function model(id: string): ClassifierModel<"llama-cpp-classify"> {
@@ -81,6 +81,49 @@ test("llama classification returns named boolean, ordinal and choice answers in 
 		confidence: expect.closeTo(0.5, 12),
 	});
 	expect(completion).toBe(3);
+});
+
+test.each(["1e999", "-1e999"])("overflowing label logprob %s rejects the complete classification", async (logprob) => {
+	let completion = 0;
+	const fetch = transport(() => {
+		if (++completion === 1) return ranks([100, 101], [0.8, 0.2]);
+		return new Response(
+			`{"completion_probabilities":[{"top_logprobs":[{"id":48,"logprob":${logprob}},{"id":49,"logprob":-1},{"id":50,"logprob":-2}]}]}`,
+		);
+	});
+	const result = await classify(
+		model(`overflow-${logprob}`),
+		{
+			state: {},
+			questions: { ok: expectPresent(questions.ok), rank: expectPresent(questions.rank) },
+		},
+		{ fetch },
+	);
+	expect(result).toMatchObject({
+		stopReason: "error",
+		answers: {},
+		errorMessage: expect.stringContaining("finite label logprobs"),
+	});
+	expect(completion).toBe(2);
+});
+
+test("extreme finite label logprobs and a subnormal positive temperature still yield a finite answer", async () => {
+	const fetch = transport(
+		() =>
+			new Response(
+				'{"completion_probabilities":[{"top_logprobs":[{"id":65,"logprob":-1.7976931348623157e308},{"id":66,"logprob":-1}]}]}',
+			),
+	);
+	expect(
+		await classify(
+			model("finite-extremes"),
+			{ state: {}, questions: { pick: expectPresent(questions.pick) } },
+			{ fetch, temperature: Number.MIN_VALUE },
+		),
+	).toMatchObject({
+		stopReason: "stop",
+		answers: { pick: { choice: "two", probabilities: { one: 0, two: 1 }, confidence: 1 } },
+	});
 });
 
 test("failed token discovery is retried on the next classification rather than cached permanently", async () => {
@@ -334,4 +377,11 @@ test("classification refuses images before any request and reports caller cancel
 		answers: {},
 		errorMessage: "Request aborted",
 	});
+});
+
+test("an incomplete classification cannot silently select the first label", () => {
+	const pick = expectPresent(questions.pick);
+	expect(() => answerFromProbabilities(pick, [], [])).toThrow("No classifier choices");
+	expect(() => answerFromProbabilities(pick, ["one", "two"], [1])).toThrow("Missing probability");
+	expect(() => answerFromProbabilities(expectPresent(questions.ok), ["false"], [1])).toThrow("Missing probability");
 });

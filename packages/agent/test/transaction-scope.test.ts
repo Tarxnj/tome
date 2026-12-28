@@ -1,10 +1,16 @@
 import { applySqliteMigrations } from "@tome/spine/sqlite";
 import { sqliteStoreMigrations } from "../src/store/sqlite/conversation-schema.ts";
-import { createApplicationTransactionScope } from "@tome/core/engine";
+import { createApplicationTransactionScope, useApplicationTransactionScope } from "@tome/core/engine";
 import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
 import { Type } from "typebox";
 import { expect, it } from "vitest";
-import { createDocuments, defineDocument, MemoryConversationStore, SqliteConversationStore } from "../src/index.ts";
+import {
+	InProcessEngine,
+	createDocuments,
+	defineDocument,
+	MemoryConversationStore,
+	SqliteConversationStore,
+} from "../src/index.ts";
 
 it("rejects obsolete schema versions and prevents readers joining a write", async () => {
 	const db = await openNodeSqliteDatabase(":memory:");
@@ -102,6 +108,7 @@ it("a memory step cannot resurrect a task retired while it was preparing changes
 		await store.prepareTaskDocumentStart("work", scope);
 		const h = await docs.create(def, { runId: "work" });
 		const handle = await store.joinTransaction({ kind: "memory", scope: outer.scope });
+		await handle.documents.write(h, 5);
 		await store.prepareTaskDocumentRetirement("work", bound);
 		await expect(handle.documents.read(h)).rejects.toThrow(/expired/);
 		expect(await docs.read(h)).toBe(0);
@@ -132,6 +139,102 @@ it("releases a cancelled join and lets the next queued document writer finish", 
 		expect(await docs.read(doc)).toBe(2);
 	} finally {
 		outer.rollback();
+		await store.close();
+	}
+});
+
+it("requires the owning store for joins, observations and transactions", async () => {
+	const memory = new MemoryConversationStore();
+	const db = await openNodeSqliteDatabase(":memory:");
+	const sqlite = await SqliteConversationStore.open(db, { ownsDb: true });
+	try {
+		const onBound = async (store: unknown) => {
+			if (!(store instanceof MemoryConversationStore || store instanceof SqliteConversationStore))
+				throw new Error("Expected a transaction-bound store");
+			expect(() => store.observationSource(async () => true)).toThrow(/owning/);
+			if (store instanceof SqliteConversationStore) expect(() => store.subscribeCommits(() => {})).toThrow(/owning/);
+			await expect(store.transaction(async () => true)).rejects.toThrow(/Nested/);
+		};
+		await memory.transaction(async (tx) => {
+			const step = { kind: "memory", scope: tx.scope } as const;
+			expect(await memory.joinTransaction(step)).toBe(tx);
+			await onBound(tx.store);
+			expect(() => tx.store.joinTransaction?.(step)).toThrow(/owning/);
+			const lifecycle = { kind: "memory", stage: () => {} } as const;
+			await expect(sqlite.prepareTaskDocumentStart("a", lifecycle)).rejects.toThrow(/SQLite engine/);
+			await expect(sqlite.prepareTaskDocumentRetirement("a", lifecycle)).rejects.toThrow(/SQLite engine/);
+		});
+		await sqlite.transaction(async (tx) => {
+			const step = { kind: "sqlite", owner: db, sql: tx.sql, scope: tx.scope } as const;
+			await onBound(tx.store);
+			expect(() => tx.store.joinTransaction?.(step)).toThrow(/owning/);
+			expect(() => memory.joinTransaction(step)).toThrow(/memory step/);
+			await expect(memory.prepareTaskDocumentStart("a", step)).rejects.toThrow(/in-process/);
+			await expect(memory.prepareTaskDocumentRetirement("a", step)).rejects.toThrow(/in-process/);
+		});
+	} finally {
+		await memory.close();
+		await sqlite.close();
+	}
+});
+
+it("restores both memory stores if a later participant fails after staging", async () => {
+	const first = new MemoryConversationStore(),
+		second = new MemoryConversationStore();
+	const control = createApplicationTransactionScope({ kind: "memory", owner: {} });
+	try {
+		const step = { kind: "memory", scope: control.scope } as const;
+		const a = await first.joinTransaction(step);
+		const b = await second.joinTransaction(step);
+		const left = await a.store.createConversation();
+		const right = await b.store.createConversation();
+		useApplicationTransactionScope(control.scope).stage(() => {
+			throw new Error("late rejection");
+		});
+		control.validate();
+		expect(() => control.apply()).toThrow("late rejection");
+		control.rollback();
+		expect(await first.getConversation(left.id)).toBeUndefined();
+		expect(await second.getConversation(right.id)).toBeUndefined();
+		await expect(a.store.createConversation()).rejects.toThrow(/no longer active/);
+		expect((await first.createConversation()).id).toBe(left.id);
+	} finally {
+		control.rollback();
+		await first.close();
+		await second.close();
+	}
+});
+
+it("rejects retirement between validation and installation without overwriting the newer memory state", async () => {
+	const store = new MemoryConversationStore();
+	const control = createApplicationTransactionScope({ kind: "memory", owner: {} });
+	try {
+		const tx = await store.joinTransaction({ kind: "memory", scope: control.scope });
+		const staged = await tx.store.createConversation();
+		control.validate();
+		await store.prepareTaskDocumentRetirement("leaving", { kind: "memory", stage: (apply) => apply() });
+		expect(() => control.apply()).toThrow(/lifecycle changed/);
+		control.rollback();
+		expect(await store.getConversation(staged.id)).toBeUndefined();
+	} finally {
+		control.rollback();
+		await store.close();
+	}
+});
+
+it("distinguishes a foreign transaction from a missing owner", async () => {
+	const engine = new InProcessEngine();
+	const db = await openNodeSqliteDatabase(":memory:");
+	const store = await SqliteConversationStore.open(db, { ownsDb: true });
+	const work = { runId: "new", workflow: "unused", input: null };
+	try {
+		await store.transaction(async (tx) => {
+			expect(await engine.canOwnConversation("owner", tx.scope)).toBeUndefined();
+			expect(await engine.startRunForOwnerInTransaction(tx.scope, "owner", work)).toBe(false);
+			await expect(engine.startRunInTransaction(tx, work)).rejects.toThrow(/memory transaction/);
+		});
+	} finally {
+		await engine.close();
 		await store.close();
 	}
 });

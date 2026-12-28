@@ -1,10 +1,12 @@
+import { objectInbox } from "@tome/spine/objects";
+import { connectProcessSamples } from "@tome/spine/workers";
 import { fork } from "node:child_process";
 import { on, once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it, expect } from "vitest";
-import type { SessionCommand } from "../../src/workers/session-workers.js";
+import type { SessionCommand, SessionEvent } from "../../src/workers/session-workers.js";
 import { createTomeServer } from "../../src/http/http-server.js";
 
 it("does not admit an early module change or a bad depth, and ignores unknown commands", async () => {
@@ -91,6 +93,16 @@ it("keeps the last valid connections after a rejected source reload", async () =
 		command({ kind: "modules", seq: 1, change: { phase: "stage", files: [] } });
 		expect((await replies.next()).value?.[0], errors).toEqual({ kind: "ready" });
 		expect((await replies.next()).value?.[0], errors).toEqual({ kind: "modules", seq: 1 });
+		const input = objectInbox((frame) => command({ kind: "inspection", frame }));
+		const samples = connectProcessSamples(input);
+		child.on("message", (message: SessionEvent) => {
+			if (message.kind === "inspection") input.receive(message.frame);
+		});
+		const reading = await samples.inspect(AbortSignal.timeout(5000));
+		expect(reading.pid).toBe(child.pid);
+		expect(reading.heap).toBeGreaterThan(0);
+		expect(reading.rss).toBeGreaterThan(0);
+		samples.close();
 		command({ kind: "close" });
 		expect((await closed)[0]).toBe(0);
 		expect(errors).toMatch(/duplicate|already|conflict/i);

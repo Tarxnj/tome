@@ -7,17 +7,28 @@ import { CopyButton } from "@/components/copy-button";
 import { highlightedLine, useCodeHighlight } from "../../attachments/web/file-preview";
 import { Button, Modal } from "@/components/ui/primitives";
 
+interface FileDiffLine {
+	side: "old" | "new";
+	line: number;
+}
+interface LineActions {
+	onLineSelect?: ((line: FileDiffLine) => void) | undefined;
+	commentCounts?: Readonly<Record<string, number>> | undefined;
+}
+
 function Hunk({
 	hunk,
 	split,
 	path,
 	digits,
+	onLineSelect,
+	commentCounts,
 }: {
 	hunk: StructuredPatchHunk;
 	split: boolean;
 	path: string;
 	digits: number;
-}) {
+} & LineActions) {
 	const t = useLabels();
 
 	const rows = linePairs(hunk, split);
@@ -34,17 +45,51 @@ function Hunk({
 		const tokens = side === "-" ? oldTokens?.[line.number - hunk.oldStart] : newTokens?.[line.number - hunk.newStart];
 		const raw = line.text;
 		const text = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
+		const anchor: FileDiffLine = { side: side === "-" ? "old" : "new", line: line.number };
+		const count = commentCounts?.[`${anchor.side}:${anchor.line}`] ?? 0;
 		return (
 			<div className={cn("flex px-2 py-px", sign === "+" && "bg-success/15", sign === "-" && "bg-destructive/15")}>
-				<span className="flex shrink-0 select-none text-right text-muted-foreground tabular-nums">
-					<span style={{ width: `${digits}ch` }}>{line.number}</span>
+				<span className="flex shrink-0 self-start items-center select-none text-right text-muted-foreground tabular-nums">
+					{onLineSelect ? (
+						<span className="relative inline-flex items-center">
+							{count > 0 && (
+								<span
+									aria-hidden="true"
+									className="pointer-events-none absolute left-0 min-w-3 rounded bg-primary/15 text-center text-[10px] leading-4 text-primary"
+								>
+									{count}
+								</span>
+							)}
+							<button
+								type="button"
+								aria-description={count > 0 ? t("Review threads: {count}", { count }) : undefined}
+								className="inline-flex h-6 min-w-6 shrink-0 items-center justify-end rounded text-primary hover:bg-primary/15 focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11 pointer-coarse:min-w-11"
+								style={{ width: `${digits}ch` }}
+								aria-label={
+									anchor.side === "old"
+										? t("Comment on old line {line}", { line: line.number })
+										: t("Comment on new line {line}", { line: line.number })
+								}
+								onClick={() => onLineSelect(anchor)}
+							>
+								{line.number}
+							</button>
+						</span>
+					) : (
+						<span style={{ width: `${digits}ch` }}>{line.number}</span>
+					)}
 					<span
 						className={cn("w-6 text-center font-semibold", sign === "+" ? "text-success" : "text-destructive")}
 					>
 						{sign}
 					</span>
 				</span>
-				<div className="min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere] [tab-size:2]">
+				<div
+					className={cn(
+						"min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere] [tab-size:2]",
+						onLineSelect && "py-0.5 pointer-coarse:py-3",
+					)}
+				>
 					<code>{tokens ? highlightedLine(tokens, text) : text}</code>
 					{raw.endsWith("\r") && <span className="ml-2 select-none text-muted-foreground">CRLF</span>}
 					{line.noNewline && (
@@ -69,7 +114,12 @@ function Hunk({
 	);
 }
 
-export default function FileDiff({ changes, path }: { changes: FileChanges; path: string }) {
+export default function FileDiff({
+	changes,
+	path,
+	onLineSelect,
+	commentCounts,
+}: { changes: FileChanges; path: string } & LineActions) {
 	const t = useLabels();
 
 	const [expanded, setExpanded] = useState(false);
@@ -88,6 +138,9 @@ export default function FileDiff({ changes, path }: { changes: FileChanges; path
 		2,
 		String(Math.max(last.oldStart + last.oldLines, last.newStart + last.newLines) - 1).length,
 	);
+	const badge = onLineSelect
+		? Object.values(commentCounts ?? {}).reduce((width, count) => Math.max(width, String(count).length + 1), 3)
+		: 0;
 	const lines = (sideBySide: boolean) =>
 		changes.hunks.map((hunk) => (
 			<div key={`${hunk.oldStart}/${hunk.newStart}`}>
@@ -96,7 +149,21 @@ export default function FileDiff({ changes, path }: { changes: FileChanges; path
 						@@ -{hunk.oldStart},{hunk.oldLines} +{hunk.newStart},{hunk.newLines} @@
 					</div>
 				)}
-				<Hunk path={isCompactDiff(changes) ? path : ""} hunk={hunk} split={sideBySide} digits={digits} />
+				<Hunk
+					path={isCompactDiff(changes) ? path : ""}
+					hunk={hunk}
+					split={sideBySide}
+					digits={digits + badge}
+					commentCounts={commentCounts}
+					onLineSelect={
+						onLineSelect
+							? (line) => {
+									setExpanded(false);
+									onLineSelect(line);
+								}
+							: undefined
+					}
+				/>
 			</div>
 		));
 	return (

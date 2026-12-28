@@ -1,3 +1,6 @@
+import { shortcutDefinition } from "@/lib/keyboard-shortcuts";
+import { useShortcuts } from "@/lib/use-shortcuts";
+import { WorkspaceOutlet } from "@/extensions/workspace-parts";
 import { useLabels } from "@/lib/language";
 import { appendText, includeFiles, restoreDraft, type AppendDraft, type MessageDraft } from "./conversation-draft";
 import { type openingInput, useMessageFields } from "./opening-input";
@@ -5,7 +8,7 @@ import type { QueuedInput } from "./message-queue";
 import type { Navigate } from "../../../web/src/lib/workspace-routes";
 import { AgentMemoryDialog } from "../../agents/web/agent-memory";
 import { useWorkspaceScope } from "../../agents/web/workspace-scope";
-import { useWorkspace } from "@/extensions/workspace-context";
+import { useWorkspace, type PromptProps } from "@/extensions/workspace-context";
 import { useDeviceTheme } from "../../appearance/web/theme";
 import { useLayout } from "../../workspace/web/layout";
 import {
@@ -49,6 +52,7 @@ import { api } from "@/lib/workspace-api";
 import { cn } from "@/lib/class-names";
 import { formatBytes } from "@/lib/display-format";
 import { useMentions, type MentionName, type Mention } from "./use-mentions";
+import { useMessageRequest } from "./use-message-request";
 import { CommandMenu } from "./command-menu";
 import { ChatApprovals } from "../../approvals/web/chat-approvals";
 import { type ChatCommand, suggestions } from "./chat-commands";
@@ -139,6 +143,9 @@ export function MessageInput({
 	draftAccessory?: (text: string) => ReactNode;
 }) {
 	const t = useLabels();
+	const shortcuts = useShortcuts();
+	const sendShortcut = shortcuts.text("sendMessage");
+	const followUpShortcut = shortcuts.text("followUp");
 	const missingSkill = useCallback(
 		(slug: string) => t("/{slug} is no longer available. Review the draft before sending.", { slug }),
 		[t],
@@ -276,6 +283,7 @@ export function MessageInput({
 
 	const picker = useRef<HTMLButtonElement>(null);
 	const selection = useWorkspaceScope();
+	const { send: startChat } = useMessageRequest();
 	const [dialog, setDialog] = useState<"memory" | "help" | "permissions" | "tools" | null>(null);
 	const { pages, disabled: off } = useLayout();
 	const { AbovePrompt, commands: localCommands } = useWorkspace();
@@ -310,16 +318,22 @@ export function MessageInput({
 			leavesChat: true,
 			title: t("New conversation"),
 			run: async () => {
-				const { channel } = await api.createChannel({
-					agentId,
-					profileId: selection.id,
-					readOnly,
-					provider: providerId,
-					modelId,
-					thinkingLevel,
-					approvalMode,
-				});
-				await onChatCreated(channel.id);
+				await startChat(
+					channelId,
+					{
+						agentId,
+						profileId: selection.id,
+						readOnly,
+						provider: providerId,
+						modelId,
+						thinkingLevel,
+						approvalMode,
+					},
+					async (request) => {
+						const { channel } = await api.createChannel(request);
+						await onChatCreated(channel.id);
+					},
+				);
 			},
 		},
 		{
@@ -603,10 +617,26 @@ export function MessageInput({
 				return;
 			}
 		}
-		if (e.key === "Enter" && !e.shiftKey) {
+		const followUp = shortcuts.matches("followUp", e.nativeEvent);
+		if (followUp || shortcuts.matches("sendMessage", e.nativeEvent)) {
 			e.preventDefault();
-			void submit(busy && e.altKey ? "followUp" : deliveryMode);
+			void submit(busy && followUp ? "followUp" : deliveryMode);
 		}
+	};
+
+	const prompt: PromptProps = {
+		draft: text,
+		busy,
+		channelId,
+		disabled: draftDisabled,
+		replaceDraft(next) {
+			if (draftDisabled || typeof next !== "string") return;
+			setText(next);
+			setLiteral(false);
+			setMenuIndex(0);
+			setCaret(next.length);
+			textareaRef.current?.focus();
+		},
 	};
 
 	return (
@@ -666,10 +696,10 @@ export function MessageInput({
 						}}
 					/>
 				) : (
-					<dl className="grid grid-cols-[fit-content(42%)_1fr] gap-x-5 gap-y-2 text-sm [overflow-wrap:anywhere]">
+					<dl className="grid grid-cols-[fit-content(42%)_minmax(0,1fr)] gap-x-5 gap-y-2 text-sm wrap-anywhere">
 						{[...commands, ...skills].map((item) => (
 							<div className="contents" key={("run" in item ? "action" : "skill") + item.slug}>
-								<dt className="font-mono">/{item.slug}</dt>
+								<dt className="min-w-0 font-mono">/{item.slug}</dt>
 								<dd>{item.title}</dd>
 							</div>
 						))}
@@ -691,7 +721,7 @@ export function MessageInput({
 					{selectedSkill && (
 						<span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-in-progress/12 px-2.5 py-1 text-xs font-medium text-in-progress">
 							<HugeiconsIcon icon={SparklesIcon} size={12} />
-							<span className="[overflow-wrap:anywhere]">/{selectedSkill.slug}</span>
+							<span className="min-w-0 wrap-anywhere">/{selectedSkill.slug}</span>
 							<button
 								aria-label={t("Remove skill")}
 								className="grid shrink-0 place-items-center rounded-full hover:bg-in-progress/20 p-0.5 pointer-coarse:size-7 cursor-pointer"
@@ -733,7 +763,7 @@ export function MessageInput({
 					{uploadError && (
 						<span
 							role="alert"
-							className="order-first text-xs whitespace-pre-line text-destructive [overflow-wrap:anywhere]"
+							className="order-first min-w-0 text-xs whitespace-pre-line text-destructive wrap-anywhere"
 						>
 							{uploadError === unknownCommand ? t(unknownCommand) : uploadError}
 						</span>
@@ -757,22 +787,8 @@ export function MessageInput({
 			)}
 
 			<div className="px-4 pt-3 @max-[30rem]:pt-2">
-				{AbovePrompt && (
-					<AbovePrompt
-						draft={text}
-						busy={busy}
-						channelId={channelId}
-						disabled={draftDisabled}
-						replaceDraft={(next) => {
-							if (draftDisabled || typeof next !== "string") return;
-							setText(next);
-							setLiteral(false);
-							setMenuIndex(0);
-							setCaret(next.length);
-							textareaRef.current?.focus();
-						}}
-					/>
-				)}
+				{AbovePrompt && <AbovePrompt {...prompt} />}
+				<WorkspaceOutlet slot="AbovePrompt" value={prompt} />
 				{draftAccessory?.(text)}
 				<textarea
 					aria-label={t("Message")}
@@ -809,6 +825,9 @@ export function MessageInput({
 				/>
 			</div>
 
+			<div className="flex max-h-28 min-w-0 flex-wrap items-center gap-2 overflow-auto px-3 empty:hidden">
+				<WorkspaceOutlet slot="PromptActions" value={prompt} />
+			</div>
 			<div
 				data-prompt-tools=""
 				className={cn(
@@ -918,11 +937,13 @@ export function MessageInput({
 									: "border-border bg-secondary/60 text-muted-foreground hover:text-foreground",
 							)}
 							onClick={() => setDeliveryMode((m) => (m === "followUp" ? "steer" : "followUp"))}
-							title={
-								deliveryMode === "steer"
-									? t("Enter steers at the next step. Alt+Enter queues a follow-up.")
-									: t("Enter queues a follow-up. Switch to steer the current work.")
-							}
+							title={[
+								t(deliveryMode === "steer" ? "Steer current turn" : "Queue follow-up message"),
+								sendShortcut && t("Send with {shortcut}.", { shortcut: sendShortcut }),
+								followUpShortcut && t("Queue a follow-up with {shortcut}.", { shortcut: followUpShortcut }),
+							]
+								.filter(Boolean)
+								.join(" ")}
 							type="button"
 						>
 							{deliveryMode === "steer" ? t("Steer now") : t("Queue")}
@@ -940,7 +961,8 @@ export function MessageInput({
 						</button>
 					) : (
 						<button
-							aria-label={t("Send message")}
+							aria-label={t(shortcutDefinition("sendMessage").label)}
+							aria-keyshortcuts={shortcuts.aria("sendMessage")}
 							className={cn(
 								"inline-flex size-9 items-center justify-center rounded-full transition-colors",
 								canSend
@@ -951,7 +973,7 @@ export function MessageInput({
 							onClick={() => void submit()}
 							title={
 								!busy
-									? t("Send message")
+									? t(shortcutDefinition("sendMessage").label)
 									: deliveryMode === "steer"
 										? t("Steer current turn")
 										: t("Queue follow-up message")

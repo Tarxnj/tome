@@ -1,24 +1,63 @@
-import { toNumber, type PostgresValue } from "./database.ts";
+import { stableLockKey, toNumber, type PostgresValue } from "./database.ts";
 import type { childLoans } from "./child-runs.ts";
-import type { PostgresEngineHost } from "./run-host.ts";
+import type { ExecutionHost, PostgresEngineHost } from "./run-host.ts";
 import type { PgRunRow } from "./engine-records.ts";
 import { prepareStart } from "./run-admission.ts";
 
 export type ClaimedRun = PgRunRow & { readonly borrowed_from: string | null };
-function stableAdvisoryLockKey(namespace: string, key: string): number {
-	const text = `${namespace}:${key}`;
-	let hash = 2166136261;
-	for (let i = 0; i < text.length; i++) {
-		hash ^= text.charCodeAt(i);
-		hash = Math.imul(hash, 16777619);
-	}
-	return hash | 0;
-}
 
 /** The newest definition can handle unregistered older versions only through migration or explicit failure. */
 export function fallbackVersion(host: PostgresEngineHost, name: string): number | undefined {
 	const latest = host.resolveWorkflow(name);
-	return latest?.migrate !== undefined || host.missingCodePolicy === "fail" ? latest?.version : undefined;
+	return latest && (latest.migrate || host.missingCodePolicy === "fail") ? latest.version : undefined;
+}
+
+/** Both the idle timer and the dispatch transaction must see the same eligible work. */
+export function workerFilter(host: PostgresEngineHost, params: PostgresValue[], kind: "schedule" | "run"): string {
+	const match: string[] = [];
+	const upgrade: string[] = [];
+	for (const [name, versions] of host.workflows) {
+		const workflow = `r.workflow = $${params.push(name)}`;
+		const slots = [...versions.keys()].map((version) => `$${params.push(version)}`).join(", ");
+		const exact = `r.version IN (${slots})`;
+		if (kind === "schedule") {
+			match.push(`(${workflow} AND (r.version IS NULL OR ${exact}))`);
+			continue;
+		}
+		const fallback = fallbackVersion(host, name);
+		if (fallback === undefined) {
+			match.push(`(${workflow} AND ${exact})`);
+			continue;
+		}
+		const older = `r.version < $${params.push(fallback)}`;
+		match.push(`(${workflow} AND (${exact} OR ${older}))`);
+		if (versions.get(fallback)?.migrate) upgrade.push(`(${workflow} AND ${older} AND r.version NOT IN (${slots}))`);
+	}
+	const supported = `(${match.join(" OR ")})`;
+	if (kind === "schedule") return supported;
+	const names = Object.keys(host.activities);
+	if (names.length > 0) {
+		const activities = `$${params.push(JSON.stringify(names))}`;
+		upgrade.push(
+			`(${supported} AND r.waiting_activities_json::jsonb ?| ARRAY(SELECT jsonb_array_elements_text(${activities}::jsonb)))`,
+		);
+	}
+	const suspended = upgrade.length ? `OR (r.status = 'suspended' AND (${upgrade.join(" OR ")}))` : "";
+	// A peer can reclaim a run before this process finishes releasing the previous attempt.
+	const free = host.active.size
+		? `AND r.run_id NOT IN (SELECT jsonb_array_elements_text($${params.push(JSON.stringify([...host.active.keys()]))}::jsonb))`
+		: "";
+	return `((r.status = 'queued' AND ${supported}) ${suspended}) ${free}
+		AND (r.concurrency_key IS NULL OR r.concurrency_acquired=1 OR ${availableKey(host.prefix)})`;
+}
+
+/** Returning a claim must never displace a newer owner or reopen a settled run. */
+export async function releaseClaim(host: ExecutionHost, runId: string, epoch: number) {
+	await host.db.query(
+		`UPDATE ${host.prefix}runs SET status = 'queued', lease_owner = NULL, lease_expires_at = NULL, updated_at = $1
+ WHERE run_id = $2 AND status = 'running' AND lease_owner = $3 AND lease_epoch = $4`,
+		[host.now(), runId, host.workerId, epoch],
+	);
 }
 
 export async function claimNextRun(
@@ -28,14 +67,6 @@ export async function claimNextRun(
 ): Promise<ClaimedRun | undefined> {
 	const now = host.now();
 	const leaseExpiresAt = now + leaseMs;
-	const registeredPairs: [string, number][] = [];
-	const migratableBounds: [string, number][] = [];
-	for (const [name, versions] of host.workflows) {
-		for (const version of versions.keys()) registeredPairs.push([name, version]);
-		const fallback = fallbackVersion(host, name);
-		if (fallback !== undefined) migratableBounds.push([name, fallback]);
-	}
-	if (registeredPairs.length === 0) return undefined;
 
 	return host.db.transaction(async (tx) => {
 		const params: PostgresValue[] = [];
@@ -58,26 +89,11 @@ export async function claimNextRun(
 		if (loans) params.push(JSON.stringify(loans));
 		const lender = loans ? "(SELECT MIN(waiter) FROM needed WHERE target=r.run_id)" : "NULL";
 		const restricted = loans ? "AND r.run_id IN (SELECT target FROM needed)" : "";
-		const pairClauses = [
-			...registeredPairs.map(([wf, ver]) => {
-				params.push(wf, ver);
-				return `(r.workflow = $${params.length - 1} AND r.version = $${params.length})`;
-			}),
-			...migratableBounds.map(([wf, maxVer]) => {
-				params.push(wf, maxVer);
-				return `(r.workflow = $${params.length - 1} AND r.version < $${params.length})`;
-			}),
-		];
-		params.push(JSON.stringify(Object.keys(host.activities)));
-		// Filter occupied keys before ordering the queue. A child can share its ancestors' key.
-		const keyFree = availableKey(host.prefix);
 		const candidate = (
 			await tx.query<ClaimedRun>(
 				`${dependencies} SELECT r.*,${lender} AS borrowed_from FROM ${host.prefix}runs r
-					 WHERE (r.status = 'queued' OR (r.status = 'suspended' AND r.waiting_activities_json::jsonb ?| ARRAY(SELECT jsonb_array_elements_text($${params.length}::jsonb))))
-					   AND (${pairClauses.join(" OR ")}) ${restricted}
-					 AND (r.concurrency_key IS NULL OR r.concurrency_acquired=1 OR ${keyFree})
- ORDER BY r.created_at ASC, r.run_id ASC
+					 WHERE ${workerFilter(host, params, "run")} ${restricted}
+					 ORDER BY r.created_at ASC, r.run_id ASC
 					 LIMIT 1
 					 FOR UPDATE SKIP LOCKED`,
 				params,
@@ -87,18 +103,20 @@ export async function claimNextRun(
 		if (candidate.concurrency_key !== null && toNumber(candidate.concurrency_acquired) === 0) {
 			// A peer may have acquired the key since this transaction selected its candidate.
 			await tx.query("SELECT pg_advisory_xact_lock($1)", [
-				stableAdvisoryLockKey(`${host.prefix}ck`, candidate.concurrency_key),
+				stableLockKey(`${host.prefix}ck:${candidate.concurrency_key}`),
 			]);
-			const available = await tx.query(`SELECT 1 FROM ${host.prefix}runs r WHERE r.run_id=$1 AND ${keyFree}`, [
-				candidate.run_id,
-			]);
+			const available = await tx.query(
+				`SELECT 1 FROM ${host.prefix}runs r WHERE r.run_id=$1 AND ${availableKey(host.prefix)}`,
+				[candidate.run_id],
+			);
 			if (!available.rows.length) return undefined;
 		}
 		const nextEpoch = toNumber(candidate.lease_epoch) + 1;
 		const updated = (
 			await tx.query<PgRunRow>(
 				`UPDATE ${host.prefix}runs
-						 SET status = 'running', waiting_activities_json = NULL, concurrency_acquired = CASE WHEN concurrency_key IS NOT NULL THEN 1 ELSE 0 END,
+						 SET status = 'running', waiting_activities_json = NULL, waiting_signals_json = NULL, wake_at = NULL,
+						     concurrency_acquired = CASE WHEN concurrency_key IS NOT NULL THEN 1 ELSE 0 END,
 						     lease_owner = $1, lease_expires_at = $2, lease_epoch = $3, updated_at = $4
 						 WHERE run_id = $5 AND status = $6
 						 RETURNING *`,

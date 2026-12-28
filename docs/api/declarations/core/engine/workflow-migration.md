@@ -23,7 +23,7 @@ Referenced declarations: [`WorkflowMigrationContext`](durable-engine.md#symbol-w
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/workflow-migration.ts#L112).
+[Source declaration](../../../../../packages/core/src/engine/workflow-migration.ts#L120).
 
 ```ts
 export declare function buildWorkflowMigration(row: Pick<PersistedRunRow<SqlNumber>, "run_id" | "workflow" | "version" | "input_json" | "definition_revision" | "signal_schemas_json" | "supervision">, journalRows: readonly PersistedJournalRow<SqlNumber>[], signalRows: readonly {
@@ -62,7 +62,7 @@ Referenced declarations: [`WorkflowDefinition`](durable-engine.md#symbol-workflo
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/workflow-migration.ts#L86).
+[Source declaration](../../../../../packages/core/src/engine/workflow-migration.ts#L94).
 
 ```ts
 export declare function prepareRunMigration(runId: string, { toVersion, migrate }: MigrateRunOptions): {

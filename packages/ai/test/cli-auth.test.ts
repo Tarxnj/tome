@@ -29,7 +29,11 @@ vi.mock("node:readline", () => ({
 }));
 vi.mock("../src/providers/all.ts", () => ({
 	builtinProviders: () => [
-		{ id: "offline", name: "Offline", auth: { oauth: { login: terminal.login } } },
+		{
+			id: "offline",
+			name: "Offline",
+			auth: { oauth: { login: terminal.login, signedInLabel: "Offline connected" } },
+		},
 		{ id: "key-only", name: "Key only", auth: {} },
 	],
 }));
@@ -146,7 +150,7 @@ test("interactive CLI login forwards prompt choices and displays each authorizat
 	expect(result.closed).toBe(1);
 	expect(result.prompts).toEqual(["Enter number (1-1): ", "Account (name): ", "Secret: ", "Enter number (1-2): "]);
 	for (const text of [
-		"Offline",
+		"Offline connected",
 		"https://auth.invalid/first",
 		"Use this browser",
 		"https://auth.invalid/second",
@@ -161,6 +165,18 @@ test("interactive CLI login forwards prompt choices and displays each authorizat
 	}
 	expect(result.stdout).not.toContain("Key only");
 	expect(result.stdout).not.toContain("fake-secret");
+});
+
+test("CLI login accepts an optional blank answer before a required prompt", async () => {
+	terminal.login.mockImplementation(async ({ prompt }) => {
+		expect(await prompt({ type: "text", message: "Organization, if any", optional: true })).toBe("");
+		expect(await prompt({ type: "secret", message: "Account secret" })).toBe("fixture-secret");
+		return credential;
+	});
+	const result = await run(["login", "offline"], ["", "fixture-secret"]);
+	expect(result).toMatchObject({ saved: { offline: credential }, stderr: "", closed: 1, exitCode: undefined });
+	expect(result.prompts).toEqual(["Organization, if any: ", "Account secret: "]);
+	expect(result.stdout).not.toContain("fixture-secret");
 });
 
 test("an invalid provider prompt choice closes the terminal without writing credentials", async () => {
@@ -236,4 +252,33 @@ test("login retains another credential saved while the OAuth flow was pending", 
 	const result = await run(["login", "offline"], [], JSON.stringify({ retained }));
 	expect(result.saved).toEqual({ retained, during, offline: credential });
 	expect(result.stderr).toBe("");
+});
+
+test("a provider can cancel a question before the terminal reads input", async () => {
+	terminal.login.mockImplementation(async ({ prompt }) => {
+		await prompt({ type: "text", message: "Account", signal: AbortSignal.abort() });
+		return credential;
+	});
+	const result = await run(["login", "offline"]);
+	expect(result.stderr).toContain("Input cancelled");
+	expect(result.prompts).toEqual([]);
+	expect(result.files).toEqual([]);
+});
+
+test("an invalid menu number cannot sign in to a provider by prefix", async () => {
+	terminal.login.mockResolvedValue(credential);
+	const result = await run(["login"], ["1x"]);
+	expect(result.exitCode).toBe(1);
+	expect(terminal.login).not.toHaveBeenCalled();
+	expect(result.files).toEqual([]);
+});
+
+test("an invalid login method cannot select another option by prefix", async () => {
+	terminal.login.mockImplementation(async ({ prompt }) => {
+		await prompt({ type: "select", message: "Login method", options: [{ id: "browser", label: "Browser" }] });
+		return credential;
+	});
+	const result = await run(["login", "offline"], ["1e4"]);
+	expect(result.stderr).toContain("Invalid selection");
+	expect(result.files).toEqual([]);
 });

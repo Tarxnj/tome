@@ -1,8 +1,7 @@
 import { useLabels } from "@/lib/language";
-import { ChatHandoffSchema } from "@tome/shared";
+import { ChatHandoffSchema, type A2aPeerConfig, type RemoteTaskRequest } from "@tome/shared";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { A2aPeerConfig, RemoteTaskRequest } from "@tome/shared";
 import { api } from "@/lib/workspace-api";
 import { requestData } from "@/lib/http-client";
 import { Button } from "@/components/ui/primitives";
@@ -73,7 +72,7 @@ export function CopyChat({
 			)}
 			<p className="text-xs text-muted-foreground">
 				{t(
-					"Requires tome on the receiving host. Review the text from the latest 500 records. Check it for private information. Files stay here. The copy waits for you to send a new message.",
+					"The receiving host must run tome. Check the text below for private information before copying. Files stay here. The copy waits for your next message.",
 				)}
 			</p>
 			{review.data && (

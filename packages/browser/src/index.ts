@@ -41,11 +41,12 @@ async function closeResources(resources: Resources, ...errors: unknown[]) {
 export async function openBrowserRuntime<T extends ToolRegistration = ToolRegistration>(
 	options: BrowserRuntimeOptions<T>,
 ): Promise<BrowserRuntime<T>> {
-	if (options.engine?.readOnly)
+	const { storage, engine: engineOptions } = options;
+	if (engineOptions?.readOnly)
 		throw new TypeError("Browser runtime requires writable storage; query the owning worker for read-only views");
-	if (options.storage !== undefined && options.storage !== "opfs" && options.storage !== "indexeddb")
+	if (storage !== undefined && storage !== "opfs" && storage !== "indexeddb")
 		throw new TypeError("Unknown browser storage");
-	const open = options.storage === "indexeddb" ? openIndexedDbSqlite : openOpfsSqlite;
+	const open = storage === "indexeddb" ? openIndexedDbSqlite : openOpfsSqlite;
 	const rawDatabase = await open(options.sqlite, options);
 	let database: Awaited<ReturnType<typeof openObservedSqliteDatabase>> | undefined;
 	let engine: SqliteDurableEngine | undefined;
@@ -54,9 +55,10 @@ export async function openBrowserRuntime<T extends ToolRegistration = ToolRegist
 		database = await openObservedSqliteDatabase(rawDatabase);
 		store = await SqliteConversationStore.open(database);
 		engine = await SqliteDurableEngine.open(database, {
-			...options.engine,
+			...engineOptions,
+			readOnly: false,
 			ownsDb: false,
-			terminalParticipants: [documentLifecycle(store), ...(options.engine?.terminalParticipants ?? [])],
+			terminalParticipants: [documentLifecycle(store), ...(engineOptions?.terminalParticipants ?? [])],
 		});
 		const runtime = createRuntime<T>({ ...options.runtime, engine, store, ownsEngine: true, ownsStore: true });
 		const observed = database;

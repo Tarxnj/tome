@@ -10,6 +10,7 @@ export {
 	assertStepMatches,
 	recordStepKey,
 	resolveDefaultStepTimeout,
+	resolveMaxReclaims,
 	resolveStepOptions,
 	resolveWakeAt,
 } from "./step-options.ts";
@@ -109,6 +110,7 @@ export type {
 export {
 	decodeSignalSubscriptions,
 	decodePersistedRun,
+	decodeCancellationRequest,
 	decodeJournalEntry,
 	type EngineJournalKind,
 	type EngineJournalEntry,
@@ -141,8 +143,10 @@ export {
 } from "./run-record.ts";
 export {
 	createScheduleRecord,
+	scheduleRunOptions,
 	updateScheduleRecord,
 	scheduleWriteValues,
+	scheduleRunValues,
 	decodeScheduleRecord,
 	decodeScheduleSpec,
 	type ScheduleRow,

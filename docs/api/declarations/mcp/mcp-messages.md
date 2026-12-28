@@ -102,7 +102,7 @@ declare const MCP_STATELESS_VERSION = "2026-07-28";
 
 Kind: type.
 
-[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L125).
+[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L134).
 
 ```ts
 export type McpContentItem = {
@@ -154,7 +154,7 @@ Private members are omitted. Public and protected declarations retain their Type
 
 Kind: type.
 
-[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L173).
+[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L182).
 
 ```ts
 export type McpGetPromptResult = {
@@ -169,7 +169,7 @@ Referenced declarations: [`McpPromptMessage`](mcp-messages.md#symbol-mcppromptme
 
 Kind: type.
 
-[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L95).
+[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L104).
 
 ```ts
 export type McpInitializeResult = {
@@ -186,7 +186,7 @@ Referenced declarations: [`McpServerCapabilities`](mcp-messages.md#symbol-mcpser
 
 Kind: type.
 
-[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L139).
+[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L148).
 
 ```ts
 export type McpPage<Item> = {
@@ -199,7 +199,7 @@ export type McpPage<Item> = {
 
 Kind: type.
 
-[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L138).
+[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L147).
 
 ```ts
 export type McpPageOptions = {
@@ -212,7 +212,7 @@ export type McpPageOptions = {
 
 Kind: type.
 
-[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L162).
+[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L171).
 
 ```ts
 export type McpPrompt = {
@@ -228,7 +228,7 @@ Referenced declarations: [`McpPromptArgument`](mcp-messages.md#symbol-mcpprompta
 
 Kind: type.
 
-[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L156).
+[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L165).
 
 ```ts
 export type McpPromptArgument = {
@@ -242,7 +242,7 @@ export type McpPromptArgument = {
 
 Kind: type.
 
-[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L168).
+[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L177).
 
 ```ts
 export type McpPromptMessage = {
@@ -257,7 +257,7 @@ Referenced declarations: [`McpContentItem`](mcp-messages.md#symbol-mcpcontentite
 
 Kind: type.
 
-[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L148).
+[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L157).
 
 ```ts
 export type McpResource = {
@@ -273,7 +273,7 @@ export type McpResource = {
 
 Kind: type.
 
-[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L118).
+[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L127).
 
 ```ts
 export type McpResourceContent = {
@@ -288,7 +288,7 @@ export type McpResourceContent = {
 
 Kind: type.
 
-[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L141).
+[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L150).
 
 ```ts
 export type McpResourceTemplate = {
@@ -303,7 +303,7 @@ export type McpResourceTemplate = {
 
 Kind: type.
 
-[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L87).
+[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L96).
 
 ```ts
 export type McpServerCapabilities = {
@@ -326,7 +326,7 @@ export type McpServerCapabilities = {
 
 Kind: type.
 
-[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L82).
+[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L91).
 
 ```ts
 export type McpServerInfo = {
@@ -339,7 +339,7 @@ export type McpServerInfo = {
 
 Kind: type.
 
-[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L102).
+[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L111).
 
 ```ts
 export type McpToolAnnotations = {
@@ -355,7 +355,7 @@ export type McpToolAnnotations = {
 
 Kind: type.
 
-[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L132).
+[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L141).
 
 ```ts
 export type McpToolCallResult = {
@@ -371,7 +371,7 @@ Referenced declarations: [`JsonValue`](../spine/json.md#symbol-jsonvalue), [`Mcp
 
 Kind: type.
 
-[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L110).
+[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L119).
 
 ```ts
 export type McpToolDefinition = {
@@ -389,7 +389,7 @@ Referenced declarations: [`McpToolAnnotations`](mcp-messages.md#symbol-mcptoolan
 
 Kind: interface.
 
-[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L178).
+[Source declaration](../../../../packages/mcp/src/mcp-messages.ts#L187).
 
 ```ts
 export interface McpTransport {
@@ -417,14 +417,14 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `bindTools` | [Source](../../../../packages/mcp/src/mcp-messages.ts#L180) |
-| `listen` | [Source](../../../../packages/mcp/src/mcp-messages.ts#L182) |
-| `start` | [Source](../../../../packages/mcp/src/mcp-messages.ts#L184) |
-| `send` | [Source](../../../../packages/mcp/src/mcp-messages.ts#L185) |
-| `close` | [Source](../../../../packages/mcp/src/mcp-messages.ts#L186) |
-| `onmessage` | [Source](../../../../packages/mcp/src/mcp-messages.ts#L187) |
-| `onerror` | [Source](../../../../packages/mcp/src/mcp-messages.ts#L188) |
-| `onclose` | [Source](../../../../packages/mcp/src/mcp-messages.ts#L189) |
+| `bindTools` | [Source](../../../../packages/mcp/src/mcp-messages.ts#L189) |
+| `listen` | [Source](../../../../packages/mcp/src/mcp-messages.ts#L191) |
+| `start` | [Source](../../../../packages/mcp/src/mcp-messages.ts#L193) |
+| `send` | [Source](../../../../packages/mcp/src/mcp-messages.ts#L194) |
+| `close` | [Source](../../../../packages/mcp/src/mcp-messages.ts#L195) |
+| `onmessage` | [Source](../../../../packages/mcp/src/mcp-messages.ts#L196) |
+| `onerror` | [Source](../../../../packages/mcp/src/mcp-messages.ts#L197) |
+| `onclose` | [Source](../../../../packages/mcp/src/mcp-messages.ts#L198) |
 
 Referenced declarations: [`McpToolDefinition`](mcp-messages.md#symbol-mcptooldefinition), [`McpTransportMessage`](mcp-messages.md#symbol-mcptransportmessage).
 

@@ -11,7 +11,7 @@ import type { ConversationId } from "../conversations/record-ids.ts";
 import type { JsonObject } from "@tome/spine/json";
 import type { ToolRegistration } from "../tools/tool-execution.ts";
 import type { UserInput } from "../conversations/conversation-records.ts";
-import { isAgentBlueprint, listSubagents, spawnSubagent, type SubagentHandle } from "./subagent-lifecycle.ts";
+import { snapshotAgent, listSubagents, spawnSubagent, type SubagentHandle } from "./subagent-lifecycle.ts";
 
 /** Conversation state namespace for graph progress. */
 export const TASK_GRAPH_STATE_NS = "agent.taskGraphs";
@@ -85,79 +85,94 @@ export const TaskGraphContextState = defineState<TaskGraphState>({
 	initial: () => ({ graphs: {} }),
 });
 
-function formatDependencyContext(
-	dependsOn: readonly string[],
-	results: Readonly<Record<string, TaskGraphNodeResult>>,
-): string {
-	const sections: string[] = [];
-	for (const depId of dependsOn) {
-		const dep = results[depId];
-		if (!dep) continue;
+type GraphTask<T extends ToolRegistration> = {
+	readonly node: TaskGraphNode<T>;
+	readonly dependencies: GraphTask<T>[];
+	result: TaskGraphNodeResult;
+};
+
+function taskInput<T extends ToolRegistration>({ node, dependencies }: GraphTask<T>, inject: boolean): UserInput {
+	if (typeof node.input === "function") {
+		const answers = Object.fromEntries(dependencies.map(({ result }) => [result.id, structuredClone(result)]));
+		return structuredClone(node.input(answers));
+	}
+	if (!inject || !dependencies.length) return node.input;
+	const sections = dependencies.map(({ result: dep }) => {
 		const header = dep.title ? `${dep.id} (${dep.title})` : dep.id;
 		const body =
 			dep.status === "completed"
 				? dep.answerText || "(no text output)"
 				: `[${dep.status}] ${dep.error ?? "No output"}`;
-		sections.push(`### ${header}\n${body}`);
-	}
-	if (sections.length === 0) return "";
-	return `<dependency_results>\n${sections.join("\n\n")}\n</dependency_results>\n\n`;
-}
-
-function prependContextToUserInput(prefix: string, input: UserInput): UserInput {
-	if (!prefix) return input;
-	if (typeof input === "string") return `${prefix}${input}`;
-	return [{ type: "text", text: prefix }, ...input];
+		return `### ${header}\n${body}`;
+	});
+	const text = `<dependency_results>\n${sections.join("\n\n")}\n</dependency_results>\n\n`;
+	return typeof node.input === "string" ? text + node.input : [{ type: "text", text }, ...node.input];
 }
 
 /** Check node identities and dependencies before starting any work. */
 export function validateTaskGraph<T extends ToolRegistration = ToolRegistration>(
 	nodes: readonly TaskGraphNode<T>[],
 ): readonly string[] {
-	if (nodes.length === 0) {
-		throw new Error("Task graph must contain at least one node");
-	}
-	const byId = new Map<string, TaskGraphNode<T>>();
+	return orderTasks(nodes).map((task) => task.node.id);
+}
+
+// Link each edge once. Validation and dispatch then use the same dependency order.
+function orderTasks<T extends ToolRegistration>(nodes: readonly TaskGraphNode<T>[]): GraphTask<T>[] {
+	if (nodes.length === 0) throw new Error("Task graph must contain at least one node");
+	const byId = new Map<string, GraphTask<T>>();
 	for (const node of nodes) {
 		const id = node.id.trim();
 		if (!id) throw new Error("Task graph node id must be a non-empty string");
 		if (id !== node.id)
 			throw new Error(`Task graph node id "${node.id}" must not have leading or trailing whitespace`);
 		if (byId.has(id)) throw new Error(`Duplicate task graph node id "${id}"`);
-		byId.set(id, node);
+		byId.set(id, {
+			node,
+			dependencies: [],
+			result: {
+				id,
+				...(node.title === undefined ? {} : { title: node.title }),
+				...(node.role === undefined ? {} : { role: node.role }),
+				dependsOn: [...(node.dependsOn ?? [])],
+				status: "pending",
+			},
+		});
 	}
-	for (const node of nodes) {
-		for (const dep of node.dependsOn ?? []) {
+	for (const { node, dependencies, result } of byId.values()) {
+		for (const dep of result.dependsOn) {
 			if (dep === node.id) throw new Error(`Task graph node "${node.id}" cannot depend on itself`);
-			if (!byId.has(dep)) throw new Error(`Task graph node "${node.id}" depends on unknown node "${dep}"`);
+			const upstream = byId.get(dep);
+			if (!upstream) throw new Error(`Task graph node "${node.id}" depends on unknown node "${dep}"`);
+			dependencies.push(upstream);
 		}
 	}
-
 	const visiting = new Set<string>();
 	const visited = new Set<string>();
-	const order: string[] = [];
-	const stack: { id: string; next: number }[] = [];
-	for (const node of nodes) {
-		if (visited.has(node.id)) continue;
-		stack.push({ id: node.id, next: 0 });
-		visiting.add(node.id);
-		while (true) {
+	const order: GraphTask<T>[] = [];
+	const stack: { task: GraphTask<T>; next: number }[] = [];
+	for (const task of byId.values()) {
+		if (visited.has(task.node.id)) continue;
+		stack.push({ task, next: 0 });
+		visiting.add(task.node.id);
+		for (;;) {
 			const frame = stack.at(-1);
 			if (!frame) break;
-			const current = byId.get(frame.id);
-			if (!current) throw new Error(`Unknown task graph node ${frame.id}`);
-			const dep = current.dependsOn?.[frame.next++];
-			if (dep === undefined) {
+			const input = frame.task.dependencies[frame.next++];
+			if (!input) {
 				stack.pop();
-				visiting.delete(frame.id);
-				visited.add(frame.id);
-				order.push(frame.id);
-			} else if (visiting.has(dep)) {
-				const path = stack.map((item) => item.id);
+				visiting.delete(frame.task.node.id);
+				visited.add(frame.task.node.id);
+				order.push(frame.task);
+				continue;
+			}
+			const dep = input.node.id;
+			if (visiting.has(dep)) {
+				const path = stack.map((item) => item.task.node.id);
 				const cycle = [...path.slice(path.indexOf(dep)), dep].join(" -> ");
 				throw new Error(`Task graph contains a dependency cycle: ${cycle}`);
-			} else if (!visited.has(dep)) {
-				stack.push({ id: dep, next: 0 });
+			}
+			if (!visited.has(dep)) {
+				stack.push({ task: input, next: 0 });
 				visiting.add(dep);
 			}
 		}
@@ -178,24 +193,19 @@ function snapshotNode<T extends ToolRegistration>({ input, agent, ...fields }: T
 	return {
 		...structuredClone(fields),
 		input: typeof input === "function" ? input : structuredClone(input),
-		...(agent === undefined
-			? {}
-			: {
-					agent: isAgentBlueprint(agent)
-						? { name: agent.name, config: structuredClone(agent.config), extensions: [...agent.extensions] }
-						: structuredClone(agent),
-				}),
+		...(agent === undefined ? {} : { agent: snapshotAgent(agent) }),
 	};
 }
 
 export async function advanceTaskGraph<T extends ToolRegistration>(
 	runtime: AgentRuntime<T>,
 	request: readonly TaskGraphNode<T>[],
-	options: TaskGraphOptions,
+	settings: TaskGraphOptions,
 	parked?: Map<string, ConversationId>,
 ): Promise<TaskGraphSnapshot> {
-	const nodes = request.map(snapshotNode);
-	const order = validateTaskGraph(nodes);
+	const options = { ...settings };
+	const tasks = orderTasks(request.map(snapshotNode));
+	const order = tasks.map((task) => task.node.id);
 	const context = options.context ?? BACKGROUND_CONTEXT;
 	context.abortSignal?.throwIfAborted();
 
@@ -212,31 +222,13 @@ export async function advanceTaskGraph<T extends ToolRegistration>(
 		: undefined;
 	const createdAt = previous?.createdAt ?? Date.now();
 
-	const nodeMap = new Map<string, TaskGraphNode<T>>();
-	const results: Record<string, TaskGraphNodeResult> = Object.create(null);
-	function resultFor(id: string): TaskGraphNodeResult {
-		const result = results[id];
-		if (!result) throw new Error(`Missing task graph result for ${id}`);
-		return result;
-	}
-	for (const node of nodes) {
-		nodeMap.set(node.id, node);
-		results[node.id] = {
-			id: node.id,
-			...(node.title === undefined ? {} : { title: node.title }),
-			...(node.role === undefined ? {} : { role: node.role }),
-			dependsOn: [...(node.dependsOn ?? [])],
-			status: "pending",
-		};
-	}
-
 	const buildSnapshot = (status: TaskGraphSnapshot["status"], finishedAt?: number): TaskGraphSnapshot => ({
 		id: graphId,
 		status,
 		createdAt,
 		...(finishedAt === undefined ? {} : { finishedAt }),
 		order,
-		nodes: { ...results },
+		nodes: Object.fromEntries(tasks.map(({ result }) => [result.id, result])),
 	});
 
 	const persist = async (status: TaskGraphSnapshot["status"], finishedAt?: number): Promise<TaskGraphSnapshot> => {
@@ -257,15 +249,16 @@ export async function advanceTaskGraph<T extends ToolRegistration>(
 	if (parent && parked) {
 		const children = await listSubagents(runtime, parent, context);
 		const byId = new Map(children.map((child) => [child.id, child]));
-		for (const node of nodes) {
+		for (const task of tasks) {
+			const { node } = task;
 			const child = byId.get(`${graphId}:${node.id}`);
 			if (!child || child.parentRunId !== options.parentRunId) continue;
 			if (child.status === "running") {
 				if (!child.runId) continue;
 				parked.set(child.runId, child.conversationId);
 			}
-			results[node.id] = {
-				...resultFor(node.id),
+			task.result = {
+				...task.result,
 				conversationId: child.conversationId,
 				status: child.status,
 				startedAt: child.createdAt,
@@ -275,14 +268,13 @@ export async function advanceTaskGraph<T extends ToolRegistration>(
 			};
 		}
 	}
-	await persist("running");
 
 	const activeHandles = new Map<string, SubagentHandle<T>>();
 	const runningPromises = new Map<string, Promise<void>>();
 	let aborted = false;
 	let failedFast =
 		failurePolicy === "failFast" &&
-		Object.values(results).some((r) => r.status === "failed" || r.status === "cancelled");
+		tasks.some(({ result }) => result.status === "failed" || result.status === "cancelled");
 
 	const cleanupFailures: unknown[] = [];
 	const halted = new AbortController();
@@ -317,23 +309,23 @@ export async function advanceTaskGraph<T extends ToolRegistration>(
 		status === "completed" || status === "failed" || status === "skipped" || status === "cancelled";
 
 	const markBlockedOrSkipped = () => {
-		for (const id of order) {
-			const res = resultFor(id);
+		for (const task of tasks) {
+			const res = task.result;
 			if (res.status !== "pending") continue;
 			if (aborted || failedFast) {
-				results[id] = { ...res, status: "cancelled", finishedAt: Date.now() };
+				task.result = { ...res, status: "cancelled", finishedAt: Date.now() };
 				continue;
 			}
 			if (failurePolicy === "skipDependents") {
-				const badDep = res.dependsOn.find((depId) => {
-					const depStatus = resultFor(depId).status;
+				const badDep = task.dependencies.find(({ result }) => {
+					const depStatus = result.status;
 					return depStatus === "failed" || depStatus === "skipped" || depStatus === "cancelled";
 				});
 				if (badDep !== undefined) {
-					results[id] = {
+					task.result = {
 						...res,
 						status: "skipped",
-						error: `Skipped because dependency "${badDep}" did not complete`,
+						error: `Skipped because dependency "${badDep.node.id}" did not complete`,
 						finishedAt: Date.now(),
 					};
 				}
@@ -341,55 +333,36 @@ export async function advanceTaskGraph<T extends ToolRegistration>(
 		}
 	};
 
-	const readyNodes = (): TaskGraphNode<T>[] => {
-		if (aborted || failedFast) return [];
-		const ready: TaskGraphNode<T>[] = [];
-		for (const id of order) {
-			const res = resultFor(id);
-			if (res.status !== "pending") continue;
-			const depsSatisfied = res.dependsOn.every((depId) => {
-				const depStatus = resultFor(depId).status;
-				return failurePolicy === "continue" ? isTerminal(depStatus) : depStatus === "completed";
-			});
-			if (depsSatisfied) {
-				const node = nodeMap.get(id);
-				if (!node) throw new Error(`Unknown task graph node ${id}`);
-				ready.push(node);
-			}
-		}
-		return ready;
+	const readyNodes = () =>
+		tasks.filter(
+			(task) =>
+				task.result.status === "pending" &&
+				task.dependencies.every(({ result }) =>
+					failurePolicy === "continue" ? isTerminal(result.status) : result.status === "completed",
+				),
+		);
+	const saveProgress = async () => {
+		if (options.parentConversation || options.onUpdate) await persist("running");
 	};
 
 	try {
+		await saveProgress();
 		for (;;) {
 			markBlockedOrSkipped();
-			const ready = readyNodes();
-			while (runningPromises.size + (parked?.size ?? 0) < maxConcurrency && ready.length > 0) {
-				if (aborted || failedFast) break;
-				const node = ready.shift();
-				if (!node) break;
+			for (const task of readyNodes()) {
+				if (aborted || failedFast || runningPromises.size + (parked?.size ?? 0) >= maxConcurrency) break;
+				const { node } = task;
 				const startedAt = Date.now();
-				results[node.id] = { ...resultFor(node.id), status: "running", startedAt };
+				task.result = { ...task.result, status: "running", startedAt };
 
-				await persist("running");
+				await saveProgress();
 				const taskPromise = Promise.resolve().then(async () => {
 					try {
 						if (aborted || failedFast) {
-							results[node.id] = { ...resultFor(node.id), status: "cancelled", finishedAt: Date.now() };
+							task.result = { ...task.result, status: "cancelled", finishedAt: Date.now() };
 							return;
 						}
-						let input: UserInput;
-						const deps = node.dependsOn;
-						if (typeof node.input === "function") {
-							input = structuredClone(
-								node.input(Object.fromEntries((deps ?? []).map((id) => [id, structuredClone(resultFor(id))]))),
-							);
-						} else if (injectDeps && deps && deps.length > 0) {
-							input = prependContextToUserInput(formatDependencyContext(deps, results), node.input);
-						} else {
-							input = node.input;
-						}
-
+						const input = taskInput(task, injectDeps);
 						const handle = await spawnSubagent(runtime, {
 							id: `${graphId}:${node.id}`,
 							role: node.role ?? node.title ?? node.id,
@@ -410,15 +383,15 @@ export async function advanceTaskGraph<T extends ToolRegistration>(
 							await handle.cancel("Task graph halted", BACKGROUND_CONTEXT).catch((error) => {
 								cleanupFailures.push(error);
 							});
-							results[node.id] = {
-								...resultFor(node.id),
+							task.result = {
+								...task.result,
 								status: "cancelled",
 								conversationId: handle.conversationId,
 								finishedAt: Date.now(),
 							};
 							return;
 						}
-						results[node.id] = { ...resultFor(node.id), conversationId: handle.conversationId };
+						task.result = { ...task.result, conversationId: handle.conversationId };
 
 						if (parked && handle.runId) {
 							parked.set(handle.runId, handle.conversationId);
@@ -428,8 +401,8 @@ export async function advanceTaskGraph<T extends ToolRegistration>(
 						// The graph owns cancellation. A rejected cancel must also release the local wait.
 						const outcome = await raceWithAbort(handle.wait(withoutAbortSignal(context)), halted.signal);
 						activeHandles.delete(node.id);
-						results[node.id] = {
-							...resultFor(node.id),
+						task.result = {
+							...task.result,
 							status: outcome.status,
 							conversationId: outcome.conversationId,
 							answerText: outcome.answerText,
@@ -445,8 +418,8 @@ export async function advanceTaskGraph<T extends ToolRegistration>(
 						activeHandles.delete(node.id);
 						const isAbortError = halted.signal.aborted;
 						const message = errorMessage(error);
-						results[node.id] = {
-							...resultFor(node.id),
+						task.result = {
+							...task.result,
 							status: isAbortError ? "cancelled" : "failed",
 							error: message,
 							finishedAt: Date.now(),
@@ -467,8 +440,9 @@ export async function advanceTaskGraph<T extends ToolRegistration>(
 				break;
 			}
 			await Promise.race(runningPromises.values());
-			if (runningPromises.size) await persist("running");
+			if (runningPromises.size) await saveProgress();
 		}
+		if (parked?.size && !cleanupFailures.length) return await persist("running");
 	} catch (error) {
 		failedFast = true;
 		await cancelAllActive("Task graph checkpoint failed");
@@ -482,8 +456,7 @@ export async function advanceTaskGraph<T extends ToolRegistration>(
 	}
 	if (cleanupFailures.length) throw new AggregateError(cleanupFailures, "Task graph cancellation failed");
 
-	if (parked?.size) return persist("running");
-	const allResults = Object.values(results);
+	const allResults = tasks.map((task) => task.result);
 	const finalStatus: TaskGraphSnapshot["status"] = aborted
 		? "cancelled"
 		: allResults.some((r) => r.status === "failed")

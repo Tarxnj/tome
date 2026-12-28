@@ -1,0 +1,264 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { visitPage } from "../../../test/browser/browser-host.mjs";
+
+export async function checkRevisionReviews({ page, server }) {
+	const project = await server.db.createProject({ name: "Review studio", projectMachine: "" });
+	const cwd = project.workspaceDir;
+	const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+	git("init", "-b", "main");
+	git("config", "user.name", "Test");
+	git("config", "user.email", "local@example.invalid");
+	await writeFile(join(cwd, "notes.txt"), "before\nkept\n");
+	await writeFile(join(cwd, "other.txt"), "other before\n");
+	git("add", "notes.txt", "other.txt");
+	git("commit", "-m", "First");
+	const base = git("rev-parse", "HEAD");
+	await writeFile(join(cwd, "notes.txt"), "after\nkept\n");
+	await writeFile(join(cwd, "other.txt"), "other after\n");
+	git("commit", "-am", "Second");
+	const head = git("rev-parse", "HEAD");
+	const chat = await server.runtime.createChannel({ agentId: project.id });
+	await visitPage(page, `${server.url}/channel/${chat.id}`);
+	async function open() {
+		await page.getByRole("button", { name: "Git actions", exact: true }).click();
+		await page.getByTitle("Open repository changes").click();
+	}
+	await open();
+	const dialog = page.getByRole("dialog", { name: "Git changes", exact: true });
+	const button = (name) => dialog.getByRole("button", { name, exact: true });
+	await dialog.getByText("Working tree clean", { exact: true }).waitFor();
+	await dialog.getByText("Compare revisions", { exact: true }).click();
+	await dialog.getByLabel("Base revision", { exact: true }).fill("--help");
+	await button("Compare").click();
+	await dialog.getByRole("alert").filter({ hasText: "Choose a commit or branch revision." }).waitFor();
+	await dialog.getByLabel("Base revision", { exact: true }).fill("HEAD~1");
+	await dialog.getByLabel("Head revision", { exact: true }).fill(head);
+	await button("Compare").click();
+	await dialog.getByText(`${base.slice(0, 8)} → ${head.slice(0, 8)}`, { exact: true }).waitFor();
+	await dialog
+		.getByRole("region", { name: "File changes for notes.txt", exact: true })
+		.getByText("after", { exact: true })
+		.waitFor();
+	await button(/^M other\.txt$/).click();
+	await dialog
+		.getByRole("region", { name: "File changes for other.txt", exact: true })
+		.getByText("other after", { exact: true })
+		.waitFor();
+	await button("Comment on new line 1").click();
+	await dialog.getByRole("textbox", { name: "Add comment", exact: true }).fill("Only the other file.");
+	await button("Add comment").click();
+	await dialog
+		.getByRole("article", { name: "Thread on new line 1", exact: true })
+		.getByText("Only the other file.", { exact: true })
+		.waitFor();
+	await visitPage(page);
+	await open();
+	await dialog
+		.getByRole("region", { name: "File changes for other.txt", exact: true })
+		.getByText("other after", { exact: true })
+		.waitFor();
+	await dialog
+		.getByRole("article", { name: "Thread on new line 1", exact: true })
+		.getByText("Only the other file.", { exact: true })
+		.waitFor();
+	await button(/^M notes\.txt$/).click();
+	await dialog.getByRole("region", { name: "File changes for notes.txt", exact: true }).waitFor();
+	assert.equal(await dialog.getByText("Only the other file.", { exact: true }).count(), 0);
+	await button("Comment on new line 1").press("Enter");
+	const commentField = dialog.getByRole("textbox", { name: "Add comment", exact: true });
+	await commentField.fill("Unsent comment");
+	await button("Cancel").click();
+	await commentField.waitFor({ state: "hidden" });
+	await button("Comment on new line 1").click();
+	assert.equal(await commentField.inputValue(), "");
+	await commentField.fill("Could we keep this wording?");
+	const endpoint = `**/api/projects/${project.id}/git/reviews?channel=${chat.id}`;
+	await page.route(
+		endpoint,
+		async (route) => {
+			if (route.request().method() !== "POST") return route.continue();
+			await route.fetch();
+			await route.fulfill({ status: 503, json: { error: "Review response lost. Retry the same comment." } });
+		},
+		{ times: 1 },
+	);
+	await button("Add comment").click();
+	await dialog.getByRole("alert").filter({ hasText: "Review response lost." }).waitFor();
+	assert.equal(await commentField.inputValue(), "Could we keep this wording?");
+	await button("Add comment").click();
+	const newThread = dialog.getByRole("article", { name: "Thread on new line 1", exact: true });
+	await newThread.getByText("Could we keep this wording?", { exact: true }).waitFor();
+	assert.equal(await newThread.count(), 1, "Retrying a committed comment must not duplicate its thread.");
+	await newThread.getByRole("button", { name: "Reply", exact: true }).click();
+	const reply = newThread.getByRole("textbox", { name: "Add reply", exact: true });
+	await reply.fill("Unsent reply");
+	await newThread.getByRole("button", { name: "Cancel", exact: true }).click();
+	await reply.waitFor({ state: "hidden" });
+	await newThread.getByRole("button", { name: "Reply", exact: true }).click();
+	assert.equal(await reply.inputValue(), "");
+	await reply.fill("Yes. <img src=x onerror=alert(1)>");
+	await newThread.getByRole("button", { name: "Add reply", exact: true }).click();
+	await newThread.getByText("Yes. <img src=x onerror=alert(1)>", { exact: true }).waitFor();
+	assert.equal(await newThread.locator("img").count(), 0);
+	await newThread.getByRole("button", { name: "Resolve thread", exact: true }).click();
+	await newThread.getByText("Resolved", { exact: true }).waitFor();
+	await newThread.getByRole("button", { name: "Reopen thread", exact: true }).click();
+	await newThread.getByText("Open", { exact: true }).waitFor();
+	const oldNumber = await button("Comment on old line 1").boundingBox();
+	const newNumber = await button("Comment on new line 1").boundingBox();
+	const minimum = await page.evaluate(() => (matchMedia("(pointer: coarse)").matches ? 44 : 24));
+	assert.ok(oldNumber && newNumber);
+	assert.equal(
+		oldNumber.x + oldNumber.width,
+		newNumber.x + newNumber.width,
+		"Thread counts must leave the code column aligned",
+	);
+	assert.ok(oldNumber.width >= minimum && oldNumber.height >= minimum, "Line actions need a usable target");
+	await button("Comment on old line 1").click();
+	await commentField.fill("The previous line needs context.");
+	await page.route(
+		endpoint,
+		async (route) => {
+			if (route.request().method() !== "POST") return route.continue();
+			await route.fetch();
+			await route.fulfill({ status: 503, json: { error: "Review response lost before another update." } });
+		},
+		{ times: 1 },
+	);
+	await button("Add comment").click();
+	await dialog.getByRole("alert").filter({ hasText: "Review response lost before another update." }).waitFor();
+	await newThread.getByRole("button", { name: "Resolve thread", exact: true }).click();
+	await newThread.getByText("Resolved", { exact: true }).waitFor();
+	await newThread.getByRole("button", { name: "Reopen thread", exact: true }).click();
+	await newThread.getByText("Open", { exact: true }).waitFor();
+	const retried = page.waitForResponse(
+		(response) =>
+			response.url().includes(`/api/projects/${project.id}/git/reviews?channel=${chat.id}`) &&
+			response.request().method() === "POST",
+	);
+	await button("Add comment").click();
+	const retriedReview = await (await retried).json();
+	assert.equal(
+		retriedReview.threads.filter((thread) => thread.anchor.side === "old" && thread.anchor.line === 1).length,
+		1,
+		"An intervening thread update must preserve a failed comment's retry identity.",
+	);
+	await dialog
+		.getByRole("article", { name: "Thread on old line 1", exact: true })
+		.first()
+		.getByText("before", { exact: true })
+		.waitFor();
+	assert.equal(
+		await dialog.getByRole("article", { name: "Thread on old line 1", exact: true }).count(),
+		1,
+		"An intervening thread update must preserve a failed comment's retry identity.",
+	);
+	assert.equal(git("status", "--porcelain"), "");
+	assert.equal(git("rev-parse", "HEAD"), head);
+	await button("Expand diff").click();
+	const expanded = page.getByRole("dialog", { name: "notes.txt", exact: true });
+	await expanded.getByRole("button", { name: "Split", exact: true }).click();
+	await expanded.getByRole("button", { name: "Comment on old line 2", exact: true }).click();
+	await expanded.waitFor({ state: "hidden" });
+	await commentField.fill("This context is unchanged.");
+	await button("Add comment").click();
+	await dialog
+		.getByRole("article", { name: "Thread on old line 2", exact: true })
+		.getByText("kept", { exact: true })
+		.waitFor();
+	await visitPage(page);
+	await open();
+	await dialog.getByText(`${base.slice(0, 8)} → ${head.slice(0, 8)}`, { exact: true }).waitFor();
+	await newThread.getByText("Could we keep this wording?", { exact: true }).waitFor();
+	await writeFile(join(cwd, "notes.txt"), "third\nkept\n");
+	git("commit", "-am", "Third");
+	await button("Refresh review").click();
+	await dialog.getByText("Out of date", { exact: true }).waitFor();
+	await dialog
+		.getByRole("region", { name: "File changes for notes.txt", exact: true })
+		.getByText("after", { exact: true })
+		.waitFor();
+	assert.equal(await dialog.getByText("third", { exact: true }).count(), 0, "Pinned head does not follow HEAD.");
+	await button("Clear comparison").click();
+	await dialog.getByText("Previous reviews", { exact: true }).click();
+	await dialog.getByRole("button", { name: /notes\.txt.*3 open · 3 threads/ }).click();
+	await newThread.getByText("Could we keep this wording?", { exact: true }).waitFor();
+	await visitPage(page);
+	await open();
+	await newThread.getByText("Could we keep this wording?", { exact: true }).waitFor();
+	await dialog.getByText("Previous reviews", { exact: true }).click();
+	await page.setViewportSize({ width: 390, height: 844 });
+	assert.ok(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth));
+	await newThread.getByRole("button", { name: "Reply", exact: true }).press("Enter");
+	await newThread
+		.getByRole("textbox", { name: "Add reply", exact: true })
+		.fill("Historical reply from a narrow screen.");
+	await newThread.getByRole("button", { name: "Add reply", exact: true }).click();
+	await newThread.getByText("Historical reply from a narrow screen.", { exact: true }).waitFor();
+	await button("Close previous review").click();
+	await dialog.getByText("Previous reviews", { exact: true }).click();
+	await writeFile(join(cwd, "notes.txt"), "local draft\nkept\n");
+	await button("Refresh").click();
+	await dialog.getByRole("button", { name: /^M notes\.txt$/ }).click();
+	await button("Comment on new line 1").click();
+	await commentField.fill("Working copy comment");
+	await button("Add comment").click();
+	await newThread.getByText("Working copy comment", { exact: true }).waitFor();
+	const repoUrl = `${server.url}/api/projects/${project.id}/git?channel=${chat.id}`;
+	const working = await (await fetch(repoUrl, { headers: { "x-tome-token": server.token } })).json();
+	assert.equal(git("diff", "--cached", "--name-only"), "");
+	const staging = Promise.withResolvers();
+	await page.route(
+		repoUrl,
+		async (route) => {
+			await staging.promise;
+			await route.continue();
+		},
+		{ times: 1 },
+	);
+	const file = button(/^M notes\.txt$/);
+	try {
+		await button("Stage").click();
+		await dialog.getByRole("button", { name: "Stage", exact: true, disabled: true }).waitFor();
+		assert.ok(await file.isDisabled(), "The old file row must stay disabled while staging.");
+	} finally {
+		staging.resolve();
+	}
+	await button("Unstage").waitFor();
+	await file.click();
+	await dialog.getByText("Staged revision", { exact: true }).waitFor();
+	await button("Comment on new line 1").click();
+	await commentField.fill("Staged copy comment");
+	await button("Add comment").click();
+	await newThread.getByText("Staged copy comment", { exact: true }).waitFor();
+	assert.equal(git("show", ":notes.txt"), "local draft\nkept");
+	await button("Unstage").click();
+	await button("Stage").waitFor();
+	await writeFile(join(cwd, "notes.txt"), "changed local draft\nkept\n");
+	await button("Refresh").click();
+	await page.addInitScript(() => {
+		const get = Storage.prototype.getItem;
+		Storage.prototype.getItem = function (key) {
+			if (key.startsWith("tome.git-")) throw new DOMException("Unavailable", "SecurityError");
+			return get.call(this, key);
+		};
+	});
+	await visitPage(page);
+	await page.getByRole("button", { name: "Thread sidebar", exact: true }).click();
+	await page.getByTitle("Open repository changes").click();
+	await dialog.getByText("Previous reviews", { exact: true }).click();
+	await dialog
+		.getByRole("button", { name: new RegExp(`notes\\.txt.*${working.snapshot.slice(0, 8)}.*1 open`) })
+		.click();
+	await newThread.getByText("Working copy comment", { exact: true }).waitFor();
+	await dialog
+		.getByRole("region", { name: "File changes for notes.txt", exact: true })
+		.getByText("local draft", { exact: true })
+		.waitFor();
+	await dialog.getByText("Out of date", { exact: true }).waitFor();
+	assert.equal(await dialog.getByText("changed local draft", { exact: true }).count(), 0);
+	assert.ok(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth));
+}

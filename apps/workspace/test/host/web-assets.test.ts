@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { createServer, request } from "node:http";
 import { sendAppearance } from "../../src/http/web-assets.js";
 import { createTomeServer } from "../../src/http/http-server.js";
@@ -120,6 +122,24 @@ it("finishes a failed page request and keeps the next agent card request usable"
 	try {
 		await mkdir(join(dir, "index.html"));
 		expect((await app.request("/")).status).toBe(500);
+		const index = join(dir, "index.html");
+		await rm(index, { recursive: true });
+		await writeFile(index, "<head></head><main>Ready</main>");
+		const read = fs.readFileSync;
+		const failure = vi.spyOn(fs, "readFileSync").mockImplementation((file, options) => {
+			if (file === index) throw new Error("Private storage path");
+			return read(file, options);
+		});
+		try {
+			syncBuiltinESMExports();
+			const response = await app.request("/");
+			expect(response.status).toBe(500);
+			expect(await response.text()).toBe("Internal server error");
+		} finally {
+			failure.mockRestore();
+			syncBuiltinESMExports();
+		}
+		expect(await (await app.request("/")).text()).toContain("<main>Ready</main>");
 		vi.spyOn(app.host.db, "listAgents").mockRejectedValueOnce(new Error("Storage offline"));
 		const card = () => app.request("/.well-known/agent-card.json");
 		const failed = await card();

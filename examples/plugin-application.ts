@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import { once } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { definePlugin, PluginHost } from "@tome/spine";
 import { createClient } from "@tome/spine/client";
-import { sendJson } from "@tome/spine/http";
+import { sendJson, listenHttp, closeHttp } from "@tome/spine/http";
 import { successResponse } from "@tome/spine/protocol";
 import { createHostFixture } from "@tome/spine/testing";
 
@@ -27,16 +26,11 @@ const fixture = await createHostFixture(async ({ host, port }) => {
 	const server = createServer(async (request, response) => {
 		if (!(await plugins.handle({ request, response }))) response.writeHead(404).end();
 	});
-	server.listen(port, host);
-	await once(server, "listening");
-	const address = server.address();
-	if (!address || typeof address === "string") throw new Error("Missing test port");
+	const bound = await listenHttp(server, host, port);
 	return {
-		url: `http://${host}:${address.port}`,
+		url: `http://${host}:${bound}`,
 		async close() {
-			const closed = once(server, "close");
-			server.close();
-			await closed;
+			await closeHttp([server]);
 			await plugins.close();
 		},
 	};

@@ -89,7 +89,7 @@ Referenced declarations: [`CodemodeGlobal`](execute-code.md#symbol-codemodegloba
 
 Kind: function.
 
-[Source declaration](../../../../../packages/tools/src/codemode/execute-code.ts#L867).
+[Source declaration](../../../../../packages/tools/src/codemode/execute-code.ts#L861).
 
 ```ts
 export declare function createCodemodeExtension(options?: CodemodeToolOptions): Extension;
@@ -101,7 +101,7 @@ Referenced declarations: [`CodemodeToolOptions`](execute-code.md#symbol-codemode
 
 Kind: function.
 
-[Source declaration](../../../../../packages/tools/src/codemode/execute-code.ts#L849).
+[Source declaration](../../../../../packages/tools/src/codemode/execute-code.ts#L843).
 
 ```ts
 export declare function createCodemodeTool(options?: CodemodeToolOptions): ToolRegistration<Type.TObject<{

@@ -1,5 +1,7 @@
+import { WorkspaceOutlet, places, controls } from "./workspace-parts";
+import { WorkspaceLayers } from "./workspace-layers";
 import { assignWorkspace, unlinkProjectViews } from "../../../plugins/workspace/web/project-view";
-import { indexWorkspaces, installedName, moduleName, installedPrefix } from "./workspace-files";
+import { indexWorkspaces, installedName, moduleName, installedPrefix, layoutPrefix as prefix } from "./workspace-files";
 import { useQuery, queryOptions } from "@tanstack/react-query";
 import { readPreference } from "@/lib/device-preferences";
 import { isWorkspaceCommandList } from "./workspace-commands";
@@ -42,7 +44,6 @@ type PageProps = { children: React.ReactNode };
 const files = import.meta.glob<{ default: WorkspaceExtension }>("./workspaces/*.tsx");
 export const bundledWorkspaces = indexWorkspaces(files);
 const key = "tome.workspace";
-const prefix = `${key}.module.`;
 export function installedWorkspaces() {
 	try {
 		return Object.keys(localStorage)
@@ -95,6 +96,7 @@ const workspaceApi = {
 	version: 1 as const,
 	useDeviceTheme,
 	useWorkspaceInfo,
+	WorkspaceOutlet,
 	React,
 	...standard,
 	ui: { Badge, Button, Input, Textarea, Switch, Modal, PageCard },
@@ -111,42 +113,41 @@ function isComponent(value: unknown) {
 }
 
 const optionalViews = {
-	ModelPicker: true,
-	ThinkingLevelMenu: true,
-	CommandMenu: true,
-	CommandPalette: true,
-	ProjectPicker: true,
-	ProfilePicker: true,
-	TomeMenu: true,
-	ThreadSidebar: true,
-	ThreadMenu: true,
-	SettingsRow: true,
-	ReplyStatus: true,
-	SettingsMenu: true,
-	SettingsSection: true,
-	Setting: true,
-	ToolCall: true,
-	Message: true,
-	Spinner: true,
+	...controls,
 	AbovePrompt: true,
 	Backdrop: true,
-} satisfies Record<Exclude<keyof Workspace, keyof typeof standard | "commands">, true>;
+} satisfies Record<Exclude<keyof Workspace, keyof typeof standard | "commands" | "parts">, true>;
 
 function isWorkspaceExtension(value: unknown): value is WorkspaceExtension {
 	if (!value || typeof value !== "object" || !Object.keys(value).length) return false;
-	return Object.entries(value).every(([key, component]) =>
-		key === "commands"
-			? isWorkspaceCommandList(component)
-			: (Object.hasOwn(standard, key) || Object.hasOwn(optionalViews, key)) && isComponent(component),
-	);
+	return Object.entries(value).every(([key, component]) => {
+		if (key === "commands") return isWorkspaceCommandList(component);
+		if (key === "parts")
+			return (
+				Array.isArray(component) &&
+				component.length > 0 &&
+				Array.from(component).every(
+					(part) =>
+						part &&
+						typeof part.slot === "string" &&
+						Object.hasOwn(places, part.slot) &&
+						(part.replace === undefined || (part.replace === true && Object.hasOwn(controls, part.slot))) &&
+						isComponent(part.render) &&
+						(part.order === undefined || Number.isFinite(part.order)),
+				)
+			);
+		return (Object.hasOwn(standard, key) || Object.hasOwn(optionalViews, key)) && isComponent(component);
+	});
 }
 
-async function loadInstalled(id: string): Promise<WorkspaceExtension> {
-	const source = localStorage.getItem(prefix + installedName(id));
+async function loadModule(source: string | null, signal?: AbortSignal): Promise<WorkspaceExtension> {
 	if (!source) throw new Error("Workspace unavailable.");
 	const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+	const revoke = () => URL.revokeObjectURL(url);
+	signal?.addEventListener("abort", revoke, { once: true });
 	try {
 		const module: { default?: unknown; apiVersion?: unknown } = await import(/* @vite-ignore */ url);
+		signal?.throwIfAborted();
 		if (module.apiVersion !== undefined && module.apiVersion !== workspaceApi.version)
 			throw new Error("Unsupported workspace API version.");
 		if (typeof module.default !== "function") throw new Error("Export a default function from the workspace module.");
@@ -155,7 +156,8 @@ async function loadInstalled(id: string): Promise<WorkspaceExtension> {
 			throw new Error("Expected supported workspace components or valid named commands.");
 		return parts;
 	} finally {
-		URL.revokeObjectURL(url);
+		signal?.removeEventListener("abort", revoke);
+		revoke();
 	}
 }
 
@@ -163,7 +165,7 @@ async function loadInstalled(id: string): Promise<WorkspaceExtension> {
 const modules = new Map<string, Promise<Workspace>>();
 async function loadWorkspace(id: string): Promise<Workspace> {
 	const load = bundledWorkspaces.get(id);
-	const extension = load ? (await load()).default : await loadInstalled(id);
+	const extension = load ? (await load()).default : await loadModule(localStorage.getItem(prefix + installedName(id)));
 	return { ...standard, ...extension };
 }
 function resolveWorkspace(id: string) {
@@ -175,11 +177,13 @@ function resolveWorkspace(id: string) {
 	return pending;
 }
 
-export function ChatWorkspace({ children, info }: PageProps & { info: WorkspaceInfo }) {
-	const value = info.workspaceId ? React.use(resolveWorkspace(info.workspaceId)) : standard;
+export function ChatWorkspace({ children, info, manager }: PageProps & { info: WorkspaceInfo; manager: boolean }) {
+	const base = info.workspaceId ? React.use(resolveWorkspace(info.workspaceId)) : standard;
 	return (
 		<Location.Provider value={info}>
-			<Selection.Provider value={value}>{children}</Selection.Provider>
+			<WorkspaceLayers base={base} info={info} manager={manager} load={loadModule}>
+				{children}
+			</WorkspaceLayers>
 		</Location.Provider>
 	);
 }

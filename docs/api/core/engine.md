@@ -4,7 +4,7 @@
 
 Source: [`packages/core/src/engine/index.ts`](../../../packages/core/src/engine/index.ts).
 
-133 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+137 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -92,6 +92,7 @@ Source: [`packages/core/src/engine/index.ts`](../../../packages/core/src/engine/
 | [`createActivityChildren`](../declarations/core/engine/activity-children.md#symbol-createactivitychildren) | runtime | function | `createActivityChildren` |
 | [`createApplicationTransactionScope`](../declarations/core/engine/transactions.md#symbol-createapplicationtransactionscope) | runtime | function | `createApplicationTransactionScope` |
 | [`createScheduleRecord`](../declarations/core/engine/schedule-record.md#symbol-createschedulerecord) | runtime | function | `createScheduleRecord` |
+| [`decodeCancellationRequest`](../declarations/core/engine/persisted-records.md#symbol-decodecancellationrequest) | runtime | function | `decodeCancellationRequest` |
 | [`decodeCandidateOutcome`](../declarations/core/engine/run-record.md#symbol-decodecandidateoutcome) | runtime | function | `decodeCandidateOutcome` |
 | [`decodeJournalEntry`](../declarations/core/engine/persisted-records.md#symbol-decodejournalentry) | runtime | function | `decodeJournalEntry` |
 | [`decodePersistedRun`](../declarations/core/engine/persisted-records.md#symbol-decodepersistedrun) | runtime | function | `decodePersistedRun` |
@@ -123,9 +124,12 @@ Source: [`packages/core/src/engine/index.ts`](../../../packages/core/src/engine/
 | [`registerWorkflowDefinitions`](../declarations/core/engine/workflow-registry.md#symbol-registerworkflowdefinitions) | runtime | function | `registerWorkflowDefinitions` |
 | [`resolveActivity`](../declarations/core/engine/durable-engine.md#symbol-resolveactivity) | runtime | function | `resolveActivity` |
 | [`resolveDefaultStepTimeout`](../declarations/core/engine/step-options.md#symbol-resolvedefaultsteptimeout) | runtime | function | `resolveDefaultStepTimeout` |
+| [`resolveMaxReclaims`](../declarations/core/engine/step-options.md#symbol-resolvemaxreclaims) | runtime | function | `resolveMaxReclaims` |
 | [`resolveStepOptions`](../declarations/core/engine/step-options.md#symbol-resolvestepoptions) | runtime | function | `resolveStepOptions` |
 | [`resolveWakeAt`](../declarations/core/engine/step-options.md#symbol-resolvewakeat) | runtime | function | `resolveWakeAt` |
 | [`runStateOf`](../declarations/core/engine/run-record.md#symbol-runstateof) | runtime | function | `runStateOf` |
+| [`scheduleRunOptions`](../declarations/core/engine/schedule-record.md#symbol-schedulerunoptions) | runtime | function | `scheduleRunOptions` |
+| [`scheduleRunValues`](../declarations/core/engine/schedule-record.md#symbol-schedulerunvalues) | runtime | function | `scheduleRunValues` |
 | [`scheduleWriteValues`](../declarations/core/engine/schedule-record.md#symbol-schedulewritevalues) | runtime | function | `scheduleWriteValues` |
 | [`selectWorkflowVersion`](../declarations/core/engine/workflow-registry.md#symbol-selectworkflowversion) | runtime | function | `selectWorkflowVersion` |
 | [`snapshotRunOptions`](../declarations/core/engine/run-record.md#symbol-snapshotrunoptions) | runtime | function | `snapshotRunOptions` |

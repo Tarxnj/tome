@@ -19,13 +19,14 @@ const dependencies = new WeakMap<Documents, Map<string, Checkpoint>>();
 
 export function commitGroup(store: ConversationStore) {
 	const storage = store.documents;
-	if (!storage || !store.transaction) throw new Error("Grouped commits require transactional document storage.");
+	if (!storage || !store.transaction) throw new Error("Deferred writes require transactional documents");
+	requireOpenWriter(storage);
 	let group = groups.get(storage);
 	if (!group) {
 		group = new CommitGroup(store.transaction.bind(store));
 		groups.set(storage, group);
 	}
-	return group;
+	return { storage, group };
 }
 
 export function requireOpenWriter(storage: DocumentStorage) {
@@ -91,16 +92,17 @@ class CommitGroup {
 	commit<R>(batch: Checkpoint[], work: (tx: ConversationTransaction) => Promise<R>): Promise<R>;
 	commit<R>(batch: Checkpoint[], work?: (tx: ConversationTransaction) => Promise<R>) {
 		const promise = this.#tail.then(async () => {
-			const done: Array<() => void> = [];
-			const result = await this.#transaction(async (tx) => {
+			const { result, committed } = await this.#transaction(async (tx) => {
+				// Storage can roll back an attempt and call us again with a new sequence.
+				const committed: Array<() => void> = [];
 				for (const item of batch) {
 					// Explicit flushes keep the value captured at the call, even if another edit arrived.
 					dependencies.get(tx.documents)?.delete(item.key);
-					done.push(await item.stage(tx.documents));
+					committed.push(await item.stage(tx.documents));
 				}
-				return work?.(tx);
+				return { result: await work?.(tx), committed };
 			});
-			for (const ack of done) ack();
+			for (const ack of committed) ack();
 			return result;
 		});
 		this.#tail = promise.then(

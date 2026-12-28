@@ -1,7 +1,20 @@
 import { bedrockConverseStreamApi } from "../api/bedrock/converse-stream.lazy.ts";
 import type { ApiKeyAuth } from "../auth/auth-provider.ts";
+import { isAmbientAuthContext } from "../internal/auth-context.ts";
+import { BEDROCK_ROLE_ENV_KEYS, bedrockRoleScope } from "../internal/bedrock-auth.ts";
+import { markAmbientProviderEnv } from "../internal/provider-env.ts";
 import { createProvider, type Provider } from "../model-registry.ts";
+import type { ProviderEnv } from "../types.ts";
 import { AMAZON_BEDROCK_MODELS } from "./amazon-bedrock.models.ts";
+
+const credentialEnvKeys = [
+	"AWS_BEARER_TOKEN_BEDROCK",
+	"AWS_PROFILE",
+	"AWS_ACCESS_KEY_ID",
+	"AWS_SECRET_ACCESS_KEY",
+	"AWS_SESSION_TOKEN",
+	...BEDROCK_ROLE_ENV_KEYS,
+] as const;
 
 const auth: ApiKeyAuth = {
 	name: "AWS credentials or bearer token",
@@ -41,10 +54,12 @@ const auth: ApiKeyAuth = {
 		await interaction.prompt({ type: "text", message: "Configure AWS credentials, then press Enter to continue" });
 		return { type: "api_key" };
 	},
-	async resolve({ ctx, credential, signal }) {
+	async resolve({ ctx, credential, requestEnv, signal }) {
+		const scopedEnv =
+			requestEnv && credentialEnvKeys.some((name) => Object.hasOwn(requestEnv, name)) ? requestEnv : undefined;
 		const read = async (name: string) => {
 			signal.throwIfAborted();
-			const value = await ctx.env(name);
+			const value = scopedEnv ? scopedEnv[name] : await ctx.env(name);
 			signal.throwIfAborted();
 			return value;
 		};
@@ -54,31 +69,60 @@ const auth: ApiKeyAuth = {
 				...(credential.env !== undefined && { env: credential.env }),
 				source: "stored credential",
 			};
-		if (await read("AWS_BEARER_TOKEN_BEDROCK")) return { auth: {}, source: "AWS_BEARER_TOKEN_BEDROCK" };
-		const storedProfile = credential?.env?.AWS_PROFILE;
-		if (storedProfile || (await read("AWS_PROFILE"))) {
-			const env = storedProfile
-				? credential?.env
-				: credential?.env
-					? Object.fromEntries(
-							Object.entries(credential.env).filter(([k, v]) => k !== "AWS_PROFILE" || Boolean(v)),
-						)
-					: undefined;
+		const configuration: ProviderEnv = { ...credential?.env };
+		if (scopedEnv) for (const name of credentialEnvKeys) delete configuration[name];
+		const storedProfile = scopedEnv ? undefined : credential?.env?.AWS_PROFILE;
+		const bearerToken = storedProfile ? undefined : await read("AWS_BEARER_TOKEN_BEDROCK");
+		if (bearerToken)
 			return {
 				auth: {},
-				...(env && Object.keys(env).length > 0 ? { env } : {}),
+				env: { ...configuration, AWS_BEARER_TOKEN_BEDROCK: bearerToken },
+				source: "AWS_BEARER_TOKEN_BEDROCK",
+			};
+		delete configuration.AWS_BEARER_TOKEN_BEDROCK;
+		const profile = storedProfile || (await read("AWS_PROFILE"));
+		if (profile) {
+			const env = { ...configuration, AWS_PROFILE: profile };
+			if (!scopedEnv && !storedProfile && isAmbientAuthContext(ctx)) markAmbientProviderEnv(env, ["AWS_PROFILE"]);
+			return {
+				auth: {},
+				env,
 				source: storedProfile ? "stored credential" : "AWS_PROFILE",
 			};
 		}
-		if ((await read("AWS_ACCESS_KEY_ID")) && (await read("AWS_SECRET_ACCESS_KEY")))
-			return { auth: {}, source: "AWS access keys" };
-		for (const [name, source] of [
-			["AWS_CONTAINER_CREDENTIALS_RELATIVE_URI", "ECS task role"],
-			["AWS_CONTAINER_CREDENTIALS_FULL_URI", "ECS task role"],
-			["AWS_WEB_IDENTITY_TOKEN_FILE", "web identity token"],
-		] as const) {
-			if (await read(name)) return { auth: {}, source };
+		const accessKeyId = await read("AWS_ACCESS_KEY_ID");
+		const secretAccessKey = accessKeyId ? await read("AWS_SECRET_ACCESS_KEY") : undefined;
+		if (accessKeyId && secretAccessKey) {
+			const sessionToken = await read("AWS_SESSION_TOKEN");
+			return {
+				auth: {},
+				env: {
+					...configuration,
+					AWS_ACCESS_KEY_ID: accessKeyId,
+					AWS_SECRET_ACCESS_KEY: secretAccessKey,
+					AWS_SESSION_TOKEN: sessionToken ?? "",
+				},
+				source: "AWS access keys",
+			};
 		}
+		const roleEnv: ProviderEnv = {};
+		for (const name of BEDROCK_ROLE_ENV_KEYS) roleEnv[name] = (await read(name)) ?? "";
+		const role = bedrockRoleScope(roleEnv);
+		if (role) {
+			const {
+				AWS_PROFILE: _profile,
+				AWS_ACCESS_KEY_ID: _accessKey,
+				AWS_SECRET_ACCESS_KEY: _secretKey,
+				AWS_SESSION_TOKEN: _session,
+				...roleConfiguration
+			} = configuration;
+			return {
+				auth: {},
+				env: { ...roleConfiguration, ...roleEnv },
+				source: role.type === "container" ? "ECS task role" : "web identity token",
+			};
+		}
+		if (scopedEnv) throw new Error("Request-scoped Bedrock credentials are incomplete");
 		if (credential && credential.key === undefined)
 			return { auth: {}, ...(credential.env !== undefined && { env: credential.env }), source: "stored credential" };
 		return undefined;

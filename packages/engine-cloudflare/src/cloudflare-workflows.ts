@@ -27,6 +27,7 @@ import {
 	selectWorkflowVersion,
 	workflowVersionGate,
 	workflowRevision,
+	createActivityChildren,
 	resolveDefaultStepTimeout,
 	snapshotRunOptions,
 	snapshotSignalOptions,
@@ -34,6 +35,8 @@ import {
 	SignalValidationError,
 	prepareSignal,
 	type ActivityContext,
+	type ActivityChildOwner,
+	type ActivityChildren,
 	type ActivityMap,
 	type ChildRunHandle,
 	type ChildRunOptions,
@@ -127,17 +130,21 @@ async function isAlreadySettledError(error: unknown, instance?: CloudflareWorkfl
 	return isSettled(instance);
 }
 
+class UnverifiedActivityChildError extends Error {}
+
 async function dispatch(
 	binding: CloudflareWorkflowBinding,
 	ownership: CloudflareOwnership | undefined,
 	runId: string,
 	payload: CloudflareWorkflowPayload,
 	settledOwner?: string,
+	admission?: { readonly requireNew: boolean; readonly record: () => void },
 ) {
 	const request: CloudflareWorkflowPayload = { ...payload, journalVersion: 2 };
 	const params = ownership
 		? (await ownership.reserve(runId, { ...request, managedOwnership: true }, settledOwner)).pending
 		: request;
+	admission?.record();
 	if (!params) return;
 	let created = true;
 	try {
@@ -150,6 +157,10 @@ async function dispatch(
 			if (isNotFoundError(lookup)) throw error;
 			throw lookup;
 		}
+		if (admission?.requireNew)
+			throw new UnverifiedActivityChildError(
+				`Existing activity child ${runId} has no recorded admission; use shared ownership or a new run ID`,
+			);
 		created = false;
 	}
 	await ownership?.started(runId);
@@ -214,6 +225,13 @@ function isTimeoutError(error: unknown): boolean {
 	const message = extractErrorMeta(error).message;
 	const name = error instanceof Error ? error.name : "";
 	return /timed?\s*out|timeout/i.test(message) || /timeout/i.test(name);
+}
+
+function hasOwnershipMethod<K extends keyof CloudflareOwnership>(
+	ownership: CloudflareOwnership | undefined,
+	key: K,
+): ownership is CloudflareOwnership & Required<Pick<CloudflareOwnership, K>> {
+	return typeof ownership?.[key] === "function";
 }
 
 function decodeEventPayload(raw: unknown): EngineJsonValue {
@@ -300,6 +318,7 @@ export function createCloudflareWorkflowHandler(
 		const legacyJournal = payload.journalVersion === undefined;
 		const legacyEvents = legacyJournal ? new Set<string>() : undefined;
 		const deliveries = new Map<string, SignalDeliveries>();
+		const versions = new Map<string, Promise<EngineJsonValue>>();
 		const address = (sub: SignalSubscription) => JSON.stringify([sub.signal, sub.key]);
 		const operationKey = (key: string) => {
 			recordStepKey(seen, runId, key);
@@ -361,10 +380,16 @@ export function createCloudflareWorkflowHandler(
 				},
 				version: async (changeId, minSupported, maxSupported) => {
 					const gate = workflowVersionGate(payload.workflow, changeId, minSupported, maxSupported);
-					const raw = await step.do(gate.key, async () =>
-						JSON.stringify(gate.select(payload.definitionRevision === (await workflowRevision(def)))),
-					);
-					return gate.read(parseJson(raw));
+					let selected = versions.get(gate.key);
+					if (!selected) {
+						selected = step
+							.do(gate.key, async () =>
+								JSON.stringify(gate.select(payload.definitionRevision === (await workflowRevision(def)))),
+							)
+							.then((raw) => parseJson(raw));
+						versions.set(gate.key, selected);
+					}
+					return gate.read(await selected);
 				},
 				step: async (stepKey, activityName, input, stepOpts?: StepOptions) => {
 					const key = operationKey(`step:${stepKey}`);
@@ -382,10 +407,40 @@ export function createCloudflareWorkflowHandler(
 						...(effectiveTimeoutMs > 0 ? { timeout: Math.ceil(effectiveTimeoutMs) } : {}),
 					};
 					let localAttempt = 0;
+					const claims = new Map<
+						string,
+						{ runId: string; payload: CloudflareWorkflowPayload; admitted: boolean; started: boolean }
+					>();
+					const coordinator =
+						(options.activityChildReceipts ?? ownership?.activityChildReceipts === true) &&
+						hasOwnershipMethod(ownership, "openActivity") &&
+						hasOwnershipMethod(ownership, "reserveActivityChild") &&
+						hasOwnershipMethod(ownership, "forgetActivityChildren")
+							? ownership
+							: undefined;
+					if (options.activityChildReceipts === true && !coordinator)
+						throw new Error(
+							"Activity child receipts require managed ownership and all three activity coordinator methods",
+						);
 					const execute = async (): Promise<string> => {
 						localAttempt++;
 						const actController = new AbortController();
 						let finished = false;
+						let succeeded = false;
+						let interrupted = false;
+						let activityScope:
+							| {
+									readonly children: ActivityChildren;
+									readonly owner: ActivityChildOwner;
+									readonly binding: CloudflareWorkflowBinding;
+							  }
+							| undefined;
+						const activityKeys = new Set<string>();
+						const admissions = new Map<string, string>();
+						const forget = async (keys: readonly string[]) => {
+							if (coordinator) await coordinator.forgetActivityChildren(runId, stepKey, keys);
+							for (const key of keys) claims.delete(key);
+						};
 						const assertActive = () => {
 							actController.signal.throwIfAborted();
 							if (finished) throw new Error("Activity already completed");
@@ -396,7 +451,115 @@ export function createCloudflareWorkflowHandler(
 							effectiveTimeoutMs,
 							policy.heartbeatTimeoutMs,
 						);
+						const finish = async () => {
+							finished = true;
+							deadlines.close();
+							if (!activityScope) return;
+							const { children, owner } = activityScope;
+							interrupted =
+								!succeeded && !actController.signal.aborted && (await paused(activityScope.binding, runId));
+							const retry = !succeeded && localAttempt < policy.maxAttempts;
+							const closed = await Promise.allSettled([children.finish(retry ? "retry" : "settle")]);
+							if (!retry) {
+								const incomplete = new Map(
+									[...admissions].filter(
+										([key]) => !children.pending.has(key) && !children.cancelled.has(key),
+									),
+								);
+								closed.push(
+									...(await Promise.allSettled([createActivityChildren(stepKey, owner, incomplete).finish()])),
+								);
+							}
+							await forget([...children.cancelled]);
+							const failed = closed.find((result) => result.status === "rejected");
+							if (failed) throw failed.reason;
+						};
 						try {
+							if (binding) {
+								const previous = coordinator
+									? await coordinator.openActivity(runId, stepKey)
+									: {
+											attempt: localAttempt,
+											children: [...claims]
+												.filter(([, child]) => child.admitted)
+												.map(([key, child]) => ({ key, runId: child.runId })),
+										};
+								localAttempt = previous.attempt;
+								for (const { key, runId: id } of previous.children) admissions.set(key, id);
+								const owner: ActivityChildOwner = {
+									signal: actController.signal,
+									interrupted: () => interrupted,
+									async start(key, request) {
+										recordStepKey(activityKeys, runId, key);
+										assertActive();
+										const childOpts = snapshotRunOptions(request);
+										const payload = await childPayload(childOpts);
+										assertActive();
+										if (coordinator) {
+											const child = await coordinator.reserveActivityChild(
+												runId,
+												stepKey,
+												key,
+												childOpts.runId,
+												{
+													...payload,
+													journalVersion: 2,
+													managedOwnership: true,
+												},
+											);
+											admissions.set(key, child.runId);
+											if (child.pending) await dispatch(binding, ownership, child.runId, child.pending);
+											return child.runId;
+										}
+										const child = claims.get(key) ?? {
+											runId: childOpts.runId,
+											payload,
+											admitted: false,
+											started: false,
+										};
+										claims.set(key, child);
+										if (!child.started) {
+											try {
+												await dispatch(binding, ownership, child.runId, child.payload, undefined, {
+													requireNew: !ownership && !child.admitted,
+													record() {
+														child.admitted = true;
+														admissions.set(key, child.runId);
+													},
+												});
+												child.started = true;
+											} catch (error) {
+												if (error instanceof UnverifiedActivityChildError) {
+													claims.delete(key);
+													admissions.delete(key);
+												}
+												throw error;
+											}
+										}
+										return child.runId;
+									},
+									async wait<R extends EngineJsonValue>(_key: string, id: string, signal: AbortSignal) {
+										let poll = 0;
+										while (true) {
+											signal.throwIfAborted();
+											const state = await raceWithAbort(
+												binding.get(id).then((instance) => instance.status()),
+												signal,
+											);
+											const mapped = mapCloudflareStatus<R>(state);
+											if (mapped.status !== "running") return mapped;
+											await delay(nextChildPollDelay(poll++), undefined, { signal });
+										}
+									},
+									cancel: (id) => terminate(binding, ownership, id),
+								};
+								activityScope = {
+									owner,
+									binding,
+									children: createActivityChildren(stepKey, owner, admissions),
+								};
+							}
+							const activityChildren = activityScope?.children;
 							const actCtx: ActivityContext = {
 								runId,
 								stepKey,
@@ -404,50 +567,39 @@ export function createCloudflareWorkflowHandler(
 								signal: actController.signal,
 								heartbeat: deadlines.heartbeat,
 								...(payload.trace ? { trace: payload.trace } : {}),
-								...(binding
+								...(activityChildren
 									? {
-											startChild: async <
-												ChildInput extends EngineJsonValue,
-												ChildResult extends EngineJsonValue,
-											>(
-												_childStepKey: string,
+											restoreChildHandoffs: activityChildren.restoreChildHandoffs,
+											startChild: <ChildInput extends EngineJsonValue, ChildResult extends EngineJsonValue>(
+												childStepKey: string,
 												request: ChildRunOptions<ChildInput>,
 											): Promise<ChildRunHandle<ChildResult>> => {
-												assertActive();
-												const childOpts = snapshotRunOptions(request);
-												if (childOpts.parentClosePolicy === "abandon")
-													throw new Error("Activity children must be owned");
-												const child = await childPayload(childOpts);
-												assertActive();
-												await dispatch(binding, ownership, childOpts.runId, child);
-												return {
-													runId: childOpts.runId,
-													result: async () => {
-														let poll = 0;
-														while (true) {
+												const opening = activityChildren
+													.startChild<ChildInput, ChildResult>(childStepKey, request)
+													.then((child) => ({
+														...child,
+														cancel: async (reason?: string) => {
 															assertActive();
-															const inst = await binding.get(childOpts.runId);
-															const mapped = mapCloudflareStatus<ChildResult>(await inst.status());
-															if (mapped.status !== "running") return mapped;
-															await delay(nextChildPollDelay(poll++), undefined, {
-																signal: actController.signal,
-															});
-														}
-													},
-													cancel: async () => {
-														assertActive();
-														await terminate(binding, ownership, childOpts.runId);
-													},
-												};
+															await child.cancel(reason);
+															await forget(
+																[...admissions]
+																	.filter(([, id]) => id === child.runId)
+																	.map(([key]) => key),
+															);
+														},
+													}));
+												void opening.catch(() => undefined);
+												return opening;
 											},
 										}
 									: {}),
 							};
 							const result = await raceWithAbort(handler(cloneJson(stepInput), actCtx), actController.signal);
-							return JSON.stringify(copyJson(result ?? null, { omitUndefinedProperties: true }));
+							const raw = JSON.stringify(copyJson(result ?? null, { omitUndefinedProperties: true }));
+							succeeded = true;
+							return raw;
 						} finally {
-							finished = true;
-							deadlines.close();
+							await finish();
 						}
 					};
 					const raw = await step.do(key, cfConfig, execute);
@@ -464,10 +616,8 @@ export function createCloudflareWorkflowHandler(
 				): Promise<SignalWake<T>> => {
 					const { subscriptions, deadlineMs } = snapshotSignalWait(stepKey, targets, waitOpts);
 					const signalKey = operationKey(`signal:${stepKey}`);
-					if (subscriptions.length === 0) {
-						if (deadlineMs !== undefined) {
-							await step.sleepUntil(`signal_timeout:${stepKey}`, deadlineMs);
-						}
+					if (subscriptions.length === 0 && deadlineMs !== undefined) {
+						await step.sleepUntil(`signal_timeout:${stepKey}`, deadlineMs);
 						return { kind: "timeout" };
 					}
 					let timeoutMs: number | undefined;
@@ -659,11 +809,10 @@ export class CloudflareWorkflowsEngine implements DurableEngine {
 		const ownership = options.ownership;
 		if (ownership) {
 			this.#ownership = ownership;
-			const list = ownership.listTasks?.bind(ownership);
-			if (list)
+			if (hasOwnershipMethod(ownership, "listTasks"))
 				this.taskGraphSource = () =>
 					workflowGraph(
-						list,
+						() => ownership.listTasks(),
 						async (id) => {
 							try {
 								return (await (await this.#binding.get(id)).status()).status;

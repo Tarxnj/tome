@@ -23,7 +23,7 @@ export function relayFixture() {
 			"-subj",
 			"/CN=localhost",
 			"-addext",
-			"subjectAltName=DNS:localhost,DNS:*.tome.test",
+			"subjectAltName=DNS:localhost,DNS:*.tome.test,IP:127.0.0.1",
 			"-keyout",
 			key,
 			"-out",

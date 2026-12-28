@@ -1,6 +1,13 @@
+import { BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { definePlugin, PluginHost } from "@tome/spine";
+import { defineObject, sqliteObject, openObject } from "@tome/spine/objects";
+import { openJobs } from "@tome/spine/jobs";
+import { openChangeFeed, openMirror } from "@tome/spine/sqlite";
+import { createFetchHandler, fetchObject } from "@tome/spine/http/fetch";
 import { defineTable } from "@tome/tables";
 import { openBrowserRuntime, openIndexedDbSqlite, openOpfsSqlite } from "@tome/browser";
 import {
+	ConversationTranscript,
 	createOwnedConversation,
 	createDocuments,
 	defineDocument,
@@ -156,6 +163,106 @@ async function cancellation() {
 function storageDriver(storage) {
 	return storage === "indexeddb" ? openIndexedDbSqlite : openOpfsSqlite;
 }
+async function application(storage) {
+	const sql = await initialize();
+	const open = () => storageDriver(storage)(sql, { name: "application-acceptance" });
+	const db = await open();
+	const queue = {
+		name: "report",
+		version: 1,
+		request: Type.String(),
+		input: Type.String(),
+		progress: Type.Integer(),
+		result: Type.String(),
+	};
+	const table = defineObject({
+		name: "reports",
+		version: 1,
+		key: Type.String(),
+		view: Type.String(),
+		methods: { generate: { input: Type.String(), result: Type.Boolean() } },
+	});
+	const jobs = await openJobs(db, queue, { scope: "demo" });
+	const reports = sqliteObject(table, db, {
+		async authorize(_tx, { key, principal }) {
+			if (principal !== "member") throw Error("denied");
+			return key;
+		},
+		async read(tx, id) {
+			return (await tx.get("SELECT body FROM reports WHERE id=?", id))?.body ?? "waiting";
+		},
+		methods: { generate: (tx, id, text) => jobs.submitIn(tx, id, text) },
+	});
+	const endpoint = fetchObject(reports, { limit: 512 });
+	const host = new PluginHost([
+		definePlugin({
+			name: "reports",
+			version: "1",
+			start: () => ({
+				objects: [reports],
+				async handle({ request, respond, principal }) {
+					return respond(await endpoint(request, principal, "order", principal));
+				},
+			}),
+		}),
+	]);
+	try {
+		await db.exec("CREATE TABLE reports(id TEXT PRIMARY KEY,body TEXT)");
+		const origin = await openChangeFeed(db, {
+			name: "member-reports",
+			snapshot: async (sql) => (await sql.get("SELECT body FROM reports WHERE id='order'"))?.body ?? "waiting",
+		});
+		const projection = { name: "order", value: Type.String(), change: Type.String(), apply: (_prior, next) => next };
+		const local = await openMirror(db, projection);
+		await local.pull(origin.read);
+		await host.start();
+		const report = await openObject(host.connectObjects("member"), table, "order");
+		const queued = await report.call("generate", "issue receipt");
+		const duplicate = await report.call("generate", "issue receipt");
+		await jobs.runNext(
+			async ({ request }) => request.toUpperCase(),
+			async (tx, { id, result }) => {
+				await origin.writeIn(tx, async (sql) => {
+					await sql.run("INSERT INTO reports VALUES(?,?)", id, result);
+					return result;
+				});
+			},
+		);
+		await local.pull(origin.read);
+		await report.refresh();
+		const value = report.getSnapshot().value;
+		await report.release();
+		const dispatch = createFetchHandler({
+			authenticate: (req) => req.headers.get("authorization") ?? undefined,
+			handle: (call) => host.handle(call),
+		});
+		const received = await dispatch(
+			new Request("https://app.test/reports", { headers: { authorization: "member" } }),
+		);
+		const denied = await dispatch(new Request("https://app.test/reports"));
+		await host.close();
+		await db.close();
+		const reopened = await open();
+		try {
+			const restored = await openJobs(reopened, queue, { scope: "demo" });
+			const saved = await openMirror(reopened, projection);
+			return {
+				queued,
+				duplicate,
+				value,
+				fromFetch: await received.json(),
+				denied: denied.status,
+				restored: (await restored.get("order")).result,
+				synced: (await saved.read()).value,
+			};
+		} finally {
+			await reopened.close();
+		}
+	} finally {
+		await host.close();
+		await db.close();
+	}
+}
 async function adapter(storage) {
 	const db = await storageDriver(storage)(await initialize(), { name: "adapter-acceptance" });
 	try {
@@ -286,7 +393,46 @@ async function crossRead(ids, after = {}) {
 		await Promise.all([note.stop(), task.stop(), tree.stop()]);
 	}
 }
+async function reconnectTranscript() {
+	const chat = await host.runtime.createConversation();
+	const transcript = new ConversationTranscript(
+		(query, limit, context) => chat.entries(query, limit, undefined, context),
+		{ pageSize: 2 },
+	);
+	const save = (start, count) =>
+		host.store.appendEntries(
+			chat.id,
+			Array.from({ length: count }, (_, i) => ({ kind: "note", data: start + i })),
+		);
+	await save(1, 4);
+	transcript.merge(await chat.snapshot(transcript.window));
+	await save(5, 7);
+	const watch = await chat.watchView({ ...transcript.window, pollIntervalMs: 0 });
+	try {
+		const page = watch.value;
+		transcript.merge(page);
+		const latest = Promise.withResolvers();
+		watch.start((event) => {
+			if (event.kind === "value" && event.value.entries.at(-1)?.data === 11) latest.resolve(event.value);
+		});
+		const view = transcript.merge(await latest.promise);
+		const gap = view.items.find((item) => item.kind === "gap");
+		if (!gap) throw new Error("Expected a gap between the reconnect page and the newest entries");
+		const partial = await transcript.fillGap(gap, BACKGROUND_CONTEXT);
+		const remaining = partial.items.find((item) => item.kind === "gap");
+		if (!remaining) throw new Error("Expected a continuation for a gap larger than the page size");
+		const filled = await transcript.fillGap(remaining, BACKGROUND_CONTEXT);
+		return {
+			initial: page.entries.map((row) => row.data),
+			rows: filled.items.flatMap((item) => (item.kind === "entry" ? [item.entry.data] : [])),
+		};
+	} finally {
+		await watch.stop();
+	}
+}
+
 const commands = {
+	reconnectTranscript,
 	async open(options) {
 		await open(options ?? {});
 		return true;
@@ -529,6 +675,7 @@ const commands = {
 	conformance,
 	cancellation,
 	adapter,
+	application,
 	readOnlyOptions,
 	async close() {
 		await host.close();

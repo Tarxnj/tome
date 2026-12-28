@@ -205,3 +205,42 @@ test("commits the migration plan validated before a caller can reuse its arrays"
 		await database.close();
 	}
 });
+
+test.each([
+	"BEFORE UPDATE ON versions BEGIN SELECT RAISE(IGNORE); END",
+	"AFTER UPDATE ON versions BEGIN DELETE FROM versions; END",
+	"AFTER UPDATE ON versions BEGIN UPDATE versions SET version = 0 WHERE singleton = 1; END",
+])("a migration must persist the version it applied: %s", async (fault) => {
+	const database = await openNodeSqliteDatabase(":memory:");
+	const table = "versions";
+	const initial = { version: 1, statements: ["CREATE TABLE saved (value TEXT)"] };
+	const patch = { version: 2, statements: ["INSERT INTO saved VALUES ('new')"] };
+	try {
+		await applySqliteMigrations(database, [initial], { table });
+		await database.exec(`CREATE TRIGGER fault ${fault}`);
+		await expect(applySqliteMigrations(database, [initial, patch], { table })).rejects.toThrow("schema version");
+		expect(await database.get("SELECT version FROM versions")).toEqual({ version: 1 });
+		expect(await database.all("SELECT * FROM saved")).toEqual([]);
+		await database.exec("DROP TRIGGER fault");
+		await applySqliteMigrations(database, [initial, patch], { table });
+		await applySqliteMigrations(database, [initial, patch], { table });
+		expect(await database.all("SELECT * FROM saved")).toEqual([{ value: "new" }]);
+	} finally {
+		await database.close();
+	}
+});
+
+test.each([-1, 0.5, null, "bad"])("invalid stored version %j never authorizes a migration", async (version) => {
+	const database = await openNodeSqliteDatabase(":memory:");
+	try {
+		await database.exec("CREATE TABLE versions(singleton INTEGER PRIMARY KEY, version)");
+		await database.run("INSERT INTO versions VALUES (1, ?)", version);
+		await expect(
+			applySqliteMigrations(database, [{ version: 1, statements: ["CREATE TABLE b(x)"] }], { table: "versions" }),
+		).rejects.toThrow("schema version");
+		expect(await database.get("SELECT version FROM versions")).toEqual({ version });
+		expect(await database.get("SELECT name FROM sqlite_schema WHERE name='b'")).toBeUndefined();
+	} finally {
+		await database.close();
+	}
+});

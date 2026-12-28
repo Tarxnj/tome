@@ -10,44 +10,49 @@ Shared application state, context, data adapters, plugin host, browser client an
 
 | Import | Named exports | Reference |
 | --- | --- | --- |
-| `@tome/spine` | 6 | [Reference](index.md) |
+| `@tome/spine` | 7 | [Reference](index.md) |
 | `@tome/spine/auth/node` | 13 | [Reference](auth/node.md) |
 | `@tome/spine/backup/node` | 11 | [Reference](backup/node.md) |
 | `@tome/spine/calls` | 6 | [Reference](calls.md) |
 | `@tome/spine/client` | 12 | [Reference](client.md) |
 | `@tome/spine/compression` | 3 | [Reference](compression.md) |
 | `@tome/spine/context` | 14 | [Reference](context.md) |
-| `@tome/spine/delta` | 4 | [Reference](delta.md) |
+| `@tome/spine/delta` | 5 | [Reference](delta.md) |
 | `@tome/spine/diagnostics/node` | 3 | [Reference](diagnostics/node.md) |
 | `@tome/spine/files` | 5 | [Reference](files.md) |
 | `@tome/spine/host` | 7 | [Reference](host.md) |
-| `@tome/spine/http` | 8 | [Reference](http.md) |
-| `@tome/spine/json` | 10 | [Reference](json.md) |
+| `@tome/spine/http` | 17 | [Reference](http.md) |
+| `@tome/spine/http/fetch` | 5 | [Reference](http/fetch.md) |
+| `@tome/spine/jobs` | 7 | [Reference](jobs.md) |
+| `@tome/spine/json` | 11 | [Reference](json.md) |
 | `@tome/spine/live` | 7 | [Reference](live.md) |
 | `@tome/spine/messages` | 6 | [Reference](messages.md) |
+| `@tome/spine/objects` | 32 | [Reference](objects.md) |
 | `@tome/spine/observer` | 6 | [Reference](observer.md) |
 | `@tome/spine/offline` | 7 | [Reference](offline.md) |
 | `@tome/spine/output` | 21 | [Reference](output.md) |
 | `@tome/spine/package.json` | Package metadata | [Reference](package.json.md) |
 | `@tome/spine/permissions` | 12 | [Reference](permissions.md) |
 | `@tome/spine/platform` | 8 | [Reference](platform.md) |
-| `@tome/spine/plugins` | 8 | [Reference](plugins.md) |
-| `@tome/spine/protocol` | 5 | [Reference](protocol.md) |
+| `@tome/spine/plugins` | 12 | [Reference](plugins.md) |
+| `@tome/spine/plugins/node` | 13 | [Reference](plugins/node.md) |
+| `@tome/spine/protocol` | 9 | [Reference](protocol.md) |
 | `@tome/spine/react` | 1 | [Reference](react.md) |
 | `@tome/spine/references` | 6 | [Reference](references.md) |
 | `@tome/spine/resources` | 6 | [Reference](resources.md) |
-| `@tome/spine/schema` | 2 | [Reference](schema.md) |
-| `@tome/spine/sqlite` | 20 | [Reference](sqlite.md) |
+| `@tome/spine/schema` | 3 | [Reference](schema.md) |
+| `@tome/spine/sqlite` | 28 | [Reference](sqlite.md) |
 | `@tome/spine/sqlite/cloudflare` | 3 | [Reference](sqlite/cloudflare.md) |
 | `@tome/spine/sqlite/expo` | 2 | [Reference](sqlite/expo.md) |
 | `@tome/spine/sqlite/jsonl/node` | 2 | [Reference](sqlite/jsonl/node.md) |
-| `@tome/spine/sqlite/node` | 8 | [Reference](sqlite/node.md) |
-| `@tome/spine/state` | 11 | [Reference](state.md) |
+| `@tome/spine/sqlite/node` | 11 | [Reference](sqlite/node.md) |
+| `@tome/spine/state` | 15 | [Reference](state.md) |
 | `@tome/spine/sync` | 2 | [Reference](sync.md) |
-| `@tome/spine/terminal` | 24 | [Reference](terminal.md) |
+| `@tome/spine/terminal` | 28 | [Reference](terminal.md) |
 | `@tome/spine/testing` | 1 | [Reference](testing.md) |
-| `@tome/spine/watch` | 5 | [Reference](watch.md) |
-| `@tome/spine/workers` | 4 | [Reference](workers.md) |
+| `@tome/spine/watch` | 6 | [Reference](watch.md) |
+| `@tome/spine/web` | 6 | [Reference](web.md) |
+| `@tome/spine/workers` | 8 | [Reference](workers.md) |
 
 ## Export conditions
 
@@ -55,6 +60,18 @@ The manifest defines the following export rules. Wildcard rules expand to the en
 
 ```json
 {
+	"./jobs": {
+		"source": "./src/jobs/index.ts",
+		"types": "./dist/jobs/index.d.ts",
+		"import": "./dist/jobs/index.js",
+		"default": "./dist/jobs/index.js"
+	},
+	"./objects": {
+		"source": "./src/objects/index.ts",
+		"types": "./dist/objects/index.d.ts",
+		"import": "./dist/objects/index.js",
+		"default": "./dist/objects/index.js"
+	},
 	"./files": {
 		"source": "./src/files/node.ts",
 		"types": "./dist/files/node.d.ts",
@@ -92,6 +109,12 @@ The manifest defines the following export rules. Wildcard rules expand to the en
 		"default": "./dist/index.js"
 	},
 	"./package.json": "./package.json",
+	"./plugins/node": {
+		"source": "./src/host/modules.ts",
+		"types": "./dist/host/modules.d.ts",
+		"import": "./dist/host/modules.js",
+		"default": "./dist/host/modules.js"
+	},
 	"./plugins": {
 		"source": "./src/host/plugins.ts",
 		"types": "./dist/host/plugins.d.ts",
@@ -99,16 +122,22 @@ The manifest defines the following export rules. Wildcard rules expand to the en
 		"default": "./dist/host/plugins.js"
 	},
 	"./host": {
-		"source": "./src/host/index.ts",
-		"types": "./dist/host/index.d.ts",
-		"import": "./dist/host/index.js",
-		"default": "./dist/host/index.js"
+		"source": "./src/host/node.ts",
+		"types": "./dist/host/node.d.ts",
+		"import": "./dist/host/node.js",
+		"default": "./dist/host/node.js"
 	},
 	"./protocol": {
 		"source": "./src/transport/protocol.ts",
 		"types": "./dist/transport/protocol.d.ts",
 		"import": "./dist/transport/protocol.js",
 		"default": "./dist/transport/protocol.js"
+	},
+	"./web": {
+		"source": "./src/client/web.ts",
+		"types": "./dist/client/web.d.ts",
+		"import": "./dist/client/web.js",
+		"default": "./dist/client/web.js"
 	},
 	"./client": {
 		"source": "./src/client/index.ts",
@@ -223,6 +252,12 @@ The manifest defines the following export rules. Wildcard rules expand to the en
 		"types": "./dist/http/compression.d.ts",
 		"import": "./dist/http/compression.js",
 		"default": "./dist/http/compression.js"
+	},
+	"./http/fetch": {
+		"source": "./src/http/fetch.ts",
+		"types": "./dist/http/fetch.d.ts",
+		"import": "./dist/http/fetch.js",
+		"default": "./dist/http/fetch.js"
 	},
 	"./http": {
 		"source": "./src/http/index.ts",

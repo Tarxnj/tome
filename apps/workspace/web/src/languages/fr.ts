@@ -6,6 +6,7 @@ import coding from "./fr/coding.js";
 import connections from "./fr/connections.js";
 import devices from "./fr/devices.js";
 import extensions from "./fr/extensions.js";
+import keyboard from "./fr/keyboard.js";
 import navigation from "./fr/navigation.js";
 import notes from "./fr/notes.js";
 import operations from "./fr/operations.js";
@@ -26,6 +27,7 @@ export default {
 	...connections,
 	...devices,
 	...extensions,
+	...keyboard,
 	...navigation,
 	...notes,
 	...operations,

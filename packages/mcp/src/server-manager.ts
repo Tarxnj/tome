@@ -5,6 +5,7 @@ import { McpClient, type McpClientOptions } from "./client.ts";
 import { createMcpExtension, type CreateMcpExtensionOptions } from "./mcp-extension.ts";
 import {
 	mcpTimeout,
+	transportError,
 	type McpPrompt,
 	type McpResource,
 	type McpToolDefinition,
@@ -139,7 +140,7 @@ export class McpManager {
 			await this.refreshServer(id);
 			return this.#statusOf(managed);
 		} catch (error) {
-			managed.lastError = error instanceof Error ? error.message : String(error);
+			managed.lastError = transportError(error).message;
 			managed.unsubNotify?.();
 			managed.unsubClose?.();
 			delete managed.unsubNotify;
@@ -155,13 +156,16 @@ export class McpManager {
 		if (!managed) throw new Error(`Unknown MCP server "${id}"`);
 
 		while (managed.refreshing) {
-			await managed.refreshing.catch(() => {});
+			await managed.refreshing;
 			if (this.#servers.get(id) !== managed) {
 				throw new Error(`MCP server "${id}" was removed during refresh`);
 			}
 		}
 
-		const run = async () => {
+		// Claim the refresh before calling a transport that can request another refresh synchronously.
+		const completed = Promise.withResolvers<void>();
+		managed.refreshing = completed.promise;
+		try {
 			const built = await createMcpExtension(managed.client, {
 				...managed.options,
 				name: managed.extensionName,
@@ -184,18 +188,13 @@ export class McpManager {
 			managed.prompts = built.prompts;
 			delete managed.lastError;
 			this.#notifyReload(managed);
-		};
-
-		const p = run().finally(() => {
-			if (managed.refreshing === p) managed.refreshing = null;
-		});
-		managed.refreshing = p;
-		try {
-			await p;
 			return this.#statusOf(managed);
 		} catch (error) {
-			managed.lastError = error instanceof Error ? error.message : String(error);
+			managed.lastError = transportError(error).message;
 			throw error;
+		} finally {
+			managed.refreshing = null;
+			completed.resolve();
 		}
 	}
 

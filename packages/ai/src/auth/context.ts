@@ -1,6 +1,7 @@
 import type { AuthContext } from "./auth-provider.ts";
+import { ambientAuthContext } from "../internal/auth-context.ts";
 export function defaultProviderAuthContext(): AuthContext {
-	return {
+	const context: AuthContext = {
 		async env(name) {
 			const value = globalThis.process?.env?.[name];
 			return typeof value === "string" && value.trim() ? value : undefined;
@@ -22,4 +23,5 @@ export function defaultProviderAuthContext(): AuthContext {
 			}
 		},
 	};
+	return ambientAuthContext(context);
 }

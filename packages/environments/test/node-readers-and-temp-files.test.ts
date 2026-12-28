@@ -1,3 +1,4 @@
+import { startsWithBom, StreamDecoder } from "../src/text-decoder.ts";
 import { mkdir, stat, chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -134,4 +135,14 @@ test("temporary file cleanup removes only the newly allocated directory", async 
 test("malformed file URLs are resolved as literal input without decoding path separators", async () => {
 	const env = new NodeExecutionEnv({ cwd: process.cwd() });
 	expect(await env.exists("file:///folder%2Ffile", context)).toMatchObject({ ok: true, value: false });
+});
+
+test("a byte order mark is stripped once even if split across chunks", () => {
+	const decoder = new StreamDecoder();
+	const bytes = new TextEncoder().encode("\uFEFFa\uFEFFb");
+	expect(startsWithBom(bytes)).toBe(true);
+	expect(startsWithBom(bytes.subarray(0, 2))).toBe(false);
+	expect(decoder.decode(bytes.subarray(0, 1))).toBe("");
+	expect(decoder.decode(bytes.subarray(1))).toBe("a\uFEFFb");
+	expect(decoder.decode()).toBe("");
 });

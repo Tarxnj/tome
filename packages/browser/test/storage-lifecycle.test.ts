@@ -278,3 +278,72 @@ it("uses the same database name for the Web Lock and the OPFS pool", async () =>
 		await db.close();
 	}
 });
+
+it("preserves unstructured initialization failures and releases the Web Lock", async () => {
+	const { install, sqlite, held } = await worker();
+	for (const reason of ["offline", Object.create(null)]) {
+		install.mockRejectedValueOnce(reason);
+		await expect(openOpfsSqlite(sqlite, { name: "reopen", lock: "wait" })).rejects.toBe(reason);
+		expect(held()).toBe(false);
+	}
+});
+
+it("closes the raw database when observation cannot initialize and permits a later reopen", async () => {
+	const { sqlite, pool, held } = await worker();
+	const cause = new Error("quota exhausted");
+	using _exec = vi.spyOn(pool.OpfsSAHPoolDb.prototype, "exec").mockImplementationOnce(() => {
+		throw cause;
+	});
+	const options = { name: "interrupted", sqlite, runtime: { models: createModels() } };
+	await expect(openBrowserRuntime(options)).rejects.toBe(cause);
+	expect(held()).toBe(false);
+	const next = await openBrowserRuntime(options);
+	await next.close();
+	expect(held()).toBe(false);
+});
+
+it("reports a close failure even when pausing succeeds and the next owner can acquire the lock", async () => {
+	const { sqlite, pool, held } = await worker();
+	const db = await openOpfsSqlite(sqlite, { name: "closing" });
+	const original = pool.OpfsSAHPoolDb.prototype.close;
+	const failure = new Error("close failed");
+	using _close = vi.spyOn(pool.OpfsSAHPoolDb.prototype, "close").mockImplementationOnce(function (
+		this: InstanceType<typeof pool.OpfsSAHPoolDb>,
+	) {
+		original.call(this);
+		throw failure;
+	});
+	await expect(db.close()).rejects.toBe(failure);
+	expect(held()).toBe(false);
+});
+
+it("retains ownership if the VFS rejects with an empty reason", async () => {
+	const { sqlite, pool, held } = await worker();
+	const db = await openOpfsSqlite(sqlite, { name: "locked" });
+	pool.pauseVfs.mockImplementationOnce(() => {
+		throw undefined;
+	});
+	await expect(db.close()).rejects.toBeUndefined();
+	expect(held()).toBe(true);
+});
+
+it("invalidates the transaction if SQLite disposes the handle mid-call", async () => {
+	const { sqlite, pool } = await worker();
+	let dispose: (() => void) | undefined;
+	pool.OpfsSAHPoolDb = class extends pool.OpfsSAHPoolDb {
+		constructor() {
+			super();
+			dispose = () => this.close();
+		}
+	};
+	const db = await openOpfsSqlite(sqlite, { name: "disconnected" });
+	try {
+		await expect(
+			db.transaction(async () => {
+				dispose?.();
+			}),
+		).rejects.toThrow("ended inside");
+	} finally {
+		await db.close();
+	}
+});

@@ -8,7 +8,7 @@ Source: [`packages/agent/src/engine/in-process-engine.ts`](../../../../../packag
 
 Kind: class.
 
-[Source declaration](../../../../../packages/agent/src/engine/in-process-engine.ts#L75).
+[Source declaration](../../../../../packages/agent/src/engine/in-process-engine.ts#L85).
 
 ```ts
 export declare class InProcessEngine implements DurableEngine {
@@ -67,35 +67,35 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `supervisedChildren` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L76) |
-| `buffersSignals` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L77) |
-| `validatesSignals` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L78) |
-| `supportsSchedules` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L79) |
-| `constructor` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L113) |
-| `subscribeChanges` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L136) |
-| `getRunRecord` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L139) |
-| `taskGraphSource` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L142) |
-| `taskTreeSource` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L145) |
-| `listRunRecords` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L149) |
-| `register` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L154) |
-| `startRunForOwner` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L163) |
-| `canOwnConversation` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L167) |
-| `startRun` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L180) |
-| `startRunForOwnerInTransaction` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L186) |
-| `startRunInTransaction` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L197) |
-| `sendSignal` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L382) |
-| `getRun` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L396) |
-| `waitForRun` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L402) |
-| `cancelRun` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L409) |
-| `createSchedule` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L502) |
+| `supervisedChildren` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L86) |
+| `buffersSignals` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L87) |
+| `validatesSignals` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L88) |
+| `supportsSchedules` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L89) |
+| `constructor` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L118) |
+| `subscribeChanges` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L146) |
+| `getRunRecord` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L149) |
+| `taskGraphSource` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L152) |
+| `taskTreeSource` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L155) |
+| `listRunRecords` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L159) |
+| `register` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L168) |
+| `startRunForOwner` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L177) |
+| `canOwnConversation` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L181) |
+| `startRun` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L194) |
+| `startRunForOwnerInTransaction` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L200) |
+| `startRunInTransaction` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L211) |
+| `sendSignal` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L383) |
+| `getRun` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L397) |
+| `waitForRun` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L403) |
+| `cancelRun` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L410) |
+| `createSchedule` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L501) |
 | `getSchedule` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L514) |
 | `listSchedules` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L520) |
-| `updateSchedule` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L535) |
-| `pauseSchedule` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L549) |
-| `resumeSchedule` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L560) |
-| `deleteSchedule` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L577) |
-| `triggerSchedule` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L587) |
-| `close` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L597) |
+| `updateSchedule` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L532) |
+| `pauseSchedule` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L546) |
+| `resumeSchedule` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L557) |
+| `deleteSchedule` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L574) |
+| `triggerSchedule` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L584) |
+| `close` | [Source](../../../../../packages/agent/src/engine/in-process-engine.ts#L594) |
 
 Referenced declarations: [`ActivityMap`](../../core/engine/durable-engine.md#symbol-activitymap), [`ApplicationTransactionScope`](../../core/engine/transactions.md#symbol-applicationtransactionscope), [`CreateScheduleOptions`](../../core/engine/schedules.md#symbol-createscheduleoptions), [`DurableEngine`](../../core/engine/durable-engine.md#symbol-durableengine), [`EngineJsonValue`](../../core/engine/durable-engine.md#symbol-enginejsonvalue), [`InProcessEngineOptions`](in-process-engine.md#symbol-inprocessengineoptions), [`ListSchedulesOptions`](../../core/engine/schedules.md#symbol-listschedulesoptions), [`RunId`](../../core/engine/durable-engine.md#symbol-runid), [`RunOutcome`](../../core/engine/durable-engine.md#symbol-runoutcome), [`RunRecord`](../../core/engine/durable-engine.md#symbol-runrecord), [`ScheduleRecord`](../../core/engine/schedules.md#symbol-schedulerecord), [`ScheduleTriggerResult`](../../core/engine/schedules.md#symbol-scheduletriggerresult), [`SendSignalOptions`](../../core/engine/durable-engine.md#symbol-sendsignaloptions), [`SnapshotSource`](../../spine/state/index.md#symbol-snapshotsource), [`StartRunOptions`](../../core/engine/durable-engine.md#symbol-startrunoptions), [`TaskGraph`](../../core/engine/task-tree.md#symbol-taskgraph), [`TaskTree`](../../core/engine/task-tree.md#symbol-tasktree), [`UpdateScheduleOptions`](../../core/engine/schedules.md#symbol-updatescheduleoptions), [`WorkflowDefinition`](../../core/engine/durable-engine.md#symbol-workflowdefinition).
 
@@ -103,12 +103,13 @@ Referenced declarations: [`ActivityMap`](../../core/engine/durable-engine.md#sym
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/engine/in-process-engine.ts#L54).
+[Source declaration](../../../../../packages/agent/src/engine/in-process-engine.ts#L63).
 
 ```ts
 export type InProcessEngineOptions = {
 	readonly now?: () => number;
 	readonly uuid?: () => string;
+	/** Completed runs to retain. Accepts a non-negative integer or Infinity. Defaults to 1,000. */
 	readonly maxSettledRuns?: number;
 	/** Default step timeout in milliseconds when StepOptions.timeoutMs is omitted. Defaults to 300000ms (5m); pass 0 to disable. */
 	readonly defaultStepTimeoutMs?: number;

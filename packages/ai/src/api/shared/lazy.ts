@@ -1,6 +1,6 @@
 import { notifyObserver } from "@tome/telemetry/observer";
 import type { Api, AssistantMessage, AssistantMessageEvent, Model, ProviderStreams } from "../../types.ts";
-import { emptyUsage } from "../../internal/assistant-message.ts";
+import { pendingAssistantMessage } from "../../internal/assistant-message.ts";
 import { raceWithAbortSignal } from "../../utils/abort.ts";
 import { formatThrownValue } from "../../utils/diagnostics.ts";
 import { AssistantMessageEventStream } from "../../utils/event-stream.ts";
@@ -14,54 +14,71 @@ export function lazyStream(
 	observer?: LazyStreamObserver,
 	signal?: AbortSignal,
 ): AssistantMessageEventStream {
-	const timestamp = Date.now(),
-		output = new AssistantMessageEventStream();
-	let observed = false;
-	const notifyEvent = (event: AssistantMessageEvent) => {
+	const output = new AssistantMessageEventStream();
+	let partial = pendingAssistantMessage(model);
+	let finished = false;
+	let iterator: AsyncIterator<AssistantMessageEvent> | undefined;
+	const publish = (event: AssistantMessageEvent) => {
+		output.push(event);
 		if (observer?.onEvent) notifyObserver(() => observer.onEvent?.(event));
 	};
-	const complete = (result: AssistantMessage | undefined) => {
-		observed = true;
+	function closeSource() {
+		const source = iterator;
+		iterator = undefined;
+		if (source) notifyObserver(() => source.return?.());
+	}
+	function finish(result: AssistantMessage | undefined, event?: AssistantMessageEvent) {
+		finished = true;
+		signal?.removeEventListener("abort", abort);
+		if (event) publish(event);
+		else output.end(result);
 		if (observer?.onResult) notifyObserver(() => observer.onResult?.(result));
-	};
-	void Promise.resolve()
-		.then(setup)
-		.then(async (source) => {
-			for await (const event of source) {
-				output.push(event);
-				notifyEvent(event);
-				if (event.type === "done" || event.type === "error") {
-					complete(event.type === "done" ? event.message : event.error);
-					return;
-				}
+		closeSource();
+	}
+	function failed(error: unknown) {
+		if (finished) return;
+		const reason = signal?.aborted ? "aborted" : "error";
+		let snapshot: AssistantMessage;
+		try {
+			snapshot = structuredClone(partial);
+		} catch {
+			// A custom provider can attach non-cloneable data to a partial message.
+			snapshot = pendingAssistantMessage(model);
+		}
+		const message: AssistantMessage = { ...snapshot, stopReason: reason, errorMessage: formatThrownValue(error) };
+		finish(message, { type: "error", reason, error: message });
+	}
+	function abort() {
+		failed(signal?.reason);
+	}
+	async function forward() {
+		signal?.throwIfAborted();
+		const source = await setup();
+		const cursor = source[Symbol.asyncIterator]();
+		iterator = cursor;
+		if (finished) return closeSource();
+		while (!finished) {
+			const next = await cursor.next();
+			if (finished) return;
+			if (next.done) {
+				iterator = undefined;
+				const hasResult = (
+					value: AsyncIterable<AssistantMessageEvent>,
+				): value is AsyncIterable<AssistantMessageEvent> & { result(): Promise<AssistantMessage> } =>
+					typeof Reflect.get(value, "result") === "function";
+				const result = hasResult(source) ? await source.result() : undefined;
+				if (!finished) finish(result);
+				return;
 			}
-			const hasResult = (
-				value: AsyncIterable<AssistantMessageEvent>,
-			): value is AsyncIterable<AssistantMessageEvent> & { result(): Promise<AssistantMessage> } =>
-				typeof Reflect.get(value, "result") === "function";
-			const result = hasResult(source) ? await source.result() : undefined;
-			output.end(result);
-			complete(result);
-		})
-		.catch((error) => {
-			if (observed) return;
-			const reason = signal?.aborted ? "aborted" : "error";
-			const message: AssistantMessage = {
-				role: "assistant",
-				content: [],
-				api: model.api,
-				provider: model.provider,
-				model: model.id,
-				usage: emptyUsage(),
-				stopReason: reason,
-				errorMessage: formatThrownValue(error),
-				timestamp,
-			};
-			const event: AssistantMessageEvent = { type: "error", reason, error: message };
-			output.push(event);
-			notifyEvent(event);
-			complete(message);
-		});
+			const event = next.value;
+			if (event.type === "done") return finish(event.message, event);
+			if (event.type === "error") return finish(event.error, event);
+			partial = event.partial;
+			publish(event);
+		}
+	}
+	signal?.addEventListener("abort", abort, { once: true });
+	void Promise.resolve().then(forward).catch(failed);
 	return output;
 }
 export interface LazyApiCapabilities {

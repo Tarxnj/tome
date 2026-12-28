@@ -55,7 +55,7 @@ type Path = (string | number)[];
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/state/delta.ts#L112).
+[Source declaration](../../../../../packages/spine/src/state/delta.ts#L128).
 
 ```ts
 export declare function applyDelta(base: unknown, edits: unknown): JsonValue;
@@ -67,10 +67,24 @@ Referenced declarations: [`JsonValue`](../json.md#symbol-jsonvalue).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/state/delta.ts#L62).
+[Source declaration](../../../../../packages/spine/src/state/delta.ts#L78).
 
 ```ts
 export declare function diffJson(before: unknown, after: unknown, options?: JsonDiffOptions): JsonEdit[];
 ```
 
 Referenced declarations: [`JsonDiffOptions`](delta.md#symbol-jsondiffoptions), [`JsonEdit`](delta.md#symbol-jsonedit).
+
+## Symbol `mergeJson`
+
+Kind: function.
+
+[Source declaration](../../../../../packages/spine/src/state/delta.ts#L191).
+
+```ts
+export declare function mergeJson(base: unknown, proposed: unknown, stored: unknown, { overlap }?: {
+	overlap?: "reject" | "coalesce";
+}): JsonValue | undefined;
+```
+
+Referenced declarations: [`JsonValue`](../json.md#symbol-jsonvalue).

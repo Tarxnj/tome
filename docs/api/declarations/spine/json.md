@@ -8,7 +8,7 @@ Source: [`packages/spine/src/json.ts`](../../../../packages/spine/src/json.ts).
 
 Kind: type.
 
-[Source declaration](../../../../packages/spine/src/json.ts#L41).
+[Source declaration](../../../../packages/spine/src/json.ts#L52).
 
 ```ts
 export type CopyJsonOptions = {
@@ -20,7 +20,7 @@ export type CopyJsonOptions = {
 
 Kind: type.
 
-[Source declaration](../../../../packages/spine/src/json.ts#L2).
+[Source declaration](../../../../packages/spine/src/json.ts#L3).
 
 ```ts
 export type JsonObject = {
@@ -34,7 +34,7 @@ Referenced declarations: [`JsonValue`](json.md#symbol-jsonvalue).
 
 Kind: type.
 
-[Source declaration](../../../../packages/spine/src/json.ts#L31).
+[Source declaration](../../../../packages/spine/src/json.ts#L42).
 
 ```ts
 export type JsonRepresentation<T> = unknown extends T ? JsonValue : T extends null | boolean | number | string ? T : T extends readonly (infer Item)[] ? JsonRepresentation<Item>[] : T extends object ? {
@@ -48,7 +48,7 @@ Referenced declarations: [`JsonValue`](json.md#symbol-jsonvalue).
 
 Kind: type.
 
-[Source declaration](../../../../packages/spine/src/json.ts#L3).
+[Source declaration](../../../../packages/spine/src/json.ts#L4).
 
 ```ts
 export type JsonValue = null | boolean | number | string | JsonValue[] | JsonObject;
@@ -60,7 +60,7 @@ Referenced declarations: [`JsonObject`](json.md#symbol-jsonobject).
 
 Kind: function.
 
-[Source declaration](../../../../packages/spine/src/json.ts#L51).
+[Source declaration](../../../../packages/spine/src/json.ts#L60).
 
 ```ts
 export declare function cloneJson<T>(value: T): T;
@@ -70,7 +70,7 @@ export declare function cloneJson<T>(value: T): T;
 
 Kind: function.
 
-[Source declaration](../../../../packages/spine/src/json.ts#L44).
+[Source declaration](../../../../packages/spine/src/json.ts#L53).
 
 ```ts
 export declare function copyJson(value: unknown, options?: CopyJsonOptions): JsonValue;
@@ -82,7 +82,7 @@ Referenced declarations: [`CopyJsonOptions`](json.md#symbol-copyjsonoptions), [`
 
 Kind: function.
 
-[Source declaration](../../../../packages/spine/src/json.ts#L55).
+[Source declaration](../../../../packages/spine/src/json.ts#L64).
 
 ```ts
 export declare function isJsonValue(value: unknown): value is JsonValue;
@@ -94,7 +94,7 @@ Referenced declarations: [`JsonValue`](json.md#symbol-jsonvalue).
 
 Kind: function.
 
-[Source declaration](../../../../packages/spine/src/json.ts#L6).
+[Source declaration](../../../../packages/spine/src/json.ts#L7).
 
 ```ts
 export declare function isRecord(value: unknown): value is Record<string, unknown>;
@@ -104,7 +104,7 @@ export declare function isRecord(value: unknown): value is Record<string, unknow
 
 Kind: function.
 
-[Source declaration](../../../../packages/spine/src/json.ts#L59).
+[Source declaration](../../../../packages/spine/src/json.ts#L74).
 
 ```ts
 export declare function jsonEqual(left: unknown, right: unknown): boolean;
@@ -114,7 +114,7 @@ export declare function jsonEqual(left: unknown, right: unknown): boolean;
 
 Kind: function.
 
-[Source declaration](../../../../packages/spine/src/json.ts#L11).
+[Source declaration](../../../../packages/spine/src/json.ts#L12).
 
 ```ts
 export declare function parseJson(text: string): JsonValue;
@@ -125,3 +125,13 @@ export declare function parseJson(text: string, expected: "string"): string;
 ```
 
 Referenced declarations: [`JsonValue`](json.md#symbol-jsonvalue).
+
+## Symbol `stringifyJson`
+
+Kind: function.
+
+[Source declaration](../../../../packages/spine/src/json.ts#L23).
+
+```ts
+export declare function stringifyJson(value: unknown): string;
+```

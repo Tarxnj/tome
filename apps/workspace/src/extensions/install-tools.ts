@@ -21,6 +21,7 @@ export function installTools(
 	extensions: readonly AgentExtension[],
 	registry: Registry<ToolRegistration>,
 	sources: McpManager["sources"],
+	save?: () => void,
 ) {
 	const suppliedCode = extensions.some((ext) => ext.name === "codemode");
 	const active = host.builtins.filter((ext) => ext.name !== "codemode" || !suppliedCode);
@@ -72,25 +73,28 @@ export function installTools(
 		...apps,
 		approvalExtension(host.approvals, extensions),
 	];
-	registry.reload(
-		installed.map((extension) =>
-			extension.tools?.length
-				? {
-						...extension,
-						tools: extension.tools.map(
-							(tool): ToolRegistration => ({
-								...toolRegistration(tool),
-								executionMode:
-									host.builtins.includes(extension) && ["ls", "read", "grep", "find"].includes(tool.name)
-										? "parallel"
-										: "sequential",
-							}),
-						),
-					}
-				: extension,
-		),
-		{
-			replaceAll: true,
-		},
+	const next = installed.map((extension) =>
+		extension.tools?.length
+			? {
+					...extension,
+					tools: extension.tools.map(
+						(tool): ToolRegistration => ({
+							...toolRegistration(tool),
+							executionMode:
+								host.builtins.includes(extension) && ["ls", "read", "grep", "find"].includes(tool.name)
+									? "parallel"
+									: "sequential",
+						}),
+					),
+				}
+			: extension,
 	);
+	// Persist only after job validation succeeds and before the new tools are visible.
+	const detach = save && registry.beforeChange?.(save);
+	if (save && !detach) throw new Error("Extension registry does not support live updates.");
+	try {
+		registry.reload(next, { replaceAll: true });
+	} finally {
+		detach?.();
+	}
 }

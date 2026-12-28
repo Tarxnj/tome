@@ -1,6 +1,5 @@
 import { type Extension, wrapSection } from "@tome/agent";
 import { commandTools } from "@tome/shared";
-import { getCurrentTools } from "@tome/ai";
 import { createCodemodeExtension } from "@tome/tools";
 import { toCodemodeIdentifier } from "@tome/codemode/declarations";
 
@@ -65,16 +64,9 @@ export function codeMode(): Extension {
 		],
 		hooks: {
 			...extension.hooks,
-			async beforeRequest({ messages }, api) {
-				const menu = scriptMenu(getCurrentTools(messages), (await api.agent()).callable);
-				if (!menu) return;
-				return {
-					messages: messages.map((message) =>
-						message.role === "system" && message.toolsAdded
-							? { ...message, toolsAdded: message.toolsAdded.filter(menu.exposed) }
-							: message,
-					),
-				};
+			selectTools({ tools, callable }) {
+				const menu = scriptMenu(tools, callable);
+				return menu && tools.filter(menu.exposed).map((tool) => tool.name);
 			},
 		},
 	};

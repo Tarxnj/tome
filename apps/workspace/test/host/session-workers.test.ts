@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { it, expect, vi, onTestFinished } from "vitest";
 import { WebSocket } from "ws";
-import type { ServerEvent } from "@tome/shared";
+import { endpointDefaults, PendingWorkSchema, readSchema, type ServerEvent } from "@tome/shared";
 import { chatFolder, requireIsolation } from "../../src/workers/workspace-isolation.js";
 import { createTomeServer } from "../../src/http/http-server.js";
 
@@ -52,6 +52,7 @@ async function fixture(isolateWorkspaces = false, standardLauncher = false) {
  }}))}`,
 	);
 	const paths: string[] = [];
+	const outputLimits: number[] = [];
 	const usesEndpointKey: boolean[] = [];
 	const outputs = new Map<string, string>();
 	const prompts = new Map<string, string>();
@@ -66,7 +67,8 @@ async function fixture(isolateWorkspaces = false, standardLauncher = false) {
 		usesEndpointKey.push(req.headers.authorization === "Bearer fixture");
 		let body = "";
 		for await (const chunk of req) body += chunk;
-		const { messages } = JSON.parse(body);
+		const { messages, max_tokens, max_completion_tokens } = JSON.parse(body);
+		outputLimits.push(max_tokens ?? max_completion_tokens);
 		const last = messages.at(-1);
 		const attachment = last.role === "user" && messages.at(-2)?.role === "tool" && Array.isArray(last.content);
 		const history = attachment ? messages.slice(0, -1) : messages;
@@ -188,6 +190,7 @@ async function fixture(isolateWorkspaces = false, standardLauncher = false) {
 		outputs,
 		prompts,
 		paths,
+		outputLimits,
 		usesEndpointKey,
 		baseUrl: `http://127.0.0.1:${addr.port}`,
 		send,
@@ -507,7 +510,7 @@ it("isolates chats, forwards live progress and recovers a safe tool after a work
 }, 90_000);
 
 it("refreshes approval settings and the model endpoint between turns in a warm worker", async () => {
-	const { host, baseUrl, paths, prompts, send, complete } = await fixture();
+	const { host, baseUrl, paths, prompts, send, complete, outputLimits, launches } = await fixture();
 	const chat = await send("first");
 	await complete(chat);
 	expect(prompts.get("first")).toContain("Settings → Plugins");
@@ -525,6 +528,17 @@ it("refreshes approval settings and the model endpoint between turns in a warm w
 	await complete(chat);
 	expect(prompts.get("second")).toContain("Ask before acting on");
 	expect(paths.at(-1)).toBe("/new/chat/completions");
+	const connection = expectPresent((await host.auth.getCatalogue()).connections.find((item) => item.id === "fixture"));
+	const before = outputLimits.length;
+	await host.auth.saveEndpointModel({
+		id: connection.id,
+		version: expectPresent(connection.endpointVersion),
+		model: { ...endpointDefaults("demo"), maxTokens: 733 },
+	});
+	await host.runtime.sendMessage(chat, { content: "third" });
+	await complete(chat);
+	expect(outputLimits.slice(before)).toEqual([733, 733]);
+	expect(launches).toHaveLength(1);
 }, 20000);
 
 it("a running worker respects inherited project tool revocation on the next turn", async () => {
@@ -588,7 +602,7 @@ it.each(["approval", "policy"])(
 	35000,
 );
 
-it("reports an approval in the helper worker to the parent chat", async () => {
+it("keeps a parent linked to its blocked helper across a host restart", async () => {
 	const app = await fixture();
 	const { host, agentId, tools } = app;
 	await host.db.updateAgent(agentId, { enabledTools: ["spawn_subagent", "report_worker"] });
@@ -597,16 +611,35 @@ it("reports an approval in the helper worker to the parent chat", async () => {
 	const pending = async () => (await host.db.approvals.list({ status: "pending" }))[0];
 	await expect.poll(pending, workerPoll(2)).toMatchObject({ toolName: "report_worker" });
 	const approval = expectPresent(await pending());
-	const helper = async () => (await host.runtime.getChannelDetail(chat))?.subagents[0];
+	const helper = async () => (await app.host.runtime.getChannelDetail(chat))?.subagents[0];
 	await expect.poll(helper, { timeout: 3000 }).toMatchObject({
 		childChannelId: approval.channelId,
 		status: "waiting_approval",
 	});
-	await host.runtime.decideApproval(approval.id, "allow_once");
+	const tasks = async () => {
+		const response = await fetch(`${app.host.url}/api/diagnostics/tasks`, {
+			headers: { "x-tome-token": app.host.token },
+		});
+		return readSchema(PendingWorkSchema, await response.json()).tasks;
+	};
+	const dependency = async () => {
+		const active = await tasks();
+		const parent = active.find((item) => item.channelId === chat);
+		const child = active.find((item) => item.channelId === approval.channelId);
+		if (!child || !parent || !child.waits.some((wait) => wait.kind === "approval")) return;
+		if (child.parent !== parent.id || !parent.dependencies.includes(child.id)) return;
+		return [parent.id, child.id];
+	};
+	const blocked = await vi.waitFor(async () => expectPresent(await dependency()), { timeout: 5000 });
+	await app.restart();
+	await expect.poll(dependency, workerPoll(2)).toEqual(blocked);
+	expect(await app.calls()).toEqual([]);
+	await app.host.runtime.decideApproval(approval.id, "allow_once");
 	await app.complete(chat, 2);
 	expect((await helper())?.status).toBe("completed");
 	expect(await app.calls()).toHaveLength(1);
-}, 60000);
+	await expect.poll(tasks).toEqual([]);
+}, 90000);
 
 it("keeps browser and connected app sessions on the host and runs a delegated chat", async () => {
 	const { host, agentId, tools, outputs, send, complete } = await fixture();

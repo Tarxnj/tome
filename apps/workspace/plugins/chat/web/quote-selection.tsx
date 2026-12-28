@@ -1,3 +1,5 @@
+import { shortcutDefinition } from "@/lib/keyboard-shortcuts";
+import { useShortcuts } from "@/lib/use-shortcuts";
 import { useLabels } from "@/lib/language";
 import { MessageSquareQuoteIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -34,6 +36,7 @@ export function QuoteSelection({
 	onQuote: (text: string) => void;
 }) {
 	const t = useLabels();
+	const shortcuts = useShortcuts();
 
 	const [picked, setPicked] = useState<ReturnType<typeof excerpt>>();
 	useEffect(() => {
@@ -60,27 +63,27 @@ export function QuoteSelection({
 		const keydown = (event: KeyboardEvent) => {
 			if (event.defaultPrevented || event.isComposing || isModalOpen()) return;
 			if (event.key === "Escape") setPicked(undefined);
-			if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === "KeyQ") {
+			if (shortcuts.matches("quote", event)) {
 				event.preventDefault();
 				quote();
 			}
 		};
 		document.addEventListener("keydown", keydown);
 		return () => document.removeEventListener("keydown", keydown);
-	}, [picked, quote]);
+	}, [shortcuts, picked, quote]);
 	if (!picked) return null;
 	return createPortal(
 		<Button
 			size="sm"
 			variant="outline"
-			aria-keyshortcuts="Alt+Q"
-			title={t("Quote selection (Alt+Q)")}
+			aria-keyshortcuts={shortcuts.aria("quote")}
+			title={shortcuts.text("quote") || t(shortcutDefinition("quote").label)}
 			className="fixed z-40 h-10 w-38 gap-2 rounded-xl border-border bg-popover text-popover-foreground shadow-lg"
 			style={{ top: picked.top, left: picked.left }}
 			onMouseDown={(event) => event.preventDefault()}
 			onClick={quote}
 		>
-			<HugeiconsIcon icon={MessageSquareQuoteIcon} size={15} /> {t("Quote selection")}
+			<HugeiconsIcon icon={MessageSquareQuoteIcon} size={15} /> {t(shortcutDefinition("quote").label)}
 		</Button>,
 		document.body,
 	);

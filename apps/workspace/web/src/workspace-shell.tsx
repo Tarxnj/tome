@@ -1,3 +1,4 @@
+import { useShortcuts } from "@/lib/use-shortcuts";
 import { isPairedDevice } from "./lib/session-token";
 import { useLabels } from "@/lib/language";
 import { ResponseError } from "@tome/spine/client";
@@ -48,6 +49,7 @@ import { startEventSocket } from "./lib/server-events";
 import { LayoutProvider } from "../../plugins/workspace/web/layout";
 import { UiExtensionsProvider } from "../../plugins/extension-manager/web/ui-extensions";
 import { ExtensionPanel } from "../../plugins/extension-manager/web/extension-panel";
+import { ManagePlugins } from "./extensions/workspace-layers";
 import { workspaceControl } from "./extensions/workspace-context";
 import { HomePage, useHomeSession } from "../../plugins/home/web/home-page";
 
@@ -56,11 +58,17 @@ const CommandPalette = workspaceControl(
 	lazy(() => import("./components/command-palette").then((m) => ({ default: m.CommandPalette }))),
 );
 const ShortcutsModal = lazy(() => import("./components/shortcuts-modal").then((m) => ({ default: m.ShortcutsModal })));
-function LoadingPage() {
+function LoadingPage({ workspace = false }: { workspace?: boolean }) {
 	const t = useLabels();
 	return (
 		<div className="p-6 text-sm text-muted-foreground" role="status">
 			{t("Loading…")}
+			{workspace && (
+				<>
+					{" "}
+					<ManagePlugins />
+				</>
+			)}
 		</div>
 	);
 }
@@ -107,6 +115,7 @@ function WorkspaceFailure({
 			</p>
 			<div className="flex flex-wrap justify-center gap-2">
 				{action}
+				{recover && <ManagePlugins />}
 				{recover && (
 					<Button
 						variant={action ? "outline" : "default"}
@@ -221,6 +230,7 @@ function projectForPage(
 }
 
 function WorkspaceRouter() {
+	const shortcuts = useShortcuts();
 	const route = usePathname();
 	const t = useLabels();
 
@@ -310,28 +320,29 @@ function WorkspaceRouter() {
 	);
 
 	useEffect(() => {
-		const isEditableTarget = (target: EventTarget | null) => {
-			if (!(target instanceof HTMLElement)) return false;
-			const tag = target.tagName;
-			return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
-		};
 		const onKey = (e: KeyboardEvent) => {
 			if (e.defaultPrevented || e.isComposing) return;
-			const search = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k";
-			const help = e.key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey && !isEditableTarget(e.target);
-			const newChat = e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === "n";
-			if (!search && !help && !newChat) return;
+			const search = shortcuts.matches("palette", e);
+			const help = shortcuts.matches("shortcuts", e);
+			const newChat = shortcuts.matches("newChat", e);
+			const settings = shortcuts.matches("settings", e);
+			const home = shortcuts.matches("home", e);
+			const focusMessage = shortcuts.matches("focusMessage", e);
+			if (!search && !help && !newChat && !settings && !home && !focusMessage) return;
 			const closingDialog = (search && paletteOpen) || (help && shortcutsOpen);
 			if (!closingDialog && isModalOpen()) return;
 			e.preventDefault();
 			if (viewport === "phone") setSidebarPanel(null);
 			if (search) setPaletteOpen((v) => !v);
 			else if (help) setShortcutsOpen((v) => !v);
-			else if (!e.repeat) void handleNewChat(active?.filteredProject?.id);
+			else if (newChat) void handleNewChat(active?.filteredProject?.id);
+			else if (settings) navigate("/settings");
+			else if (home) navigate("/");
+			else document.querySelector<HTMLTextAreaElement>('[data-slot="message-input"] textarea')?.focus();
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [handleNewChat, active?.filteredProject?.id, paletteOpen, shortcutsOpen, viewport]);
+	}, [shortcuts, handleNewChat, active?.filteredProject?.id, paletteOpen, shortcutsOpen, viewport, navigate]);
 
 	useEffect(() => {
 		if (bootstrapQuery.data?.settings.theme) {
@@ -421,6 +432,7 @@ function WorkspaceRouter() {
 	};
 
 	const settingsTab = settingsTabFromPath(pathname, disabledApps);
+	const loadingPage = <LoadingPage workspace={Boolean(workspaceId)} />;
 	const backToHome = <Button onClick={() => navigate("/")}>{t("Back to home")}</Button>;
 	const renderPage = (pathname: string) => {
 		if (pathname === "/onboarding") {
@@ -435,7 +447,7 @@ function WorkspaceRouter() {
 
 		if (channelId !== undefined) {
 			if (viewsError) throw viewsError;
-			if (!views) return <LoadingPage />;
+			if (!views) return loadingPage;
 			return (
 				<views.ChannelPage
 					{...(route.entry !== undefined && { entryId: route.entry })}
@@ -506,8 +518,11 @@ function WorkspaceRouter() {
 	return (
 		<LayoutProvider projectId={projectId} view={view} disabled={disabledApps} pages={pages}>
 			<WorkspaceErrorBoundary path={pathname} recover={reset}>
-				<Suspense fallback={<LoadingPage />}>
-					<ChatWorkspace info={{ profileId: active.id, projectId, workspaceId, channelId: channelId ?? null }}>
+				<Suspense fallback={loadingPage}>
+					<ChatWorkspace
+						manager={manager}
+						info={{ profileId: active.id, projectId, workspaceId, channelId: channelId ?? null }}
+					>
 						<WorkspaceScope value={active}>
 							<WorkspaceSurface path={pathname}>
 								<WorkspaceNavigation
@@ -544,7 +559,7 @@ function WorkspaceRouter() {
 									)}
 									<Activity mode={settingsTab ? "hidden" : "visible"}>
 										<WorkspaceErrorBoundary path={page} recover={reset} action={page !== "/" && backToHome}>
-											<Suspense fallback={<LoadingPage />}>
+											<Suspense fallback={loadingPage}>
 												<RouteContent path={page} render={renderPage} />
 											</Suspense>
 										</WorkspaceErrorBoundary>
@@ -555,7 +570,7 @@ function WorkspaceRouter() {
 											recover={reset}
 											action={<Button onClick={closeSettings}>{t("Close settings")}</Button>}
 										>
-											<Suspense fallback={<LoadingPage />}>
+											<Suspense fallback={loadingPage}>
 												<SettingsPage
 													data={data}
 													navigate={navigate}

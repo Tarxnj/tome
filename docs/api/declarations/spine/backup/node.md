@@ -4,23 +4,11 @@
 
 Source: [`packages/spine/src/backup/node.ts`](../../../../../packages/spine/src/backup/node.ts).
 
-## Symbol `Index`
-
-Kind: type.
-
-[Source declaration](../../../../../packages/spine/src/backup/node.ts#L33).
-
-```ts
-type Index = Static<typeof indexSchema>;
-```
-
-Referenced declarations: [`indexSchema`](node.md#symbol-indexschema).
-
 ## Symbol `ReplicaFile`
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/spine/src/backup/node.ts#L41).
+[Source declaration](../../../../../packages/spine/src/backup/node.ts#L25).
 
 ```ts
 export interface ReplicaFile {
@@ -37,14 +25,14 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `path` | [Source](../../../../../packages/spine/src/backup/node.ts#L43) |
-| `source` | [Source](../../../../../packages/spine/src/backup/node.ts#L45) |
+| `path` | [Source](../../../../../packages/spine/src/backup/node.ts#L27) |
+| `source` | [Source](../../../../../packages/spine/src/backup/node.ts#L29) |
 
 ## Symbol `ReplicaLocation`
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/spine/src/backup/node.ts#L35).
+[Source declaration](../../../../../packages/spine/src/backup/node.ts#L19).
 
 ```ts
 export interface ReplicaLocation {
@@ -61,14 +49,14 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `directory` | [Source](../../../../../packages/spine/src/backup/node.ts#L37) |
-| `key` | [Source](../../../../../packages/spine/src/backup/node.ts#L39) |
+| `directory` | [Source](../../../../../packages/spine/src/backup/node.ts#L21) |
+| `key` | [Source](../../../../../packages/spine/src/backup/node.ts#L23) |
 
 ## Symbol `ReplicaRestore`
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/spine/src/backup/node.ts#L354).
+[Source declaration](../../../../../packages/spine/src/backup/node.ts#L324).
 
 ```ts
 export interface ReplicaRestore extends ReplicaLocation {
@@ -88,11 +76,11 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `target` | [Source](../../../../../packages/spine/src/backup/node.ts#L355) |
-| `revision` | [Source](../../../../../packages/spine/src/backup/node.ts#L356) |
-| `signal` | [Source](../../../../../packages/spine/src/backup/node.ts#L357) |
-| `expectedManifest` | [Source](../../../../../packages/spine/src/backup/node.ts#L359) |
-| `filter` | [Source](../../../../../packages/spine/src/backup/node.ts#L361) |
+| `target` | [Source](../../../../../packages/spine/src/backup/node.ts#L325) |
+| `revision` | [Source](../../../../../packages/spine/src/backup/node.ts#L326) |
+| `signal` | [Source](../../../../../packages/spine/src/backup/node.ts#L327) |
+| `expectedManifest` | [Source](../../../../../packages/spine/src/backup/node.ts#L329) |
+| `filter` | [Source](../../../../../packages/spine/src/backup/node.ts#L331) |
 
 Referenced declarations: [`ReplicaLocation`](node.md#symbol-replicalocation).
 
@@ -100,19 +88,19 @@ Referenced declarations: [`ReplicaLocation`](node.md#symbol-replicalocation).
 
 Kind: type.
 
-[Source declaration](../../../../../packages/spine/src/backup/node.ts#L55).
+[Source declaration](../../../../../packages/spine/src/backup/node.ts#L39).
 
 ```ts
-export type ReplicaRevision = Pick<Index, "origin" | "revision" | "writer" | "createdAt">;
+export type ReplicaRevision = Pick<ReplicaManifest, "origin" | "revision" | "writer" | "createdAt">;
 ```
 
-Referenced declarations: [`Index`](node.md#symbol-index).
+Referenced declarations: [`ReplicaManifest`](manifest.md#symbol-replicamanifest).
 
 ## Symbol `ReplicaWrite`
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/spine/src/backup/node.ts#L47).
+[Source declaration](../../../../../packages/spine/src/backup/node.ts#L31).
 
 ```ts
 export interface ReplicaWrite extends ReplicaLocation {
@@ -131,41 +119,19 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `writer` | [Source](../../../../../packages/spine/src/backup/node.ts#L48) |
-| `origin` | [Source](../../../../../packages/spine/src/backup/node.ts#L49) |
-| `files` | [Source](../../../../../packages/spine/src/backup/node.ts#L50) |
-| `after` | [Source](../../../../../packages/spine/src/backup/node.ts#L52) |
-| `signal` | [Source](../../../../../packages/spine/src/backup/node.ts#L53) |
+| `writer` | [Source](../../../../../packages/spine/src/backup/node.ts#L32) |
+| `origin` | [Source](../../../../../packages/spine/src/backup/node.ts#L33) |
+| `files` | [Source](../../../../../packages/spine/src/backup/node.ts#L34) |
+| `after` | [Source](../../../../../packages/spine/src/backup/node.ts#L36) |
+| `signal` | [Source](../../../../../packages/spine/src/backup/node.ts#L37) |
 
 Referenced declarations: [`ReplicaFile`](node.md#symbol-replicafile), [`ReplicaLocation`](node.md#symbol-replicalocation).
-
-## Symbol `indexSchema`
-
-Kind: value.
-
-[Source declaration](../../../../../packages/spine/src/backup/node.ts#L25).
-
-```ts
-declare const indexSchema: Type.TObject<{
-	version: Type.TLiteral<1>;
-	writer: Type.TString;
-	origin: Type.TString;
-	revision: Type.TInteger;
-	createdAt: Type.TInteger;
-	files: Type.TArray<Type.TObject<{
-		path: Type.TString;
-		mode: Type.TInteger;
-		directory: Type.TBoolean;
-		chunks: Type.TArray<Type.TString>;
-	}>>;
-}>;
-```
 
 ## Symbol `listReplicaRevisions`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/backup/node.ts#L165).
+[Source declaration](../../../../../packages/spine/src/backup/node.ts#L137).
 
 ```ts
 export declare function listReplicaRevisions(directory: string): Promise<number[]>;
@@ -175,7 +141,7 @@ export declare function listReplicaRevisions(directory: string): Promise<number[
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/backup/node.ts#L408).
+[Source declaration](../../../../../packages/spine/src/backup/node.ts#L378).
 
 ```ts
 export declare function pruneReplicas(options: ReplicaLocation & {
@@ -190,7 +156,7 @@ Referenced declarations: [`ReplicaLocation`](node.md#symbol-replicalocation).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/backup/node.ts#L186).
+[Source declaration](../../../../../packages/spine/src/backup/node.ts#L157).
 
 ```ts
 export declare function readReplica(location: ReplicaLocation): Promise<ReplicaRevision | undefined>;
@@ -202,7 +168,7 @@ Referenced declarations: [`ReplicaLocation`](node.md#symbol-replicalocation), [`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/backup/node.ts#L365).
+[Source declaration](../../../../../packages/spine/src/backup/node.ts#L335).
 
 ```ts
 export declare function restoreReplica(options: ReplicaRestore): Promise<ReplicaRevision & {
@@ -216,7 +182,7 @@ Referenced declarations: [`ReplicaRestore`](node.md#symbol-replicarestore), [`Re
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/backup/node.ts#L334).
+[Source declaration](../../../../../packages/spine/src/backup/node.ts#L305).
 
 ```ts
 export declare function verifyReplica(options: ReplicaLocation & {
@@ -231,7 +197,7 @@ Referenced declarations: [`ReplicaLocation`](node.md#symbol-replicalocation), [`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/backup/node.ts#L249).
+[Source declaration](../../../../../packages/spine/src/backup/node.ts#L220).
 
 ```ts
 export declare function writeReplica(options: ReplicaWrite): Promise<ReplicaRevision & {

@@ -24,7 +24,9 @@ export async function withFileMutationQueue<T>(
 	context.abortSignal?.throwIfAborted();
 	const rawAbsolute = getOrThrow(await env.absolutePath(path, context));
 	const normalized = getOrThrow(await env.joinPath([rawAbsolute], context));
-	const key = `${env.id}\0${await canonicalPathViaExistingParent(env, normalized, context)}`;
+	const canonical = await canonicalPathViaExistingParent(env, normalized, context);
+	const caseSensitive = env.pathCaseSensitive ? getOrThrow(await env.pathCaseSensitive(canonical, context)) : true;
+	const key = `${env.id}\0${caseSensitive ? canonical : canonical.toLowerCase()}`;
 	const previous = tails.get(key) ?? Promise.resolve();
 	const gate = Promise.withResolvers<void>();
 	const tail = previous.then(() => gate.promise);

@@ -2,7 +2,7 @@
 
 [Package reference](README.md)
 
-Source: [`packages/spine/src/host/index.ts`](../../../packages/spine/src/host/index.ts).
+Source: [`packages/spine/src/host/node.ts`](../../../packages/spine/src/host/node.ts).
 
 7 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 

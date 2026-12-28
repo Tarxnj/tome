@@ -51,3 +51,32 @@ test("disabling retries returns the first transient failure without scheduling a
 	expect(requests).toBe(1);
 	expect(scheduled).toBe(0);
 });
+
+test.each(["first", "provider", "observer"] as const)(
+	"does not replace a nonstandard failure during the %s stage",
+	async (stage) => {
+		const failure: unknown = Object.create(null);
+		let calls = 0;
+		const finished: unknown[][] = [];
+		const result = retryAssistantCall(
+			async () => {
+				if (++calls === 1 && stage !== "first")
+					return fauxAssistantMessage([], { stopReason: "error", errorMessage: "503" });
+				throw failure;
+			},
+			{ enabled: true, maxRetries: 1, baseDelayMs: 0 },
+			undefined,
+			{
+				onRetryScheduled() {
+					if (stage === "observer") throw failure;
+				},
+				onRetryFinished(...args) {
+					finished.push(args);
+				},
+			},
+		);
+		await expect(result).rejects.toBe(failure);
+		expect(finished).toEqual(stage === "first" ? [] : [[false, 1, "[object Object]"]]);
+		expect(calls).toBe(stage === "provider" ? 2 : 1);
+	},
+);

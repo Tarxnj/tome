@@ -169,7 +169,7 @@ Referenced declarations: [`EngineJsonValue`](durable-engine.md#symbol-enginejson
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/schedules.ts#L289).
+[Source declaration](../../../../../packages/core/src/engine/schedules.ts#L274).
 
 ```ts
 export declare function assertScheduleId(scheduleId: string): void;
@@ -179,7 +179,7 @@ export declare function assertScheduleId(scheduleId: string): void;
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/schedules.ts#L388).
+[Source declaration](../../../../../packages/core/src/engine/schedules.ts#L373).
 
 ```ts
 export declare function nextScheduleRun(spec: ScheduleSpec, afterMs: number): number;
@@ -191,7 +191,7 @@ Referenced declarations: [`ScheduleSpec`](schedules.md#symbol-schedulespec).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/schedules.ts#L218).
+[Source declaration](../../../../../packages/core/src/engine/schedules.ts#L204).
 
 ```ts
 export declare function parseCronExpression(expression: string): ParsedCronExpression;
@@ -203,7 +203,7 @@ Referenced declarations: [`ParsedCronExpression`](schedules.md#symbol-parsedcron
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/schedules.ts#L326).
+[Source declaration](../../../../../packages/core/src/engine/schedules.ts#L311).
 
 ```ts
 export declare function snapshotScheduleFilter({ workflow, paused }?: ListSchedulesOptions): ListSchedulesOptions;
@@ -215,7 +215,7 @@ Referenced declarations: [`ListSchedulesOptions`](schedules.md#symbol-listschedu
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/schedules.ts#L295).
+[Source declaration](../../../../../packages/core/src/engine/schedules.ts#L280).
 
 ```ts
 export declare function validateScheduleOptions(options: CreateScheduleOptions | UpdateScheduleOptions): void;
@@ -227,7 +227,7 @@ Referenced declarations: [`CreateScheduleOptions`](schedules.md#symbol-createsch
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/schedules.ts#L267).
+[Source declaration](../../../../../packages/core/src/engine/schedules.ts#L252).
 
 ```ts
 export declare function validateScheduleSpec(spec: ScheduleSpec): void;

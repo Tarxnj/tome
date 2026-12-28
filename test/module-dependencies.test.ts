@@ -3,7 +3,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { API } from "typescript/unstable/sync";
 import { expect, test } from "vitest";
-import { moduleDependencies, workspaceRuntimeViolation } from "../scripts/module-dependencies.ts";
+import { importedPackage, moduleDependencies, workspaceRuntimeViolation } from "../scripts/module-dependencies.ts";
+
+test("dependency checks read package names from imports and skip bundled and platform modules", () => {
+	expect(importedPackage("web-push")).toBe("web-push");
+	expect(importedPackage("react-dom/client")).toBe("react-dom");
+	expect(importedPackage("@tome/spine/http")).toBe("@tome/spine");
+	expect(importedPackage("@codemirror/state")).toBe("@codemirror/state");
+	for (const specifier of ["../app.js", "@/ui/menu", "node:fs/promises", "path", "cloudflare:workers"])
+		expect(importedPackage(specifier)).toBeUndefined();
+});
 
 test("package checks separate erased imports from modules a workflow actually loads", () => {
 	const cwd = mkdtempSync(join(tmpdir(), "tome-imports-"));

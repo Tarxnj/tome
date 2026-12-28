@@ -1,7 +1,6 @@
 import { raceWithAbort, randomUUID } from "@tome/spine/platform";
 import { cleanupSessionResources, type Models } from "@tome/ai";
 import { BACKGROUND_CONTEXT, withAbortSignal, withTelemetry, type Context } from "@tome/spine/context";
-import type { JsonValue } from "@tome/spine/json";
 import type { ExecutionEnv } from "@tome/environments";
 import {
 	isolateTelemetry,
@@ -13,7 +12,7 @@ import {
 } from "@tome/telemetry";
 import { ContextCache } from "../agents/model-context.ts";
 import { AGENT_STATE_NS, PROVIDER_STATE_NS, resolveAgent, resolveSettings } from "../agents/resolve-agent.ts";
-import { readDefinedState, updateDefinedState, writeDefinedState } from "../conversations/state.ts";
+import { conversationAccess } from "../conversations/state.ts";
 import type { ActivityContext, DurableEngine } from "@tome/core/engine";
 import { isEngineInterruption } from "../execution/interruption.ts";
 import type { ConversationStore } from "../store/conversation-store.ts";
@@ -21,8 +20,7 @@ import type { LiveStreamSink } from "../stream/index.ts";
 import { AGENT_TELEMETRY_SCHEMA } from "../telemetry.ts";
 import type { AgentHooks, HookApi } from "../extensions/hooks.ts";
 import type { AgentState, RuntimeSettings, ResolvedRuntimeSettings } from "../agents/agent-options.ts";
-import type { ConversationId, EntryId } from "../conversations/record-ids.ts";
-import type { Cursor, ForkStatePolicy } from "../conversations/conversation-records.ts";
+import type { ConversationId } from "../conversations/record-ids.ts";
 import type { EnvTarget, ReportInfo, RuntimeOptions } from "./runtime-options.ts";
 import type { RegistryReader, ResolvedAgent } from "../extensions/agent-extension.ts";
 import type { ToolWakePayload } from "../execution/workflow-steps.ts";
@@ -50,7 +48,7 @@ export interface ActivityHost {
 	readonly models: () => Models;
 	readonly registry: RegistryReader;
 	readonly env: (target: EnvTarget, context: Context) => Promise<ExecutionEnv | undefined>;
-	readonly settings: () => ResolvedRuntimeSettings;
+	readonly settings: (contextWindow?: number) => ResolvedRuntimeSettings;
 	readonly now: () => number;
 	readonly report: (error: unknown, info: ReportInfo, context?: Context) => void;
 	readonly telemetry: TelemetryContext;
@@ -113,7 +111,7 @@ export function createActivityHost<T extends ToolRegistration = ToolRegistration
 	const telemetry = isolateTelemetry(options.telemetry ?? NOOP_TELEMETRY_CONTEXT, (error, operation) =>
 		report(error, { kind: "host_error", callback: `telemetry.${operation}` }),
 	);
-	const getSettings = () => resolveSettings(options.settings?.());
+	const getSettings = (window?: number) => resolveSettings(options.settings?.(), window);
 
 	const resolveEnv = async (target: EnvTarget, context: Context): Promise<ExecutionEnv | undefined> => {
 		if (!options.env) return undefined;
@@ -135,25 +133,23 @@ export function createActivityHost<T extends ToolRegistration = ToolRegistration
 	};
 
 	const ensureProviderSessionId = async (conversationId: ConversationId, context?: Context): Promise<string> => {
-		const existing = await options.store.getState<{ readonly sessionId?: string }>(
-			conversationId,
-			PROVIDER_STATE_NS,
-			undefined,
-			context,
-		);
+		const read = () =>
+			options.store.getState<{ readonly sessionId?: string }>(conversationId, PROVIDER_STATE_NS, undefined, context);
+		const existing = await read();
 		if (existing?.sessionId) {
 			providerSessionIds.add(existing.sessionId);
 			return existing.sessionId;
 		}
-		const candidate = randomUUID();
+
 		const stored = await options.store.updateState<{ readonly sessionId?: string }>(
 			conversationId,
 			PROVIDER_STATE_NS,
-			(current) => (current?.sessionId ? undefined : { sessionId: candidate }),
+			(current) => (current?.sessionId ? undefined : { sessionId: randomUUID() }),
 			{ forkPolicy: "initial" },
 			context,
 		);
-		const sessionId = stored?.sessionId ?? candidate;
+		const sessionId = stored?.sessionId ?? (await read())?.sessionId;
+		if (!sessionId) throw new Error("The store did not retain the provider session ID");
 		providerSessionIds.add(sessionId);
 		return sessionId;
 	};
@@ -172,8 +168,7 @@ export function createActivityHost<T extends ToolRegistration = ToolRegistration
 		fn: (context: Context) => Promise<R>,
 	): Promise<R> => {
 		const base = contextFor(actCtx);
-		const parent =
-			actCtx.trace && telemetry.propagation ? (telemetry.propagation.extract(actCtx.trace) ?? telemetry) : telemetry;
+		const parent = actCtx.trace && telemetry.propagation ? telemetry.propagation.extract(actCtx.trace) : telemetry;
 		const starter = createTypedSpanStarter(parent, [AGENT_TELEMETRY_SCHEMA]);
 		const started = performance.now();
 		return starter(
@@ -220,23 +215,7 @@ export function createActivityHost<T extends ToolRegistration = ToolRegistration
 		...(wake === undefined ? {} : { wake: copyToolWake(wake) }),
 		agent: (context?: Context) => resolveAgentFor(conversationId, context),
 		now,
-		entry: (id: EntryId, context?: Context) => options.store.getEntry(conversationId, id, context),
-		entries: (query = {}, limit = 100, cursor?: Cursor, context?: Context) =>
-			options.store.scanEntries({ ...query, conversationId }, limit, cursor, context),
-		getState: <V = JsonValue>(namespace: string, context?: Context) =>
-			options.store.getState<V>(conversationId, namespace, undefined, context),
-		putState: <V = JsonValue>(
-			namespace: string,
-			value: V,
-			putOpts?: { readonly forkPolicy?: ForkStatePolicy },
-			context?: Context,
-		) => options.store.putState(conversationId, namespace, value, putOpts, context),
-		readState: (state, context?: Context) =>
-			readDefinedState(options.store, conversationId, state, undefined, context),
-		writeState: (state, value, context?: Context) =>
-			writeDefinedState(options.store, conversationId, state, value, context),
-		updateState: (state, updater, context?: Context) =>
-			updateDefinedState(options.store, conversationId, state, updater, context),
+		...conversationAccess(options.store, conversationId),
 	});
 
 	let gateSnapshot = options.registry.snapshot();

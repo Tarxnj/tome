@@ -74,6 +74,7 @@ it.each(["safe", "unsafe"] as const)(
 		let effects = 0,
 			starts = 0;
 		const checkpoints: unknown[] = [];
+		const memos: unknown[] = [];
 		const inner = defineTool({
 			name: "inner",
 			description: "Durable signal",
@@ -99,7 +100,9 @@ it.each(["safe", "unsafe"] as const)(
 					effects++;
 					await api.putMemo("effect", true, { ifAbsent: true });
 				}
-				return { isError: (await api.executeTool("inner", {}, context, { key: "saved" })).isError };
+				const result = await api.executeTool("inner", {}, context, { key: "saved" });
+				memos.push(await api.getMemo("legacy"));
+				return { isError: result.isError };
 			},
 		});
 		const open = async (initial: boolean) => {
@@ -130,6 +133,7 @@ it.each(["safe", "unsafe"] as const)(
 					pollIntervalMs: 10,
 				}),
 				engine,
+				store,
 				model,
 				scripted,
 			};
@@ -145,6 +149,9 @@ it.each(["safe", "unsafe"] as const)(
 			});
 			const handle = await conversation.submit({ type: "input", content: "Wait for approval" });
 			const childRunId = await parked.promise;
+			const memoStepKey = "turn:0:tool:outer-call:exec:0";
+			const legacyKey = `tool-memo-v2:${handle.runId}:${memoStepKey}:legacy`;
+			await first.store.putMemo(legacyKey, { receipt: 42 });
 			await first.runtime.close();
 			const second = await open(false);
 			try {
@@ -156,6 +163,11 @@ it.each(["safe", "unsafe"] as const)(
 				expect((await recovered.wait()).status).toBe("done");
 				expect(effects).toBe(1);
 				expect(starts).toBe(1);
+				expect(memos).toEqual([{ receipt: 42 }]);
+				expect(await second.store.getMemo(legacyKey)).toEqual({ receipt: 42 });
+				expect(
+					await second.store.getMemo(`tool-memo-v3:${JSON.stringify([handle.runId, memoStepKey, "legacy"])}`),
+				).toEqual({ receipt: 42 });
 				expect(second.scripted.state.callCount).toBe(1);
 				expect(checkpoints).toEqual([
 					{
@@ -222,7 +234,7 @@ for (const factory of factories) {
 			}
 		});
 
-		it("migrates an inline nested memo into the same logical scope used by its owned workflow", async () => {
+		it.each(["v1", "v2"])("migrates %s child memos and reuses them on wake", async (version) => {
 			const seeded = Promise.withResolvers<void>();
 			const observed: unknown[] = [];
 			const inner = defineTool({
@@ -251,13 +263,18 @@ for (const factory of factories) {
 			try {
 				const handle = await conversation.submit({ type: "input", content: "Migrate nested memo" });
 				const prefix = `turn:0:tool:outer-call:exec:0`;
-				const oldKey = `tool-memo:${handle.runId}:${prefix}:one:identity`;
+				const oldKey =
+					version === "v1"
+						? `tool-memo:${handle.runId}:${prefix}:one:identity`
+						: `tool-memo-v2:${handle.runId}:${prefix}/one:identity`;
 				await store.putMemo(oldKey, { legacy: 42 });
 				seeded.resolve();
 				expect((await handle.wait()).status).toBe("done");
 				expect(observed).toEqual([{ legacy: 42 }, { legacy: 42 }]);
 				expect(await store.getMemo(oldKey)).toEqual({ legacy: 42 });
-				expect(await store.getMemo(`tool-memo-v2:${handle.runId}:${prefix}/one:identity`)).toEqual({ legacy: 42 });
+				expect(
+					await store.getMemo(`tool-memo-v3:${JSON.stringify([handle.runId, `${prefix}/one`, "identity"])}`),
+				).toEqual({ legacy: 42 });
 			} finally {
 				seeded.resolve();
 				await runtime.close();

@@ -13,10 +13,12 @@ export function registerBundledOAuthFlowLoaders(loaders: OAuthFlowLoaders): void
 	bundled = loaders;
 }
 
-async function flow<K extends string>(file: string, exported: K): Promise<OAuthAuth> {
+function flowUrl(file: string): string {
 	const suffix = import.meta.url.endsWith(".js") ? "js" : "ts";
-	const specifier = `./${file}.${suffix}`;
-	const loaded: Record<K, OAuthAuth> = await import(new URL(specifier, import.meta.url).href);
+	return new URL(`./${file}.${suffix}`, import.meta.url).href;
+}
+async function flow<K extends string>(file: string, exported: K): Promise<OAuthAuth> {
+	const loaded: Record<K, OAuthAuth> = await import(flowUrl(file));
 	return loaded[exported];
 }
 export const loadAnthropicOAuth = async (): Promise<OAuthAuth> =>
@@ -36,9 +38,6 @@ export const loadXaiOAuth = async (): Promise<OAuthAuth> => (bundled ? bundled.x
 
 export async function loadGooglePlanOAuth(client: GoogleAiUltraClient): Promise<OAuthAuth> {
 	if (bundled?.googlePlan) return bundled.googlePlan(client);
-	const suffix = import.meta.url.endsWith(".js") ? "js" : "ts";
-	const module: typeof import("./google-ai-ultra.ts") = await import(
-		new URL(`./google-ai-ultra.${suffix}`, import.meta.url).href
-	);
+	const module: typeof import("./google-ai-ultra.ts") = await import(flowUrl("google-ai-ultra"));
 	return module.googlePlanAuth(client);
 }

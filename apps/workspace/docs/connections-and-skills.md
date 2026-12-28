@@ -97,6 +97,8 @@ If the app reports changes, the open list refreshes without replacing the text y
 
 In a private chat, ask tome to connect a service or use an app. For example, “Connect Google Calendar and find a free hour tomorrow.” The first connection needs a [Google OAuth client](providers-and-auth.md#connect-a-google-workspace-app). You can set it up in Apps on the host.
 
+If you [share the chat](sharing.md#steer-the-agent-together), start a private chat to connect another app. Sharing hides app setup and private history search. It leaves tools from previously connected accounts available within the chat’s permissions.
+
 1. If the app is new, review the server address and where the tools will be available. Choose **Add and connect** on the host computer only if you trust the address. This saves the app for the active profile and, in a project chat, the current project. The agent cannot select other profiles, start a program or supply credentials.
 2. If a sign-in is required, check the reason, select **Sign in** and complete the browser step on the host. If you see **Open Apps**, complete setup on the host under **Set up sign-in** or **Change sign-in**. Return to the same chat.
 3. Choose **Resume chat** when the card reports a connection. **Decline** lets the agent continue without using the request. A saved connection remains in **Apps** until you remove it. If a pending sign-in link can’t be cancelled, reconnect to the host and try **Decline** again.
@@ -161,7 +163,7 @@ Choose **Skills → New skill**. Enter `release-check` under **Slash command slu
 
 On Home or in chat, type `/` to see the skills available in the current workspace. Start a conversation for [chat commands](chat-and-voice.md#commands-in-chat) that need existing messages, such as `/compact`.
 
-Type part of the name and select a match with **Enter** or a tap. When its name appears above the message, add any details and send. Typing `/release-check for the web app` invokes the saved skill with “for the web app” as its message. Press Escape before sending if you mean the literal text. For app actions and search use **Ctrl+K** or **Cmd+K**. Choose the model in the message input and use `/compact` for an early summary.
+Type part of the name and select a match with **Enter** or a tap. When its name appears above the message, add any details and send. Typing `/release-check for the web app` invokes the saved skill with “for the web app” as its message. Press Escape before sending if you mean the literal text. For app actions and search, the [default shortcut](desktop.md#keyboard-shortcuts) is **Ctrl+K** or **Cmd+K**. Choose the model in the message input and use `/compact` for an early summary.
 
 You can also ask “Save a `/weekly-review` skill that asks me for the three open decisions.” The agent calls `save_skill` under the chat’s approval policy. Its saved skill appears in that agent's tome after approval. Selecting the skill adds its instructions to the next message. A skill can direct the agent to call an enabled tool. [Saved tool example](#create-a-tool-from-chat)
 
@@ -209,7 +211,7 @@ In a chat, type `/` in the message box on desktop or phone, then select a comman
 You can also use the controls around the message box.
 
 - **Steer now** sends a correction for the next break between steps. **Queue** saves a follow-up for after the reply. These controls also work inside a subagent thread.
-- Press **Ctrl+K** or **Cmd+K** to find a project, conversation, page or action.
+- Press **Ctrl+K** or **Cmd+K** by default to find a project, conversation, page or action.
 - **Computer → Files** lets you browse the current workspace and preview text or code. On hosts with [private chat folders](desktop-and-cli.md#give-each-chat-its-own-files), it follows the active conversation.
 
 ## Extend an agent in Node

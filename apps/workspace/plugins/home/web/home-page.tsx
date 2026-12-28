@@ -1,6 +1,14 @@
+import { WorkspaceOutlet } from "@/extensions/workspace-parts";
 import { useLabels } from "@/lib/language";
 import { SuggestedPrompts } from "./suggested-prompts";
-import { projectApprovalDefault } from "@tome/shared";
+import {
+	projectApprovalDefault,
+	type Agent,
+	type ChannelSummary,
+	type ModelCatalogue,
+	type Skill,
+	type ThinkingLevel,
+} from "@tome/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { openingInput } from "../../chat/web/opening-input";
 import type { PendingMessage } from "../../chat/web/use-message-request";
@@ -10,7 +18,6 @@ import { modelSelection } from "../../providers/model-selection";
 import type { Navigate } from "../../../web/src/lib/workspace-routes";
 import { useWorkspaceScope } from "../../agents/web/workspace-scope";
 import { useLayout } from "../../workspace/web/layout";
-import type { Agent, ChannelSummary, ModelCatalogue, Skill, ThinkingLevel } from "@tome/shared";
 import { ProfilePicker } from "../../agents/web/profile-picker";
 import { ProjectPicker } from "../../projects/web/project-picker";
 import { WorkLocation } from "../../devices/web/work-location";
@@ -306,6 +313,7 @@ export function StartConversation({
 						/>
 					)}
 					<HomeWidgets navigate={onNavigate} />
+					<WorkspaceOutlet slot="Home" value={{ navigate: onNavigate }} />
 					{recent.length > 0 && (
 						<div className="home-recents">
 							<ChatList projects={projects} title={t("Recent chats")} chats={recent} onNavigate={onNavigate} />

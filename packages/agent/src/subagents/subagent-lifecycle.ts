@@ -1,7 +1,7 @@
 import { errorMessage } from "../errors.ts";
 import type { AssistantMessage, TextContent } from "@tome/ai";
 import { awaitWithContext, BACKGROUND_CONTEXT, withContextValue, type Context } from "@tome/spine/context";
-import { randomUUID } from "@tome/spine/platform";
+import { randomUUID, raceWithAbort } from "@tome/spine/platform";
 import { AssistantEntry, ResetEntry, UserEntry } from "../conversations/entries.ts";
 import { defineState, updateDefinedState } from "../conversations/state.ts";
 import { recordAdmission } from "../runtime/submission-service.ts";
@@ -128,6 +128,13 @@ export function isAgentBlueprint<T extends ToolRegistration>(
 	);
 }
 
+// Keep executable extensions by identity and freeze their selection and configuration at submission.
+export function snapshotAgent<T extends ToolRegistration>(agent: AgentBlueprint<T> | AgentChange) {
+	return isAgentBlueprint(agent)
+		? { name: agent.name, config: structuredClone(agent.config), extensions: [...agent.extensions] }
+		: structuredClone(agent);
+}
+
 /** Read the text portions of an assistant response, ignoring other content blocks. */
 export function extractAssistantText(message: AssistantMessage | undefined): string {
 	if (!message) return "";
@@ -143,7 +150,7 @@ function settledOutcome(result: SubagentResult, settlement?: SubmissionSettlemen
 	return {
 		...result,
 		status: settlement.reason === "aborted" ? "cancelled" : "failed",
-		error: result.error ?? settlement.error ?? settlement.reason ?? "Subagent unanswered",
+		error: result.error ?? settlement.error ?? settlement.reason,
 	};
 }
 
@@ -317,13 +324,13 @@ function withChild(current: SubagentState, record: SubagentRecord): SubagentStat
 	const idx = current.children.findIndex((item) => item.conversationId === record.conversationId);
 	const previous = current.children[idx];
 	if (previous?.status === "cancelled" && previous.submissionId === undefined && previous.runId === undefined) {
-		if (record.submissionId !== undefined) throw new DOMException(previous.error ?? "Cancelled", "AbortError");
+		if (record.status === "running") throw new DOMException(previous.error ?? "Cancelled", "AbortError");
 		return current;
 	}
 	if (previous && record.submissionId === undefined && previous.submissionId !== undefined) return current;
 	if (previous && previous.status !== "running" && record.status === "running") {
 		const retry = previous.status === "failed" && previous.submissionId === undefined && previous.runId === undefined;
-		if (!retry || (!record.admissionPending && record.submissionId === undefined)) return current;
+		if (!retry) return current;
 	}
 	const children =
 		idx === -1
@@ -370,10 +377,16 @@ export async function childCancellationTarget(
 /** Start work in a separate conversation and return a handle before it finishes. */
 export async function spawnSubagent<T extends ToolRegistration = ToolRegistration>(
 	runtime: AgentRuntime<T>,
-	options: SubagentSpec<T> & { readonly parentConversation?: Conversation },
+	request: SubagentSpec<T> & { readonly parentConversation?: Conversation },
 ): Promise<SubagentHandle<T>> {
-	const context = options.context ?? BACKGROUND_CONTEXT;
+	const context = request.context ?? BACKGROUND_CONTEXT;
 	context.abortSignal?.throwIfAborted();
+	const options = {
+		...request,
+		input: structuredClone(request.input),
+		...(request.metadata && { metadata: structuredClone(request.metadata) }),
+		...(request.agent && { agent: snapshotAgent(request.agent) }),
+	};
 	const { parentConversation: parent, idempotencyKey } = options;
 	const maxDepth = options.maxDepth ?? DEFAULT_MAX_SUBAGENT_DEPTH;
 	if (!Number.isInteger(maxDepth) || maxDepth < 1) {
@@ -615,29 +628,12 @@ export async function spawnSubagent<T extends ToolRegistration = ToolRegistratio
 		},
 		async wait(ctx = BACKGROUND_CONTEXT): Promise<SubagentResult> {
 			if (settledResult) return settledResult;
-			const signal = ctx.abortSignal;
-			if (!signal) return settlePromise;
-			if (signal.aborted) {
-				await cancelChild("Parent aborted", BACKGROUND_CONTEXT);
-				throw signal.reason ?? new Error("Aborted");
+			try {
+				return await raceWithAbort(settlePromise, ctx.abortSignal);
+			} catch (error) {
+				if (ctx.abortSignal?.aborted) await cancelChild("Parent aborted", BACKGROUND_CONTEXT);
+				throw error;
 			}
-			return new Promise<SubagentResult>((resolve, reject) => {
-				const onAbort = () => {
-					void cancelChild("Parent aborted", BACKGROUND_CONTEXT).catch(reject);
-					reject(signal.reason ?? new Error("Aborted"));
-				};
-				signal.addEventListener("abort", onAbort, { once: true });
-				settlePromise.then(
-					(value) => {
-						signal.removeEventListener("abort", onAbort);
-						resolve(value);
-					},
-					(err) => {
-						signal.removeEventListener("abort", onAbort);
-						reject(err);
-					},
-				);
-			});
 		},
 		cancel: cancelChild,
 		conversation: (ctx = BACKGROUND_CONTEXT) => runtime.openConversation(childConversation.id, ctx),
@@ -670,6 +666,16 @@ export async function listSubagents<T extends ToolRegistration = ToolRegistratio
 			record.submissionId === undefined
 				? undefined
 				: await runtime.store.getSubmission(record.submissionId, context);
+		// Once a submission is recorded, later turns of a reused chat cannot stand in for it.
+		if (record.submissionId !== undefined && submission?.conversationId !== child.id) {
+			refreshedByConversation.set(record.conversationId, {
+				...record,
+				status: "failed",
+				finishedAt: Date.now(),
+				error: "Child submission unavailable",
+			});
+			continue;
+		}
 		if (submission && !submission.settlement) {
 			if (submission.runId !== undefined && record.runId === undefined) {
 				refreshedByConversation.set(record.conversationId, { ...record, runId: submission.runId });
@@ -801,15 +807,31 @@ export async function cancelSubagentsForRun<T extends ToolRegistration>(
 	context: Context,
 ): Promise<number> {
 	const state = await parentConversation.readState(SubagentContextState, undefined, context);
+	const owned = state.children.filter(
+		(child) =>
+			child.owned !== false &&
+			child.status === "running" &&
+			(parentRunId === undefined || child.parentRunId === undefined || child.parentRunId === parentRunId),
+	);
+	return cancelChildRequests(runtime, owned, reason, context, "ignore");
+}
+
+export async function cancelChildRequests<T extends ToolRegistration>(
+	runtime: AgentRuntime<T>,
+	records: readonly SubagentRecord[],
+	reason: string,
+	context: Context,
+	missing: "ignore" | "report",
+): Promise<number> {
 	let cancelled = 0;
 	const errors: unknown[] = [];
-	for (const childRecord of state.children) {
-		if (childRecord.owned === false || childRecord.status !== "running") continue;
-		if (parentRunId !== undefined && childRecord.parentRunId !== undefined && childRecord.parentRunId !== parentRunId)
-			continue;
+	for (const childRecord of records) {
 		try {
 			const child = await runtime.openConversation(childRecord.conversationId, context);
-			if (!child) continue;
+			if (!child) {
+				if (missing === "report") throw new Error(`Subagent "${childRecord.id}" is no longer available`);
+				continue;
+			}
 			if (await cancelChildRequest(runtime, child, childRecord, reason, context)) cancelled++;
 		} catch (error) {
 			context.abortSignal?.throwIfAborted();

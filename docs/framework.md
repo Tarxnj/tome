@@ -2,15 +2,30 @@
 
 Choose the smallest set of packages your program needs. The desktop app is one consumer of this framework. You can run your own interface, service or background worker independently.
 
-| Goal                             | Start with                               | Try it                                                             |
-| -------------------------------- | ---------------------------------------- | ------------------------------------------------------------------ |
-| Chat with a model and call tools | `@tome/agent` and `@tome/ai`             | [Run an agent offline](#run-an-agent)                              |
-| Host a service or connect a UI   | `@tome/spine`                            | [Run a standalone service](#build-an-application-with-plugins)     |
-| Run durable jobs without a model | `@tome/engine-sqlite`                    | [Restart a waiting job](durable-workflows.md)                      |
-| Supply an execution engine       | `DurableEngine` from `@tome/core/engine` | [Use an instance or a factory](engines.md#verify-an-engine-change) |
-| Add tools and hooks to an agent  | `defineExtension` from `@tome/agent`     | [Choose an extension point](layout.md#choose-an-extension-point)   |
+| Goal                              | Start with                               | Try it                                                             |
+| --------------------------------- | ---------------------------------------- | ------------------------------------------------------------------ |
+| Chat with a model and call tools  | `@tome/agent` and `@tome/ai`             | [Run an agent offline](#run-an-agent)                              |
+| Host a service or connect a UI    | `@tome/spine`                            | [Run a standalone service](#build-an-application-with-plugins)     |
+| Run durable jobs without a model  | `@tome/engine-sqlite`                    | [Restart a waiting job](durable-workflows.md)                      |
+| Supply an execution engine        | `DurableEngine` from `@tome/core/engine` | [Use an instance or a factory](engines.md#verify-an-engine-change) |
+| Save application rows with a chat | `@tome/tables` and a conversation store  | [Save a ticket and open a chat](#save-a-ticket-and-open-a-chat)    |
+| Add tools and hooks to an agent   | `defineExtension` from `@tome/agent`     | [Choose an extension point](layout.md#choose-an-extension-point)   |
 
 [Install selected packages](install.md#use-packages-in-another-application) · [Framework guide](README.md) · [API reference](api/README.md) · [Specification](spec.md)
+
+## Save a ticket and open a chat
+
+Take a support desk that turns a customer request into a conversation. [Run the ticket example](../examples/task-owned-conversation.ts) after building the packages.
+
+```sh
+node examples/task-owned-conversation.ts
+```
+
+1. [spine](../packages/spine/README.md) opens the SQLite connection. A service can also use spine to publish a live ticket list to its clients.
+2. [agent](../packages/agent/README.md) opens the conversation store on that connection. [tables](../packages/tables/README.md) defines the ticket fields. The app saves the ticket, the first message and the start of a review task in one transaction. They succeed or roll back together.
+3. [core](../packages/core/README.md) defines how a task waits for a signal. The [SQLite engine](../packages/engine-sqlite/README.md) runs the task and records the result after the app signals that the ticket is resolved.
+
+The example uses an in-memory database for a single run. Use a file to keep the records across restarts. For a shared ticket list alone, see [shared state](../examples/shared-state.ts). For a plain agent, [start with a prompt](#run-an-agent).
 
 ## What your application supplies
 
@@ -110,9 +125,15 @@ Start with [`defineCheckpointTask`](durable-workflows.md). The [draft example](.
 
 Run [the document example](../examples/documents.ts) with `node examples/documents.ts` to save a draft and detect a conflicting edit. Use [resources](../packages/spine/README.md#serve-a-resource) when each read and write needs its own permission check. Both examples run without an agent or model.
 
-Run [the shared state example](../examples/shared-state.ts) with `node examples/shared-state.ts`. It shows one SQLite write reaching a subscribed view. Use [the same store](../packages/spine/README.md#share-state-between-views) from React or a terminal. For remote clients, authorize the view on the host before sending a snapshot or changes.
+Run [the shared state example](../examples/shared-state.ts) with `node examples/shared-state.ts`. It shows one SQLite write reaching a subscribed view and a [second database](../packages/spine/README.md#keep-a-local-copy-in-sqlite) that can catch up after a disconnect. Use [the same store](../packages/spine/README.md#share-state-between-views) from React or a terminal. For remote clients, authorize the view on the host before sending a snapshot or changes.
 
 For an authenticated client on a second process, give it a [live reference](../packages/spine/README.md#share-a-live-object-across-processes) on its own connection. Handle [sign-in and one-time pairing](../packages/spine/README.md#authenticate-an-application) on the host. See [the terminal client](../examples/terminal-notes.ts) for an executable example with IPC and a sandboxed renderer.
+
+## Run a service without an agent
+
+Try [`node examples/live-application.ts`](../examples/live-application.ts) after the build. An editor sends a chapter. A background job saves the word count, and a read-only view updates. The exercise checks access, duplicate submissions, and revocation.
+
+Use `@tome/spine/objects` for a named object with typed methods. Bind it to `PluginHost` when you need to replace or disable a service at runtime. Choose `@tome/spine/jobs` for application work with a request, progress, and a result. Use [durable workflows](durable-workflows.md) for execution that checkpoints individual steps. See [Build an application with live data](../packages/spine/docs/live-application.md).
 
 ## Build an application with plugins
 

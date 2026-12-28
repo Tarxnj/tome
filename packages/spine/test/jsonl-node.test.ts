@@ -1,6 +1,6 @@
 import { expectPresent } from "../../../test/expect-present.ts";
 import { createHash } from "node:crypto";
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, StatementSync } from "node:sqlite";
 import { spawn, spawnSync } from "node:child_process";
 import {
 	appendFileSync,
@@ -15,7 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { openNodeJsonlDatabase } from "../src/sqlite/jsonl/node.ts";
 
 const directories: string[] = [];
@@ -28,13 +28,52 @@ afterEach(() => {
 	for (const dir of directories.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
+function journalFor(raw: DatabaseSync, schema: string[], write: string) {
+	const session = raw.createSession();
+	try {
+		raw.exec(write);
+		const commit = {
+			format: "tome-sqlite-jsonl-v1",
+			sequence: 1,
+			previous: "",
+			operations: [
+				...schema.map((sql) => ({ sql })),
+				{ changeset: Buffer.from(session.changeset()).toString("base64") },
+			],
+		};
+		const hash = createHash("sha256").update(JSON.stringify(commit)).digest("hex");
+		return `${JSON.stringify({ ...commit, hash })}\n`;
+	} finally {
+		session.close();
+		raw.close();
+	}
+}
+
+function conflictingJournal(sql: string) {
+	const raw = new DatabaseSync(":memory:");
+	raw.exec("CREATE TABLE data(id INTEGER PRIMARY KEY, value TEXT)");
+	raw.exec("CREATE TABLE missing(id INTEGER PRIMARY KEY)");
+	raw.exec("CREATE TABLE bounded(id INTEGER PRIMARY KEY)");
+	return journalFor(
+		raw,
+		[
+			"CREATE TABLE data(id INTEGER PRIMARY KEY, value TEXT UNIQUE)",
+			"CREATE TABLE bounded(id INTEGER PRIMARY KEY CHECK(id>1))",
+		],
+		sql,
+	);
+}
+
 describe("authoritative Node JSONL database", () => {
-	it("reopens a transaction that swaps two unique values through a temporary value", async () => {
+	it.each([
+		"id INTEGER PRIMARY KEY, value TEXT UNIQUE",
+		"id INTEGER NOT NULL, bucket INTEGER NOT NULL DEFAULT 0, value TEXT UNIQUE, PRIMARY KEY (bucket,id)",
+	])("reopens a unique value swap with %s", async (schema) => {
 		const file = path();
 		let db = await openNodeJsonlDatabase(file);
 		try {
-			await db.exec("CREATE TABLE data(id INTEGER PRIMARY KEY, value TEXT UNIQUE)");
-			await db.run("INSERT INTO data VALUES (1, 'a'), (2, 'b')");
+			await db.exec(`CREATE TABLE data(${schema})`);
+			await db.run("INSERT INTO data(id,value) VALUES (1, 'a'), (2, 'b')");
 			await db.transaction(async (tx) => {
 				await tx.run("UPDATE data SET value = 'x' WHERE id = 1");
 				await tx.run("UPDATE data SET value = 'a' WHERE id = 2");
@@ -44,10 +83,10 @@ describe("authoritative Node JSONL database", () => {
 				{ id: 1, value: "b" },
 				{ id: 2, value: "a" },
 			];
-			expect(await db.all("SELECT * FROM data ORDER BY id")).toEqual(expected);
+			expect(await db.all("SELECT id,value FROM data ORDER BY id")).toEqual(expected);
 			await db.close();
 			db = await openNodeJsonlDatabase(file);
-			expect(await db.all("SELECT * FROM data ORDER BY id")).toEqual(expected);
+			expect(await db.all("SELECT id,value FROM data ORDER BY id")).toEqual(expected);
 		} finally {
 			await db.close();
 		}
@@ -81,26 +120,33 @@ describe("authoritative Node JSONL database", () => {
 	it.each([
 		["duplicate unique values", "INSERT INTO data VALUES (1, 'a'), (2, 'a')"],
 		["a missing table", "INSERT INTO missing VALUES (1)"],
+		["an invalid check constraint", "INSERT INTO bounded VALUES(1)"],
+		[
+			"a failed check after a unique conflict",
+			"INSERT INTO data VALUES(1,'a'),(2,'a'); INSERT INTO bounded VALUES(1)",
+		],
+		[
+			"a missing table after a unique conflict",
+			"INSERT INTO data VALUES(1,'a'),(2,'a'); INSERT INTO missing VALUES(1)",
+		],
 	])("rejects a changeset with %s and keeps the file intact", async (_reason, sql) => {
 		const file = path();
+		const journal = conflictingJournal(sql);
+		writeFileSync(file, journal);
+		await expect(openNodeJsonlDatabase(file)).rejects.toThrow(/changeset conflict/);
+		expect(readFileSync(file, "utf8")).toBe(journal);
+	});
+
+	it("checks final uniqueness even when the composite key order differs from the column order", async () => {
+		const file = path();
 		const raw = new DatabaseSync(":memory:");
-		raw.exec("CREATE TABLE data(id INTEGER PRIMARY KEY, value TEXT)");
-		raw.exec("CREATE TABLE missing(id INTEGER PRIMARY KEY)");
-		const session = raw.createSession();
-		raw.exec(sql);
-		const commit = {
-			format: "tome-sqlite-jsonl-v1",
-			sequence: 1,
-			previous: "",
-			operations: [
-				{ sql: "CREATE TABLE data(id INTEGER PRIMARY KEY, value TEXT UNIQUE)" },
-				{ changeset: Buffer.from(session.changeset()).toString("base64") },
-			],
-		};
-		session.close();
-		raw.close();
-		const hash = createHash("sha256").update(JSON.stringify(commit)).digest("hex");
-		const journal = `${JSON.stringify({ ...commit, hash })}\n`;
+		const fields = "id INTEGER NOT NULL, bucket INTEGER NOT NULL, value TEXT";
+		raw.exec(`CREATE TABLE data(${fields}, PRIMARY KEY(bucket, id))`);
+		const journal = journalFor(
+			raw,
+			[`CREATE TABLE data(${fields} UNIQUE, PRIMARY KEY(bucket, id))`],
+			"INSERT INTO data VALUES (1, 5, 'a'), (1, 7, 'a')",
+		);
 		writeFileSync(file, journal);
 		await expect(openNodeJsonlDatabase(file)).rejects.toThrow(/changeset conflict/);
 		expect(readFileSync(file, "utf8")).toBe(journal);
@@ -142,22 +188,7 @@ describe("authoritative Node JSONL database", () => {
 			"CREATE TABLE child(id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED) STRICT";
 		raw.exec(parent);
 		raw.exec(child);
-		const session = raw.createSession();
-		raw.exec("INSERT INTO child VALUES(1,999)");
-		const commit = {
-			format: "tome-sqlite-jsonl-v1",
-			sequence: 1,
-			previous: "",
-			operations: [
-				{ sql: parent },
-				{ sql: child },
-				{ changeset: Buffer.from(session.changeset()).toString("base64") },
-			],
-		};
-		const hash = createHash("sha256").update(JSON.stringify(commit)).digest("hex");
-		session.close();
-		raw.close();
-		const journal = `${JSON.stringify({ ...commit, hash })}\n`;
+		const journal = journalFor(raw, [parent, child], "INSERT INTO child VALUES(1,999)");
 		writeFileSync(file, journal);
 		await expect(openNodeJsonlDatabase(file)).rejects.toThrow("foreign key violation after replay");
 		expect(readFileSync(file, "utf8")).toBe(journal);
@@ -337,6 +368,10 @@ describe("authoritative Node JSONL database", () => {
 				"CREATE TABLE nullable(id TEXT PRIMARY KEY)",
 				"CREATE TABLE auto(id INTEGER PRIMARY KEY AUTOINCREMENT)",
 				"PRAGMA journal_mode = WAL",
+				"SELECT 'unclosed",
+				"SELECT 1 /* comment */",
+				"SELECT 2 -- comment",
+				"SELECT 1 / 0 /* comment */",
 				"CREATE TABLE multi(id INTEGER PRIMARY KEY); INSERT INTO multi VALUES(1)",
 				"CREATE TEMP TABLE temp(id INTEGER PRIMARY KEY)",
 				"CREATE TABLE temp.hidden(id INTEGER PRIMARY KEY)",
@@ -442,6 +477,7 @@ it("reopens nested storage, counts affected rows and rejects corrupt commits wit
 	for (const [bad, expected] of [
 		[valid.replace("CREATE TABLE", "SELECT"), /invalid operation/i],
 		[valid.replace("archive", "archivE"), /checksum/i],
+		[valid.replace(/"operations":\[/, '"operations":[null,'), /invalid operation/i],
 	] as const) {
 		writeFileSync(file, bad);
 		await expect(openNodeJsonlDatabase(file)).rejects.toThrow(expected);
@@ -454,4 +490,53 @@ it("reopens nested storage, counts affected rows and rejects corrupt commits wit
 	} finally {
 		await next.close();
 	}
+});
+
+it("distinguishes schema changes from row operations and quoted punctuation", async () => {
+	const file = path();
+	const db = await openNodeJsonlDatabase(file);
+	try {
+		const schema = "CREATE TABLE keys(id INTEGER PRIMARY KEY,label TEXT)";
+		await expect(db.run(schema)).rejects.toThrow("Use exec");
+		await db.exec(schema);
+		await db.exec("INSERT INTO keys VALUES (6-4, 'a;--b')");
+		expect(await db.get("SELECT id/2 AS n,label FROM keys")).toEqual({ n: 1, label: "a;--b" });
+	} finally {
+		await db.close();
+	}
+	const next = await openNodeJsonlDatabase(file);
+	try {
+		expect(await next.get("SELECT id FROM keys")).toEqual({ id: 2 });
+	} finally {
+		await next.close();
+	}
+});
+it.skipIf(process.platform === "win32")("rejects cyclic journal aliases without opening a database", async () => {
+	const file = path();
+	symlinkSync(file, file);
+	await expect(openNodeJsonlDatabase(file)).rejects.toThrow(/too many.*symlinks/i);
+});
+
+it.each(["table", "column"])("rejects a malformed %s name from the SQLite adapter", async (kind) => {
+	const file = path();
+	const journal = conflictingJournal("INSERT INTO data VALUES (1,'a'),(2,'a')");
+	writeFileSync(file, journal);
+	const all = StatementSync.prototype.all;
+	const spy = vi.spyOn(StatementSync.prototype, "all").mockImplementation(function (this: StatementSync, ...args) {
+		if (
+			this.sourceSQL.startsWith(
+				kind === "table" ? "SELECT name FROM sqlite_schema" : "SELECT name, pk FROM pragma_table_info",
+			)
+		)
+			return [{ name: null, pk: 1 }];
+		return Reflect.apply(all, this, args);
+	});
+	try {
+		await expect(openNodeJsonlDatabase(file)).rejects.toThrow(
+			kind === "table" ? "Invalid SQLite table name" : "Invalid SQLite identifier",
+		);
+	} finally {
+		spy.mockRestore();
+	}
+	expect(readFileSync(file, "utf8")).toBe(journal);
 });

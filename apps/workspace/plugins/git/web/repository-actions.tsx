@@ -13,6 +13,8 @@ import { Button, Input, Modal } from "@/components/ui/primitives";
 import { api } from "@/lib/workspace-api";
 import { requestData } from "@/lib/http-client";
 import { GitPatch } from "./git-patch";
+import { ReviewWorkspace } from "./review-workspace";
+import { ReviewFile, reviewEndpoint } from "./review-file";
 type RepositoryMode = "changes" | "worktree" | "commit";
 
 function RecentCommits({ url, head }: { url: string; head: string }) {
@@ -217,6 +219,15 @@ export function RepositoryActions({
 								{t("Refresh")}
 							</Button>
 						</div>
+						{mode === "changes" && (
+							<ReviewWorkspace
+								key={url}
+								url={url}
+								refresh={repo.snapshot}
+								active={!selection}
+								onSelect={() => select(null)}
+							/>
+						)}
 						{repo.files.length === 0 && (
 							<p className="text-sm text-muted-foreground">{t("Working tree clean")}</p>
 						)}
@@ -232,7 +243,8 @@ export function RepositoryActions({
 										<div className="flex items-center gap-1" key={file.path}>
 											<button
 												type="button"
-												className="dock-row min-w-0 flex-1"
+												className="dock-row min-w-0 flex-1 disabled:pointer-events-none disabled:opacity-60"
+												disabled={updating}
 												onClick={() => select({ path: file.path, staged: isStaged })}
 											>
 												<span className="font-mono text-primary">
@@ -261,10 +273,10 @@ export function RepositoryActions({
 							);
 						})}
 						{selection && (
-							<Patch
-								path={selection.path}
-								url={
-									url +
+							<ReviewFile
+								endpoint={reviewEndpoint(url)}
+								refresh={repo.snapshot}
+								source={
 									"&snapshot=" +
 									repo.snapshot +
 									"&file=" +

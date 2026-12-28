@@ -1,4 +1,6 @@
 import { expect, test } from "vitest";
+import { interactionRequest } from "../src/api/google/interaction-request.ts";
+import { GOOGLE_AI_ULTRA_MODELS } from "../src/providers/google-ai-ultra.models.ts";
 import { fauxAssistantMessage } from "../src/providers/faux.ts";
 import type { Model } from "../src/types.ts";
 import { normalizeContext } from "../src/utils/transcript.ts";
@@ -39,6 +41,10 @@ test("Google skips an imported history entry with an unknown role without losing
 		{ role: "user", parts: [{ text: "before" }] },
 		{ role: "user", parts: [{ text: "after" }] },
 	]);
+	const request = Reflect.apply(interactionRequest, undefined, [GOOGLE_AI_ULTRA_MODELS["gemini-4-neon"], context, {}]);
+	expect(request.input).toEqual(
+		["before", "after"].map((text) => ({ type: "user_input", content: [{ type: "text", text }] })),
+	);
 	expect(context.messages[1]).toEqual({ role: "provider_metadata", content: { checkpoint: "saved" }, timestamp: 1 });
 });
 
@@ -171,7 +177,7 @@ test.each(["gemini-2.5-pro", "gemini-3-pro"])(
 
 test("preserves call and result pairing when imported tool IDs collide after normalization", () => {
 	const prefix = "a".repeat(64);
-	const ids = ["search.1", "search:1", `${prefix}1`, `${prefix}2`];
+	const ids = ["", "search.1", "search:1", "search?1", `${prefix}1`, `${prefix}2`];
 	const prior = fauxAssistantMessage(ids.map((id) => ({ type: "toolCall", id, name: "read", arguments: {} })));
 	const wire = convertMessages(
 		model,
@@ -194,4 +200,25 @@ test("preserves call and result pairing when imported tool IDs collide after nor
 	expect(new Set(calls).size).toBe(ids.length);
 	for (const id of calls) expect(id).toMatch(/^[a-zA-Z0-9_-]{1,64}$/);
 	expect(parts.flatMap((part) => (part.functionResponse ? [part.functionResponse.id] : []))).toEqual(calls);
+});
+
+test("adds one placeholder signature before an imported group of unsigned calls and omits empty text", () => {
+	const prior = fauxAssistantMessage([
+		{ type: "text", text: "" },
+		{ type: "toolCall", id: "a", name: "read", arguments: {} },
+		{ type: "toolCall", id: "b", name: "write", arguments: {} },
+	]);
+	const { input } = interactionRequest(
+		GOOGLE_AI_ULTRA_MODELS["gemini-4-neon"],
+		normalizeContext({ messages: [prior] }),
+		{},
+	);
+	expect(input.map((item) => item.type)).toEqual([
+		"thought",
+		"function_call",
+		"function_call",
+		"function_result",
+		"function_result",
+	]);
+	expect(input[0]).toMatchObject({ signature: "skip_thought_signature_validator" });
 });

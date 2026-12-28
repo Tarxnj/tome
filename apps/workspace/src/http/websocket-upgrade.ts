@@ -1,3 +1,4 @@
+import { serveObjects, socketChannel } from "@tome/spine/objects";
 import type { Server } from "node:http";
 import type { WebSocketServer } from "ws";
 import type { PhoneAccess } from "../../plugins/devices/server/phone-access.js";
@@ -43,17 +44,23 @@ export function socketHandler({
 					return;
 				}
 				const url = new URL(req.url ?? "/", "http://localhost");
+				if (url.pathname === "/ws/objects") {
+					wss.handleUpgrade(req, socket, head, (ws) => {
+						if (device) access?.track(ws, device);
+						if (ws.readyState !== ws.OPEN) return;
+						events.monitor(ws, { heartbeat: url.searchParams.get("heartbeat") === "1" });
+						if (ws.readyState !== ws.OPEN) return;
+						serveObjects(apps.connectObjects(device ? { device } : {}), socketChannel(ws));
+					});
+					return;
+				}
 				if (url.pathname === "/ws/events") {
 					wss.handleUpgrade(req, socket, head, (ws) => {
 						if (device) access?.track(ws, device);
-						if (url.searchParams.get("heartbeat") === "1") {
-							const heartbeat = () => {
-								if (ws.readyState === ws.OPEN) ws.send('{"heartbeat":1}');
-							};
-							heartbeat();
-							ws.on("pong", heartbeat);
-						}
-						events.add(ws, { sequenced: url.searchParams.get("sequence") === "1" });
+						events.add(ws, {
+							sequenced: url.searchParams.get("sequence") === "1",
+							heartbeat: url.searchParams.get("heartbeat") === "1",
+						});
 					});
 					return;
 				}

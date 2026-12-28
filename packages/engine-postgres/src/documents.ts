@@ -8,6 +8,8 @@ import {
 	type StoredDocument,
 } from "@tome/agent";
 import {
+	type HistorySegment,
+	readForkDocuments,
 	checkedBody,
 	checkedSequence,
 	documentKey,
@@ -16,7 +18,7 @@ import {
 	validateStorageKey,
 } from "@tome/agent/store/records";
 import { compareRecordKeys } from "@tome/core/engine";
-import { toNumber, type PostgresExecutor, type PostgresDatabase } from "./database.ts";
+import { writeOne, toNumber, type PostgresExecutor, type PostgresDatabase } from "./database.ts";
 
 type DocumentRow = { record_json: string; document_key: string; seq: number | string };
 function decode(row: DocumentRow): StoredDocument {
@@ -100,11 +102,15 @@ ORDER BY seq DESC`,
 	};
 }
 
-async function write(sql: PostgresExecutor, p: string, row: StoredDocument) {
+async function write(sql: PostgresExecutor, p: string, row: StoredDocument, previous?: StoredDocument) {
 	const scope = row.identity.scope;
 	const key = documentKey(row.identity);
-	if (row.history === "latest") await sql.query(`DELETE FROM ${p}documents WHERE document_key=$1`, [key]);
-	await sql.query(
+	if (row.history === "latest" && previous?.history === "latest" && previous.incarnation === row.incarnation) {
+		await sql.query(`DELETE FROM ${p}documents WHERE document_key=$1 AND seq=$2`, [key, previous.sequence]);
+	}
+	await writeOne(
+		sql,
+		"document",
 		`INSERT INTO ${p}documents(document_key,seq,scope_kind,scope_id,record_json) VALUES ($1,$2,$3,$4,$5)
  ON CONFLICT (document_key,seq) DO UPDATE SET record_json=excluded.record_json`,
 		[key, row.sequence, scope.kind, documentScopeId(scope), JSON.stringify(row)],
@@ -139,9 +145,10 @@ export function postgresDocuments(
 					);
 					if (!live.rows.length) throw new Error(`Task document owner is not live: ${scope.runId}`);
 				}
-				const outcome = change(await postgresDocumentReader(sql, p).snapshot(identity));
+				const current = await postgresDocumentReader(sql, p).snapshot(identity);
+				const outcome = change(current && { ...current });
 				if (outcome.document !== undefined) {
-					await write(sql, p, { ...checkedBody(outcome.document), identity, sequence });
+					await write(sql, p, { ...checkedBody(outcome.document), identity, sequence }, current);
 					await context.revision(sql);
 					changed = true;
 				}
@@ -154,54 +161,26 @@ export function postgresDocuments(
 }
 
 export async function retireDocuments(sql: PostgresExecutor, p: string, runId: string, sequence: number) {
-	await sql.query(`INSERT INTO ${p}document_tasks VALUES ($1,true) ON CONFLICT (run_id) DO UPDATE SET retired=true`, [
-		runId,
-	]);
+	await writeOne(
+		sql,
+		"task document owner",
+		`INSERT INTO ${p}document_tasks VALUES ($1,true) ON CONFLICT (run_id) DO UPDATE SET retired=true`,
+		[runId],
+	);
 	const live = await postgresDocumentReader(sql, p).scan({ scope: { kind: "task", runId } });
-	for (const item of live) await write(sql, p, { ...item, sequence, retired: true });
+	for (const item of live) await write(sql, p, { ...item, sequence, retired: true }, item);
 	return live.length > 0;
 }
 
 export async function forkDocuments(
 	sql: PostgresExecutor,
 	p: string,
-	parent: ConversationId,
+	segments: readonly HistorySegment[],
 	child: ConversationId,
 	at: number,
 ) {
-	const latest = new Map<string, StoredDocument>();
-	const historical = new Map<string, StoredDocument>();
-	let id = parent;
-	let max = Number.MAX_SAFE_INTEGER;
-	for (;;) {
-		const scope = { kind: "conversation", conversationId: id } as const;
-		for (const [target, cutoff] of [
-			[latest, max],
-			[historical, Math.min(at, max)],
-		] as const) {
-			for (const record of await records(sql, p, scope, cutoff)) {
-				const key = JSON.stringify([record.identity.name, record.identity.key]);
-				if (!target.has(key)) target.set(key, record);
-			}
-		}
-		const previous = (
-			await sql.query<{ parent_id: number | string; seq: number | string }>(
-				`SELECT c.parent_id,e.seq FROM ${p}conversations c JOIN ${p}entries e ON e.id=c.fork_at_entry_id WHERE c.id=$1`,
-				[id],
-			)
-		).rows[0];
-		if (!previous) break;
-		id = parseConversationId(toNumber(previous.parent_id));
-		max = Math.min(max, toNumber(previous.seq));
-	}
-	for (const [key, record] of latest) {
-		const item = record.forkPolicy === "asOf" ? historical.get(key) : record;
-		if (!item || item.retired || item.forkPolicy === "initial") continue;
-		await write(sql, p, {
-			...item,
-			identity: { ...item.identity, scope: { kind: "conversation", conversationId: child } },
-			incarnation: 1,
-			sequence: at,
-		});
-	}
+	const copies = await readForkDocuments(segments, child, at, (conversationId, through) =>
+		records(sql, p, { kind: "conversation", conversationId }, through),
+	);
+	for (const copy of copies) await write(sql, p, copy);
 }

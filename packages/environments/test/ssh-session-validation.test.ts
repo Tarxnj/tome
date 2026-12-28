@@ -26,7 +26,8 @@ test.skipIf(spawnSync("tmux", ["-V"]).status !== 0)(
 			expect(await connect(randomUUID()).list()).toEqual([]);
 			await expect(connect().open("build")).rejects.toThrow();
 			await expect(connect().read("-t")).rejects.toThrow();
-			await terminal.send("build", "printf '%s%s\\n' state \"$KEEP\"", "Enter");
+			await terminal.send("build", "printf '%s%s\\n' state \"$KEEP\"");
+			await terminal.send("build", "", "Enter");
 			await expect.poll(() => connect().read("build")).toContain("statetest");
 		} finally {
 			await terminal.close("build");
@@ -134,6 +135,9 @@ test.skipIf(process.platform === "win32")(
 );
 
 test("tmux attach uses the scoped server and a missing executable fails visibly", async () => {
+	expect(() => new TerminalSessions({ scope: "", cwd: tmpdir() })).toThrow(/scope/);
+	const inherited = new TerminalSessions({ scope: "for-test", cwd: tmpdir() });
+	await expect(inherited.read("session", 1001)).rejects.toThrow(/1000/);
 	const terminal = new TerminalSessions({
 		scope: "for-test",
 		cwd: process.cwd(),
@@ -175,3 +179,19 @@ test.skipIf(process.platform === "win32")(
 		}
 	},
 );
+
+test("closes a forwarded connection if the SSH executable disappears", async () => {
+	const cwd = await mkdtemp(join(tmpdir(), "tome-ssh-absent-"));
+	const machine = new SshMachine({ host: "local-only" });
+	const listener = await machine.forward(3000);
+	try {
+		vi.stubEnv("PATH", cwd);
+		const client = createConnection(listener.port, "127.0.0.1");
+		await once(client, "close");
+		expect(client.destroyed).toBe(true);
+	} finally {
+		vi.unstubAllEnvs();
+		listener.close();
+		await rm(cwd, { recursive: true, force: true });
+	}
+});

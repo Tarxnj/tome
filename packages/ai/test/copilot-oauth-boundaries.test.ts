@@ -39,6 +39,10 @@ test("Copilot rejects a cancelled domain prompt or invalid enterprise URL before
 test.each([
 	{ label: "null", body: null, message: "Invalid device code response" },
 	{ label: "missing fields", body: {}, message: "Invalid device code response fields" },
+	{ label: "empty code", body: { ...device, device_code: " " }, message: "Invalid device code response fields" },
+	{ label: "empty user code", body: { ...device, user_code: "" }, message: "Invalid device code response fields" },
+	{ label: "negative interval", body: { ...device, interval: -1 }, message: "Invalid device code response fields" },
+	{ label: "empty lifetime", body: { ...device, expires_in: 0 }, message: "Invalid device code response fields" },
 	{ label: "invalid interval", body: { ...device, interval: "one" }, message: "Invalid device code response fields" },
 	{
 		label: "invalid expiration",
@@ -95,6 +99,22 @@ test.each([
 	},
 );
 
+test.each([
+	'{"token":"  ","expires_at":2000000000}',
+	'{"token":"fixture","expires_at":1e999}',
+	'{"token":"fixture","expires_at":1e307}',
+	'{"token":"fixture","expires_at":1700000000}',
+])("Copilot rejects unusable credentials before model discovery (%s)", async (body) => {
+	vi.useFakeTimers();
+	vi.setSystemTime(1_800_000_000_000);
+	const send = vi.fn(async () => new Response(body));
+	vi.stubGlobal("fetch", send);
+	await expect(githubCopilotOAuth.refresh(credential, new AbortController().signal)).rejects.toThrow(
+		"Invalid Copilot token response fields",
+	);
+	expect(send).toHaveBeenCalledTimes(1);
+});
+
 test("Copilot preserves an HTTP authorization failure", async () => {
 	vi.stubGlobal("fetch", async () => new Response("Account cannot authorize this client", { status: 403 }));
 	await expect(githubCopilotOAuth.login(interaction())).rejects.toThrow("403");
@@ -107,6 +127,7 @@ test.each([
 	},
 	{ body: { error: "expired_token" }, message: "expired_token" },
 	{ body: {}, message: "Invalid device token response" },
+	{ body: { access_token: " " }, message: "Invalid device token response" },
 	{ body: null, message: "Invalid device token response" },
 ])("Copilot polling reports the device token failure: $message", async ({ body, message }) => {
 	vi.useFakeTimers();

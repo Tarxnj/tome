@@ -51,3 +51,9 @@ it("bounds escaped tool names without confusing them with literal names or near 
 	expect(literal?.name).not.toBe(first.name);
 	expect(await mcpToolBindings(prefix, [first.tool])).toEqual([first]);
 });
+
+it("rejects missing or duplicate identifiers before a loader can filter tools", async () => {
+	await expect(mcpToolBindings("x", [{ name: "", inputSchema: {} }])).rejects.toThrow("non-empty");
+	const repeated = { name: "name".repeat(24), inputSchema: {} };
+	await expect(mcpToolBindings("x", [repeated, repeated])).rejects.toThrow("unique");
+});

@@ -974,3 +974,39 @@ describe.each(stores)("$name admission state lifetime", ({ open }) => {
 		}
 	});
 });
+
+it("records standalone memo writes without inventing history entries", async () => {
+	const store = new MemoryConversationStore();
+	try {
+		const { id } = await store.createConversation();
+		const events = store.observationSource((view) => view.getUsage(id));
+		const before = await events.read(BACKGROUND_CONTEXT);
+		await store.appendEntries(id, [], { memo: { scopeKey: "usage-marker", makeValue: () => false } });
+		const after = await events.read(BACKGROUND_CONTEXT);
+		expect(after.cursor.revision).toBeGreaterThan(before.cursor.revision);
+		await store.appendEntries(id, [], { usage: { bucket: "models", key: "base", usage: tokenUsage } });
+		const charged = await events.read(BACKGROUND_CONTEXT);
+		expect(charged.cursor.revision).toBeGreaterThan(after.cursor.revision);
+		expect(charged.value.models.base).toEqual(tokenUsage);
+		expect(await store.getMemo("usage-marker")).toBe(false);
+		expect(await store.latestEntryId(id)).toBeUndefined();
+	} finally {
+		await store.close();
+	}
+});
+
+it("queues a run release behind its committing transaction", async () => {
+	const store = new MemoryConversationStore();
+	try {
+		const { id } = await store.createConversation();
+		let cleared: Promise<boolean> | undefined;
+		await store.transaction(async (tx) => {
+			await tx.store.admitSubmission(id, { type: "input", content: "test" }, { now: 1, runIdFactory: () => "turn" });
+			cleared = store.clearActiveRun(id, "turn");
+		});
+		expect(await cleared).toBe(true);
+		expect(await store.getActiveRun(id)).toBeUndefined();
+	} finally {
+		await store.close();
+	}
+});

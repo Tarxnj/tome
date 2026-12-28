@@ -1,8 +1,8 @@
 export default {
 	"Add a classifier for the agent. Keep a separate model connected for chat.":
 		"Ajoutez un classificateur à l’agent. Gardez un autre modèle connecté pour la discussion.",
-	"Any OpenAI-compatible endpoint (vLLM, LiteLLM, corporate gateway).":
-		"Tout serveur compatible avec OpenAI (vLLM, LiteLLM, passerelle d’entreprise).",
+	"Connect to vLLM, LiteLLM or a gateway using OpenAI, Anthropic, Google or Mistral APIs.":
+		"Connectez vLLM, LiteLLM ou une passerelle avec les API OpenAI, Anthropic, Google ou Mistral.",
 	"Connect to LM Studio's local OpenAI-compatible server.":
 		"Connectez-vous au serveur local de LM Studio compatible avec OpenAI.",
 	"Connect with a DeepSeek API key.": "Utilisez une clé d’API DeepSeek.",
@@ -13,7 +13,7 @@ export default {
 	"Connect with an OpenAI API key.": "Utilisez une clé d’API OpenAI.",
 	"Connect with an OpenRouter API key.": "Utilisez une clé d’API OpenRouter.",
 	"Connect with an xAI API key.": "Utilisez une clé d’API xAI.",
-	"OpenAI-compatible server": "Serveur compatible avec OpenAI",
+	"Custom server": "Serveur personnalisé",
 	"Run local models privately on this machine through Ollama.":
 		"Exécutez des modèles en local sur cet ordinateur avec Ollama.",
 	"Sign in with ChatGPT": "Se connecter avec ChatGPT",

@@ -12,6 +12,7 @@ it("shares one reader, folds bursts, drops stale responses and detaches on the l
 	const store = createResourceView(read, {
 		subscribe(listener) {
 			invalidate = listener;
+			listener();
 			return detach;
 		},
 	});

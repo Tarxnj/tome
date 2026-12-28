@@ -100,6 +100,71 @@ it.each([-1, Number.NaN, Infinity, 0.5])(
 	},
 );
 
+it.each(
+	[NaN, Infinity, -Infinity, -1].flatMap((maxRetryDelayMs) =>
+		(["sse", "websocket"] as const).map((transport) => ({ maxRetryDelayMs, transport })),
+	),
+)(
+	"an unusable server retry delay limit $maxRetryDelayMs fails before $transport starts",
+	async ({ maxRetryDelayMs, transport }) => {
+		const fetch = vi.fn<typeof globalThis.fetch>(async () => sse());
+		const socket = vi.fn(() => {
+			throw new Error("The transport must not start");
+		});
+		vi.stubGlobal("WebSocket", socket);
+		const result = await stream(model, context, {
+			apiKey: token(),
+			transport,
+			maxRetryDelayMs,
+			fetch,
+		}).result();
+		expect(result).toMatchObject({
+			stopReason: "error",
+			errorMessage: "maxRetryDelayMs must be finite and nonnegative",
+			content: [],
+		});
+		expect(fetch).not.toHaveBeenCalled();
+		expect(socket).not.toHaveBeenCalled();
+	},
+);
+
+it("waits the entire uncapped server delay before its next HTTP attempt", async () => {
+	vi.useFakeTimers();
+	try {
+		let calls = 0;
+		const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+			++calls === 1 ? new Response("busy", { status: 503, headers: { "retry-after-ms": "2147483657" } }) : sse(),
+		);
+		const pending = stream(model, context, {
+			apiKey: token(),
+			transport: "sse",
+			maxRetries: 1,
+			maxRetryDelayMs: 0,
+			fetch,
+		}).result();
+		await vi.advanceTimersByTimeAsync(2_147_483_656);
+		expect(fetch).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(1);
+		expect((await pending).stopReason).toBe("stop");
+		expect(fetch).toHaveBeenCalledTimes(2);
+		expect(vi.getTimerCount()).toBe(0);
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+it("retains a retry scheduler failure without treating it as caller cancellation", async () => {
+	const fetch = vi.fn<typeof globalThis.fetch>(
+		async () => new Response("busy", { status: 503, headers: { "retry-after-ms": "0" } }),
+	);
+	vi.spyOn(globalThis, "setTimeout").mockImplementationOnce(() => {
+		throw new Error("Retry scheduler unavailable");
+	});
+	const result = await stream(model, context, { apiKey: token(), transport: "sse", maxRetries: 1, fetch }).result();
+	expect(result).toMatchObject({ stopReason: "error", errorMessage: "Retry scheduler unavailable", content: [] });
+	expect(fetch).toHaveBeenCalledOnce();
+});
+
 it("cancels a pending HTTP retry without sending a second request", async () => {
 	const stop = new AbortController();
 	const fetch = vi.fn<typeof globalThis.fetch>(async () => {
@@ -1283,4 +1348,16 @@ describe("Codex WebSocket recovery", () => {
 			expect({ requests, http }).toEqual({ requests: 2, http: 0 });
 		});
 	});
+});
+
+it("a cancelled SSE request never starts transport", async () => {
+	const fetch = vi.fn(async () => sse());
+	const result = await stream(model, context, {
+		apiKey: token(),
+		transport: "sse",
+		signal: AbortSignal.abort(),
+		fetch,
+	}).result();
+	expect(result).toMatchObject({ stopReason: "aborted" });
+	expect(fetch).not.toHaveBeenCalled();
 });

@@ -8,7 +8,7 @@ Source: [`packages/ai/src/api/google/generative-ai.ts`](../../../../../../packag
 
 Kind: value.
 
-[Source declaration](../../../../../../packages/ai/src/api/google/generative-ai.ts#L13).
+[Source declaration](../../../../../../packages/ai/src/api/google/generative-ai.ts#L9).
 
 ```ts
 declare const stream: StreamFunction<"google-generative-ai", GoogleOptions>;
@@ -20,7 +20,7 @@ Referenced declarations: [`GoogleOptions`](../shared/options.md#symbol-googleopt
 
 Kind: value.
 
-[Source declaration](../../../../../../packages/ai/src/api/google/generative-ai.ts#L39).
+[Source declaration](../../../../../../packages/ai/src/api/google/generative-ai.ts#L23).
 
 ```ts
 declare const streamSimple: StreamFunction<"google-generative-ai", SimpleStreamOptions>;

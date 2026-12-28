@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { parseCanonicalUsage } from "../src/internal/canonical-usage.ts";
 import { calculateCost } from "../src/model-registry.ts";
 import type { Model, Usage } from "../src/types.ts";
 import { applyOpenRouterReportedCost, isOpenRouterModel } from "../src/utils/openrouter-cost.ts";
@@ -62,6 +63,7 @@ it.each([
 	{ cost: -1, is_byok: false },
 	{ cost: Infinity, is_byok: false },
 	{ cost: Number.MAX_VALUE, is_byok: false },
+	{ cost: Number.MAX_SAFE_INTEGER, is_byok: true, cost_details: { upstream_inference_cost: 1 } },
 	{ cost: NaN, is_byok: false },
 	{ cost: "1", is_byok: false },
 	{ cost: 1 },
@@ -93,4 +95,10 @@ it.each([
 
 it.each([null, undefined])("rejects missing reported accounting: %s", (reported) => {
 	expect(() => applyOpenRouterReportedCost(usage(), reported)).toThrow(TypeError);
+});
+
+it("omits a provider total flag when the claim is not boolean", () => {
+	const usage = parseCanonicalUsage({ input: 1, cost: { total: 0.2, totalFromProvider: "yes" } }, model);
+	expect(usage?.cost.total).toBe(0.2);
+	expect(usage?.cost).not.toHaveProperty("totalFromProvider");
 });

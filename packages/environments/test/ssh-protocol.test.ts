@@ -123,3 +123,10 @@ it("restores remote failures while keeping the affected file path", () => {
 		change: { kind: "failed", error: { message: "gone", path: "lost.ts" } },
 	});
 });
+
+it("rejects empty result frames and accepts a cancelled watch without a path", () => {
+	expect(() => readFileResult("exists", null, 1)).toThrow(/Invalid remote result/);
+	expect(() => readCommandResult([])).toThrow(/Invalid remote command/);
+	const change = { kind: "failed", error: { message: "cancelled", code: "aborted" } };
+	expect(decodeSshResponse(JSON.stringify({ id: 17, kind: "change", change }))).toMatchObject({ change });
+});

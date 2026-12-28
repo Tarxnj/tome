@@ -136,6 +136,7 @@ export async function buildTranscript(
 	ordered.reverse();
 	const legacy: { target: TranscriptToolCall; call: LegacyApprovalCall }[] = [];
 	const messages: TranscriptMessage[] = [];
+	const toolMessages = new Map<number, TranscriptMessage>();
 	const toolCallById = new Map<string, { tc: TranscriptToolCall; message: TranscriptMessage; responseId: EntryId }>();
 
 	for (const entry of ordered) {
@@ -245,7 +246,10 @@ export async function buildTranscript(
 
 			const thinking = visibleThinking(assistantMsg.content);
 			if (thinking) msg.thinking = thinking;
-			if (calls.length > 0) msg.toolCalls = calls;
+			if (calls.length > 0) {
+				msg.toolCalls = calls;
+				toolMessages.set(entry.id, msg);
+			}
 			messages.push(msg);
 			continue;
 		}
@@ -305,6 +309,25 @@ export async function buildTranscript(
 		}
 	}
 
+	// A tool can finish a reply. Match the exact assistant entry, including inherited
+	// history in a fork. Providers can reuse call IDs and a result moves forkEntryId.
+	if (toolMessages.size && history !== "transfer") {
+		// Compare the two JSON numbers directly. The entry column's INTEGER affinity prevents the index lookup.
+		const answers = await db.sqlite.all<{ id: number }>(
+			`SELECT e.id FROM json_each(?) page JOIN tome_entries e ON e.id = page.value
+			WHERE EXISTS (
+				SELECT 1 FROM tome_submissions s
+				WHERE s.status = 'done' AND s.type = 'input' AND json_valid(s.settlement_json)
+					AND json_extract(s.settlement_json, '$.answerEntryId') = page.value
+					AND s.conversation_id = e.conversation_id
+			)`,
+			JSON.stringify([...toolMessages.keys()]),
+		);
+		for (const { id } of answers) {
+			const message = toolMessages.get(id);
+			if (message) message.isToolAnswer = true;
+		}
+	}
 	if (legacy.length) {
 		const decisions = await db.approvals.legacyRefusals(legacy.map(({ call }) => call));
 		for (const { idx, status } of decisions) {

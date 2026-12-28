@@ -15,7 +15,10 @@ import { AssistantMessageEventStream } from "../../utils/event-stream.ts";
 import { ToolCallArgumentsStream } from "../../utils/streaming-json.ts";
 import type { BedrockOptions } from "../shared/options.ts";
 type StreamingBlock = TextContent | ThinkingContent | ToolCall;
-type OpenBlock = { block: StreamingBlock; arguments?: ToolCallArgumentsStream; redactedChunks?: Uint8Array[] };
+type OpenBlock = { contentIndex: number; redactedChunks?: Uint8Array[] } & (
+	| { block: ToolCall; arguments: ToolCallArgumentsStream }
+	| { block: TextContent | ThinkingContent }
+);
 function bounded(value: unknown): string | undefined {
 	return typeof value === "string" && value.trim().length > 0 && value.trim().length <= 200 ? value.trim() : undefined;
 }
@@ -101,18 +104,21 @@ export function bedrockStream(
 		const open = new Map<number | undefined, OpenBlock>();
 		let requestId: string | undefined;
 		let cleanup: (() => void) | undefined;
-		const add = (index: number | undefined, block: StreamingBlock): StreamingBlock => {
+		const add = (index: number | undefined, block: StreamingBlock): OpenBlock => {
 			if (open.has(index)) throw new Error(`Duplicate Bedrock block at index ${index}`);
-			open.set(index, { block, ...(block.type === "toolCall" && { arguments: new ToolCallArgumentsStream() }) });
-			blocks.push(block);
-			const contentIndex = output.content.length - 1;
+			const contentIndex = blocks.push(block) - 1;
+			const slot: OpenBlock =
+				block.type === "toolCall"
+					? { block, contentIndex, arguments: new ToolCallArgumentsStream() }
+					: { block, contentIndex };
+			open.set(index, slot);
 			events.push({
 				type:
 					block.type === "text" ? "text_start" : block.type === "thinking" ? "thinking_start" : "toolcall_start",
 				contentIndex,
 				partial: output,
 			});
-			return block;
+			return slot;
 		};
 		try {
 			const opened = await setup(output);
@@ -148,32 +154,29 @@ export function bedrockStream(
 				} else if (item.contentBlockDelta) {
 					const { delta, contentBlockIndex } = item.contentBlockDelta;
 					let slot = open.get(contentBlockIndex);
-					let block = slot?.block;
 					if (delta?.text !== undefined) {
-						block ??= add(contentBlockIndex, { type: "text", text: "" });
+						const { block, contentIndex } = slot ?? add(contentBlockIndex, { type: "text", text: "" });
 						if (block.type === "text") {
 							block.text += delta.text;
 							events.push({
 								type: "text_delta",
-								contentIndex: blocks.indexOf(block),
+								contentIndex,
 								delta: delta.text,
 								partial: output,
 							});
 						}
-					} else if (delta?.toolUse && slot && block?.type === "toolCall") {
-						if (!slot.arguments) throw new Error("Missing tool argument stream");
-						block.arguments = slot.arguments.append(delta.toolUse.input || "");
+					} else if (delta?.toolUse && slot && "arguments" in slot) {
+						const input = delta.toolUse.input || "";
+						slot.block.arguments = slot.arguments.append(input);
 						events.push({
 							type: "toolcall_delta",
-							contentIndex: blocks.indexOf(block),
-							delta: delta.toolUse.input || "",
+							contentIndex: slot.contentIndex,
+							delta: input,
 							partial: output,
 						});
 					} else if (delta?.reasoningContent) {
-						block ??= add(contentBlockIndex, { type: "thinking", thinking: "", thinkingSignature: "" });
-						slot = open.get(contentBlockIndex);
-						if (!slot) throw new Error("Missing reasoning block");
-						const contentIndex = blocks.indexOf(block),
+						slot ??= add(contentBlockIndex, { type: "thinking", thinking: "", thinkingSignature: "" });
+						const { block, contentIndex } = slot,
 							reasoning = delta.reasoningContent;
 						if (block.type !== "thinking") continue;
 						if (reasoning.text) {
@@ -202,18 +205,16 @@ export function bedrockStream(
 					const target = item.contentBlockStop.contentBlockIndex;
 					const slot = open.get(target);
 					open.delete(target);
-					const block = slot?.block;
-					const contentIndex = block === undefined ? -1 : blocks.indexOf(block);
-					if (!block) continue;
-					if (block.type === "text")
-						events.push({ type: "text_end", contentIndex, content: block.text, partial: output });
-					else if (block.type === "thinking") {
-						flush(slot);
-						events.push({ type: "thinking_end", contentIndex, content: block.thinking, partial: output });
+					if (!slot) continue;
+					const { contentIndex } = slot;
+					if ("arguments" in slot) {
+						Object.assign(slot.block, slot.arguments.finish());
+						events.push({ type: "toolcall_end", contentIndex, toolCall: slot.block, partial: output });
+					} else if (slot.block.type === "text") {
+						events.push({ type: "text_end", contentIndex, content: slot.block.text, partial: output });
 					} else {
-						if (!slot.arguments) throw new Error("Missing tool argument stream");
-						Object.assign(block, slot.arguments.finish());
-						events.push({ type: "toolcall_end", contentIndex, toolCall: block, partial: output });
+						flush(slot);
+						events.push({ type: "thinking_end", contentIndex, content: slot.block.thinking, partial: output });
 					}
 				} else if (item.messageStop) {
 					const reason = item.messageStop.stopReason;

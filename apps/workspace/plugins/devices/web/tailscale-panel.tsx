@@ -1,8 +1,8 @@
+import { CopyButton } from "@/components/copy-button";
+import { Button, buttonVariants } from "@/components/ui/primitives";
 import { useLanguage } from "@/lib/language";
 import type { TailscaleAction, TailscaleSettings } from "@tome/shared";
 import { useState } from "react";
-import { CopyButton } from "@/components/copy-button";
-import { Button, buttonVariants } from "@/components/ui/primitives";
 import { GetProgram } from "./connection-setup";
 
 const steps = {
@@ -12,8 +12,16 @@ const steps = {
 	device: "Approve this computer",
 	starting: "Tailscale is starting",
 	service: "Start the Tailscale service",
-	operator: "Check Tailscale permissions",
+	operator: "Allow Tailscale access",
+	disconnect: "Finish disconnecting",
 } as const;
+
+const commands: Partial<Record<keyof typeof steps, [string, string]>> = {
+	login: ["sudo tailscale", "up"],
+	stopped: ["sudo tailscale", "up"],
+	service: ["sudo systemctl", "start tailscaled"],
+	operator: ["sudo tailscale set", '--operator="$USER"'],
+};
 
 export function TailscalePanel({
 	settings,
@@ -25,7 +33,8 @@ export function TailscalePanel({
 	change: (action: TailscaleAction) => Promise<boolean>;
 }) {
 	const { t, catalogueText } = useLanguage();
-	const [checked, setChecked] = useState(false);
+	const [terminal, setTerminal] = useState(false);
+	const [progress, setProgress] = useState<"idle" | "connecting" | "authorizing" | "checked">("idle");
 	if (settings.status === "connecting") {
 		return (
 			<p role="status" className="p-4 text-sm text-muted-foreground">
@@ -37,96 +46,83 @@ export function TailscalePanel({
 	const connected = settings.status === "connected";
 	const issue = settings.status === "unavailable" ? settings : undefined;
 	const setup = issue?.setup;
-	const service = setup === "service";
-	const linuxCommand = service ? "sudo systemctl start tailscaled" : "sudo tailscale up";
+	const disconnecting = setup === "disconnect";
+	const command = issue?.linuxSetup && setup ? commands[setup] : undefined;
+	const prompt = setup === "operator" && issue?.linuxSetup === "prompt" && !terminal;
 	const needsConnection = setup === "login" || setup === "stopped";
-	let title = t("Tailscale is installed");
-	let help = t(
-		"Open Tailscale on this computer and your phone. Sign in with the same account and connect to the same private network.",
-	);
-	if (connected) {
-		title = t("Private connection");
-		help = t("Keep Tailscale on for both devices, including on cellular data.");
-	} else if (issue) {
-		title = setup
-			? t(steps[setup])
-			: issue.approvalUrl
-				? t("Allow private HTTPS")
-				: t("Couldn’t connect to Tailscale");
-		help = issue.message ? catalogueText(issue.message) : "";
+	const title = setup ? steps[setup] : issue?.approvalUrl ? "Allow private HTTPS" : "Couldn’t connect to Tailscale";
+	let help = t("Sign in to the same Tailscale network on this computer and your phone.");
+	if (connected) help = t("Keep Tailscale on for both devices, including on cellular data.");
+	else if (setup === "operator" && command)
+		help = t("This lets your Linux account manage Tailscale on this computer, including settings outside tome.");
+	else if (issue) help = issue.message ? catalogueText(issue.message) : "";
+
+	let action = issue && !needsConnection ? t("Try again") : t("Connect Tailscale");
+	if (disconnecting) action = t("Disconnect Tailscale");
+	if (connected) action = t("Check host");
+	if (prompt) action = t("Allow and connect");
+	if (progress === "authorizing") action = t("Waiting for Linux…");
+	if (progress === "connecting") action = t(connected ? "Checking…" : "Connecting…");
+
+	async function connect() {
+		setProgress(prompt ? "authorizing" : "connecting");
+		const success = await change(prompt ? { requestOperator: true } : { enabled: true });
+		if (success) setTerminal(false);
+		setProgress(success && connected ? "checked" : "idle");
 	}
 
 	return (
 		<div className="space-y-3 p-4 text-sm">
-			<div role={issue ? "alert" : "status"}>
-				<h3 className="font-medium">{title}</h3>
-				{help && <p className="mt-1 text-muted-foreground">{help}</p>}
-			</div>
-			{(settings.status === "off" || needsConnection || service) && (
-				<details open={needsConnection || service}>
-					<summary className="cursor-pointer">{t("Connect on Linux")}</summary>
-					{!service && (
-						<p className="mt-2 text-muted-foreground">
-							{t(
-								"Run this command in a terminal on this computer. If Tailscale prints a sign-in link, open it in your browser.",
-							)}
-						</p>
-					)}
-					<div className="mt-2 flex w-fit max-w-full items-center gap-3 rounded-md bg-muted px-3 py-1">
-						<code className="min-w-0 break-words">{linuxCommand}</code>
-						<CopyButton text={linuxCommand} label={t("Copy Tailscale command")} compact />
+			<div className="flex flex-wrap items-center justify-between gap-3">
+				<div className="min-w-0 flex-1 basis-64">
+					<div className="space-y-1" role={issue ? "alert" : "status"}>
+						{issue && <h3 className="font-medium">{t(title)}</h3>}
+						{help && <p className="text-muted-foreground">{help}</p>}
 					</div>
-				</details>
-			)}
-			<div className="flex flex-wrap items-center gap-2">
-				{setup === "install" && <GetProgram program="tailscale" />}
-				{setup === "operator" && (
-					<a
-						href="https://tailscale.com/docs/reference/troubleshooting/linux/linux-operator-permission"
-						target="_blank"
-						rel="noreferrer"
-						className={buttonVariants({ variant: "outline" })}
-					>
-						{t("Tailscale permissions guide")}
-					</a>
-				)}
-				{issue?.approvalUrl && (
-					<a href={issue.approvalUrl} target="_blank" rel="noreferrer" className={buttonVariants()}>
-						{t("Allow HTTPS in Tailscale")}
-					</a>
-				)}
-				{connected ? (
+					{command && !prompt && (
+						<div className="mt-3 space-y-1.5">
+							<p className="text-xs">{t("Run in Terminal on this computer")}</p>
+							<div className="flex w-fit max-w-full items-center gap-2 rounded-md bg-muted py-1 pl-3 pr-1">
+								<code className="min-w-0 text-xs">
+									{command[0]} <span className="whitespace-nowrap">{command[1]}</span>
+								</code>
+								<CopyButton text={command.join(" ")} label={t("Copy Tailscale command")} compact />
+							</div>
+						</div>
+					)}
+				</div>
+				<div className="flex flex-wrap items-center gap-2">
+					{setup === "install" && <GetProgram program="tailscale" />}
+					{issue?.approvalUrl && (
+						<a href={issue.approvalUrl} target="_blank" rel="noreferrer" className={buttonVariants()}>
+							{t("Allow HTTPS in Tailscale")}
+						</a>
+					)}
 					<Button
-						variant="outline"
+						variant={connected || issue?.approvalUrl || setup === "install" ? "outline" : "default"}
 						disabled={busy}
-						onClick={async () => {
-							setChecked(false);
-							setChecked(await change({ enabled: true }));
-						}}
+						onClick={() => void (disconnecting ? change({ enabled: false }) : connect())}
 					>
-						{t("Check host")}
+						{action}
 					</Button>
-				) : (
-					<Button
-						variant={issue?.approvalUrl || setup === "install" ? "outline" : "default"}
-						disabled={busy}
-						onClick={() => void change({ enabled: true })}
-					>
-						{busy ? t("Connecting…") : issue && !needsConnection ? t("Try again") : t("Connect Tailscale")}
-					</Button>
-				)}
-				{(connected || issue?.saved) && (
-					<Button variant="ghost" disabled={busy} onClick={() => void change({ enabled: false })}>
-						{t("Disconnect Tailscale")}
-					</Button>
-				)}
+					{prompt && (
+						<Button variant="ghost" disabled={busy} onClick={() => setTerminal(true)}>
+							{t("Use Terminal instead")}
+						</Button>
+					)}
+					{(connected || (issue?.saved && !disconnecting)) && (
+						<Button variant="ghost" disabled={busy} onClick={() => void change({ enabled: false })}>
+							{t("Disconnect Tailscale")}
+						</Button>
+					)}
+				</div>
 			</div>
-			{issue?.saved && (
+			{issue?.saved && !disconnecting && (
 				<p className="text-xs text-muted-foreground">
 					{t("tome will retry the saved connection. Disconnect to stop retrying.")}
 				</p>
 			)}
-			{checked && connected && (
+			{progress === "checked" && connected && (
 				<p role="status" className="text-xs text-muted-foreground">
 					{t("Tailscale is running on this computer. Open tome on your phone to check the full connection.")}
 				</p>

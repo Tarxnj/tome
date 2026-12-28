@@ -42,7 +42,7 @@ Choose the [workspace panel side](docs/ui-extensions.md#arrange-the-workspace) i
 
 tome starts as a private workspace. Open **Share** in a chat. If sharing is off, choose **Open Devices** to set up private invitations or [temporary guest links](docs/sharing.md#invite-a-guest-without-a-vpn). In **Share**, see who joined and choose who may [steer the agent](docs/sharing.md#steer-the-agent-together) or [try a live preview](docs/sharing.md#share-a-running-app). You can [share selected attachments](docs/sharing.md#change-or-end-access) with individual guests, block an item for one person in a shared discussion and [schedule daily database snapshots](docs/hosting.md#daily-database-snapshots) on a private volume. A dedicated host can offer [guest discussions](docs/sharing.md) and [incoming remote tasks](docs/subagents-and-a2a.md#send-a-task-from-the-app). Enable each separately. [Host on a spare PC or private VM](docs/hosting.md)
 
-tome starts with the Standard workspace. [Set a different view per project](docs/ui-extensions.md#choose-a-workspace-per-project) in **Settings → Layout**. You can also [replace a single control](docs/ui-extensions.md#replace-one-control) with a trusted workspace module. Try [Review](examples/review.mjs) to add a checklist to a draft before sending it.
+tome starts with the Standard workspace. [Set a different view per project](docs/ui-extensions.md#choose-a-workspace-per-project) in **Settings → Layout**. You can also [replace a single control](docs/ui-extensions.md#replace-one-control) with a trusted workspace module. Try [Review](examples/review.mjs) to add a checklist to a draft before sending it. Use **Add controls only** to [combine several modules](docs/ui-extensions.md#combine-workspace-controls) in that layout. [Reading Tools](examples/reading-tools.mjs) adds a citation prompt and shows word counts in Files.
 
 Most installations can keep the shared runtime. Use [session workers](docs/desktop-and-cli.md#run-chats-in-separate-processes) to run active chats in separate Node processes while the host stays available for other chats and approvals. On Linux, [private chat folders](docs/desktop-and-cli.md#give-each-chat-its-own-files) also separate files, shell commands and live terminals.
 
@@ -66,7 +66,7 @@ npm start
 
 Open `http://127.0.0.1:4188` (or run `npm exec --no -- tome --open`).
 
-Choose **Connect AI** on Home to [find a provider](docs/providers-and-auth.md). **Skip for now** lets you explore the app. You can return through **Settings → AI Providers**.
+Choose **Connect AI** on Home to [find a provider](docs/providers-and-auth.md), including [models supplied by plugins](docs/providers-and-auth.md#plugin-providers). **Skip for now** lets you explore the app. You can return through **Settings → AI Providers**.
 
 Open the tome menu and choose **Memory** or use `/memory` to [save preferences](docs/desktop.md#save-personal-preferences) for that agent’s personal chats. Memory starts empty.
 
@@ -133,13 +133,21 @@ For speech without a separate server, [run Whisper on demand](docs/chat-and-voic
 | Customize the desktop app or add a tool                                  | [Desktop customization](docs/desktop-and-cli.md#customize-your-desktop-workspace)               |
 | Start the desktop launcher or back up my workspace                       | [Desktop and CLI](docs/desktop-and-cli.md), [data and recovery](docs/spec.md#data-and-recovery) |
 
-To work across machines, open **Settings → Devices**. For your phone, open **Pair a phone** and choose [Connect Tailscale](docs/phone.md#set-up-the-host) or [use an existing private address](docs/phone.md#other-connection-options). Scan the QR code and enter a separate one-time code. The optional [tome Tunnel](docs/relay.md) package connects the host to a gateway you run. Use [guided enrollment](docs/relay.md#connect-from-settings) to enter an invitation or retry the connection. To relocate your files and chats, [copy a stopped workspace](docs/desktop-and-cli.md#copy-a-stopped-workspace). The map shows paired devices, configured SSH targets and connected agents. You can [follow a remote task or copy an idle chat](docs/subagents-and-a2a.md#send-a-task-from-the-app) to another tome host.
+To work across machines, open **Settings → Devices**. For your phone, choose [Connect Tailscale](docs/phone.md#set-up-the-host). If you already configured a [private HTTPS address](docs/phone.md#other-connection-options), the QR code uses that address. Scan the code, then enter the separate eight digits on your phone. The optional [tome Tunnel](docs/relay.md) package connects the host to a gateway you run. Use [guided enrollment](docs/relay.md#connect-from-settings) to enter an invitation or retry the connection. To relocate your files and chats, [copy a stopped workspace](docs/desktop-and-cli.md#copy-a-stopped-workspace). The map shows paired devices, configured SSH targets and connected agents. You can [follow a remote task or copy an idle chat](docs/subagents-and-a2a.md#send-a-task-from-the-app) to another tome host.
 
 ### Investigate a slow turn
 
 Open [Activity](docs/desktop.md#find-an-action) to find a running or waiting chat. Choose the chat to continue. On the host, [set up automatic backups](docs/recovery.md) to keep up to 48 encrypted revisions on a separate drive. On a new host, use [Restore a workspace](docs/recovery.md#from-the-desktop) to review a saved revision before reconnecting project folders.
 
 On the host, open **Settings → Data & Backup → Local diagnostics**. Turn on recording, run the task and return to see the latest step durations. Choose **Inspect traces** to follow one request across a restart. Turn recording off to erase them. [Storage, limits and access](docs/desktop.md#local-diagnostics)
+
+### Inspect running work and saved widgets
+
+On the host, open [Live worker activity](docs/desktop.md#live-worker-activity) to see which sessions are waiting or running. You can check memory and CPU time without saving a timing history.
+
+In an [interactive answer](docs/chat-and-voice.md#interactive-answers), adjust values and compare results. Choose **Add to draft** to bring your choices into the message box for review.
+
+Open [a widget shared in chat](docs/chat-and-voice.md#use-a-widget-from-chat) to switch versions or restore a previous save. A copy installed on Home has separate device storage.
 
 ## Building with tome
 

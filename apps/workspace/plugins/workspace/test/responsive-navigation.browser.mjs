@@ -290,7 +290,12 @@ export async function checkResponsiveNavigation(browser) {
 		await btn("Expand workspace").press("Enter");
 		await btn("Split workspace").press("Enter");
 		await page.getByLabel("Lower panel").selectOption("files");
-		await btn("Split right · Files").press("Enter");
+		const addPanel = async (action, target) => {
+			await btn(action).press("Enter");
+			const added = page.getByRole("combobox", { name: /^Panel · / }).and(page.locator(":focus"));
+			await added.selectOption(target);
+		};
+		await addPanel("Split right · Files", "preview");
 		const nested = page.getByRole("separator", { name: "Resize nested split" });
 		await nested.press("ArrowRight");
 		assert.equal(await nested.getAttribute("aria-valuenow"), "55");
@@ -301,7 +306,7 @@ export async function checkResponsiveNavigation(browser) {
 		await page.setViewportSize({ width: 1850, height: 880 });
 		await nested.waitFor();
 		assert.equal(await dock.count(), 0, "A mobile layout cancels a pending panel move");
-		await btn("Split below · Files").press("Enter");
+		await addPanel("Split below · Files", "screen");
 		assert.ok(await focused(page.getByLabel("Panel · Screen", { exact: true })));
 		const moveGroup = btn("Move group · Files, Screen");
 		await moveGroup.press("Enter");

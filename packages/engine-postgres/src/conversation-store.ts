@@ -60,6 +60,8 @@ import {
 	type StepCommitTransaction,
 } from "@tome/core/engine";
 import { boundDatabase, postgresTransaction } from "./transactions.ts";
+import { readIdempotency, writeIdempotency } from "./idempotency.ts";
+import { entryAt, historyWhere } from "./entry-history.ts";
 import { postgresDocumentReader, postgresDocuments, retireDocuments, forkDocuments } from "./documents.ts";
 import { admitSubmission, settleConversationRun, writeHistory } from "./submissions.ts";
 import {
@@ -75,6 +77,7 @@ import { parseJson, copyJson, type JsonValue } from "@tome/spine/json";
 import type { SnapshotSource } from "@tome/spine/state";
 import {
 	applyPostgresMigrations,
+	writeOne,
 	toNumber,
 	validatePostgresSchemaPrefix,
 	type PostgresDatabase,
@@ -164,13 +167,12 @@ export class PostgresConversationStore implements ConversationStore {
 		this.#ownsDb = options.ownsDb ?? false;
 		this.#store = {
 			requireConversationTx: this.#requireConversationTx.bind(this),
-			appendRawTx: this.#appendRawTx.bind(this),
+			appendEntryTx: this.#appendEntryTx.bind(this),
 			bumpRevisionTx: this.#bumpRevisionTx.bind(this),
 			db: this.#db,
 			writeTransaction: this.#writeTransaction.bind(this),
 			emitCommit: this.#emitCommit.bind(this),
 			getStateTx: (...args) => getStateTx(this.#store, ...args),
-			historyWhereTx: this.#historyWhereTx.bind(this),
 			latestHeadMarkerTx: this.#latestHeadMarkerTx.bind(this),
 			lockConversationTx: this.#lockConversationTx.bind(this),
 			nextCounterTx: this.#nextCounterTx.bind(this),
@@ -179,7 +181,6 @@ export class PostgresConversationStore implements ConversationStore {
 			putStateTx: (...args) => putStateTx(this.#store, ...args),
 			putSubmissionTx: this.#putSubmissionTx.bind(this),
 			updateStateTx: (...args) => updateStateTx(this.#store, ...args),
-			entryTx: this.#entryTx.bind(this),
 		};
 	}
 
@@ -220,12 +221,14 @@ export class PostgresConversationStore implements ConversationStore {
 	): Promise<void> {
 		if (scope.kind !== "postgres" || scope.owner !== this.#db)
 			throw new Error("Document lifecycle requires the same PostgreSQL adapter");
-		const live = await scope.sql.query(
+		const { rows } = await scope.sql.query<{ retired: boolean }>(
 			`INSERT INTO ${this.#p}document_tasks(run_id,retired) VALUES ($1,false)
- ON CONFLICT(run_id) DO UPDATE SET retired=false WHERE NOT ${this.#p}document_tasks.retired OR $2 RETURNING run_id`,
+ ON CONFLICT(run_id) DO UPDATE SET retired=${this.#p}document_tasks.retired AND NOT $2 RETURNING retired`,
 			[runId, options?.restart === true],
 		);
-		if (!live.rows.length) throw new Error(`Task document owner already retired: ${runId}`);
+		const owner = rows[0];
+		if (!owner) throw new Error("PostgreSQL did not save the task document owner");
+		if (owner.retired) throw new Error(`Task document owner already retired: ${runId}`);
 	}
 
 	async prepareTaskDocumentRetirement(runId: string, scope: RunTerminalScope): Promise<void> {
@@ -306,39 +309,18 @@ export class PostgresConversationStore implements ConversationStore {
 		return row;
 	}
 
-	async #historyWhereTx(tx: PostgresExecutor, conversationId: ConversationId, maxEntryId?: EntryId) {
-		const params: number[] = [];
-		const bind = (value: number) => `$${params.push(value)}`;
-		const segments: string[] = [];
-		const seen = new Set<ConversationId>();
-		let id = conversationId;
-		let ceiling: number | undefined = maxEntryId;
-		// Every ancestor is capped by the earliest fork on the way back to it.
-		for (;;) {
-			if (seen.has(id)) throw new Error(`Cycle in conversation history at ${id}`);
-			seen.add(id);
-			const { parent_id, fork_at_entry_id } = await this.#requireConversationTx(tx, id);
-			const owner = `conversation_id = ${bind(id)}`;
-			segments.push(ceiling === undefined ? owner : `(${owner} AND id <= ${bind(ceiling)})`);
-			if (parent_id === null) break;
-			if (fork_at_entry_id === null) throw new Error(`Missing fork boundary for conversation ${id}`);
-			ceiling = Math.min(ceiling ?? Infinity, toNumber(fork_at_entry_id));
-			id = parseConversationId(toNumber(parent_id));
-		}
-		return { sql: `(${segments.join(" OR ")})`, params, bind };
-	}
-
 	async #historyRowsTx(
 		tx: PostgresExecutor,
 		query: EntryQuery & { headsOnly?: boolean },
 		count: number,
 		cursor?: Cursor,
 	): Promise<readonly PgEntryRow[]> {
-		const { sql, params, bind } = await this.#historyWhereTx(tx, query.conversationId, query.maxEntryId);
+		const { sql, params, bind } = await historyWhere(tx, this.#p, query.conversationId);
 		const descending = query.order === "descending";
 		const where = [sql];
 		if (query.headsOnly) where.push("head IS NOT NULL");
 		if (query.minEntryId !== undefined) where.push(`id >= ${bind(query.minEntryId)}`);
+		if (query.maxEntryId !== undefined) where.push(`id <= ${bind(query.maxEntryId)}`);
 		if (cursor !== undefined) where.push((descending ? "id < " : "id > ") + bind(readRecordCursor(cursor)));
 		return (
 			await tx.query<PgEntryRow>(
@@ -348,19 +330,13 @@ export class PostgresConversationStore implements ConversationStore {
 		).rows;
 	}
 
-	async #entryTx(tx: PostgresExecutor, conversationId: ConversationId, id: EntryId) {
-		const [row] = await this.#historyRowsTx(tx, { conversationId, minEntryId: id, maxEntryId: id }, 1);
-		return row && decodeEntry(row);
-	}
-
 	async #latestIdTx(tx: PostgresExecutor, conversationId: ConversationId) {
-		const conversation = await this.#requireConversationTx(tx, conversationId);
+		const { sql, params } = await historyWhere(tx, this.#p, conversationId);
 		const { rows } = await tx.query<Pick<PgEntryRow, "id">>(
-			`SELECT id FROM ${this.#p}entries WHERE conversation_id=$1 ORDER BY id DESC LIMIT 1`,
-			[conversationId],
+			`SELECT id FROM ${this.#p}entries WHERE ${sql} ORDER BY id DESC LIMIT 1`,
+			params,
 		);
-		const last = rows[0]?.id ?? conversation.fork_at_entry_id;
-		return last === null ? undefined : parseEntryId(toNumber(last));
+		return rows[0] && parseEntryId(toNumber(rows[0].id));
 	}
 
 	async #latestHeadMarkerTx(
@@ -379,33 +355,32 @@ export class PostgresConversationStore implements ConversationStore {
 			1,
 		);
 		if (!row) return;
-		const entry = decodeEntry(row);
-		return entry.head === undefined ? undefined : { ...entry, head: entry.head };
+		return { ...decodeEntry(row), head: parseEntryId(toNumber(row.head)) };
 	}
 
-	async #appendRawTx(
+	async #appendEntryTx(
 		tx: PostgresExecutor,
 		conversationId: ConversationId,
-		drafts: readonly EntryDraft[],
+		draft: EntryDraft,
 		now: number,
-	): Promise<EntryRecord[]> {
-		const created: EntryRecord[] = [];
-		for (const draft of drafts) {
-			const entryId = parseEntryId(await this.#nextCounterTx(tx, "entry_id"));
-			const seq = await this.#nextCounterTx(tx, "seq");
-			const entry = materializeEntry(conversationId, entryId, seq, draft, now);
-			await tx.query(
-				`INSERT INTO ${this.#p}entries (id, conversation_id, seq, kind, timestamp, data_json, model_json, head, edits_json)
+	): Promise<EntryRecord> {
+		const entryId = parseEntryId(await this.#nextCounterTx(tx, "entry_id"));
+		const seq = await this.#nextCounterTx(tx, "seq");
+		const entry = materializeEntry(conversationId, entryId, seq, draft, now);
+		await writeOne(
+			tx,
+			"entry",
+			`INSERT INTO ${this.#p}entries (id, conversation_id, seq, kind, timestamp, data_json, model_json, head, edits_json)
 				 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-				entryBindings(entry),
-			);
-			created.push(entry);
-		}
-		return created;
+			entryBindings(entry),
+		);
+		return entry;
 	}
 
 	async #putSubmissionTx(tx: PostgresExecutor, record: SubmissionRecord): Promise<void> {
-		await tx.query(
+		await writeOne(
+			tx,
+			"submission",
 			`INSERT INTO ${this.#p}submissions (
 				id, conversation_id, type, request_id, delivery, draft_json, status, created_at, entry_id, run_id, settlement_json
 			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
@@ -435,7 +410,7 @@ export class PostgresConversationStore implements ConversationStore {
 		conversationId: ConversationId,
 		active: ActiveRunRecord | null,
 	): Promise<void> {
-		await tx.query(`UPDATE ${this.#p}conversations SET active_run_json = $1 WHERE id = $2`, [
+		await writeOne(tx, "active run", `UPDATE ${this.#p}conversations SET active_run_json = $1 WHERE id = $2`, [
 			active === null ? null : JSON.stringify(cloneJson(active)),
 			conversationId,
 		]);
@@ -471,7 +446,7 @@ export class PostgresConversationStore implements ConversationStore {
 				scanEntries: async (query, limit, cursor) =>
 					this.#scanEntriesTx(tx, snapshotEntryQuery(query), limit, cursor),
 				latestEntryId: async (conversationId) => this.#latestIdTx(tx, conversationId),
-				getEntry: async (conversationId, entryId) => this.#entryTx(tx, conversationId, entryId),
+				getEntry: async (conversationId, entryId) => (await entryAt(tx, this.#p, conversationId, entryId)).entry,
 				getState: async <V = JsonValue>(
 					conversationId: ConversationId,
 					namespace: string,
@@ -495,10 +470,7 @@ export class PostgresConversationStore implements ConversationStore {
 		options?: Pick<CreateConversationOptions, "idempotencyKey" | "ownerRunId">,
 	) {
 		if (options?.idempotencyKey !== undefined) {
-			await tx.query(
-				`INSERT INTO ${this.#p}idempotency (scope, idempotency_key, result_json) VALUES ('conv_create', $1, $2) ON CONFLICT DO NOTHING`,
-				[options.idempotencyKey, JSON.stringify(id)],
-			);
+			await writeIdempotency(tx, this.#p, "conv_create", options.idempotencyKey, JSON.stringify(id));
 		}
 	}
 	async #reuseConversation(
@@ -514,12 +486,7 @@ export class PostgresConversationStore implements ConversationStore {
 				`${this.#p}conversation`,
 				options.idempotencyKey,
 			]);
-			const hit = (
-				await tx.query<{ result_json: string }>(
-					`SELECT result_json FROM ${this.#p}idempotency WHERE scope = 'conv_create' AND idempotency_key = $1`,
-					[options.idempotencyKey],
-				)
-			).rows[0];
+			const hit = await readIdempotency(tx, this.#p, "conv_create", options.idempotencyKey);
 			if (hit) {
 				const existingId = parseConversationId(parseJson(hit.result_json, "number"));
 				const record = decodeConversation(await this.#requireConversationTx(tx, existingId));
@@ -542,7 +509,9 @@ export class PostgresConversationStore implements ConversationStore {
 			const createdAt = recordTimestamp(options?.now ?? Date.now());
 			const metadata = options?.metadata === undefined ? undefined : copyMetadata(options.metadata);
 			const metadataJson = metadata === undefined ? null : JSON.stringify(metadata);
-			await tx.query(
+			await writeOne(
+				tx,
+				"conversation",
 				`INSERT INTO ${this.#p}conversations (id, parent_id, fork_at_entry_id, created_at, metadata_json, active_run_json, owner_run_id)
 				 VALUES ($1, NULL, NULL, $2, $3, NULL, $4)`,
 				[id, createdAt, metadataJson, options?.ownerRunId ?? null],
@@ -550,7 +519,9 @@ export class PostgresConversationStore implements ConversationStore {
 			for (const state of options?.initialState ?? []) {
 				validateStorageKey(state.namespace, "State namespace");
 				const seq = await this.#nextCounterTx(tx, "seq");
-				await tx.query(
+				await writeOne(
+					tx,
+					"state record",
 					`INSERT INTO ${this.#p}state (conversation_id, namespace, seq, fork_policy, value_json) VALUES ($1, $2, $3, $4, $5)
  ON CONFLICT (conversation_id, namespace, seq) DO UPDATE SET fork_policy = EXCLUDED.fork_policy, value_json = EXCLUDED.value_json`,
 					[
@@ -587,47 +558,43 @@ export class PostgresConversationStore implements ConversationStore {
 		const result = await this.#writeTransaction(async (tx) => {
 			const prior = await this.#reuseConversation(tx, options, parentId, atEntryId);
 			if (prior) return { record: prior, created: false };
-			const target = await this.#entryTx(tx, parentId, atEntryId);
+			const { entry: target, segments } = await entryAt(tx, this.#p, parentId, atEntryId);
 			if (!target) throw new EntryNotVisible(parentId, atEntryId);
 
 			const id = parseConversationId(await this.#nextCounterTx(tx, "conversation_id"));
 			const createdAt = recordTimestamp(options?.now ?? Date.now());
 			const metadata = options?.metadata === undefined ? undefined : copyMetadata(options.metadata);
 			const metadataJson = metadata === undefined ? null : JSON.stringify(metadata);
-			await tx.query(
+			await writeOne(
+				tx,
+				"conversation",
 				`INSERT INTO ${this.#p}conversations (id, parent_id, fork_at_entry_id, created_at, metadata_json, active_run_json, owner_run_id)
 				 VALUES ($1, $2, $3, $4, $5, NULL, $6)`,
 				[id, parentId, atEntryId, createdAt, metadataJson, options?.ownerRunId ?? null],
 			);
 
-			const namespaces = (
-				await tx.query<{ namespace: string }>(
-					`SELECT DISTINCT namespace FROM ${this.#p}state WHERE conversation_id = $1`,
-					[parentId],
-				)
-			).rows;
-			for (const { namespace } of namespaces) {
-				const latest = (
-					await tx.query<PgStateRow>(
-						`SELECT * FROM ${this.#p}state WHERE conversation_id = $1 AND namespace = $2 ORDER BY seq DESC LIMIT 1`,
-						[parentId, namespace],
-					)
-				).rows[0];
-				if (!latest) continue;
+			const { rows } = await tx.query<PgStateRow>(
+				`SELECT DISTINCT ON (namespace) * FROM ${this.#p}state WHERE conversation_id = $1 ORDER BY namespace,seq DESC`,
+				[parentId],
+			);
+			for (const latest of rows) {
+				const { namespace } = latest;
 				const policy = readForkPolicy(latest.fork_policy);
 				if (policy === "initial") continue;
 				const chosen =
 					policy === "current"
 						? { value: parseJson(latest.value_json) }
-						: await resolveAsOfStateTx(this.#store, tx, parentId, namespace, target.seq);
+						: await resolveAsOfStateTx(this.#store, tx, segments, namespace, target.seq);
 				if (chosen) {
-					await tx.query(
+					await writeOne(
+						tx,
+						"state record",
 						`INSERT INTO ${this.#p}state (conversation_id, namespace, seq, fork_policy, value_json) VALUES ($1, $2, $3, $4, $5)`,
 						[id, namespace, target.seq, policy, JSON.stringify(copyJson(chosen.value))],
 					);
 				}
 			}
-			await forkDocuments(tx, this.#p, parentId, id, target.seq);
+			await forkDocuments(tx, this.#p, segments, id, target.seq);
 			await this.#rememberConversation(tx, id, options);
 
 			await this.#bumpRevisionTx(tx);
@@ -696,12 +663,7 @@ export class PostgresConversationStore implements ConversationStore {
 			const idKey =
 				options?.idempotencyKey === undefined ? undefined : `${conversationId}:${options.idempotencyKey}`;
 			if (idKey !== undefined) {
-				const hit = (
-					await tx.query<{ result_json: string }>(
-						`SELECT result_json FROM ${this.#p}idempotency WHERE scope = 'append' AND idempotency_key = $1`,
-						[idKey],
-					)
-				).rows[0];
+				const hit = await readIdempotency(tx, this.#p, "append", idKey);
 				if (hit) return { entries: parseAppendedEntries(hit.result_json), changed: false };
 			}
 			if (options?.expectedHead !== undefined || options?.summaryTail !== undefined) {
@@ -711,7 +673,9 @@ export class PostgresConversationStore implements ConversationStore {
 				if (isStaleHead(options.expectedHead, currentHead, drafts[0]?.head, edits))
 					return { entries: [], changed: false };
 			}
-			const created = await this.#appendRawTx(tx, conversationId, drafts, options?.now ?? Date.now());
+			const now = options?.now ?? Date.now();
+			const created: EntryRecord[] = [];
+			for (const draft of drafts) created.push(await this.#appendEntryTx(tx, conversationId, draft, now));
 			if (options?.usage) {
 				await recordUsageTx(
 					this.#store,
@@ -724,17 +688,16 @@ export class PostgresConversationStore implements ConversationStore {
 			}
 			if (options?.memo) {
 				const val = copyJson(options.memo.makeValue(created.map(cloneJson)), { omitUndefinedProperties: true });
-				await tx.query(
+				await writeOne(
+					tx,
+					"memo",
 					`INSERT INTO ${this.#p}memos (scope_key, value_json, created_at) VALUES ($1, $2, $3)
 					 ON CONFLICT (scope_key) DO UPDATE SET value_json = EXCLUDED.value_json, created_at = EXCLUDED.created_at`,
 					[options.memo.scopeKey, JSON.stringify(val), options?.now ?? Date.now()],
 				);
 			}
 			if (idKey !== undefined) {
-				await tx.query(
-					`INSERT INTO ${this.#p}idempotency (scope, idempotency_key, result_json, created_at) VALUES ('append', $1, $2, $3) ON CONFLICT DO NOTHING`,
-					[idKey, JSON.stringify(created), options?.now ?? Date.now()],
-				);
+				await writeIdempotency(tx, this.#p, "append", idKey, JSON.stringify(created), options?.now ?? Date.now());
 			}
 			const didChange = created.length > 0 || options?.usage !== undefined || options?.memo !== undefined;
 			if (didChange) await this.#bumpRevisionTx(tx);
@@ -745,7 +708,7 @@ export class PostgresConversationStore implements ConversationStore {
 	}
 
 	async getEntry(conversationId: ConversationId, entryId: EntryId): Promise<EntryRecord | undefined> {
-		return this.#db.transaction((tx) => this.#entryTx(tx, conversationId, entryId));
+		return this.#db.transaction(async (tx) => (await entryAt(tx, this.#p, conversationId, entryId)).entry);
 	}
 
 	async #scanEntriesTx(

@@ -36,6 +36,49 @@ test("API-key login prompts for a secret and stores it for the registered provid
 	});
 });
 
+test("an extension login receives optional text answers without changing later prompts", async () => {
+	const credentials = new InMemoryCredentialStore(),
+		models = createModels({ credentials }),
+		prompts: AuthPrompt[] = [],
+		answers: string[] = [];
+	const credential: OAuthCredential = {
+		type: "oauth",
+		access: "fixture-access",
+		refresh: "fixture-refresh",
+		expires: Date.now() + 3600000,
+	};
+	models.setProvider({
+		...fauxProvider().provider,
+		auth: {
+			oauth: {
+				name: "Extension account",
+				async login({ prompt }) {
+					answers.push(await prompt({ type: "text", message: "Organization, if any", optional: true }));
+					answers.push(await prompt({ type: "secret", message: "Account secret" }));
+					return credential;
+				},
+				refresh: async (current) => current,
+				toAuth: async (current) => ({ apiKey: current.access }),
+			},
+		},
+	});
+	expect(
+		await models.login("faux", "oauth", {
+			prompt: async (prompt) => {
+				prompts.push(prompt);
+				return prompt.type === "text" ? "" : "fixture-secret";
+			},
+			notify() {},
+		}),
+	).toEqual(credential);
+	expect(prompts).toEqual([
+		{ type: "text", message: "Organization, if any", optional: true },
+		{ type: "secret", message: "Account secret" },
+	]);
+	expect(answers).toEqual(["", "fixture-secret"]);
+	expect(await credentials.read("faux")).toEqual(credential);
+});
+
 test("login keeps the receiver of a host's prompt and notification methods", async () => {
 	class Login implements AuthInteraction {
 		readonly #answers = ["aws-profile", "fixture-profile"];
@@ -317,3 +360,29 @@ test.each(["https://accounts.x.ai/device?user=user", ""])(
 		expect(vi.getTimerCount()).toBe(0);
 	},
 );
+
+test("a credential write failure after admission remains an authentication error", async () => {
+	const credentials = new InMemoryCredentialStore();
+	const cause = new Error("Storage full");
+	credentials.modify = async (_id, mutate) => {
+		await mutate(undefined);
+		throw cause;
+	};
+	const models = createModels({ credentials });
+	models.setProvider({ ...fauxProvider().provider, auth: { apiKey: envApiKeyAuth("Key", []) } });
+	await expect(
+		models.login("faux", "api_key", { prompt: async () => "fixture-key", notify() {} }),
+	).rejects.toMatchObject({ cause, message: "Credential store modify failed for faux: Storage full" });
+	expect(await credentials.read("faux")).toBeUndefined();
+});
+test("a stored Bedrock credential can specify its SDK region without an explicit key", async () => {
+	const credentials = new InMemoryCredentialStore();
+	const models = createModels({
+		credentials,
+		authContext: { env: async () => undefined, fileExists: async () => false },
+	});
+	models.setProvider(amazonBedrockProvider());
+	const env = { AWS_REGION: "us-west-2" };
+	await credentials.modify("amazon-bedrock", async () => ({ type: "api_key", env }));
+	expect(await models.getAuth("amazon-bedrock")).toMatchObject({ source: "stored credential", env });
+});

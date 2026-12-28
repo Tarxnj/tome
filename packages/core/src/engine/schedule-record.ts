@@ -1,4 +1,5 @@
 import { isRecord, parseJson } from "@tome/spine/json";
+import type { StartRunOptions } from "./durable-engine.ts";
 import {
 	nextScheduleRun,
 	validateScheduleSpec,
@@ -6,6 +7,24 @@ import {
 	type ScheduleRecord,
 	type UpdateScheduleOptions,
 } from "./schedules.ts";
+
+/** A timer reuses its occurrence ID. Supply a fresh nonce for each manual trigger. */
+export function scheduleRunOptions(
+	record: ScheduleRecord,
+	scheduledFor: number,
+	manualNonce?: string,
+): StartRunOptions {
+	return {
+		runId:
+			manualNonce === undefined
+				? `sched:${record.scheduleId}:${scheduledFor}`
+				: `sched:${record.scheduleId}:manual:${scheduledFor}:${manualNonce}`,
+		workflow: record.workflow,
+		...(record.version === undefined ? {} : { version: record.version }),
+		...(record.concurrencyKey === undefined ? {} : { concurrencyKey: record.concurrencyKey }),
+		input: record.input,
+	};
+}
 
 /** Turn a validated schedule snapshot into its first stored record, using the engine clock. */
 export function createScheduleRecord(options: CreateScheduleOptions, now: number): ScheduleRecord {
@@ -85,6 +104,37 @@ export function scheduleWriteValues(record: ScheduleRecord): (string | number | 
 		record.nextRunAt ?? null,
 		record.maxRuns ?? null,
 		record.metadata === undefined ? null : JSON.stringify(record.metadata),
+	];
+}
+
+/** Values for the schedule row committed together with a successful run admission.
+ * Supply due only for a timer. A manual run leaves the next timer and pause state alone until the cap.
+ */
+export function scheduleRunValues(
+	record: ScheduleRecord,
+	runId: string,
+	now: number,
+	due?: { scheduledFor: number; following: number },
+): [
+	lastRunAt: number,
+	lastRunId: string,
+	runCount: number,
+	paused: number,
+	nextRunAt: number | null,
+	updatedAt: number,
+	scheduleId: string,
+] {
+	const count = record.runCount + 1;
+	const capped = record.maxRuns !== undefined && count >= record.maxRuns;
+	const next = due?.following ?? record.nextRunAt ?? null;
+	return [
+		due?.scheduledFor ?? now,
+		runId,
+		count,
+		Number(capped || record.paused),
+		capped ? null : next,
+		now,
+		record.scheduleId,
 	];
 }
 

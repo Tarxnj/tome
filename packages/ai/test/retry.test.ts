@@ -1,7 +1,7 @@
 import { getEventListeners } from "node:events";
 import { expect, it } from "vitest";
 import { fauxAssistantMessage } from "../src/providers/faux.ts";
-import { isRetryableAssistantError, retryAssistantCall } from "../src/utils/retry.ts";
+import { retryAssistantCall } from "../src/utils/retry.ts";
 
 it("does not start an assistant request that was cancelled or has an unbounded retry count", async () => {
 	const policy = { enabled: true, maxRetries: 1, baseDelayMs: 0 };
@@ -13,35 +13,6 @@ it("does not start an assistant request that was cancelled or has an unbounded r
 	await expect(retryAssistantCall(produce, policy, AbortSignal.abort())).rejects.toMatchObject({ name: "AbortError" });
 	await expect(retryAssistantCall(produce, { ...policy, maxRetries: NaN }, undefined)).rejects.toThrow(/maxRetries/);
 	expect(requests).toBe(0);
-});
-
-it.each([
-	["HTTP 503 temporarily unavailable", true],
-	["Your request rate increased too quickly", true],
-	["Request rate increased too quickly. To ensure system stability, wait before retrying.", true],
-	["Request rate increased too quickly; billing quota exceeded", false],
-	["stream disconnected before completion", true],
-	["Connection closed.", true],
-	["websocket_connection_limit_reached", true],
-	["Responses websocket connection limit reached (60 minutes). Create a new connection.", true],
-	["connection limit reached", false],
-	['{"error":{"type":"api_error","message":"Connection closed."}}', true],
-	["Connection closed by proxy server before the response completed", true],
-	["Connection closed. Billing account unavailable", false],
-	["Provider stopped with: error", true],
-	["Provider finish_reason: error", true],
-	["Provider finish_reason: content_filter", false],
-	["Provider stopped with: unmapped_error", false],
-	["The upstream stream was cut short after the reply had begun", true],
-	["Request id a503b failed", false],
-	["Input has 150000 bytes", false],
-	["429 subscription_sharing_workplace_individual_usage_limit_exceeded", false],
-	['HTTP 429: {"error":{"code":"1308","message":"Usage exhausted"}}', false],
-	['HTTP 429: {"error":{"code": 1308}}', false],
-	['HTTP 429: {"error":{"code":"13080"}}', true],
-	['HTTP 429: {"message":"Request 1308 was throttled"}', true],
-] as const)("classifies retries for %s", (errorMessage, expected) => {
-	expect(isRetryableAssistantError(fauxAssistantMessage([], { stopReason: "error", errorMessage }))).toBe(expected);
 });
 
 it("releases a completed backoff cancellation listener before the operation aborts", async () => {

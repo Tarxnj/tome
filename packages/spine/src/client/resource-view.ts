@@ -1,5 +1,5 @@
 import { isTimerInterval, raceWithAbort } from "../platform.ts";
-import { immutable } from "../state/immutable.ts";
+import { immutable } from "../json-tree.ts";
 import { ListenerSet, notifyObserver } from "../state/observer.ts";
 
 export type ResourceViewSnapshot<T> =

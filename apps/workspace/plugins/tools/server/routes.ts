@@ -1,5 +1,6 @@
 import type { AppExtension } from "../../../src/extensions/app-registry.js";
 import { safeDecodeParam, HttpError, sendJson } from "@tome/spine/http";
+import { WorkspaceUnavailable } from "../../execution/server/remote-workspace.js";
 export const toolsApp: AppExtension = {
 	name: "tools",
 	toolGroups: ["tools"],
@@ -13,11 +14,15 @@ export const toolsApp: AppExtension = {
 						disabledExtensions: options.disabledExtensions ?? [],
 						extensionTools: runtime.extensionTools,
 						agents: await Promise.all(
-							agents.map(async (agent) => ({
-								id: agent.id,
-								selected: agent.enabledTools,
-								available: agent.paused ? [] : await runtime.availableTools(agent, false, true),
-							})),
+							agents.map(async (agent) => {
+								let available: string[] = [];
+								try {
+									if (!agent.paused) available = await runtime.availableTools(agent, false, true);
+								} catch (error) {
+									if (!(error instanceof WorkspaceUnavailable)) throw error;
+								}
+								return { id: agent.id, selected: agent.enabledTools, available };
+							}),
 						),
 					});
 					return true;

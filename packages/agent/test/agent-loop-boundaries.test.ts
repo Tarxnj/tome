@@ -373,3 +373,43 @@ it("hands a deferred request back to the engine if cancellation loses its lease"
 	expect(await outcome()).toMatchObject({ status: "failed", error: { message: "Lost lease" } });
 	expect(settlements).toEqual([]);
 });
+
+it("settles a rejected tool call without running its cancellation callback", async () => {
+	const result = await start({
+		...tools,
+		"tool.exec": async () => {
+			throw new Error("operation failed");
+		},
+		"tool.cancel": async () => {
+			throw new Error("cancellation was unexpected");
+		},
+	});
+	expect(await result.outcome()).toMatchObject({
+		status: "failed",
+		error: { message: "operation failed" },
+	});
+	expect(result.settlements).toEqual(["error:settle"]);
+});
+
+it("keeps the polling error when ordinary deferred cancellation also fails", async () => {
+	const { outcome, settlements } = await start({
+		"turn.callModel": async () => ({
+			kind: "deferred",
+			modelProvider: "test",
+			modelId: "local",
+			handle: 42,
+			pollAfterMs: 0,
+		}),
+		"turn.pollDeferred": async () => {
+			throw new Error("result unavailable");
+		},
+		"turn.cancelDeferred": async () => {
+			throw new Error("cannot clean up");
+		},
+	});
+	expect(await outcome()).toMatchObject({
+		status: "failed",
+		error: { message: "result unavailable" },
+	});
+	expect(settlements).toEqual(["error:settle"]);
+});

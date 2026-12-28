@@ -15,6 +15,8 @@ it("passes real parent, link and histogram identities through an isolated adapte
 	const parent = await guarded.startSpan({ name: "turn" }, (span) => span);
 	const trace = guarded.propagation?.inject(parent);
 	expect(trace).toEqual(source.getSpans()[0]?.context);
+	const rawParent = await source.startSpan({ name: "external" }, (span) => span);
+	expect(guarded.propagation?.inject(rawParent)).toEqual(source.getSpans()[1]?.context);
 	await guarded.propagation?.extract(trace).startSpan({ name: "resume", links: [{ context: parent }] }, (span) => {
 		expect(span.metrics).toBe(guarded.metrics);
 		expect(span.propagation).toBe(guarded.propagation);
@@ -25,7 +27,7 @@ it("passes real parent, link and histogram identities through an isolated adapte
 		span.metrics?.upDownCounter("depth").add(1);
 		span.metrics?.histogram("latency").record(1, {}, span);
 	});
-	const [, resumed] = source.getSpans();
+	const [, , resumed] = source.getSpans();
 	expect(resumed?.parentContext).toEqual(trace);
 	expect(resumed?.links.map((l) => l.context)).toEqual([trace, trace]);
 	expect(resumed?.events[0]?.name).toBe("continued");
@@ -139,4 +141,20 @@ it("observes application failure while a driver delays its own failure", async (
 		() => {},
 	);
 	await expect(context.startSpan({ name: "job" }, () => Promise.reject(original))).rejects.toBe(original);
+});
+
+it("preserves a disabled recorder and starts a fresh trace if extracting a parent fails", async () => {
+	const failed = vi.fn();
+	expect(isolateTelemetry(NOOP_TELEMETRY_CONTEXT, failed)).toBe(NOOP_TELEMETRY_CONTEXT);
+	const source = new InMemoryTelemetryContext();
+	const reason = new Error("invalid carrier");
+	vi.spyOn(source, "extract").mockImplementationOnce(() => {
+		throw reason;
+	});
+	const recorder = isolateTelemetry(source, failed);
+	const root = recorder.propagation?.extract({});
+	expect(root).toBe(recorder);
+	await root?.startSpan({ name: "continued" }, () => true);
+	expect(source.getSpans()[0]?.parentContext).toBeNull();
+	expect(failed).toHaveBeenCalledExactlyOnceWith(reason, "extract");
 });

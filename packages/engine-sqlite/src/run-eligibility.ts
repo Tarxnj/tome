@@ -19,32 +19,28 @@ export function inputIdColumn(field: string) {
 type WorkflowVersions = ReadonlyMap<string, ReadonlyMap<number, WorkflowDefinition>>;
 type SqlClause = { readonly sql: string; readonly params: readonly SqliteValue[] };
 
-export function claimableWorkflows(workflows: WorkflowVersions, missingCodePolicy: "fail" | "wait"): SqlClause {
-	if (workflows.size === 0) return { sql: "0", params: [] };
+/** A scheduled start requires an exact definition. Migration and failure policies only apply to existing runs. */
+export function claimableWorkflows(workflows: WorkflowVersions, policy: "fail" | "wait" | "schedule"): SqlClause {
 	const parts: string[] = [];
 	const params: SqliteValue[] = [];
 	for (const [name, versions] of workflows) {
-		if (missingCodePolicy === "wait") {
-			const versionList = [...versions.keys()];
-			const latest = selectWorkflowVersion(versions);
-			if (versionList.length > 0) {
-				parts.push(`(r.workflow = ? AND r.version IN (${versionList.map(() => "?").join(", ")}))`);
-				params.push(name, ...versionList);
-			}
-			if (latest?.migrate !== undefined) {
-				parts.push("(r.workflow = ? AND r.version < ?)");
-				params.push(name, latest.version ?? 1);
-			}
-		} else {
-			let maxVersion = 0;
-			for (const v of versions.keys()) {
-				if (v > maxVersion) maxVersion = v;
-			}
+		const latest = selectWorkflowVersion(versions);
+		if (!latest) continue;
+		if (policy === "fail") {
 			parts.push("(r.workflow = ? AND r.version <= ?)");
-			params.push(name, maxVersion);
+			params.push(name, latest.version ?? 1);
+			continue;
+		}
+		const keys = [...versions.keys()];
+		const anyVersion = policy === "schedule" ? "r.version IS NULL OR " : "";
+		parts.push(`(r.workflow = ? AND (${anyVersion}r.version IN (${keys.map(() => "?").join(", ")})))`);
+		params.push(name, ...keys);
+		if (policy === "wait" && latest.migrate) {
+			parts.push("(r.workflow = ? AND r.version < ?)");
+			params.push(name, latest.version ?? 1);
 		}
 	}
-	return { sql: parts.length > 0 ? `(${parts.join(" OR ")})` : "0", params };
+	return { sql: parts.length ? `(${parts.join(" OR ")})` : "0", params };
 }
 
 export function claimableSuspensions(

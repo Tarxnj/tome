@@ -31,21 +31,29 @@ function nameKey(name: string) {
 }
 
 export function rankDocuments(query: string, documents: readonly SearchDocument[], limit: number): string[] {
+	return rankedDocuments(query, documents, limit).map(({ name }) => name);
+}
+
+export function rankedDocuments<T extends SearchDocument>(query: string, documents: readonly T[], limit: number): T[] {
 	const literal = query.trim();
 	if (!documents.length || limit <= 0 || !/[\p{L}\p{N}]/u.test(literal)) return [];
-	if (limit === 1 && documents.some(({ name }) => name === literal)) return [literal];
+	if (limit === 1) {
+		const exactMatch = documents.find(({ name }) => name === literal);
+		if (exactMatch) return [exactMatch];
+	}
 	const terms = [...new Set(tokenize(query))];
 	const exact = nameKey(literal);
 	const rows = documents.map((document) => {
+		const separator = document.name.lastIndexOf("__");
 		const tokens = tokenize(document.text),
 			counts = new Map<string, number>();
 		for (const token of tokens) counts.set(token, (counts.get(token) ?? 0) + 1);
 		return {
 			counts,
 			length: tokens.length,
-			fullName: document.name,
+			document,
 			name: new Set(tokenize(document.name)),
-			local: tokenize(document.name.split("__").at(-1) ?? document.name),
+			local: tokenize(separator < 0 ? document.name : document.name.slice(separator + 2)),
 			namespace: new Set(tokenize(document.namespaceText ?? "")),
 		};
 	});
@@ -71,10 +79,10 @@ export function rankDocuments(query: string, documents: readonly SearchDocument[
 				if (weight > 0) covered++;
 				score += importance * weight;
 			}
-			const name = row.fullName;
+			const { name } = row.document;
 			const key = nameKey(name);
 			return {
-				name,
+				document: row.document,
 				score:
 					score > 0 && row.local.length && row.local.every((term) => terms.includes(term)) ? score + bonus : score,
 				covered,
@@ -84,5 +92,5 @@ export function rankDocuments(query: string, documents: readonly SearchDocument[
 		.filter((item) => item.exact || item.score > 0)
 		.sort((a, b) => b.exact - a.exact || b.covered - a.covered || b.score - a.score)
 		.slice(0, limit)
-		.map((item) => item.name);
+		.map((item) => item.document);
 }

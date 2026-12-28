@@ -66,6 +66,21 @@ test("backups preserve a database and imports can restore a selected conversatio
 		await run("import", destination, archive, "--prefix", "restore", "--table-prefix", "tome_");
 		await run("import", destination, archive, "--prefix", "restore", "--no-verify");
 		expect(await run("inspect", destination)).toContain("Conversations: 1");
+		await run("import", destination, archive);
+		await run("import", destination, archive);
+		expect(JSON.parse(await run("inspect", destination, "--json", "--store-prefix", "unused_"))).toMatchObject({
+			conversations: 0,
+			activeRuns: 0,
+			progressCheckpoints: 0,
+			entries: 0,
+		});
+		expect(JSON.parse(await run("inspect", destination, "--json", "--store-prefix", "TOME_"))).toMatchObject({
+			conversations: 2,
+		});
+		expect(JSON.parse(await run("inspect", backup, "--json", "--engine-prefix", "Tome_Engine_"))).toMatchObject({
+			schedules: 1,
+			engineRunsByStatus: { queued: 1 },
+		});
 	} finally {
 		output.mockRestore();
 		await rm(dir, { recursive: true, force: true });

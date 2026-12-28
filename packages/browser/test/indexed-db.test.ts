@@ -1,3 +1,5 @@
+import { createModels } from "@tome/ai";
+import { openBrowserRuntime } from "../src/index.ts";
 import { IDBFactory, IDBObjectStore, IDBKeyRange } from "fake-indexeddb";
 import { afterEach, expect, it, vi } from "vitest";
 import { openIndexedDbSqlite } from "../src/sqlite.ts";
@@ -198,5 +200,65 @@ it("can read a transaction without room for a new database image but refuses unp
 		expect(await restored.get("SELECT * FROM data")).toEqual({ v: 1 });
 	} finally {
 		await restored.close();
+	}
+});
+
+it("opens the selected IndexedDB driver once even if the caller changes it during initialization", async () => {
+	const { sqlite, install, held } = await setup();
+	let reads = 0;
+	const host = await openBrowserRuntime({
+		name: "app",
+		sqlite,
+		runtime: { models: createModels() },
+		get storage() {
+			return ++reads === 1 ? ("indexeddb" as const) : ("opfs" as const);
+		},
+	});
+	try {
+		expect(await host.engine.getRun("unknown")).toBeUndefined();
+	} finally {
+		await host.close();
+	}
+	expect(reads).toBe(1);
+	expect(held()).toBe(false);
+	expect(install).not.toHaveBeenCalled();
+});
+
+it("does not persist an unchanged database image again", async () => {
+	const { open } = await setup();
+	const db = await open();
+	try {
+		await db.exec("CREATE TABLE notes(id INTEGER PRIMARY KEY)");
+		const write = vi.spyOn(IDBObjectStore.prototype, "put");
+		await db.exec("SELECT id FROM notes");
+		expect(write).not.toHaveBeenCalled();
+	} finally {
+		await db.close();
+	}
+});
+it("drops the Web Lock after the backing store closes while opening the snapshot", async () => {
+	const { open, held } = await setup();
+	const all = IDBObjectStore.prototype.getAllKeys;
+	vi.spyOn(IDBObjectStore.prototype, "getAllKeys").mockImplementationOnce(function (this: IDBObjectStore) {
+		const db = this.transaction.db;
+		const result = all.call(this);
+		this.transaction.addEventListener("complete", () => db.onclose?.(new Event("close")));
+		return result;
+	});
+	await expect(open()).rejects.toThrow("connection closed");
+	expect(held()).toBe(false);
+});
+
+it("leaves a newer IndexedDB schema intact and releases ownership on version mismatch", async () => {
+	const { open, held } = await setup();
+	const upgraded = await request(indexedDB.open("tome:sqlite:notes", 2));
+	upgraded.close();
+	await expect(open()).rejects.toMatchObject({ name: "VersionError" });
+	expect(held()).toBe(false);
+	const current = await request(indexedDB.open("tome:sqlite:notes"));
+	try {
+		expect(current.version).toBe(2);
+	} finally {
+		current.close();
 	}
 });

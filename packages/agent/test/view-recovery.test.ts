@@ -1,3 +1,4 @@
+import { BACKGROUND_CONTEXT } from "@tome/spine/context";
 import { createModels } from "@tome/ai";
 import type { ObservationPosition } from "@tome/spine/state";
 import { expect, it, vi } from "vitest";
@@ -155,6 +156,108 @@ it("keeps the original page cursor while a snapshot is being read", async () => 
 		expect(page.entries.map((e) => e.kind)).toEqual(["two"]);
 		expect(page.hasMore).toBe(true);
 	} finally {
+		await runtime.close();
+	}
+});
+
+it.each(["stream", "store"])("releases subscriptions returned after the %s closed the source", async (stage) => {
+	const runtime = createRuntime({ models: createModels() });
+	try {
+		const chat = await runtime.createConversation();
+		const release = vi.fn(),
+			drop = vi.fn(),
+			empty = vi.fn();
+		const source = new ConversationViewSource(
+			{
+				...chat,
+				subscribe() {
+					if (stage === "stream") source.close();
+					return release;
+				},
+			},
+			() => ({ tools: [] }),
+			async () => ({ ...(await chat.snapshot()), state: {} }),
+			() => {
+				if (stage === "store") source.close();
+				return drop;
+			},
+			empty,
+		);
+		const watch = await source.watch();
+		expect(await watch.closed).toEqual({ kind: "ended" });
+		expect(release).toHaveBeenCalledOnce();
+		expect(drop).toHaveBeenCalledTimes(stage === "store" ? 1 : 0);
+		expect(empty).toHaveBeenCalledOnce();
+	} finally {
+		await runtime.close();
+	}
+});
+it("keeps the attached observer after a second viewer supplies an invalid interval or cancels", async () => {
+	await using f = await view(async () => position(1));
+	const watch = await f.source.watch();
+	await expect(f.source.watch({ pollIntervalMs: -1 })).rejects.toThrow(/interval/i);
+	await expect(f.source.watch({}, { ...BACKGROUND_CONTEXT, abortSignal: AbortSignal.abort() })).rejects.toThrow();
+	expect(f.empty).not.toHaveBeenCalled();
+	await watch.stop();
+	expect(f.empty).toHaveBeenCalledOnce();
+});
+it.each(["return", "reject"])(
+	"keeps at most one cursor poll in flight and ignores its late %s after detach",
+	async (outcome) => {
+		const pending = Promise.withResolvers<ObservationPosition>();
+		const cursor = vi.fn(async () => position(1));
+		await using f = await view(cursor);
+		const watch = await f.source.watch({ pollIntervalMs: 20 });
+		cursor.mockReturnValue(pending.promise);
+		await vi.advanceTimersByTimeAsync(75);
+		expect(cursor).toHaveBeenCalledTimes(2);
+		await watch.stop();
+		if (outcome === "return") pending.resolve(position(2));
+		else pending.reject(Error("closed"));
+		await vi.advanceTimersByTimeAsync(60);
+		expect(cursor).toHaveBeenCalledTimes(2);
+		expect(f.read).toHaveBeenCalledOnce();
+		expect(f.report).not.toHaveBeenCalled();
+	},
+);
+it("updates a browser observer and ignores late commit notices after detach", async () => {
+	const runtime = createRuntime({ models: createModels() });
+	const clear = vi.fn();
+	try {
+		const chat = await runtime.createConversation();
+		const current = await chat.snapshot();
+		const cursor = vi.fn(async () => position(1)).mockRejectedValueOnce(Error("no position"));
+		let changed = () => {};
+		let revision = 0;
+		const source = new ConversationViewSource(
+			chat,
+			() => ({ tools: [] }),
+			async () => ({ ...current, state: { revision } }),
+			(fn) => {
+				changed = fn;
+				return () => {};
+			},
+			undefined,
+			cursor,
+		);
+		const observed = Promise.withResolvers<number>();
+		vi.stubGlobal("setInterval", () => 3);
+		vi.stubGlobal("clearInterval", clear);
+		const view = await source.observe({
+			advance(call) {
+				if (call.kind === "value") observed.resolve(Number(call.value.state.revision));
+			},
+			end() {},
+		});
+		revision++;
+		changed();
+		expect(await observed.promise).toBe(1);
+		view.detach();
+		changed();
+		expect(clear).toHaveBeenCalledWith(3);
+		expect(cursor).toHaveBeenCalledTimes(2);
+	} finally {
+		vi.unstubAllGlobals();
 		await runtime.close();
 	}
 });

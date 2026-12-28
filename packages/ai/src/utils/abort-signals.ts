@@ -15,7 +15,7 @@ export function combineAbortSignals(signals: readonly (AbortSignal | undefined)[
 	for (const signal of active) {
 		const abort = () => {
 			dispose();
-			if (!controller.signal.aborted) controller.abort(signal.reason);
+			controller.abort(signal.reason);
 		};
 		signal.addEventListener("abort", abort, { once: true });
 		cleanups.push(() => signal.removeEventListener("abort", abort));

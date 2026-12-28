@@ -133,7 +133,8 @@ describe("progress commits", () => {
 it.each([
 	["before \x1b]8;;https://example.invalid\x07click\x1b]8;;\x1b\\ after", "before click after"],
 	["A\x1b]0;title\x1b\\B\x07C", "ABC"],
-])("output sanitization selects the first control-string terminator in %j", (input, expected) => {
+	["before\x1b[2 qafter", "beforeafter"],
+])("output sanitization preserves text around terminal controls in %j", (input, expected) => {
 	expect(sanitizeOutput(input)).toBe(expected);
 });
 

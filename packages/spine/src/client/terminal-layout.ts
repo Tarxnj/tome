@@ -1,4 +1,4 @@
-import { clipTerminal, columns, plain, terminalWidth, wrapTerminal } from "./terminal-text.ts";
+import { cellAt, clipTerminal, columns, plain, terminalWidth, wrapTerminal } from "./terminal-text.ts";
 
 /** A reusable view measured in terminal cells. Render it again after a resize. */
 export type TerminalBlock = (width: number) => readonly string[];
@@ -70,10 +70,10 @@ export function terminalTable(
 ): TerminalBlock {
 	if (!headers.length || rows.some((row) => row.length !== headers.length))
 		throw new Error("Match the table columns to each row.");
-	const titles = headers.map((header) => plain(header.title));
+	const titles = Array.from(headers, (header) => plain(header.title));
 	const data = rows.map((row) => row.map((cell) => plain(String(cell ?? "–"))));
 	const preferred = titles.map((title, i) =>
-		data.reduce((widest, row) => Math.max(widest, terminalWidth(row[i] ?? "")), terminalWidth(title)),
+		data.reduce((widest, row) => Math.max(widest, terminalWidth(cellAt(row, i))), terminalWidth(title)),
 	);
 	return (width) => {
 		if (!columns(width)) return [];
@@ -93,9 +93,9 @@ export function terminalTable(
 			sizes[index] = 4 + amount;
 			extra -= amount;
 		}
-		sizes[0] = (sizes[0] ?? 0) + extra;
+		sizes[0] = cellAt(sizes, 0) + extra;
 		const format = (line: string[]) =>
-			line.map((cell, index) => fit(cell, sizes[index] ?? 0, headers[index]?.align)).join("  ");
+			line.map((cell, index) => fit(cell, cellAt(sizes, index), headers[index]?.align)).join("  ");
 		return [format(titles), sizes.map((size) => "─".repeat(size)).join("  "), ...data.map(format)];
 	};
 }

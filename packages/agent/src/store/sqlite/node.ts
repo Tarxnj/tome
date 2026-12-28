@@ -1,21 +1,12 @@
 import { openNodeSqliteDatabase, type NodeSqliteDatabaseOptions } from "@tome/spine/sqlite/node";
 import { SqliteConversationStore, type SqliteStoreOptions } from "./conversation-store.ts";
 
+/** Open and own a standalone connection. Use SqliteConversationStore.open(db) to share one. */
 export async function openNodeSqliteStore(
 	path: string,
-	options: NodeSqliteDatabaseOptions & SqliteStoreOptions = {},
+	options: NodeSqliteDatabaseOptions & Omit<SqliteStoreOptions, "ownsDb"> = {},
 ): Promise<SqliteConversationStore> {
-	const db = await openNodeSqliteDatabase(path, options);
-	try {
-		return await SqliteConversationStore.open(db, {
-			...options,
-			readOnly: db.readOnly,
-			ownsDb: options.ownsDb ?? true,
-		});
-	} catch (error) {
-		if (options.ownsDb === false) {
-			await db.close().catch(() => process.emitWarning("Failed to close SQLite after store setup failed."));
-		}
-		throw error;
-	}
+	const settings = { ...options };
+	const db = await openNodeSqliteDatabase(path, settings);
+	return SqliteConversationStore.open(db, { ...settings, readOnly: db.readOnly, ownsDb: true });
 }

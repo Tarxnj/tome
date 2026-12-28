@@ -6,15 +6,9 @@ import type { ChildRunOptions, EngineJsonValue, RunOutcome, SignalSubscription }
 import type { JsonObject, JsonValue } from "@tome/spine/json";
 import type { ExecutionEnv, ShellOutputSkip, ShellOutputWindow } from "@tome/environments";
 import type { Static, TSchema } from "typebox";
-import type {
-	EntryQuery,
-	EntryRecord,
-	StateDefinition,
-	Cursor,
-	ForkStatePolicy,
-	Page,
-} from "../conversations/conversation-records.ts";
-import type { ConversationId, EntryId } from "../conversations/record-ids.ts";
+import type { ForkStatePolicy } from "../conversations/conversation-records.ts";
+import type { ConversationAccess } from "../conversations/state.ts";
+import type { ConversationId } from "../conversations/record-ids.ts";
 import type { ToolExecutionMode } from "../agents/agent-options.ts";
 import type { RegistrySnapshot, ResolvedAgent } from "../extensions/agent-extension.ts";
 
@@ -113,7 +107,7 @@ type MemoValue<T> = T extends null | boolean | number | string
 				: never;
 
 /** Services scoped to one call, including progress reporting, nested calls and suspension. */
-export type ToolExecutionApi<D = unknown, C = unknown> = {
+export type ToolExecutionApi<D = unknown, C = unknown> = ConversationAccess & {
 	readonly conversationId: ConversationId;
 	readonly runId: string;
 	readonly callId: string;
@@ -126,13 +120,6 @@ export type ToolExecutionApi<D = unknown, C = unknown> = {
 	readonly wake?: ToolWake;
 	agent(context?: Context): Promise<ResolvedAgent>;
 	now(): number;
-	entry(id: EntryId, context?: Context): Promise<EntryRecord | undefined>;
-	entries(
-		query?: Omit<EntryQuery, "conversationId">,
-		limit?: number,
-		cursor?: Cursor,
-		context?: Context,
-	): Promise<Page<EntryRecord, Cursor>>;
 	/** Available when the engine supports activity-owned children.
 	 * Keys are scoped to this tool call. Replay reuses the first child's input and result.
 	 */
@@ -149,16 +136,6 @@ export type ToolExecutionApi<D = unknown, C = unknown> = {
 	};
 	diagnostic(diagnostic: ToolDiagnostic): void;
 	details(value: D): void;
-	getState<T = JsonValue>(namespace: string, context?: Context): Promise<T | undefined>;
-	putState<T = JsonValue>(
-		namespace: string,
-		value: T,
-		options?: { readonly forkPolicy?: ForkStatePolicy },
-		context?: Context,
-	): Promise<void>;
-	readState<T>(state: StateDefinition<T>, context?: Context): Promise<T>;
-	writeState<T>(state: StateDefinition<T>, value: T, context?: Context): Promise<void>;
-	updateState<T>(state: StateDefinition<T>, updater: (current: T) => T, context?: Context): Promise<T>;
 	getMemo<T = JsonValue>(key: string, context?: Context): Promise<T | undefined>;
 	putMemo<T = JsonValue>(
 		key: string,

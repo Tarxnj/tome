@@ -6,6 +6,60 @@ import { expect, it, vi } from "vitest";
 import { AgentContextState } from "../../../src/agent-context.js";
 import { startServer } from "../../../test/host/fixtures/test-server.js";
 
+it("preserves a tool that finished a reply across another run and a fork, without promoting its preamble", async () => {
+	const {
+		server: { runtime },
+	} = await startServer();
+	const chat = await runtime.createChannel({ agentId: "agent-tome" });
+	const store = runtime.store;
+	const id = conversationId(chat.runtimeConversationId);
+	const request = (runId: string) =>
+		store.admitSubmission(id, { type: "input", content: runId }, { now: Date.now(), runIdFactory: () => runId });
+	const call = async (name: string) => {
+		const action = fauxToolCall("read", { path: name }, { id: "reused" });
+		const [answer] = await store.appendEntries(id, [
+			{
+				kind: AssistantEntry.kind,
+				model: [fauxAssistantMessage([fauxText(name), action], { stopReason: "toolUse" })],
+			},
+			{
+				kind: ToolResultEntry.kind,
+				model: [
+					{
+						role: "toolResult",
+						toolCallId: action.id,
+						toolName: action.name,
+						timestamp: Date.now(),
+						content: [fauxText("saved")],
+						isError: false,
+					},
+				],
+			},
+		]);
+		if (!answer) throw new Error("Missing tool request");
+		return answer.id;
+	};
+	await request("first");
+	await call("Preamble");
+	const last = await call("Summary");
+	await store.settleRun(id, {
+		runId: "first",
+		settlement: { status: "done", answerEntryId: last },
+		afterFailedRun: "drain",
+		now: Date.now(),
+	});
+	async function answers(channel: string) {
+		const detail = await runtime.getChannelDetail(channel);
+		return detail?.messages.filter((m) => m.isToolAnswer).map((m) => m.content);
+	}
+	expect(await answers(chat.id)).toEqual(["Summary"]);
+	const fork = await runtime.forkChannel(chat.id);
+	await request("second");
+	await call("More");
+	expect(await answers(chat.id)).toEqual(["Summary"]);
+	expect(await answers(fork.id)).toEqual(["Summary"]);
+});
+
 it("branches at a tool call outside recent history with its matching results only", async () => {
 	const { server } = await startServer();
 	const chat = await server.runtime.createChannel({ agentId: "agent-tome" });

@@ -1,8 +1,7 @@
 import { useLabels } from "@/lib/language";
 import { useMachineList } from "../../execution/web/machine-list";
-import { DeviceSettingsSchema } from "@tome/shared";
+import { DeviceSettingsSchema, type Agent, type ChannelSummary } from "@tome/shared";
 import type { Navigate } from "../../../web/src/lib/workspace-routes";
-import type { Agent, ChannelSummary } from "@tome/shared";
 import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { ComputerIcon, ArrowDown01Icon, SmartPhone01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";

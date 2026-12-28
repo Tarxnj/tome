@@ -19,6 +19,8 @@ test.skipIf(process.platform === "win32")(
 				server.once("error", reject);
 				server.listen(path, resolve);
 			});
+			const env = new NodeExecutionEnv({ cwd: directory });
+			expect(getOrThrow(await env.listFiles(".", {}, context))).toEqual({ entries: [], truncated: false });
 			const watcher = getOrThrow(
 				await new NodeExecutionEnv({ cwd: directory, watch: { mode: "native" } }).watch(
 					[{ path: "endpoint" }],

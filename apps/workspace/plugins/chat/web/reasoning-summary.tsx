@@ -125,8 +125,16 @@ function StandardReplyStatus({ seconds, phase }: ReplyStatusProps) {
 	);
 }
 
-export function ReasoningSummary({ summary, active, live }: { summary: string; active?: boolean; live?: boolean }) {
-	const [expanded, setExpanded] = useState(Boolean(live));
+export function ReasoningSummary({
+	summary,
+	active,
+	defaultOpen = false,
+}: {
+	summary: string;
+	active?: boolean;
+	defaultOpen?: boolean;
+}) {
+	const [expanded, setExpanded] = useState(defaultOpen);
 	const hasSummary = Boolean(summary.trim());
 	const seconds = useElapsedSeconds(!!active);
 	const status = active && <ReplyStatus seconds={seconds} phase={hasSummary ? "summary" : "thinking"} />;

@@ -188,3 +188,25 @@ test("keeps values and their originating contexts paired across queue compaction
 	expect(await watch.closed).toEqual({ kind: "ended" });
 	expect(seen).toEqual(sources.map((_, i) => i));
 });
+
+test("ignores a late listener rejection and an abort registration after stop", async () => {
+	const detach = vi.fn(),
+		report = vi.fn(),
+		source = new AbortController();
+	const watch = new NativeWatch(0, detach, report);
+	const gate = Promise.withResolvers<void>(),
+		started = Promise.withResolvers<void>();
+	watch.start(async () => {
+		started.resolve();
+		await gate.promise;
+	});
+	watch.advance(1, context);
+	await started.promise;
+	expect(await watch.stop()).toEqual({ kind: "stopped" });
+	watch.observeAbort(source.signal);
+	expect(getEventListeners(source.signal, "abort")).toEqual([]);
+	gate.reject(Error("listener already stopped"));
+	await new Promise<void>((resolve) => setImmediate(resolve));
+	expect(report).not.toHaveBeenCalled();
+	expect(detach).toHaveBeenCalledOnce();
+});

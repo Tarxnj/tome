@@ -8,7 +8,7 @@ Source: [`packages/agent/src/runtime/activity-host.ts`](../../../../../packages/
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/agent/src/runtime/activity-host.ts#L33).
+[Source declaration](../../../../../packages/agent/src/runtime/activity-host.ts#L31).
 
 ```ts
 export interface ActivityHost {
@@ -20,7 +20,7 @@ export interface ActivityHost {
 	readonly models: () => Models;
 	readonly registry: RegistryReader;
 	readonly env: (target: EnvTarget, context: Context) => Promise<ExecutionEnv | undefined>;
-	readonly settings: () => ResolvedRuntimeSettings;
+	readonly settings: (contextWindow?: number) => ResolvedRuntimeSettings;
 	readonly now: () => number;
 	readonly report: (error: unknown, info: ReportInfo, context?: Context) => void;
 	readonly telemetry: TelemetryContext;
@@ -41,26 +41,26 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `store` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L34) |
-| `engine` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L35) |
-| `wakeGate` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L47) |
-| `gateRegistryToken` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L48) |
-| `stream` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L49) |
-| `models` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L50) |
-| `registry` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L51) |
-| `env` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L52) |
-| `settings` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L53) |
-| `now` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L54) |
-| `report` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L55) |
-| `telemetry` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L56) |
-| `contextCache` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L57) |
-| `providerSessionIds` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L58) |
-| `resolveAgent` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L59) |
-| `ensureProviderSessionId` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L60) |
-| `makeHookApi` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L61) |
-| `contextFor` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L68) |
-| `withStepSpan` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L69) |
-| `close` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L70) |
+| `store` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L32) |
+| `engine` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L33) |
+| `wakeGate` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L45) |
+| `gateRegistryToken` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L46) |
+| `stream` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L47) |
+| `models` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L48) |
+| `registry` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L49) |
+| `env` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L50) |
+| `settings` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L51) |
+| `now` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L52) |
+| `report` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L53) |
+| `telemetry` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L54) |
+| `contextCache` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L55) |
+| `providerSessionIds` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L56) |
+| `resolveAgent` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L57) |
+| `ensureProviderSessionId` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L58) |
+| `makeHookApi` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L59) |
+| `contextFor` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L66) |
+| `withStepSpan` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L67) |
+| `close` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L68) |
 
 Referenced declarations: [`ActivityContext`](../../core/engine/durable-engine.md#symbol-activitycontext), [`Context`](../../spine/context/index.md#symbol-context), [`ContextCache`](../agents/model-context.md#symbol-contextcache), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`ConversationStore`](../store/conversation-store.md#symbol-conversationstore), [`DurableEngine`](../../core/engine/durable-engine.md#symbol-durableengine), [`EnvTarget`](runtime-options.md#symbol-envtarget), [`ExecutionEnv`](../../environments/execution-env.md#symbol-executionenv), [`HookApi`](../extensions/hooks.md#symbol-hookapi), [`LiveStreamSink`](../stream/index.md#symbol-livestreamsink), [`Models`](../../ai/model-registry.md#symbol-models), [`RegistryReader`](../extensions/agent-extension.md#symbol-registryreader), [`ReportInfo`](runtime-options.md#symbol-reportinfo), [`ResolvedAgent`](../extensions/agent-extension.md#symbol-resolvedagent), [`ResolvedRuntimeSettings`](../agents/agent-options.md#symbol-resolvedruntimesettings), [`TelemetryContext`](../../telemetry/index.md#symbol-telemetrycontext), [`ToolWakePayload`](../execution/workflow-steps.md#symbol-toolwakepayload).
 
@@ -68,7 +68,7 @@ Referenced declarations: [`ActivityContext`](../../core/engine/durable-engine.md
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/runtime/activity-host.ts#L88).
+[Source declaration](../../../../../packages/agent/src/runtime/activity-host.ts#L86).
 
 ```ts
 export type CreateActivityHostOptions<T extends ToolRegistration = ToolRegistration> = {
@@ -93,7 +93,7 @@ Referenced declarations: [`ActivityHost`](activity-host.md#symbol-activityhost),
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/runtime/activity-host.ts#L106).
+[Source declaration](../../../../../packages/agent/src/runtime/activity-host.ts#L104).
 
 ```ts
 export declare function createActivityHost<T extends ToolRegistration = ToolRegistration>(options: CreateActivityHostOptions<T>): ActivityHost;

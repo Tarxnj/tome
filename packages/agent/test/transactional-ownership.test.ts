@@ -132,3 +132,101 @@ it("validates all admissions before applying any participant effects", async () 
 		await store.close();
 	}
 });
+
+it("rechecks an owner's lifetime when the transaction commits", async () => {
+	const store = new MemoryConversationStore();
+	const engine = new InProcessEngine();
+	engine.register({ workflows: [waiting], activities: {} });
+	try {
+		await engine.startRun(request("owner"));
+		await expect(
+			store.transaction(async (tx) => {
+				expect(await engine.canOwnConversation("owner", tx.scope)).toBe(true);
+				await engine.cancelRun("owner");
+				await tx.store.createConversation();
+			}),
+		).rejects.toThrow(/no longer active/);
+		expect((await store.listConversations(1)).items).toEqual([]);
+		await engine.close();
+		await expect(store.transaction((tx) => engine.startRunInTransaction(tx, request("new")))).rejects.toThrow(
+			/closed/,
+		);
+	} finally {
+		await engine.close();
+		await store.close();
+	}
+});
+
+it("does not bind a delayed conversation to a replacement that reuses an evicted owner ID", async () => {
+	const entered = Promise.withResolvers<void>(),
+		release = Promise.withResolvers<void>();
+	const attempts: (string | undefined)[] = [];
+	const engine = new InProcessEngine({
+		maxSettledRuns: 0,
+		terminalParticipants: [
+			{
+				async beforeStart({ runId, parentRunId }) {
+					if (runId === "turn") {
+						attempts.push(parentRunId);
+						if (parentRunId) {
+							entered.resolve();
+							await release.promise;
+						}
+					}
+				},
+				beforeTerminal() {},
+			},
+		],
+	});
+	engine.register({ workflows: [waiting], activities: {} });
+	try {
+		await engine.startRun(request("owner"));
+		const pending = engine.startRunForOwner("owner", request("turn"));
+		await entered.promise;
+		await engine.cancelRun("owner", "gone");
+		expect(await engine.getRun("owner")).toBeUndefined();
+		await engine.startRun(request("owner"));
+		release.resolve();
+		expect(await pending).toEqual({ runId: "turn", created: true });
+		expect(attempts).toEqual(["owner", undefined]);
+		expect(await engine.getRunRecord("turn")).not.toHaveProperty("parentRunId");
+		await engine.cancelRun("owner");
+		expect(await engine.getRun("turn")).toEqual({ status: "running" });
+	} finally {
+		release.resolve();
+		await engine.close();
+	}
+});
+
+it("keeps the transactional winner when two admission paths reserve the same ID", async () => {
+	const store = new MemoryConversationStore();
+	const entered = Promise.withResolvers<void>(),
+		release = Promise.withResolvers<void>();
+	const engine = new InProcessEngine({
+		terminalParticipants: [
+			{
+				async beforeStart(_, scope) {
+					if (scope.kind === "memory" && !scope.applicationScope) {
+						entered.resolve();
+						await release.promise;
+					}
+				},
+				beforeTerminal() {},
+			},
+		],
+	});
+	engine.register({ workflows: [waiting], activities: {} });
+	try {
+		const pending = engine.startRun(request("race"));
+		await entered.promise;
+		const started = await store.transaction((tx) => engine.startRunInTransaction(tx, request("race")));
+		expect(started.created).toBe(true);
+		release.resolve();
+		expect((await pending).created).toBe(false);
+		expect(await engine.listRunRecords()).toHaveLength(1);
+	} finally {
+		release.resolve();
+		await engine.close();
+		await store.close();
+	}
+});

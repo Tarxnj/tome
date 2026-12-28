@@ -1,7 +1,7 @@
 import { observeResponse, streamObserver, sdkFetch, ResponseObserverError } from "../../internal/stream-cleanup.ts";
 import { requestPayload } from "../../internal/request-payload.ts";
 import { cancelStream } from "../../utils/abort.ts";
-import { emptyUsage } from "../../internal/assistant-message.ts";
+import { emptyUsage, emitToolDelta } from "../../internal/assistant-message.ts";
 import { isRecord } from "../../internal/is-record.ts";
 import { clientKey } from "../../internal/openai-client-key.ts";
 import { inputTokens, tokenCount } from "../../internal/usage.ts";
@@ -66,7 +66,7 @@ type RawUsage = {
 type ToolInput =
 	| { kind: "json"; arguments: ToolCallArgumentsStream }
 	| { kind: "custom"; property: string; pending?: string; jsonBuffer: GrammarToolInputJsonBuffer };
-type ToolState = { streamIndex?: number; input: ToolInput };
+type ToolState = { block: ToolCall; position: number; input: ToolInput };
 function rawDetail(error: unknown): string | undefined {
 	try {
 		const body = isRecord(error) ? error.error : undefined;
@@ -111,20 +111,18 @@ function mergeDetail(details: ReasoningDetail[], incoming: ReasoningDetail): voi
 	const sameIndex =
 		previous !== undefined &&
 		(previous.index === undefined || incoming.index === undefined || previous.index === incoming.index);
-	if (
-		sameIndex &&
-		((previous.type === "reasoning.text" && incoming.type === "reasoning.text") ||
-			(previous.type === "reasoning.summary" && incoming.type === "reasoning.summary"))
-	) {
-		if (previous.type === "reasoning.text" && incoming.type === "reasoning.text") {
-			previous.text += incoming.text;
-			if (incoming.signature) previous.signature ||= incoming.signature;
-		} else if (previous.type === "reasoning.summary" && incoming.type === "reasoning.summary")
-			previous.summary += incoming.summary;
-		if (incoming.id !== undefined) previous.id ??= incoming.id;
-		if (incoming.index !== undefined) previous.index ??= incoming.index;
-		if (incoming.format !== undefined) previous.format ||= incoming.format;
-	} else details.push({ ...incoming });
+	if (sameIndex && previous.type === "reasoning.text" && incoming.type === "reasoning.text") {
+		previous.text += incoming.text;
+		if (incoming.signature) previous.signature ||= incoming.signature;
+	} else if (sameIndex && previous.type === "reasoning.summary" && incoming.type === "reasoning.summary") {
+		previous.summary += incoming.summary;
+	} else {
+		details.push({ ...incoming });
+		return;
+	}
+	if (incoming.id !== undefined) previous.id ??= incoming.id;
+	if (incoming.index !== undefined) previous.index ??= incoming.index;
+	if (incoming.format !== undefined) previous.format ||= incoming.format;
 }
 export const stream: StreamFunction<"openai-completions", OpenAICompletionsOptions> = (
 	model,
@@ -216,8 +214,8 @@ export const stream: StreamFunction<"openai-completions", OpenAICompletionsOptio
 			let nativeReason: string | undefined;
 			// Parser state stays separate so partial messages contain only serializable tool calls.
 			const states = new Map<ToolCall, ToolState>();
-			const byIndex = new Map<number, ToolCall>(),
-				byId = new Map<string, ToolCall>();
+			const byIndex = new Map<number, ToolState>(),
+				byId = new Map<string, ToolState>();
 			const blocks = output.content;
 			const position = (block: AssistantMessage["content"][number]) => output.content.indexOf(block);
 			const thinkingBlock = (signature: string): ThinkingContent => {
@@ -301,38 +299,34 @@ export const stream: StreamFunction<"openai-completions", OpenAICompletionsOptio
 				for (const call of delta.tool_calls ?? []) {
 					const index = typeof call.index === "number" ? call.index : undefined;
 					const name = call.function?.name ?? call.custom?.name ?? "";
-					const indexed = index === undefined ? undefined : byIndex.get(index);
-					let block =
-						(indexed && (!indexed.id || !call.id || indexed.id === call.id) ? indexed : undefined) ??
-						(call.id ? byId.get(call.id) : undefined);
-					if (!block) {
+					let state = call.id ? byId.get(call.id) : undefined;
+					if (!state && index !== undefined) {
+						const indexed = byIndex.get(index);
+						if (!call.id || !indexed?.block.id) state = indexed;
+					}
+					if (!state) {
 						const property = call.custom && !call.function ? (grammar.get(name) ?? "input") : undefined;
-						block = {
+						const block: ToolCall = {
 							type: "toolCall",
 							id: call.id || "",
 							name,
 							arguments: property === undefined ? {} : { [property]: "" },
 						};
-						states.set(block, {
-							...(index !== undefined && { streamIndex: index }),
+						state = {
+							block,
+							position: blocks.push(block) - 1,
 							input:
 								property === undefined
 									? { kind: "json", arguments: new ToolCallArgumentsStream() }
 									: { kind: "custom", property, jsonBuffer: { input: "", started: false, closed: false } },
-						});
-						if (index !== undefined) byIndex.set(index, block);
-						if (call.id) byId.set(call.id, block);
-						blocks.push(block);
-						events.push({ type: "toolcall_start", contentIndex: position(block), partial: output });
+						};
+						states.set(block, state);
+						events.push({ type: "toolcall_start", contentIndex: state.position, partial: output });
 					}
-					const state = states.get(block);
-					if (!state) throw new Error("Missing tool call state");
-					if (index !== undefined && state.streamIndex === undefined) {
-						state.streamIndex = index;
-						byIndex.set(index, block);
-					}
+					const { block } = state;
+					if (index !== undefined) byIndex.set(index, state);
 					if (call.id) {
-						byId.set(call.id, block);
+						byId.set(call.id, state);
 						block.id ||= call.id;
 					}
 					block.name ||= name;
@@ -360,12 +354,7 @@ export const stream: StreamFunction<"openai-completions", OpenAICompletionsOptio
 						argumentDelta = call.function.arguments;
 						block.arguments = input.arguments.append(argumentDelta);
 					}
-					events.push({
-						type: "toolcall_delta",
-						contentIndex: position(block),
-						delta: argumentDelta,
-						partial: output,
-					});
+					emitToolDelta(events, output, state.position, argumentDelta);
 				}
 			}
 			if (options.signal?.aborted || output.stopReason === "aborted") throw new Error("Request was aborted");
@@ -376,14 +365,13 @@ export const stream: StreamFunction<"openai-completions", OpenAICompletionsOptio
 				throw new Error(output.errorMessage || "Provider returned an error stop reason");
 			if ((compat.supportsFinishReason && !finishReason) || output.stopReason === "pending")
 				throw new Error("Stream ended without finish_reason");
-			for (const block of blocks) {
-				const contentIndex = position(block);
+			for (const [contentIndex, block] of blocks.entries()) {
 				if (block.type === "text")
 					events.push({ type: "text_end", contentIndex, content: block.text, partial: output });
 				else if (block.type === "thinking") {
 					saveSignature(block);
 					events.push({ type: "thinking_end", contentIndex, content: block.thinking, partial: output });
-				} else if (block.type === "toolCall") {
+				} else {
 					const state = states.get(block);
 					if (!state) throw new Error("Missing tool call state");
 					const input = state.input;
@@ -392,8 +380,7 @@ export const stream: StreamFunction<"openai-completions", OpenAICompletionsOptio
 					else {
 						const ending = closeGrammarToolInputJson(input.jsonBuffer, input.property, input.pending);
 						if (input.pending !== undefined) block.arguments = { [input.property]: input.pending };
-						if (ending !== undefined)
-							events.push({ type: "toolcall_delta", contentIndex, delta: ending, partial: output });
+						emitToolDelta(events, output, contentIndex, ending);
 					}
 					events.push({ type: "toolcall_end", contentIndex, toolCall: block, partial: output });
 				}

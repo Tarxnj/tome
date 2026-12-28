@@ -323,3 +323,29 @@ it("closes an observation delivered after the runtime has already shut down", as
 		await store.close();
 	}
 });
+
+it("rejects task observation on a custom engine with no tree", async () => {
+	const engine = new InProcessEngine();
+	try {
+		Object.defineProperty(engine, "taskTreeSource", { value: undefined });
+		await expect(observations.watchTaskTree(engine, "root")).rejects.toThrow(/task-tree observation/);
+	} finally {
+		await engine.close();
+	}
+});
+
+it("distinguishes unavailable observation from a store without document snapshots", async () => {
+	const store = new MemoryConversationStore();
+	const identity = { name: "doc", scope: { kind: "session", sessionId: "here" }, key: "" } as const;
+	const reader = store.readTransaction.bind(store);
+	try {
+		store.readTransaction = (read) => reader(async ({ documents: _, ...other }) => read(other));
+		await expect(observations.watchDocument(store, identity)).rejects.toThrow(/support documents/);
+		await expect(observations.watchDocuments(store)).rejects.toThrow(/support documents/);
+		Object.defineProperty(store, "observationSource", { value: undefined });
+		await expect(observations.watchDocument(store, identity)).rejects.toThrow(/document observation/);
+		await expect(observations.watchDocuments(store)).rejects.toThrow(/document observation/);
+	} finally {
+		await store.close();
+	}
+});

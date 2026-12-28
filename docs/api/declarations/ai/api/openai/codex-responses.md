@@ -8,7 +8,7 @@ Source: [`packages/ai/src/api/openai/codex-responses.ts`](../../../../../../pack
 
 Kind: value.
 
-[Source declaration](../../../../../../packages/ai/src/api/openai/codex-responses.ts#L207).
+[Source declaration](../../../../../../packages/ai/src/api/openai/codex-responses.ts#L200).
 
 ```ts
 declare const stream: StreamFunction<"openai-codex-responses", OpenAICodexResponsesOptions>;
@@ -20,7 +20,7 @@ Referenced declarations: [`OpenAICodexResponsesOptions`](../shared/options.md#sy
 
 Kind: value.
 
-[Source declaration](../../../../../../packages/ai/src/api/openai/codex-responses.ts#L407).
+[Source declaration](../../../../../../packages/ai/src/api/openai/codex-responses.ts#L401).
 
 ```ts
 declare const streamSimple: StreamFunction<"openai-codex-responses", SimpleStreamOptions>;

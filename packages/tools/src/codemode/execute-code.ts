@@ -100,6 +100,9 @@ const failed = (message: string): ToolExecutionResult<CodemodeToolDetails> => ({
 const describeCall = (call: CodemodeHostCall): string =>
 	`${call.target === "tool" ? "tools." : ""}${call.name}(${JSON.stringify(call.args) ?? ""})`;
 
+type ScriptToolCall = CodemodeHostCall & { target: "tool"; row: CodemodeNestedCall };
+type ScriptAction = ScriptToolCall | (CodemodeHostCall & { target: "global" });
+
 class ScriptCall {
 	private readonly options: CodemodeToolOptions;
 	private readonly api: ToolExecutionApi;
@@ -119,21 +122,21 @@ class ScriptCall {
 	private covered = 0;
 	private length: number;
 	private released = false;
-	private pendingReplay: { call: CodemodeHostCall; entry: CallDelivery }[] = [];
-	private readonly waiting: CodemodeHostCall[] = [];
+	private pendingReplay: { call: ScriptAction; entry: CallDelivery }[] = [];
+	private readonly waiting: ScriptAction[] = [];
 	private readonly ready = new Map<number, CodemodeOutcome>();
 	private queue: { id: number; at: number; outcome: CodemodeOutcome; global?: CallDelivery["global"] }[] = [];
-	private readonly acknowledgments = new Map<number, number>();
+	private readonly acknowledgments = new Map<CallDelivery | undefined, number>();
 	private saving = false;
 	private decision: Promise<ToolExecutionResult<CodemodeToolDetails>> | undefined;
 	private fingerprintTask: Promise<void> | undefined;
 	private pumpTask: Promise<void> | undefined;
 	private failure: unknown;
-	private readonly rows = new Map<number, CodemodeNestedCall>();
+	private readonly rows: CodemodeNestedCall[] = [];
 	private partialResults: { id: number; message: string }[] = [];
 	private partialCount = 0;
 	private modelCalls = 0;
-	private readonly modelWaiters: (() => void)[] = [];
+	private readonly modelWaiters = new Set<() => void>();
 	private images = 0;
 	private pause: ToolPark | undefined;
 	private sleepCheck: ReturnType<typeof setTimeout> | undefined;
@@ -163,7 +166,7 @@ class ScriptCall {
 
 	private get stopped(): boolean {
 		return (
-			this.pause !== undefined ||
+			this.controller.signal.aborted ||
 			this.decision !== undefined ||
 			this.failure !== undefined ||
 			this.run?.finished === true
@@ -197,8 +200,7 @@ class ScriptCall {
 				...(options.globals ?? []).map((global) => ({ name: global.name, spread: global.spread === true })),
 			];
 			const now = api.now();
-			const [seed] = crypto.getRandomValues(new Uint32Array(1));
-			if (seed === undefined) throw new Error("Missing script seed");
+			const seed = new DataView(crypto.getRandomValues(new Uint8Array(4)).buffer).getUint32(0);
 			const operatorTimeout =
 				options.timeoutMs === Infinity ? undefined : (options.timeoutMs ?? DEFAULT_CODEMODE_TIMEOUT_MS);
 			const effectiveTimeout =
@@ -232,6 +234,7 @@ class ScriptCall {
 
 	private async resume(code: string): Promise<ToolExecutionResult<CodemodeToolDetails> | ToolPark> {
 		const { api, context, options } = this;
+		context.abortSignal?.throwIfAborted();
 		if (this.start.version !== CODEMODE_MODULE_VERSION) {
 			return this.decide(
 				failed(
@@ -256,9 +259,8 @@ class ScriptCall {
 
 		const abort = () => this.controller.abort(context.abortSignal?.reason);
 		context.abortSignal?.addEventListener("abort", abort, { once: true });
-		if (context.abortSignal?.aborted) abort();
-
 		try {
+			context.abortSignal?.throwIfAborted();
 			this.run = sandbox.start(code, {
 				startedAt: this.start.startedAt,
 				seed: this.start.seed,
@@ -294,9 +296,7 @@ class ScriptCall {
 				signal?.throwIfAborted();
 				throw closed;
 			}
-			if (!this.controller.signal.aborted) {
-				this.controller.abort(new Error("The script has ended"));
-			}
+			this.controller.abort(new Error("The script has ended"));
 			const during = result.during;
 			if (this.rerun && during !== undefined && during.seq <= this.replay.length) {
 				const continued =
@@ -314,9 +314,7 @@ class ScriptCall {
 			}
 			return this.complete(result);
 		} finally {
-			if (!this.controller.signal.aborted) {
-				this.controller.abort(new Error("The script has ended"));
-			}
+			this.controller.abort(new Error("The script has ended"));
 			clearTimeout(this.sleepCheck);
 			context.abortSignal?.removeEventListener("abort", abort);
 			if (typeof supplied !== "object") {
@@ -337,9 +335,7 @@ class ScriptCall {
 
 	private details(): CodemodeToolDetails {
 		return {
-			calls: [...this.rows.values()]
-				.sort((a, b) => a.id - b.id)
-				.map((row) => (row.status === "running" ? { ...row, status: "cancelled" } : row)),
+			calls: this.rows.map((row) => (row.status === "running" ? { ...row, status: "cancelled" } : row)),
 		};
 	}
 
@@ -362,7 +358,6 @@ class ScriptCall {
 	}
 
 	private diverge(message: string): void {
-		if (this.decision !== undefined || this.failure !== undefined) return;
 		this.decision = this.decide(failed(`The script took a different path when resumed after a restart: ${message}`));
 		void this.decision.then(
 			() => this.controller.abort(new Error(message)),
@@ -480,18 +475,25 @@ class ScriptCall {
 
 	private called(made: CodemodeHostCall): void {
 		if (this.stopped) return;
-		const call = modelCall(made);
-		if (call.target === "tool" && !this.rows.has(call.id)) {
-			this.rows.set(call.id, {
-				id: call.id,
-				name: call.name.startsWith(CODEMODE_INTERNAL_PREFIX)
-					? call.name.slice(CODEMODE_INTERNAL_PREFIX.length)
-					: call.name,
-				args: truncateText(call.args === undefined ? "" : (JSON.stringify(call.args) ?? ""), 200),
-				status: "running",
-			});
+		if (made.id !== this.issued + 1) {
+			this.fail(new Error(`Invalid Code Mode call sequence: expected ${this.issued + 1}, received ${made.id}`));
+			return;
 		}
-		this.issued = Math.max(this.issued, call.id);
+		const request = modelCall(made);
+		let call: ScriptAction;
+		if (request.target === "tool") {
+			const row: CodemodeNestedCall = {
+				id: request.id,
+				name: request.name.startsWith(CODEMODE_INTERNAL_PREFIX)
+					? request.name.slice(CODEMODE_INTERNAL_PREFIX.length)
+					: request.name,
+				args: truncateText(JSON.stringify(request.args) ?? "", 200),
+				status: "running",
+			};
+			this.rows.push(row);
+			call = { ...request, target: "tool", row };
+		} else call = { ...request, target: "global" };
+		this.issued = call.id;
 		const entry = this.replaying ? this.replayIndex.get(call.id) : undefined;
 		if (entry !== undefined) {
 			// The sandbox reports the calls in a batch before its idle boundary.
@@ -501,7 +503,7 @@ class ScriptCall {
 		this.launch(call);
 	}
 
-	private async replayCall(call: CodemodeHostCall, entry: CallDelivery) {
+	private async replayCall(call: ScriptAction, entry: CallDelivery) {
 		await this.gate.promise;
 		if (this.stopped) return;
 		if (entry.global !== undefined) {
@@ -556,9 +558,11 @@ class ScriptCall {
 	private idle(seq: number, issued: number): void {
 		if (this.stopped) return;
 		const delivered = this.replaying ? this.cursor : this.length;
+		const delivery = this.journal.entries[seq - 1];
 		if (
 			!Number.isSafeInteger(seq) ||
 			seq < 0 ||
+			(seq !== 0 && !delivery) ||
 			seq > delivered ||
 			!Number.isSafeInteger(issued) ||
 			issued !== this.issued ||
@@ -582,7 +586,7 @@ class ScriptCall {
 			for (const { call, entry } of this.pendingReplay) void this.replayCall(call, entry);
 			this.pendingReplay = [];
 		}
-		this.acknowledgments.set(seq, issued);
+		this.acknowledgments.set(delivery, issued);
 		this.checkIdle(seq, issued);
 		if (!this.replaying) {
 			if (seq === 0 && this.rerun) void this.release();
@@ -610,11 +614,10 @@ class ScriptCall {
 			this.idleVersion === version &&
 			this.length === seq &&
 			this.issued === issued &&
-			!this.queue.length &&
-			!this.controller.signal.aborted;
+			!this.queue.length;
 		const check = async () => {
 			if (!idle()) return;
-			const keys = [...this.rows.values()].filter((row) => row.status === "running").map((row) => `c${row.id}`);
+			const keys = this.rows.filter((row) => row.status === "running").map((row) => `c${row.id}`);
 			if (keys.length !== issued - seq) return;
 			if (!this.replaying && !this.saving && this.covered >= issued) {
 				const runIds = await observe(keys);
@@ -657,7 +660,7 @@ class ScriptCall {
 		for (const call of this.waiting.splice(0)) this.launch(call);
 	}
 
-	private launch(call: CodemodeHostCall): void {
+	private launch(call: ScriptAction): void {
 		if (this.stopped) return;
 		if (!this.released || call.id > this.covered) {
 			this.waiting.push(call);
@@ -684,14 +687,13 @@ class ScriptCall {
 		);
 	}
 
-	private async callTool(call: CodemodeHostCall): Promise<CodemodeOutcome> {
+	private async callTool(call: ScriptToolCall): Promise<CodemodeOutcome> {
+		const { row } = call;
 		if (call.args !== undefined && (!isRecord(call.args) || !isJsonValue(call.args))) {
 			const message = `Tool "${call.name}" expects an arguments object`;
-			const row = this.rows.get(call.id);
-			if (row !== undefined) {
-				row.status = "error";
-				row.error = message;
-			}
+
+			row.status = "error";
+			row.error = message;
 			return { ok: false, message };
 		}
 		const isModel = call.name.startsWith(CODEMODE_INTERNAL_PREFIX);
@@ -720,28 +722,26 @@ class ScriptCall {
 			: this.start.tools.find((tool) => tool.name === call.name)?.structured === true;
 		if (!structured && !this.stopped) this.notePartialResult(call, result.diagnostics);
 		const outcome = toolOutcome(call.name, structured, result);
-		const row = this.rows.get(call.id);
-		if (row !== undefined) {
-			row.status = result.isError ? "error" : "ok";
-			if (result.durationMs !== undefined) row.durationMs = result.durationMs;
-			if (result.subject !== undefined) row.subject = result.subject;
-			if (result.details !== undefined && this.options.includeDetails?.includes(call.name))
-				row.details = result.details;
-			const error = outcome.ok
-				? result.diagnostics
-						.filter((note) => note.severity === "error")
-						.map((note) => note.message)
-						.join("\n")
-				: outcome.message;
-			if (result.isError && error) row.error = truncateText(error, 500);
-			if (
-				!result.isError &&
-				outcome.ok &&
-				typeof outcome.value === "string" &&
-				this.options.previewOutput?.includes(call.name)
-			)
-				row.outputPreview = truncateText(outcome.value, 500);
-		}
+
+		row.status = result.isError ? "error" : "ok";
+		if (result.durationMs !== undefined) row.durationMs = result.durationMs;
+		if (result.subject !== undefined) row.subject = result.subject;
+		if (result.details !== undefined && this.options.includeDetails?.includes(call.name))
+			row.details = result.details;
+		const error = outcome.ok
+			? result.diagnostics
+					.filter((note) => note.severity === "error")
+					.map((note) => note.message)
+					.join("\n")
+			: outcome.message;
+		if (result.isError && error) row.error = truncateText(error, 500);
+		if (
+			!result.isError &&
+			outcome.ok &&
+			typeof outcome.value === "string" &&
+			this.options.previewOutput?.includes(call.name)
+		)
+			row.outputPreview = truncateText(outcome.value, 500);
 		return outcome;
 	}
 
@@ -757,29 +757,26 @@ class ScriptCall {
 	}
 
 	private async acquireModel(): Promise<void> {
+		const { signal } = this.controller;
 		while (this.modelCalls >= MAX_CONCURRENT_MODEL_CALLS) {
-			if (this.controller.signal.aborted) throw new Error("The script has ended");
+			signal.throwIfAborted();
 			await new Promise<void>((resolve) => {
-				const onAbort = () => {
-					const idx = this.modelWaiters.indexOf(wake);
-					if (idx !== -1) this.modelWaiters.splice(idx, 1);
-					resolve();
-				};
 				const wake = () => {
-					this.controller.signal.removeEventListener("abort", onAbort);
+					this.modelWaiters.delete(wake);
+					signal.removeEventListener("abort", wake);
 					resolve();
 				};
-				this.controller.signal.addEventListener("abort", onAbort, { once: true });
-				this.modelWaiters.push(wake);
+				this.modelWaiters.add(wake);
+				signal.addEventListener("abort", wake, { once: true });
 			});
 		}
-		if (this.controller.signal.aborted) throw new Error("The script has ended");
+		signal.throwIfAborted();
 		this.modelCalls++;
 	}
 
 	private releaseModel(): void {
 		this.modelCalls--;
-		this.modelWaiters.shift()?.();
+		this.modelWaiters.values().next().value?.();
 	}
 
 	private async callGlobal(call: CodemodeHostCall): Promise<CodemodeOutcome> {
@@ -813,12 +810,9 @@ class ScriptCall {
 				const acknowledgments = [...this.acknowledgments];
 				this.acknowledgments.clear();
 				try {
-					for (const [seq, issued] of acknowledgments) {
-						if (seq === 0) this.journal.firstIssued ??= issued;
-						else {
-							const entry = this.journal.entries[seq - 1];
-							if (entry !== undefined) entry.issuedAfter ??= issued;
-						}
+					for (const [delivery, issued] of acknowledgments) {
+						if (delivery === undefined) this.journal.firstIssued ??= issued;
+						else delivery.issuedAfter ??= issued;
 					}
 					for (const item of batch) {
 						this.journal.entries.push({

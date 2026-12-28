@@ -692,6 +692,6 @@ it("refuses an asynchronous validator before publishing the batch", () => {
 		expect(registry.snapshot()).toBe(before);
 		expect(registry.version()).toBe(0);
 	} finally {
-		validation.resolve();
+		validation.reject(new Error("Rejected after the batch was refused"));
 	}
 });

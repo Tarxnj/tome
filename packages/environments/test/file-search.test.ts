@@ -92,3 +92,37 @@ it("rejects an abandoned search and directory scan while the directory is openin
 		await rm(root, { recursive: true, force: true });
 	}
 });
+
+it("ranks immediate names, ignores empty modifiers and expands deferred suffixes", async () => {
+	const root = await mkdtemp(join(tmpdir(), "tome-complete-"));
+	try {
+		const env = new NodeExecutionEnv({ cwd: root });
+		await mkdir(join(root, "out.cache"));
+		await mkdir(join(root, ".gitignore"));
+		for (const name of ["aa", "bb", "skip", "out.cache/a.txt"]) await writeFile(join(root, name), "");
+		expect(await env.openFileSearch("aa", undefined, context)).toMatchObject({
+			ok: false,
+			error: { code: "not_directory" },
+		});
+		const search = getOrThrow(await env.openFileSearch(".", { exclude: ["skip"], defer: ["*.cache"] }, context));
+		const query = async (q: string) => getOrThrow(await search.query(q, undefined, context));
+		try {
+			await expect.poll(async () => (await query("")).complete).toBe(true);
+			expect((await query("")).matches.map((m) => m.path)).toEqual(["out.cache", ".gitignore", "aa", "bb"]);
+			expect((await query("!cache !git ^")).matches).toEqual([
+				{ path: "aa", dir: false },
+				{ path: "bb", dir: false },
+			]);
+			expect((await query("txt")).matches).toEqual([]);
+			await expect
+				.poll(async () => (await query("out.cache/")).matches)
+				.toEqual([{ path: "out.cache/a.txt", dir: false }]);
+			expect((await query("cache")).matches.map((m) => m.path)).toEqual(["out.cache", "out.cache/a.txt"]);
+			expect((await query("")).matches).toHaveLength(4);
+		} finally {
+			await search.close(context);
+		}
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
+});

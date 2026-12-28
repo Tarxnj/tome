@@ -5,6 +5,8 @@ import { useState } from "react";
 import type { SubagentRunSummary } from "@tome/shared";
 import { AgentMark } from "../../agents/web/agent-mark";
 import { Badge, Button, Input } from "@/components/ui/primitives";
+import { useWorkspaceInfo } from "@/extensions/workspace-context";
+import { WorkspaceOutlet } from "@/extensions/workspace-parts";
 
 const status = {
 	running: "running",
@@ -109,8 +111,14 @@ function ThreadList({ runs, queues, onOpen, label }: Threads & { label: "active"
 
 export function SubagentThreads({ runs, queues, onOpen }: Threads) {
 	const t = useLabels();
+	const { channelId } = useWorkspaceInfo();
 
 	const [historyOpen, showHistory] = useState(false);
+	const additions = (
+		<div className="flex min-w-0 flex-wrap items-center gap-2 text-xs empty:hidden">
+			<WorkspaceOutlet slot="Subagents" value={{ channelId, runs, ...(onOpen && { openThread: onOpen }) }} />
+		</div>
+	);
 	if (!runs.length)
 		return (
 			<div className="px-4 py-8">
@@ -123,6 +131,7 @@ export function SubagentThreads({ runs, queues, onOpen }: Threads) {
 				<blockquote className="mt-4 border-l-2 border-primary pl-3 text-sm">
 					{t("Ask a subagent to check the test failures while you read the code.")}
 				</blockquote>
+				{additions}
 			</div>
 		);
 	const history = runs.filter((run) => run.status === "completed" || run.status === "cancelled");
@@ -138,6 +147,7 @@ export function SubagentThreads({ runs, queues, onOpen }: Threads) {
 					{runs.length} {t("total")}
 				</span>
 			</div>
+			{additions}
 			<ThreadList queues={queues} runs={active} {...(onOpen !== undefined && { onOpen })} label="active" />
 			{history.length > 0 && (
 				<details className="text-sm" onToggle={(event) => showHistory(event.currentTarget.open)}>

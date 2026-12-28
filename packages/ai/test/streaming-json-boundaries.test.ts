@@ -1,5 +1,6 @@
 import { expectPresent } from "../../../test/expect-present.ts";
 import { expect, test } from "vitest";
+import { isJsonObject } from "../src/internal/is-record.ts";
 import { StreamingJsonParser, ToolCallArgumentsStream, type JsonChange } from "../src/utils/streaming-json.ts";
 
 function replay(value: unknown, changes: readonly JsonChange[]): unknown {
@@ -141,4 +142,26 @@ test("a streamed call keeps nested arguments but never emits a number that would
 	expect(stream.replace(overflow).arguments).toEqual({ limits: {} });
 	expect(stream.append("}}")).toEqual({ limits: {} });
 	expect(stream.finish()).toEqual({ arguments: {}, argumentsError: expect.stringContaining("-1e999") });
+});
+
+test("accepts a fully received deep argument without using the JS call stack to validate it", () => {
+	const stream = new ToolCallArgumentsStream();
+	const depth = 12000;
+	stream.append(`{"nested":${"[".repeat(depth)}`);
+	stream.append(`true${"]".repeat(depth)}}`);
+	const result = stream.finish();
+	expect(result.argumentsError).toBeUndefined();
+	let value: unknown = result.arguments.nested;
+	for (let level = 0; level < depth && Array.isArray(value); level++) value = value[0];
+	expect(value).toBe(true);
+});
+
+test("provider-supplied call arguments may reuse a record but cannot form cycles", () => {
+	const piece = { amount: 8 };
+	const grouped = [piece];
+	expect(isJsonObject({ piece, grouped, again: grouped })).toBe(true);
+	expect(isJsonObject({ invalid: undefined })).toBe(false);
+	const loop: unknown[] = [];
+	loop.push({ loop });
+	expect(isJsonObject({ loop })).toBe(false);
 });

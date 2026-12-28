@@ -178,8 +178,10 @@ export class ContextCache {
 		this.#entries.delete(id);
 		this.#entries.set(id, range);
 		if (this.#entries.size > this.#maxSize) {
-			const oldest = this.#entries.keys().next();
-			if (!oldest.done) this.#entries.delete(oldest.value);
+			for (const oldest of this.#entries.keys()) {
+				this.#entries.delete(oldest);
+				break;
+			}
 		}
 	}
 

@@ -13,7 +13,7 @@ import { machines } from "../plugins/execution/server/machines.js";
 import { removeWithTerminals } from "../plugins/execution/server/terminals.js";
 import { chatFolder, IsolatedEnvironment } from "./workers/workspace-isolation.js";
 import type { SqliteExecutor } from "@tome/spine/sqlite";
-import { SessionPool } from "@tome/spine/workers";
+import { SessionPool, type SessionSource } from "@tome/spine/workers";
 import { launchLocalSession, type SessionHost, type SessionLauncher } from "./workers/session-workers.js";
 import { type AgentExtension, extensionViews } from "./extensions/agent-extension.js";
 import { bundleContract } from "./extensions/extension-bundle.js";
@@ -59,6 +59,7 @@ import {
 } from "../plugins/authoring/server/saved-tools.js";
 import { buildTranscript } from "../plugins/chat/server/transcript.js";
 import { READ_ONLY_TOOLS } from "../plugins/approvals/server/policy.js";
+import { hasGuestAccess } from "../plugins/sharing/server/inherited-access.js";
 import { mkdirSync } from "node:fs";
 import {
 	type AgentRuntime,
@@ -109,7 +110,7 @@ type WorkspaceTools = {
 };
 
 type SessionBinding =
-	| { kind: "host"; files: readonly string[]; launch?: SessionLauncher }
+	| ({ kind: "host"; files: readonly string[]; launch?: SessionLauncher } & Pick<SessionSource, "checkIdleModules">)
 	| {
 			kind: "worker";
 			telemetry: TelemetryContext;
@@ -273,28 +274,22 @@ export class WorkspaceRuntime {
 		return this.#install(extensions, createRegistry<ToolRegistration>());
 	}
 
-	async changeModules(
-		extensions: readonly AgentExtension[],
-		files: readonly string[],
-		save: () => void,
-		start?: () => Promise<void>,
-	) {
+	async changeModules(extensions: readonly AgentExtension[], files: readonly string[], save: () => void) {
+		await this.prepareModules(extensions, files)(save);
+	}
+
+	/** Check the full registry and views before any candidate service runs. */
+	prepareModules(extensions: readonly AgentExtension[], files: readonly string[]) {
 		const standalone = this.#standaloneViews;
 		const views = this.validateExtensions(extensions);
-		if (start) await start();
-		const publish = () => {
-			// Run the durable switch after the live registry's job validators, before it becomes visible.
-			const detach = this.#registry.beforeChange?.(save);
-			if (!detach) throw new Error("Extension registry does not support live updates.");
-			try {
-				this.#install(extensions, this.#registry, standalone === this.#standaloneViews ? { views } : {});
-			} finally {
-				detach();
-			}
+		return async (save: () => void) => {
+			const publish = () => {
+				this.#install(extensions, this.#registry, { save, ...(standalone === this.#standaloneViews && { views }) });
+			};
+			if (this.#workers) await this.#workers.changeModules(files, publish, bundleContract(extensions));
+			else publish();
+			this.#events.emit({ type: "tools.updated" });
 		};
-		if (this.#workers) await this.#workers.changeModules(files, publish, bundleContract(extensions));
-		else publish();
-		this.#events.emit({ type: "tools.updated" });
 	}
 
 	get readyForPluginChange() {
@@ -310,14 +305,8 @@ export class WorkspaceRuntime {
 		else disabled.add("skills");
 		const publish = () => {
 			const tools = this.#buildTools(git, preview, disabled);
-			const detach = this.#registry.beforeChange?.(save);
-			if (!detach) throw new Error("Extension registry cannot apply this change.");
-			try {
-				this.#install(this.#hostExtensions, this.#registry, { tools });
-				this.#subagents.host.git = git;
-			} finally {
-				detach();
-			}
+			this.#install(this.#hostExtensions, this.#registry, { tools, save });
+			this.#subagents.host.git = git;
 		};
 		if (this.#workers)
 			return this.#workers.whenIdle((host) => {
@@ -350,13 +339,19 @@ export class WorkspaceRuntime {
 			views = extensionViews(extensions, this.#standaloneViews),
 			savedTools = this.#savedTools,
 			sources = this.#mcp.sources,
+			save,
 		}: {
 			tools?: WorkspaceTools;
 			views?: ReturnType<typeof extensionViews>;
 			savedTools?: SavedTool[];
 			sources?: McpManager["sources"];
+			save?: () => void;
 		} = {},
 	) {
+		if (this.#workers && registry === this.#registry && !save && extensions !== this.#hostExtensions)
+			throw new Error("Use staged file updates to change extensions with session workers.");
+		const publishProviders =
+			extensions === this.#hostExtensions ? undefined : this.#auth.prepareProviders(extensions);
 		installTools(
 			{
 				builtins: tools.builtins,
@@ -369,8 +364,10 @@ export class WorkspaceRuntime {
 			extensions,
 			registry,
 			sources,
+			save,
 		);
 		if (registry === this.#registry) {
+			publishProviders?.();
 			this.#tools = tools;
 			this.#savedTools = savedTools;
 			this.#hostExtensions = extensions;
@@ -444,8 +441,8 @@ export class WorkspaceRuntime {
 			},
 			settings: {
 				toolExecution: "parallel",
-				steeringMode: "one-at-a-time",
-				followUpMode: "one-at-a-time",
+				steeringMode: "all",
+				followUpMode: "all",
 			},
 		});
 
@@ -463,6 +460,7 @@ export class WorkspaceRuntime {
 			this.#workers = new SessionPool<SessionHost>(
 				{
 					...(this.diagnostics && { diagnostics: this.diagnostics }),
+					...(session.checkIdleModules && { checkIdleModules: session.checkIdleModules }),
 					settings: {
 						dataDir: this.#db.dataDir,
 						...(this.#workspaceGuide !== undefined && { workspaceGuide: this.#workspaceGuide }),
@@ -603,6 +601,16 @@ export class WorkspaceRuntime {
 		return removed;
 	}
 
+	async #canOfferPrivateTools(channelId: string) {
+		try {
+			return !(await hasGuestAccess(this.#db.sqlite, channelId));
+		} catch {
+			this.#stopping.signal.throwIfAborted();
+			process.emitWarning("Could not verify chat permissions. Private tools were omitted.");
+			return false;
+		}
+	}
+
 	async availableTools(
 		agent: Agent,
 		readOnly: boolean,
@@ -612,48 +620,65 @@ export class WorkspaceRuntime {
 	): Promise<string[]> {
 		agent = onMachine(agent);
 		if (agent.projectMachine) await requireWork(this.#db, agent.id, agent.projectMachine);
-		const registered = new Set(
-			this.#registry
-				.snapshot()
-				.tools()
-				.map(({ tool }) => tool.name),
+		const tools = this.#registry.snapshot().tools();
+		const registered = new Set(tools.map(({ tool }) => tool.name));
+		const selected = new Set(
+			agent.enabledTools.filter(
+				(name) =>
+					registered.has(name) &&
+					!name.startsWith("mcp__") &&
+					!isManagementTool(name) &&
+					(!readOnly || READ_ONLY_TOOLS.has(name)),
+			),
 		);
-		const [apps, peers, skills] = await Promise.all([
-			this.#tools.disabled.has("connections") ? [] : this.#db.listMcpServersRaw(),
-			registered.has("a2a_call_agent") && agent.enabledTools.includes("a2a_call_agent") && !readOnly
-				? this.#a2a.listPeers()
-				: [],
-			ownerChat && registered.has("load_skill") && agent.enabledTools.includes("load_skill")
-				? this.#db.skills.hasDiscoverable(agent.id)
-				: false,
+		if (!ownerChat) {
+			for (const name of builtins.documents) {
+				if (name === "read_document" && assignedDocument) continue;
+				if (name === "edit_document" && assignedDocument?.access === "edit") continue;
+				selected.delete(name);
+			}
+		}
+		if (agent.projectMachine || this.#db.isolateWorkspaces) selected.delete("search_history");
+		if (!ownerChat || agent.projectMachine || !selected.has("bash")) selected.delete("preview_app");
+		if (!agent.allowSubagents) {
+			selected.delete("spawn_subagent");
+			selected.delete("message_subagent");
+		}
+		if (!agent.allowDelegation) selected.delete("delegate_to_agent");
+
+		const connected =
+			!readOnly &&
+			!this.#tools.disabled.has("connections") &&
+			tools.some(({ tool }) => tool.name.startsWith("mcp__"));
+		const [apps, peers, skills, remote, privateTools] = await Promise.all([
+			connected ? this.#db.listMcpServersRaw() : [],
+			selected.has("a2a_call_agent") ? this.#a2a.listPeers() : [],
+			ownerChat && selected.has("load_skill") ? this.#db.skills.hasDiscoverable(agent.id) : false,
+			selected.has("remote_command") ? assignedMachines(this.#db, agent.id, [...machines().keys()]) : [],
+			ownerChat && (!channelId || this.#canOfferPrivateTools(channelId)),
 		]);
-		const connected = [...this.#mcp.allowedMcpTools(agent, apps).keys()].sort();
-		const local = agent.enabledTools.filter((name) => !name.startsWith("mcp__") && !isManagementTool(name));
-		if (channelId && ownerChat && !readOnly && !agent.projectMachine && (await this.#management?.allowed(channelId)))
-			local.push(...managementTools);
-		const remote =
-			local.includes("remote_command") && registered.has("remote_command")
-				? await assignedMachines(this.#db, agent.id, [...machines().keys()])
-				: [];
-		return [...local, ...connected].filter(
-			(name) =>
-				registered.has(name) &&
-				(name !== "app_access" || (ownerChat && !readOnly)) &&
-				(name !== "search_history" || (ownerChat && !agent.projectMachine && !this.#db.isolateWorkspaces)) &&
-				(name !== "load_skill" || skills) &&
-				(ownerChat ||
-					!builtins.documents.some((tool) => tool === name) ||
-					(assignedDocument &&
-						(name === "read_document" || (name === "edit_document" && assignedDocument.access === "edit")))) &&
-				(name !== "preview_app" || (ownerChat && !agent.projectMachine && local.includes("bash"))) &&
-				!this.#savedTools.some((tool) => tool.name === name && tool.agentId !== agent.id) &&
-				(!readOnly || READ_ONLY_TOOLS.has(name)) &&
-				(name !== "remote_command" ||
-					(agent.kind === "profile" ? remote.length > 0 : remote.includes(agent.projectMachine ?? ""))) &&
-				(name !== "a2a_call_agent" || peers.some((peer) => peer.enabled)) &&
-				((name !== "spawn_subagent" && name !== "message_subagent") || agent.allowSubagents) &&
-				(name !== "delegate_to_agent" || agent.allowDelegation),
-		);
+		if (!privateTools) {
+			selected.delete("app_access");
+			selected.delete("search_history");
+		}
+		if (!skills) selected.delete("load_skill");
+		if (!peers.some((peer) => peer.enabled)) selected.delete("a2a_call_agent");
+		if (agent.kind === "profile" ? !remote.length : !remote.some((machine) => machine === agent.projectMachine))
+			selected.delete("remote_command");
+		for (const tool of this.#savedTools) if (tool.agentId !== agent.id) selected.delete(tool.name);
+
+		if (
+			channelId &&
+			privateTools &&
+			!readOnly &&
+			!agent.projectMachine &&
+			(await this.#management?.allowed(channelId))
+		)
+			for (const name of managementTools) if (registered.has(name)) selected.add(name);
+		if (apps.length)
+			for (const name of [...this.#mcp.allowedMcpTools(agent, apps).keys()].sort())
+				if (registered.has(name)) selected.add(name);
+		return [...selected];
 	}
 
 	async #machine(agent: Agent, id?: number, caller: "agent" | "owner" = "agent") {
@@ -760,6 +785,10 @@ export class WorkspaceRuntime {
 			disabled,
 		);
 		return { git, preview, disabled, builtins };
+	}
+
+	async inspectWorkers(signal: AbortSignal) {
+		return this.#workers ? this.#workers.inspect(signal) : null;
 	}
 
 	async taskGraph() {

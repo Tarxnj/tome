@@ -8,7 +8,7 @@ Source: [`packages/mcp/src/client.ts`](../../../../packages/mcp/src/client.ts).
 
 Kind: class.
 
-[Source declaration](../../../../packages/mcp/src/client.ts#L83).
+[Source declaration](../../../../packages/mcp/src/client.ts#L72).
 
 ```ts
 export declare class McpClient {
@@ -66,30 +66,30 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `constructor` | [Source](../../../../packages/mcp/src/client.ts#L105) |
-| `connected` | [Source](../../../../packages/mcp/src/client.ts#L139) |
-| `serverInfo` | [Source](../../../../packages/mcp/src/client.ts#L143) |
-| `capabilities` | [Source](../../../../packages/mcp/src/client.ts#L147) |
-| `instructions` | [Source](../../../../packages/mcp/src/client.ts#L151) |
-| `protocolVersion` | [Source](../../../../packages/mcp/src/client.ts#L155) |
-| `onNotification` | [Source](../../../../packages/mcp/src/client.ts#L160) |
-| `onListChange` | [Source](../../../../packages/mcp/src/client.ts#L170) |
-| `onClose` | [Source](../../../../packages/mcp/src/client.ts#L258) |
-| `connect` | [Source](../../../../packages/mcp/src/client.ts#L294) |
-| `request` | [Source](../../../../packages/mcp/src/client.ts#L338) |
-| `notify` | [Source](../../../../packages/mcp/src/client.ts#L416) |
-| `ping` | [Source](../../../../packages/mcp/src/client.ts#L430) |
-| `listTools` | [Source](../../../../packages/mcp/src/client.ts#L436) |
-| `callTool` | [Source](../../../../packages/mcp/src/client.ts#L485) |
-| `listResources` | [Source](../../../../packages/mcp/src/client.ts#L493) |
-| `listResourcesPage` | [Source](../../../../packages/mcp/src/client.ts#L497) |
-| `listResourceTemplates` | [Source](../../../../packages/mcp/src/client.ts#L501) |
-| `listResourceTemplatesPage` | [Source](../../../../packages/mcp/src/client.ts#L505) |
-| `listResourceCatalog` | [Source](../../../../packages/mcp/src/client.ts#L509) |
-| `readResource` | [Source](../../../../packages/mcp/src/client.ts#L520) |
-| `listPrompts` | [Source](../../../../packages/mcp/src/client.ts#L524) |
-| `getPrompt` | [Source](../../../../packages/mcp/src/client.ts#L528) |
-| `close` | [Source](../../../../packages/mcp/src/client.ts#L538) |
+| `constructor` | [Source](../../../../packages/mcp/src/client.ts#L94) |
+| `connected` | [Source](../../../../packages/mcp/src/client.ts#L128) |
+| `serverInfo` | [Source](../../../../packages/mcp/src/client.ts#L132) |
+| `capabilities` | [Source](../../../../packages/mcp/src/client.ts#L136) |
+| `instructions` | [Source](../../../../packages/mcp/src/client.ts#L140) |
+| `protocolVersion` | [Source](../../../../packages/mcp/src/client.ts#L144) |
+| `onNotification` | [Source](../../../../packages/mcp/src/client.ts#L149) |
+| `onListChange` | [Source](../../../../packages/mcp/src/client.ts#L159) |
+| `onClose` | [Source](../../../../packages/mcp/src/client.ts#L247) |
+| `connect` | [Source](../../../../packages/mcp/src/client.ts#L283) |
+| `request` | [Source](../../../../packages/mcp/src/client.ts#L327) |
+| `notify` | [Source](../../../../packages/mcp/src/client.ts#L405) |
+| `ping` | [Source](../../../../packages/mcp/src/client.ts#L419) |
+| `listTools` | [Source](../../../../packages/mcp/src/client.ts#L425) |
+| `callTool` | [Source](../../../../packages/mcp/src/client.ts#L474) |
+| `listResources` | [Source](../../../../packages/mcp/src/client.ts#L482) |
+| `listResourcesPage` | [Source](../../../../packages/mcp/src/client.ts#L486) |
+| `listResourceTemplates` | [Source](../../../../packages/mcp/src/client.ts#L490) |
+| `listResourceTemplatesPage` | [Source](../../../../packages/mcp/src/client.ts#L494) |
+| `listResourceCatalog` | [Source](../../../../packages/mcp/src/client.ts#L498) |
+| `readResource` | [Source](../../../../packages/mcp/src/client.ts#L509) |
+| `listPrompts` | [Source](../../../../packages/mcp/src/client.ts#L513) |
+| `getPrompt` | [Source](../../../../packages/mcp/src/client.ts#L517) |
+| `close` | [Source](../../../../packages/mcp/src/client.ts#L527) |
 
 Referenced declarations: [`JsonRpcNotification`](mcp-messages.md#symbol-jsonrpcnotification), [`McpCatalog`](list-changes.md#symbol-mcpcatalog), [`McpClientOptions`](client.md#symbol-mcpclientoptions), [`McpGetPromptResult`](mcp-messages.md#symbol-mcpgetpromptresult), [`McpInitializeResult`](mcp-messages.md#symbol-mcpinitializeresult), [`McpInteractionOptions`](interactions.md#symbol-mcpinteractionoptions), [`McpPage`](mcp-messages.md#symbol-mcppage), [`McpPageOptions`](mcp-messages.md#symbol-mcppageoptions), [`McpPrompt`](mcp-messages.md#symbol-mcpprompt), [`McpRequestOptions`](progress.md#symbol-mcprequestoptions), [`McpResource`](mcp-messages.md#symbol-mcpresource), [`McpResourceContent`](mcp-messages.md#symbol-mcpresourcecontent), [`McpResourceTemplate`](mcp-messages.md#symbol-mcpresourcetemplate), [`McpServerCapabilities`](mcp-messages.md#symbol-mcpservercapabilities), [`McpServerInfo`](mcp-messages.md#symbol-mcpserverinfo), [`McpToolCallResult`](mcp-messages.md#symbol-mcptoolcallresult), [`McpToolDefinition`](mcp-messages.md#symbol-mcptooldefinition).
 
@@ -97,7 +97,7 @@ Referenced declarations: [`JsonRpcNotification`](mcp-messages.md#symbol-jsonrpcn
 
 Kind: type.
 
-[Source declaration](../../../../packages/mcp/src/client.ts#L42).
+[Source declaration](../../../../packages/mcp/src/client.ts#L43).
 
 ```ts
 export type McpClientOptions = {

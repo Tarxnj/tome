@@ -21,6 +21,7 @@ import {
 	MCP_PROTOCOL_VERSION,
 	MCP_STATELESS_VERSION,
 	mcpTimeout,
+	transportError,
 	McpError,
 	HeaderMismatch,
 	type McpGetPromptResult,
@@ -66,18 +67,6 @@ type PendingRequest = {
 
 function checkAbort(signal?: AbortSignal) {
 	if (signal?.aborted) throw new McpError("MCP request aborted");
-}
-
-function isRequest(message: McpTransportMessage): message is JsonRpcRequest {
-	return "id" in message && message.id !== undefined && "method" in message && typeof message.method === "string";
-}
-
-function isResponse(message: McpTransportMessage): message is JsonRpcResponse {
-	return "id" in message && message.id !== undefined && !("method" in message && message.method !== undefined);
-}
-
-function isNotification(message: McpTransportMessage): message is JsonRpcNotification {
-	return !("id" in message && message.id !== undefined) && "method" in message && typeof message.method === "string";
 }
 
 export class McpClient {
@@ -408,7 +397,7 @@ export class McpClient {
 
 			notifyObserver(
 				() => this.#transport.send(payload, { signal: AbortSignal.any([this.#lifetime.signal, request.signal]) }),
-				(error) => finish(error instanceof Error ? error : new McpError(String(error))),
+				(error) => finish(transportError(error)),
 			);
 		});
 	}
@@ -558,7 +547,7 @@ export class McpClient {
 	}
 
 	#handleMessage(message: McpTransportMessage): void {
-		if (isResponse(message)) {
+		if (message.method === undefined) {
 			const pending = this.#pending.get(message.id);
 			if (!pending) return;
 			if (message.error) {
@@ -568,7 +557,7 @@ export class McpClient {
 			}
 			return;
 		}
-		if (isRequest(message)) {
+		if (message.id !== undefined) {
 			if (this.connected && message.method !== "ping" && this.protocolVersion !== MCP_STATELESS_VERSION) {
 				notifyObserver(
 					() => this.#sessionInputs.reply(message, this.#handlers, (reply) => this.#transport.send(reply)),
@@ -587,18 +576,16 @@ export class McpClient {
 			notifyObserver(() => this.#transport.send(reply), this.#onError);
 			return;
 		}
-		if (isNotification(message)) {
-			if (
-				message.method === "notifications/progress" &&
-				message.params &&
-				typeof message.params.progressToken === "number"
-			)
-				this.#pending.get(message.params.progressToken)?.progress?.(message.params);
-			if (message.method === "notifications/cancelled") this.#sessionInputs.cancel(message.params?.requestId);
-			if (this.#watch?.accepts && !this.#watch.accepts(message)) return;
-			for (const listener of [...this.#notificationListeners.keys()]) {
-				notifyObserver(() => listener(message), this.#onError);
-			}
+		if (
+			message.method === "notifications/progress" &&
+			message.params &&
+			typeof message.params.progressToken === "number"
+		)
+			this.#pending.get(message.params.progressToken)?.progress?.(message.params);
+		if (message.method === "notifications/cancelled") this.#sessionInputs.cancel(message.params?.requestId);
+		if (this.#watch?.accepts && !this.#watch.accepts(message)) return;
+		for (const listener of [...this.#notificationListeners.keys()]) {
+			notifyObserver(() => listener(message), this.#onError);
 		}
 	}
 }

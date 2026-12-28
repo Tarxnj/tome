@@ -3,6 +3,33 @@ import { useChatHost } from "../../../test/support/chat-host.js";
 
 describe("available capabilities", () => {
 	const { start, currentCapabilities } = useChatHost();
+	it("withdraws private history and app setup while a guest can see the conversation", async () => {
+		const host = await start({
+			phone: { origin: "https://owner.example.test", port: 0, sharing: true },
+			disabledExtensions: ["codemode"],
+		});
+		const agentId = "agent-tome";
+		const tools = ["app_access", "read", "search_history"];
+		await host.live.db.updateAgent(agentId, { enabledTools: tools });
+		const chat = await host.live.runtime.createChannel({ agentId });
+		const access = `/api/channels/${chat.id}/sharing`;
+		expect((await currentCapabilities(host, chat.id)).tools).toEqual(tools);
+		const invite = await host.call(access, {
+			method: "POST",
+			body: JSON.stringify({ name: "Visitor", role: "viewer" }),
+		});
+		expect(invite.ok).toBe(true);
+		const shared = await currentCapabilities(host, chat.id);
+		expect(shared.tools).toEqual(["read"]);
+		expect(shared.prompt).not.toMatch(/app_access|search_history/);
+		const member = new URL((await invite.json()).url).pathname.split("/").at(-1);
+		const event = await currentCapabilities(host, chat.id, () =>
+			host.live.runtime.submitEvent(chat.id, "A new issue arrived.", "issue-1"),
+		);
+		expect(event.tools).toEqual(["read"]);
+		expect((await host.call(`${access}/members/${member}`, { method: "DELETE" })).ok).toBe(true);
+		expect((await currentCapabilities(host, chat.id)).tools).toEqual(tools);
+	});
 	it("explains the current app and approval controls without adding a tool or exposing other agents", async () => {
 		const host = await start({ backgroundHost: "service", disabledApps: ["inbox", "backups"] });
 		const { db, runtime } = host.live;
@@ -15,9 +42,8 @@ describe("available capabilities", () => {
 		expect(first.prompt).toContain("/tools");
 		expect(first.prompt).toContain("Settings → Plugins");
 		expect(first.prompt).toContain("host switches apply to all devices");
-		expect(first.prompt).toContain("Settings → Devices → Pair a phone");
-		expect(first.prompt).toContain("Set up phone access");
-		expect(first.prompt).toContain("Connect Tailscale");
+		expect(first.prompt).toContain("Settings → Devices → Connect Tailscale");
+		expect(first.prompt).toContain("same Tailscale network");
 		expect(first.prompt).toContain("Open navigation → Settings → Devices → Check connection");
 		expect(first.prompt).toContain("Get pairing code");
 		expect(first.prompt).toContain("Share → Invite people");
@@ -57,7 +83,9 @@ describe("available capabilities", () => {
 			expect(prompt.includes("Casey")).toBe(startedBy === "user");
 			expect(prompt.includes("remote agent request")).toBe(startedBy === "a2a");
 			expect(prompt.includes("delegated assignment")).toBe(startedBy === "subagent");
-			expect(prompt.includes("Alt+Enter")).toBe(startedBy === "user");
+			expect(prompt).not.toContain("Alt+Enter");
+			expect(prompt.includes("Steer now")).toBe(startedBy === "user");
+			expect(prompt.includes("Keyboard shortcuts")).toBe(startedBy === "user");
 			expect(prompt.includes("Automations")).toBe(startedBy === "user");
 			expect(prompt.includes("Background activity off")).toBe(startedBy === "user");
 			expect(prompt.includes("Activity → Work in progress")).toBe(startedBy === "user");
@@ -65,7 +93,9 @@ describe("available capabilities", () => {
 			expect(prompt.includes("Local diagnostics")).toBe(startedBy === "user");
 			expect(prompt.includes("/schedule")).toBe(startedBy === "user");
 			expect(prompt.includes("/permissions")).toBe(startedBy === "user");
-			expect(prompt.includes("```tome-ui")).toBe(startedBy === "user");
+			for (const token of ["```tome-ui", "<table label=", "<number id=", "Add to draft"]) {
+				expect(prompt.includes(token)).toBe(startedBy === "user");
+			}
 		}
 	});
 	it("distinguishes saved drafts, running projects, local tests and the public browser", async () => {

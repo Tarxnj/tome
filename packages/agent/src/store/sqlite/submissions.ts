@@ -1,3 +1,5 @@
+import { writeOne } from "./write-one.ts";
+import { requireStored } from "../require-stored.ts";
 import { parseSettleResult } from "../submission-validation.ts";
 import { parseActiveRun } from "../record-validation.ts";
 import { cloneJson } from "@tome/spine/json";
@@ -60,8 +62,19 @@ export type SubmissionStore = {
 	nextCounter(tx: SqliteExecutor, name: string): Promise<number>;
 	readonly prefix: string;
 	requireConvRow(tx: SqliteExecutor, id: ConversationId): Promise<ConvRow>;
-	write<T>(operation: (sql: SqliteExecutor) => Promise<T>, notify?: boolean): Promise<T>;
+	write<T>(operation: (sql: SqliteExecutor) => Promise<T>): Promise<T>;
 };
+
+export async function appendSubmissionEntry(
+	host: SubmissionStore,
+	tx: SqliteExecutor,
+	conversationId: ConversationId,
+	draft: EntryDraft,
+	now: number,
+) {
+	const entries = await host.appendTx(tx, conversationId, [draft], now);
+	return requireStored(entries[0], "appended submission entry");
+}
 
 export function writeHistory(host: SubmissionStore, tx: SqliteExecutor, conversationId: ConversationId) {
 	return {
@@ -127,13 +140,13 @@ export async function admitSubmission(
 				);
 				return rows.map(decodeSubmission);
 			},
-			async append(entry) {
-				const [saved] = await host.appendTx(tx, conversationId, [entry], options.now);
-				if (!saved) throw new Error("Missing appended submission entry");
-				return saved;
+			append(entry) {
+				return appendSubmissionEntry(host, tx, conversationId, entry, options.now);
 			},
 			async insert(rec) {
-				await tx.run(
+				await writeOne(
+					tx,
+					"submission",
 					`INSERT INTO ${host.prefix}submissions (id, conversation_id, type, request_id, delivery, draft_json, status, created_at, entry_id, run_id, settlement_json)
 					 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 					rec.id,
@@ -150,7 +163,9 @@ export async function admitSubmission(
 				);
 			},
 			async update(sub) {
-				await tx.run(
+				await writeOne(
+					tx,
+					"submission",
 					`UPDATE ${host.prefix}submissions SET status = ?, entry_id = ?, run_id = ?, settlement_json = ? WHERE id = ?`,
 					sub.status,
 					sub.entryId ?? null,
@@ -160,7 +175,9 @@ export async function admitSubmission(
 				);
 			},
 			async activate(run) {
-				await tx.run(
+				await writeOne(
+					tx,
+					"conversation",
 					`UPDATE ${host.prefix}conversations SET active_run_json = ? WHERE id = ?`,
 					JSON.stringify(run),
 					conversationId,
@@ -200,7 +217,9 @@ export async function settleConversationRun(
 				if (submission.draft.type !== "write") continue;
 				if (await isStaleWriteTx(writeHistory(host, tx, conversationId), submission.draft)) {
 					const settlement = { status: "unanswered" as const, reason: "stale" as const };
-					await tx.run(
+					await writeOne(
+						tx,
+						"submission",
 						`UPDATE ${host.prefix}submissions SET status = 'unanswered', settlement_json = ? WHERE id = ?`,
 						JSON.stringify(settlement),
 						submission.id,
@@ -208,10 +227,11 @@ export async function settleConversationRun(
 					settled.push({ ...submission, status: "unanswered", settlement });
 					continue;
 				}
-				const [entry] = await host.appendTx(tx, conversationId, [submission.draft.entry], options.now);
-				if (!entry) throw new Error("Missing appended submission entry");
+				const entry = await appendSubmissionEntry(host, tx, conversationId, submission.draft.entry, options.now);
 				const settlement = { status: "done" as const, entryId: entry.id };
-				await tx.run(
+				await writeOne(
+					tx,
+					"submission",
 					`UPDATE ${host.prefix}submissions SET status = 'done', entry_id = ?, settlement_json = ? WHERE id = ?`,
 					entry.id,
 					JSON.stringify(settlement),
@@ -223,7 +243,9 @@ export async function settleConversationRun(
 		};
 		const finish = async (result: SettleRunResult) => {
 			if (options.idempotencyKey !== undefined) {
-				await tx.run(
+				await writeOne(
+					tx,
+					"idempotency",
 					`INSERT INTO ${host.prefix}idempotency (scope, idempotency_key, result_json) VALUES (?, ?, ?)`,
 					`settle:${conversationId}`,
 					options.idempotencyKey,
@@ -243,7 +265,7 @@ export async function settleConversationRun(
 			if (!queued.some(blocksContinuation)) {
 				const continuation = buildInputEntry({ type: "input", content: options.continuation }, options.now);
 				await applyWrites(queued);
-				appendedEntries.push(...(await host.appendTx(tx, conversationId, [continuation], options.now)));
+				appendedEntries.push(await appendSubmissionEntry(host, tx, conversationId, continuation, options.now));
 				return finish({ settled, appendedEntries, continued: true });
 			}
 		}
@@ -254,7 +276,9 @@ export async function settleConversationRun(
 		);
 		const settlementJson = JSON.stringify(options.settlement);
 		for (const row of placedRows) {
-			await tx.run(
+			await writeOne(
+				tx,
+				"submission",
 				`UPDATE ${host.prefix}submissions SET status = ?, settlement_json = ? WHERE id = ?`,
 				options.settlement.status,
 				settlementJson,
@@ -266,18 +290,20 @@ export async function settleConversationRun(
 				settlement: options.settlement,
 			});
 		}
-
+		let nextRun: SettleRunResult["nextRun"];
 		if (ownsRun && !retained) {
-			await tx.run(`UPDATE ${host.prefix}conversations SET active_run_json = NULL WHERE id = ?`, conversationId);
+			await writeOne(
+				tx,
+				"conversation",
+				`UPDATE ${host.prefix}conversations SET active_run_json = NULL WHERE id = ?`,
+				conversationId,
+			);
 			await tx.run(
 				`DELETE FROM ${host.prefix}progress WHERE conversation_id = ? AND run_id = ?`,
 				conversationId,
 				options.runId,
 			);
-		}
 
-		let nextRun: SettleRunResult["nextRun"];
-		if (ownsRun && !retained) {
 			const queuedRows = await tx.all<SubmissionRow>(
 				`SELECT * FROM ${host.prefix}submissions WHERE conversation_id = ? AND status = 'queued' ORDER BY id ASC`,
 				conversationId,
@@ -285,7 +311,9 @@ export async function settleConversationRun(
 			const queued = queuedRows.map(decodeSubmission);
 			const { inputs, withdrawn, stopBefore } = planQueuedInputs(queued, options);
 			for (const sub of withdrawn) {
-				await tx.run(
+				await writeOne(
+					tx,
+					"submission",
 					`UPDATE ${host.prefix}submissions SET status = 'unanswered', settlement_json = ? WHERE id = ?`,
 					JSON.stringify(sub.settlement),
 					sub.id,

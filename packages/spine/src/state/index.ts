@@ -1,7 +1,7 @@
 import { isTimerInterval, raceWithAbort } from "../platform.ts";
 import { BACKGROUND_CONTEXT, withCancel, type Context } from "../context/index.ts";
 import { ListenerSet, notifyObserver } from "./observer.ts";
-import { immutable } from "./immutable.ts";
+import { immutable } from "../json-tree.ts";
 import { NativeWatch, type NativeWatchHandle, type WatchEnd } from "./watch.ts";
 import {
 	parseObservationCursor,
@@ -173,3 +173,5 @@ export async function openState<T>(
 		},
 	};
 }
+export { memoryState, derived, type ReadableState } from "./derived.ts";
+export type { ReplicaSchema } from "./batch.ts";

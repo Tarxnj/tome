@@ -1,3 +1,4 @@
+import { initializeWidgets } from "../../plugins/attachments/server/widgets.js";
 import { channelSearchText } from "../../plugins/workspace/server/search.js";
 import { pairingSchema } from "@tome/spine/auth/node";
 import { initializeHelperApprovals } from "../../plugins/subagents/server/subagent-store.js";
@@ -62,6 +63,7 @@ const migrations = [
 	initializeAccountModels,
 	initializeChannelSearch,
 	initializeDeviceConfirmation,
+	initializeWidgets,
 ];
 
 async function initializeDeviceConfirmation(tx: SqliteExecutor) {

@@ -1,5 +1,6 @@
 import { AuthoredPlugins } from "../../plugins/extension-manager/server/plugin-drafts.js";
-import { type HostModule, type HostModuleChange, HostModuleChangeSchema, type ModuleAction } from "@tome/shared";
+import { type HostModule, type HostModuleChange, HostModuleChangeSchema } from "@tome/shared";
+import { fileURLToPath } from "node:url";
 import { basename } from "node:path";
 import { readFileSync } from "node:fs";
 import { createRegistry } from "@tome/agent";
@@ -8,11 +9,16 @@ import { resolveCanonicalPath, sha256Hex } from "../security.js";
 import { HttpError, parseSchema, readJsonBody, sendJson } from "@tome/spine/http";
 import type { AgentExtension } from "./agent-extension.js";
 import type { CreateServerOptions } from "../http/http-server.js";
-import type { AppContext, AppExtension } from "./app-registry.js";
+import type { AppContext, AppExtension, AppExtensions } from "./app-registry.js";
 import { bundleContract, ExtensionBundleService, fileExtension, trackedAgent } from "./extension-bundle.js";
-import { ModuleSource, ModuleSourceChanged } from "./module-source.js";
+import {
+	ModuleSource,
+	ModuleSourceChanged,
+	applyModule,
+	restoreModule,
+	type ModuleSelection,
+} from "@tome/spine/plugins/node";
 import { ModuleStore } from "./module-store.js";
-import type { ModuleSelection } from "@tome/spine/host";
 
 type ModuleEntry = ModuleSelection & {
 	id: string;
@@ -41,8 +47,9 @@ export class HostModules {
 		return next;
 	}
 
-	*resourceServices() {
-		for (const { service } of this.#items.values()) if (service?.app.resources) yield service;
+	#host?: Pick<AppExtensions, "mount">;
+	*services(items: Iterable<ModuleEntry> = this.#items.values()) {
+		for (const { service } of items) if (service?.bundle.start) yield service;
 	}
 
 	constructor(dataDir: string, options: CreateServerOptions) {
@@ -63,7 +70,12 @@ export class HostModules {
 		this.#items.set(id, {
 			name: basename(path),
 			id,
-			source: new ModuleSource(path),
+			source: new ModuleSource(path, {
+				imports: {
+					"@tome/server/v1": fileURLToPath(import.meta.resolve("@tome/server/v1")),
+					"@tome/ai": fileURLToPath(import.meta.resolve("@tome/ai")),
+				},
+			}),
 			...(authored && { authored }),
 			enabled: false,
 			extensions: [],
@@ -72,11 +84,6 @@ export class HostModules {
 
 	draftId(name: string) {
 		return sha256Hex(this.#authored.path(name));
-	}
-
-	selected(id: string) {
-		const item = this.#items.get(id);
-		return item && { hash: item.hash, enabled: item.enabled };
 	}
 
 	installedDraft(id: string) {
@@ -110,7 +117,7 @@ export class HostModules {
 	async #load(item: ModuleEntry, previous?: ModuleEntry) {
 		if (!item.enabled || !item.hash) return;
 		const extensions: readonly AgentExtension[] = await this.#store.load(this.#store.file(item.id, item.hash));
-		const bundled = bundleContract(extensions);
+		const bundled = extensions.some((extension) => extension.bundle !== undefined) && bundleContract(extensions);
 		const first = extensions[0];
 		if (item.authored && (extensions.length !== 1 || first?.name !== item.authored))
 			throw new Error("The plugin must export one extension matching its proposed name.");
@@ -133,7 +140,8 @@ export class HostModules {
 		);
 	}
 
-	async init(context: AppContext, useOffers: boolean) {
+	async init(context: AppContext, useOffers: boolean, host: Pick<AppExtensions, "mount">) {
+		this.#host = host;
 		if (!useOffers) this.#items.clear();
 		else
 			for (const path of this.#authored.list()) {
@@ -142,14 +150,9 @@ export class HostModules {
 			}
 		const { runtime, options } = context;
 		for (const item of this.#items.values()) {
-			const saved = this.#store.read(item.id);
-			this.#store.clean(item.id, saved);
-			if (!saved) continue;
-			Object.assign(item, saved);
-			if (saved.build && (saved.hash === saved.build.hash || saved.previous?.hash === saved.build.hash))
-				item.source.restore(this.#store.file(item.id, saved.build.hash), saved.build);
+			Object.assign(item, restoreModule(this.#store, item.id, item.source));
 			await this.#load(item);
-			if (item.enabled && saved.hash) this.files.push(this.#store.file(item.id, saved.hash));
+			if (item.enabled && item.hash) this.files.push(this.#store.file(item.id, item.hash));
 		}
 		const configured = (loaded: readonly AgentExtension[]) => {
 			const extensions = [...(options.extensions ?? []), ...loaded];
@@ -233,13 +236,6 @@ export class HostModules {
 		start: (context) => ({
 			handle: async (request) => {
 				const { url, device, req, res, method } = request;
-				const route = /^\/api\/extensions\/([a-z][a-z0-9-]{0,63})(?:\/|$)/.exec(url.pathname);
-				if (route) {
-					const item = [...this.#items.values()].find((entry) => entry.service?.name === route[1]);
-					if (!item?.service) return false;
-					if (device) throw new HttpError(403, "Bundle services are host only.");
-					return item.service.handle(request);
-				}
 				const history = /^\/api\/host-modules\/([a-f0-9]{64})\/history$/.exec(url.pathname);
 				if (!history && url.pathname !== "/api/host-modules") return false;
 				if (device) throw new HttpError(403, "Manage modules on the host.");
@@ -262,110 +258,33 @@ export class HostModules {
 		}),
 	};
 
-	async change(
-		context: AppContext,
-		{ action, id, sourceRevision, lastChange }: HostModuleChange,
-		check: () => void = () => {},
-	) {
-		const old = this.#items.get(id);
+	async change(context: AppContext, change: HostModuleChange, check: () => void = () => {}) {
+		const old = this.#items.get(change.id);
 		if (!old) throw new HttpError(404, "Unknown host module.");
 		if (this.#closed || this.#changing || context.db.isolateWorkspaces)
 			throw new HttpError(409, "Live module changes are unavailable on this host.");
-		if (lastChange !== undefined && lastChange !== (old.history?.at(-1)?.number ?? 0))
-			throw new HttpError(409, "This plugin changed. Review its current version and try again.");
-		if ((action === "install" && old.hash) || (action === "update" && !old.enabled))
-			throw new HttpError(409, "Refresh the host extension list.");
-		if (action === "rollback" && (!old.previous || sourceRevision !== old.previous.hash))
-			throw new HttpError(409, "Refresh and review the previous revision.");
 		this.#changing = true;
 		try {
-			await this.#queue(() => {
-				check();
-				return this.#change(context, old, action, sourceRevision, check);
-			});
-		} catch (error) {
-			if (error instanceof HttpError) throw error;
-			throw new HttpError(400, error instanceof Error ? error.message : "Module change failed.");
-		} finally {
-			this.#store.clean(id, this.#items.get(id));
-			this.#changing = false;
-		}
-	}
-	async #change(
-		context: AppContext,
-		old: ModuleEntry,
-		action: ModuleAction,
-		sourceRevision: string | undefined,
-		check: () => void,
-	) {
-		const item: ModuleEntry = { ...old, extensions: [] };
-		delete item.service;
-		const { id } = old;
-		let reason = "Could not prepare the selected file.";
-		try {
-			if (action === "install" || action === "update") {
-				delete item.version;
-				if (sourceRevision !== undefined) item.hash = sourceRevision;
-				else delete item.hash;
-				const { source, build } = await item.source.read();
-				if ((item.source.typescript || sourceRevision) && sourceRevision !== sha256Hex(source))
-					throw new ModuleSourceChanged("The offered file changed. Refresh and review it again.");
-				item.hash = this.#store.stage(id, source);
-				if (build !== undefined) item.build = build;
-				else delete item.build;
-				item.enabled = true;
-			} else if (action === "remove") {
-				item.enabled = false;
-				delete item.hash;
-				delete item.version;
-				delete item.previous;
-				delete item.build;
-			} else if (action === "rollback" && old.previous) {
-				item.hash = old.previous.hash;
-				if (old.previous.version !== undefined) item.version = old.previous.version;
-				else delete item.version;
-				if (!item.enabled) this.#store.verify(this.#store.file(id, item.hash), item.hash);
-			} else {
-				if (!item.hash) throw new Error("Install the module first.");
-				item.enabled = action === "enable";
-			}
-			if (item.hash === old.hash && item.enabled === old.enabled) return;
-			if (item.hash && old.hash && item.hash !== old.hash)
-				item.previous = { hash: old.hash, ...(old.version !== undefined && { version: old.version }) };
-			reason = "Module validation failed.";
-			check();
-			await this.#load(item, action === "update" ? old : undefined);
-			reason = "The service or a worker rejected the change.";
-			await this.#replace(context, old, item, () => {
-				check();
-				reason = "Could not save the selection.";
-				this.#store.publish(id, item, {
-					action,
-					outcome: "applied",
-					...((item.hash ?? old.hash) !== undefined && { revision: item.hash ?? old.hash }),
-					...(item.version !== undefined
-						? { version: item.version }
-						: action === "remove" && old.version !== undefined && { version: old.version }),
+			await this.#queue(async () => {
+				await applyModule(change, {
+					store: this.#store,
+					source: old.source,
+					current: old,
+					check,
+					prepare: (candidate) => {
+						candidate.extensions = [];
+						delete candidate.service;
+						return this.#load(candidate, change.action === "update" ? old : undefined);
+					},
+					activate: (candidate, publish) => this.#replace(context, old, candidate, publish),
 				});
 			});
 		} catch (error) {
-			const changed = error instanceof ModuleSourceChanged;
-			if (this.#items.get(id) === old) {
-				this.#store.clean(id, old);
-				try {
-					this.#store.publish(id, old, {
-						action,
-						outcome: "failed",
-						reason: changed ? "Source changed after review." : reason,
-						...(item.hash !== undefined && { revision: item.hash }),
-						...(item.version !== undefined && { version: item.version }),
-					});
-				} catch (failure) {
-					process.emitWarning(`Could not record extension failure: ${String(failure)}`);
-				}
-			}
-			if (changed) throw new HttpError(409, error.message);
-			throw error;
+			if (error instanceof HttpError) throw error;
+			if (error instanceof ModuleSourceChanged) throw new HttpError(409, error.message);
+			throw new HttpError(400, error instanceof Error ? error.message : "Module change failed.");
+		} finally {
+			this.#changing = false;
 		}
 	}
 
@@ -377,20 +296,22 @@ export class HostModules {
 		];
 		const extensions = [...this.#configured, ...selected.flatMap((entry) => entry.extensions)];
 		try {
-			await context.runtime.changeModules(
-				extensions,
-				files,
-				() => {
-					save();
-					this.#items.set(item.id, item);
-					this.files.splice(0, this.files.length, ...files);
-				},
-				item.service?.start.bind(item.service, context),
-			);
+			const publish = () => {
+				save();
+				this.#items.set(item.id, item);
+				this.files.splice(0, this.files.length, ...files);
+			};
+			if (!item.service?.bundle.start && !old.service?.bundle.start) {
+				await context.runtime.changeModules(extensions, files, publish);
+				return;
+			}
+			if (!this.#host) throw new Error("Host is not running.");
+			const apply = context.runtime.prepareModules(extensions, files);
+			await item.service?.start(context);
+			await this.#host.mount(this.services(selected), (select) => apply(() => select(publish)));
 		} catch (error) {
-			await item.service?.close();
+			if (this.#items.get(item.id) !== item) await item.service?.close();
 			throw error;
 		}
-		await old.service?.close();
 	}
 }

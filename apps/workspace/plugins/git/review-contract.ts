@@ -1,0 +1,78 @@
+import { Type, type Static } from "typebox";
+
+const commit = Type.String({ pattern: "^(?:[a-f0-9]{40}|[a-f0-9]{64})$" });
+const snapshot = Type.String({ pattern: "^[a-f0-9]{64}$" });
+const id = Type.String({ pattern: "^[a-f0-9-]{36,64}$" });
+const path = Type.String({ minLength: 1, maxLength: 4096 });
+const body = Type.String({ trim: true, minLength: 1, maxLength: 8000 });
+const version = Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER });
+export const ReviewSelectionSchema = Type.Union([
+	Type.Object({ kind: Type.Literal("commits"), base: commit, head: commit }, { additionalProperties: false }),
+	Type.Object({ kind: Type.Literal("working"), snapshot, staged: Type.Boolean() }, { additionalProperties: false }),
+]);
+export type ReviewSelection = Static<typeof ReviewSelectionSchema>;
+const ReviewAnchorSchema = Type.Object(
+	{
+		side: Type.Union([Type.Literal("old"), Type.Literal("new")]),
+		line: Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER }),
+	},
+	{ additionalProperties: false },
+);
+export type ReviewAnchor = Static<typeof ReviewAnchorSchema>;
+const post = Type.Object({ id, body, at: Type.Integer() });
+export const ReviewThreadSchema = Type.Object({
+	id,
+	anchor: ReviewAnchorSchema,
+	quote: Type.String(),
+	resolved: Type.Boolean(),
+	version,
+	posts: Type.Array(post),
+});
+export type ReviewThread = Static<typeof ReviewThreadSchema>;
+const ReviewFileSchema = Type.Object({ path, status: Type.String() });
+export const ComparisonSchema = Type.Object({
+	selection: ReviewSelectionSchema,
+	files: Type.Array(ReviewFileSchema),
+});
+export type Comparison = Static<typeof ComparisonSchema>;
+export const ReviewSchema = Type.Object({
+	id,
+	selection: ReviewSelectionSchema,
+	path,
+	patch: Type.String(),
+	outdated: Type.Boolean(),
+	threads: Type.Array(ReviewThreadSchema),
+});
+export type Review = Static<typeof ReviewSchema>;
+export const ReviewHistorySchema = Type.Array(
+	Type.Object({
+		id,
+		selection: ReviewSelectionSchema,
+		path,
+		updatedAt: Type.Integer(),
+		open: Type.Integer(),
+		total: Type.Integer(),
+	}),
+);
+export const ReviewActionSchema = Type.Union([
+	Type.Object(
+		{
+			kind: Type.Literal("comment"),
+			requestId: id,
+			selection: ReviewSelectionSchema,
+			path,
+			anchor: ReviewAnchorSchema,
+			body,
+		},
+		{ additionalProperties: false },
+	),
+	Type.Object(
+		{ kind: Type.Literal("reply"), requestId: id, review: id, thread: id, body },
+		{ additionalProperties: false },
+	),
+	Type.Object(
+		{ kind: Type.Literal("resolve"), requestId: id, review: id, thread: id, version, resolved: Type.Boolean() },
+		{ additionalProperties: false },
+	),
+]);
+export type ReviewAction = Static<typeof ReviewActionSchema>;

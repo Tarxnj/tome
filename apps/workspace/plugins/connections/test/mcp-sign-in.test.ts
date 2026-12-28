@@ -741,9 +741,11 @@ it.each(["before", "during", "delegated"])(
 			expect(invite.ok).toBe(true);
 			invited = true;
 		};
-		if (timing !== "during") await share();
 		faux.setResponses([
-			fauxAssistantMessage([scriptCall("app_access", {}, "list")]),
+			async () => {
+				if (timing !== "during") await share();
+				return fauxAssistantMessage([scriptCall("app_access", {}, "list")]);
+			},
 			fauxAssistantMessage([scriptCall("app_access", { suggest: "GitHub", reason: "Find issues." }, "other")]),
 			fauxAssistantMessage("No apps listed."),
 		]);

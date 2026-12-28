@@ -287,3 +287,32 @@ test.each(["entry", "callback"])("a repeated SDK callback during %s cannot repea
 		manager.mockRestore();
 	}
 });
+
+test("propagates the new span even if the ambient context is unavailable", async () => {
+	const tracer = trace.getTracer("isolated");
+	const span = tracer.startSpan("operation");
+	const start = vi.spyOn(tracer, "startSpan").mockReturnValue(span);
+	const status = vi.spyOn(span, "setStatus");
+	const meter = metrics.getMeter("local");
+	const histogram = vi.spyOn(meter, "createHistogram");
+	try {
+		vi.spyOn(context, "active").mockImplementation(() => {
+			throw new Error("no context");
+		});
+		vi.spyOn(propagation, "inject").mockImplementation((_, carrier) => {
+			if (typeof carrier === "object" && carrier) Object.assign(carrier, { traceparent: "current" });
+		});
+		const reporter = createOpenTelemetry({ tracer, meter });
+		const carrier = await reporter.startSpan({ name: "operation" }, (child) => {
+			child.setStatus({ status: "error" });
+			reporter.metrics?.histogram("queue", { unit: "ms", description: "Time in queue" }).record(4, {}, child);
+			return reporter.propagation?.inject(child);
+		});
+		expect(carrier).toEqual({ traceparent: "current" });
+		expect(start.mock.calls[0]?.[2]).toBe(ROOT_CONTEXT);
+		expect(status).toHaveBeenCalledExactlyOnceWith({ code: SpanStatusCode.ERROR });
+		expect(histogram).toHaveBeenCalledWith("queue", { unit: "ms", description: "Time in queue" });
+	} finally {
+		vi.restoreAllMocks();
+	}
+});

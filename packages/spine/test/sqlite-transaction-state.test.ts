@@ -201,3 +201,45 @@ it.each([false, true])("queues a separate write until a read snapshot finishes (
 	await next;
 	expect(await db.all("SELECT id FROM messages")).toEqual([{ id: 7 }]);
 });
+
+it("preserves a callback's own failure if the remaining batch also fails a deferred constraint", async () => {
+	const db = await openNodeSqliteDatabase(":memory:", { groupCommit: { maxBatchSize: 2, maxDelayMs: 10000 } });
+	onTestFinished(() => db.close());
+	await db.exec(
+		"CREATE TABLE parents(id INTEGER PRIMARY KEY);CREATE TABLE children(parent INTEGER REFERENCES parents(id) DEFERRABLE INITIALLY DEFERRED)",
+	);
+	const reason = Error("invalid field");
+	const result = await Promise.allSettled([
+		db.transaction(async (tx) => {
+			await tx.run("INSERT INTO parents VALUES(1)");
+			throw reason;
+		}),
+		db.transaction((tx) => tx.run("INSERT INTO children VALUES(1)")),
+	]);
+	expect(result[0]).toEqual({ status: "rejected", reason });
+	expect(result[1]).toMatchObject({
+		status: "rejected",
+		reason: expect.objectContaining({ message: expect.stringContaining("FOREIGN KEY") }),
+	});
+	expect(db.groupCommitStats).toEqual({ batches: 0, transactions: 0 });
+	expect(await db.all("SELECT * FROM parents")).toEqual([]);
+	expect(await db.all("SELECT * FROM children")).toEqual([]);
+});
+it("handles trailing comments, unfinished common table expressions and non-SQL exceptions without retrying", async () => {
+	const native = new DatabaseSync(":memory:");
+	const db = new NodeSqliteDatabase(native, "read-write", undefined, 5000);
+	onTestFinished(() => db.close());
+	const query = vi.spyOn(native, "prepare").mockImplementationOnce(() => {
+		throw null;
+	});
+	try {
+		await expect(db.get("SELECT 1")).rejects.toBeNull();
+		expect(query).toHaveBeenCalledOnce();
+	} finally {
+		query.mockRestore();
+	}
+	await db.readTransaction(async (tx) => {
+		expect(await tx.get("SELECT 1 AS n /* ; */ ")).toEqual({ n: 1 });
+		await expect(tx.get("WITH -- incomplete")).rejects.toThrow(/readonly/i);
+	});
+});

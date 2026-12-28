@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { copyJson, isRecord, parseJson, isJsonValue, jsonEqual } from "../src/json.ts";
+import { copyJson, isRecord, parseJson, isJsonValue, jsonEqual, stringifyJson } from "../src/json.ts";
 
 describe("JSON values", () => {
 	it("checks decoded primitives and rejects numeric overflow at any depth", () => {
@@ -12,6 +12,33 @@ describe("JSON values", () => {
 		expect(isRecord(parseJson('{"id":null}'))).toBe(true);
 		for (const value of [null, [], 1, true, "x"]) expect(isRecord(value)).toBe(false);
 	});
+	it("encodes nested data without recursion and keeps native JSON quoting and field order", () => {
+		const leaf = { title: 'newline\n"quote"\t𝄞\ud800', empty: {}, "": [], number: -0, nullable: null };
+		const obj = { ["__proto__"]: false, 'q"': [leaf, true, leaf], 4: 1.5e-8 };
+		const text = `${'{"k":['.repeat(12000)}${JSON.stringify(obj)}${"]}".repeat(12000)}`;
+		expect(stringifyJson(parseJson(text))).toBe(text);
+		for (const v of [null, true, -0, 1e25, "text", [], {}, [[], {}, null], obj])
+			expect(stringifyJson(v)).toBe(JSON.stringify(v));
+		let reads = 0;
+		const cycle: unknown[] = [];
+		cycle.push(cycle);
+		for (const invalid of [
+			{
+				get x() {
+					return ++reads;
+				},
+			},
+			{ x: undefined },
+			[Infinity],
+			new Array(2),
+			cycle,
+			new Date(),
+		]) {
+			expect(() => stringifyJson(invalid)).toThrow(TypeError);
+		}
+		expect(reads).toBe(0);
+	});
+
 	it("preserves primitive values and negative zero", () => {
 		expect(copyJson([null, false, "", 0, -0])).toEqual([null, false, "", 0, -0]);
 		expect(Object.is(copyJson(-0), -0)).toBe(true);
@@ -111,4 +138,40 @@ it("rejects sparse or accessor array elements without evaluating them", () => {
 	expect(() => copyJson(new Array(1))).toThrow(/dense/);
 	expect(() => copyJson(array)).toThrow(/indexed data/);
 	expect(reads).toBe(0);
+});
+
+it("uses the same strict rules for object and array checks and copies", () => {
+	class Nested extends Array<string> {}
+	const loop: { repeat?: unknown } = {};
+	loop.repeat = loop;
+	const values = [new Nested("x"), new Date(), { [Symbol()]: 1 }, Object.assign([1], { extra: 1 }), loop];
+	for (const value of values) {
+		expect(isJsonValue(value)).toBe(false);
+		expect(() => copyJson(value)).toThrow(TypeError);
+	}
+	expect(jsonEqual({}, new Date())).toBe(false);
+	expect(jsonEqual({}, Object.create(null))).toBe(true);
+});
+
+it("handles deep external values without consuming the JavaScript call stack", () => {
+	const depth = 12000;
+	const head = '[{"value":'.repeat(depth),
+		tail = "}]".repeat(depth);
+	const decoded = parseJson(`${head}true${tail}`);
+	expect(isJsonValue(decoded)).toBe(true);
+	const detached = copyJson(decoded);
+	expect(jsonEqual(decoded, detached)).toBe(true);
+	expect(jsonEqual(decoded, parseJson(`${head}false${tail}`))).toBe(false);
+	expect(() => parseJson(`${head}1e999${tail}`)).toThrow(/finite/);
+});
+
+it("rejects independent object cycles in structural comparison and accepts reused children", () => {
+	const cycle: Record<string, unknown> = {};
+	cycle.self = cycle;
+	const next: Record<string, unknown> = {};
+	next.self = next;
+	expect(jsonEqual(cycle, next)).toBe(false);
+	const a = { inner: 42 },
+		b = { inner: 42 };
+	expect(jsonEqual([a, a], [b, b])).toBe(true);
 });

@@ -17,9 +17,9 @@ const model: Model<"openai-completions"> = {
 	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 };
 
-async function request(messages: Message[]): Promise<unknown> {
+async function request(messages: Message[], selected = model): Promise<unknown> {
 	let body: unknown;
-	const result = await stream(model, normalizeContext({ messages }), {
+	const result = await stream(selected, normalizeContext({ messages }), {
 		apiKey: "offline",
 		maxRetries: 0,
 		fetch: async (_url, init) => {
@@ -131,4 +131,30 @@ test("consecutive image results share one attachment message without an unreques
 			],
 		},
 	]);
+});
+
+test("an array follow-up after tool results keeps the required bridge and routed cache marker", async () => {
+	const payload = await request(
+		[
+			fauxAssistantMessage(fauxToolCall("inspect", {}, { id: "a" })),
+			{
+				role: "toolResult",
+				toolCallId: "a",
+				toolName: "inspect",
+				content: [{ type: "text", text: "ready" }],
+				timestamp: 1,
+				isError: false,
+			},
+			{ role: "user", content: [{ type: "text", text: "Next" }], timestamp: 2 },
+		],
+		{ ...model, id: "anthropic/fixture", provider: "openrouter", compat: { requiresAssistantAfterToolResult: true } },
+	);
+	expect(payload).toMatchObject({
+		messages: [
+			{ role: "assistant", tool_calls: [{ function: { name: "inspect" } }] },
+			{ role: "tool", content: "ready" },
+			{ role: "assistant", content: "I have processed the tool results." },
+			{ role: "user", content: [{ type: "text", text: "Next", cache_control: { type: "ephemeral" } }] },
+		],
+	});
 });

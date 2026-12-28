@@ -8,8 +8,9 @@ export type JsonChange =
 type PendingChange =
 	{ kind: "set"; path: JsonPath; value: JsonValue } | { kind: "append"; path: JsonPath; text: string };
 type Container = JsonValue[] | Record<string, JsonValue>;
-type Location = { kind: "root" } | { kind: "field"; key: string } | { kind: "item"; key: number };
+type Location = { kind: "root"; key?: never } | { kind: "child"; parent: ContainerLevel; key: string | number };
 type ContainerLevel = {
+	parent: ContainerLevel | undefined;
 	data: Container;
 	location: Location | undefined;
 	path: JsonPath | undefined;
@@ -47,7 +48,7 @@ const LITERALS = [
 const DELIMITERS = ' \t\n\r,:{}[]"';
 
 export class StreamingJsonParser {
-	readonly #levels: ContainerLevel[] = [];
+	#level: ContainerLevel | undefined;
 	#root: JsonValue | undefined;
 	#token: JsonToken | undefined;
 	#finished = false;
@@ -98,41 +99,37 @@ export class StreamingJsonParser {
 		if (cost > this.#credit) return this.#snapshot;
 		this.#credit -= cost;
 		this.#dirty = false;
-		if (this.#levels.length === 0)
-			this.#snapshot = pending !== undefined && token?.location?.kind === "root" ? pending : this.#root;
-		else {
-			let child: JsonValue | undefined;
-			let location: Location | undefined;
-			for (let index = this.#levels.length - 1; index >= 0; index--) {
-				const level = this.#levels[index];
-				if (!level) throw new Error("Missing JSON container");
+		if (!this.#level) {
+			this.#snapshot = pending !== undefined ? pending : this.#root;
+		} else {
+			let child = pending;
+			let key = token?.location?.key;
+			for (let level: ContainerLevel | undefined = this.#level; level; level = level.parent) {
 				const copy = Array.isArray(level.data) ? level.data.slice() : { ...level.data };
-				if (index === this.#levels.length - 1 && pending !== undefined && token?.location)
-					setJsonValue(copy, token.location, pending);
-				if (child !== undefined && location !== undefined) setJsonValue(copy, location, child);
+				if (child !== undefined && key !== undefined) setJsonValue(copy, key, child);
 				child = copy;
-				location = level.location;
+				key = level.location?.key;
 			}
-			this.#snapshot = location?.kind === "root" ? child : this.#root;
+			this.#snapshot = child;
 		}
 		return this.#snapshot;
 	}
 	#location(): Location | undefined {
-		const parent = this.#levels.at(-1);
-		if (parent === undefined) return this.#root === undefined ? { kind: "root" } : undefined;
-		if (Array.isArray(parent.data)) return { kind: "item", key: parent.data.length };
+		const parent = this.#level;
+		if (parent === undefined) return { kind: "root" };
+		if (Array.isArray(parent.data)) return { kind: "child", parent, key: parent.data.length };
 		return parent.key !== undefined && (parent.phase === "value" || parent.phase === "colon")
-			? { kind: "field", key: parent.key }
+			? { kind: "child", parent, key: parent.key }
 			: undefined;
 	}
 	#path(location: Location | undefined): JsonPath | undefined {
 		if (location === undefined) return undefined;
 		if (location.kind === "root") return [];
-		const parent = this.#levels.at(-1);
-		return parent?.path !== undefined && parent.path.length < 32 ? [...parent.path, location.key] : undefined;
+		const { parent } = location;
+		return parent.path !== undefined && parent.path.length < 32 ? [...parent.path, location.key] : undefined;
 	}
 	#readPunctuation(char: string): void {
-		const parent = this.#levels.at(-1);
+		const parent = this.#level;
 		if (" \t\n\r".includes(char)) return;
 		if (char === '"') {
 			const key =
@@ -153,13 +150,14 @@ export class StreamingJsonParser {
 			const path = this.#path(location);
 			const data = char === "[" ? [] : {};
 			this.#put(location, data);
-			this.#levels.push({ data, location, path, key: undefined, phase: char === "[" ? "value" : "key", size: 0 });
+			this.#level = { parent, data, location, path, key: undefined, phase: char === "[" ? "value" : "key", size: 0 };
 			this.#copyCost++;
 			this.#dirty = true;
 			if (path !== undefined) this.#changes.push({ kind: "set", path, value: char === "[" ? [] : {} });
 		} else if (char === "}" || char === "]") {
-			const level = this.#levels.pop();
+			const level = this.#level;
 			if (level === undefined) return;
+			this.#level = level.parent;
 			this.#copyCost -= level.size + 1;
 			this.#dirty = true;
 			if (level.path?.length === 32) this.#changes.push({ kind: "set", path: level.path, value: level.data });
@@ -175,7 +173,7 @@ export class StreamingJsonParser {
 		}
 	}
 	#completed(): void {
-		const parent = this.#levels.at(-1);
+		const parent = this.#level;
 		if (parent !== undefined) parent.phase = "next";
 		else if (this.#root !== undefined) this.#finished = true;
 	}
@@ -186,13 +184,12 @@ export class StreamingJsonParser {
 			this.#root = value;
 			return;
 		}
-		const parent = this.#levels.at(-1);
-		if (!parent) throw new Error("Missing parent JSON container");
+		const { parent } = location;
 		if (!Object.hasOwn(parent.data, location.key)) {
 			parent.size++;
 			this.#copyCost++;
 		}
-		setJsonValue(parent.data, location, value);
+		setJsonValue(parent.data, location.key, value);
 	}
 	#readString(token: StringToken, text: string, start: number): number {
 		let run = start;
@@ -233,7 +230,7 @@ export class StreamingJsonParser {
 					run = index + 1;
 				} else {
 					this.#token = undefined;
-					const parent = this.#levels.at(-1);
+					const parent = this.#level;
 					if (token.key && parent !== undefined) {
 						parent.key = token.text;
 						parent.phase = "colon";
@@ -265,10 +262,9 @@ function scalar(text: string, partial: boolean): JsonValue | undefined {
 	const value = Number(digits);
 	return Number.isFinite(value) ? value : undefined;
 }
-function setJsonValue(container: Container, location: Location, value: JsonValue): void {
-	if (location.kind === "root") return;
-	if (Array.isArray(container) && location.kind === "item") container[location.key] = value;
-	else Object.defineProperty(container, location.key, { value, enumerable: true, configurable: true, writable: true });
+function setJsonValue(container: Container, key: string | number, value: JsonValue): void {
+	if (typeof key === "number" && Array.isArray(container)) container[key] = value;
+	else Object.defineProperty(container, key, { value, enumerable: true, configurable: true, writable: true });
 }
 
 function isArgumentObject(value: JsonValue | undefined): value is ToolCall["arguments"] {

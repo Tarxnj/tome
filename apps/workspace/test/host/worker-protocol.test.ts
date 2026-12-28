@@ -1,3 +1,5 @@
+import { objectInbox } from "@tome/spine/objects";
+import { serveProcessSamples } from "@tome/spine/workers";
 import { EventEmitter } from "node:events";
 import { it, expect, vi, afterEach } from "vitest";
 import { expectPresent } from "../../../../test/expect-present.ts";
@@ -259,6 +261,29 @@ it("keeps a ready worker's active host call alive past the startup deadline", as
 		expect(child.send.mock.calls.at(-1)?.[0]).toEqual({ kind: "result", seq: 1, result: undefined });
 	} finally {
 		service.resolve();
+		stop();
+	}
+});
+
+it("correlates private worker inspection with the correct session and coalesces simultaneous readers", async () => {
+	const { child, worker, receive, stop } = workerPair();
+	const channel = objectInbox((frame) => receive({ kind: "inspection", frame }));
+	const close = serveProcessSamples(channel);
+	try {
+		expect(worker.ready).toBe(false);
+		receive({ kind: "ready" });
+		expect(worker.ready).toBe(true);
+		child.send.mockImplementation((message) => {
+			if (message.kind === "inspection") channel.receive(message.frame);
+		});
+		const inspect = expectPresent(worker.inspect);
+		const signal = new AbortController().signal;
+		const [a, b] = await Promise.all([inspect(signal), inspect(signal)]);
+		expect(a).toMatchObject({ pid: process.pid });
+		expect(b).toBe(a);
+		expect(child.send.mock.calls.filter(([m]) => m.kind === "inspection")).toHaveLength(3);
+	} finally {
+		close();
 		stop();
 	}
 });

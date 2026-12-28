@@ -1,3 +1,4 @@
+import { useShortcuts } from "@/lib/use-shortcuts";
 import { useLabels } from "@/lib/language";
 import { Check } from "typebox/value";
 import { BrowserUpdateSchema, type BrowserInput, type ComputerControlState } from "@tome/shared";
@@ -13,10 +14,6 @@ import { updateComputerStatus } from "@/lib/server-events";
 
 const mouseButtons = ["left", "middle", "right", "back", "forward"] as const;
 
-function localShortcut(event: KeyboardEvent<HTMLCanvasElement>) {
-	return (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k";
-}
-
 export function LiveScreenPane({
 	agentId,
 	status,
@@ -27,6 +24,7 @@ export function LiveScreenPane({
 	onTakeControl: (holder: "agent" | "human") => Promise<boolean>;
 }) {
 	const t = useLabels();
+	const shortcuts = useShortcuts();
 
 	const queryClient = useQueryClient();
 	const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -159,7 +157,7 @@ export function LiveScreenPane({
 			e.currentTarget.blur();
 			return;
 		}
-		if (localShortcut(e)) return;
+		if (shortcuts.local(e.nativeEvent)) return;
 		e.preventDefault();
 		const hasCommandMod = e.ctrlKey || e.metaKey || e.altKey;
 		sendMsg({
@@ -173,7 +171,7 @@ export function LiveScreenPane({
 	};
 
 	const handleKeyUp = (e: KeyboardEvent<HTMLCanvasElement>) => {
-		if (!isHuman || localShortcut(e) || (e.key === "Escape" && e.shiftKey)) return;
+		if (!isHuman || shortcuts.local(e.nativeEvent) || (e.key === "Escape" && e.shiftKey)) return;
 		e.preventDefault();
 		sendMsg({
 			type: "key",

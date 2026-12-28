@@ -1,4 +1,5 @@
 import { cancelStream } from "../../utils/abort.ts";
+import { requestPayload } from "../../internal/request-payload.ts";
 import {
 	responseDeadline,
 	waitForHeaders,
@@ -11,12 +12,19 @@ import { textBlocks } from "../shared/text-blocks.ts";
 import { pendingAssistantMessage } from "../../internal/assistant-message.ts";
 import { isJsonObject } from "../../internal/is-record.ts";
 import { checkedTokenTotal, inputTokens } from "../../internal/usage.ts";
-import type { GenerateContentResponse } from "@google/genai";
+import type { GoogleGenAI } from "@google/genai";
 import { streamCounters, streamUsage } from "../../internal/stream-usage.ts";
-import type { AssistantMessage, Model, ToolCall } from "../../types.ts";
+import type { AssistantMessage, Model, ToolCall, TranscriptContext } from "../../types.ts";
 import { formatProviderError, normalizeProviderError } from "../../utils/error-body.ts";
 import { AssistantMessageEventStream } from "../../utils/event-stream.ts";
-import { formatGooglePromptBlockError, isThinkingPart, mapStopReason, retainThoughtSignature } from "./protocol.ts";
+import {
+	formatGooglePromptBlockError,
+	isThinkingPart,
+	mapStopReason,
+	retainThoughtSignature,
+	retryGoogleRequest,
+} from "./protocol.ts";
+import { googleRequest } from "./request.ts";
 import type { GoogleOptions } from "../shared/options.ts";
 function googleFetch(
 	model: Model<"google-generative-ai" | "google-vertex">,
@@ -46,11 +54,13 @@ function googleFetch(
 		}
 	};
 }
+let nextToolId = 0;
+
 export function googleStream(
 	model: Model<"google-generative-ai" | "google-vertex">,
+	context: TranscriptContext,
 	options: GoogleOptions,
-	setup: (fetch: typeof globalThis.fetch) => Promise<AsyncIterable<GenerateContentResponse>>,
-	nextToolId: (name: string | undefined) => string,
+	createClient: (fetch: typeof globalThis.fetch) => GoogleGenAI,
 ): AssistantMessageEventStream {
 	const events = new AssistantMessageEventStream();
 	const output = pendingAssistantMessage(model);
@@ -59,7 +69,10 @@ export function googleStream(
 		const index = () => output.content.length - 1;
 		const lifetime = new AbortController();
 		try {
-			const source = await setup(googleFetch(model, options, lifetime.signal, output));
+			const client = createClient(googleFetch(model, options, lifetime.signal, output));
+			const payload = await requestPayload(options, model, googleRequest(model, context, options));
+			const source = await retryGoogleRequest(() => client.models.generateContentStream(payload), model, options);
+			const toolIds = new Set<string>();
 			const providerName = model.api === "google-vertex" ? "Google Vertex" : "Google";
 			let received = 0;
 			let blocked: string | undefined;
@@ -81,10 +94,11 @@ export function googleStream(
 						const thoughtSignature = retainThoughtSignature(undefined, part.thoughtSignature);
 						const args = call.args ?? {};
 						if (!isJsonObject(args)) throw new Error("Tool arguments must be a JSON object");
-						const id =
-							call.id && !output.content.some((block) => block.type === "toolCall" && block.id === call.id)
-								? call.id
-								: nextToolId(call.name);
+						let id = call.id;
+						while (typeof id !== "string" || !id || toolIds.has(id)) {
+							id = `${(call.name || "tool").slice(0, 32)}_${Date.now()}_${++nextToolId}`;
+						}
+						toolIds.add(id);
 						const toolCall: ToolCall = {
 							type: "toolCall",
 							id,

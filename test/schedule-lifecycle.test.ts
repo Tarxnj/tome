@@ -3,15 +3,20 @@ import { InProcessEngine } from "@tome/agent";
 import { PGlite } from "@electric-sql/pglite";
 import { fromPglite, PostgresDurableEngine } from "@tome/engine-postgres";
 import { openNodeSqliteEngine } from "@tome/engine-sqlite/node";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
-function openScheduleEngine(backend: string, now: () => number) {
-	if (backend === "memory") return new InProcessEngine({ now });
-	const options = { worker: false, now };
+function openScheduleEngine(
+	backend: string,
+	now: () => number,
+	{ worker = false, ...extra }: { worker?: boolean; uuid?: () => string } = {},
+) {
+	const options = { now, ...extra };
+	if (backend === "memory") return new InProcessEngine(options);
 	return backend === "SQLite"
-		? openNodeSqliteEngine(":memory:", options)
+		? openNodeSqliteEngine(":memory:", { ...options, worker, hostTimers: false })
 		: PostgresDurableEngine.open(fromPglite(new PGlite(), { ownsClient: true }), {
 				...options,
+				worker,
 				ownsDb: true,
 			});
 }
@@ -104,6 +109,96 @@ it.each(["memory", "SQLite", "PostgreSQL"])(
 		await expect(engine.resumeSchedule("beta")).rejects.toThrow(/closed/i);
 		await expect(engine.triggerSchedule("alpha")).rejects.toThrow(/closed/i);
 		await expect(engine.deleteSchedule("gamma")).rejects.toThrow(/closed/i);
+	},
+);
+
+it.each(["memory", "SQLite", "PostgreSQL"])(
+	"%s keeps the previous run and remaining budget if a manual replacement cannot start",
+	async (backend) => {
+		let key = "first";
+		const engine = await openScheduleEngine(backend, () => 1000, { uuid: () => key });
+		const id = "briefing";
+		try {
+			engine.register({
+				workflows: [{ name: "report", run: (wf) => wf.waitForSignal("wait", [{ signal: "ack", key: "ready" }]) }],
+				activities: {},
+			});
+			await engine.createSchedule({
+				scheduleId: id,
+				spec: { kind: "interval", everyMs: 60_000 },
+				workflow: "report",
+				overlap: "cancel_previous",
+				maxRuns: 2,
+				input: null,
+			});
+			const first = await engine.triggerSchedule(id);
+			assert(first.runId);
+			const before = await engine.getSchedule(id);
+			await engine.updateSchedule(id, { workflow: "missing" });
+			key = "unavailable";
+			await expect(engine.triggerSchedule(id)).rejects.toThrow(/workflow/i);
+			expect(await engine.getRun(first.runId)).toMatchObject({ status: "running" });
+			await engine.updateSchedule(id, { workflow: "report" });
+			key = "first";
+			await expect(engine.triggerSchedule(id)).rejects.toThrow(/run ID/i);
+			expect(await engine.getSchedule(id)).toEqual(before);
+			expect(await engine.getRun(first.runId)).toMatchObject({ status: "running" });
+			key = "second";
+			const retry = await engine.triggerSchedule(id);
+			expect(retry.action).toBe("started");
+			expect(retry.runId).not.toBe(first.runId);
+			expect(await engine.waitForRun(first.runId)).toMatchObject({ status: "cancelled" });
+			expect(await engine.getSchedule(id)).toMatchObject({ lastRunId: retry.runId, runCount: 2, paused: true });
+		} finally {
+			await engine.close();
+		}
+	},
+);
+
+it.each(["memory", "SQLite", "PostgreSQL"])(
+	"%s skips an occupied timer ID without adopting or cancelling another run",
+	async (backend) => {
+		let clock = 1000;
+		if (backend === "memory") vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		const engine = await openScheduleEngine(backend, () => clock, { worker: true });
+		const tick = async () => {
+			clock += 100;
+			if (engine instanceof InProcessEngine) await vi.advanceTimersByTimeAsync(100);
+			else await engine.drive();
+		};
+		try {
+			engine.register({
+				workflows: [{ name: "report", run: (wf) => wf.waitForSignal("wait", [{ signal: "ack", key: "ready" }]) }],
+				activities: {},
+			});
+			const id = "briefing";
+			const occupied = "sched:briefing:1100";
+			await engine.startRun({ runId: occupied, workflow: "report", input: "unrelated" });
+			await engine.createSchedule({
+				scheduleId: id,
+				spec: { kind: "interval", everyMs: 100 },
+				workflow: "report",
+				overlap: "cancel_previous",
+				maxRuns: 2,
+				input: null,
+			});
+			const first = await engine.triggerSchedule(id);
+			assert(first.runId);
+			await tick();
+			expect(await engine.getSchedule(id)).toMatchObject({
+				lastRunId: first.runId,
+				lastRunAt: 1000,
+				runCount: 1,
+				nextRunAt: 1200,
+			});
+			expect(await engine.getRun(first.runId)).toMatchObject({ status: "running" });
+			await tick();
+			expect(await engine.getSchedule(id)).toMatchObject({ lastRunAt: 1200, runCount: 2, paused: true });
+			expect(await engine.getRun(occupied)).toMatchObject({ status: "running" });
+		} finally {
+			vi.useRealTimers();
+			await engine.close();
+		}
 	},
 );
 

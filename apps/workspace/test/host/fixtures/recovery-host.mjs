@@ -91,6 +91,10 @@ if (mode === "start") {
 	if (requireApproval) {
 		const pending = (await host.db.approvals.list({ channelId: id, status: "pending" }))[0];
 		if (!pending) throw new Error("Missing pending approval on restart");
+		const response = await fetch(`${host.url}/api/diagnostics/tasks`, { headers: { "x-tome-token": host.token } });
+		const { tasks } = await response.json();
+		if (!tasks.some((task) => task.channelId === id && task.waits.some((wait) => wait.kind === "approval")))
+			throw new Error("The restored task is missing its approval wait.");
 		const reply = once(process, "message");
 		process.send({ approvalId: pending.id });
 		if ((await reply)[0] !== "approve") throw new Error("Missing decision");

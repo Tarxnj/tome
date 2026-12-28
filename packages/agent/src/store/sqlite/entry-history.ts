@@ -1,43 +1,37 @@
+import { requireStored } from "../require-stored.ts";
 import { readRecordCursor, recordPage, recordPageSize } from "../record-page.ts";
 import { BOUND_LIMIT, type SqliteExecutor } from "@tome/spine/sqlite";
 import { entryId as parseEntryId, type ConversationId, type EntryId } from "../../conversations/record-ids.ts";
 import type { Cursor, EntryQuery, EntryRecord, Page } from "../../conversations/conversation-records.ts";
-import { decodeEntry, type ConvRow, type EntryRow } from "./conversation-schema.ts";
+import { decodeEntry, type EntryRow } from "./conversation-schema.ts";
 import type { StoreHost } from "./store-host.ts";
+import { readForkHistory, type ForkLink, type HistorySegment } from "../fork-history.ts";
 
-export async function historySegments(
-	host: Pick<StoreHost, "prefix" | "requireConvRow">,
+export function historySegments(
+	host: Pick<StoreHost, "prefix">,
 	tx: SqliteExecutor,
 	conversationId: ConversationId,
-): Promise<{ convId: number; maxId: number | null }[]> {
-	const result: { convId: number; maxId: number | null }[] = [];
-	let current: ConvRow | undefined = await host.requireConvRow(tx, conversationId);
-	let maxId: number | null = null;
-	while (current) {
-		result.push({ convId: current.id, maxId });
-		if (current.parent_id === null) break;
-		maxId =
-			maxId === null
-				? current.fork_at_entry_id
-				: current.fork_at_entry_id === null
-					? maxId
-					: Math.min(maxId, current.fork_at_entry_id);
-		current = await tx.get<ConvRow>(`SELECT * FROM ${host.prefix}conversations WHERE id = ?`, current.parent_id);
-	}
-	return result;
+): Promise<HistorySegment[]> {
+	return readForkHistory(conversationId, (id) =>
+		tx.get<ForkLink>(
+			`SELECT c.parent_id AS parentId, c.fork_at_entry_id AS boundaryId, e.conversation_id AS ownerId, e.seq AS sequence
+			 FROM ${host.prefix}conversations c LEFT JOIN ${host.prefix}entries e ON e.id=c.fork_at_entry_id WHERE c.id=?`,
+			id,
+		),
+	);
 }
 
 // Keep indexed equality bindings stable across page sizes, just like BOUND_LIMIT.
-export function segmentWhere(segments: { convId: number; maxId: number | null }[]): { sql: string; params: number[] } {
+export function segmentWhere(segments: readonly HistorySegment[]): { sql: string; params: number[] } {
 	const clauses: string[] = [];
 	const params: number[] = [];
 	for (const seg of segments) {
 		if (seg.maxId === null) {
 			clauses.push("(conversation_id = +?)");
-			params.push(seg.convId);
+			params.push(seg.id);
 		} else {
 			clauses.push("(conversation_id = +? AND id <= ?)");
-			params.push(seg.convId, seg.maxId);
+			params.push(seg.id, seg.maxId);
 		}
 	}
 	return { sql: `(${clauses.join(" OR ")})`, params };
@@ -63,7 +57,7 @@ export async function latestHeadTx(
 	);
 	if (!row) return;
 	const entry = decodeEntry(row);
-	return entry.head === undefined ? undefined : { ...entry, head: entry.head };
+	return { ...entry, head: requireStored(entry.head, "context head") };
 }
 
 export async function getEntry(

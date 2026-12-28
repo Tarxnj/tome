@@ -34,7 +34,9 @@ const shortcuts = terminalStack(
 			["/quit", "Leave and keep work running"],
 		],
 	),
-	terminalText("Page Up and Page Down scroll. Ctrl+U clears the input."),
+	terminalText(
+		"Page Up and Page Down scroll. Ctrl+O adds a line. Ctrl+U clears the input. Ctrl+Z undoes and Ctrl+Y redoes.",
+	),
 );
 
 function title(chat: ChannelSummary) {
@@ -98,6 +100,7 @@ export function chatTerminal(host: ConversationTerminal): TerminalApplication {
 		display = "conversation";
 	}
 	return {
+		multiline: true,
 		async read(signal, size) {
 			const width = Math.max(1, (size?.columns ?? 80) - 1);
 			const status = width < fullStatus.length ? "/help  /chats  /tasks  /quit" : fullStatus;

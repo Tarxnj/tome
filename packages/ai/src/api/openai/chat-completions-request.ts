@@ -54,16 +54,10 @@ function markCache(message: ChatCompletionMessageParam, control: CacheControl): 
 		Object.assign(message, { content: [{ type: "text", text: message.content, cache_control: control }] });
 		return true;
 	}
-	if (Array.isArray(message.content)) {
-		for (let index = message.content.length - 1; index >= 0; index--) {
-			const part = message.content[index];
-			if (part?.type === "text") {
-				Object.assign(part, { cache_control: control });
-				return true;
-			}
-		}
-	}
-	return false;
+	const part = message.content?.findLast((item) => item.type === "text");
+	if (!part) return false;
+	Object.assign(part, { cache_control: control });
+	return true;
 }
 export function completionsRequest({
 	model,
@@ -128,15 +122,11 @@ export function completionsRequest({
 			if ((message.role === "system" || message.role === "developer") && markCache(message, control)) break;
 		const lastTool = body.tools?.at(-1);
 		if (lastTool) Object.assign(lastTool, { cache_control: control });
-		for (let index = messages.length - 1; index >= 0; index--) {
-			const message = messages[index];
-			if (!message) continue;
-			if (
+		messages.findLast(
+			(message) =>
 				(message.role === "user" || message.role === "assistant" || message.role === "tool") &&
-				markCache(message, control)
-			)
-				break;
-		}
+				markCache(message, control),
+		);
 	}
 	if (options.toolChoice) body.tool_choice = options.toolChoice;
 	if (compat.vllmPriority !== undefined) Object.assign(body, { priority: compat.vllmPriority });

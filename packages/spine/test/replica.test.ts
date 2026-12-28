@@ -1,6 +1,7 @@
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile, symlink, rename, truncate } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { decodeManifest } from "../src/backup/manifest.ts";
 import { randomBytes } from "node:crypto";
 import { it, expect, onTestFinished, vi, afterEach } from "vitest";
 import {
@@ -13,7 +14,7 @@ import {
 } from "../src/backup/node.ts";
 
 type Operation = "open" | "link" | "lstat" | "rmdir";
-const io = vi.hoisted<{ before?: (op: Operation, path: string) => Promise<void> }>(() => ({}));
+const io = vi.hoisted<{ shortRead?: string; before?: (op: Operation, path: string) => Promise<void> }>(() => ({}));
 vi.mock("node:fs/promises", async (load) => {
 	const fs = await load<typeof import("node:fs/promises")>();
 	return {
@@ -24,7 +25,10 @@ vi.mock("node:fs/promises", async (load) => {
 		},
 		async open(...args: Parameters<typeof fs.open>) {
 			await io.before?.("open", String(args[0]));
-			return fs.open(...args);
+			const fd = await fs.open(...args);
+			if (String(args[0]) === io.shortRead)
+				vi.spyOn(fd, "read").mockResolvedValueOnce({ bytesRead: 0, buffer: Buffer.alloc(0) });
+			return fd;
 		},
 		async link(...args: Parameters<typeof fs.link>) {
 			await io.before?.("link", String(args[0]));
@@ -37,6 +41,7 @@ vi.mock("node:fs/promises", async (load) => {
 	};
 });
 afterEach(() => {
+	delete io.shortRead;
 	delete io.before;
 });
 
@@ -402,4 +407,84 @@ it("binds a selective restore to the exact reviewed manifest before writing any 
 	const full = await restoreReplica({ ...restore, directory: source.directory });
 	expect(full.manifestId).toMatch(/^[0-9a-f]{64}$/);
 	expect(full.manifestId).toBe(review.manifestId);
+});
+
+it("does not report a damaged block as an unchanged backup after a delayed producer", async () => {
+	const { source } = await fixture();
+	await writeReplica(source);
+	const dir = join(source.directory, "rev-1");
+	const block = (await readdir(dir)).find((entry) => entry !== "index");
+	if (!block) throw Error("Block missing");
+	const location = join(dir, block);
+	async function* delayed() {
+		yield* source.files;
+		await truncate(location, 0);
+	}
+	await expect(writeReplica({ ...source, files: delayed() })).rejects.toThrow(/integrity|changed/i);
+	expect(await listReplicaRevisions(source.directory)).toEqual([1]);
+});
+it("keeps every revision if one of the retired candidates belongs to another writer", async () => {
+	const { dir, source } = await fixture();
+	for (const origin of ["initial", "other", "last"]) await writeReplica({ ...source, origin });
+	const directory = join(dir, "different");
+	await mkdir(directory);
+	for (const origin of ["before", "now"]) await writeReplica({ ...source, directory, origin, writer: "another" });
+	await rm(join(source.directory, "rev-2"), { recursive: true });
+	await rename(join(directory, "rev-2"), join(source.directory, "rev-2"));
+	await expect(pruneReplicas({ ...source, keep: 1 })).rejects.toThrow(/Unrelated/);
+	expect(await listReplicaRevisions(source.directory)).toEqual([3, 2, 1]);
+});
+
+it("refuses a short manifest read, then accepts an intact retry", async () => {
+	const { source } = await fixture();
+	await writeReplica(source);
+	io.shortRead = join(source.directory, "rev-1", "index");
+	await expect(readReplica(source)).rejects.toThrow("Replica file is incomplete");
+	delete io.shortRead;
+	await expect(readReplica(source)).resolves.toMatchObject({ revision: 1 });
+});
+it("rejects malformed manifests before restoring or pruning", () => {
+	const draft = { path: "draft", mode: 384, directory: false, chunks: [] };
+	const encoded = (...files: unknown[]) =>
+		JSON.stringify({ version: 1, writer: "a", origin: "project", revision: 1, createdAt: 10, files });
+	expect(() => decodeManifest("{}", 1)).toThrow(/manifest/);
+	expect(() => decodeManifest(encoded(draft), 2)).toThrow(/manifest/);
+	expect(() => decodeManifest(encoded(draft, draft), 1)).toThrow(/entry/);
+	expect(() => decodeManifest(encoded(draft, { ...draft, path: "draft/text" }), 1)).toThrow(/conflicts/);
+	expect(() => decodeManifest(encoded({ ...draft, directory: true, chunks: ["0".repeat(64)] }), 1)).toThrow(/entry/);
+});
+it("leaves no published or temporary revision if metadata exceeds the manifest budget", async () => {
+	const { source } = await fixture();
+	await expect(writeReplica({ ...source, files: [], origin: "x".repeat(32 * 1024 * 1024) })).rejects.toThrow(
+		/manifest too large/,
+	);
+	expect(await readdir(source.directory)).toEqual([]);
+});
+it("skips unsupported directory syncs on Windows while retaining the revision", async () => {
+	const { source } = await fixture();
+	const opened: string[] = [];
+	io.before = async (op, path) => {
+		if (op === "open") opened.push(path);
+	};
+	vi.stubGlobal("process", Object.create(process, { platform: { value: "win32" } }));
+	try {
+		expect(await writeReplica({ ...source, files: [] })).toMatchObject({ revision: 1 });
+		expect(opened).not.toContain(source.directory);
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});
+
+it("checks the head again after verifying a no-change retry", async () => {
+	const { source } = await fixture();
+	await writeReplica(source);
+	const index = join(source.directory, "rev-1", "index");
+	let opens = 0;
+	io.before = async (op, path) => {
+		if (op !== "open" || path !== index || ++opens !== 2) return;
+		delete io.before;
+		await writeReplica({ ...source, origin: "concurrent" });
+	};
+	await expect(writeReplica({ ...source, signal: new AbortController().signal })).rejects.toThrow(/advanced/);
+	expect(await readReplica(source)).toMatchObject({ revision: 2, origin: "concurrent" });
 });

@@ -39,6 +39,8 @@ The optional [`@tome/spine/sqlite/jsonl/node` backend](../packages/spine/docs/sq
 
 Conversation creation, submission and entry timestamps use safe integer milliseconds. Entries accept JSON data. Omit `data` when the value is absent or use `null` to store an explicit JSON null. A nested `undefined` is invalid. If one entry in an append batch fails validation, the store must leave the previous head and history intact. Changing the input after an append cannot change the stored record.
 
+If caller code writes to the same memory store during an append, a state update, a memo write or a usage charge, the store rejects the outer write when its snapshot is stale. This check covers callbacks and JSON validation. The store leaves the rejected operation's retry key available and never replays the callback. Inside a transaction, catching the rejection permits successful inner writes to commit. Propagating the error rolls back the transaction. [Memory reentry tests](../packages/agent/test/memory-reentry.test.ts)
+
 `readContext` scopes cached ranges to the store and conversation that supplied them. Reusing a `ContextCache` across stores cannot combine chats with matching IDs. A forward history cutoff hides intervening entries in both cached and fresh reads. The cache holds up to 64 conversations by default. Set its size to zero to bypass storage.
 
 ## Retry identities
@@ -52,6 +54,8 @@ A run submission captures its ID, JSON input, trace and execution options before
 | Workflow `runId`                         | One engine              | Reuses the engine's existing run. Persistent reuse requires `durableStartIds`.                                 |
 | Workflow `stepKey`                       | One workflow run        | Reuses a committed step result rather than invoking its activity again.                                        |
 | Signal `key`                             | One run and signal name | Deduplicates the accepted value. See [remote retries](engines.md#1-implement-the-seven-durableengine-methods). |
+
+SQLite and PostgreSQL signal acceptance requires a stored receipt before returning `"duplicate"`, in both engines and conversation stores. A suppressed insertion with no matching receipt rejects without acknowledging delivery. Retry the same address after storage recovers. Genuine duplicates preserve the first payload, and consumption retains the receipt for later retries.
 
 Conversation store idempotency keys, memo scope keys and submission request IDs must be non-empty, well-formed Unicode strings with no NUL characters. tome compares them exactly. `createConversation({ agent: blueprint.config, idempotencyKey })` and `fromAgent(blueprint, { idempotencyKey })` share creation keys in the same store. Both commit the initial agent state with the conversation. Retrying a key preserves later configuration changes. Register `agents: [blueprint]` at runtime startup so recovered work can use its tools and hooks. Without a key, both methods create a new conversation. `run()` always creates a new conversation.
 
@@ -96,6 +100,8 @@ An `input`, `write` or `continue` draft can include `notify: { runId, key }`. Af
 
 Settlement and signal delivery are separate writes. A crash between them can leave a workflow waiting even after restart. A closed or missing target leaves the submission settled.
 
+`handle.wait()` and `handle.status()` reject if the saved submission disappears. Closing a runtime rejects pending submission waits immediately. A caller can stop waiting without cancelling the run. If `conversation.abort()` loses the worker connection before it confirms cancellation, it rejects. Recheck the run before assuming the work stopped.
+
 Save the submission ID. If the signal is missing, look up the handle with `await runtime.submission(id)` and check `await handle.status()` if it exists. To retry notification after settlement, submit the same draft in the same conversation with its original `requestId`. The runtime uses the saved result, target and key and skips the state callback.
 
 ### SQLite host transactions and an application outbox
@@ -134,9 +140,15 @@ The workflow engine records an activity's JSON result after the activity returns
 
 Built-in agent writes use stable store keys. Each direct or nested tool records its replay policy before the body runs. Recovery can repeat an interrupted execution only when both the original and the current definition specify `replay: "safe"`. If either definition uses `"unsafe"` (the default), an interrupted call returns an `interrupted` error. A saved result or a committed park takes precedence. Waking from a park starts a separate execution round.
 
+Tool memos keep the same logical call scope across wakes. New memo addresses encode the run ID, logical step key and memo key as separate JSON tuple members, so `:` inside an ID or key cannot join two scopes. When a current memo is absent, reads check version 2 addresses and earlier round-specific records while retaining the old records. Saved nested intents keep their invocation and usage identities. An unfinished unsafe intent follows interruption recovery. Earlier delimiter-based addresses can already be ambiguous; a conflicting saved nested request fails instead of repeating the action. After version 3 records are written, resume those runs only on upgraded workers. [Memo scope and migration tests](../packages/agent/test/tool-memo-scopes.test.ts)
+
 A submission can finish with `status: "done"` after the model receives an interrupted tool result. Check the tool result and confirm the remote effect before retrying.
 
-If recovery finds a cancelled nested tool that can still run, concurrent workers use a single recorded retry ID. A tool waiting for permission can restart before execution begins. Once an unsafe attempt has started, recovery reports the interruption and any available partial output.
+A conversation store must append a tool result and its completion record atomically when the append includes `memo`. The runtime checks the saved call, tool name, entry ID and error status before publishing that completion. A missing result stops the batch before `afterTools` can change the conversation. [Checkpoint tests](../packages/agent/test/tool-checkpoints.test.ts)
+
+Await tool writes before returning. After execution settles, the runtime rejects new state and memo writes through that execution API, progress updates, nested calls and workflow launches. A listener receives a copy of streamed diagnostics. Output limits trim text while preserving the positions of images and the retained labels. [Tool lifetime tests](../packages/agent/test/tool-lifetime.test.ts) · [Result tests](../packages/agent/test/tool-results.test.ts)
+
+If recovery finds a cancelled nested tool that can still run, concurrent workers use a single recorded retry ID. A tool waiting for permission can restart before execution begins. Recovery rejoins a running instance under its original ID. If an unsafe attempt started and stopped without a result, recovery reports the interruption and any available partial output.
 
 Older stores can contain a start token for an unsafe call or a restart count for a safe call. Recovery respects both. If an older adapter recorded neither, the store cannot distinguish an attempt from a first invocation. Drain those calls before changing replay policies.
 
@@ -200,6 +212,8 @@ Nested `tool_parked` events contain the child's `runId` and its `parentRunId`. T
 
 ## Conversation views and live progress
 
+A [transcript window](../packages/agent/README.md#conversation-views) without a cursor requests the latest entries. With a cursor, a snapshot returns the next entries in ascending order. Merge that snapshot before requesting another page whenever `hasMore` is true. A watch with an `after` cursor starts with the same page. Once that range overflows, the watch switches to the latest bounded window even if no more writes occur. Merge its initial value and subsequent updates into the same transcript. The transcript marks any gaps so the reader can fetch them. Call `snapshot` repeatedly when every intervening page needs processing in order.
+
 `await conversation.watchView({ limit, after, namespaces, pollIntervalMs })` acquires a full `ConversationView` before it returns. The handle's `value` contains the initial entries, usage, active run, selected state namespaces, and `live` progress. `start()` receives subsequent full values. `observeView(observer, options)` exposes the same acquisition through `NativeObserver`.
 
 ```ts
@@ -248,7 +262,7 @@ Pass a context with an abort signal as the second argument to `conversation.abor
 
 When a parent reloads delegated work, it matches each child by conversation ID. Two children can share a display ID and still have independent outcomes. When the original submission includes an answer entry, recovery reads through that entry so a follow-up cannot replace the delegated answer. If reading or saving a result fails, `handle.wait()` reports the storage error. Retry `parent.subagents()` to reconcile the parent from the saved child.
 
-A task graph captures node inputs, dependencies and agent settings when submitted. The runtime passes separate copies of results to progress listeners and dependent input callbacks. Editing those copies cannot change the stored result or the work other nodes receive. Tool implementations and callback functions remain shared.
+A task graph captures the parent conversation, node inputs, dependencies and agent settings when submitted. A failed checkpoint stops active work, including children parked for a later wake or restored from a previous run. The runtime passes separate copies of results to progress listeners and dependent input callbacks. Editing those copies cannot change the stored result or the work other nodes receive. Tool implementations and callback functions remain shared.
 
 The `cancel_subagent` tool rejects an empty or ambiguous ID. Omit the ID to cancel all active owned children. Cancelling a queued delegation withdraws just its submission. Once the run starts, cancellation targets its recorded run ID. A stale handle cannot stop a later run in the same conversation. A task graph issues one stop request per active child and reports checkpoint and cleanup failures together.
 
@@ -262,7 +276,7 @@ Queued inputs with `onAbort: "keep"` stay queued. Other queued inputs settle as 
 
 ## Shutdown and restart
 
-When an application supplies a store or engine, runtime ownership defaults to false. Set `ownsEngine` or `ownsStore` when the runtime should close that component. `SqliteConversationStore.open(db)` and `SqliteDurableEngine.open(db)` default to `ownsDb: false`. Node factory openers own their database by default. If `SqliteConversationStore.open(db, { ownsDb: true })` fails during setup, the store closes the connection. If closing also fails, the resulting `AggregateError` retains the setup error as its cause and lists both failures in order. A borrowed connection stays with its caller. [Database ownership tests](../packages/agent/test/host-transactions.test.ts)
+When an application supplies a store or engine, runtime ownership defaults to false. Set `ownsEngine` or `ownsStore` when the runtime should close that component. `SqliteConversationStore.open(db)` and `SqliteDurableEngine.open(db)` default to `ownsDb: false`. `openNodeSqliteStore(path)` and `openNodeSqliteEngine(path)` always own the connections they open. Pass an existing connection to the store or engine to share it. If `SqliteConversationStore.open(db, { ownsDb: true })` fails during setup, the store closes the connection. If closing also fails, the resulting `AggregateError` retains the setup error as its cause and lists both failures in order. A borrowed connection stays with its caller. [Database ownership tests](../packages/agent/test/host-transactions.test.ts)
 
 Close the runtime before closing the shared database. Concurrent calls to `runtime.close()` share a single cleanup, including a call made by an unsubscribe handler. The first caller supplies the cleanup context. Pending `waitForIdle()` calls reject on runtime shutdown even when a caller-owned engine stays open. When a SQLite or PostgreSQL engine starts closing, pending `waitForRun()` calls reject even if the initial database query is still waiting. Await `close()` to finish cleanup. Graceful SQLite shutdown releases local runs for recovery and preserves parked waits. Cancellation is a different operation: it requests cancellation and runs the relevant cleanup. `nonCancellable()` shields cleanup from run cancellation, but engine shutdown and lease loss can still interrupt it.
 
@@ -277,5 +291,7 @@ Managed Cloudflare Workflows can supervise owned turns when the handler and clie
 ## Retrying a conversation fork
 
 `conversation.fork()` captures the owner, metadata, key and agent overrides before checking ownership. If the runtime rejects the agent settings, it creates no child. You can correct the settings and reuse the key.
+
+For SQL stores, `readForkHistory` in `@tome/agent/store/records` checks each parent and fork entry in the same transaction. A branch can name an inherited entry only if every intervening branch includes it. A missing parent, a cycle or an entry from a different history fails the read. Use the returned limits for both entries and state. `readForkDocuments` applies the [copy policy](documents.md#conversation-forks) to the same history, including retired keys.
 
 Stores advertising `supportsIdempotentForks` must honor `idempotencyKey` for creation and fork in the same key space. Check the owner, parent and fork entry on reuse. Persist the key in the transaction that creates the conversation. Repeating the initial agent configuration must preserve later changes. [Fork a helper](task-owned-conversations.md#start-a-helper-with-history).

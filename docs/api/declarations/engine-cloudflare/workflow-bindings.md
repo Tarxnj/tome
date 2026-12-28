@@ -64,6 +64,8 @@ Kind: type.
 ```ts
 export type CloudflareWorkflowHandlerOptions = {
 	readonly ownership?: CloudflareOwnership;
+	/** Opt into coordinator activity receipts over RPC. Direct coordinators advertise support; false disables it. */
+	readonly activityChildReceipts?: boolean;
 	readonly workflows: readonly WorkflowDefinition[];
 	readonly activities: ActivityMap;
 	readonly binding?: CloudflareWorkflowBinding<CloudflareWorkflowPayload>;
@@ -126,7 +128,7 @@ Referenced declarations: [`EngineJsonValue`](../core/engine/durable-engine.md#sy
 
 Kind: type.
 
-[Source declaration](../../../../packages/engine-cloudflare/src/workflow-bindings.ts#L93).
+[Source declaration](../../../../packages/engine-cloudflare/src/workflow-bindings.ts#L95).
 
 ```ts
 export type CloudflareWorkflowRunOverrides = {

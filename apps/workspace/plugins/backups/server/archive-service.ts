@@ -10,6 +10,7 @@ import {
 	type ImportedChannel,
 } from "./archive-inserts.js";
 import {
+	AgentIdSchema,
 	ProjectDefaultsSchema,
 	readSchema,
 	trySchema,
@@ -306,8 +307,8 @@ function bindArchive(data: ReturnType<typeof archiveRecords>, current: Agent[], 
 		if (id === "." || id === "..") continue;
 		const folder = id.toLowerCase();
 		if (
-			!/^[A-Za-z0-9._-]{1,64}$/.test(id) ||
-			id.endsWith(".") ||
+			id.length > 64 ||
+			!trySchema(AgentIdSchema, id).success ||
 			assigned.has(folder) ||
 			(knownIds.has(folder) && knownIds.get(folder) !== id)
 		)

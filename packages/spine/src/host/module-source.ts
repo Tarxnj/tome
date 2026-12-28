@@ -1,10 +1,8 @@
 import { isBuiltin } from "node:module";
-import { fileURLToPath } from "node:url";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import type { Loader } from "esbuild";
-import type { BuildInputs } from "@tome/spine/host";
-import { sha256Hex } from "../security.js";
+import { sha256Hex, type BuildInputs } from "./revision-store.ts";
 
 export class ModuleSourceChanged extends Error {}
 
@@ -43,11 +41,16 @@ function recordPackages(path: string, packages: Map<string, string | null>) {
 	}
 }
 
-function buildContext(version: string, packages: Map<string, string | null>) {
-	return sha256Hex(JSON.stringify([version, process.version, options, loaders, [...packages].sort()]));
+function buildContext(configuration: string, packages: Map<string, string | null>) {
+	return sha256Hex(JSON.stringify([configuration, [...packages].sort()]));
 }
 
-async function compile(path: string, { build, version }: typeof import("esbuild")) {
+async function compile(
+	path: string,
+	{ build }: typeof import("esbuild"),
+	configuration: string,
+	imports: Readonly<Record<string, string>>,
+) {
 	const inputs = new Map<string, { stamp: string; hash: string }>();
 	const packages = new Map<string, string | null>();
 	recordPackages(path, packages);
@@ -68,7 +71,11 @@ async function compile(path: string, { build, version }: typeof import("esbuild"
 						if (isAbsolute(path) || /^\.{1,2}[/\\]/.test(path))
 							recordPackages(resolve(resolveDir, path), packages);
 						else if (!isBuiltin(path)) directFiles = false;
-						if (path === "@tome/server/v1") return { path: fileURLToPath(import.meta.resolve(path)) };
+						const target = imports[path];
+						if (Object.hasOwn(imports, path) && target !== undefined) {
+							directFiles = false;
+							return { path: target };
+						}
 						return undefined;
 					});
 					builder.onLoad({ filter: /.*/, namespace: "file" }, ({ path }) => {
@@ -100,24 +107,28 @@ async function compile(path: string, { build, version }: typeof import("esbuild"
 		source,
 		hash: sha256Hex(source),
 		inputs,
-		context: directFiles ? buildContext(version, packages) : undefined,
+		context: directFiles ? buildContext(configuration, packages) : undefined,
 	};
 }
 
 type ModuleBuild = Awaited<ReturnType<typeof compile>>;
 
-function unchanged(build: ModuleBuild, verify: boolean, version: string) {
+function unchanged(build: ModuleBuild, verify: boolean, configuration: string) {
 	try {
 		const packages = new Map<string, string | null>();
 		for (const [path, file] of build.inputs) {
 			if (build.context) recordPackages(path, packages);
 			const current = stamp(path);
 			if (current === file.stamp && !verify) continue;
-			if ((build.context && realpathSync(path) !== path) || sha256Hex(readFileSync(path, "utf8")) !== file.hash)
+			if (
+				(build.context && realpathSync(path) !== path) ||
+				sha256Hex(readFileSync(path, "utf8")) !== file.hash ||
+				stamp(path) !== current
+			)
 				return false;
 			file.stamp = current;
 		}
-		return !build.context || build.context === buildContext(version, packages);
+		return !build.context || build.context === buildContext(configuration, packages);
 	} catch {
 		return false;
 	}
@@ -132,18 +143,29 @@ export class ModuleSource {
 	#building: Promise<ModuleBuild> | undefined;
 	#saved: { path: string; build: BuildInputs } | undefined;
 
-	constructor(path: string) {
-		this.path = path;
+	readonly #imports: Readonly<Record<string, string>>;
+	constructor(path: string, options: { imports?: Readonly<Record<string, string>> } = {}) {
+		this.#imports = Object.freeze({ ...options.imports });
+		this.path = resolve(path);
 		this.typescript = !path.endsWith(".mjs");
 	}
 
 	// Recheck the saved input hashes only when the owner first inspects offers after restart.
 	restore(path: string, build: BuildInputs) {
-		if (build.directFiles) this.#saved = { path, build };
+		this.#saved = build.directFiles ? { path, build } : undefined;
+		this.#compiled = undefined;
 	}
 
 	async #build(verify: boolean) {
 		const compiler = await import("esbuild");
+		const configuration = JSON.stringify([
+			compiler.version,
+			process.version,
+			options,
+			loaders,
+			this.path,
+			Object.entries(this.#imports).sort(),
+		]);
 		if (this.#saved) {
 			const { path, build } = this.#saved;
 			this.#saved = undefined;
@@ -157,12 +179,12 @@ export class ModuleSource {
 				// An unavailable cache entry can be built again from the offered source.
 			}
 		}
-		if (this.#compiled && unchanged(this.#compiled, verify, compiler.version)) return this.#compiled;
-		this.#building ??= compile(this.path, compiler).finally(() => {
+		if (this.#compiled && unchanged(this.#compiled, verify, configuration)) return this.#compiled;
+		this.#building ??= compile(this.path, compiler, configuration, this.#imports).finally(() => {
 			this.#building = undefined;
 		});
 		const built = await this.#building;
-		if (!unchanged(built, verify, compiler.version))
+		if (!unchanged(built, verify, configuration))
 			throw new ModuleSourceChanged("Source changed during the build. Refresh and review it again.");
 		this.#compiled = built.context ? built : undefined;
 		return built;
@@ -187,7 +209,14 @@ export class ModuleSource {
 		}
 	}
 
-	async read() {
+	/** Verify that the prepared bytes match the revision the caller reviewed. */
+	async read(expectedRevision?: string) {
+		const candidate = await this.#read();
+		if (expectedRevision !== undefined && expectedRevision !== (candidate.build?.hash ?? sha256Hex(candidate.source)))
+			throw new ModuleSourceChanged("The offered file changed. Refresh and review it again.");
+		return candidate;
+	}
+	async #read() {
 		if (this.typescript) {
 			const { source, hash, inputs, context } = await this.#build(true);
 			if (!context) return { source, build: undefined };

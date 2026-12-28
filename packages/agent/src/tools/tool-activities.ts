@@ -1,5 +1,5 @@
 import type { Context } from "@tome/spine/context";
-import { readToolRecord } from "./tool-receipts.ts";
+import { assertToolControl, readToolRecord } from "./tool-receipts.ts";
 import { CALL_IDENTITY, copyArguments, needsCallIdentity, toolMemoKey } from "./tool-input.ts";
 import type { ToolResultMessage } from "@tome/ai";
 import { claimToolStep, toolStepStarted } from "./tool-step-claims.ts";
@@ -88,10 +88,10 @@ export function createToolActivities(
 						nested: false,
 						context,
 					});
-					const entryId = await commitToolResultEntry(host, convId, call, prepared, idempotencyKey, context, {
+					const done = await commitToolResultEntry(host, convId, call, prepared, idempotencyKey, context, {
 						doneMemoScopeKey,
 					});
-					return blocked(entryId, prepared.control);
+					return blocked(done.entryId, done.control);
 				};
 
 				if (!tool) {
@@ -211,17 +211,9 @@ export function createToolActivities(
 						nested: false,
 						context,
 					});
-					const entryId = await commitToolResultEntry(host, convId, call, prepared, idempotencyKey, context, {
+					return commitToolResultEntry(host, convId, call, prepared, idempotencyKey, context, {
 						doneMemoScopeKey,
 					});
-					return (
-						(await readResult(doneMemoScopeKey, context)) ?? {
-							kind: "done",
-							entryId,
-							isError: prepared.isError === true,
-							...(prepared.control === undefined ? {} : { control: prepared.control }),
-						}
-					);
 				}
 
 				host.stream.publish({
@@ -308,20 +300,11 @@ export function createToolActivities(
 					context,
 				});
 
-				const entryId = await commitToolResultEntry(host, convId, call, finalResult, idempotencyKey, context, {
+				return commitToolResultEntry(host, convId, call, finalResult, idempotencyKey, context, {
 					doneMemoScopeKey,
 					durationMs: outcome.durationMs,
 					execution: { assistantEntryId: assistantId, runId: actCtx.runId },
 				});
-
-				return (
-					(await readResult(doneMemoScopeKey, context)) ?? {
-						kind: "done",
-						entryId,
-						isError: finalResult.isError === true,
-						...(finalResult.control === undefined ? {} : { control: finalResult.control }),
-					}
-				);
 			}),
 
 		"tool.cancel": async (input, actCtx) =>
@@ -380,7 +363,7 @@ export function createToolActivities(
 				for (const rawId of input.toolResultEntryIds) {
 					const entry = await host.store.getEntry(convId, parseEntryId(rawId), context);
 					const msg = entry?.model?.find((m): m is ToolResultMessage => m.role === "toolResult");
-					if (!msg) continue;
+					if (!msg) throw new Error(`Missing tool result for entry ${rawId}.`);
 					results.push({
 						callId: msg.toolCallId,
 						output: msg.content,
@@ -414,7 +397,8 @@ export function createToolActivities(
 							createWorkflowHookApi(host, convId, env, actCtx, extension),
 							context,
 						);
-						if (!decision) return;
+						if (decision === undefined) return;
+						assertToolControl(decision);
 						if (decision.addTools?.length) mergedControl.addTools.push(...decision.addTools);
 						if (decision.terminate) mergedControl.terminate = true;
 						if (decision.handoff !== undefined) mergedControl.handoff = decision.handoff;

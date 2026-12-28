@@ -67,6 +67,10 @@ describe("Remote message protocol", () => {
 	it("does not turn malformed deltas or billing data into a successful response", async () => {
 		const done = { type: "done", reason: "stop", usage };
 		for (const bad of [
+			42,
+			{},
+			{ type: "unknown" },
+			{ type: "constructor" },
 			{ type: "text_delta", contentIndex: 0, delta: false },
 			{ ...done, usage: { ...usage, totalTokens: "15" } },
 			{ ...done, usage: { ...usage, cacheRead: -2 } },
@@ -219,10 +223,23 @@ describe("Remote message protocol", () => {
 				response([
 					{ type: "toolcall_start", contentIndex: 0, id: "a", toolName: "read" },
 					{ type: "toolcall_delta", contentIndex: 0, delta: '{"path":' },
-					{ type: "done", reason: "toolUse", usage },
+					{
+						type: "done",
+						reason: "toolUse",
+						usage,
+						responseId: "reply",
+						responseModel: "served",
+						providerThinkingLevel: "high",
+					},
 				]),
 		}).result();
-		expect(result).toMatchObject({ stopReason: "error", usage });
+		expect(result).toMatchObject({
+			stopReason: "error",
+			usage,
+			responseId: "reply",
+			responseModel: "served",
+			providerThinkingLevel: "high",
+		});
 	});
 	it("rejects nonfinite numbers in nested tool arguments before reporting the final call", async () => {
 		const start = { type: "toolcall_start", contentIndex: 0, id: "a", toolName: "read" };
@@ -642,4 +659,43 @@ it("releases late bodies when the timeout wins before or during response inspect
 		expect(isRetryableAssistantError(result)).toBe(phase === "fetch");
 		await cancelled.promise;
 	}
+});
+
+it("allows a proxy to suppress all default headers", async () => {
+	const send = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+		expect([...new Headers(init?.headers)]).toEqual([]);
+		return response([{ type: "done", reason: "stop", usage }]);
+	});
+	const result = await stream(model, context, {
+		apiKey: "fixture",
+		fetch: send,
+		headers: { authorization: null, "user-agent": null, accept: null, "content-type": null },
+	}).result();
+	expect(send).toHaveBeenCalledOnce();
+	expect(result.stopReason).toBe("stop");
+});
+
+it("rejects a delta after a consumer removes its draft block", async () => {
+	const ready = Promise.withResolvers<void>();
+	const result = stream(model, context, {
+		apiKey: "fixture",
+		fetch: async () =>
+			response([
+				{ type: "text_start", contentIndex: 0 },
+				{ type: "text_delta", contentIndex: 0, delta: "late" },
+			]),
+		onProviderStreamEvent: async (event) => {
+			if (typeof event === "object" && event !== null && "type" in event && event.type === "text_delta")
+				await ready.promise;
+		},
+	});
+	for await (const event of result)
+		if (event.type === "text_start") {
+			Reflect.deleteProperty(event.partial.content, "0");
+			ready.resolve();
+		}
+	expect(await result.result()).toMatchObject({
+		stopReason: "error",
+		errorMessage: expect.stringContaining("text_delta for missing block at 0"),
+	});
 });

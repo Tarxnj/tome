@@ -34,6 +34,12 @@ The Node environment emits a warning if a file or directory handle fails to clos
 
 A background descendant that outlives a completed `exec()` call is caller-owned; `cleanup()` does not supervise it. Keep a command in the foreground for as long as the environment should own it, or manage background jobs with a separate process supervisor. Close file and directory readers, call `stop()` on watchers, and remove directories returned by `createTempDir()` when their contents are no longer needed.
 
+## Path case rules
+
+`FileSystem.pathCaseSensitive(path, context)` optionally reports the target filesystem's case rules for a canonical absolute path, including a file that does not exist yet. An adapter that omits the method uses case-sensitive identity comparisons. An adapter can choose rules by directory or volume.
+
+`NodeExecutionEnv` defaults to case-insensitive paths on Windows and case-sensitive paths elsewhere. Pass `caseSensitivePaths: false` for a case-insensitive volume on another platform, or `true` for a case-sensitive Windows directory. This changes identity comparisons; file operations keep the supplied spelling. The SSH environment obtains the rules from its remote Node worker.
+
 ## Exports
 
 | Entry point                      | Contents                                                                                                        |

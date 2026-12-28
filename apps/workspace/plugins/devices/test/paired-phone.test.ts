@@ -1,3 +1,5 @@
+import { workerActivity, DeviceSettingsSchema, PairingCodeSchema, readSchema } from "@tome/shared";
+import { openObject, connectObjects, socketChannel } from "@tome/spine/objects";
 import { expectPresent } from "../../../../../test/expect-present.ts";
 import { once } from "node:events";
 import { mkdtemp, realpath, rm, readFile, writeFile } from "node:fs/promises";
@@ -5,7 +7,6 @@ import { get } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WebSocket } from "ws";
-import { DeviceSettingsSchema, PairingCodeSchema, readSchema } from "@tome/shared";
 import { expect, it } from "vitest";
 import { createTomeServer } from "../../../src/http/http-server.js";
 
@@ -88,6 +89,7 @@ it("pairs a phone once, keeps its workspace after restart, and disconnects it on
 		}
 		for (const path of [
 			"/api/diagnostics/traces",
+			"/api/diagnostics/workers",
 			"/api/backups/continuous",
 			"/api/backups/restore",
 			"/api/backups/key-storage",
@@ -145,6 +147,16 @@ it("pairs a phone once, keeps its workspace after restart, and disconnects it on
 		const heartbeat = once(socket, "message", { signal: AbortSignal.timeout(3000) });
 		await once(socket, "open", { signal: AbortSignal.timeout(3000) });
 		expect(String((await heartbeat)[0])).toBe('{"heartbeat":1}');
+		const objects = new WebSocket(`${phone().replace("http:", "ws:")}/ws/objects?heartbeat=1`, {
+			origin,
+			headers: { cookie },
+		});
+		const objectPulse = once(objects, "message", { signal: AbortSignal.timeout(3000) });
+		await once(objects, "open", { signal: AbortSignal.timeout(3000) });
+		const link = connectObjects(socketChannel(objects, { heartbeat: true }));
+		expect(String((await objectPulse)[0])).toBe('{"heartbeat":1}');
+		await expect(openObject(link, workerActivity, "local")).rejects.toThrow();
+		const objectsClosed = once(objects, "close", { signal: AbortSignal.timeout(3000) });
 		const seen = once(socket, "close", { signal: AbortSignal.timeout(3000) });
 		const devices = await (await fetch(`${app.url}/api/devices`, { headers: { "x-tome-token": app.token } })).json();
 		expect(devices.devices).toHaveLength(1);
@@ -155,7 +167,8 @@ it("pairs a phone once, keeps its workspace after restart, and disconnects it on
 			headers: { "x-tome-token": app.token },
 		});
 		expect(result.ok).toBe(true);
-		await seen;
+		await Promise.all([seen, objectsClosed]);
+		expect(link.signal.aborted).toBe(true);
 		expect((await edit("revoked")).status).toBe(401);
 		const revoked = await fetch(`${phone()}/api/device-session`, { headers: { origin, cookie } });
 		expect(revoked.status).toBe(401);

@@ -1,17 +1,14 @@
-import { cancelStream } from "@tome/ai/utils/abort";
-import { isRecord } from "@tome/spine/json";
+import { buildCustomProvider, discoverModels, endpointModels, endpointUrl } from "./endpoint.js";
 import { HttpError } from "@tome/spine/http";
 import {
 	type Api,
 	type Credential,
 	type CredentialStore,
-	createProvider,
 	getSupportedThinkingLevels,
 	type Model,
 	type MutableModels,
 	type Provider,
 } from "@tome/ai";
-import { openAICompletionsApi } from "@tome/ai/api/openai/chat-completions.lazy";
 import { builtinModels } from "@tome/ai/providers/all";
 import { anthropicProvider } from "@tome/ai/providers/anthropic";
 import {
@@ -20,7 +17,11 @@ import {
 	type ModelOption,
 	type OAuthSessionState,
 	providerCatalogEntry,
-	parseServiceUrl,
+	PROVIDER_CATALOG,
+	endpointDefaults,
+	type EndpointApi,
+	type EndpointModels,
+	type EndpointEdit,
 	type ThinkingLevel,
 	type ModelDefaults,
 } from "@tome/shared";
@@ -29,6 +30,8 @@ import type { TomeDb } from "../../../src/storage/database.js";
 import type { CustomProviderRecord } from "./custom-provider-store.js";
 import type { SecretBox } from "../../../src/security.js";
 
+import type { AgentExtension } from "../../../src/extensions/agent-extension.js";
+import { isPluginProvider, providerContract, providerEntry } from "./plugin-providers.js";
 import { supportsSpecialist } from "./specialists.js";
 import { ProviderSignIns } from "./sign-ins.js";
 import { AccountModels } from "./account-models.js";
@@ -69,8 +72,19 @@ function mapRuntimeModel(model: Model<Api>): ModelOption {
 	};
 }
 
-function chatOptions(models: readonly Model<Api>[]) {
+function chatOptions(models: readonly Model<Api>[], endpoint?: CustomProviderRecord) {
 	const options = [...models].sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0)).map(mapRuntimeModel);
+	if (endpoint) {
+		const definitions = new Map(
+			endpoint.models
+				.map((entry) => (typeof entry === "string" ? endpointDefaults(entry) : entry))
+				.map((model) => [model.id, model]),
+		);
+		for (const option of options) {
+			const { api, name, maxTokens, cost } = definitions.get(option.id) ?? endpointDefaults(option.id);
+			option.endpoint = { api, maxTokens, cost, ...(name && { name }) };
+		}
+	}
 	for (const [name, matches] of Map.groupBy(options, (model) => model.label)) {
 		if (matches.length < 2) continue;
 		for (const model of matches) {
@@ -84,41 +98,6 @@ function chatOptions(models: readonly Model<Api>[]) {
 
 function defaultModelId(models: ModelOption[], preferred: string | undefined): string | null {
 	return models.find((model) => model.id === preferred)?.id ?? models[0]?.id ?? null;
-}
-
-function buildCustomProvider(record: CustomProviderRecord, secrets: SecretBox): Provider<"openai-completions"> {
-	const apiKey = record.apiKeyEnc ? secrets.decrypt(record.apiKeyEnc) : undefined;
-	const modelIds = record.models.length > 0 ? record.models : [record.defaultModel];
-	const models: Model<"openai-completions">[] = modelIds.map((id) => ({
-		id,
-		name: id,
-		api: "openai-completions",
-		provider: record.id,
-		baseUrl: record.baseUrl,
-		reasoning: /r1|reason|think|o1|o3|o4|qwen3/i.test(id),
-		input: ["text", "image"],
-		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-		contextWindow: 128_000,
-		maxTokens: 16_384,
-	}));
-	return createProvider<"openai-completions">({
-		id: record.id,
-		name: record.name,
-		baseUrl: record.baseUrl,
-		models,
-		api: openAICompletionsApi(),
-		auth: {
-			apiKey: {
-				name: `${record.name} key`,
-				async resolve() {
-					return {
-						auth: { apiKey: apiKey || "local-no-key", baseUrl: record.baseUrl },
-						source: "custom endpoint",
-					};
-				},
-			},
-		},
-	});
 }
 
 /** Manages provider accounts and credentials for the workspace. */
@@ -153,10 +132,37 @@ export class AuthManager {
 		}
 	}
 
+	get providerCatalog() {
+		return [...PROVIDER_CATALOG, ...this.#plugins().map(providerEntry)];
+	}
+
+	#plugins() {
+		return this.models.getProviders().filter(({ id }) => isPluginProvider(id));
+	}
+
+	/** Validate without publishing. Only the successful registry commit may swap accounts. */
+	prepareProviders(extensions: readonly AgentExtension[]) {
+		const next = new Map<string, Provider>();
+		for (const extension of extensions) {
+			providerContract(extension);
+			for (const provider of extension.providers ?? []) next.set(provider.id, provider);
+		}
+		const changed = this.#plugins().filter((current) => next.get(current.id) !== current);
+		for (const { id } of changed) this.#signIns.ensureEditable(id);
+		return () => {
+			for (const current of changed) {
+				this.cancelOAuthForProvider(current.id);
+				if (!next.has(current.id)) this.models.deleteProvider(current.id);
+			}
+			for (const [id, provider] of next)
+				if (this.models.getProvider(id) !== provider) this.models.setProvider(provider);
+		};
+	}
+
 	async #endpoints() {
 		const endpoints = new Map<string, CustomProviderRecord>();
 		for (const record of await this.#db.customProviders.list()) {
-			if (!this.#builtinProviderIds.has(record.id)) endpoints.set(record.id, record);
+			if (!this.#builtinProviderIds.has(record.id) && !isPluginProvider(record.id)) endpoints.set(record.id, record);
 		}
 		return endpoints;
 	}
@@ -165,7 +171,8 @@ export class AuthManager {
 		await this.#accountModels.load();
 		const custom = await this.#endpoints();
 		for (const { id } of this.models.getProviders()) {
-			if (!this.#builtinProviderIds.has(id) && !custom.has(id)) this.models.deleteProvider(id);
+			if (!this.#builtinProviderIds.has(id) && !custom.has(id) && !isPluginProvider(id))
+				this.models.deleteProvider(id);
 		}
 		for (const record of custom.values()) {
 			try {
@@ -221,25 +228,36 @@ export class AuthManager {
 			const customRecord = customMap.get(provider.id);
 			const storedType = credMap.get(provider.id);
 			let connectionError = await signIns.get(provider.id);
-			const available = connectionError
-				? []
-				: await this.models.getAllAvailable(provider.id).catch(() => {
-						connectionError = "Could not check model access. Reconnect this account.";
-						return [];
-					});
-			const chat: Model<Api>[] = [];
+			let models: ModelOption[] = [];
 			const specialists = { image: 0, classifier: 0 };
-			for (const model of available) {
-				if (model.type === "image" || model.type === "classifier") {
-					if (supportsSpecialist(provider, model)) specialists[model.type]++;
-				} else chat.push(model);
+			let toolsOnly = false;
+			if (!connectionError) {
+				try {
+					const available = await this.models.getAllAvailable(provider.id);
+					const chat: Model<Api>[] = [];
+					for (const model of available) {
+						if (model.type === "image" || model.type === "classifier") {
+							if (supportsSpecialist(provider, model)) specialists[model.type]++;
+						} else chat.push(model);
+					}
+					models = chatOptions(chat, customRecord);
+					// Losing access to a selected chat account must not silently switch providers.
+					toolsOnly = specialists.image + specialists.classifier > 0 && !provider.getModels().length;
+				} catch {
+					// One broken catalog cannot block the other providers or the Settings screen.
+					connectionError = "Could not check model access. Reconnect this account.";
+				}
 			}
-			const models = chatOptions(chat);
-			const hasSpecialists = specialists.image + specialists.classifier > 0;
-			// Losing access to a selected chat account must not silently switch providers.
-			const toolsOnly = hasSpecialists && !provider.getModels().length;
+			const hasSpecialists = !connectionError && specialists.image + specialists.classifier > 0;
 			if (!models.length && !toolsOnly) {
-				if (!connectionError && !customRecord && !storedType && !hasSpecialists) continue;
+				if (
+					!connectionError &&
+					!customRecord &&
+					!storedType &&
+					!hasSpecialists &&
+					!(isPluginProvider(provider.id) && settings.defaultProvider === provider.id)
+				)
+					continue;
 				connectionError ??= "No chat models are available. Check model access or reconnect this account.";
 			}
 			const catalogMeta = providerCatalogEntry(provider.id);
@@ -249,7 +267,9 @@ export class AuthManager {
 					? "oauth"
 					: storedType === "api_key"
 						? "api-key"
-						: "env";
+						: isPluginProvider(provider.id)
+							? "plugin"
+							: "env";
 
 			connections.push({
 				...(this.#accountModels.uses(provider.id) && { accountModels: true }),
@@ -263,8 +283,28 @@ export class AuthManager {
 				isDefault: settings.defaultProvider === provider.id && !toolsOnly,
 				...(hasSpecialists && { specialists }),
 				defaultModel: defaultModelId(models, customRecord?.defaultModel ?? catalogMeta?.defaultModel),
-				...(customRecord ? { baseUrl: customRecord.baseUrl } : {}),
+				...(customRecord ? { baseUrl: customRecord.baseUrl, endpointVersion: customRecord.updatedAt } : {}),
 				models,
+			});
+		}
+
+		// Disabled providers keep their saved login and default until the owner disconnects or re-enables them.
+		const retained = new Set(credMap.keys());
+		if (settings.defaultProvider) retained.add(settings.defaultProvider);
+		for (const id of retained) {
+			if (!isPluginProvider(id) || (only && id !== only) || this.models.getProvider(id)) continue;
+			const type = credMap.get(id);
+			connections.push({
+				id,
+				provider: id,
+				label: id,
+				mark: null,
+				login: type === "api_key" ? "api-key" : (type ?? "plugin"),
+				ready: false,
+				error: "Plugin unavailable. Enable the provider plugin or disconnect this account.",
+				isDefault: settings.defaultProvider === id,
+				defaultModel: "",
+				models: [],
 			});
 		}
 
@@ -340,9 +380,12 @@ export class AuthManager {
 		if (!provider) throw new HttpError(400, `Unknown provider "${providerId}".`);
 		if (!this.#builtinProviderIds.has(providerId) && (await this.#endpoints()).has(providerId))
 			throw new HttpError(400, "Save the key with the custom endpoint and its server address.");
+		if (isPluginProvider(providerId))
+			throw new HttpError(400, "Use the plugin sign-in in AI Providers to connect this account.");
 		if (!provider.auth.apiKey)
 			throw new HttpError(400, `Provider "${provider.name}" uses OAuth sign-in instead of an API key.`);
 
+		this.#signIns.ensureEditable(providerId);
 		this.cancelOAuthForProvider(providerId);
 		await this.#credentials.modify(providerId, async () => ({
 			type: "api_key",
@@ -359,32 +402,30 @@ export class AuthManager {
 		baseUrl: string;
 		apiKey?: string;
 		defaultModel: string;
-		models?: string[];
+		models?: EndpointModels;
+		api?: EndpointApi;
 	}): Promise<ModelCatalogue> {
+		if (isPluginProvider(input.id)) throw new Error("This ID is reserved for plugin providers.");
 		if (this.#builtinProviderIds.has(input.id)) {
 			throw new Error(
 				`Provider ID "${input.id}" is reserved for a built-in provider. Choose a different endpoint name.`,
 			);
 		}
-		const baseUrl = input.baseUrl.trim().replace(/\/+$/, "");
-		if (!parseServiceUrl(baseUrl)) throw new Error("Base URL must use HTTP or HTTPS without embedded credentials.");
-		const discovered = input.models?.filter(Boolean) ?? [];
-		if (discovered.length === 0) {
-			const fetched = await this.discoverEndpointModels(baseUrl, input.apiKey);
-			discovered.push(...fetched);
-		}
-		const defaultModel = input.defaultModel.trim() || discovered[0] || "";
-		if (!defaultModel) {
-			throw new Error("Specify a model ID (or make sure the endpoint lists models at /models).");
-		}
-		const uniqueModels = Array.from(new Set([defaultModel, ...discovered]));
+		const baseUrl = endpointUrl(input.baseUrl);
+		if (!baseUrl)
+			throw new HttpError(
+				400,
+				"Base URL must use HTTP or HTTPS without embedded credentials, a query or a fragment.",
+			);
+		const discovered = input.models?.length ? input.models : await discoverModels(baseUrl, input.apiKey, input.api);
+		const { models, defaultModel } = endpointModels(discovered, input.defaultModel, input.api);
 		const record = await this.#db.customProviders.upsert({
 			id: input.id,
 			name: input.name.trim() || input.id,
 			baseUrl,
 			apiKeyEnc: input.apiKey?.trim() ? this.#secrets.encrypt(input.apiKey.trim()) : null,
 			defaultModel,
-			models: uniqueModels,
+			models,
 		});
 		this.models.setProvider(buildCustomProvider(record, this.#secrets));
 		this.#onEndpointChanged?.();
@@ -406,36 +447,24 @@ export class AuthManager {
 			toolName: null,
 			subject: record.baseUrl,
 			outcome: "allowed",
-			decision: `Loaded ${uniqueModels.length} model(s)`,
+			decision: `Loaded ${models.length} model(s)`,
 		});
 		return this.getCatalogue();
 	}
 
-	async discoverEndpointModels(baseUrl: string, apiKey?: string): Promise<string[]> {
-		const clean = baseUrl.trim().replace(/\/+$/, "");
-		if (!parseServiceUrl(clean)) return [];
-		try {
-			const res = await fetch(`${clean}/models`, {
-				headers: apiKey?.trim() ? { authorization: `Bearer ${apiKey.trim()}` } : {},
-				signal: AbortSignal.timeout(4_000),
-			});
-			if (!res.ok) {
-				cancelStream(res.body);
-				return [];
-			}
-			const result: unknown = await res.json();
-			if (!isRecord(result) || !Array.isArray(result.data)) return [];
-			const models = new Set<string>();
-			for (const entry of result.data) {
-				if (!isRecord(entry) || typeof entry.id !== "string") continue;
-				const id = entry.id.trim();
-				if (id) models.add(id);
-				if (models.size === 64) break;
-			}
-			return Array.from(models);
-		} catch {
-			return [];
-		}
+	readonly discoverEndpointModels = discoverModels;
+
+	async saveEndpointModel({ id, version, model }: EndpointEdit) {
+		const record = (await this.#endpoints()).get(id);
+		if (!record) throw new HttpError(404, "This endpoint is no longer available.");
+		const others = record.models.filter((item) => (typeof item === "string" ? item : item.id) !== model.id);
+		const { models } = endpointModels([...others, model], record.defaultModel);
+		const provider = buildCustomProvider({ ...record, models }, this.#secrets);
+		if (version !== record.updatedAt || !(await this.#db.customProviders.updateModels(id, version, models)))
+			throw new HttpError(409, "This connection has changed. Close the editor and reopen it before saving.");
+		this.models.setProvider(provider);
+		this.#onEndpointChanged?.();
+		return this.getCatalogue();
 	}
 
 	#forgetAccountModels(providerId: string) {
@@ -451,6 +480,7 @@ export class AuthManager {
 	}
 
 	async removeConnection(providerId: string): Promise<ModelCatalogue> {
+		this.#signIns.ensureEditable(providerId);
 		this.cancelOAuthForProvider(providerId);
 		await this.#credentials.delete(providerId);
 		this.#forgetAccountModels(providerId);
@@ -500,14 +530,26 @@ export class AuthManager {
 	startOAuth(providerId: string): OAuthSessionState {
 		const provider = this.models.getProvider(providerId);
 		if (!provider?.auth.oauth) throw new Error(`Provider "${providerId}" does not support browser OAuth sign-in.`);
-		return this.#signIns.start(providerId, async (interaction) => {
-			await this.models.login(providerId, "oauth", interaction, { agentName: "tome" });
+		return this.#login(provider, "oauth");
+	}
+
+	startApiKeyLogin(providerId: string): OAuthSessionState {
+		const provider = this.models.getProvider(providerId);
+		if (!isPluginProvider(providerId) || !provider?.auth.apiKey?.login)
+			throw new HttpError(400, "This provider does not offer interactive API key setup.");
+		return this.#login(provider, "api_key");
+	}
+
+	#login(provider: Provider, method: "oauth" | "api_key") {
+		return this.#signIns.start(provider.id, async (interaction) => {
+			await this.models.login(provider.id, method, interaction, { agentName: "tome" });
 			interaction.signal?.throwIfAborted();
-			await this.#recordConnection(providerId, provider.name, "oauth");
+			await this.#recordConnection(provider.id, provider.name, method);
 		});
 	}
-	submitOAuthCode(sessionId: string, code: string) {
-		return this.#signIns.submitOAuthCode(sessionId, code);
+
+	submitOAuthCode(sessionId: string, code: string, promptId: string | null) {
+		return this.#signIns.submitOAuthCode(sessionId, code, promptId);
 	}
 	getOAuthSession(sessionId: string) {
 		return this.#signIns.getOAuthSession(sessionId);
@@ -520,6 +562,6 @@ export class AuthManager {
 	}
 	close() {
 		this.#accountModels.cancel();
-		this.#signIns.close();
+		return this.#signIns.close();
 	}
 }

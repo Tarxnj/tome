@@ -22,7 +22,7 @@ export type BoundedOutput = {
 
 Kind: value.
 
-[Source declaration](../../../../packages/spine/src/output.ts#L401).
+[Source declaration](../../../../packages/spine/src/output.ts#L404).
 
 ```ts
 declare const DEFAULT_MAX_BYTES: number;
@@ -32,7 +32,7 @@ declare const DEFAULT_MAX_BYTES: number;
 
 Kind: value.
 
-[Source declaration](../../../../packages/spine/src/output.ts#L400).
+[Source declaration](../../../../packages/spine/src/output.ts#L403).
 
 ```ts
 declare const DEFAULT_MAX_LINES = 2000;
@@ -42,7 +42,7 @@ declare const DEFAULT_MAX_LINES = 2000;
 
 Kind: class.
 
-[Source declaration](../../../../packages/spine/src/output.ts#L177).
+[Source declaration](../../../../packages/spine/src/output.ts#L180).
 
 ```ts
 export declare class OutputBuffer {
@@ -60,11 +60,11 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `constructor` | [Source](../../../../packages/spine/src/output.ts#L192) |
-| `storedBytes` | [Source](../../../../packages/spine/src/output.ts#L196) |
-| `push` | [Source](../../../../packages/spine/src/output.ts#L200) |
-| `end` | [Source](../../../../packages/spine/src/output.ts#L221) |
-| `snapshot` | [Source](../../../../packages/spine/src/output.ts#L272) |
+| `constructor` | [Source](../../../../packages/spine/src/output.ts#L195) |
+| `storedBytes` | [Source](../../../../packages/spine/src/output.ts#L199) |
+| `push` | [Source](../../../../packages/spine/src/output.ts#L203) |
+| `end` | [Source](../../../../packages/spine/src/output.ts#L224) |
+| `snapshot` | [Source](../../../../packages/spine/src/output.ts#L275) |
 
 Referenced declarations: [`BoundedOutput`](output.md#symbol-boundedoutput), [`OutputLimits`](output.md#symbol-outputlimits), [`OutputSkip`](output.md#symbol-outputskip).
 
@@ -124,7 +124,7 @@ Referenced declarations: [`BoundedOutput`](output.md#symbol-boundedoutput).
 
 Kind: value.
 
-[Source declaration](../../../../packages/spine/src/output.ts#L285).
+[Source declaration](../../../../packages/spine/src/output.ts#L288).
 
 ```ts
 declare const PROGRESS_BYTES_PER_SECOND: number;
@@ -134,7 +134,7 @@ declare const PROGRESS_BYTES_PER_SECOND: number;
 
 Kind: class.
 
-[Source declaration](../../../../packages/spine/src/output.ts#L305).
+[Source declaration](../../../../packages/spine/src/output.ts#L308).
 
 ```ts
 export declare class Progress {
@@ -151,10 +151,10 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `constructor` | [Source](../../../../packages/spine/src/output.ts#L317) |
-| `mark` | [Source](../../../../packages/spine/src/output.ts#L329) |
-| `markAndWait` | [Source](../../../../packages/spine/src/output.ts#L334) |
-| `stop` | [Source](../../../../packages/spine/src/output.ts#L342) |
+| `constructor` | [Source](../../../../packages/spine/src/output.ts#L320) |
+| `mark` | [Source](../../../../packages/spine/src/output.ts#L332) |
+| `markAndWait` | [Source](../../../../packages/spine/src/output.ts#L337) |
+| `stop` | [Source](../../../../packages/spine/src/output.ts#L345) |
 
 Referenced declarations: [`ProgressClock`](output.md#symbol-progressclock), [`ProgressWaiter`](output.md#symbol-progresswaiter).
 
@@ -162,7 +162,7 @@ Referenced declarations: [`ProgressClock`](output.md#symbol-progressclock), [`Pr
 
 Kind: type.
 
-[Source declaration](../../../../packages/spine/src/output.ts#L287).
+[Source declaration](../../../../packages/spine/src/output.ts#L290).
 
 ```ts
 export type ProgressClock = {
@@ -175,7 +175,7 @@ export type ProgressClock = {
 
 Kind: type.
 
-[Source declaration](../../../../packages/spine/src/output.ts#L299).
+[Source declaration](../../../../packages/spine/src/output.ts#L302).
 
 ```ts
 type ProgressWaiter = {
@@ -189,7 +189,7 @@ type ProgressWaiter = {
 
 Kind: interface.
 
-[Source declaration](../../../../packages/spine/src/output.ts#L403).
+[Source declaration](../../../../packages/spine/src/output.ts#L406).
 
 ```ts
 export interface TruncationOptions {
@@ -204,14 +204,14 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `maxLines` | [Source](../../../../packages/spine/src/output.ts#L404) |
-| `maxBytes` | [Source](../../../../packages/spine/src/output.ts#L405) |
+| `maxLines` | [Source](../../../../packages/spine/src/output.ts#L407) |
+| `maxBytes` | [Source](../../../../packages/spine/src/output.ts#L408) |
 
 ## Symbol `TruncationResult`
 
 Kind: interface.
 
-[Source declaration](../../../../packages/spine/src/output.ts#L408).
+[Source declaration](../../../../packages/spine/src/output.ts#L411).
 
 ```ts
 export interface TruncationResult {
@@ -234,22 +234,22 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `content` | [Source](../../../../packages/spine/src/output.ts#L409) |
-| `truncated` | [Source](../../../../packages/spine/src/output.ts#L410) |
-| `truncatedBy` | [Source](../../../../packages/spine/src/output.ts#L411) |
-| `totalLines` | [Source](../../../../packages/spine/src/output.ts#L412) |
-| `totalBytes` | [Source](../../../../packages/spine/src/output.ts#L413) |
-| `outputLines` | [Source](../../../../packages/spine/src/output.ts#L414) |
-| `outputBytes` | [Source](../../../../packages/spine/src/output.ts#L415) |
-| `firstLineExceedsLimit` | [Source](../../../../packages/spine/src/output.ts#L416) |
-| `maxLines` | [Source](../../../../packages/spine/src/output.ts#L417) |
-| `maxBytes` | [Source](../../../../packages/spine/src/output.ts#L418) |
+| `content` | [Source](../../../../packages/spine/src/output.ts#L412) |
+| `truncated` | [Source](../../../../packages/spine/src/output.ts#L413) |
+| `truncatedBy` | [Source](../../../../packages/spine/src/output.ts#L414) |
+| `totalLines` | [Source](../../../../packages/spine/src/output.ts#L415) |
+| `totalBytes` | [Source](../../../../packages/spine/src/output.ts#L416) |
+| `outputLines` | [Source](../../../../packages/spine/src/output.ts#L417) |
+| `outputBytes` | [Source](../../../../packages/spine/src/output.ts#L418) |
+| `firstLineExceedsLimit` | [Source](../../../../packages/spine/src/output.ts#L419) |
+| `maxLines` | [Source](../../../../packages/spine/src/output.ts#L420) |
+| `maxBytes` | [Source](../../../../packages/spine/src/output.ts#L421) |
 
 ## Symbol `boundOutput`
 
 Kind: function.
 
-[Source declaration](../../../../packages/spine/src/output.ts#L139).
+[Source declaration](../../../../packages/spine/src/output.ts#L142).
 
 ```ts
 export declare function boundOutput(text: string, requested: OutputLimits): OutputSlice;
@@ -261,7 +261,7 @@ Referenced declarations: [`OutputLimits`](output.md#symbol-outputlimits), [`Outp
 
 Kind: function.
 
-[Source declaration](../../../../packages/spine/src/output.ts#L83).
+[Source declaration](../../../../packages/spine/src/output.ts#L86).
 
 ```ts
 export declare function characterEnd(bytes: Uint8Array, offset: number): number;
@@ -271,7 +271,7 @@ export declare function characterEnd(bytes: Uint8Array, offset: number): number;
 
 Kind: function.
 
-[Source declaration](../../../../packages/spine/src/output.ts#L428).
+[Source declaration](../../../../packages/spine/src/output.ts#L431).
 
 ```ts
 export declare function formatSize(bytes: number): string;
@@ -281,7 +281,7 @@ export declare function formatSize(bytes: number): string;
 
 Kind: function.
 
-[Source declaration](../../../../packages/spine/src/output.ts#L155).
+[Source declaration](../../../../packages/spine/src/output.ts#L158).
 
 ```ts
 export declare function outputWindowStart(bytes: Uint8Array, byteLimit: number, lineLimit: number): number;
@@ -291,7 +291,7 @@ export declare function outputWindowStart(bytes: Uint8Array, byteLimit: number, 
 
 Kind: function.
 
-[Source declaration](../../../../packages/spine/src/output.ts#L395).
+[Source declaration](../../../../packages/spine/src/output.ts#L398).
 
 ```ts
 export declare function ownedSlice(text: string, start: number, end?: number): string;
@@ -311,7 +311,7 @@ export declare function sanitizeOutput(text: string): string;
 
 Kind: function.
 
-[Source declaration](../../../../packages/spine/src/output.ts#L436).
+[Source declaration](../../../../packages/spine/src/output.ts#L439).
 
 ```ts
 export declare function truncateHead(text: string, options?: TruncationOptions): TruncationResult;
@@ -323,7 +323,7 @@ Referenced declarations: [`TruncationOptions`](output.md#symbol-truncationoption
 
 Kind: function.
 
-[Source declaration](../../../../packages/spine/src/output.ts#L440).
+[Source declaration](../../../../packages/spine/src/output.ts#L443).
 
 ```ts
 export declare function truncateHeadOf(prefix: string, totals: {

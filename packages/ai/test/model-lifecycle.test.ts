@@ -17,9 +17,11 @@ test("catalog refresh hydrates offline first and publishes authenticated updates
 	const phases: boolean[] = [];
 	const provider = {
 		...faux.provider,
+		baseUrl: "https://catalog.invalid",
 		getModels: () => catalog,
 		auth: { apiKey: { name: "Fixture key", resolve: async () => ({ auth: { apiKey: "test-only" } }) } },
 		async refreshModels(context: RefreshModelsContext) {
+			expect(context.baseUrl).toBe("https://catalog.invalid");
 			phases.push(context.allowNetwork);
 			if (!context.allowNetwork) {
 				const retained = context.stored?.models.filter(

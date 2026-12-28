@@ -50,9 +50,11 @@ export const DEFAULT_SETTINGS: ResolvedRuntimeSettings = {
 	toolExecution: "parallel",
 };
 
-/** Fill missing policies and nested settings from the runtime defaults. */
-export function resolveSettings(override?: RuntimeSettings): ResolvedRuntimeSettings {
-	if (!override) return DEFAULT_SETTINGS;
+/** Apply defaults for the selected model. Only implicit summary thresholds scale down on smaller windows. */
+export function resolveSettings(override?: RuntimeSettings, contextWindow = 0): ResolvedRuntimeSettings {
+	const scale = contextWindow > 0 ? Math.min(1, contextWindow / 128_000) : 1;
+	if (!override && scale === 1) return DEFAULT_SETTINGS;
+	override ??= {};
 	return {
 		retry: {
 			enabled: override.retry?.enabled ?? DEFAULT_SETTINGS.retry.enabled,
@@ -62,9 +64,11 @@ export function resolveSettings(override?: RuntimeSettings): ResolvedRuntimeSett
 		},
 		compaction: {
 			enabled: override.compaction?.enabled ?? DEFAULT_SETTINGS.compaction.enabled,
-			reserveTokens: override.compaction?.reserveTokens ?? DEFAULT_SETTINGS.compaction.reserveTokens,
+			reserveTokens:
+				override.compaction?.reserveTokens ?? Math.floor(DEFAULT_SETTINGS.compaction.reserveTokens * scale),
 			keepRecentTokens: override.compaction?.keepRecentTokens ?? DEFAULT_SETTINGS.compaction.keepRecentTokens,
-			backgroundTokens: override.compaction?.backgroundTokens ?? DEFAULT_SETTINGS.compaction.backgroundTokens,
+			backgroundTokens:
+				override.compaction?.backgroundTokens ?? Math.floor(DEFAULT_SETTINGS.compaction.backgroundTokens * scale),
 			modelOverrides: override.compaction?.modelOverrides ?? {},
 		},
 		stream: override.stream ?? DEFAULT_SETTINGS.stream,
@@ -130,11 +134,12 @@ export async function configureAgent(
 	options?: { readonly idempotencyKey?: string },
 	context?: Context,
 ): Promise<AgentState> {
-	validateAgentChange(change);
+	const patch = structuredClone(change);
+	validateAgentChange(patch);
 	const updated = await store.updateState<AgentState>(
 		conversationId,
 		AGENT_STATE_NS,
-		(current) => applyAgentChange(current ?? {}, change),
+		(current) => applyAgentChange(current ?? {}, patch),
 		{
 			forkPolicy: "asOf",
 			...(options?.idempotencyKey === undefined ? {} : { idempotencyKey: options.idempotencyKey }),
@@ -153,21 +158,16 @@ export async function addToolsToAgent(
 	context?: Context,
 ): Promise<void> {
 	if (!names.length) return;
+	const requested = [...names];
 	await store.updateState<AgentState>(
 		conversationId,
 		AGENT_STATE_NS,
 		(current) => {
-			const base = current ?? {};
-			const existing = new Set(base.addedTools ?? []);
-			let changed = false;
-			for (const name of names) {
-				if (!existing.has(name)) {
-					existing.add(name);
-					changed = true;
-				}
-			}
-			if (!changed) return undefined;
-			return { ...base, addedTools: [...existing] };
+			const existing = new Set(current?.addedTools);
+			const before = existing.size;
+			for (const name of requested) existing.add(name);
+			if (existing.size === before) return undefined;
+			return { ...current, addedTools: [...existing] };
 		},
 		{
 			forkPolicy: "asOf",
@@ -252,7 +252,7 @@ export function resolveAgent<T extends ToolRegistration = ToolRegistration>(
 					(sec) => sec.key,
 					report,
 				);
-			}
+			} else throw new TypeError(`Invalid wrapper in extension ${ext.name}`);
 		}
 	}
 

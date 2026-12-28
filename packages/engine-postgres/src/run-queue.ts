@@ -1,3 +1,4 @@
+import { readIdempotency, writeIdempotency } from "./idempotency.ts";
 import {
 	parseDrainResult,
 	parseActiveRun,
@@ -138,12 +139,7 @@ export async function drainBoundary(
 		const convRow = await host.lockConversationTx(tx, conversationId);
 		const idKey = options.idempotencyKey === undefined ? undefined : `${conversationId}:${options.idempotencyKey}`;
 		if (idKey !== undefined) {
-			const hit = (
-				await tx.query<{ result_json: string }>(
-					`SELECT result_json FROM ${host.prefix}idempotency WHERE scope = 'boundary' AND idempotency_key = $1`,
-					[idKey],
-				)
-			).rows[0];
+			const hit = await readIdempotency(tx, host.prefix, "boundary", idKey);
 			if (hit) return { result: parseDrainResult(hit.result_json), changed: false };
 		}
 		const active = convRow.active_run_json === null ? undefined : parseActiveRun(convRow.active_run_json);
@@ -155,10 +151,7 @@ export async function drainBoundary(
 		if (!active || active.runId !== options.runId) {
 			const empty: DrainBoundaryResult = { placed, entries, stale, reset };
 			if (idKey !== undefined) {
-				await tx.query(
-					`INSERT INTO ${host.prefix}idempotency (scope, idempotency_key, result_json) VALUES ('boundary', $1, $2) ON CONFLICT DO NOTHING`,
-					[idKey, JSON.stringify(empty)],
-				);
+				await writeIdempotency(tx, host.prefix, "boundary", idKey, JSON.stringify(empty));
 			}
 			return { result: empty, changed: false };
 		}
@@ -182,8 +175,7 @@ export async function drainBoundary(
 				stale.push(settled);
 				continue;
 			}
-			const [entry] = await host.appendRawTx(tx, conversationId, [sub.draft.entry], options.now);
-			if (!entry) throw new Error("Missing entry after append");
+			const entry = await host.appendEntryTx(tx, conversationId, sub.draft.entry, options.now);
 			entries.push(entry);
 			const done: SettledSubmissionRecord = {
 				...sub,
@@ -204,13 +196,12 @@ export async function drainBoundary(
 			const chosen = selectQueuedInputs(queued, options);
 			const addedSubIds: SubmissionId[] = [];
 			for (const sub of chosen) {
-				const [entry] = await host.appendRawTx(
+				const entry = await host.appendEntryTx(
 					tx,
 					conversationId,
-					[buildInputEntry(sub.draft, options.now)],
+					buildInputEntry(sub.draft, options.now),
 					options.now,
 				);
-				if (!entry) throw new Error("Missing entry after append");
 				entries.push(entry);
 				const updated: SubmissionRecord = { ...sub, status: "placed", entryId: entry.id, runId: options.runId };
 				await host.putSubmissionTx(tx, updated);
@@ -227,10 +218,7 @@ export async function drainBoundary(
 
 		const out: DrainBoundaryResult = { placed, entries, stale, reset };
 		if (idKey !== undefined) {
-			await tx.query(
-				`INSERT INTO ${host.prefix}idempotency (scope, idempotency_key, result_json) VALUES ('boundary', $1, $2) ON CONFLICT DO NOTHING`,
-				[idKey, JSON.stringify(out)],
-			);
+			await writeIdempotency(tx, host.prefix, "boundary", idKey, JSON.stringify(out));
 		}
 		const didChange = placed.length > 0 || entries.length > 0 || stale.length > 0;
 		if (didChange) await host.bumpRevisionTx(tx);

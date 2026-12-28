@@ -8,7 +8,7 @@ Source: [`packages/ai/src/api/shared/simple-options.ts`](../../../../../../packa
 
 Kind: type.
 
-[Source declaration](../../../../../../packages/ai/src/api/shared/simple-options.ts#L34).
+[Source declaration](../../../../../../packages/ai/src/api/shared/simple-options.ts#L35).
 
 ```ts
 type BaseOptions = StreamOptions & Pick<SimpleStreamOptions, "toolChoice">;
@@ -20,7 +20,7 @@ Referenced declarations: [`SimpleStreamOptions`](../../provider-options.md#symbo
 
 Kind: type.
 
-[Source declaration](../../../../../../packages/ai/src/api/shared/simple-options.ts#L84).
+[Source declaration](../../../../../../packages/ai/src/api/shared/simple-options.ts#L85).
 
 ```ts
 type BudgetLevel = Exclude<ThinkingLevel, "xhigh" | "max">;
@@ -32,7 +32,7 @@ Referenced declarations: [`ThinkingLevel`](../../providers/model-schema.md#symbo
 
 Kind: value.
 
-[Source declaration](../../../../../../packages/ai/src/api/shared/simple-options.ts#L78).
+[Source declaration](../../../../../../packages/ai/src/api/shared/simple-options.ts#L79).
 
 ```ts
 declare const DEFAULT_THINKING_BUDGETS: Required<ThinkingBudgets>;
@@ -44,7 +44,7 @@ Referenced declarations: [`ThinkingBudgets`](../../provider-options.md#symbol-th
 
 Kind: value.
 
-[Source declaration](../../../../../../packages/ai/src/api/shared/simple-options.ts#L77).
+[Source declaration](../../../../../../packages/ai/src/api/shared/simple-options.ts#L78).
 
 ```ts
 declare const MIN_ANSWER_TOKENS = 1024;
@@ -54,7 +54,7 @@ declare const MIN_ANSWER_TOKENS = 1024;
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/ai/src/api/shared/simple-options.ts#L97).
+[Source declaration](../../../../../../packages/ai/src/api/shared/simple-options.ts#L98).
 
 ```ts
 export declare function adjustMaxTokensForThinking(baseMaxTokens: number | undefined, modelMaxTokens: number, level: ThinkingLevel, customBudgets?: ThinkingBudgets): {
@@ -69,7 +69,7 @@ Referenced declarations: [`ThinkingBudgets`](../../provider-options.md#symbol-th
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/ai/src/api/shared/simple-options.ts#L35).
+[Source declaration](../../../../../../packages/ai/src/api/shared/simple-options.ts#L36).
 
 ```ts
 export declare function buildBaseOptions(model: Model<Api>, context: TranscriptContext, options?: SimpleStreamOptions, apiKey?: string): BaseOptions;
@@ -93,7 +93,7 @@ Referenced declarations: [`Api`](../../model-types.md#symbol-api), [`Model`](../
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/ai/src/api/shared/simple-options.ts#L85).
+[Source declaration](../../../../../../packages/ai/src/api/shared/simple-options.ts#L86).
 
 ```ts
 export declare function clampReasoning(level: ThinkingLevel): BudgetLevel;
@@ -107,7 +107,7 @@ Referenced declarations: [`BudgetLevel`](simple-options.md#symbol-budgetlevel), 
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/ai/src/api/shared/simple-options.ts#L94).
+[Source declaration](../../../../../../packages/ai/src/api/shared/simple-options.ts#L95).
 
 ```ts
 export declare function clampThinkingBudgetToAnswerRoom(budget: number, ceiling: number): number;
@@ -117,7 +117,7 @@ export declare function clampThinkingBudgetToAnswerRoom(budget: number, ceiling:
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/ai/src/api/shared/simple-options.ts#L23).
+[Source declaration](../../../../../../packages/ai/src/api/shared/simple-options.ts#L24).
 
 ```ts
 export declare function resolveSamplingParams(model: Model<Api>, level: ModelThinkingLevel, requestParams?: SamplingParams): SamplingParams | undefined;
@@ -129,7 +129,7 @@ Referenced declarations: [`Api`](../../model-types.md#symbol-api), [`Model`](../
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/ai/src/api/shared/simple-options.ts#L90).
+[Source declaration](../../../../../../packages/ai/src/api/shared/simple-options.ts#L91).
 
 ```ts
 export declare function thinkingBudgetForLevel(level: ThinkingLevel, customBudgets?: ThinkingBudgets): number;

@@ -8,7 +8,7 @@ Source: [`packages/agent/src/tools/tool-input.ts`](../../../../../packages/agent
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/tools/tool-input.ts#L31).
+[Source declaration](../../../../../packages/agent/src/tools/tool-input.ts#L35).
 
 ```ts
 export type ToolWake = WakeData<JsonValue>;
@@ -20,7 +20,7 @@ Referenced declarations: [`JsonValue`](../../spine/json.md#symbol-jsonvalue), [`
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/tools/tool-input.ts#L17).
+[Source declaration](../../../../../packages/agent/src/tools/tool-input.ts#L21).
 
 ```ts
 export type WakeData<T> = {

@@ -78,7 +78,7 @@ import { agentLifecycle } from "./agent-lifecycle.ts";
 export const DEFAULT_RUNTIME_IDENTITY: ClientIdentity = { attribution: TOME_ATTRIBUTION };
 
 function makeModelsGetter(models: RuntimeOptions["models"], identity?: ClientIdentity): () => Models {
-	const resolved = mergeClientIdentity(DEFAULT_RUNTIME_IDENTITY, identity) ?? DEFAULT_RUNTIME_IDENTITY;
+	const resolved = mergeClientIdentity(DEFAULT_RUNTIME_IDENTITY, identity);
 	if (typeof models === "function") return () => withClientIdentity(models(), resolved);
 	const wrapped = withClientIdentity(models, resolved);
 	return () => wrapped;
@@ -271,18 +271,23 @@ export function createRuntime<T extends ToolRegistration = ToolRegistration>(
 			},
 			async compact(instructions, context = BACKGROUND_CONTEXT) {
 				ensureOpen();
+				context.abortSignal?.throwIfAborted();
 				const runId = `compact:${id}:${randomUUID()}`;
-				await startInConversation<ContextCompactionInput>(id, {
-					runId,
-					workflow: CONTEXT_COMPACTION_ID,
-					concurrencyKey: `conversation:${id}:compact`,
-					input: {
-						conversationId: id,
-						reason: "manual",
-						blocking: false,
-						...(instructions === undefined ? {} : { instructions }),
+				await startInConversation<ContextCompactionInput>(
+					id,
+					{
+						runId,
+						workflow: CONTEXT_COMPACTION_ID,
+						concurrencyKey: `conversation:${id}:compact`,
+						input: {
+							conversationId: id,
+							reason: "manual",
+							blocking: false,
+							...(instructions === undefined ? {} : { instructions }),
+						},
 					},
-				});
+					context,
+				);
 				return engine.waitForRun<ContextCompactionOutput>(runId, context.abortSignal);
 			},
 			async reset(handoff, context = BACKGROUND_CONTEXT) {
@@ -300,8 +305,8 @@ export function createRuntime<T extends ToolRegistration = ToolRegistration>(
 					context,
 				);
 				const settled = await handle.wait(context);
-				if (settled.status !== "done") {
-					const reason = settled.settlement.status === "unanswered" ? settled.settlement.reason : settled.status;
+				if (settled.settlement.status === "unanswered") {
+					const reason = settled.settlement.reason;
 					throw new Error(`Conversation reset was not applied (${reason})`);
 				}
 			},
@@ -403,13 +408,7 @@ export function createRuntime<T extends ToolRegistration = ToolRegistration>(
 				if (cancelStatus === "cancelled") {
 					const runState = await wait(engine.getRun(active.runId));
 					if (runState?.status === "running") {
-						try {
-							await wait(engine.waitForRun(active.runId, context.abortSignal));
-						} catch (error) {
-							if (context.abortSignal?.aborted) {
-								throw context.abortSignal.reason ?? error;
-							}
-						}
+						await wait(engine.waitForRun(active.runId, context.abortSignal));
 					}
 				}
 				context.abortSignal?.throwIfAborted();
@@ -419,7 +418,7 @@ export function createRuntime<T extends ToolRegistration = ToolRegistration>(
 				if (stillActive?.runId === active.runId) {
 					const finalState = await wait(engine.getRun(active.runId));
 					context.abortSignal?.throwIfAborted();
-					if (finalState === undefined || finalState.status !== "running") {
+					if (finalState?.status !== "running") {
 						await submissions.settleUnanswered(
 							id,
 							stillActive,
@@ -438,7 +437,7 @@ export function createRuntime<T extends ToolRegistration = ToolRegistration>(
 			},
 			runTaskGraph: (nodes, graphOpts) =>
 				runTaskGraphImpl(runtimeApi, nodes, {
-					...(graphOpts ?? {}),
+					...graphOpts,
 					parentConversation: conv,
 				}),
 			reloadAgent: (blueprint, reloadOpts, context = BACKGROUND_CONTEXT) =>
@@ -716,13 +715,14 @@ export function createRuntime<T extends ToolRegistration = ToolRegistration>(
 			if (!selected) throw new Error(`Unknown workflow "${workflowName}" version ${wfOpts?.version}`);
 			const runId =
 				wfOpts?.runId === undefined ? `wf:${workflowName}:${randomUUID()}` : assertCustomRunId(wfOpts.runId);
+			const trace = wfOpts?.trace ?? options.trace;
 			const res = await engine.startRun<I>({
 				runId,
 				workflow: workflowName,
 				version: selected.version ?? 1,
 				input,
 				...(wfOpts?.concurrencyKey === undefined ? {} : { concurrencyKey: wfOpts.concurrencyKey }),
-				...((wfOpts?.trace ?? options.trace) === undefined ? {} : { trace: wfOpts?.trace ?? options.trace }),
+				...(trace === undefined ? {} : { trace }),
 			});
 			return makeWorkflowHandle<R>(res.runId, res.created);
 		},
@@ -764,7 +764,6 @@ export function createRuntime<T extends ToolRegistration = ToolRegistration>(
 			await cleanup(unsubRegistry);
 			if (unsubscribeValidation) await cleanup(unsubscribeValidation);
 			await cleanup(() => gateRechecks);
-			submissions.rejectWaiters();
 			await cleanup(() => startupDispatch);
 			if (ownsEngine) await cleanup(() => engine.close());
 			await cleanup(closeActivities);

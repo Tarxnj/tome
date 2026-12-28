@@ -18,13 +18,17 @@ Use a tome workspace or local release tarballs with Node.js `>=22.19.0 <26 || >=
 
 Bash and PowerShell return the command’s exit code. If a background process holds an output pipe open, the Node environment can end capture with an `output_detached` warning and `outputDetached: true`. Check the task before rerunning it. The separate `truncated` flag means the displayed output omits its beginning.
 
+Cancellation stops a pending shell launch, including a retry with a different executable. Once the command starts, the execution environment handles cancellation.
+
 Both shell tools request a temporary log when raw output exceeds one third of the byte limit or passes the line limit. One invalid byte can expand to three bytes of UTF-8 text. A log failure can stop the command even when its entire output fits on screen. [Command cancellation and cleanup](../environments/README.md#resource-ownership)
 
 The `read` tool checks the literal filename first. If the file is missing, it tries alternate spellings of the supplied path without changing the working directory. For instance, it can read `README.md` when given `@README.md`. In a path with directories, `@` stays part of the directory name. For example, a missing `@types/global.d.ts` never resolves to `types/global.d.ts`.
 
 If the file size or modification time changes during a read, `read` retries once on the same open file. A second change returns an error. When the first selected line exceeds the 50 KiB preview limit, use the suggested shell command to resume at the next source byte. This works even when the preview replaces invalid UTF-8 with U+FFFD.
 
-The edit tool requires valid UTF-8. It preserves a leading byte order mark and treats a leading `\n` in a match as the entire line break on Windows files. Deleting `b` from `a\rb\nc` preserves both line breaks as `a\r\n\nc`. Both `write` and `edit` use the exact path and reject unpaired Unicode surrogates before writing. If decoding the original file or validating the replacement fails, the original bytes stay intact.
+The edit tool requires valid UTF-8. It preserves a leading byte order mark and treats a leading `\n` in a match as the entire line break on Windows files. Deleting `b` from `a\rb\nc` preserves both line breaks as `a\r\n\nc`. Both `write` and `edit` use the exact path and reject unpaired Unicode surrogates before writing. The edit tool prepares its display diff and applicable unified patch before writing. If decoding, replacement validation or preparing those details fails, the original bytes stay intact.
+
+Concurrent writes and edits to the same canonical path wait for the earlier operation to settle. This includes differently cased names of a missing file when the environment reports case-insensitive paths. Configure the environment's [path case rules](../environments/README.md#path-case-rules) to match the target filesystem.
 
 ```ts
 import { createRuntime } from "@tome/agent";
@@ -67,7 +71,7 @@ For a short target label, set [`subject` on the tool](../../docs/runtime-contrac
 
 ## Diagnose a missing tool or failed command
 
-Register the extension when creating the runtime and keep its registration available after a restart. A deferred tool needs search or explicit loading before the model can call it. Check a blocked result for a `beforeTool` gate decision. For shell failures, inspect the tool result, command exit code, and configured environment. Close the runtime before calling `env.cleanup()` so active activities can finish their cleanup.
+Register the extension when creating the runtime and keep its registration available after a restart. A deferred tool needs search or explicit loading before the model can call it. Tool search follows nested schema fields with an explicit stack and visits each schema object once, including when fields share definitions or form cycles. Check a blocked result for a `beforeTool` gate decision. For shell failures, inspect the tool result, command exit code, and configured environment. Close the runtime before calling `env.cleanup()` so active activities can finish their cleanup.
 
 The tarball includes exact declarations for [coding factories](dist/coding/index.d.ts), [search](dist/search/index.d.ts), [codemode options](dist/codemode/execute-code.d.ts), and [image fitting](dist/images/index.d.ts). The [agent guide](../agent/README.md) describes replay safety and extension registration.
 
@@ -82,6 +86,8 @@ Declare a loading app in the extension’s `namespaces` list with `pending: true
 ## Waiting in Code Mode
 
 Await a tool before ending the script if you need its result. A `cancelled` call in `details.calls` can mean the script ended before the nested tool started.
+
+The host checks the call order before dispatch. If the worker loses its lease during startup, it leaves the script available for recovery. A script that supplies its own deadline can shorten the configured timeout. An invalid base64 image leaves a warning in the output and the script can still return other images.
 
 A script can call a tool that waits for a human decision. When all outstanding calls are durably waiting, the journal is saved and the VM reports it has no other work, the runtime can [hand the wait to the engine](../../docs/engines.md#hand-off-a-nested-wait). A sandbox factory lets tome release that VM and start a fresh one after a signal. The script uses the declarations saved on its first run, replays committed results and reattaches to the same nested calls. New calls still go through the active tool registry. The original timeout keeps counting while the VM is closed. Active calls, unresolved host operations and unsupported engines can keep the VM running.
 

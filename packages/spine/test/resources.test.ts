@@ -119,3 +119,34 @@ it("captures inputs before waiting for authorization and rolls back results that
 		await db.close();
 	}
 });
+
+it("keeps authorization and reads in one transaction on stores without a read pool", async () => {
+	const db = await openNodeSqliteDatabase(":memory:");
+	try {
+		Reflect.defineProperty(db, "readTransaction", { value: undefined });
+		const resource = sqliteResource(counter, db, {
+			async authorize(sql) {
+				return sql;
+			},
+			async read(sql, authorized) {
+				expect(sql).toBe(authorized);
+				return 1;
+			},
+			async change() {
+				throw new Error("Invalid change reached the handler");
+			},
+		});
+		await expect(resource.read()).resolves.toBe(1);
+		const unsupported = new Proxy(
+			{ add: 2 },
+			{
+				ownKeys() {
+					throw "adapter unavailable";
+				},
+			},
+		);
+		await expect(resource.change(unsupported)).rejects.toThrow("Invalid change.");
+	} finally {
+		await db.close();
+	}
+});

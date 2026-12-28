@@ -8,7 +8,7 @@ Source: [`packages/ai/src/utils/tool-validation.ts`](../../../../../packages/ai/
 
 Kind: function.
 
-[Source declaration](../../../../../packages/ai/src/utils/tool-validation.ts#L911).
+[Source declaration](../../../../../packages/ai/src/utils/tool-validation.ts#L888).
 
 ```ts
 export declare function validateToolArguments(tool: Tool, call: ToolCall): Record<string, unknown>;
@@ -20,7 +20,7 @@ Referenced declarations: [`Tool`](../message-types.md#symbol-tool), [`ToolCall`]
 
 Kind: function.
 
-[Source declaration](../../../../../packages/ai/src/utils/tool-validation.ts#L906).
+[Source declaration](../../../../../packages/ai/src/utils/tool-validation.ts#L883).
 
 ```ts
 export declare function validateToolCall(tools: Tool[], call: ToolCall): Record<string, unknown>;

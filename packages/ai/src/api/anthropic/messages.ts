@@ -39,7 +39,8 @@ import {
 import { anthropicRequest, isAnthropicEffort } from "./request.ts";
 import { anthropicEvents } from "./sse.ts";
 import {
-	isAnthropicThreadDisabled,
+	activeThreadSession,
+	withoutThreadBeta,
 	prepareAnthropicThread,
 	recordAnthropicThread,
 	sendAnthropicThread,
@@ -109,7 +110,9 @@ export const stream: StreamFunction<"anthropic-messages", AnthropicOptions> = (m
 			const { client, oauth } = anthropicClient(model, transcript, options);
 			const mapToolNames = oauth && options.claudeCodeToolNames !== false;
 			const threadSession =
-				anthropicCompat(model).supportsMessageThreads && anthropicRetention(options) !== "none"
+				options.disableContinuation !== true &&
+				anthropicCompat(model).supportsMessageThreads &&
+				anthropicRetention(options) !== "none"
 					? options.sessionId
 					: undefined;
 			const requestOptions = {
@@ -130,19 +133,14 @@ export const stream: StreamFunction<"anthropic-messages", AnthropicOptions> = (m
 				});
 			for (;;) {
 				options.signal?.throwIfAborted();
-				const useThreads =
-					threadSession !== undefined &&
-					options.disableContinuation !== true &&
-					!isAnthropicThreadDisabled(threadSession);
-				const request = anthropicRequest(model, transcript, options, oauth, downgraded, useThreads);
+				const session = activeThreadSession(threadSession);
+				const request = anthropicRequest(model, transcript, options, oauth, downgraded, session !== undefined);
 				preferredNames = request.preferredNames;
 				if (request.level) output.providerThinkingLevel = request.level;
 				const body = await requestPayload(options, model, request.body);
 				full = body.stream === true ? body : { ...body, stream: true };
-				const prepared =
-					threadSession !== undefined && options.disableContinuation !== true
-						? prepareAnthropicThread(threadSession, model, full)
-						: undefined;
+				const prepared = session ? prepareAnthropicThread(session, model, full) : undefined;
+				if (session && !prepared) full = withoutThreadBeta(full);
 				try {
 					const result = prepared
 						? await sendAnthropicThread(prepared, full, send, output, options.signal)
@@ -290,7 +288,7 @@ export const stream: StreamFunction<"anthropic-messages", AnthropicOptions> = (m
 							events.push({ type: "text_end", contentIndex, content: block.text, partial: output });
 						else if (block.type === "thinking")
 							events.push({ type: "thinking_end", contentIndex, content: block.thinking, partial: output });
-						else if (block.type === "toolCall") {
+						else {
 							if (slot.arguments) Object.assign(block, slot.arguments.finish());
 							events.push({ type: "toolcall_end", contentIndex, toolCall: block, partial: output });
 						}

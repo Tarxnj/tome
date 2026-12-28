@@ -14,6 +14,11 @@ export class Owners extends DurableObject {
     return next;
   }
   async reached(){return await this.ctx.storage.get("passes")??0}
+  async listTasks(){return (await this.ready).listTasks()}
+  async openActivity(...args){return (await this.ready).openActivity(...args)}
+  async reserveActivityChild(...args){return (await this.ready).reserveActivityChild(...args)}
+  async forgetActivityChildren(...args){await (await this.ready).forgetActivityChildren(...args)}
+  async launches(){return await this.ctx.storage.get("launches")??0}
   async reserve(id,params,settledOwner){return (await this.ready).reserve(id,params,settledOwner)}
   async started(id){await (await this.ready).started(id)}
   async accepting(id){return (await this.ready).accepting(id)}
@@ -34,6 +39,8 @@ export class Owners extends DurableObject {
 function definitions(env) {
  const log=env.OWNERS.getByName("trace");
  return {workflows:[{name:"hold",async run(wf){
+  if(wf.runId==="recover")return wf.step("dispatch","dispatch",null,{retry:{maxAttempts:2}});
+  if(wf.runId.startsWith("worker-"))return wf.step("launch","launch",wf.runId);
   if(wf.runId==="replay"){
    try {
     await wf.step("work","measure",null,{retry:{maxAttempts:1}});
@@ -46,11 +53,19 @@ function definitions(env) {
   }
   await wf.waitForSignal("go",[{signal:"release",key:"k"}]);
   return wf.runId;
- }}],activities:{async measure(){return await log.record("attempts")===1 ? NaN : 42}}};
+ }}],activities:{
+  async measure(){return await log.record("attempts")===1 ? NaN : 42},
+  async dispatch(_,ctx){
+   const child=await ctx.startChild("same-key",{runId:"worker-"+ctx.attempt,workflow:"hold",input:null});
+   if(await log.record("tries")===1)throw new Error("Retry after the worker starts");
+   return {attempt:ctx.attempt,id:child.runId,result:await child.result()};
+  },
+  async launch(id){await log.record("launches");return id}
+ }};
 }
 const config=env=>({binding:env.JOBS,ownership:env.OWNERS.getByName("check")});
 export class Hold extends WorkflowEntrypoint {
- async run(event,step){return createCloudflareWorkflowHandler({...definitions(this.env),...config(this.env),childPollIntervalMs:100})(event,step)}
+ async run(event,step){return createCloudflareWorkflowHandler({...definitions(this.env),...config(this.env),activityChildReceipts:true,childPollIntervalMs:100})(event,step)}
 }
 export default {
  async fetch(request,env){
@@ -59,8 +74,13 @@ export default {
   const [_,action,runId,owner]=new URL(request.url).pathname.split("/");
   const start={runId,workflow:"hold",input:null};
   if(action==="start")return Response.json(owner?await client.startRunForOwner(owner,start):await client.startRun(start));
+  if(action==="tasks"){
+    const tasks=await client.taskGraphSource().read({});
+    return Response.json(tasks.value.nodes.map(node=>node.runId).sort());
+  }
   if(action==="status")return Response.json({canOwn:await client.canOwnConversation(runId),state:await client.getRun(runId)});
   if(action==="visibility")return Response.json(await env.OWNERS.getByName("check").visibility(runId));
+  if(action==="launches")return Response.json(await env.OWNERS.getByName("trace").launches());
   if(action==="passes")return Response.json(await env.OWNERS.getByName("trace").reached());
   if(action==="pause"||action==="resume"){
     await (await env.JOBS.get(runId))[action]();
@@ -118,9 +138,18 @@ export async function testManagedWorkflows(consumer) {
 		throw Error(`Timeout ${id}${JSON.stringify(await request(`status/${id}`))}`);
 	}
 	try {
+		assert.equal((await request("start/recover")).created, true);
+		const recovered = await until("recover", (s) => s.state.status === "completed");
+		assert.deepEqual(recovered.state.value, {
+			attempt: 2,
+			id: "worker-1",
+			result: { status: "completed", value: "worker-1" },
+		});
+		assert.equal(await request("launches"), 1);
 		assert.equal((await request("start/parent")).created, true);
 		assert.equal((await request("start/turn/parent")).created, true);
 		assert.equal((await request("start/turn/parent")).created, false);
+		assert.deepEqual(await request("tasks"), ["parent", "turn"]);
 		assert.equal(await request("release/parent"), "delivered");
 		const pending = await until("parent", (s) => !s.canOwn);
 		assert.equal(pending.state.status, "running");
@@ -147,7 +176,7 @@ export async function testManagedWorkflows(consumer) {
 		await until("nested", (s) => s.state.status === "cancelled");
 		assert.deepEqual(await request("visibility/nested"), { whileClosing: true, active: false });
 		console.log(
-			"workerd managed workflows passed durable ownership, duplicate dispatch before and after settlement, drain, pause, replay and cancellation visibility",
+			"workerd managed workflows passed child retry receipts, durable ownership, duplicate dispatch before and after settlement, drain, pause, replay and cancellation visibility",
 		);
 	} finally {
 		await mf.dispose();

@@ -1,5 +1,4 @@
 import { inlineImageFormat } from "../shared/image-format.ts";
-import { isRecord } from "../../internal/is-record.ts";
 import type {
 	BetaTool,
 	BetaImageBlockParam,
@@ -21,7 +20,7 @@ import {
 	resolveJsonSchemaStrictSampling,
 } from "../shared/constrained-sampling.ts";
 import type { AnthropicEffort, AnthropicOptions } from "../shared/options.ts";
-import { splitErrorToolResultImages, transformMessages } from "../shared/transform-messages.ts";
+import { splitErrorToolResultImages, groupToolResults, transformMessages } from "../shared/transform-messages.ts";
 
 type RequestBlock = BetaContentBlockParam;
 type SystemBlock = Exclude<BetaSystemMessageParam["content"], string | undefined>[number];
@@ -145,9 +144,7 @@ function conversation({
 		output.push(...pending);
 		pending.length = 0;
 	};
-	for (let index = 0; index < messages.length; index++) {
-		const message = messages[index];
-		if (!message) throw new Error(`Missing message at index ${index}`);
+	for (const message of groupToolResults(messages)) {
 		switch (message.role) {
 			case "system": {
 				const blocks: SystemBlock[] = [],
@@ -228,12 +225,10 @@ function conversation({
 				output.push({ role: "assistant", content: blocks });
 				break;
 			}
-			case "toolResult": {
+			case "toolResults": {
 				const results: RequestBlock[] = [],
 					images: RequestBlock[] = [];
-				do {
-					const result = messages[index];
-					if (result?.role !== "toolResult") break;
+				for (const result of message.results) {
 					const split = splitErrorToolResultImages(result);
 					results.push({
 						type: "tool_result",
@@ -242,9 +237,7 @@ function conversation({
 						content: resultContent(split?.content ?? result.content),
 					});
 					if (split) images.push({ type: "text", text: split.caption }, ...split.images.map(image));
-					index++;
-				} while (messages[index]?.role === "toolResult");
-				index--;
+				}
 				output.push({ role: "user", content: [...results, ...images] });
 				break;
 			}
@@ -252,13 +245,12 @@ function conversation({
 	}
 	flush();
 	const last = output.at(-1);
-	if (cache && last && (last.role === "user" || last.role === "system")) {
+	if (cache && last && last.role !== "assistant") {
 		if (typeof last.content === "string") last.content = [{ type: "text", text: last.content, cache_control: cache }];
-		else if (Array.isArray(last.content)) {
-			const block = last.content.at(-1);
-			if (block && ["text", "image", "tool_result", "tool_addition", "tool_removal"].includes(block.type))
+		else
+			last.content?.slice(-1).forEach((block) => {
 				Object.assign(block, { cache_control: cache });
-		}
+			});
 	}
 	return { messages: output, levels };
 }
@@ -329,7 +321,6 @@ export function anthropicRequest(
 					: resolveJsonSchemaStrictSampling(tool, compat.supportsStrictTools, rejectsStrict);
 			if (strict && preferred) preferredNames.add(name);
 			const schema = getJsonSchemaToolParameters(tool, strict);
-			if (!isRecord(schema)) throw new TypeError("Tool parameters must be a JSON schema object");
 			return {
 				name,
 				description: tool.description,

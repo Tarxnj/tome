@@ -1,6 +1,7 @@
 import type { ProviderEnv } from "../types.ts";
 import { operationSignal, raceWithAbortSignal } from "../utils/abort.ts";
 import { ModelsError } from "../utils/models-error.ts";
+import { withAuthEnv } from "../internal/auth-context.ts";
 import type {
 	ApiKeyCredential,
 	AuthContext,
@@ -65,17 +66,13 @@ export function resolveProviderAuth(
 	const operation = async (): Promise<AuthResult | undefined> => {
 		signal.throwIfAborted();
 		const env = overrides?.env;
-		const requestContext: AuthContext = env
-			? {
-					env: async (name) => env[name] || (await context.env(name)),
-					fileExists: (path) => context.fileExists(path),
-				}
-			: context;
+		const requestContext = env ? withAuthEnv(context, env) : context;
 		async function apiKey(credential?: ApiKeyCredential): Promise<AuthResult | undefined> {
 			try {
 				return await provider.auth.apiKey?.resolve({
 					ctx: requestContext,
 					...(credential !== undefined && { credential }),
+					...(env !== undefined && { requestEnv: env }),
 					signal,
 				});
 			} catch (cause) {

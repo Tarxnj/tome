@@ -68,24 +68,43 @@ function createEditor(id: string): Editor {
 	};
 }
 
+// A socket receipt may precede the POST response. Stop showing or saving that draft when it arrives.
+export function sendingDraft(editor: Editor, waiting: ChannelDetail["messageQueue"]) {
+	const { submission } = editor.input.read();
+	if (!submission || submission === "command") return null;
+	const request = editor.retry.current;
+	if (request && waiting?.some((row) => row.requestId === request.requestId)) return null;
+	return submission;
+}
+
 function saveDraft(id: string, editor: Editor, detail: ChannelDetail | undefined) {
-	const { text, attachments, skillSlug, literal, delivery, submission } = editor.input.read();
+	const { text, attachments, skillSlug, literal, delivery } = editor.input.read();
 	const current = { text, attachments, skillSlug, literal: literal && text.startsWith("/"), delivery };
 	const retry = editor.retry.current;
-	// A socket receipt may precede the POST response. Keep any edits typed meanwhile.
-	const queued =
-		retry && detail?.messageQueue?.some((row) => row.status === "queued" && row.requestId === retry.requestId);
-	const input = submission && submission !== "command" && !queued ? restoreDraft(submission, current) : current;
+	const submission = sendingDraft(editor, detail?.messageQueue);
+	const input = submission ? restoreDraft(submission, current) : current;
 	if (!detail || !(input.text || input.attachments.length || input.skillSlug))
 		return tabStorage.write(draftKey(id), null);
 	tabStorage.write(draftKey(id), JSON.stringify({ input, retry }));
 }
 
 // Keep a pending send attached to its conversation even when its input unmounts.
-export function useConversationDraft(id: string, loaded: boolean) {
+export function useConversationDraft(id: string, detail: ChannelDetail | undefined) {
+	const loaded = !!detail;
+	const queue = detail?.messageQueue;
 	const cache = useQueryClient();
 	const [editor] = useState(() => editors.get(id) ?? createEditor(id));
 	const [initial] = useState(() => editor.input.read());
+	// The host can publish the accepted message before the POST returns. Release
+	// only its matching send so a late receipt cannot block or overwrite the next one.
+	useLayoutEffect(() => {
+		const request = editor.retry.current;
+		const { submission } = editor.input.read();
+		if (!request || !submission || submission === "command") return;
+		if (!queue?.some((row) => row.channelId === id && row.requestId === request.requestId)) return;
+		editor.retry.current = null;
+		editor.input.update((draft) => ({ ...draft, submission: null }));
+	}, [editor, id, queue]);
 	useLayoutEffect(() => {
 		if (!loaded) return;
 		editor.stopSaving?.();

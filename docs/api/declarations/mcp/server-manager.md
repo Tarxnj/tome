@@ -8,7 +8,7 @@ Source: [`packages/mcp/src/server-manager.ts`](../../../../packages/mcp/src/serv
 
 Kind: type.
 
-[Source declaration](../../../../packages/mcp/src/server-manager.ts#L32).
+[Source declaration](../../../../packages/mcp/src/server-manager.ts#L33).
 
 ```ts
 export type McpManagedServerStatus = {
@@ -27,7 +27,7 @@ export type McpManagedServerStatus = {
 
 Kind: class.
 
-[Source declaration](../../../../packages/mcp/src/server-manager.ts#L65).
+[Source declaration](../../../../packages/mcp/src/server-manager.ts#L66).
 
 ```ts
 export declare class McpManager {
@@ -48,14 +48,14 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `constructor` | [Source](../../../../packages/mcp/src/server-manager.ts#L72) |
-| `addServer` | [Source](../../../../packages/mcp/src/server-manager.ts#L78) |
-| `refreshServer` | [Source](../../../../packages/mcp/src/server-manager.ts#L153) |
-| `reconnect` | [Source](../../../../packages/mcp/src/server-manager.ts#L202) |
-| `removeServer` | [Source](../../../../packages/mcp/src/server-manager.ts#L211) |
-| `client` | [Source](../../../../packages/mcp/src/server-manager.ts#L260) |
-| `listServers` | [Source](../../../../packages/mcp/src/server-manager.ts#L264) |
-| `close` | [Source](../../../../packages/mcp/src/server-manager.ts#L268) |
+| `constructor` | [Source](../../../../packages/mcp/src/server-manager.ts#L73) |
+| `addServer` | [Source](../../../../packages/mcp/src/server-manager.ts#L79) |
+| `refreshServer` | [Source](../../../../packages/mcp/src/server-manager.ts#L154) |
+| `reconnect` | [Source](../../../../packages/mcp/src/server-manager.ts#L201) |
+| `removeServer` | [Source](../../../../packages/mcp/src/server-manager.ts#L210) |
+| `client` | [Source](../../../../packages/mcp/src/server-manager.ts#L259) |
+| `listServers` | [Source](../../../../packages/mcp/src/server-manager.ts#L263) |
+| `close` | [Source](../../../../packages/mcp/src/server-manager.ts#L267) |
 
 Referenced declarations: [`McpClient`](client.md#symbol-mcpclient), [`McpManagedServerStatus`](server-manager.md#symbol-mcpmanagedserverstatus), [`McpManagerOptions`](server-manager.md#symbol-mcpmanageroptions), [`McpServerEntryOptions`](server-manager.md#symbol-mcpserverentryoptions).
 
@@ -63,7 +63,7 @@ Referenced declarations: [`McpClient`](client.md#symbol-mcpclient), [`McpManaged
 
 Kind: type.
 
-[Source declaration](../../../../packages/mcp/src/server-manager.ts#L59).
+[Source declaration](../../../../packages/mcp/src/server-manager.ts#L60).
 
 ```ts
 export type McpManagerOptions = {
@@ -79,7 +79,7 @@ Referenced declarations: [`McpManagedServerStatus`](server-manager.md#symbol-mcp
 
 Kind: type.
 
-[Source declaration](../../../../packages/mcp/src/server-manager.ts#L14).
+[Source declaration](../../../../packages/mcp/src/server-manager.ts#L15).
 
 ```ts
 export type McpServerEntryOptions = Omit<CreateMcpExtensionOptions, "name"> & Pick<McpClientOptions, "clientInfo" | "clientCapabilities" | "requestTimeoutMs" | "maxCatalogBytes" | "protocol" | "inputHandlers" | "logLevel"> & {

@@ -269,3 +269,13 @@ test("a huge device interval cannot wrap around to immediate polling", async () 
 	).rejects.toThrow("timer limit");
 	expect(poll).not.toHaveBeenCalled();
 });
+
+test("Kimi retains the last transport failure when all retries are exhausted", async () => {
+	vi.useFakeTimers();
+	const method = await auth("kimi");
+	const cause = new Error("connection closed");
+	const send = responses([new Error("first"), "second", "third", cause]);
+	const rejected = expect(method.refresh(original, new AbortController().signal)).rejects.toBe(cause);
+	await Promise.all([rejected, vi.advanceTimersByTimeAsync(7000)]);
+	expect(send).toHaveBeenCalledTimes(4);
+});

@@ -77,6 +77,8 @@ Pass either `extensions` or `registry` to `createRuntime`. If you need to change
 
 With `defineAgent()`, list the extensions that agent can use in `extensions`. Installing an extension in the registry alone does not give it to every agent. Use `registry.reload([replacement])` to update a definition under the same name. The next turn uses the replacement. If validation fails, the previous version stays active. Use `registry.uninstall(name)` to remove the current registration. A loader that owns a particular definition can call `registry.uninstall(definition)` instead. That returns `false` if a newer definition has taken its place.
 
+`runtime.reloadAgent(blueprint)` updates the extensions without rewriting existing conversations. Use `conversations: "matching"` to target chats with that agent name, or pass a list of conversation IDs. Each existing ID is updated once. `preserveFields` keeps the selected settings as they stand when the store applies the update.
+
 Use `defineTool()` to declare a typed tool with a TypeBox schema. Mark side-effecting tools `replay: "unsafe"` (the default) so `tool.exec` guards them with durable started and done memos across worker crashes. Mark pure or idempotent tools `replay: "safe"` to allow execution again after an uncommitted interruption.
 
 Use `structuredOutputSchema` for machine-readable output. TypeScript infers the value of `structuredOutput` separately from the tool’s private `details`. An explicit result type takes the form `ToolExecutionResult<Details, Output>`. Wrapping the tool preserves the types of arguments and results. A `prepareArguments` callback can receive and return unknown data. The runtime validates the prepared arguments against the parameter schema before it calls `execute`.
@@ -120,13 +122,17 @@ Keep `cancel` callbacks idempotent. The runtime skips a callback after it saves 
 
 Tools receive `ToolExecutionApi`, which supports bounded streaming output (`api.output`, `api.outputWindow`), runtime diagnostics (`api.diagnostic`), structured output validation (`structuredOutputSchema`), persisted entry inspection (`api.entry`, `api.entries`), per-call replay memos (`api.getMemo`, `api.putMemo`), typed conversation state (`api.readState`, `api.writeState`, `api.updateState`), owned child workflows (`api.runWorkflow`), and synchronous or non-blocking nested tool calls (`api.executeTool(..., { wait: false })`). For built-in file, shell, tool-search, QuickJS codemode, and image-fitting extensions, see [packages/tools/README.md](../tools/README.md).
 
+Keep the execution API inside the tool callback. Await state and memo writes before returning. The runtime closes those writes, progress reporting and child launches when the call settles. A stored completion identifies the original tool and call even when a worker reconnects. See the [runtime contract](../../docs/runtime-contract.md).
+
 Use `const result = await api.executeTool("readNote", {}, ctx, { namespace: "notes", key: "load-note" })` to call a member of one extension group. Inspect `result.structured` and `result.structuredOutput` for typed tool data, or read the output blocks and diagnostics. Reuse the same explicit key and request to rejoin the call after a wake. See [connecting an app](../../docs/building-an-agent.md#call-a-tool-while-an-app-connects).
 
 Set `toolExecution: "sequential"` on the agent or `executionMode: "sequential"` on a tool to run the calls in one model response in order. Inside a tool, [nested calls](../../docs/runtime-contract.md#child-waits-and-ownership) can overlap. If a read depends on a write, await the write before starting the read.
 
 ### Reload a trusted module
 
-Use `loadExtensionModule(path)` for an explicit import. `watchExtensionModules({ registry, paths })` installs an initial set and watches its entry files and relative ESM imports. Both are available from `@tome/agent/hot-reload/node`. After the initial load, if a new relative import fails, fixing or creating that helper triggers another reload. The previous generation stays installed during the repair. Call `watcher.close()` when the host stops. Pending and future reloads reject immediately, even if an import is still running. Its result is discarded. To provide the same shutdown boundary to `createExtensionReloader` directly, pass an `AbortSignal` as `signal`.
+Use `loadExtensionModule(path)` for an explicit import. `watchExtensionModules({ registry, paths })` installs an initial set and watches its entry files and relative ESM imports. Both are available from `@tome/agent/hot-reload/node`. For services without a registry, [watch trusted modules directly with spine](../spine/README.md#watch-trusted-local-modules).
+
+After the initial load, if a new relative import fails, fixing or creating that helper triggers another reload. The previous generation stays installed during the repair. Call `watcher.close()` when the host stops. Pending and future reloads reject immediately, even if an import is still running. Its result is discarded. To provide the same shutdown boundary to `createExtensionReloader` directly, pass an `AbortSignal` as `signal`.
 
 The reloader runs one load at a time. Requests made during a load share one follow-up run, even when the loader itself requests a refresh. A rejected load keeps the last valid registry and the queued refresh still runs. The reloader replaces its definitions together at the first position it still owns. Later tool overrides keep their priority. If it owns no remaining registrations, it appends the batch. A name conflict with another owner rejects the reload.
 
@@ -138,7 +144,7 @@ The first declaration of a namespace specifies whether its tools are still conne
 
 ## Answer and hook boundaries
 
-A final answer settles the current run's inputs. Queued inputs start a successor run and receive that run's answer. A final boundary selects inputs from both queues according to `steeringMode` and `followUpMode`, then places them in submission order.
+A final answer settles the current run's inputs. Queued inputs start a successor run and receive that run's answer. A final boundary selects inputs from both queues according to `steeringMode` and `followUpMode`, then places them in submission order. Each setting defaults to `"one-at-a-time"`. The workspace selects `"all"` for both so a burst of corrections reaches the same step and remaining follow-ups share one answer.
 
 An `onYield` hook can return `{ continue: content }` to keep the original inputs open for another turn. The store takes that continuation only when no user input or reset is queued. Queued user input or a reset takes precedence, including input admitted while the hook runs.
 
@@ -220,7 +226,7 @@ try {
 }
 ```
 
-Use `defineState({ namespace, initial, forkPolicy })` for typed conversation state shared across `conv.readState` / `conv.writeState` / `conv.updateState`, tools, hooks, and prompt sections. Use `conv.snapshot({ limit, after })` to hydrate or reconnect UI clients and pass the snapshot directly to `ConversationTranscript.merge()`. `SqliteConversationStore.open(db)` defaults to `ownsDb: false` so it can share one `SqliteDatabase` with `SqliteDurableEngine` without closing the database out from under the engine. `openNodeSqliteStore(path)` defaults to `ownsDb: true`. Use `runtime.submission(submissionId(id))` to reacquire a `SubmissionHandle` after a restart.
+Use `defineState({ namespace, initial, forkPolicy })` for typed conversation state shared across `conv.readState` / `conv.writeState` / `conv.updateState`, tools, hooks, and prompt sections. Use a [conversation view](#conversation-views) to open a chat or reconnect a client. `SqliteConversationStore.open(db)` defaults to `ownsDb: false` so it can share one `SqliteDatabase` with `SqliteDurableEngine` without closing the database out from under the engine. `openNodeSqliteStore(path)` always owns its connection and releases it on `close()` or a failed setup. Use `runtime.submission(submissionId(id))` to reacquire a `SubmissionHandle` after a restart.
 
 ## Stable creation and atomic admission
 
@@ -268,11 +274,28 @@ Custom activities can repeat after an unacknowledged interruption, so external e
 
 ## Document persistence
 
-Use normal writes for durable changes. Application code can explicitly buffer [replaceable progress](../../docs/documents.md#save-progress-less-often), then flush it alone or with another transactional change. This leaves the default recovery policy unchanged. Use `history: "rewindable"` for historical reads. A store may discard older versions of a `"latest"` document on each write.
+Use normal writes for durable changes. Application code can explicitly buffer [replaceable progress](../../docs/documents.md#save-progress-less-often), then flush it alone or with another transactional change. This leaves the default recovery policy unchanged. Use `history: "rewindable"` for historical reads. The built-in stores keep one saved value per incarnation of a `"latest"` document. Pending edits leave that value available until commit.
 
 ## Conversation views
 
-Use `ConversationTranscript` with a single conversation’s snapshots. Pass a loader that calls `conv.entries(query, limit, undefined, context)`. Merge ascending, complete windows of committed entries. The transcript reuses its items for a window it already covers. Use `loadEarlier(context)` at the start of history and `fillGap(item, context)` between windows. A gap covers IDs strictly between `after` and `upTo`. A gap before a visible row uses that row’s ID as its upper label. An empty tail uses the next ID after its cursor and keeps that label when rows arrive there. The loader skips ranges already known to be empty, so the size of a gap does not tell you how many messages will load. Older empty snapshots leave the current view intact.
+Create one `ConversationTranscript` per conversation. Its `window` gives the next snapshot or watch request. On first open it asks for the newest page. After a merge it includes an exclusive `after` cursor. The request limit is the transcript page size, capped at 10,000.
+
+```ts
+const transcript = new ConversationTranscript(
+	(query, limit, context) => conv.entries(query, limit, undefined, context),
+	{ pageSize: 50 },
+);
+
+async function catchUp() {
+	let page;
+	do {
+		page = await conv.snapshot(transcript.window);
+		transcript.merge(page);
+	} while (page.hasMore);
+}
+```
+
+Call `catchUp()` on open and on reconnect. To follow active work, merge `watch.value` and subsequent updates from `await conv.watchView(transcript.window)`. If more than a page arrived while the client was away, the watch returns the first unread page and then follows the newest entries. Use `fillGap` to read any intervening rows. Pass a loader that calls `conv.entries(query, limit, undefined, context)`. Merge ascending, complete windows of committed entries. The transcript reuses its items for a window it already covers. Use `loadEarlier(context)` at the start of history and `fillGap(item, context)` between windows. A gap covers IDs strictly between `after` and `upTo`. A gap before a visible row uses that row’s ID as its upper label. An empty tail uses the next ID after its cursor and keeps that label when rows arrive there. The loader skips ranges already known to be empty, so the size of a gap does not tell you how many messages will load. Older empty snapshots leave the current view intact.
 
 `await conv.watchView({ limit, after, namespaces, pollIntervalMs })` acquires a full-value conversation view before delivering updates through a native watch. It includes committed entries, usage, active run, selected state namespaces, and a `live` field combining local events with the persisted assistant and tool progress of the active run. `observeView(observer, options)` exposes the same values through `NativeObserver`. Slow listeners receive the newest pending full value; callbacks never overlap. Stop or detach to release the subscription.
 
@@ -314,6 +337,8 @@ For documents, a retired or stale handle cannot write to a newer incarnation. Fo
 Use `parent.spawnSubagent({ input, role, idempotencyKey })` for a helper with its own conversation. A trusted host can supply `prepareConversation(child, context)` to bind application state, workspace and permissions before the first input runs. This callback can run again on a retry. Key application writes to the child conversation ID. The default maximum nesting depth is four, with root at zero. Set a positive `maxDepth` on the subagent extension or spawn request to choose another depth. Siblings share the same depth. [Subagent and task graph API](src/subagents/index.ts)
 
 If the child conversation is busy, the returned handle can omit `runId`. Call `parent.subagents()` to see the run ID after the delegated input starts. The parent waits for that input even if earlier work finishes first. An `onYield` continuation can proceed while a child runs when the store supports transactions. Without transactions, the runtime waits for owned work before it asks the store to accept the continuation.
+
+The runtime copies the prompt, metadata and agent settings before reading the parent. A tool call needs a live parent conversation. If its saved submission disappears or belongs to another chat, `parent.subagents()` reports a failed delegation. It never substitutes a later answer for a missing submission.
 
 Use the returned handle to check status, wait for the saved answer or cancel that request. If the parent loses a status update, `parent.subagents()` reads the child record and repairs its view. The [cancellation contract](../../docs/runtime-contract.md#cancellation) covers queued requests, duplicate display names and unfinished work.
 

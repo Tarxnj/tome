@@ -1,4 +1,5 @@
-import { useLabels, type Label } from "@/lib/language";
+import { useLabels } from "@/lib/language";
+import type { Label } from "@/languages/labels";
 import { Type } from "typebox";
 import { useId, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";

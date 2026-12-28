@@ -86,6 +86,7 @@ it("attributes each participant's messages, handles retries once and rechecks di
 	await expect.poll(() => host.runtime.isChannelRunning(chat.id)).toBe(false);
 	expect(model.state.callCount).toBe(1);
 	expect(guidance).toContain("shared conversation");
+	expect(guidance).not.toMatch(/app_access|search_history/);
 	expect(guidance).not.toContain("Private owner");
 	expect(submittedText).toContain("Maya");
 	expect(submittedText).toContain(prompt.body);

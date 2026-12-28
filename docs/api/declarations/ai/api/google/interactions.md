@@ -20,7 +20,7 @@ Referenced declarations: [`GoogleInteractionsOptions`](../shared/options.md#symb
 
 Kind: value.
 
-[Source declaration](../../../../../../packages/ai/src/api/google/interactions.ts#L205).
+[Source declaration](../../../../../../packages/ai/src/api/google/interactions.ts#L210).
 
 ```ts
 declare const streamSimple: StreamFunction<"google-interactions", SimpleStreamOptions>;

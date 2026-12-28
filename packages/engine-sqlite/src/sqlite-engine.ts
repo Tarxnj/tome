@@ -15,6 +15,7 @@ import {
 	LeaseLostError,
 	type ApplicationTransactionScope,
 	resolveDefaultStepTimeout,
+	resolveMaxReclaims,
 	registerWorkflowDefinitions,
 	selectWorkflowVersion,
 	type ActivityMap,
@@ -79,15 +80,13 @@ import {
 	notifyExternalWaiters,
 } from "./run-queries.ts";
 import { recover, claimNextRun } from "./run-recovery.ts";
-import { forWorker, listRunnablePartitions, nextWake } from "./worker-wake.ts";
+import { forWorker, listRunnablePartitions, nextWake, wakeDeadlineSql } from "./worker-wake.ts";
 import {
 	createSchedule,
 	getSchedule,
 	listSchedules,
 	updateSchedule,
-	pauseSchedule,
-	resumeSchedule,
-	deleteSchedule,
+	changeSchedule,
 	triggerSchedule,
 	fireDueSchedules,
 } from "./schedule-dispatch.ts";
@@ -156,12 +155,7 @@ export class SqliteDurableEngine implements DurableEngine {
 		this.#leaseMs = Math.max(500, Math.trunc(options.leaseMs ?? 30_000));
 		this.#pollIntervalMs = Math.max(10, options.pollIntervalMs ?? 200);
 		this.#missingCodePolicy = options.missingCodePolicy ?? "wait";
-		const maxReclaims =
-			options.maxReclaims === undefined
-				? 5
-				: Number.isFinite(options.maxReclaims)
-					? Math.max(0, Math.floor(options.maxReclaims))
-					: Number.POSITIVE_INFINITY;
+		const maxReclaims = resolveMaxReclaims(options.maxReclaims);
 		this.#ownsDb = options.ownsDb ?? false;
 		this.#hostTimers = options.hostTimers ?? true;
 		if (options.onWake) this.#onWake = options.onWake;
@@ -528,15 +522,15 @@ export class SqliteDurableEngine implements DurableEngine {
 	}
 
 	pauseSchedule(scheduleId: string): Promise<boolean> {
-		return pauseSchedule(this.#runHost, scheduleId);
+		return changeSchedule(this.#runHost, scheduleId, "pause");
 	}
 
 	resumeSchedule(scheduleId: string): Promise<boolean> {
-		return resumeSchedule(this.#runHost, scheduleId);
+		return changeSchedule(this.#runHost, scheduleId, "resume");
 	}
 
 	deleteSchedule(scheduleId: string): Promise<boolean> {
-		return deleteSchedule(this.#runHost, scheduleId);
+		return changeSchedule(this.#runHost, scheduleId, "delete");
 	}
 
 	triggerSchedule(scheduleId: string): Promise<ScheduleTriggerResult> {
@@ -552,9 +546,10 @@ export class SqliteDurableEngine implements DurableEngine {
 		return nextWake(this.#runHost);
 	}
 
-	#enqueueWakeNotification(force = false): Promise<EngineWakeSchedule | undefined> {
-		if (!this.#onWake) return Promise.resolve(undefined);
-		const onWake = this.#onWake;
+	#enqueueWakeNotification(
+		onWake: (wake: EngineWakeSchedule) => void | Promise<void>,
+		force: boolean,
+	): Promise<EngineWakeSchedule | undefined> {
 		const generation = ++this.#wakeGeneration;
 		const task = this.#wakeNotifyTail.then(async (): Promise<EngineWakeSchedule | undefined> => {
 			if (this.#closing) return undefined;
@@ -584,12 +579,13 @@ export class SqliteDurableEngine implements DurableEngine {
 
 	#scheduleWakeNotification(): void {
 		if (!this.#onWake || this.#closing || this.#wakeNotifyScheduled) return;
+		const onWake = this.#onWake;
 		this.#wakeNotifyScheduled = true;
 		this.#signalScope.exit(() => {
 			queueMicrotask(() => {
 				this.#wakeNotifyScheduled = false;
 				if (this.#closing || this.#drivingCount > 0) return;
-				void this.#enqueueWakeNotification(false);
+				void this.#enqueueWakeNotification(onWake, false);
 			});
 		});
 	}
@@ -609,19 +605,16 @@ export class SqliteDurableEngine implements DurableEngine {
 				const scan = this.#pump();
 				await (options?.signal ? raceWithAbort(scan, options.signal) : scan);
 				if (!this.#active.size && !this.#pumpPromise) break;
-				if (this.#active.size > 0) {
-					const activeDone = Promise.allSettled([...this.#active.values()].map((entry) => entry.done));
-					await (options?.signal ? raceWithAbort(activeDone, options.signal) : activeDone);
-				}
+				const activeDone = Promise.allSettled([...this.#active.values()].map((entry) => entry.done));
+				await (options?.signal ? raceWithAbort(activeDone, options.signal) : activeDone);
 			}
 			this.#drivingCount--;
 			drivingReleased = true;
 			if (this.#closing) return { active: false };
 			if (this.#onWake) {
-				const wake = await this.#enqueueWakeNotification(true);
+				const wake = await this.#enqueueWakeNotification(this.#onWake, true);
 				notifiedWake = true;
-				if (this.#closing) return wake ?? { active: false };
-				return wake ?? (await this.nextWake());
+				return wake ?? { active: false };
 			}
 			return await this.nextWake();
 		} finally {
@@ -669,23 +662,24 @@ export class SqliteDurableEngine implements DurableEngine {
 		return this.#pumpPromise;
 	}
 
+	get #canClaim(): boolean {
+		return !this.#closing && this.#worker && this.#workflows.size > 0 && (this.#hostTimers || this.#drivingCount > 0);
+	}
+
 	async #runScans(): Promise<void> {
 		try {
 			if (this.#closing) return;
-			if (!this.#hostTimers && this.#drivingCount === 0) return this.#scheduleWakeNotification();
 			do {
 				this.#pumpAgain = false;
 				await notifyExternalWaiters(this.#runHost);
-				if (!this.#closing && this.#worker && this.#workflows.size > 0) {
-					await fireDueSchedules(this.#runHost);
-				}
-				while (!this.#closing && this.#worker && this.#workflows.size > 0) {
+				if (this.#canClaim) await fireDueSchedules(this.#runHost);
+				while (this.#canClaim) {
 					const borrow = this.#active.size - this.#borrowedSlots.size >= this.#concurrency;
 					const claimed = await claimNextRun(this.#runHost, borrow);
 					if (!claimed) break;
 					try {
-						if (this.#closing) {
-							await this.#releaseLease(claimed.run_id, claimed.lease_epoch, true);
+						if (!this.#canClaim) {
+							await this.#releaseLease(claimed.run_id, claimed.lease_epoch, this.#closing);
 							break;
 						}
 						if (borrow && claimed.borrowed_from !== null && this.#active.has(claimed.borrowed_from)) {
@@ -730,32 +724,13 @@ export class SqliteDurableEngine implements DurableEngine {
 		}
 		if (this.#workflows.size === 0 && this.#waiters.size === 0) return;
 		if (this.#onWake && this.#drivingCount === 0) {
-			await this.#enqueueWakeNotification(false);
+			await this.#enqueueWakeNotification(this.#onWake, false);
 		}
 		if (!this.#hostTimers) return;
 		const now = this.#now();
-		const nextWake = await this.#db.get<{ next_at: number | null }>(
-			`SELECT MIN(wake_at) AS next_at FROM ${this.#p}runs WHERE status = 'suspended' AND wake_at IS NOT NULL`,
-		);
-		const nextLease = await this.#db.get<{ next_at: number | null }>(
-			`SELECT MIN(lease_expires_at) AS next_at FROM ${this.#p}runs WHERE status = 'running' AND lease_expires_at IS NOT NULL`,
-		);
-		const nextSchedule = await this.#db.get<{ next_at: number | null }>(
-			`SELECT MIN(next_run_at) AS next_at FROM ${this.#p}schedules WHERE paused = 0 AND next_run_at IS NOT NULL`,
-		);
-		let soonest: number | undefined;
-		if (nextWake?.next_at !== null && nextWake?.next_at !== undefined) {
-			soonest = Math.max(0, nextWake.next_at - now);
-		}
-		if (nextLease?.next_at !== null && nextLease?.next_at !== undefined) {
-			const delta = Math.max(0, nextLease.next_at - now);
-			soonest = soonest === undefined ? delta : Math.min(soonest, delta);
-		}
-		if (nextSchedule?.next_at !== null && nextSchedule?.next_at !== undefined) {
-			const delta = Math.max(0, nextSchedule.next_at - now);
-			soonest = soonest === undefined ? delta : Math.min(soonest, delta);
-		}
-		this.#ensureSweepTimer(soonest);
+		const deadline = wakeDeadlineSql(this.#runHost);
+		const next = await this.#db.get<{ next_at: number | null }>(deadline.sql, ...deadline.params);
+		this.#ensureSweepTimer(next?.next_at == null ? undefined : Math.max(0, next.next_at - now));
 	}
 
 	#launchRun(row: RunRow): void {
@@ -775,7 +750,6 @@ export class SqliteDurableEngine implements DurableEngine {
 		const heartbeatIntervalMs = Math.min(2_147_483_647, Math.max(50, Math.floor(this.#leaseMs / 3)));
 		const heartbeatTimer = this.#signalScope.exit(() =>
 			setInterval(() => {
-				if (this.#closing || exec.leaseLost) return;
 				void this.#renewLease(row.run_id, exec);
 			}, heartbeatIntervalMs),
 		);
@@ -787,13 +761,11 @@ export class SqliteDurableEngine implements DurableEngine {
 			})
 			.finally(() => {
 				clearInterval(heartbeatTimer);
-				if (this.#active.get(row.run_id) === exec) {
-					this.#active.delete(row.run_id);
-					this.#runHost.activityChildWaits.delete(row.run_id);
-					this.#borrowedSlots.delete(row.run_id);
-					for (const [childId, slot] of this.#borrowedSlots) {
-						if (slot.parentRunId === row.run_id) this.#borrowedSlots.delete(childId);
-					}
+				this.#active.delete(row.run_id);
+				this.#runHost.activityChildWaits.delete(row.run_id);
+				this.#borrowedSlots.delete(row.run_id);
+				for (const [childId, slot] of this.#borrowedSlots) {
+					if (slot.parentRunId === row.run_id) this.#borrowedSlots.delete(childId);
 				}
 				if (!this.#closing) this.#poke();
 			});
@@ -809,12 +781,8 @@ export class SqliteDurableEngine implements DurableEngine {
 			if (!row) {
 				exec.leaseLost = true;
 				const err = new LeaseLostError(runId);
-				if (!exec.infraController.signal.aborted) {
-					exec.infraController.abort(err);
-				}
-				if (!exec.controller.signal.aborted) {
-					exec.controller.abort(err);
-				}
+				exec.infraController.abort(err);
+				exec.controller.abort(err);
 				return;
 			}
 			if (row.cancel_requested === 1 && !exec.controller.signal.aborted) {

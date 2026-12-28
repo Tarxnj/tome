@@ -1,3 +1,4 @@
+import { coalesceReload } from "@tome/spine/watch";
 import { raceWithAbort } from "@tome/spine/platform";
 import { notifyObserver } from "@tome/spine/observer";
 import type { Extension, Registry } from "./agent-extension.ts";
@@ -37,22 +38,13 @@ export function isExtensionLike<T extends ToolRegistration>(value: unknown): val
 	);
 }
 
-/**
- * Create an atomic, serialized hot reloader for a set of extensions managed in a Registry.
- * If loading or validation throws, the previous live extensions remain untouched.
- */
-export function createExtensionReloader<T extends ToolRegistration = ToolRegistration>(
-	options: ExtensionReloaderOptions<T>,
-): ExtensionReloader<T> {
-	const { signal } = options;
+export function extensionSelection<T extends ToolRegistration>(
+	options: Omit<ExtensionReloaderOptions<T>, "load" | "signal">,
+) {
 	let managed = new Map<string, Extension<T>>();
-	let activeRun: Promise<ExtensionReloadResult<T>> | null = null;
-	let queuedRun: Promise<ExtensionReloadResult<T>> | null = null;
-
-	const runOnce = async (): Promise<ExtensionReloadResult<T>> => {
-		signal?.throwIfAborted();
-		try {
-			const loaded = [...(await raceWithAbort(Promise.resolve(options.load()), signal))];
+	return {
+		managed: () => [...managed.keys()],
+		apply(loaded: readonly Extension<T>[], signal?: AbortSignal): ExtensionReloadResult<T> {
 			const next = new Map<string, Extension<T>>();
 			for (const ext of loaded) {
 				if (!isExtensionLike<T>(ext)) {
@@ -86,40 +78,28 @@ export function createExtensionReloader<T extends ToolRegistration = ToolRegistr
 			};
 			notifyObserver(() => options.onReload?.(result), options.onError);
 			return result;
+		},
+	};
+}
+
+/**
+ * Create an atomic, serialized hot reloader for a set of extensions managed in a Registry.
+ * If loading or validation throws, the previous live extensions remain untouched.
+ */
+export function createExtensionReloader<T extends ToolRegistration = ToolRegistration>(
+	options: ExtensionReloaderOptions<T>,
+): ExtensionReloader<T> {
+	const { signal } = options;
+	const selection = extensionSelection(options);
+	const reload = coalesceReload(async () => {
+		signal?.throwIfAborted();
+		try {
+			const loaded = [...(await raceWithAbort(Promise.resolve(options.load()), signal))];
+			return selection.apply(loaded, signal);
 		} catch (error) {
 			if (!signal?.aborted) notifyObserver(() => options.onError?.(error));
 			throw error;
 		}
-	};
-
-	const startRun = (): Promise<ExtensionReloadResult<T>> => {
-		// Publish the running promise before user code can request another refresh.
-		const current = Promise.resolve()
-			.then(runOnce)
-			.finally(() => {
-				if (!queuedRun) activeRun = null;
-			});
-		activeRun = current;
-		return current;
-	};
-
-	const reload = (): Promise<ExtensionReloadResult<T>> => {
-		if (!activeRun) {
-			return startRun();
-		}
-		if (!queuedRun) {
-			queuedRun = activeRun
-				.catch(() => undefined)
-				.then(() => {
-					queuedRun = null;
-					return startRun();
-				});
-		}
-		return queuedRun;
-	};
-
-	return {
-		reload,
-		managed: () => [...managed.keys()],
-	};
+	});
+	return { reload, managed: selection.managed };
 }

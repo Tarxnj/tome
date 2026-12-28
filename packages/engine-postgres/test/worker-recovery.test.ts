@@ -1,5 +1,5 @@
 import { expectCapability } from "../../../test/expect-present.ts";
-import { sqlWorkerRecoveryCases } from "../../../test/sql-worker-recovery.ts";
+import { checkCancelledLease, sqlWorkerRecoveryCases } from "../../../test/sql-worker-recovery.ts";
 import {
 	defineCheckpointTask,
 	JournaledStepError,
@@ -1033,3 +1033,14 @@ it("cancels an unclaimed parent without loading its workflow, after its child's 
 sqlWorkerRecoveryCases((check) =>
 	withDatabase((db) => check(async (options) => postgresEngineFactory.create({ db, ...options }))),
 );
+
+it("preserves cancellation when the current lease exhausts the restart budget", async () => {
+	await withDatabase(async (db) => {
+		const engine = await PostgresDurableEngine.open(db, { maxReclaims: 0, worker: false });
+		try {
+			await checkCancelledLease(engine, (sql) => db.exec(sql));
+		} finally {
+			await engine.close();
+		}
+	});
+});

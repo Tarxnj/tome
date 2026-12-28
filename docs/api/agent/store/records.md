@@ -4,10 +4,12 @@
 
 Source: [`packages/agent/src/store/submission-admission.ts`](../../../../packages/agent/src/store/submission-admission.ts).
 
-45 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+49 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
+| [`ForkLink`](../../declarations/agent/store/fork-history.md#symbol-forklink) | type | interface | `ForkLink` |
+| [`HistorySegment`](../../declarations/agent/store/fork-history.md#symbol-historysegment) | type | interface | `HistorySegment` |
 | [`addUsage`](../../declarations/agent/store/submission-admission.md#symbol-addusage) | runtime | function | `addUsage` |
 | [`admitNewSubmission`](../../declarations/agent/store/submission-admission.md#symbol-admitnewsubmission) | runtime | function | `admitNewSubmission` |
 | [`blocksContinuation`](../../declarations/agent/store/submission-admission.md#symbol-blockscontinuation) | runtime | function | `blocksContinuation` |
@@ -37,6 +39,8 @@ Source: [`packages/agent/src/store/submission-admission.ts`](../../../../package
 | [`parseSettleResult`](../../declarations/agent/store/submission-validation.md#symbol-parsesettleresult) | runtime | function | `parseSettleResult` |
 | [`parseUsage`](../../declarations/agent/store/record-validation.md#symbol-parseusage) | runtime | function | `parseUsage` |
 | [`planQueuedInputs`](../../declarations/agent/store/submission-admission.md#symbol-planqueuedinputs) | runtime | function | `planQueuedInputs` |
+| [`readForkDocuments`](../../declarations/agent/documents/fork-documents.md#symbol-readforkdocuments) | runtime | function | `readForkDocuments` |
+| [`readForkHistory`](../../declarations/agent/store/fork-history.md#symbol-readforkhistory) | runtime | function | `readForkHistory` |
 | [`readForkPolicy`](../../declarations/agent/store/record-validation.md#symbol-readforkpolicy) | runtime | function | `readForkPolicy` |
 | [`readRecordCursor`](../../declarations/agent/store/record-page.md#symbol-readrecordcursor) | runtime | function | `readRecordCursor` |
 | [`readSubmission`](../../declarations/agent/store/submission-validation.md#symbol-readsubmission) | runtime | function | `readSubmission` |

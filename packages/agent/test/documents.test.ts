@@ -292,6 +292,7 @@ for (const backend of ["memory", "sqlite"] as const) {
 				expect(await docs.readLive(handle)).toEqual({ value: { count: 3 }, pending: false });
 				const fresh = await openDeferredDocument(store, handle, { withinMs: Infinity });
 				fresh.write({ count: 4 });
+				expect(() => first.write({ count: 5 })).toThrow("changed");
 				await expect(first.close()).rejects.toThrow("changed");
 				expect(await docs.readLive(handle)).toEqual({ value: { count: 4 }, pending: true });
 				await fresh.close();
@@ -746,4 +747,38 @@ describe("memory application transaction lifetime", () => {
 		).rejects.toThrow("apply failed");
 		expect(await createDocuments(store).open(counter, { conversationId: conversation.id })).toBeUndefined();
 	});
+});
+
+it("only acknowledges the transaction attempt the store actually committed", async () => {
+	const store = new MemoryConversationStore();
+	const transaction = store.transaction.bind(store);
+	const retry = Error("retry after rollback");
+	let interrupted = false;
+	try {
+		const docs = createDocuments(store);
+		const addr = { conversationId: (await store.createConversation()).id };
+		const handle = await docs.create(defineDocument({ ...counter, history: "latest", forkPolicy: "initial" }), addr);
+		store.transaction = async (work) => {
+			if (!interrupted) {
+				interrupted = true;
+				await transaction(async (tx) => {
+					await work(tx);
+					throw retry;
+				}).catch((error) => {
+					if (error !== retry) throw error;
+				});
+				await transaction(async (tx) => tx.store.putState(addr.conversationId, "other", { version: 1 }));
+			}
+			return transaction(work);
+		};
+		const writer = await openDeferredDocument(store, handle, { withinMs: Infinity });
+		writer.write({ count: 1 });
+		await writer.flush();
+		expect(await docs.readLive(handle)).toEqual({ pending: false, value: { count: 1 } });
+		writer.write({ count: 2 });
+		await writer.close();
+		expect(await docs.read(handle)).toEqual({ count: 2 });
+	} finally {
+		await store.close();
+	}
 });

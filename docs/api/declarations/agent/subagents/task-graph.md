@@ -160,7 +160,7 @@ Referenced declarations: [`TaskGraphSnapshot`](task-graph.md#symbol-taskgraphsna
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/subagents/task-graph.ts#L169).
+[Source declaration](../../../../../packages/agent/src/subagents/task-graph.ts#L184).
 
 ```ts
 export declare function runTaskGraph<T extends ToolRegistration = ToolRegistration>(runtime: AgentRuntime<T>, nodes: readonly TaskGraphNode<T>[], options?: TaskGraphOptions): Promise<TaskGraphSnapshot>;
@@ -172,7 +172,7 @@ Referenced declarations: [`AgentRuntime`](../runtime/agent-runtime.md#symbol-age
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/subagents/task-graph.ts#L114).
+[Source declaration](../../../../../packages/agent/src/subagents/task-graph.ts#L113).
 
 ```ts
 export declare function validateTaskGraph<T extends ToolRegistration = ToolRegistration>(nodes: readonly TaskGraphNode<T>[]): readonly string[];

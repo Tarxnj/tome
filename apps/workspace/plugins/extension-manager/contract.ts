@@ -1,6 +1,6 @@
 import { type Static, Type } from "typebox";
 import { readSchema } from "@tome/spine/schema";
-import { ModuleAction, ModuleRevision } from "@tome/spine/protocol";
+import { ModuleAction, ModuleRevision, ModuleRequest } from "@tome/spine/protocol";
 
 const html = Type.String({ trim: true, minLength: 1, maxLength: 262144 });
 const label = Type.String({ trim: true, minLength: 1, maxLength: 64 });
@@ -88,15 +88,7 @@ export type AppService = Static<typeof AppServiceSchema>;
 
 export { ModuleAction, ModuleRevision, ModuleChange } from "@tome/spine/protocol";
 
-export const HostModuleChangeSchema = Type.Object(
-	{
-		id: Type.String(),
-		action: ModuleAction,
-		sourceRevision: Type.Optional(ModuleRevision),
-		lastChange: Type.Optional(Type.Integer({ minimum: 0 })),
-	},
-	{ additionalProperties: false },
-);
+export const HostModuleChangeSchema = ModuleRequest;
 export type HostModuleChange = Static<typeof HostModuleChangeSchema>;
 
 export const HostModuleSchema = Type.Object({

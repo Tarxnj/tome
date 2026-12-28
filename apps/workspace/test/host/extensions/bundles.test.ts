@@ -609,3 +609,56 @@ it("includes a tool's caller restriction in its worker contract even when declar
 	expect(tracked.tools?.[0]?.callers).toEqual(["tools"]);
 	expect(bundleContract([tracked])).toEqual(bundleContract([restricted]));
 });
+
+it("keeps a live file service active across a rejected update, restart, rollback and removal", async () => {
+	const { Type } = await import("typebox");
+	const { connectObjects, defineObject, openObject, socketChannel } = await import("@tome/spine/objects");
+	const { WebSocket } = await import("ws");
+	const f = await fixture();
+	const contract = defineObject({
+		name: "summary.live",
+		version: 1,
+		key: Type.Null(),
+		view: Type.String(),
+		methods: {},
+	});
+	const install = async (version: string, action: string, duplicate = false) => {
+		await f.offer(
+			version,
+			`const service={contract:${JSON.stringify(contract)},canRead:async()=>true,bind(){return {read:async()=>version,change:async()=>{},close:async()=>{}}}};return {objects:[service${duplicate ? ",service" : ""}]};`,
+		);
+		return f.change(action);
+	};
+	const open = async () => {
+		const socket = new WebSocket(`${f.host.url.replace("http://", "ws://")}/ws/objects`, [
+			`tome-token.${f.host.token}`,
+		]);
+		await once(socket, "open", { signal: AbortSignal.timeout(3000) });
+		const client = connectObjects(socketChannel(socket));
+		onTestFinished(() => client.close());
+		return openObject(client, contract, null);
+	};
+	await f.offer("0", "return {objects:[{}]};");
+	const invalid = await f.change("install");
+	expect(invalid.status).toBe(400);
+	expect(await invalid.text()).toContain("Invalid object service");
+	const first = await install("1", "install");
+	expect(await first.text()).not.toContain("A bundle service needs");
+	expect(first.ok).toBe(true);
+	let view = await open();
+	expect(view.getSnapshot()).toEqual({ status: "ready", value: "1" });
+	expect((await install("2", "update", true)).ok).toBe(false);
+	await view.refresh();
+	expect(view.getSnapshot()).toEqual({ status: "ready", value: "1" });
+	expect((await install("3", "update")).ok).toBe(true);
+	await expect.poll(() => view.getSnapshot()).toEqual({ status: "ready", value: "3" });
+	await view.release();
+	await f.restart();
+	view = await open();
+	expect(view.getSnapshot()).toEqual({ status: "ready", value: "3" });
+	expect((await f.change("rollback", { sourceRevision: (await f.list()).previous.hash })).ok).toBe(true);
+	await expect.poll(() => view.getSnapshot()).toEqual({ status: "ready", value: "1" });
+	expect((await f.change("remove")).ok).toBe(true);
+	await expect.poll(() => view.getSnapshot().status).not.toBe("ready");
+	await expect(open()).rejects.toThrow();
+});

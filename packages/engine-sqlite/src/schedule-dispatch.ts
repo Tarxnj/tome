@@ -1,9 +1,12 @@
+import type { SqliteExecutor } from "@tome/spine/sqlite";
 import type { CancellationEffects } from "./run-settlement.ts";
 import { isSettledStatus } from "./engine-records.ts";
 import {
 	assertScheduleId,
 	snapshotScheduleFilter,
 	decodeScheduleRecord,
+	scheduleRunOptions,
+	scheduleRunValues,
 	type ScheduleRow,
 	nextScheduleRun,
 	type CreateScheduleOptions,
@@ -14,8 +17,10 @@ import {
 	type UpdateScheduleOptions,
 } from "@tome/core/engine";
 import type { SqliteEngineHost } from "./run-host.ts";
+import { claimableWorkflows } from "./run-eligibility.ts";
 import { admitRun } from "./run-admission.ts";
 import { applyCancellations } from "./finish-run.ts";
+import { updateScheduleRow } from "./schedule-store.ts";
 
 export async function createSchedule<I extends EngineJsonValue>(
 	host: SqliteEngineHost,
@@ -49,31 +54,57 @@ export async function updateSchedule<I extends EngineJsonValue>(
 	if (host.isClosing()) throw new Error("Engine is closed");
 	assertScheduleId(scheduleId);
 	const updated = await host.schedules.update(scheduleId, patch);
-	if (updated && !updated.paused) host.poke();
+	if (updated) host.poke();
 	return updated;
 }
 
-export async function pauseSchedule(host: SqliteEngineHost, scheduleId: string): Promise<boolean> {
+export async function changeSchedule(
+	host: SqliteEngineHost,
+	scheduleId: string,
+	action: "pause" | "resume" | "delete",
+): Promise<boolean> {
 	host.ensureWritable();
 	if (host.isClosing()) throw new Error("Engine is closed");
 	assertScheduleId(scheduleId);
-	return host.schedules.pause(scheduleId);
+	const changed = await host.schedules[action](scheduleId);
+	if (changed) host.poke();
+	return changed;
 }
 
-export async function resumeSchedule(host: SqliteEngineHost, scheduleId: string): Promise<boolean> {
-	host.ensureWritable();
-	if (host.isClosing()) throw new Error("Engine is closed");
-	assertScheduleId(scheduleId);
-	const resumed = await host.schedules.resume(scheduleId);
-	if (resumed) host.poke();
-	return resumed;
-}
-
-export async function deleteSchedule(host: SqliteEngineHost, scheduleId: string): Promise<boolean> {
-	host.ensureWritable();
-	if (host.isClosing()) throw new Error("Engine is closed");
-	assertScheduleId(scheduleId);
-	return host.schedules.delete(scheduleId);
+async function admitOccurrence(
+	host: SqliteEngineHost,
+	tx: SqliteExecutor,
+	effects: CancellationEffects,
+	record: ScheduleRecord,
+	now: number,
+	due?: { scheduledFor: number; following: number },
+): Promise<string | undefined> {
+	if (record.lastRunId !== undefined && record.overlap === "skip") {
+		const previous = await tx.get<{ status: string }>(
+			`SELECT status FROM ${host.prefix}runs WHERE run_id = ?`,
+			record.lastRunId,
+		);
+		if (previous && !isSettledStatus(previous.status)) return;
+	}
+	const options = scheduleRunOptions(record, due?.scheduledFor ?? now, due === undefined ? host.uuid() : undefined);
+	if (!(await admitRun(host, tx, options))) {
+		if (due !== undefined) return;
+		throw new Error("Manual schedule run ID already exists");
+	}
+	if (record.lastRunId !== undefined && record.overlap === "cancel_previous") {
+		const reason = `Superseded by schedule ${record.scheduleId}`;
+		const cascaded = await host.settlement.cancelTree(tx, record.lastRunId, reason, now, true);
+		effects.settledImmediately.push(...cascaded.settledImmediately);
+		effects.needsExecution.push(...cascaded.needsExecution);
+	}
+	await updateScheduleRow(
+		tx,
+		`UPDATE ${host.prefix}schedules
+		 SET last_run_at = ?, last_run_id = ?, run_count = ?, paused = ?, next_run_at = ?, updated_at = ?
+		 WHERE schedule_id = ?`,
+		...scheduleRunValues(record, options.runId, now, due),
+	);
+	return options.runId;
 }
 
 export async function triggerSchedule(host: SqliteEngineHost, scheduleId: string): Promise<ScheduleTriggerResult> {
@@ -87,7 +118,8 @@ export async function triggerSchedule(host: SqliteEngineHost, scheduleId: string
 		const row = await tx.get<ScheduleRow>(`SELECT * FROM ${host.prefix}schedules WHERE schedule_id = ?`, scheduleId);
 		if (!row) throw new Error(`Unknown schedule: ${scheduleId}`);
 		if (row.max_runs !== null && row.run_count >= row.max_runs) {
-			await tx.run(
+			await updateScheduleRow(
+				tx,
 				`UPDATE ${host.prefix}schedules SET paused = 1, next_run_at = NULL, updated_at = ? WHERE schedule_id = ?`,
 				now,
 				scheduleId,
@@ -95,48 +127,8 @@ export async function triggerSchedule(host: SqliteEngineHost, scheduleId: string
 			return { scheduleId, scheduledFor: now, action: "completed_cap" };
 		}
 		const record = decodeScheduleRecord(row);
-		if (record.lastRunId !== undefined && record.overlap !== "allow") {
-			const prev = await tx.get<{ status: string }>(
-				`SELECT status FROM ${host.prefix}runs WHERE run_id = ?`,
-				record.lastRunId,
-			);
-			if (prev && !isSettledStatus(prev.status)) {
-				if (record.overlap === "skip") {
-					return { scheduleId, scheduledFor: now, action: "skipped_overlap" };
-				}
-				const cascaded = await host.settlement.cancelTree(
-					tx,
-					record.lastRunId,
-					`Superseded by schedule ${scheduleId}`,
-					now,
-					true,
-				);
-				cancelSideEffects.settledImmediately.push(...cascaded.settledImmediately);
-				cancelSideEffects.needsExecution.push(...cascaded.needsExecution);
-			}
-		}
-		const runId = `sched:${scheduleId}:manual:${now}:${host.uuid()}`;
-		await admitRun(host, tx, {
-			runId,
-			workflow: record.workflow,
-			...(record.version === undefined ? {} : { version: record.version }),
-			...(record.concurrencyKey === undefined ? {} : { concurrencyKey: record.concurrencyKey }),
-			input: record.input,
-		});
-		const nextCount = record.runCount + 1;
-		const reachedCap = record.maxRuns !== undefined && nextCount >= record.maxRuns;
-		await tx.run(
-			`UPDATE ${host.prefix}schedules
-				 SET last_run_at = ?, last_run_id = ?, run_count = ?, paused = ?, next_run_at = ?, updated_at = ?
-				 WHERE schedule_id = ?`,
-			now,
-			runId,
-			nextCount,
-			reachedCap ? 1 : row.paused,
-			reachedCap ? null : row.next_run_at,
-			now,
-			scheduleId,
-		);
+		const runId = await admitOccurrence(host, tx, cancelSideEffects, record, now);
+		if (runId === undefined) return { scheduleId, scheduledFor: now, action: "skipped_overlap" };
 		return { scheduleId, scheduledFor: now, action: "started", runId };
 	});
 
@@ -145,27 +137,26 @@ export async function triggerSchedule(host: SqliteEngineHost, scheduleId: string
 	return result;
 }
 
-export async function fireDueSchedules(host: SqliteEngineHost): Promise<boolean> {
-	if (!host.worker || host.isClosing() || host.workflows.size === 0) return false;
+export async function fireDueSchedules(host: SqliteEngineHost): Promise<void> {
+	const eligible = claimableWorkflows(host.workflows, "schedule");
 	const now = host.now();
-	const cancelSideEffects: CancellationEffects = { settledImmediately: [], needsExecution: [] };
+	const due = `FROM ${host.prefix}schedules r
+		WHERE paused = 0 AND next_run_at IS NOT NULL AND next_run_at <= ? AND ${eligible.sql}`;
+	if (!(await host.db.get(`SELECT 1 ${due} LIMIT 1`, now, ...eligible.params))) return;
 
-	const startedAny = await host.db.transaction(async (tx) => {
-		const dueRows = await tx.all<ScheduleRow>(
-			`SELECT * FROM ${host.prefix}schedules
-				 WHERE paused = 0 AND next_run_at IS NOT NULL AND next_run_at <= ?
-				 ORDER BY next_run_at ASC, schedule_id ASC`,
+	const cancelSideEffects: CancellationEffects = { settledImmediately: [], needsExecution: [] };
+	await host.db.transaction(async (tx) => {
+		const dueRows = await tx.all<ScheduleRow & { next_run_at: number }>(
+			`SELECT * ${due} ORDER BY next_run_at ASC, schedule_id ASC`,
 			now,
+			...eligible.params,
 		);
-		if (dueRows.length === 0) return false;
-		let started = false;
 		for (const row of dueRows) {
 			const record = decodeScheduleRecord(row);
-			if (!host.resolveWorkflow(record.workflow, record.version)) continue;
-			const scheduledFor = record.nextRunAt;
-			if (scheduledFor === undefined) throw new Error("Due schedule has no next run time");
+			const scheduledFor = row.next_run_at;
 			if (record.maxRuns !== undefined && record.runCount >= record.maxRuns) {
-				await tx.run(
+				await updateScheduleRow(
+					tx,
 					`UPDATE ${host.prefix}schedules SET paused = 1, next_run_at = NULL, updated_at = ? WHERE schedule_id = ?`,
 					now,
 					record.scheduleId,
@@ -173,68 +164,21 @@ export async function fireDueSchedules(host: SqliteEngineHost): Promise<boolean>
 				continue;
 			}
 			const following = nextScheduleRun(record.spec, Math.max(now, scheduledFor));
-			if (record.misfire === "skip" && nextScheduleRun(record.spec, scheduledFor) <= now) {
-				await tx.run(
+			const missed = record.misfire === "skip" && nextScheduleRun(record.spec, scheduledFor) <= now;
+			const runId = missed
+				? undefined
+				: await admitOccurrence(host, tx, cancelSideEffects, record, now, { scheduledFor, following });
+			if (runId === undefined) {
+				await updateScheduleRow(
+					tx,
 					`UPDATE ${host.prefix}schedules SET next_run_at = ?, updated_at = ? WHERE schedule_id = ?`,
 					following,
 					now,
 					record.scheduleId,
 				);
-				continue;
 			}
-			if (record.lastRunId !== undefined && record.overlap !== "allow") {
-				const prev = await tx.get<{ status: string }>(
-					`SELECT status FROM ${host.prefix}runs WHERE run_id = ?`,
-					record.lastRunId,
-				);
-				if (prev && !isSettledStatus(prev.status)) {
-					if (record.overlap === "skip") {
-						await tx.run(
-							`UPDATE ${host.prefix}schedules SET next_run_at = ?, updated_at = ? WHERE schedule_id = ?`,
-							following,
-							now,
-							record.scheduleId,
-						);
-						continue;
-					}
-					const cascaded = await host.settlement.cancelTree(
-						tx,
-						record.lastRunId,
-						`Superseded by schedule ${record.scheduleId}`,
-						now,
-						true,
-					);
-					cancelSideEffects.settledImmediately.push(...cascaded.settledImmediately);
-					cancelSideEffects.needsExecution.push(...cascaded.needsExecution);
-				}
-			}
-			const runId = `sched:${record.scheduleId}:${scheduledFor}`;
-			const created = await admitRun(host, tx, {
-				runId,
-				workflow: record.workflow,
-				...(record.version === undefined ? {} : { version: record.version }),
-				...(record.concurrencyKey === undefined ? {} : { concurrencyKey: record.concurrencyKey }),
-				input: record.input,
-			});
-			const nextCount = record.runCount + (created ? 1 : 0);
-			const reachedCap = record.maxRuns !== undefined && nextCount >= record.maxRuns;
-			await tx.run(
-				`UPDATE ${host.prefix}schedules
-					 SET last_run_at = ?, last_run_id = ?, run_count = ?, paused = ?, next_run_at = ?, updated_at = ?
-					 WHERE schedule_id = ?`,
-				scheduledFor,
-				runId,
-				nextCount,
-				reachedCap ? 1 : 0,
-				reachedCap ? null : following,
-				now,
-				record.scheduleId,
-			);
-			if (created) started = true;
 		}
-		return started;
 	});
 
 	applyCancellations(host, cancelSideEffects, `Superseded by schedule`);
-	return startedAny;
 }

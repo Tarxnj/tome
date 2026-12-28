@@ -1,6 +1,6 @@
 import type { ConversationOptions, ReloadAgentOptions, ReloadAgentResult, Conversation } from "./agent-runtime.ts";
 import { BACKGROUND_CONTEXT, type Context } from "@tome/spine/context";
-import { copyJson } from "@tome/spine/json";
+import { cloneJson, copyJson } from "@tome/spine/json";
 import { AGENT_STATE_NS, applyAgentChange, configureAgent } from "../agents/resolve-agent.ts";
 import type { DurableEngine } from "@tome/core/engine";
 import type { AgentBlueprint } from "../extensions/agent-definitions.ts";
@@ -36,20 +36,23 @@ export function agentLifecycle<T extends ToolRegistration>(
 		const defaults = blueprint && applyAgentChange({}, blueprint.config);
 		const initial = agent === undefined ? defaults : applyAgentChange(defaults ?? {}, agent);
 		const metadata = blueprint ? { agent: blueprint.name, ...options.metadata } : options.metadata;
+		const initialState = atomic && initial ? copyJson(initial, { omitUndefinedProperties: true }) : undefined;
+		const patch = !atomic && initial ? cloneJson(initial) : undefined;
+		const details = metadata && cloneJson(metadata);
 		if (blueprint) installAgentExtensions(registry, [blueprint]);
 		const created = await writeConversation(engine, store, ownerRunId, (bound) =>
 			bound.createConversation(
 				{
-					...(metadata === undefined ? {} : { metadata }),
+					...(details === undefined ? {} : { metadata: details }),
 					...(ownerRunId === undefined ? {} : { ownerRunId }),
 					...(idempotencyKey === undefined ? {} : { idempotencyKey }),
 					now: now(),
-					...(atomic && initial
+					...(initialState
 						? {
 								initialState: [
 									{
 										namespace: AGENT_STATE_NS,
-										value: copyJson(initial, { omitUndefinedProperties: true }),
+										value: initialState,
 										forkPolicy: "asOf",
 									},
 								],
@@ -59,7 +62,7 @@ export function agentLifecycle<T extends ToolRegistration>(
 				context,
 			),
 		);
-		if (initial && !atomic) await configureAgent(store, created.id, initial, undefined, context);
+		if (patch) await configureAgent(store, created.id, patch, undefined, context);
 		return makeConversation(created.id);
 	};
 
@@ -71,6 +74,25 @@ export function agentLifecycle<T extends ToolRegistration>(
 		ensureOpen();
 		context.abortSignal?.throwIfAborted();
 		const reloadable = [...blueprint.extensions];
+		const name = blueprint.name;
+		const patch: { -readonly [Key in keyof AgentChange]: AgentChange[Key] } = {
+			model: null,
+			thinkingLevel: null,
+			instructions: null,
+			cwd: null,
+			maxTurns: null,
+			toolExecution: null,
+			steeringMode: null,
+			followUpMode: null,
+			afterFailedRun: null,
+			compaction: null,
+			activeTools: null,
+			addedTools: null,
+			allowedExtensions: null,
+			disabledExtensions: null,
+			...cloneJson(blueprint.config),
+		} satisfies Required<AgentChange>;
+		for (const field of reloadOpts?.preserveFields ?? []) delete patch[field];
 		if (reloadable.length > 0) {
 			if (!isReloadableRegistry(registry)) {
 				throw new Error(`Cannot hot-reload agent "${blueprint.name}" because the registry is read-only`);
@@ -78,50 +100,27 @@ export function agentLifecycle<T extends ToolRegistration>(
 			registry.reload(reloadable);
 		}
 
-		const targetIds: ConversationId[] = [];
+		const targetIds = new Set<ConversationId>();
 		if (reloadOpts?.conversations === "matching") {
 			let cursor: Cursor | undefined;
 			do {
 				context.abortSignal?.throwIfAborted();
 				const page = await store.listConversations(256, cursor, context);
 				for (const rec of page.items) {
-					if (rec.metadata?.agent === blueprint.name) targetIds.push(rec.id);
+					if (rec.metadata?.agent === name) targetIds.add(rec.id);
 				}
 				cursor = page.next;
 			} while (cursor !== undefined);
 		} else if (Array.isArray(reloadOpts?.conversations)) {
-			targetIds.push(...reloadOpts.conversations);
+			for (const id of reloadOpts.conversations) targetIds.add(id);
 		}
 
-		const preserve = new Set(reloadOpts?.preserveFields ?? []);
 		const updatedIds: ConversationId[] = [];
 		for (const convId of targetIds) {
 			context.abortSignal?.throwIfAborted();
 			const existing = await store.getConversation(convId, context);
 			if (!existing) continue;
-			const prev = (await store.getState<AgentChange>(convId, AGENT_STATE_NS, undefined, context)) ?? {};
-			const nextChange: Record<string, unknown> = {
-				model: null,
-				thinkingLevel: null,
-				instructions: null,
-				cwd: null,
-				maxTurns: null,
-				toolExecution: null,
-				steeringMode: null,
-				followUpMode: null,
-				afterFailedRun: null,
-				compaction: null,
-				activeTools: null,
-				addedTools: null,
-				allowedExtensions: null,
-				disabledExtensions: null,
-				...blueprint.config,
-			};
-			for (const field of preserve) {
-				if (prev[field] !== undefined) nextChange[field] = prev[field];
-				else delete nextChange[field];
-			}
-			await configureAgent(store, convId, nextChange, undefined, context);
+			await configureAgent(store, convId, patch, undefined, context);
 			updatedIds.push(convId);
 		}
 

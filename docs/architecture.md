@@ -18,6 +18,8 @@ Applications can store [versioned documents](../packages/spine/README.md#save-a-
 
 [Core](../packages/core/README.md) defines the engine contract and the rules for workflows, checkpoints, activities and schedules. The portable engine entry uses two small spine modules for JSON and observer delivery. Engine adapters choose their own persistence. Creating a service or mounting a new view does not create an engine.
 
+[Tables](../packages/tables/README.md) gives an application typed rows inside the agent’s conversation store. The package uses conversation store types from agent, key ordering from core and JSON helpers from spine. Import it when a row must commit with a message or task. [Follow a ticket through all three layers](framework.md#save-a-ticket-and-open-a-chat).
+
 The [state example](../examples/shared-state.ts) commits a note and its change in one transaction. A terminal and a browser can subscribe to the same view. A client that reconnects can read changes since its last cursor. The workspace itself uses live notifications and refreshes its authorized queries after a disconnect.
 
 The [Notes route](../apps/workspace/plugins/notes/server/routes.ts) reads the current authorized groups before it computes a JSON delta. A client reconnects with a fresh snapshot if the host lost its cache. Only the host commits changes. The [draft queue](../packages/spine/README.md#save-a-draft-offline) handles unsent edits separately from durable task history.
@@ -72,6 +74,14 @@ The agent can start compaction before a model call when a configured threshold i
 4. Keep environment tooling pure TypeScript. `@tome/environments` exports `ExecutionEnv`, `NodeExecutionEnv`, and the environment conformance suite with context and output support from `@tome/spine`.
 
 [tome Tunnel](../packages/tunnel/README.md) runs independently of the runtime. A host opens an outbound connection to a gateway and forwards traffic to a loopback listener. The application authenticates each device, controls what it may access and keeps its own data. The gateway has no dependency on the agent, engine or conversation store.
+
+## Application services and agent execution
+
+The [application host](../packages/spine/docs/live-application.md) can run without an agent or a model. Each plugin can publish routes, object services, or entries in a typed catalog. Consumers read a committed selection. A host authenticates each connection before the service resolves a key or authorizes a method.
+
+A client can subscribe to a live object through an in-process connection, a WebSocket, or a worker channel. An HTTP route can expose the same service. In the workspace, worker diagnostics and [chat widgets](../apps/workspace/docs/chat-and-voice.md#use-a-widget-from-chat) use this path. The application owns the data and policy.
+
+The host can run [application jobs](../packages/spine/src/jobs/index.ts) on SQLite. A job publishes its result with the related rows. A separate [engine factory](engines.md) supplies execution and storage for durable agent workflows. You can change that factory without changing the UI or plugin API.
 
 ## Execution planes
 
@@ -128,7 +138,9 @@ With an engine that advertises `buffersSignals: true`, new parked gates also wak
 
 ## Verification
 
-Run `npm run verify` to check Biome formatting, compile all workspace packages, run `tsc -p tsconfig.json` (including `examples/`), validate package dependency boundaries and pure workflow bundling via `scripts/check-packages.mjs`, and execute the full Vitest suite.
+Run `npm run verify` to check formatting, build the packages, type-check the code and examples, and run the framework and workspace unit tests. The [package checks](../scripts/check-packages.mjs) trace workflow imports and verify that each TypeScript project declares the packages its source imports. A package installed by a sibling workspace can mask a missing dependency during development.
+
+Run `npm run test:app:browser` and `npm run test:webkit` separately for the [end-to-end app checks](../apps/workspace/docs/local-verification.md).
 
 ## Where a turn commits
 

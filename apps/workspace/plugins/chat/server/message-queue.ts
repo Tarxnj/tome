@@ -103,18 +103,17 @@ export function withdrawInput(
 			const data = draft.entry.data;
 			if (!data || typeof data !== "object" || !("owner" in data) || data.owner !== true) throw missing();
 		}
+		const receipt = () =>
+			sql.get("SELECT 1 FROM tome_app_withdrawals WHERE channel_id = ? AND submission_id = ?", channelId, id);
 		const outcome = await store.abortSubmission(id);
 		if (outcome === "aborted") {
 			await sql.run("INSERT INTO tome_app_withdrawals(channel_id, submission_id) VALUES(?, ?)", channelId, id);
+			if (!(await receipt())) throw new Error("Missing withdrawal receipt.");
 			const saved = await store.getSubmission(id);
 			if (saved?.status !== "unanswered" || !saved.settlement) throw new Error("Missing withdrawn message.");
 			return { ...saved, status: saved.status, settlement: saved.settlement };
 		}
-		if (
-			outcome === "settled" &&
-			(await sql.get("SELECT 1 FROM tome_app_withdrawals WHERE channel_id = ? AND submission_id = ?", channelId, id))
-		)
-			return;
+		if (outcome === "settled" && (await receipt())) return;
 		throw new HttpError(
 			409,
 			"This message has already left the queue. Check the conversation before sending it again.",

@@ -1,3 +1,4 @@
+import { retryRequest } from "./fixtures/retry-request.ts";
 import type { ResponseStreamEvent } from "openai/resources/responses/responses.js";
 import { Type } from "typebox";
 import { describe, expect, it } from "vitest";
@@ -433,25 +434,9 @@ describe("Responses requests", () => {
 		});
 	});
 	it("retains the selected request timeout across retries", async () => {
-		let reads = 0,
-			calls = 0;
-		const result = await stream(model, context, {
-			apiKey: "test-key",
-			get timeoutMs() {
-				reads++;
-				return 1000;
-			},
-			maxRetries: 1,
-			fetch: async () => {
-				if (++calls === 1)
-					return Response.json(
-						{ error: { message: "Retry" } },
-						{ status: 429, headers: { "retry-after-ms": "0" } },
-					);
-				return answer();
-			},
-		}).result();
-		expect({ reads, calls, reason: result.stopReason }).toEqual({ reads: 2, calls: 2, reason: "stop" });
+		const { counts, options } = retryRequest(answer);
+		const result = await stream(model, context, options).result();
+		expect({ ...counts, reason: result.stopReason }).toEqual({ reads: 2, calls: 2, reason: "stop" });
 	});
 	it("streams an answer, reports callbacks in order, and separates cached input costs", async () => {
 		const observed: string[] = [];

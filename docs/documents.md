@@ -87,7 +87,7 @@ Only one writer can publish pending progress for the same saved version on a sto
 
 Writers on the same document store share one timer. The first edit starts a deadline of one second by default. A shorter deadline can bring it forward. When it fires, all dirty writers in that store save in one transaction with one sequence. `withinMs: Infinity` sets no timer of its own. Another pending writer’s deadline can still include it. If a saved change supersedes a writer, its timer does not transfer to the replacement writer. Scheduling and storage latency can extend the window.
 
-Inside `store.transaction`, reading or changing a specific current document through `tx.documents` includes its pending value as of the start of that transaction. An unrelated draft stays pending. Historical reads and scans do not pull drafts into a transaction. A rollback leaves the drafts available for retry. If an edit arrives while the transaction runs, that edit stays pending. This behavior also applies when a built-in store joins a runtime transaction.
+Inside `store.transaction`, reading or changing a specific current document through `tx.documents` includes its pending value as of the start of that transaction. An unrelated draft stays pending. Historical reads and scans do not pull drafts into a transaction. A rollback leaves the drafts available for retry. If a custom store reruns a transaction, writers acknowledge only the attempt that committed. In SQLite a skipped document write fails the transaction, so the writer still shows the draft as pending. If an edit arrives while the transaction runs, that edit stays pending. This behavior also applies when a built-in store joins a runtime transaction.
 
 Use `await pages.flush()` for one writer. Call `await flushDeferredDocuments(store)` from `@tome/agent/documents` to drain the group, including edits created by already queued writes. Close writers before shutting down. The built-in memory, SQLite and PostgreSQL stores stop accepting deferred edits as soon as shutdown begins and drain accepted writes before closing. A custom store can call `await flushDeferredDocuments(store, { closing: true })` before releasing its resources. Open fresh writers on a new store after shutdown. If a timed batch fails, the store rolls it back and reports the error to each writer. Resolve any conflict before retrying the group. A crash before commit loses the pending edits.
 
@@ -120,7 +120,11 @@ Bound handles expire when the callback settles. A callback uses only its supplie
 
 The default `history: "rewindable"` permits `readAt(handle, sequence)`. `history: "latest"` omits that operation from the typed contract. `snapshot(handle)` and `readAt` expose physical stored data, with its schema version, incarnation, and sequence. Historical values remain JSON rather than pretending to have the latest schema.
 
+Run this after the [first example](#definitions-and-addresses), while its store is still open. Check the saved value against the original schema before adding the new field.
+
 ```ts
+import { Check } from "typebox/value";
+
 const NoteV2 = defineDocument({
 	name: "note",
 	scope: "conversation",
@@ -128,19 +132,24 @@ const NoteV2 = defineDocument({
 	version: 2,
 	schema: Type.Object({ text: Type.String(), reviewed: Type.Boolean() }),
 	initial: () => ({ text: "", reviewed: false }),
-	migrate: (value, fromVersion) => migrateNote(value, fromVersion),
+	migrate(value, fromVersion) {
+		if (fromVersion !== 1 || !Check(Note.schema, value)) throw new Error("Expected a version 1 note.");
+		return { text: value.text, reviewed: false };
+	},
 });
+const migrated = await documents.acquire(NoteV2, { conversationId, key: "summary" });
+console.log(await documents.read(migrated)); // { text: "Updated.", reviewed: false }
 ```
 
 Opening or acquiring an older document validates the migration and returns a handle for the current definition. `read` exposes the migrated value. These operations do not store the migration. The first user write appends the current schema version and value. `snapshot` and historical reads preserve the older stored version until that write. A failed migration leaves storage unchanged. A definition older than the stored version rejects access.
 
 Migration functions are pure. Reads can call them again until the first write stores the migrated version.
 
-Full JSON snapshots preserve history. The document layer does not compact historical snapshots automatically.
+Rewindable documents keep full JSON snapshots. For a `latest` document, the memory, SQLite and PostgreSQL stores replace earlier progress in the same incarnation when the new value commits. Pending edits and failed writes leave the last saved value available. Reusing a retired document’s name for progress preserves the retired document’s rewindable history.
 
 ## Conversation forks
 
-`forkConversation` copies conversation documents inside its existing transaction. `forkPolicy: "asOf"` uses the value at the selected entry's sequence. `"current"` copies the current value. `"initial"` leaves the document absent in the new conversation until acquisition. These policies apply to every key in a document family. Forks preserve stored schema versions and keep branches independent.
+`forkConversation` copies conversation documents inside its existing transaction. `forkPolicy: "asOf"` uses the value at the selected entry's sequence. `"current"` copies the current value. `"initial"` leaves the document absent in the new conversation until acquisition. These policies apply to every key in a document family. Forks preserve stored schema versions and keep branches independent. A retired value in a child still hides the same key on its parent. A fork at an earlier entry can recover that key’s value before retirement.
 
 A rewindable conversation document defaults to `"asOf"`. A latest-only conversation document defaults to `"initial"` and also accepts `"current"`. Session and task documents only accept `"initial"` because a conversation fork does not copy those scopes. The type checker and `defineDocument` both reject unsupported combinations. Changing a definition does not rewrite stored snapshots.
 

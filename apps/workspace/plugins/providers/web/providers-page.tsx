@@ -5,6 +5,7 @@ import { CheckmarkCircle01Icon, Delete02Icon, Key01Icon, Link01Icon, RefreshIcon
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { type Ref, useId, useCallback, useEffect, useRef, useState } from "react";
+import { EndpointSetup, EditModels } from "./endpoint-form";
 import { ProviderMark } from "./brand-marks";
 import { Badge, Button, Input, Modal, PageRows, PageSection } from "@/components/ui/primitives";
 import { api } from "@/lib/workspace-api";
@@ -19,7 +20,9 @@ function connectionDetails(account: CatalogueConnection, t: ReturnType<typeof us
 	const image = account.specialists?.image;
 	const classifier = account.specialists?.classifier;
 	return [
-		{ oauth: "OAuth", endpoint: t("Endpoint"), env: t("Environment"), "api-key": t("API key") }[account.login],
+		{ oauth: "OAuth", endpoint: t("Endpoint"), env: t("Environment"), plugin: t("Plugin"), "api-key": t("API key") }[
+			account.login
+		],
 		chat && (chat === 1 ? t("1 chat model") : t("{count} chat models", { count: chat })),
 		image && (image === 1 ? t("1 image model") : t("{count} image models", { count: image })),
 		classifier && (classifier === 1 ? t("1 classifier") : t("{count} classifiers", { count: classifier })),
@@ -32,7 +35,7 @@ function isPendingSignIn(session: OAuthSessionState | null): session is OAuthSes
 	return !!session && !["completed", "failed", "cancelled"].includes(session.status);
 }
 
-async function beginSignIn(provider: string) {
+async function beginSignIn(provider: string, method: "api-key" | "oauth") {
 	// Updates can beat the start response. Only that response identifies this window's sign-in.
 	const early = new Map<string, OAuthSessionState>();
 	const release = subscribeOAuthEvents((session) => {
@@ -41,7 +44,7 @@ async function beginSignIn(provider: string) {
 		if (!last || last.revision < session.revision) early.set(session.id, session);
 	});
 	try {
-		const session = await api.startOAuth(provider);
+		const session = await api.startProviderSignIn(provider, method);
 		const latest = early.get(session.id);
 		return latest && latest.revision > session.revision ? latest : session;
 	} finally {
@@ -50,7 +53,7 @@ async function beginSignIn(provider: string) {
 }
 
 function cancelSignIn(session: OAuthSessionState | null) {
-	if (isPendingSignIn(session))
+	if (isPendingSignIn(session) && session.status !== "saving")
 		void api.cancelOAuth(session.id).catch(() => console.warn("Could not cancel provider sign-in."));
 }
 
@@ -73,19 +76,19 @@ export function ProvidersView({
 
 	const queryClient = useQueryClient();
 	const formId = useId();
-	const [selected, setSelected] = useState<{
-		entry: ProviderCatalogEntry;
-		mode: ConnectionMode;
-	} | null>(null);
-	const selectedEntry = selected?.entry ?? null;
+	const [selected, setSelected] = useState<
+		| {
+				entry: ProviderCatalogEntry;
+				mode: ConnectionMode;
+		  }
+		| { mode: "models"; connection: CatalogueConnection }
+		| null
+	>(null);
+	const editing = selected?.mode === "models" ? selected.connection : null;
+	const selectedEntry = selected?.mode === "models" ? null : (selected?.entry ?? null);
 	const selectedMode = selected?.mode ?? null;
+	const interactive = selectedMode === "oauth" || (selectedMode === "api-key" && selectedEntry?.interactiveKey);
 	const [apiKey, setApiKey] = useState("");
-	const [endpointName, setEndpointName] = useState("");
-	const [endpointUrl, setEndpointUrl] = useState("");
-	const [chosenModel, setChosenModel] = useState<string>();
-	const [endpointKey, setEndpointKey] = useState("");
-	const [discoveredModels, setDiscoveredModels] = useState<string[]>([]);
-	const endpointModel = chosenModel ?? discoveredModels[0] ?? selectedEntry?.defaultModel ?? "";
 	const [discovering, setDiscovering] = useState(false);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -97,33 +100,32 @@ export function ProvidersView({
 	const [search, setSearch] = useState("");
 	const results = useRef<HTMLDivElement>(null);
 
-	const onConnectedRef = useRef(onConnected);
-	onConnectedRef.current = onConnected;
 	const completedSessionRef = useRef<string | null>(null);
 	const activeModalTokenRef = useRef(0);
 	const activeOAuthSessionRef = useRef<OAuthSessionState | null>(null);
 
-	const notifyConnectedOnce = useCallback(
-		(sessionId: string) => {
-			if (completedSessionRef.current === sessionId) return;
-			completedSessionRef.current = sessionId;
-			void queryClient.invalidateQueries({ queryKey: ["bootstrap"] });
-			onConnectedRef.current?.();
-		},
-		[queryClient],
-	);
+	const chatReady =
+		oauthSession?.status === "completed" &&
+		catalogue.connections.some(
+			(connection) => connection.id === oauthSession.provider && connection.ready && connection.models.length > 0,
+		);
+	useEffect(() => {
+		if (!onConnected || !chatReady || completedSessionRef.current === oauthSession.id) return;
+		completedSessionRef.current = oauthSession.id;
+		onConnected();
+	}, [onConnected, chatReady, oauthSession]);
 
 	const receiveSession = useCallback(
 		(session: OAuthSessionState, starting = false) => {
 			const current = activeOAuthSessionRef.current;
 			if (!starting && (current?.id !== session.id || current.revision >= session.revision)) return;
 			activeOAuthSessionRef.current = session;
-			if (current?.promptType !== session.promptType) setOAuthCode("");
+			if (current?.promptId !== session.promptId) setOAuthCode("");
 			setError((err) => (err === refreshFailure ? null : err));
 			setOAuthSession(session);
-			if (session.status === "completed") notifyConnectedOnce(session.id);
+			if (session.status === "completed") void queryClient.invalidateQueries({ queryKey: ["bootstrap"] });
 		},
-		[notifyConnectedOnce],
+		[queryClient],
 	);
 
 	useEffect(() => subscribeOAuthEvents(receiveSession), [receiveSession]);
@@ -166,31 +168,44 @@ export function ProvidersView({
 		setOAuthCode("");
 		activeOAuthSessionRef.current = null;
 		setOAuthSession(null);
-		setDiscoveredModels([]);
-		setEndpointName(entry.name);
-		setEndpointUrl(entry.endpointPreset?.baseUrl ?? "");
-		setChosenModel(undefined);
-		setEndpointKey("");
-		if (mode === "oauth") void startOAuthFlow(entry.id, activeModalTokenRef.current);
+		if (mode === "oauth" || (mode === "api-key" && entry.interactiveKey))
+			void startSignIn(entry.id, mode, activeModalTokenRef.current);
 	};
 
-	const closeModal = () => {
+	const closeModal = useCallback(() => {
 		activeModalTokenRef.current += 1;
 		cancelSignIn(activeOAuthSessionRef.current);
 		setSelected(null);
 		activeOAuthSessionRef.current = null;
 		setOAuthSession(null);
+		setOAuthCode("");
+		setApiKey("");
 		setError(null);
-	};
+	}, []);
 
-	const startOAuthFlow = async (providerId: string, token = ++activeModalTokenRef.current) => {
+	useEffect(() => {
+		if (!selected || selected.mode === "endpoint" || selected.mode === "models") return;
+		const current = providerCatalog.find(({ id }) => id === selected.entry.id);
+		if (
+			!current ||
+			current.name !== selected.entry.name ||
+			!(selected.mode === "oauth" ? current.supportsOAuth : current.supportsApiKey)
+		)
+			closeModal();
+	}, [providerCatalog, selected, closeModal]);
+
+	const startSignIn = async (
+		providerId: string,
+		method: "api-key" | "oauth",
+		token = ++activeModalTokenRef.current,
+	) => {
 		setSaving(false);
 		activeOAuthSessionRef.current = null;
 		setOAuthSession(null);
 		setOAuthCode("");
 		setError(null);
 		try {
-			const session = await beginSignIn(providerId);
+			const session = await beginSignIn(providerId, method);
 			if (activeModalTokenRef.current !== token) {
 				cancelSignIn(session);
 				return;
@@ -206,6 +221,7 @@ export function ProvidersView({
 		setBusy: (busy: boolean) => void,
 		request: () => Promise<T>,
 		done: (result: T) => void,
+		current: () => boolean = () => true,
 	) {
 		const token = activeModalTokenRef.current;
 		setBusy(true);
@@ -214,22 +230,33 @@ export function ProvidersView({
 			const result = await request();
 			if (activeModalTokenRef.current === token) done(result);
 		} catch (err) {
-			if (activeModalTokenRef.current === token) setError(err instanceof Error ? err.message : String(err));
+			if (activeModalTokenRef.current === token && current())
+				setError(err instanceof Error ? err.message : String(err));
 		} finally {
 			if (activeModalTokenRef.current === token) setBusy(false);
 		}
 	}
 
+	const optionalOAuthText = oauthSession?.promptType === "text" && oauthSession.promptOptional;
 	const handleSubmitOAuthCode = (overrideValue?: string) => {
 		const value = (overrideValue ?? oauthCode).trim();
-		if (!oauthSession || !value) return;
-		return runInModal(setSaving, () => api.submitOAuthCode(oauthSession.id, value), receiveSession);
+		if (!oauthSession?.promptId || (!value && !optionalOAuthText)) return;
+		const { id, promptId } = oauthSession;
+		return runInModal(
+			setSaving,
+			() => api.submitOAuthCode(id, value, promptId),
+			receiveSession,
+			() => activeOAuthSessionRef.current?.promptId === promptId,
+		);
 	};
 
 	async function updateConnection(save: () => Promise<ModelCatalogue>) {
-		const next = await save();
-		await queryClient.invalidateQueries({ queryKey: ["bootstrap"] });
-		return next;
+		try {
+			return await save();
+		} finally {
+			// A rejected edit can mean another window already changed the account.
+			await queryClient.invalidateQueries({ queryKey: ["bootstrap"] });
+		}
 	}
 
 	const saveConnection = (save: () => Promise<ModelCatalogue>) =>
@@ -265,42 +292,6 @@ export function ProvidersView({
 		return saveConnection(() => api.saveApiKey(selectedEntry.id, apiKey.trim()));
 	};
 
-	const resetDiscovery = () => {
-		activeModalTokenRef.current++;
-		setDiscovering(false);
-		setDiscoveredModels([]);
-		setError(null);
-	};
-
-	const handleDiscoverEndpoint = () => {
-		if (!endpointUrl.trim()) return;
-		return runInModal(
-			setDiscovering,
-			() => api.discoverEndpoint(endpointUrl.trim(), endpointKey.trim() || undefined),
-			({ models }) => {
-				setDiscoveredModels(models);
-				setChosenModel((current) => (current?.trim() ? current : undefined));
-				if (models.length === 0) {
-					setError(t("No models were listed at /models. You can still type a model ID manually below."));
-				}
-			},
-		);
-	};
-
-	const handleSaveEndpoint = () => {
-		if (!selectedEntry || saving || discovering || !endpointUrl.trim()) return;
-		return saveConnection(() =>
-			api.saveEndpoint({
-				id: selectedEntry.id,
-				name: endpointName.trim() || selectedEntry.name,
-				baseUrl: endpointUrl.trim(),
-				...(endpointKey.trim() && { apiKey: endpointKey.trim() }),
-				defaultModel: endpointModel.trim() || discoveredModels[0] || "",
-				...(discoveredModels.length > 0 && { models: discoveredModels }),
-			}),
-		);
-	};
-
 	function saveFooter(requiredValue: string, label: string) {
 		return (
 			<>
@@ -324,7 +315,7 @@ export function ProvidersView({
 	function reconnectButton(conn: CatalogueConnection) {
 		if (!conn.error || conn.login !== "oauth") return null;
 		const entry = providerCatalog.find((item) => item.id === conn.id);
-		return entry ? (
+		return entry?.supportsOAuth ? (
 			<Button size="sm" variant="outline" onClick={() => openProviderModal(entry, "oauth")}>
 				{t("Reconnect")}
 			</Button>
@@ -478,6 +469,20 @@ export function ProvidersView({
 								</div>
 								<div className="flex flex-wrap items-center gap-2 empty:hidden">
 									{reconnectButton(conn)}
+									{conn.endpointVersion && (
+										<Button
+											size="sm"
+											variant="outline"
+											onClick={() => {
+												setError(null);
+												setSaving(false);
+												setDiscovering(false);
+												setSelected({ mode: "models", connection: conn });
+											}}
+										>
+											{t("Edit models")}
+										</Button>
+									)}
 									{conn.ready && conn.models.length > 0 && !conn.isDefault && (
 										<Button
 											onClick={() => changeProvider(() => api.setDefaultModel(conn.id, conn.defaultModel))}
@@ -487,7 +492,7 @@ export function ProvidersView({
 											{t("Set default")}
 										</Button>
 									)}
-									{conn.login !== "env" && (
+									{conn.login !== "env" && (conn.login !== "plugin" || !conn.ready) && (
 										<Button
 											aria-label={t("Disconnect {name}", { name: conn.label })}
 											onClick={() => changeProvider(() => api.removeConnection(conn.id))}
@@ -534,25 +539,38 @@ export function ProvidersView({
 				{groups}
 			</div>
 			<Modal
-				description={catalogueText(
-					(selectedMode === "api-key" ? selectedEntry?.keySummary : selectedEntry?.summary) ?? "",
-				)}
+				description={
+					editing?.baseUrl ??
+					catalogueText((selectedMode === "api-key" ? selectedEntry?.keySummary : selectedEntry?.summary) ?? "")
+				}
 				onOpenChange={(open) => {
-					if (!open && (!saving || selectedMode === "oauth")) closeModal();
+					if (!open && oauthSession?.status !== "saving" && (!saving || interactive)) closeModal();
 				}}
-				open={selectedEntry !== null && !(onConnected && oauthSession?.status === "completed")}
-				title={selectedEntry ? t("Connect {name}", { name: catalogueText(selectedEntry.name) }) : ""}
+				open={selected !== null && !(onConnected && chatReady)}
+				title={
+					editing
+						? t("Models for {name}", { name: editing.label })
+						: selectedEntry
+							? t("Connect {name}", { name: catalogueText(selectedEntry.name) })
+							: ""
+				}
 			>
-				{selectedEntry && selectedMode === "oauth" && (
+				{selectedEntry && interactive && (
 					<div className="space-y-4">
-						{oauthSession?.status === "completed" ? (
+						{oauthSession?.status === "saving" ? (
+							<p role="status" className="text-sm text-muted-foreground">
+								{t("Saving…")}
+							</p>
+						) : oauthSession?.status === "completed" ? (
 							<div className="rounded-xl border border-success/30 bg-success/10 p-4 text-center space-y-2">
 								<HugeiconsIcon className="mx-auto text-success" icon={CheckmarkCircle01Icon} size={28} />
 								<div className="text-sm font-medium text-foreground">
 									{t("Signed in to")} {selectedEntry.name}
 								</div>
 								<p className="text-xs text-muted-foreground">
-									{t("Your encrypted tokens are saved and models are ready in the picker.")}
+									{selectedMode === "api-key"
+										? t("API key saved.")
+										: t("Your sign-in details are encrypted and saved.")}
 								</p>
 								<Button className="mt-2" onClick={closeModal} size="sm">
 									{t("Done")}
@@ -632,7 +650,7 @@ export function ProvidersView({
 												{oauthSession.promptOptions.map((opt) => (
 													<button
 														className="flex w-full flex-col rounded-xl border border-border bg-card px-3.5 py-2.5 text-left transition-colors hover:border-ring/60 hover:bg-accent/50 disabled:opacity-50 cursor-pointer"
-														disabled={saving}
+														disabled={saving || !oauthSession.promptId}
 														key={opt.id}
 														onClick={() => void handleSubmitOAuthCode(opt.id)}
 														type="button"
@@ -667,14 +685,22 @@ export function ProvidersView({
 											<Input
 												id={`${formId}-oauth-code`}
 												type={oauthSession.promptType === "secret" ? "password" : "text"}
-												autoComplete="one-time-code"
+												autoComplete={oauthSession.promptType === "manual_code" ? "one-time-code" : "off"}
 												autoCapitalize="off"
 												spellCheck={false}
 												onChange={(e) => setOAuthCode(e.target.value)}
-												placeholder={oauthSession.promptPlaceholder || t("Paste code or full URL…")}
+												placeholder={
+													oauthSession.promptPlaceholder ??
+													(oauthSession.promptType === "manual_code" ? t("Paste code or full URL…") : "")
+												}
 												value={oauthCode}
 											/>
-											<Button disabled={saving || !oauthCode.trim()} type="submit">
+											<Button
+												disabled={
+													saving || !oauthSession.promptId || (!oauthCode.trim() && !optionalOAuthText)
+												}
+												type="submit"
+											>
 												{saving ? t("Verifying…") : t("Continue")}
 											</Button>
 										</div>
@@ -700,7 +726,12 @@ export function ProvidersView({
 										{t("Cancel")}
 									</Button>
 									{retrySignIn && (
-										<Button onClick={() => void startOAuthFlow(selectedEntry.id)} size="sm">
+										<Button
+											onClick={() =>
+												void startSignIn(selectedEntry.id, selectedMode === "api-key" ? "api-key" : "oauth")
+											}
+											size="sm"
+										>
 											{t("Try again")}
 										</Button>
 									)}
@@ -710,7 +741,7 @@ export function ProvidersView({
 					</div>
 				)}
 
-				{selectedEntry && selectedMode === "api-key" && (
+				{selectedEntry && selectedMode === "api-key" && !interactive && (
 					<form
 						className="space-y-4"
 						onSubmit={(e) => {
@@ -749,98 +780,33 @@ export function ProvidersView({
 					</form>
 				)}
 
+				{editing && <EditModels connection={editing} saving={saving} save={saveConnection} footer={saveFooter} />}
 				{selectedEntry && selectedMode === "endpoint" && (
-					<form
-						className="space-y-4"
-						onSubmit={(e) => {
-							e.preventDefault();
-							void handleSaveEndpoint();
+					<EndpointSetup
+						entry={selectedEntry}
+						saving={saving}
+						save={saveConnection}
+						footer={saveFooter}
+						discovering={discovering}
+						reset={() => {
+							activeModalTokenRef.current++;
+							setDiscovering(false);
+							setError(null);
 						}}
-					>
-						<div className="space-y-1.5">
-							<label className="text-xs font-medium text-foreground" htmlFor={`${formId}-name`}>
-								{t("Name")}
-							</label>
-							<Input
-								id={`${formId}-name`}
-								disabled={saving}
-								onChange={(e) => setEndpointName(e.target.value)}
-								value={endpointName}
-							/>
-						</div>
-						<div className="space-y-1.5">
-							<label className="text-xs font-medium text-foreground" htmlFor={`${formId}-base-url`}>
-								{t("Base URL")}
-							</label>
-							<div className="flex flex-wrap justify-end gap-2">
-								<Input
-									className="flex-[1_1_14rem]"
-									id={`${formId}-base-url`}
-									disabled={saving}
-									onChange={(e) => {
-										resetDiscovery();
-										setEndpointUrl(e.target.value);
-										setEndpointKey("");
-									}}
-									placeholder="http://127.0.0.1:11434/v1"
-									value={endpointUrl}
-								/>
-								<Button
-									disabled={discovering || saving || !endpointUrl.trim()}
-									onClick={() => void handleDiscoverEndpoint()}
-									variant="outline"
-								>
-									<HugeiconsIcon icon={RefreshIcon} size={14} />
-									<span>{discovering ? t("Checking…") : t("Discover")}</span>
-								</Button>
-							</div>
-						</div>
-						<div className="space-y-1.5">
-							<label className="text-xs font-medium text-foreground" htmlFor={`${formId}-default-model-id`}>
-								{t("Default model ID")}
-							</label>
-							<Input
-								id={`${formId}-default-model-id`}
-								disabled={saving}
-								onChange={(e) => setChosenModel(e.target.value)}
-								placeholder={t("e.g. llama3.2, qwen2.5-coder, deepseek-r1")}
-								value={endpointModel}
-							/>
-							{discoveredModels.length > 0 && (
-								<div className="flex flex-wrap gap-1.5 pt-1">
-									{discoveredModels.slice(0, 10).map((m) => (
-										<button
-											aria-pressed={endpointModel === m}
-											className="min-h-7 wrap-anywhere rounded-md border border-border bg-secondary px-2 py-0.5 text-left text-xs text-foreground hover:border-ring aria-pressed:border-foreground cursor-pointer pointer-coarse:min-h-11"
-											key={m}
-											disabled={saving}
-											onClick={() => setChosenModel(m)}
-											type="button"
-										>
-											{m}
-										</button>
-									))}
-								</div>
-							)}
-						</div>
-						<div className="space-y-1.5">
-							<label className="text-xs font-medium text-foreground" htmlFor={`${formId}-api-key-optional`}>
-								{t("API key (optional)")}
-							</label>
-							<Input
-								id={`${formId}-api-key-optional`}
-								disabled={saving}
-								onChange={(e) => {
-									resetDiscovery();
-									setEndpointKey(e.target.value);
-								}}
-								placeholder={t("Leave blank for local Ollama / LM Studio")}
-								type="password"
-								value={endpointKey}
-							/>
-						</div>
-						{saveFooter(endpointUrl, saving ? t("Connecting…") : t("Save endpoint"))}
-					</form>
+						discover={(url, key, format, done) =>
+							runInModal(
+								setDiscovering,
+								() => api.discoverEndpoint(url, key || undefined, format),
+								({ models }) => {
+									done(models);
+									if (!models.length)
+										setError(
+											t("No models were listed at /models. You can still type a model ID manually below."),
+										);
+								},
+							)
+						}
+					/>
 				)}
 			</Modal>
 		</div>

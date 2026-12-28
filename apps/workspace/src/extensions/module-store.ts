@@ -1,5 +1,5 @@
 import { loadExtensionModule } from "@tome/agent/hot-reload/node";
-import { RevisionStore } from "@tome/spine/host";
+import { RevisionStore } from "@tome/spine/plugins/node";
 import { fileExtension } from "./extension-bundle.js";
 
 export class ModuleStore extends RevisionStore {

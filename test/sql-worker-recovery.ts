@@ -8,11 +8,24 @@ type Worker = DurableEngine & { recover(): Promise<number> };
 type Open = (options: {
 	now?(): number;
 	leaseMs?: number;
+	maxReclaims?: number;
 	concurrency?: number;
 	pollIntervalMs: number;
 }) => Promise<Worker>;
 
 export function sqlWorkerRecoveryCases(withDatabase: (check: (open: Open) => Promise<void>) => Promise<void>) {
+	it("rejects invalid interruption budgets before they can silently disable recovery limits", () =>
+		withDatabase(async (open) => {
+			for (const maxReclaims of [NaN, -Infinity, -1, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
+				const opening = open({ pollIntervalMs: 20, maxReclaims });
+				const result = await opening.catch((e: unknown) => e);
+				if (!(result instanceof Error)) await (await opening).close();
+				expect(result).toBeInstanceOf(RangeError);
+				expect(String(result)).toContain("maxReclaims");
+			}
+			const worker = await open({ pollIntervalMs: 20, maxReclaims: Infinity });
+			await worker.close();
+		}));
 	it("fences the prior worker when peers race to recover a retry after restart", () =>
 		withDatabase(checkRetryRecovery));
 	it("keeps the first finisher when every candidate settles before the observer restarts", () =>
@@ -200,4 +213,15 @@ async function checkSelectionRelease(engine: DurableEngine) {
 		status: "completed",
 		value: { status: "completed", value: "first" },
 	});
+}
+
+export async function checkCancelledLease(worker: Worker, expire: (sql: string) => Promise<void>) {
+	const job = { workflow: "job", runId: "interrupted", input: null };
+	worker.register({ workflows: [{ name: job.workflow, run: async () => "unexpected" }], activities: {} });
+	await worker.startRun(job);
+	await expire(`UPDATE tome_engine_runs SET status='running', lease_owner='old', lease_epoch=1, lease_expires_at=1,
+ cancel_requested=1,cancel_reason='operator stopped' WHERE run_id='interrupted'`);
+	expect(await worker.recover()).toBe(1);
+	expect(await worker.getRun(job.runId)).toEqual({ status: "cancelled", reason: "operator stopped" });
+	expect(await worker.recover()).toBe(0);
 }

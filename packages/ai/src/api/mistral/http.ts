@@ -2,10 +2,9 @@ import { Type, type TSchema } from "typebox";
 import { Check } from "typebox/value";
 import { retryProviderRequest } from "../../utils/provider-retry.ts";
 import { cancelStream } from "../../utils/abort.ts";
-import { observeResponse, readResponseText, waitForHeaders } from "../../internal/stream-cleanup.ts";
+import { observeResponse, readResponseText, responseDeadline, waitForHeaders } from "../../internal/stream-cleanup.ts";
 import { readSseFrames } from "../../utils/sse.ts";
 import type { Model, ProviderHeaders } from "../../types.ts";
-import { combineAbortSignals } from "../../utils/abort-signals.ts";
 import { formatProviderError, normalizeProviderError } from "../../utils/error-body.ts";
 import { getIdentityHeaders } from "../../utils/client-identity.ts";
 import type { MistralOptions } from "../shared/options.ts";
@@ -80,31 +79,17 @@ async function openStream(
 	headers: Headers,
 	body: string,
 ): Promise<AsyncIterable<MistralChunk>> {
-	const timeoutMs = options.timeoutMs ?? 60000,
-		timeout = AbortSignal.timeout(timeoutMs),
-		combined = combineAbortSignals([options.signal, timeout]);
-	let response: Response;
+	const timeoutMs = options.timeoutMs ?? 60000;
+	const { signal, clear } = responseDeadline("Mistral", timeoutMs, options.signal);
+	let response: Response | undefined;
 	try {
-		const pending = (options.fetch ?? globalThis.fetch)(url, {
-			method: "POST",
-			headers,
-			body,
-			signal: combined.signal ?? null,
-		});
-		response = await waitForHeaders(pending, combined.signal);
-	} catch (error) {
-		combined.cleanup();
-		if (timeout.aborted && !options.signal?.aborted)
-			throw new Error(`Mistral response headers timed out after ${timeoutMs}ms`);
-		throw error;
-	}
-	try {
-		await observeResponse(response, model, options, combined.signal);
-		if (options.signal?.aborted) throw options.signal.reason ?? new Error("Request aborted");
-		if (timeout.aborted) throw new Error(`Mistral response headers timed out after ${timeoutMs}ms`);
+		const pending = (options.fetch ?? globalThis.fetch)(url, { method: "POST", headers, body, signal });
+		response = await waitForHeaders(pending, signal);
+		await observeResponse(response, model, options, signal);
+		signal.throwIfAborted();
 		if (!response.ok) {
-			const bodyText = await readResponseText(response, combined.signal).catch((error: unknown) => {
-				if (timeout.aborted && !options.signal?.aborted)
+			const bodyText = await readResponseText(response, signal).catch((error: unknown) => {
+				if (signal.aborted && !options.signal?.aborted)
 					throw new Error(`Mistral error response body timed out after ${timeoutMs}ms`);
 				throw error;
 			});
@@ -116,12 +101,12 @@ async function openStream(
 			});
 		}
 		if (!response.body) throw new Error("Mistral response has no body");
-		combined.cleanup();
 		return events(response.body, options.signal);
 	} catch (error) {
-		combined.cleanup();
-		cancelStream(response.body);
+		cancelStream(response?.body);
 		throw error;
+	} finally {
+		clear();
 	}
 }
 const doneFrame = Symbol();

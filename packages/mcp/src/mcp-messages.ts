@@ -73,6 +73,15 @@ export class McpError extends Error {
 	}
 }
 
+export function transportError(cause: unknown): Error {
+	if (cause instanceof Error) return cause;
+	try {
+		return new McpError(String(cause));
+	} catch {
+		return new McpError("MCP transport failed");
+	}
+}
+
 export class HeaderMismatch extends McpError {
 	constructor() {
 		super("MCP routing headers were rejected", -32020);

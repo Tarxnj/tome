@@ -123,6 +123,7 @@ describe("Google plan provider", () => {
 	it("streams signed thought, text, function arguments and accounts for cached and reasoning tokens", async () => {
 		const history = [
 			{ event_type: "step.start", index: 0, step: { type: "thought" } },
+			{ event_type: "step.delta", index: 0, delta: { type: "thought_signature" } },
 			{ event_type: "step.delta", index: 0, delta: { type: "thought_signature", signature: "test-signature" } },
 			{ event_type: "step.stop", index: 0 },
 			{ event_type: "step.start", index: 1, step: { type: "model_output" } },
@@ -303,7 +304,7 @@ describe("Google plan provider", () => {
 		}).result();
 		expect(incomplete.stopReason).toBe("error");
 	});
-	it.each(["browser", "paste", "wrong-origin", "missing-quota"] as const)(
+	it.each(["browser", "paste", "wrong-origin", "missing-quota", "missing-code", "missing-refresh"] as const)(
 		"validates the callback and checks the quota grant for %s",
 		async (mode) => {
 			const pair = await issuerKey;
@@ -348,7 +349,7 @@ describe("Google plan provider", () => {
 				return Response.json({
 					token_type: "Bearer",
 					access_token: "access",
-					refresh_token: "refresh",
+					...(mode !== "missing-refresh" && { refresh_token: "refresh" }),
 					expires_in: 3600,
 					scope: mode === "missing-quota" ? "openid" : expectPresent(authorization).searchParams.get("scope"),
 					id_token: `${jwt}.${Buffer.from(signature).toString("base64url")}`,
@@ -359,7 +360,7 @@ describe("Google plan provider", () => {
 				assertPresent(authorization);
 				const url = new URL(expectPresent(authorization.searchParams.get("redirect_uri")));
 				url.searchParams.set("state", expectPresent(authorization.searchParams.get("state")));
-				url.searchParams.set("code", "issued");
+				if (mode !== "missing-code") url.searchParams.set("code", "issued");
 				return url;
 			}
 			try {
@@ -383,6 +384,15 @@ describe("Google plan provider", () => {
 				if (mode === "wrong-origin") {
 					await expect(login).rejects.toThrow("Unexpected Google AI Ultra callback address");
 					expect(remote).not.toHaveBeenCalled();
+					return;
+				}
+				if (mode === "missing-code") {
+					await expect(login).rejects.toThrow("did not return an authorization code");
+					expect(remote).not.toHaveBeenCalled();
+					return;
+				}
+				if (mode === "missing-refresh") {
+					await expect(login).rejects.toThrow("offline refresh token");
 					return;
 				}
 				if (mode === "missing-quota") {
@@ -431,12 +441,13 @@ describe("Google plan provider", () => {
 								status: 400,
 								headers: { "content-type": "application/json", "dpop-nonce": "challenge" },
 							})
-						: Response.json({ token_type: "Bearer", access_token: "refreshed", expires_in: 3600 });
+						: Response.json({ token_type: "Bearer", access_token: "refreshed" });
 			Object.defineProperty(res, "url", { value: String(url) });
 			return res;
 		});
 		try {
 			const auth = googlePlanAuth(account);
+			const started = Date.now();
 			const renewed = await auth.refresh(
 				{ type: "oauth", access: "expired", refresh: "local", expires: 0, privateKey },
 				new AbortController().signal,
@@ -448,6 +459,8 @@ describe("Google plan provider", () => {
 			expect(proofs[2]).toMatchObject({ nonce: "challenge", htm: "POST" });
 			expect(await auth.toAuth(renewed)).toEqual({ headers: { Authorization: "Bearer refreshed" } });
 			expect(renewed.refresh).toBe("local");
+			expect(renewed.expires).toBeGreaterThanOrEqual(started + 3_600_000);
+			expect(renewed.expires).toBeLessThanOrEqual(Date.now() + 3_600_000);
 		} finally {
 			transport.mockRestore();
 		}
@@ -515,6 +528,9 @@ it("keeps adjacent assistant text together across a follow-up and skips unknown 
 it("reports HTTP, event and terminal failures separately", async () => {
 	for (const [response, reason] of [
 		[new Response("permission denied", { status: 403 }), "permission denied"],
+		[new Response(null, { status: 403, statusText: "No access" }), "No access"],
+		[new Response(null), "empty interaction stream"],
+		[events([{ event_type: "error" }]), "Google interaction failed"],
 		[events([{ event_type: "error", error: { message: "account suspended" } }]), "account suspended"],
 		[events([{ event_type: "interaction.completed", interaction: { status: "failed" } }]), "status failed"],
 	] as const) {
@@ -596,4 +612,71 @@ it("shows only object arguments while a malformed function call streams and reje
 	expect((await run.result()).content).toMatchObject([
 		{ type: "toolCall", arguments: {}, argumentsError: expect.stringContaining("1e999") },
 	]);
+});
+
+it("keeps an invalid proof failure without a usable server clock and does not repeat the grant", async () => {
+	const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+	const privateKey = await crypto.subtle.exportKey("jwk", pair.privateKey);
+	const transport = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+		const response = Response.json({ error: "invalid_dpop_proof" }, { status: 400 });
+		Object.defineProperty(response, "url", { value: String(url) });
+		return response;
+	});
+	try {
+		await expect(
+			googlePlanAuth(account).refresh(
+				{ type: "oauth", access: "expired", refresh: "local", expires: 0, privateKey },
+				new AbortController().signal,
+			),
+		).rejects.toMatchObject({ error: "invalid_dpop_proof" });
+		expect(transport).toHaveBeenCalledOnce();
+	} finally {
+		transport.mockRestore();
+	}
+});
+
+it("requires plan sign-in before sending anything, including for callers with default options", async () => {
+	const send = vi.fn<typeof fetch>(async () =>
+		events([{ event_type: "interaction.completed", interaction: { status: "completed" } }]),
+	);
+	vi.stubGlobal("fetch", send);
+	try {
+		expect(await stream(model, context).result()).toMatchObject({
+			stopReason: "error",
+			errorMessage: expect.stringContaining("signed-in"),
+		});
+		expect(send).not.toHaveBeenCalled();
+		expect((await stream(model, context, { headers: { authorization: "Bearer fixture" } }).result()).stopReason).toBe(
+			"stop",
+		);
+		expect(send).toHaveBeenCalledOnce();
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});
+
+it("rejects a call without a tool name or with an overflowing numeric argument", async () => {
+	for (const step of [
+		'{"type":"function_call","arguments":{}}',
+		'{"type":"function_call","name":"write","arguments":{"value":1e999}}',
+	]) {
+		const result = await stream(model, context, {
+			headers: { authorization: "Bearer fixture" },
+			fetch: async () =>
+				new Response(
+					[
+						`{"event_type":"step.start","index":0,"step":${step}}`,
+						'{"event_type":"step.stop","index":0}',
+						'{"event_type":"interaction.completed","interaction":{"status":"requires_action"}}',
+					]
+						.map((item) => `data: ${item}\n\n`)
+						.join(""),
+				),
+		}).result();
+		expect(result).toMatchObject({
+			stopReason: "error",
+			content: [],
+			errorMessage: expect.stringMatching(/Invalid interaction event|tool name/),
+		});
+	}
 });

@@ -8,16 +8,22 @@ import {
 	type ConverseStreamCommand,
 } from "@aws-sdk/client-bedrock-runtime";
 import { defaultProvider } from "@aws-sdk/credential-provider-node";
+import { fromHttp } from "@aws-sdk/credential-provider-http";
+import { fromIni } from "@aws-sdk/credential-provider-ini";
+import { fromTokenFile } from "@aws-sdk/credential-provider-web-identity";
 import { NodeHttpHandler } from "@smithy/node-http-handler";
 import type { BuildMiddleware, DeserializeMiddleware, HttpResponse, MetadataBearer } from "@smithy/types";
 import { HttpProxyAgent } from "http-proxy-agent";
 import { HttpsProxyAgent } from "https-proxy-agent";
 import type { Agent } from "node:https";
 import { isRecord } from "../../internal/is-record.ts";
+import { bedrockAuthOptions, bedrockRoleScope } from "../../internal/bedrock-auth.ts";
+import { isAmbientProviderEnv } from "../../internal/provider-env.ts";
 import type { Model } from "../../types.ts";
 import { providerHeadersToRecord } from "../../utils/headers.ts";
 import { resolveHttpProxyUrlForTarget } from "../../utils/node-http-proxy.ts";
 import { getProviderEnvValue } from "../../utils/provider-env.ts";
+import { uuidv7 } from "../../utils/uuid.ts";
 import type { BedrockOptions } from "../shared/options.ts";
 function endpointRegion(baseUrl: string): string | undefined {
 	try {
@@ -45,10 +51,16 @@ async function regionalEndpoint({ config }: BedrockRuntimeClient) {
 }
 function configuration(model: Model<"bedrock-converse-stream">, options: BedrockOptions) {
 	let prepare: ((client: BedrockRuntimeClient, signal: AbortSignal) => Promise<void>) | undefined;
+	const selected = bedrockAuthOptions(options);
 	const env = (key: string) => getProviderEnvValue(key, options.env),
-		explicitProfile = options.profile || options.env?.AWS_PROFILE;
+		explicitProfile = selected.env?.AWS_PROFILE;
+	const strictProfile = isAmbientProviderEnv(selected.env, "AWS_PROFILE") ? undefined : explicitProfile;
+	const scopedKeys = Boolean(options.env?.AWS_ACCESS_KEY_ID && options.env.AWS_SECRET_ACCESS_KEY);
+	const skipAuth = env("AWS_BEDROCK_SKIP_AUTH") === "1",
+		explicitToken = selected.apiKey || options.env?.AWS_BEARER_TOKEN_BEDROCK;
+	const role = skipAuth || explicitProfile || scopedKeys || explicitToken ? undefined : bedrockRoleScope(options.env);
 	const configuredRegion = options.region || env("AWS_REGION") || env("AWS_DEFAULT_REGION");
-	const profile = explicitProfile || env("AWS_PROFILE");
+	const profile = explicitProfile || (scopedKeys || role ? undefined : env("AWS_PROFILE"));
 	const hasProfile = Boolean(profile);
 	const arnRegion =
 		typeof process !== "undefined" && process.versions?.node
@@ -69,8 +81,8 @@ function configuration(model: Model<"bedrock-converse-stream">, options: Bedrock
 					: [["tome", getClientVersion(identity)]],
 		...(explicitEndpoint ? { endpoint: model.baseUrl } : {}),
 	};
-	const skipAuth = env("AWS_BEDROCK_SKIP_AUTH") === "1",
-		token = options.bearerToken || options.apiKey || env("AWS_BEARER_TOKEN_BEDROCK");
+	const token =
+		explicitToken || (!explicitProfile && !scopedKeys && !role ? env("AWS_BEARER_TOKEN_BEDROCK") : undefined);
 	if (typeof process !== "undefined" && process.versions?.node) {
 		const region =
 			arnRegion ||
@@ -81,8 +93,8 @@ function configuration(model: Model<"bedrock-converse-stream">, options: Bedrock
 		if (skipAuth) config.credentials = { accessKeyId: "dummy-access-key", secretAccessKey: "dummy-secret-key" };
 		const accessKeyId = env("AWS_ACCESS_KEY_ID"),
 			secretAccessKey = env("AWS_SECRET_ACCESS_KEY"),
-			sessionToken = env("AWS_SESSION_TOKEN");
-		if (!skipAuth && !explicitProfile && accessKeyId && secretAccessKey)
+			sessionToken = scopedKeys ? options.env?.AWS_SESSION_TOKEN : env("AWS_SESSION_TOKEN");
+		if (!skipAuth && !explicitProfile && !role && accessKeyId && secretAccessKey)
 			config.credentials = { accessKeyId, secretAccessKey, ...(sessionToken ? { sessionToken } : {}) };
 		const regional =
 			!explicitEndpoint &&
@@ -108,7 +120,7 @@ function configuration(model: Model<"bedrock-converse-stream">, options: Bedrock
 				}
 			};
 		}
-		if (regional || proxy) {
+		if ((regional || proxy) && !role && !strictProfile) {
 			config.credentialDefaultProvider = (init) =>
 				defaultProvider({
 					...init,
@@ -117,11 +129,41 @@ function configuration(model: Model<"bedrock-converse-stream">, options: Bedrock
 					},
 				});
 		}
-	} else config.region = configuredRegion || (explicitEndpoint ? fromEndpoint : undefined) || "us-east-1";
+		if (strictProfile && !skipAuth && !token) {
+			const filepath = env("AWS_SHARED_CREDENTIALS_FILE"),
+				configFilepath = env("AWS_CONFIG_FILE");
+			config.credentials = fromIni({
+				profile: strictProfile,
+				...(filepath && { filepath }),
+				...(configFilepath && { configFilepath }),
+				get clientConfig() {
+					return { region: config.region, ...(requestHandler && { requestHandler }) };
+				},
+			});
+		} else if (role?.type === "container")
+			config.credentials = fromHttp({
+				awsContainerCredentialsRelativeUri: role.relativeUri,
+				awsContainerCredentialsFullUri: role.fullUri,
+				awsContainerAuthorizationToken: role.authorizationToken,
+				awsContainerAuthorizationTokenFile: role.authorizationTokenFile,
+			});
+		else if (role?.type === "web-identity")
+			config.credentials = fromTokenFile({
+				webIdentityTokenFile: role.tokenFile,
+				roleArn: role.roleArn,
+				roleSessionName: role.sessionName || `tome-bedrock-${uuidv7()}`,
+				get clientConfig() {
+					return { region: config.region, ...(requestHandler && { requestHandler }) };
+				},
+			});
+	} else {
+		if (role) throw new Error("Scoped Bedrock role credentials require Node.js");
+		config.region = configuredRegion || (explicitEndpoint ? fromEndpoint : undefined) || "us-east-1";
+	}
 	if (token !== undefined && !skipAuth) {
 		config.token = { token };
 		config.authSchemePreference = ["httpBearerAuth"];
-	}
+	} else if (skipAuth || explicitProfile || scopedKeys || role) config.authSchemePreference = ["sigv4"];
 	return { config, prepare };
 }
 function isHttpResponse(value: unknown): value is HttpResponse {

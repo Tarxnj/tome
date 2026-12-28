@@ -190,3 +190,27 @@ for (const adapter of ["memory", "sqlite"] as const) {
 		}
 	});
 }
+
+it("keeps usage receipts across memory transaction commit and rollback", async () => {
+	const store = new MemoryConversationStore();
+	try {
+		const { id } = await store.createConversation();
+		const record = (target: ConversationStore, key: string) =>
+			target.recordUsage(id, "models", "default", usage(), { idempotencyKey: key });
+		await record(store, "original");
+		await expect(
+			store.transaction(async ({ store: tx }) => {
+				await record(tx, "next");
+				throw new Error("retry later");
+			}),
+		).rejects.toThrow("retry later");
+		await store.transaction(async ({ store: tx }) => {
+			await record(tx, "original");
+			await record(tx, "next");
+		});
+		await record(store, "next");
+		expect((await store.getUsage(id)).models.default).toEqual(addUsage(usage(), usage()));
+	} finally {
+		await store.close();
+	}
+});

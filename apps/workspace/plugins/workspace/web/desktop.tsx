@@ -1,3 +1,5 @@
+import { useShortcuts } from "@/lib/use-shortcuts";
+import { WorkspaceOutlet } from "@/extensions/workspace-parts";
 import { useLabels } from "@/lib/language";
 import { isModalOpen, useDismissOnEscape, useViewport } from "@/lib/use-viewport";
 import { ResizeHandle } from "./resize-handle";
@@ -63,6 +65,7 @@ export function Desktop({
 	children: ReactNode;
 }) {
 	const t = useLabels();
+	const shortcuts = useShortcuts();
 
 	const { pinned, more, disabled } = useLayout();
 	const selection = useWorkspaceScope();
@@ -261,7 +264,7 @@ export function Desktop({
 							<button
 								type="button"
 								className="nav-action group"
-								aria-keyshortcuts="Alt+N"
+								aria-keyshortcuts={shortcuts.aria("newChat")}
 								onClick={() => {
 									onNewChat(project?.id);
 									closePanelOnMobile();
@@ -273,13 +276,13 @@ export function Desktop({
 									aria-hidden
 									className="ml-auto hidden text-[11px] text-muted-foreground lg:group-hover:inline lg:group-focus-visible:inline"
 								>
-									{navigator.platform.includes("Mac") ? "⌥ N" : "Alt N"}
+									{shortcuts.text("newChat")}
 								</kbd>
 							</button>
 							<button
 								type="button"
 								className="nav-action group"
-								aria-keyshortcuts={navigator.platform.includes("Mac") ? "Meta+K" : "Control+K"}
+								aria-keyshortcuts={shortcuts.aria("palette")}
 								onClick={() => {
 									closePanelOnMobile();
 									onOpenPalette();
@@ -290,7 +293,7 @@ export function Desktop({
 									aria-hidden
 									className="ml-auto hidden text-[11px] text-muted-foreground lg:group-hover:inline lg:group-focus-visible:inline"
 								>
-									{navigator.platform.includes("Mac") ? "⌘ K" : "Ctrl K"}
+									{shortcuts.text("palette")}
 								</kbd>
 							</button>
 							<button
@@ -314,6 +317,7 @@ export function Desktop({
 									<HugeiconsIcon icon={Clock01Icon} size={17} /> {t("Automations")}
 								</button>
 							)}
+							<WorkspaceOutlet slot="Sidebar" value={{ navigate: route }} />
 						</nav>
 						<div className="thread-scroller min-h-0 flex-1 overflow-y-auto space-y-4">
 							<div ref={setTarget} className="md:hidden" />

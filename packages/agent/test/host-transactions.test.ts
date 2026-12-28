@@ -329,7 +329,8 @@ it("releases a factory connection once after a failed migration", async () => {
 		try {
 			for (const ownsDb of [true, false]) {
 				close.mockClear();
-				await expect(openNodeSqliteStore(path, { ownsDb })).rejects.toThrow(/column/);
+				const forwarded = { prefix: "tome_", ownsDb };
+				await expect(openNodeSqliteStore(path, forwarded)).rejects.toThrow(/column/);
 				expect(close).toHaveBeenCalledTimes(1);
 			}
 		} finally {
@@ -337,5 +338,18 @@ it("releases a factory connection once after a failed migration", async () => {
 		}
 	} finally {
 		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+it("closes a path-owned connection even if a caller forwards borrowed database settings", async () => {
+	const close = vi.spyOn(NodeSqliteDatabase.prototype, "close");
+	const forwarded = { prefix: "single_", ownsDb: false };
+	try {
+		const store = await openNodeSqliteStore(":memory:", forwarded);
+		await store.createConversation();
+		await store.close();
+		expect(close).toHaveBeenCalledOnce();
+	} finally {
+		close.mockRestore();
 	}
 });

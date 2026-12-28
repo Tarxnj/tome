@@ -17,22 +17,23 @@ const interactiveAnswers = [
 	'<panel title="Cost"><range id="n" label="Seats" min="1" max="50" value="5"/><stat label="Monthly" value="n * 12" format="USD"/><plot x="n" label="Cost by seats" value="n * 12" format="USD"/></panel>',
 	"```",
 	'Also supported: range step, choice (id, label, options="Basic:9|Pro:29"), toggle (id, label, 0/1), bar (label, value, max), row, box, text. Formulas use earlier inputs, + - * / ** (), pi, sin/cos (radians), abs, round, sqrt, min/max(a,b). Formats: number, percent (fraction), currency code.',
-	'For geometry, <diagram label="…"> contains only line (x1,y1,x2,y2), circle or dot (x,y,r), label (x,y,text). Coordinates are formulas on a 320×180 canvas. Optional tone is accent, muted or ink. Self-close leaves. Values stay local. No scripts, links, forms or actions. Prefer plain replies for other tasks.',
+	'For exact input use <number id="h" label="Hours" value="8" min="0" max="168" step="0.5"/>. For comparisons use <table label="Cost" columns="Day|Week"><tr label="Team"><cell value="h" format="USD"/><cell value="h*5" format="USD"/></tr></table>. Use 1–8 columns and 1–12 rows.',
+	'For geometry, <diagram label="…"> contains only line (x1,y1,x2,y2), circle or dot (x,y,r), label (x,y,text). Coordinates are formulas on a 320×180 canvas. Optional tone is accent, muted or ink. Self-close leaves. Only choices the user sends in a follow-up reach you. Add to draft copies inputs without sending. No scripts, links, forms or actions. Prefer plain replies for other tasks.',
 ].join("\n");
 
 export function workspaceGuide(apps: AppExtensions, background: BootstrapData["backgroundHost"]) {
 	return `${[
-		`tome ${appVersion} user controls: /help, /model, /status, /compact [summary instructions], /fork`,
+		`tome ${appVersion} user controls: /help, /model, /status, /compact [summary instructions], /fork, /steps to inspect the actions behind a reply`,
 		apps.usesBuiltin("agents") && "/agent settings",
 		apps.usesBuiltin("tools") && "/tools access",
-		"While working: Steer now (Enter) directs the current run. Queue (Alt+Enter) sends a follow-up. The sender can edit or cancel waiting messages",
+		"Steer now directs current work. Queue sends a follow-up. Senders can edit or cancel waiting messages. See Settings → Keyboard shortcuts for this device’s keys",
 		apps.usesBuiltin("inbox") && "Automations or /schedule on host",
 		apps.usesBuiltin("approvals") && "Activity → Work in progress for active chats and helpers",
 		apps.usesBuiltin("connections") && "Settings → Apps for MCP and A2A",
 		"Settings → Plugins (host switches apply to all devices, device views stay local). Reports is optional. For a custom report, look up the reports guide and propose JavaScript in a tome-report code fence for owner review. Discord is an optional host plugin for restricted channel mentions. Never ask for a bot token in chat",
 		apps.usesBuiltin("modules") && "Trusted host plugins",
 		"Appearance, Layout, AI Providers, Chat settings for per-chat overrides",
-		"Settings → Devices → Pair a phone (own phone only). If you see Set up phone access, sign in to the same Tailscale network on both devices and Connect Tailscale, or use configured HTTPS. Scan the QR, then Get pairing code. On phone: Open navigation → Settings → Devices → Check connection",
+		"Pair only your own phone. Join the same Tailscale network on both devices, then choose Settings → Devices → Connect Tailscale on the computer. If a private address is already configured, go straight to the QR code. Scan it, then choose Get pairing code on the computer. On your phone, use Open navigation → Settings → Devices → Check connection",
 		"Guests: in Devices, enable invitations on the private network or start temporary guest links. Use Share → Invite people. Select a joined guest in Share to grant steering. Only the owner can approve tools",
 		apps.usesBuiltin("backups")
 			? "On host: Settings → Data & Backup → Automatic backups or Local diagnostics"

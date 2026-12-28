@@ -15,13 +15,28 @@ export interface ChangeFeed<T, Change> {
 	read(after?: ObservationCursor): Promise<ChangeBatch<T>>;
 }
 
+export interface TransactionalChangeFeed<T, Change> extends ChangeFeed<T, Change> {
+	/** Join a transaction on the same database. Propagate errors to roll back the whole write. */
+	writeIn(sql: SqliteExecutor, mutate: (sql: SqliteExecutor) => Promise<Change>): Promise<ObservationCursor>;
+}
+
+export function validateFeedName(name: string) {
+	if (!name.trim() || name.includes("\0") || !name.isWellFormed()) throw new TypeError("Invalid feed name.");
+}
+
 /** A named, bounded feed for one projection and one access scope. The caller owns the database. */
 export async function openChangeFeed<T, Change>(
 	db: SqliteDatabase,
-	options: { readonly name: string; readonly retain?: number; readonly snapshot: (sql: SqliteExecutor) => Promise<T> },
-): Promise<ChangeFeed<T, Change>> {
+	options: {
+		readonly name: string;
+		readonly retain?: number;
+		readonly snapshot: (sql: SqliteExecutor) => Promise<T>;
+		/** Check the origin grant before the projection or any delta is read and before each domain write. */
+		authorize?(sql: SqliteExecutor, action: "read" | "write"): Promise<boolean>;
+	},
+): Promise<TransactionalChangeFeed<T, Change>> {
 	const { name, retain = 256, snapshot } = options;
-	if (!name.trim() || name.includes("\0") || !name.isWellFormed()) throw new TypeError("Invalid feed name.");
+	validateFeedName(name);
 	if (!Number.isSafeInteger(retain) || retain < 1) throw new RangeError("Expected a positive retention count");
 	await db.transaction(async (sql) => {
 		await sql.exec(`CREATE TABLE IF NOT EXISTS tome_feeds (
@@ -37,29 +52,37 @@ export async function openChangeFeed<T, Change>(
 		);
 	});
 	const readTransaction = db.readTransaction?.bind(db) ?? db.transaction.bind(db);
-	return {
-		write: (mutate) =>
-			db.transaction(async (sql) => {
-				const payload = JSON.stringify(copyJson(await mutate(sql)));
-				const row = await sql.get<ObservationCursor & { floor: number }>(
-					`UPDATE tome_feeds SET revision = revision + 1, floor = max(floor, revision + 1 - ?)
+	async function grant(sql: SqliteExecutor, action: "read" | "write") {
+		if (options.authorize && !(await options.authorize(sql, action))) throw new Error("Change feed access denied");
+	}
+	async function writeIn(sql: SqliteExecutor, mutate: (sql: SqliteExecutor) => Promise<Change>) {
+		await grant(sql, "write");
+		const payload = JSON.stringify(copyJson(await mutate(sql)));
+		const row = await sql.get<ObservationCursor & { floor: number }>(
+			`UPDATE tome_feeds SET revision = revision + 1, floor = max(floor, revision + 1 - ?)
 				 WHERE name = ? RETURNING source, revision, floor`,
-					retain,
-					name,
-				);
-				const cursor = parseObservationCursor(row);
-				await sql.run("INSERT INTO tome_feed_changes VALUES (?, ?, ?)", cursor.source, cursor.revision, payload);
-				if (row?.floor)
-					await sql.run(
-						"DELETE FROM tome_feed_changes WHERE source = ? AND revision <= ?",
-						cursor.source,
-						row.floor,
-					);
-				return cursor;
-			}),
+			retain,
+			name,
+		);
+		const cursor = parseObservationCursor(row);
+		const written = await sql.runCounted(
+			"INSERT INTO tome_feed_changes VALUES (?, ?, ?)",
+			cursor.source,
+			cursor.revision,
+			payload,
+		);
+		if (written !== 1) throw new Error("Change feed insert failed");
+		if (row?.floor)
+			await sql.run("DELETE FROM tome_feed_changes WHERE source = ? AND revision <= ?", cursor.source, row.floor);
+		return cursor;
+	}
+	return {
+		writeIn,
+		write: (mutate) => db.transaction((sql) => writeIn(sql, mutate)),
 		async read(after) {
 			const resume = after === undefined ? undefined : parseObservationCursor(after);
 			return readTransaction<ChangeBatch<T>>(async (sql) => {
+				await grant(sql, "read");
 				const row = await sql.get<ObservationCursor & { floor: number }>(
 					"SELECT source, revision, floor FROM tome_feeds WHERE name = ?",
 					name,

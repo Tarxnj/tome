@@ -16,64 +16,68 @@ export function createContextKey<T>(description: string): ContextKey<T> {
 	return Object.freeze({ token: Symbol(description) });
 }
 
-const cancellation = createContextKey<AbortSignal | undefined>("objects.abortSignal");
-const tracing = createContextKey<TelemetrySpan>("objects.telemetry");
+type Binding = { parent: Context; token: symbol; value?: unknown };
+const cancellation = Symbol("objects.abortSignal");
+const tracing = Symbol("objects.telemetry");
 
-abstract class ContextBase implements Context {
-	abstract value<T>(key: ContextKey<T>): T | undefined;
-	abstract toString(): string;
-	get abortSignal(): AbortSignal | undefined {
-		return this.value(cancellation);
+// Signal and span are public context fields. An embedding application can
+// provide them without participating in our key lookup.
+class Scope<S extends TelemetrySpan> implements Context {
+	readonly #source: string | Binding;
+	readonly #signal: AbortSignal | undefined;
+	readonly #span: S;
+	constructor(source: string | Binding, signal: AbortSignal | undefined, span: S) {
+		this.#source = source;
+		this.#signal = signal;
+		this.#span = span;
 	}
-	get telemetry(): TelemetrySpan {
-		return this.value(tracing) ?? NOOP_TELEMETRY_CONTEXT;
-	}
-}
 
-class EmptyContext extends ContextBase {
-	readonly #label: string;
-	constructor(label: string) {
-		super();
-		this.#label = label;
+	get abortSignal() {
+		return this.#signal;
 	}
-	value<T>(_key: ContextKey<T>): T | undefined {
-		return undefined;
+	get telemetry() {
+		return this.#span;
 	}
+
+	value<T>(key: ContextKey<T>): T | undefined {
+		let owner: Context = this;
+		while (owner instanceof Scope) {
+			const link: string | Binding = owner.#source;
+			if (typeof link === "string") return undefined;
+			if (key.token === link.token) return link.value as T;
+			owner = link.parent;
+		}
+		return owner.value(key);
+	}
+
 	toString(): string {
-		return this.#label;
+		const labels: string[] = [];
+		let owner: Context | string = this;
+		while (owner instanceof Scope) {
+			const link: string | Binding = owner.#source;
+			if (typeof link === "string") {
+				owner = link;
+				break;
+			}
+			labels.push(`.WithValue(${link.token.description ?? "anonymous"})`);
+			owner = link.parent;
+		}
+		return String(owner) + labels.reverse().join("");
 	}
 }
 
-class ValueContext<T> extends ContextBase {
-	readonly #parent: Context;
-	readonly #key: ContextKey<T>;
-	readonly #stored: T;
-	constructor(parent: Context, key: ContextKey<T>, stored: T) {
-		super();
-		this.#parent = parent;
-		this.#key = key;
-		this.#stored = stored;
-	}
-	value<Value>(requested: ContextKey<Value>): Value | undefined {
-		return requested.token === this.#key.token ? (this.#stored as unknown as Value) : this.#parent.value(requested);
-	}
-	toString(): string {
-		return `${this.#parent}.WithValue(${this.#key.token.description ?? "anonymous"})`;
-	}
-}
-
-export const BACKGROUND_CONTEXT: Context = new EmptyContext("[Context BACKGROUND_CONTEXT]");
-export const TODO_CONTEXT: Context = new EmptyContext("[Context TODO_CONTEXT]");
+export const BACKGROUND_CONTEXT: Context = new Scope("[Context BACKGROUND_CONTEXT]", undefined, NOOP_TELEMETRY_CONTEXT);
+export const TODO_CONTEXT: Context = new Scope("[Context TODO_CONTEXT]", undefined, NOOP_TELEMETRY_CONTEXT);
 
 export function withContextValue<T>(key: ContextKey<T>, stored: T, parent: Context): Context {
-	return new ValueContext(parent, key, stored);
+	return new Scope({ parent, token: key.token, value: stored }, parent.abortSignal, parent.telemetry);
 }
 
 export function withTelemetry<T extends TelemetrySpan>(
 	telemetry: T,
 	context: Context,
 ): Context & { readonly telemetry: T } {
-	return withContextValue(tracing, telemetry, context) as Context & { readonly telemetry: T };
+	return new Scope({ parent: context, token: tracing }, context.abortSignal, telemetry);
 }
 
 export function traceIn<T>(
@@ -86,15 +90,12 @@ export function traceIn<T>(
 
 export function withAbortSignal(signal: AbortSignal, parent: Context): Context {
 	const inherited = parent.abortSignal;
-	return withContextValue(
-		cancellation,
-		inherited === undefined ? signal : AbortSignal.any([inherited, signal]),
-		parent,
-	);
+	const combined = inherited === undefined ? signal : AbortSignal.any([inherited, signal]);
+	return new Scope({ parent, token: cancellation }, combined, parent.telemetry);
 }
 
 export function withoutAbortSignal(parent: Context): Context {
-	return withContextValue(cancellation, undefined, parent);
+	return new Scope({ parent, token: cancellation }, undefined, parent.telemetry);
 }
 
 export function withCancel(parent: Context): {

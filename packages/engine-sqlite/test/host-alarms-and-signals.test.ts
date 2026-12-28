@@ -824,19 +824,25 @@ it("shares an in-flight scan and one follow-up across concurrent alarm deliverie
 	const engine = await SqliteDurableEngine.open(db, { hostTimers: false, ownsDb: true });
 	try {
 		engine.register({ workflows: [{ name: "flush", run: async () => "ok" }], activities: {} });
-		const transact = db.transaction.bind(db);
-		const transactions = vi.spyOn(db, "transaction");
+		const read = db.all.bind(db);
+		const reads = vi.spyOn(db, "all");
 		await engine.drive();
-		const oneScan = transactions.mock.calls.length;
-		expect(oneScan).toBeGreaterThan(0);
-		transactions.mockClear();
-		transactions.mockImplementation((operation) => {
-			if (transactions.mock.calls.length > oneScan * 2) void engine.close();
-			return transact(operation);
+		expect(reads).toHaveBeenCalledTimes(1);
+		reads.mockClear();
+		const deliver = () => Array.from({ length: 12 }, () => engine.drive());
+		const deliveries = deliver();
+		await Promise.all(deliveries);
+		expect(reads).toHaveBeenCalledTimes(1);
+
+		reads.mockClear();
+		reads.mockImplementationOnce((sql, ...params) => {
+			deliveries.push(...deliver());
+			return read(sql, ...params);
 		});
-		const deliveries = Array.from({ length: 12 }, () => engine.drive());
+		await engine.drive();
+		expect(deliveries).toHaveLength(24);
 		expect(await Promise.all(deliveries)).toEqual(deliveries.map(() => ({ active: false })));
-		expect(transactions.mock.calls.length).toBeLessThanOrEqual(oneScan * 2);
+		expect(reads).toHaveBeenCalledTimes(2);
 	} finally {
 		await engine.close();
 	}

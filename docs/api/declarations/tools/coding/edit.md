@@ -8,7 +8,7 @@ Source: [`packages/tools/src/coding/edit.ts`](../../../../../packages/tools/src/
 
 Kind: type.
 
-[Source declaration](../../../../../packages/tools/src/coding/edit.ts#L25).
+[Source declaration](../../../../../packages/tools/src/coding/edit.ts#L26).
 
 ```ts
 export type EditToolDetails = {
@@ -23,7 +23,7 @@ export type EditToolDetails = {
 
 Kind: type.
 
-[Source declaration](../../../../../packages/tools/src/coding/edit.ts#L24).
+[Source declaration](../../../../../packages/tools/src/coding/edit.ts#L25).
 
 ```ts
 export type EditToolInput = Static<typeof parameters>;
@@ -35,7 +35,7 @@ Referenced declarations: [`parameters`](edit.md#symbol-parameters).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/tools/src/coding/edit.ts#L56).
+[Source declaration](../../../../../packages/tools/src/coding/edit.ts#L57).
 
 ```ts
 export declare function createEditTool(): import("@tome/agent").ToolRegistration<Type.TObject<{
@@ -53,7 +53,7 @@ Referenced declarations: [`EditToolDetails`](edit.md#symbol-edittooldetails), [`
 
 Kind: value.
 
-[Source declaration](../../../../../packages/tools/src/coding/edit.ts#L9).
+[Source declaration](../../../../../packages/tools/src/coding/edit.ts#L10).
 
 ```ts
 declare const parameters: Type.TObject<{

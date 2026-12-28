@@ -37,7 +37,6 @@
 		"@tome/images": "0.0.1",
 		"@tome/mcp": "0.0.1",
 		"@tome/telemetry": "0.0.1",
-		"@tome/tables": "0.0.1",
 		"@tome/tools": "0.0.1",
 		"@tome/shared": "0.0.1",
 		"diff": "9.0.0",

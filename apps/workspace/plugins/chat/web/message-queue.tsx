@@ -2,9 +2,11 @@ import { useLabels } from "@/lib/language";
 import { Alert02Icon, ArrowDown01Icon, ArrowTurnForwardIcon, Clock01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { AgentRequest, ChannelDetail } from "@tome/shared";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { sendingDraft, type useConversationDraft } from "./conversation-draft";
 import { Button } from "@/components/ui/primitives";
 import { CopyButton } from "@/components/copy-button";
+import { WorkspaceOutlet } from "@/extensions/workspace-parts";
 
 type Pending = NonNullable<ChannelDetail["messageQueue"]>;
 export type QueuedInput = Pending[number];
@@ -20,6 +22,32 @@ export function groupMessages(messages: ChannelDetail["messageQueue"]): MessageQ
 	return byThread;
 }
 
+export function SendingMessage({
+	editor,
+	waiting,
+}: {
+	editor: ReturnType<typeof useConversationDraft>;
+	waiting: ChannelDetail["messageQueue"];
+}) {
+	const t = useLabels();
+	const draft = useSyncExternalStore(editor.input.subscribe, () => sendingDraft(editor, waiting));
+	if (!draft) return null;
+	return (
+		<div role="status" className="flex gap-2 py-1.5 px-2 text-xs text-muted-foreground">
+			<span className="shrink-0">
+				{draft.delivery === "followUp" ? t("Sending follow-up…") : t("Sending correction…")}
+			</span>
+			<span className="truncate text-foreground">
+				{draft.text.trim() || (draft.skillSlug ? `/${draft.skillSlug}` : draft.attachments[0]?.filename)}
+			</span>
+		</div>
+	);
+}
+
+function queueKey(message: QueuedInput | AgentRequest) {
+	return "nonce" in message ? message.nonce : message.submissionId;
+}
+
 export function MessageQueue<T extends QueuedInput | AgentRequest>({
 	messages,
 	role,
@@ -31,6 +59,18 @@ export function MessageQueue<T extends QueuedInput | AgentRequest>({
 }) {
 	const t = useLabels();
 
+	const scroll = useRef<HTMLElement>(null);
+	const following = useRef(true);
+	const tail = messages?.at(-1);
+	const latest = tail && queueKey(tail);
+	useLayoutEffect(() => {
+		const node = scroll.current;
+		if (latest === undefined) {
+			following.current = true;
+			return;
+		}
+		if (node && following.current && !node.querySelector("details[open]")) node.scrollTop = node.scrollHeight;
+	}, [latest]);
 	if (!messages?.length) return null;
 	const name = messages.every((message) => "status" in message && message.status === "unanswered")
 		? t("Unsent messages")
@@ -39,11 +79,15 @@ export function MessageQueue<T extends QueuedInput | AgentRequest>({
 		<section
 			aria-label={role ? t("{queue} for {role}", { queue: name, role }) : name}
 			aria-live="polite"
+			ref={scroll}
+			onScroll={({ currentTarget: node }) => {
+				following.current = node.scrollHeight - node.scrollTop - node.clientHeight < 2;
+			}}
 			className="my-1.5 max-h-[min(22dvh,10rem)] overflow-y-auto overscroll-contain rounded-xl border border-border/70 bg-secondary/45 px-3 text-[13px]"
 		>
 			<ol className="divide-y divide-border/60">
 				{messages.map((message) => (
-					<li key={"nonce" in message ? message.nonce : message.submissionId}>
+					<li key={queueKey(message)}>
 						<QueueItem
 							message={message}
 							withdraw={
@@ -151,6 +195,17 @@ function QueueItem({
 					</Button>
 				)}
 				{stopped && content && <CopyButton text={content} label={t("Copy unsent message")} />}
+				<div className="flex w-full min-w-0 flex-wrap items-center gap-2 empty:hidden">
+					<WorkspaceOutlet
+						slot="Queue"
+						value={{
+							channelId: "nonce" in message ? null : message.channelId,
+							message,
+							delivery,
+							status: status ?? "queued",
+						}}
+					/>
+				</div>
 			</div>
 		</details>
 	);

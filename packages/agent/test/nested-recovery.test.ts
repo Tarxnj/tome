@@ -3,10 +3,12 @@ import { Type } from "@tome/ai";
 import { it, expect, vi } from "vitest";
 import { defineTool, InProcessEngine } from "../src/index.ts";
 import { toolHarness } from "./tool-harness.ts";
+import { NESTED_TOOL_WORKFLOW } from "../src/execution/workflow-steps.ts";
 import { waitForToolPark } from "../src/execution/parking.ts";
 import type { AgentActivityMap, ToolWakePayload } from "../src/workflows/index.ts";
 
 const pending = "nested-started:run:test:turn:0:tool:outer:exec:0:reply";
+const currentPending = 'nested-started-v3:["run:test","turn:0:tool:outer:exec:0","reply"]';
 const childId = "run:test:nested:prev";
 const original = { name: "fetch", args: {}, arguments: {}, replay: "unsafe", invocationId: "prev" };
 const gate = { index: 0, sleep: { until: 5 } };
@@ -200,7 +202,7 @@ it.each(["prior", "simultaneous"])("rejects a %s claim on the same key for a dif
 		else {
 			const save = h.store.putMemo.bind(h.store);
 			vi.spyOn(h.store, "putMemo").mockImplementation(async (key, value, options, ctx) => {
-				if (key === pending) await save(pending, other);
+				if (key === currentPending) await save(currentPending, other);
 				return save(key, value, options, ctx);
 			});
 		}
@@ -216,12 +218,14 @@ it.each([
 	{ value: original, outcome: "interrupted" },
 	{ value: { ...original, invocationId: null }, outcome: "invalid" },
 	{ value: { ...original, invocationId: "" }, outcome: "invalid" },
+	{ value: { ...original, usageKey: null }, outcome: "invalid" },
+	{ value: { ...original, usageKey: "" }, outcome: "invalid" },
 ])("checks a concurrently saved intent before launch ($outcome)", async ({ value: claim, outcome }) => {
 	const h = await setup();
 	try {
 		const save = h.store.putMemo.bind(h.store);
 		vi.spyOn(h.store, "putMemo").mockImplementation(async (key, value, options, ctx) => {
-			if (key === pending) await save(pending, claim);
+			if (key === currentPending) await save(currentPending, claim);
 			return save(key, value, options, ctx);
 		});
 		await h.run();
@@ -352,7 +356,7 @@ it("continues a tool when the progress checkpoint fails and reports the failure"
 	}
 });
 
-it.each(["unchanged", "other child", "other outcome"])(
+it.each(["unchanged", "other child", "other outcome", "missing outcome"])(
 	"checks a stored join on engines without a native child selector (%s)",
 	async (mode) => {
 		const engine = new InProcessEngine();
@@ -382,7 +386,10 @@ it.each(["unchanged", "other child", "other outcome"])(
 							? h.activities["tool.joinWake"]
 							: async () => ({
 									kind: "children",
-									outcomes: [{ runId: mode === "other child" ? "b" : "a", status: "cancelled" }],
+									outcomes:
+										mode === "missing outcome"
+											? []
+											: [{ runId: mode === "other child" ? "b" : "a", status: "cancelled" }],
 								}),
 				},
 			});
@@ -404,3 +411,123 @@ it.each(["unchanged", "other child", "other outcome"])(
 		}
 	},
 );
+
+it("does not cancel the only child or run an empty wait, and detects a failed deadline", async () => {
+	const engine = new InProcessEngine();
+	const parent: WorkflowDefinition<null, ToolWakePayload, AgentActivityMap> = {
+		name: "parent",
+		async run(ctx) {
+			const idle = await waitForToolPark(ctx, "pause", "wake", { kind: "sleep" });
+			expect(idle).toEqual({ kind: "timeout" });
+			const empty = await waitForToolPark(ctx, "empty", "collect", { kind: "wait", runIds: [] });
+			expect(empty).toEqual({ kind: "children", outcomes: [] });
+			await ctx.startChild("start", { runId: "ready", workflow: "quick", input: null });
+			const only = await waitForToolPark(ctx, "one", "take", {
+				kind: "wait",
+				runIds: ["ready"],
+				policy: "any",
+				cancelRemaining: true,
+			});
+			expect(only).toEqual({
+				kind: "children",
+				outcomes: [{ runId: "ready", status: "completed", value: "value" }],
+			});
+			await ctx.startChild("slow", { runId: "later", workflow: "slow", input: null, parentClosePolicy: "cancel" });
+			return waitForToolPark(ctx, "clock", "deadline", { kind: "wait", runIds: ["later"], policy: "any", until: 5 });
+		},
+	};
+	try {
+		engine.register({
+			workflows: [
+				parent,
+				{ name: "quick", run: async () => "value" },
+				{
+					name: "slow",
+					run: async (ctx) => {
+						await ctx.sleepUntil("sleep", Date.now() + 60000);
+						return null;
+					},
+				},
+				{
+					name: NESTED_TOOL_WORKFLOW,
+					run: async () => {
+						throw Error("clock stopped");
+					},
+				},
+			],
+			activities: {},
+		});
+		await engine.startRun({ runId: "parent", workflow: "parent", input: null });
+		expect(await engine.waitForRun("parent", AbortSignal.timeout(5000))).toMatchObject({
+			status: "failed",
+			error: { message: "Tool deadline did not complete" },
+		});
+	} finally {
+		await engine.close();
+	}
+});
+
+it.each(["previous", "concurrent", "changing"])(
+	"reattaches to an already running unsafe child with a %s claim",
+	async (mode) => {
+		const h = await setup();
+		try {
+			h.get.mockResolvedValue({ status: "running" });
+			if (mode === "previous") await h.store.putMemo(pending, original);
+			else if (mode === "changing") {
+				await h.store.putMemo(pending, { ...original, gate });
+				await h.store.putMemo(`nested-exec-started:${childId}:exec:0`, "claim");
+				h.get.mockResolvedValueOnce({ status: "cancelled" });
+			} else {
+				const save = h.store.putMemo.bind(h.store);
+				vi.spyOn(h.store, "putMemo").mockImplementation(async (key, value, options, ctx) => {
+					if (key === currentPending) await save(currentPending, original);
+					return save(key, value, options, ctx);
+				});
+			}
+			await h.run();
+			expect(h.errors).toEqual([]);
+			expect(h.requests).toEqual([childId]);
+			expect(await h.store.getMemo(`nested-retry:${childId}`)).toBeUndefined();
+		} finally {
+			await h.close();
+		}
+	},
+);
+
+it("does not start a child if the store acknowledges an empty intent", async () => {
+	const h = await setup();
+	try {
+		const save = h.store.putMemo.bind(h.store);
+		vi.spyOn(h.store, "putMemo").mockImplementation(async (key, value, options, ctx) => {
+			if (key === currentPending) return undefined;
+			return save(key, value, options, ctx);
+		});
+		await h.run();
+		expect(h.requests).toEqual([]);
+		expect(h.errors).toMatchObject([{ message: "Missing committed tool intent" }]);
+	} finally {
+		await h.close();
+	}
+});
+
+it.each(["explicit", "default"])("saves the %s cancellation message for a nested call", async (mode) => {
+	const h = await setup();
+	try {
+		await h.invoke(0, undefined, async (_, options) => ({
+			runId: options.runId,
+			cancel: async () => {},
+			result: async () => ({ status: "cancelled", ...(mode === "explicit" ? { reason: "withdrawn" } : {}) }),
+		}));
+		expect(h.replies).toMatchObject([
+			{
+				isError: true,
+				diagnostics: [
+					{ code: "aborted", message: mode === "explicit" ? "withdrawn" : "Nested tool was cancelled" },
+				],
+			},
+		]);
+	} finally {
+		await h.close();
+	}
+});

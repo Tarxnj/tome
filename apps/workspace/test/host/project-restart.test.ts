@@ -9,7 +9,7 @@ import { expect, it } from "vitest";
 import { createTomeServer } from "../../src/http/http-server.js";
 
 it.skipIf(process.platform === "win32")(
-	"shares only the saved project draft across a host process restart",
+	"shares the saved project draft and keeps line comments private across a host process restart",
 	async () => {
 		const dataDir = await mkdtemp(join(tmpdir(), "tome-export-"));
 		const origin = "https://review.example";
@@ -37,6 +37,7 @@ it.skipIf(process.platform === "win32")(
 					chat: Type.String(),
 					port: Type.Integer({ minimum: 1, maximum: 65535 }),
 					folder: Type.String(),
+					reviewPath: Type.String(),
 					link: Type.String(),
 					file: Type.String(),
 				}),
@@ -67,6 +68,15 @@ it.skipIf(process.platform === "win32")(
 				const download = await fetch(`${root}/files/${result.file}`, { headers: { origin, cookie } });
 				expect(download.status).toBe(200);
 				expect(await download.text()).toBe("<h1>Shared draft</h1>");
+				const guest = await fetch(`http://127.0.0.1:${host.phonePort}${result.reviewPath}`, {
+					headers: { origin, cookie },
+				});
+				expect(guest.status).toBe(401);
+				const review = await fetch(host.url + result.reviewPath, { headers: { "x-tome-token": host.token } });
+				expect(await review.json()).toMatchObject({
+					patch: expect.stringContaining("+<h1>Shared draft</h1>"),
+					threads: [{ posts: [{ body: "Private review note" }] }],
+				});
 			} finally {
 				await host.close();
 			}

@@ -1,3 +1,4 @@
+import type { Provider } from "@tome/ai";
 import type { Extension, ToolRegistration } from "@tome/agent";
 import { readToolViews, readUiExtensions, type ToolView, type UiExtension } from "@tome/shared";
 import type { ApprovalPolicy } from "../../plugins/approvals/server/approval-extension.js";
@@ -14,6 +15,8 @@ export type ExtensionBundle = {
 /** Agent contributions the workspace can render, including optional panels, tool views and approval policy. */
 export type AgentExtension = Extension & {
 	readonly bundle?: ExtensionBundle;
+	/** Model providers under plugin.<name> or plugin.<name>.<suffix>, loaded on the host and in chat workers. */
+	readonly providers?: readonly Provider[];
 	/** Public Markdown offered through lookup_docs while the extension is available. */
 	readonly documentation?: string;
 	readonly approvalPolicy?: ApprovalPolicy;

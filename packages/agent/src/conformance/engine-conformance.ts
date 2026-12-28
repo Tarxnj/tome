@@ -29,8 +29,16 @@ export function registerEngineConformance(
 					},
 				};
 				engine.register({ workflows: [workflow], activities: { ["__proto__"]: async () => "original" } });
-				const replacement = { ...workflow, run: async () => "replaced" };
-				const signal = { name: "event", parse: () => null };
+				const signal = { name: "event", parse: (value: unknown) => String(value).toUpperCase() };
+				const replacement: WorkflowDefinition = {
+					...workflow,
+					signals: [signal],
+					async run(ctx) {
+						const wake = await ctx.waitForSignal("ready", [{ signal: "event", key: "next" }]);
+						assert.equal(wake.kind, "signal");
+						return wake.value;
+					},
+				};
 				for (const invalid of [{ version: 0 }, { signals: [signal, signal] }]) {
 					await assert.rejects(
 						async () =>
@@ -45,6 +53,13 @@ export function registerEngineConformance(
 				assert.deepEqual(await engine.waitForRun("registry", AbortSignal.timeout(runCompletionTimeoutMs)), {
 					status: "completed",
 					value: "original",
+				});
+				engine.register({ workflows: [replacement], activities: {} });
+				await engine.startRun({ runId: "updated", workflow: workflow.name, input: null });
+				await engine.sendSignal({ runId: "updated", signal: "event", key: "next", payload: "changed" });
+				assert.deepEqual(await engine.waitForRun("updated", AbortSignal.timeout(runCompletionTimeoutMs)), {
+					status: "completed",
+					value: "CHANGED",
 				});
 			});
 		});
@@ -122,10 +137,9 @@ export function registerEngineConformance(
 					AbortSignal.timeout(runCompletionTimeoutMs),
 				);
 				assert.equal(outcome.status, "completed");
-				if (outcome.status === "completed") {
-					assert.equal(outcome.value.doubled, (21 + winner) * 2);
-					assert.equal(typeof outcome.value.id, "string");
-				}
+
+				assert.equal(outcome.value.doubled, (21 + winner) * 2);
+				assert.equal(typeof outcome.value.id, "string");
 				assert.equal(stepCalls, 1);
 			});
 		});
@@ -228,11 +242,10 @@ export function registerEngineConformance(
 								await wfCtx.waitForSignal("block", [{ signal: "never", key: "y" }]);
 								return "done";
 							} catch (error) {
-								if (wfCtx.signal.aborted) {
-									await withCleanup(wfCtx, async (scope) => {
-										await scope.step("cleanup", "cleanup", null);
-									});
-								}
+								assert.equal(wfCtx.signal.aborted, true, "parent interrupted without a cancellation signal");
+								await withCleanup(wfCtx, async (scope) => {
+									await scope.step("cleanup", "cleanup", null);
+								});
 								throw error;
 							}
 						},
@@ -481,9 +494,6 @@ export function registerEngineConformance(
 				runtime.subscribe((event) => {
 					if (event.type === "tool_parked") parked.resolve(event.runId);
 				});
-				let parkedRun: string | undefined;
-				let abort: Promise<void> | undefined;
-				let abortTimer: ReturnType<typeof setTimeout> | undefined;
 				try {
 					const conv = await runtime.createConversation({
 						agent: {
@@ -497,20 +507,24 @@ export function registerEngineConformance(
 					await conv.followUp("Follow-up");
 					firstRelease.resolve();
 					assert.equal((await first.wait()).status, "unanswered");
-					parkedRun = await parked.promise;
-					abort = conv.abort("stop follow-up");
-					await Promise.race([
-						abort,
-						new Promise((_, reject) => {
-							abortTimer = setTimeout(() => reject(new Error("Chained abort did not finish")), 2_000);
-						}),
-					]);
-					assert.equal(cancelled, true);
+					const parkedRun = await parked.promise;
+					const abort = conv.abort("stop follow-up");
+					let abortTimer: ReturnType<typeof setTimeout> | undefined;
+					try {
+						await Promise.race([
+							abort,
+							new Promise((_, reject) => {
+								abortTimer = setTimeout(() => reject(new Error("Chained abort did not finish")), 2_000);
+							}),
+						]);
+						assert.equal(cancelled, true);
+					} finally {
+						clearTimeout(abortTimer);
+						// Release the recovery wait without blocking forever on an unresponsive cancellation.
+						await engine.sendSignal({ runId: parkedRun, signal: "go", key: "k", payload: null });
+					}
 				} finally {
-					if (abortTimer !== undefined) clearTimeout(abortTimer);
 					firstRelease.resolve();
-					if (parkedRun) await engine.sendSignal({ runId: parkedRun, signal: "go", key: "k", payload: null });
-					if (abort) await abort;
 					await runtime.close();
 				}
 			});

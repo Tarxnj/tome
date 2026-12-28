@@ -181,26 +181,21 @@ export function queuedDatabase(
 		close: () =>
 			(closePromise ??= queue.hold(async () => {
 				closed = true;
-				let closeError: unknown;
+				const errors: unknown[] = [];
 				try {
 					handle.close();
 				} catch (error) {
-					closeError = error;
+					errors.push(error);
 				}
-				let pauseError: unknown;
 				try {
+					// Never transfer ownership while this worker may still hold file handles.
 					pause();
-				} catch (error) {
-					pauseError = error;
-				}
-				if (pauseError === undefined) {
 					await release();
+				} catch (error) {
+					errors.push(error);
 				}
-				if (closeError !== undefined && pauseError !== undefined) {
-					throw new AggregateError([closeError, pauseError], "SQLite close and VFS pause failed");
-				}
-				if (closeError !== undefined) throw closeError;
-				if (pauseError !== undefined) throw pauseError;
+				if (errors.length === 1) throw errors[0];
+				if (errors.length > 1) throw new AggregateError(errors, "SQLite close and VFS pause failed");
 			})),
 	};
 }

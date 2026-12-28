@@ -1,3 +1,5 @@
+import { defineObject } from "@tome/spine/objects";
+import { ProcessSample, SessionReport } from "@tome/spine/protocol";
 import { Type, type Static } from "typebox";
 
 const opaqueId = Type.String({ pattern: "^[a-f0-9]{16}$", maxLength: 16 });
@@ -61,3 +63,14 @@ export const TraceSummarySchema = Type.Object(
 export type TraceSummary = Static<typeof TraceSummarySchema>;
 export const TraceListSchema = Type.Array(TraceSummarySchema, { maxItems: 1000 });
 export const TraceEntriesSchema = Type.Array(StepTimingSchema, { maxItems: 1000 });
+export const workerActivity = defineObject({
+	name: "workspace.workers",
+	version: 1,
+	key: Type.Literal("local"),
+	view: Type.Object(
+		{ host: ProcessSample, pool: Type.Union([SessionReport, Type.Null()]), at: integer },
+		{ additionalProperties: false },
+	),
+	methods: {},
+});
+export type WorkerActivity = Static<typeof workerActivity.view>;

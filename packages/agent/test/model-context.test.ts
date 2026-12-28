@@ -1,3 +1,4 @@
+import { fauxAssistantMessage } from "@tome/ai";
 import { describe, expect, it } from "vitest";
 import { expectPresent } from "../../../test/expect-present.ts";
 import {
@@ -208,6 +209,24 @@ it("replays numeric untagged keys in the desired order without rewriting them ev
 		await apply();
 		await store.appendEntries(id, [{ kind: "cut", head: "self" }]);
 		await apply();
+	} finally {
+		await store.close();
+	}
+});
+
+it("keeps a later instruction behind an assistant reply when the original system entry is empty", async () => {
+	const store = new MemoryConversationStore();
+	try {
+		const { id } = await store.createConversation();
+		const system = { role: "system", content: "later", timestamp: 2 } as const;
+		const reply = fauxAssistantMessage("first");
+		const cache = new ContextCache();
+		await store.appendEntries(id, [{ kind: SystemEntry.kind }, { kind: "reply", model: [reply] }]);
+		await readContext(store, id, { cache });
+		await store.appendEntries(id, [{ kind: SystemEntry.kind, model: [system] }]);
+		const appended = await readContext(store, id, { cache });
+		expect(appended.messages).toEqual([reply, system]);
+		expect((await readContext(store, id)).messages).toEqual(appended.messages);
 	} finally {
 		await store.close();
 	}

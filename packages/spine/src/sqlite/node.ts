@@ -10,6 +10,7 @@ import { readOnly } from "./read-only.ts";
 import { OperationQueue } from "./operation-queue.ts";
 
 type PathWriteLock = {
+	readonly key: string;
 	readonly queue: OperationQueue;
 	refs: number;
 };
@@ -20,18 +21,11 @@ const MAX_SYNC_BUSY_SLICE_MS = 25;
 function acquirePathWriteLock(key: string): PathWriteLock {
 	let entry = pathWriteLocks.get(key);
 	if (!entry) {
-		entry = { queue: new OperationQueue(), refs: 0 };
+		entry = { key, queue: new OperationQueue(), refs: 0 };
 		pathWriteLocks.set(key, entry);
 	}
 	entry.refs++;
 	return entry;
-}
-
-function releasePathWriteLock(key: string): void {
-	const entry = pathWriteLocks.get(key);
-	if (!entry) return;
-	entry.refs--;
-	if (entry.refs <= 0) pathWriteLocks.delete(key);
 }
 
 function sqliteDirectory(path: string): string | undefined {
@@ -107,8 +101,10 @@ abstract class Statements implements SqliteExecutor {
 		const statement = this.database.prepare(sql);
 		this.statements.set(sql, statement);
 		if (this.statements.size > 256) {
-			const oldest = this.statements.keys().next();
-			if (!oldest.done) this.statements.delete(oldest.value);
+			for (const oldest of this.statements.keys()) {
+				this.statements.delete(oldest);
+				break;
+			}
 		}
 		return statement;
 	}
@@ -167,7 +163,6 @@ export class NodeSqliteDatabase extends Statements implements SqliteDatabase {
 	readonly #writeScope = new AsyncLocalStorage<TransactionScope>();
 	readonly #mode: NodeSqliteMode;
 	readonly #busyBudgetMs: number;
-	readonly #writeLockKey?: string;
 	readonly #writeLock?: PathWriteLock;
 	readonly #groupCommit?: { readonly maxBatchSize: number; readonly maxDelayMs: number };
 	readonly #pendingBatch: GroupCommitEntry[] = [];
@@ -203,7 +198,6 @@ export class NodeSqliteDatabase extends Statements implements SqliteDatabase {
 			};
 		}
 		if (mode === "read-write" && lockKey !== undefined) {
-			this.#writeLockKey = lockKey;
 			this.#writeLock = acquirePathWriteLock(lockKey);
 		}
 	}
@@ -250,7 +244,7 @@ export class NodeSqliteDatabase extends Statements implements SqliteDatabase {
 	}
 
 	async #commitBatch(batch: GroupCommitEntry[]): Promise<void> {
-		const results: PromiseSettledResult<() => void>[] = [];
+		const results: ({ resolve: () => void } | { reject: GroupCommitEntry["reject"]; reason: unknown })[] = [];
 		try {
 			await this.#transaction("BEGIN IMMEDIATE", async () => {
 				for (const entry of batch) {
@@ -258,7 +252,7 @@ export class NodeSqliteDatabase extends Statements implements SqliteDatabase {
 					try {
 						const value = await entry.prepare();
 						await this.#execTransactionSql("RELEASE SAVEPOINT tome_gc");
-						results.push({ status: "fulfilled", value });
+						results.push({ resolve: value });
 					} catch (error) {
 						if (!this.database.isTransaction) throw error;
 						try {
@@ -267,7 +261,7 @@ export class NodeSqliteDatabase extends Statements implements SqliteDatabase {
 						} catch (rollbackError) {
 							throw new AggregateError([error, rollbackError], "SQLite savepoint rollback failed");
 						}
-						results.push({ status: "rejected", reason: error });
+						results.push({ reject: entry.reject, reason: error });
 					}
 				}
 			});
@@ -276,15 +270,13 @@ export class NodeSqliteDatabase extends Statements implements SqliteDatabase {
 		} catch (error) {
 			for (const [i, entry] of batch.entries()) {
 				const result = results[i];
-				entry.reject(result?.status === "rejected" ? result.reason : error);
+				entry.reject(result && "reason" in result ? result.reason : error);
 			}
 			return;
 		}
-		for (const [i, entry] of batch.entries()) {
-			const result = results[i];
-			if (!result) entry.reject(new Error("Missing grouped transaction result"));
-			else if (result.status === "fulfilled") result.value();
-			else entry.reject(result.reason);
+		for (const result of results) {
+			if ("resolve" in result) result.resolve();
+			else result.reject(result.reason);
 		}
 	}
 
@@ -390,7 +382,7 @@ export class NodeSqliteDatabase extends Statements implements SqliteDatabase {
 			await (this.#writeLock ? this.#writeLock.queue.run(close) : close());
 		} finally {
 			this.#writeScope.disable();
-			if (this.#writeLockKey !== undefined) releasePathWriteLock(this.#writeLockKey);
+			if (this.#writeLock && --this.#writeLock.refs === 0) pathWriteLocks.delete(this.#writeLock.key);
 		}
 	}
 	#schedule<T>(write: boolean, operation: () => Promise<T>): Promise<T> {
@@ -601,3 +593,4 @@ async function snapshotDatabase(
 		throw error;
 	}
 }
+export { tryProcessLock, processLockHeld, type ProcessLock } from "./ownership.ts";

@@ -4,7 +4,7 @@ import { type FSWatcher, watch } from "node:fs";
 import { lstat, readdir, readFile, readlink, stat, statfs } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import type { Context } from "@tome/spine/context";
-import { FileError, type FileWatcher, type FileChange, type WatchTarget } from "../execution-env.ts";
+import { FileError, toError, type FileWatcher, type FileChange, type WatchTarget } from "../execution-env.ts";
 import { fileError } from "./file-operations.ts";
 
 export interface NodeWatchOptions {
@@ -24,7 +24,6 @@ interface Observed {
 }
 interface Inventory {
 	entries: Map<string, Observed>;
-	coverage: Map<string, string>;
 	extraWatches: Map<string, Observed>;
 }
 
@@ -43,8 +42,7 @@ function hidden(target: Target, name: string): boolean {
 }
 function relevant(target: Target, path: string): boolean {
 	if (!inside(path, target.path)) return false;
-	const subpath = relative(target.path, path);
-	const parts = subpath ? subpath.split(sep) : [];
+	const parts = relative(target.path, path).split(sep);
 	return (target.recursive || parts.length <= 1) && !parts.some((name) => hidden(target, name));
 }
 
@@ -71,7 +69,7 @@ async function preferredMode(targets: readonly Target[]): Promise<"polling" | "n
 export class NodeFileWatcher implements FileWatcher {
 	readonly #targets: readonly Target[];
 	readonly #callback: (change: FileChange) => void;
-	readonly #options: NodeWatchOptions;
+	readonly #options: Required<Pick<NodeWatchOptions, "maxDirectories" | "pollIntervalMs">>;
 	readonly #handles = new Map<string, { identity: string; handle: FSWatcher }>();
 	readonly #eventPaths = new Set<string>();
 	#extraWatches = new Map<string, Observed>();
@@ -139,7 +137,7 @@ export class NodeFileWatcher implements FileWatcher {
 	#poll(): void {
 		if (this.#closed || this.#mode !== "polling") return;
 		clearTimeout(this.#timer);
-		this.#timer = setTimeout(() => this.#request(), this.#options.pollIntervalMs ?? 2000);
+		this.#timer = setTimeout(() => this.#request(), this.#options.pollIntervalMs);
 	}
 	#request(): void {
 		if (this.#closed) return;
@@ -163,7 +161,7 @@ export class NodeFileWatcher implements FileWatcher {
 										(error.code === "EACCES" || error.code === "EPERM")
 										? "permission_denied"
 										: "invalid",
-									error instanceof Error ? error.message : String(error),
+									toError(error).message,
 								),
 				});
 				this.#stop();
@@ -174,10 +172,14 @@ export class NodeFileWatcher implements FileWatcher {
 		})();
 	}
 	#reported(path: string): string {
-		if (this.#targets.some((target) => inside(path, target.path))) return path;
-		return this.#targets.find((target) => inside(target.path, path))?.path ?? path;
+		let reported = path;
+		for (const target of this.#targets) {
+			if (inside(path, target.path)) return path;
+			if (reported === path && inside(target.path, path)) reported = target.path;
+		}
+		return reported;
 	}
-	#event(path: string, unknownName = false): void {
+	#event(path: string, unknownName: boolean): void {
 		if (this.#closed) return;
 		const inScope = this.#targets.some((target) => inside(target.path, path) || relevant(target, path));
 		const inExtra = this.#extraWatches.has(path) || this.#extraWatches.has(dirname(path));
@@ -191,7 +193,7 @@ export class NodeFileWatcher implements FileWatcher {
 	}
 	async #inventory(): Promise<Inventory> {
 		const entries = new Map<string, Observed>();
-		const coverage = new Map<string, string>();
+
 		const extraWatches = new Map<string, Observed>();
 		const directories = new Set<string>();
 		const roots = new Set<string>();
@@ -265,7 +267,7 @@ export class NodeFileWatcher implements FileWatcher {
 			};
 			if (follow || previous === undefined || (!roots.has(path) && ancestorFor === undefined))
 				entries.set(path, entry);
-			if (directory && (follow || ancestorFor !== undefined)) coverage.set(path, identity);
+
 			return entry;
 		};
 		for (const target of this.#targets) {
@@ -276,14 +278,12 @@ export class NodeFileWatcher implements FileWatcher {
 			if (linkStats?.isSymbolicLink()) await observeSymlinkChain(target.path);
 			if (!root) continue;
 			if (!root.directory) {
-				if (linkStats?.isSymbolicLink()) coverage.set(target.path, root.identity);
+				if (linkStats?.isSymbolicLink()) extraWatches.set(target.path, root);
 				continue;
 			}
 			const walk = async (path: string, first: boolean): Promise<void> => {
-				const entry = entries.get(path);
-				if (entry) coverage.set(path, entry.identity);
 				directories.add(path);
-				if (directories.size > (this.#options.maxDirectories ?? 10000))
+				if (directories.size > this.#options.maxDirectories)
 					throw new FileError("invalid", `Watched paths exceed ${this.#options.maxDirectories} directories`);
 				let names: string[];
 				try {
@@ -302,34 +302,36 @@ export class NodeFileWatcher implements FileWatcher {
 			};
 			await walk(target.path, true);
 		}
-		return { entries, coverage, extraWatches };
+		return { entries, extraWatches };
 	}
-	#install({ coverage, entries, extraWatches }: Inventory): boolean {
+	#install({ entries, extraWatches }: Inventory): boolean {
 		if (this.#closed || this.#mode !== "native") return false;
 		const perDirectory = process.platform === "linux" || process.platform === "android";
-		const wanted = new Map<string, boolean>();
-		for (const path of coverage.keys()) if (!entries.get(path)?.directory) wanted.set(path, false);
-		for (const path of extraWatches.keys()) if (!wanted.has(path)) wanted.set(path, false);
+		const wanted = new Map(extraWatches);
+		const recursivePaths = new Set<string>();
 		for (const target of this.#targets) {
-			for (const path of parents(target.path))
-				if (entries.get(path)?.directory && !wanted.has(path)) wanted.set(path, false);
-			if (!entries.get(target.path)?.directory) continue;
-			wanted.set(target.path, wanted.get(target.path) === true || (target.recursive === true && !perDirectory));
-			if (target.recursive && perDirectory)
+			for (const path of parents(target.path)) {
+				const ancestor = entries.get(path);
+				if (ancestor?.directory) wanted.set(path, ancestor);
+			}
+			const root = entries.get(target.path);
+			if (!root?.directory) continue;
+			wanted.set(target.path, root);
+			if (!target.recursive) continue;
+			if (!perDirectory) recursivePaths.add(target.path);
+			else
 				for (const [path, entry] of entries)
-					if (entry.directory && path !== target.path && inside(path, target.path)) wanted.set(path, false);
+					if (entry.directory && inside(path, target.path)) wanted.set(path, entry);
 		}
-		const watchEntry = (path: string) => entries.get(path) ?? extraWatches.get(path);
 		for (const [path, installed] of this.#handles)
-			if (!wanted.has(path) || watchEntry(path)?.identity !== installed.identity) {
+			if (wanted.get(path)?.identity !== installed.identity) {
 				installed.handle.close();
 				this.#handles.delete(path);
 			}
 		let added = false;
-		for (const [path, recursive] of wanted) {
+		for (const [path, entry] of wanted) {
 			if (this.#handles.has(path)) continue;
-			const entry = watchEntry(path);
-			if (entry === undefined) continue;
+			const recursive = recursivePaths.has(path);
 			const isDirectory = entry.directory;
 			try {
 				const handle = watch(path, { recursive, persistent: false }, (_event, name) =>
@@ -361,7 +363,6 @@ export class NodeFileWatcher implements FileWatcher {
 			error.code === "EPERM"
 		)
 			return false;
-		if (this.#mode === "polling") return false;
 		this.#mode = "polling";
 		for (const { handle } of this.#handles.values()) handle.close();
 		this.#handles.clear();

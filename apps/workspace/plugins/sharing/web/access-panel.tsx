@@ -1,15 +1,23 @@
 import { useLabels } from "@/lib/language";
-import { SharedDiscussionSchema, DiscussionReaderSchema } from "@tome/shared";
+import {
+	SharedDiscussionSchema,
+	DiscussionReaderSchema,
+	type Invite,
+	type Member,
+	type SharedDiscussion,
+	type SessionGrant,
+} from "@tome/shared";
 import { Type } from "typebox";
 import { InheritedAccess } from "./inherited-access";
 import { SessionPermissions } from "./session-permissions";
 import { ResponseError } from "@tome/spine/client";
-import type { Invite, Member, SharedDiscussion, SessionGrant } from "@tome/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { requestJson, requestData } from "@/lib/http-client";
 import { type DiscussionDraft, Discussion } from "./discussion";
 import { Button, Input, Modal } from "@/components/ui/primitives";
+import { WorkspaceOutlet } from "@/extensions/workspace-parts";
+import { isPairedDevice } from "@/lib/session-token";
 
 function Role({
 	role,
@@ -679,6 +687,18 @@ export function ShareDialog({
 					</details>
 				)}
 			</div>
+			{data && !isPairedDevice() && (
+				<div className="mt-3 flex flex-wrap gap-2 empty:hidden">
+					<WorkspaceOutlet
+						slot="Share"
+						value={{
+							channelId,
+							memberCount: people.length,
+							onlineCount: people.filter((member) => member.online).length,
+						}}
+					/>
+				</div>
+			)}
 		</Modal>
 	);
 }

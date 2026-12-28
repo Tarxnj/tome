@@ -187,3 +187,107 @@ it("reports a failed peer notification without undoing the committed schedule", 
 		await db.close();
 	}
 });
+
+it("preserves the first disconnect while LISTEN is in flight, even when the request resolves", async () => {
+	const release = vi.fn();
+	const lost = new Error("connection dropped");
+	const connection = Object.assign(new EventEmitter(), {
+		release,
+		async query() {
+			connection.emit("notification", { channel: "jobs", payload: 42 });
+			connection.emit("error", lost);
+			connection.emit("end");
+			return { rows: [] };
+		},
+	});
+	const db = fromPgPool({
+		async query() {
+			return { rows: [] };
+		},
+		async connect() {
+			return connection;
+		},
+	});
+	const receive = vi.fn();
+	if (!db.listen) throw new Error("Expected a listener");
+	await expect(db.listen("jobs", receive)).rejects.toBe(lost);
+	expect(receive).not.toHaveBeenCalled();
+	expect(release).toHaveBeenCalledExactlyOnceWith(lost);
+	expect(connection.eventNames()).toEqual([]);
+});
+it("stops retrying when a pending pool reconnect fails after unsubscribe", async () => {
+	vi.useFakeTimers();
+	try {
+		const client = Object.assign(new EventEmitter(), { query: async () => ({ rows: [] }) });
+		const reconnect = Promise.withResolvers<PgLikeClient>();
+		const connect = vi.fn<PgLikePool["connect"]>().mockResolvedValueOnce(client).mockReturnValue(reconnect.promise);
+		const db = fromPgPool({ query: client.query, connect });
+		if (!db.listen) throw new Error("Expected a listener");
+		const stop = await db.listen("jobs", () => {});
+		client.emit("end");
+		await vi.advanceTimersByTimeAsync(100);
+		expect(connect).toHaveBeenCalledTimes(2);
+		const closing = stop();
+		reconnect.reject(new Error("offline"));
+		await closing;
+		expect(vi.getTimerCount()).toBe(0);
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+it("keeps a single LISTEN connection if the consumer throws while catching up", async () => {
+	vi.useFakeTimers();
+	try {
+		const client = () => Object.assign(new EventEmitter(), { query: async () => ({ rows: [] }), release: vi.fn() });
+		const initial = client(),
+			active = client();
+		const connect = vi.fn<PgLikePool["connect"]>().mockResolvedValueOnce(initial).mockResolvedValue(active);
+		const onListenerError = vi.fn();
+		const db = fromPgPool({ connect, query: initial.query }, { onListenerError });
+		if (!db.listen) throw new Error("Expected a listener");
+		const received: string[] = [];
+		const stop = await db.listen("jobs", (payload) => {
+			received.push(payload);
+			if (!payload) throw new Error("consumer unavailable");
+		});
+		try {
+			initial.emit("end");
+			await vi.advanceTimersByTimeAsync(500);
+			expect(connect).toHaveBeenCalledTimes(2);
+			active.emit("notification", { channel: "jobs" });
+			active.emit("notification", { channel: "jobs", payload: "ready" });
+			expect(received).toEqual(["", "", "ready"]);
+			expect(onListenerError).toHaveBeenCalledTimes(2);
+			expect(onListenerError).toHaveBeenCalledWith(new Error("consumer unavailable"));
+		} finally {
+			await stop();
+		}
+		expect(active.release).toHaveBeenCalledOnce();
+		expect(active.listenerCount("notification")).toBe(0);
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+it("shares cleanup when two callers stop the same PostgreSQL subscription", async () => {
+	const unlisten = Promise.withResolvers<void>();
+	const query = vi.fn(async (statement: string) => {
+		if (statement.startsWith("UNLISTEN")) await unlisten.promise;
+		return { rows: [] };
+	});
+	const client = Object.assign(new EventEmitter(), { query, release: vi.fn() });
+	const db = fromPgPool({ query, connect: async () => client });
+	if (!db.listen) throw new Error("Expected a listener");
+	const stop = await db.listen("jobs", () => {});
+	const first = stop(),
+		second = stop();
+	try {
+		expect(second).toBe(first);
+		expect(client.release).not.toHaveBeenCalled();
+	} finally {
+		unlisten.resolve();
+		await Promise.all([first, second]);
+	}
+	expect(client.release).toHaveBeenCalledOnce();
+});

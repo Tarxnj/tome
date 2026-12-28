@@ -20,7 +20,7 @@ const context: ClassifierContext = {
 	images: [{ type: "image", mimeType: "image/png", data: "cG5n" }],
 };
 
-it("sends referenced assets and only opts into image requests", async () => {
+function recordRequests() {
 	const requests: { body: unknown; optIn: string | null }[] = [];
 	const fetch: typeof globalThis.fetch = async (_url, init) => {
 		requests.push({
@@ -29,6 +29,11 @@ it("sends referenced assets and only opts into image requests", async () => {
 		});
 		return Response.json({ answers: {} });
 	};
+	return { requests, fetch };
+}
+
+it("sends referenced assets and only opts into image requests", async () => {
+	const { requests, fetch } = recordRequests();
 	expect((await typesafe(model, context, { apiKey: "test", fetch })).stopReason).toBe("stop");
 	expect((await typesafe(model, { ...context, images: [] }, { apiKey: "test", fetch })).stopReason).toBe("stop");
 	expect(requests).toEqual([
@@ -50,23 +55,19 @@ it.each([
 	{ baseUrl: "https://us.openrouter.ai/api/v1" },
 	{ compat: { imageInput: "state-image-urls" as const, sendImageOptInHeader: false } },
 ])("routes image parts with provider, endpoint or explicit compatibility", async (override) => {
-	let body: unknown,
-		optIn: string | null = null;
-	const result = await typesafe({ ...model, ...override }, context, {
-		apiKey: "test",
-		fetch: async (_url, init) => {
-			body = JSON.parse(String(init?.body));
-			optIn = new Headers(init?.headers).get("typesafe-danger-zone-images");
-			return Response.json({ answers: {} });
-		},
-	});
+	const { requests, fetch } = recordRequests();
+	const result = await typesafe({ ...model, ...override }, context, { apiKey: "test", fetch });
 	expect(result.stopReason).toBe("stop");
-	expect(body).toEqual({
-		model: "image-check",
-		state: [{ type: "image_url", image_url: { url: "data:image/png;base64,cG5n" } }, { task: "inspect" }],
-		questions: {},
-	});
-	expect(optIn).toBeNull();
+	expect(requests).toEqual([
+		{
+			body: {
+				model: "image-check",
+				state: [{ type: "image_url", image_url: { url: "data:image/png;base64,cG5n" } }, { task: "inspect" }],
+				questions: {},
+			},
+			optIn: null,
+		},
+	]);
 });
 
 it("keeps image encoding and its opt-in policy from the same provider selection", async () => {
@@ -78,17 +79,8 @@ it("keeps image encoding and its opt-in policy from the same provider selection"
 			return ++reads <= 2 ? "openrouter" : "typesafe";
 		},
 	};
-	const requests: { body: unknown; optIn: string | null }[] = [];
-	const result = await typesafe(selected, context, {
-		apiKey: "offline",
-		fetch: async (_url, init) => {
-			requests.push({
-				body: JSON.parse(String(init?.body)),
-				optIn: new Headers(init?.headers).get("typesafe-danger-zone-images"),
-			});
-			return Response.json({ answers: {} });
-		},
-	});
+	const { requests, fetch } = recordRequests();
+	const result = await typesafe(selected, context, { apiKey: "offline", fetch });
 	expect(result.stopReason).toBe("stop");
 	expect(requests).toEqual([
 		{

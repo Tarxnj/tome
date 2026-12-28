@@ -1,7 +1,7 @@
 import { readMcpLines, messageLimit } from "./message-reader.ts";
 import { notifyObserver } from "@tome/spine/observer";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { McpError, type McpTransport, type McpTransportMessage } from "./mcp-messages.ts";
+import { McpError, transportError, type McpTransport, type McpTransportMessage } from "./mcp-messages.ts";
 
 export type StdioMcpTransportOptions = {
 	readonly command: string;
@@ -87,8 +87,7 @@ export class StdioMcpTransport implements McpTransport {
 		this.#child = child;
 
 		const report = (error: unknown) => {
-			if (this.#child === child)
-				notifyObserver(() => this.onerror?.(error instanceof Error ? error : new McpError(String(error))));
+			if (this.#child === child) notifyObserver(() => this.onerror?.(transportError(error)));
 		};
 		child.stdin.on("error", report);
 		child.stdout.on("error", report);
@@ -103,7 +102,7 @@ export class StdioMcpTransport implements McpTransport {
 					notifyObserver(() => this.onmessage?.(value), report);
 				}
 			} catch (error) {
-				this.lastError = error instanceof Error ? error.message : String(error);
+				this.lastError = transportError(error).message;
 				report(error);
 				if (this.#child === child) void this.close();
 			}
@@ -124,21 +123,17 @@ export class StdioMcpTransport implements McpTransport {
 			child.once("exit", () => {
 				if (this.#child === child) this.#draining = this.#stop(child, report);
 			});
-		let spawned = false;
 		child.on("close", async (code) => {
 			if (this.#child === child && this.#draining) await this.#draining;
 			if (this.#child === child) {
 				this.#child = undefined;
-				if (spawned) {
-					this.lastError = this.#stderr.trim() || `MCP process exited with code ${code ?? "unknown"}`;
-					notifyObserver(() => this.onclose?.());
-				}
+				this.lastError = this.#stderr.trim() || `MCP process exited with code ${code ?? "unknown"}`;
+				notifyObserver(() => this.onclose?.());
 			}
 		});
 
 		await new Promise<void>((resolve, reject) => {
 			const onSpawn = () => {
-				spawned = true;
 				child.off("error", onStartError);
 				child.on("error", report);
 				resolve();
@@ -176,8 +171,7 @@ export class StdioMcpTransport implements McpTransport {
 		const generation = this.#generation;
 		this.#child = undefined;
 		const report = (error: unknown) =>
-			this.#generation === generation &&
-			notifyObserver(() => this.onerror?.(error instanceof Error ? error : new McpError(String(error))));
+			this.#generation === generation && notifyObserver(() => this.onerror?.(transportError(error)));
 		let eof = false;
 		try {
 			child.stdin.end();

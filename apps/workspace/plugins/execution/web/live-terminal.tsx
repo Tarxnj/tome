@@ -1,3 +1,4 @@
+import { useShortcuts } from "@/lib/use-shortcuts";
 import { useLabels } from "@/lib/language";
 import { TerminalUpdateSchema } from "@tome/shared";
 import { Check } from "typebox/value";
@@ -32,6 +33,9 @@ function terminalTheme(resolvedTheme: "light" | "dark") {
 
 export function LiveTerminalPane({ agentId, channelId }: { agentId: string; channelId: string }) {
 	const t = useLabels();
+	const shortcuts = useShortcuts();
+	const shortcutsRef = useRef(shortcuts);
+	shortcutsRef.current = shortcuts;
 
 	const containerRef = useRef<HTMLDivElement>(null);
 	const { resolvedTheme } = useTheme();
@@ -70,6 +74,7 @@ export function LiveTerminalPane({ agentId, channelId }: { agentId: string; chan
 		const fitAddon = new FitAddon();
 		term.loadAddon(fitAddon);
 		term.open(el);
+		term.attachCustomKeyEventHandler((event) => !shortcutsRef.current.local(event));
 		if (el.clientWidth > 0 && el.clientHeight > 0) {
 			fitAddon.fit();
 		}

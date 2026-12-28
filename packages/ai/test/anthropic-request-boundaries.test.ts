@@ -396,3 +396,31 @@ test("sends canonical image types and rejects unsupported inputs before sending"
 	expect(build("IMAGE/JPG").messages[0]).toMatchObject({ content: [{ source: { media_type: "image/jpeg" } }] });
 	expect(() => build("image/tiff")).toThrow(/unknown image type/i);
 });
+
+test("an image with whitespace-only result text keeps its caption and unsigned redactions stay private", () => {
+	const prior = assistant([
+		{ type: "thinking", redacted: true, thinking: "private" },
+		{ type: "toolCall", id: "read-1", name: "read", arguments: {} },
+	]);
+	const transcript = normalizeContext({
+		messages: [
+			prior,
+			{
+				role: "toolResult",
+				toolCallId: "read-1",
+				toolName: "read",
+				isError: false,
+				timestamp: 3,
+				content: [
+					{ type: "text", text: "   " },
+					{ type: "image", data: "AA==", mimeType: "image/png" },
+				],
+			},
+		],
+	});
+	const body = anthropicRequest(model, transcript, { cacheRetention: "none" }, false, false).body;
+	expect(body.messages[0]?.content).toEqual([expect.objectContaining({ type: "tool_use" })]);
+	expect(body.messages[1]?.content).toMatchObject([
+		{ type: "tool_result", content: [{ type: "text", text: "(see attached image)" }, { type: "image" }] },
+	]);
+});

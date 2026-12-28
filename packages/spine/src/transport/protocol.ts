@@ -4,6 +4,16 @@ export { decodeEvent } from "./event-data.ts";
 export const ModuleAction = Type.Enum(["install", "update", "enable", "disable", "rollback", "remove"]);
 export type ModuleAction = Static<typeof ModuleAction>;
 export const ModuleRevision = Type.String({ pattern: "^[a-f0-9]{64}$" });
+export const ModuleRequest = Type.Object(
+	{
+		id: Type.String(),
+		action: ModuleAction,
+		sourceRevision: Type.Optional(ModuleRevision),
+		lastChange: Type.Optional(Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER })),
+	},
+	{ additionalProperties: false },
+);
+export type ModuleRequest = Static<typeof ModuleRequest>;
 export const ModuleChange = Type.Object({
 	number: Type.Integer({ minimum: 1 }),
 	at: Type.Integer(),
@@ -16,3 +26,28 @@ export const ModuleChange = Type.Object({
 export type ModuleChange = Static<typeof ModuleChange>;
 
 export const successResponse = Type.Object({ ok: Type.Literal(true) });
+
+const nonnegative = Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
+export const ProcessSample = Type.Object(
+	{ pid: nonnegative, rss: nonnegative, heap: nonnegative, cpuMs: nonnegative, uptimeMs: nonnegative },
+	{ additionalProperties: false },
+);
+export type ProcessSample = Static<typeof ProcessSample>;
+export const SessionInfo = Type.Object(
+	{
+		id: nonnegative,
+		phase: Type.Enum(["queued", "starting", "running", "idle", "stopping", "recovering"]),
+		since: nonnegative,
+		sample: Type.Optional(ProcessSample),
+	},
+	{ additionalProperties: false },
+);
+export const SessionReport = Type.Object(
+	{
+		capacity: nonnegative,
+		updating: Type.Boolean(),
+		workers: Type.Array(SessionInfo),
+	},
+	{ additionalProperties: false },
+);
+export type SessionReport = Static<typeof SessionReport>;

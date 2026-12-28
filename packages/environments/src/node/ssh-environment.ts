@@ -18,7 +18,10 @@ import {
 import { decodeSshResponse, encodeSshMessage, type SshResponse } from "./ssh-protocol.ts";
 
 type Transport = { id: string; cwd: string; start: () => ChildProcessWithoutNullStreams };
-type PendingRequest = { receive: (response: SshResponse) => void; reject: (error: Error) => void };
+type PendingRequest = {
+	receive: (response: Exclude<SshResponse, { kind: "change" }>) => void;
+	reject: (error: Error) => void;
+};
 const CANCEL_REPLY_MS = 1500;
 
 // Send the bundle before the first request. A command line cannot hold the worker on Windows.
@@ -88,7 +91,7 @@ export function connectEnvironment({ id, cwd, start }: Transport): ExecutionEnv 
 		const id = ++serial;
 		const frame = encodeSshMessage({ id, op, cwd: env.cwd, ...(handle === undefined ? {} : { handle }), args });
 		ctx.abortSignal?.throwIfAborted();
-		const { promise, resolve, reject } = Promise.withResolvers<unknown>();
+		const { promise, resolve, reject } = Promise.withResolvers<T>();
 		let cancelTimer: ReturnType<typeof setTimeout> | undefined;
 		const abort = () => {
 			if (cancelTimer !== undefined) return;
@@ -105,9 +108,6 @@ export function connectEnvironment({ id, cwd, start }: Transport): ExecutionEnv 
 		pending.set(id, {
 			reject,
 			receive(reply) {
-				if (reply.kind !== "output") pending.delete(id);
-				if (reply.kind === "error") reject(new Error(reply.error.message));
-				if (reply.kind === "return") resolve(reply.value);
 				if (reply.kind === "output") {
 					try {
 						output?.(reply.text, ctx, reply.info);
@@ -116,6 +116,18 @@ export function connectEnvironment({ id, cwd, start }: Transport): ExecutionEnv 
 						abort();
 						reject(new ExecutionError("callback_error", toError(error).message));
 					}
+					return;
+				}
+				pending.delete(id);
+				// Clear failed watchers before the next frame in this same chunk is delivered.
+				try {
+					if (reply.kind === "error") throw reply.error;
+					const result = decode(reply.value, id);
+					if (notify && !(isRecord(result) && result.ok === true)) watchers.delete(id);
+					resolve(result);
+				} catch (error) {
+					watchers.delete(id);
+					reject(error);
 				}
 			},
 		});
@@ -123,9 +135,7 @@ export function connectEnvironment({ id, cwd, start }: Transport): ExecutionEnv 
 		ctx.abortSignal?.addEventListener("abort", abort, { once: true });
 		try {
 			child.stdin.write(frame);
-			const result = decode(await promise, id);
-			if (notify && !(isRecord(result) && result.ok === true)) watchers.delete(id);
-			return result;
+			return await promise;
 		} catch (error) {
 			watchers.delete(id);
 			throw error;
@@ -179,6 +189,7 @@ export function connectEnvironment({ id, cwd, start }: Transport): ExecutionEnv 
 		cwd,
 		absolutePath: (p, c) => file("absolutePath", [p], c),
 		joinPath: (parts, c) => file("joinPath", [parts], c),
+		pathCaseSensitive: (p, c) => file("pathCaseSensitive", [p], c),
 		readTextFile: (p, c) => file("readTextFile", [p], c),
 		readTextLines: (p, o, c) => file("readTextLines", [p, o], c),
 		readBinaryFile: (p, c) => file("readBinaryFile", [p], c),

@@ -1,4 +1,4 @@
-import { retryAfterMs, retryLimitMessage } from "../internal/retry-after.ts";
+import { retryAfterMs, retryDelayLimit, retryLimitMessage } from "../internal/retry-after.ts";
 import { waitForObserver } from "../internal/stream-cleanup.ts";
 import { operationSignal } from "./abort.ts";
 import { retryLimit } from "./retry.ts";
@@ -43,7 +43,7 @@ function retryable(error: ProviderError): boolean {
 				(typeof error.status === "number" && error.status >= 500)))
 	);
 }
-function delay(error: ProviderError, attempt: number, limit = 60_000): number {
+function delay(error: ProviderError, attempt: number, limit: number): number {
 	const value = retryAfterMs(error.headers);
 	if (value === undefined) return Math.min(0.5 * 2 ** attempt, 8) * 1000 * (1 - Math.random() * 0.25);
 	if (limit > 0 && value > limit) throw new Error(`${retryLimitMessage(value, limit)}. ${error.message}`);
@@ -53,7 +53,8 @@ export async function retryProviderRequest<T>(
 	request: () => Promise<T>,
 	options: ProviderRetryOptions = {},
 ): Promise<T> {
-	const maximum = retryLimit(options.maxRetries ?? 0);
+	const maximum = retryLimit(options.maxRetries ?? 0),
+		maximumDelay = retryDelayLimit(options.maxRetryDelayMs);
 	for (let attempt = 0; ; attempt++) {
 		if (options.signal?.aborted) throw aborted();
 		try {
@@ -76,7 +77,7 @@ export async function retryProviderRequest<T>(
 				(error.status !== undefined && options.noRetryStatuses?.includes(error.status))
 			)
 				throw error;
-			const ms = delay(error, attempt, options.maxRetryDelayMs);
+			const ms = delay(error, attempt, maximumDelay);
 			try {
 				await sleep(ms, operationSignal(options.signal));
 			} catch {

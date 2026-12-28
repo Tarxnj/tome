@@ -1,3 +1,5 @@
+import { interruptibleBody } from "../src/internal/stream-cleanup.ts";
+import { extractDiagnosticError } from "../src/utils/diagnostics.ts";
 import { afterEach, expect, test, vi } from "vitest";
 import { fauxAssistantMessage } from "../src/index.ts";
 import { lazyOAuth } from "../src/auth/methods.ts";
@@ -253,3 +255,22 @@ test.each(["onRetryScheduled", "onRetryAttemptStart"] as const)(
 		}
 	},
 );
+
+test("keeps nonfinite retry inputs within the default or configured cap", () => {
+	expect(retryDelayMs({ baseDelayMs: 100, maxAgentDelayMs: Infinity }, 20)).toBe(60_000);
+	expect(retryDelayMs({ baseDelayMs: NaN, maxAgentDelayMs: 1500 }, 1)).toBe(1500);
+});
+test("releases an already cancelled response body and keeps the original reason", async () => {
+	const why = new Error("disconnected");
+	const cancel = vi.fn();
+	const upstream = new Response(new ReadableStream({ cancel }));
+	const wrapped = interruptibleBody(upstream, AbortSignal.abort(why));
+	await expect(wrapped.text()).rejects.toBe(why);
+	expect(cancel).toHaveBeenCalledWith(why);
+	expect(upstream.body?.locked).toBe(false);
+});
+test("keeps anonymous errors with empty messages readable", () => {
+	const error = new Error();
+	error.name = "";
+	expect(extractDiagnosticError(error).message).toBe("Error");
+});

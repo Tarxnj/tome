@@ -8,7 +8,7 @@ import {
 import { isRecord } from "@tome/spine/json";
 import type { CodemodeJsonSchema } from "@tome/codemode";
 import { renderToolSample, toCodemodeIdentifier } from "@tome/codemode/declarations";
-import { rankDocuments } from "../search/rank-tools.ts";
+import { rankedDocuments } from "../search/rank-tools.ts";
 import { CODEMODE_INTERNAL_PREFIX, MODELS_DESCRIPTION } from "./models.ts";
 
 export const DEFAULT_CODEMODE_INLINE_BUDGET = 3000;
@@ -60,8 +60,7 @@ export function codemodeSection(
 	const groups = new Map<string, Group>(namespaces.map((namespace) => [namespace.name, { namespace, entries: [] }]));
 	for (const tool of tools) {
 		const namespace = byTool.get(tool.name);
-		const group = namespace === undefined ? ungrouped : groups.get(namespace.name);
-		if (!group) throw new Error(`Missing tool namespace for ${tool.name}`);
+		const group = (namespace && groups.get(namespace.name)) ?? ungrouped;
 		group.active = true;
 		// A names-only client still needs namespace instructions.
 		if (budget <= 0) continue;
@@ -161,14 +160,12 @@ export function describeApi(catalog: ApiCatalog, ...selectors: readonly Discover
 			const available = visible.filter((tool) => !members || members.includes(tool.name));
 			for (const group of catalog.namespaces)
 				if (group.pending && (!members || members === group.tools)) signatures.add(`${group.name} is connecting.`);
-			for (const name of rankDocuments(
+			for (const tool of rankedDocuments(
 				selector.query,
 				available.map((tool) => ({ name: tool.name, text: tool.description })),
 				8,
-			)) {
-				const tool = available.find((tool) => tool.name === name);
-				if (tool) signatures.add(tool.description);
-			}
+			))
+				signatures.add(tool.text);
 			continue;
 		}
 		const exact = visible.find((tool) => tool.name === selector || tool.jsName === selector);
@@ -188,14 +185,14 @@ export function describeApi(catalog: ApiCatalog, ...selectors: readonly Discover
 			);
 			continue;
 		}
-		const names = visible.filter((tool) => {
+		const [first, second] = visible.filter((tool) => {
 			if (normalize(tool.name) === key) return true;
 			const ns = catalog.namespaces.find((item) => item.tools.includes(tool.name));
 			return (
 				ns !== undefined && (normalize(`${ns.name}.${tool.name}`) === key || normalize(tool.name) === `mcp${key}`)
 			);
 		});
-		if (names.length === 1 && names[0]) signatures.add(names[0].description);
+		if (first && !second) signatures.add(first.description);
 	}
 	return [...signatures].filter(Boolean).join("\n");
 }

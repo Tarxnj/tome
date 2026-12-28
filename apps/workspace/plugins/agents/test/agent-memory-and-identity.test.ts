@@ -42,7 +42,9 @@ describe("agent memory and identity", () => {
 		await db.sqlite.exec("CREATE TEMP VIEW tome_app_guest_access AS SELECT * FROM missing_guest_table");
 		try {
 			const failed = await currentCapabilities(host, shared.id);
-			expect(failed.prompt).not.toMatch(/kilometres|Private tester/);
+			expect(failed.prompt).not.toMatch(/kilometres|Private tester|app_access|search_history/);
+			expect(failed.tools).not.toContain("app_access");
+			expect(failed.tools).not.toContain("search_history");
 		} finally {
 			await db.sqlite.exec("DROP VIEW temp.tome_app_guest_access");
 		}

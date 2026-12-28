@@ -2,6 +2,7 @@ import type { AssistantMessage, DeferredHandle, ModelThinkingLevel, ToolCall } f
 import { isContextOverflow } from "@tome/ai/utils/overflow";
 import { isRetryableAssistantError, retryDelayMs } from "@tome/ai/utils/retry";
 import { copyJson, isRecord, type JsonObject, type JsonValue } from "@tome/spine/json";
+import type { EntryRecord } from "../conversations/conversation-records.ts";
 import { AssistantEntry } from "../conversations/entries.ts";
 import type { ConversationId, EntryId } from "../conversations/record-ids.ts";
 import type { CallModelResult, PlannedToolCall } from "../execution/workflow-steps.ts";
@@ -47,6 +48,11 @@ function normalizeToolCallIds(message: AssistantMessage, stepKey: string): Assis
 	return changed ? { ...message, content } : message;
 }
 
+function storedAssistant(entry: EntryRecord): AssistantMessage {
+	const message = entry.model?.find((m): m is AssistantMessage => m.role === "assistant");
+	if (!message || !AssistantEntry.is(entry)) throw new Error("Missing assistant message in the saved entry");
+	return message;
+}
 export async function commitModelResponse(
 	host: ActivityHost,
 	params: {
@@ -120,14 +126,14 @@ export async function commitModelResponse(
 					error: committed.errorMessage || "Model response canceled",
 				};
 			}
-			const overflow = isContextOverflow(committed, contextWindow);
-			if (overflow) {
+			if (committed.errorMessage && isContextOverflow(committed, contextWindow)) {
 				return {
 					kind: "overflow",
 					assistantEntryId: entryId,
-					error: committed.errorMessage ?? "Context overflow",
+					error: committed.errorMessage,
 				};
 			}
+			const error = committed.errorMessage ?? `Model stopped with reason: ${committed.stopReason}`;
 			const retryable = params.interruptedStream === "commit_and_retry" || isRetryableAssistantError(committed);
 			if (settings.retry.enabled && attempt <= settings.retry.maxRetries && retryable) {
 				const retryAt =
@@ -139,14 +145,14 @@ export async function commitModelResponse(
 				return {
 					kind: "retryable_error",
 					assistantEntryId: entryId,
-					error: committed.errorMessage ?? "Transient model error",
+					error,
 					retryAt,
 				};
 			}
 			return {
 				kind: "error",
 				assistantEntryId: entryId,
-				error: committed.errorMessage ?? `Model stopped with reason: ${committed.stopReason}`,
+				error,
 			};
 		}
 		const rawCalls =
@@ -181,17 +187,15 @@ export async function commitModelResponse(
 				scopeKey: memoScope,
 				makeValue: ([entry]) => {
 					if (!entry) throw new Error("Missing assistant entry for the turn memo");
-					const persisted = entry.model?.find((m): m is AssistantMessage => m.role === "assistant") ?? message;
-					return copyJson(classifyMessage(entry.id, persisted));
+					return copyJson(classifyMessage(entry.id, storedAssistant(entry)));
 				},
 			},
 		},
 		context,
 	);
 	if (!saved) throw new Error("Missing assistant entry after append");
+	const persistedMessage = storedAssistant(saved);
 	host.stream.publish({ type: "entry_appended", conversationId: convId, runId, entries: [saved] });
-
-	const persistedMessage = saved.model?.find((m): m is AssistantMessage => m.role === "assistant") ?? message;
 	if (persistedMessage.stopReason === "error" || persistedMessage.stopReason === "aborted") {
 		signal.throwIfAborted();
 	}

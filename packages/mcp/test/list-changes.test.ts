@@ -6,6 +6,7 @@ import {
 	MCP_STATELESS_VERSION,
 	type JsonRpcRequest,
 } from "../src/client-entry.ts";
+import { listChanges, subscriptionFilter } from "../src/list-changes.ts";
 import { McpManager } from "../src/server-manager.ts";
 
 const endpoint = "https://example.test/mcp";
@@ -317,4 +318,87 @@ it("keeps each catalog observer independent and discards queued work on unsubscr
 		done.resolve();
 		await client.close();
 	}
+});
+
+it("never enables catalog changes without an accepted subscription", () => {
+	const subscribed = listChanges({ prompts: { listChanged: true }, resources: { listChanged: true } });
+	expect(subscribed).toEqual({ promptsListChanged: true, resourcesListChanged: true });
+	const resume = vi.fn();
+	for (const notifications of [undefined, { toolsListChanged: true }]) {
+		const accepts = subscriptionFilter(9, subscribed, resume);
+		const _meta = { "io.modelcontextprotocol/subscriptionId": 9 };
+		for (const method of [ack, changed]) expect(accepts({ jsonrpc: "2.0", method })).toBe(false);
+		expect(accepts({ jsonrpc: "2.0", method: "notifications/progress" })).toBe(true);
+		expect(accepts({ jsonrpc: "2.0", method: ack, params: { _meta, notifications } })).toBe(false);
+		expect(accepts({ jsonrpc: "2.0", method: "notifications/prompts/list_changed", params: { _meta } })).toBe(false);
+	}
+	expect(resume).not.toHaveBeenCalled();
+});
+
+it("reconciles only current observers after reconnect", async () => {
+	const [transport, server] = createInMemoryMcpPair();
+	const callbacks: (() => void)[] = [];
+	const client = new McpClient({
+		transport: Object.assign(transport, {
+			async listen(_signal: AbortSignal, onResume: () => void) {
+				callbacks.push(onResume);
+				await new Promise<void>((resolve) => _signal.addEventListener("abort", () => resolve(), { once: true }));
+			},
+		}),
+	});
+	server.onmessage = (msg) => {
+		if (msg.method === "initialize" && msg.id !== undefined)
+			void server.send({
+				jsonrpc: "2.0",
+				id: msg.id,
+				result: { protocolVersion: "1", serverInfo, capabilities: contents },
+			});
+	};
+	try {
+		await client.connect();
+		const off = client.onNotification(vi.fn());
+		const resume = vi.fn();
+		const unsubscribe = client.onNotification(vi.fn(), resume);
+		callbacks[0]?.();
+		expect(resume).toHaveBeenCalledOnce();
+		off();
+		unsubscribe();
+		client.onNotification(vi.fn(), resume);
+		callbacks[0]?.();
+		expect(resume).toHaveBeenCalledOnce();
+		callbacks[1]?.();
+		expect(resume).toHaveBeenCalledTimes(2);
+	} finally {
+		await client.close();
+	}
+});
+
+it.each(["session", "auto", "stateless"] as const)("validates negotiation for a %s connection", async (protocol) => {
+	const [transport, server] = createInMemoryMcpPair();
+	server.onmessage = async (msg) => {
+		if (msg.id === undefined) return;
+		const result =
+			msg.method === "initialize"
+				? { protocolVersion: MCP_STATELESS_VERSION, serverInfo, capabilities: {} }
+				: { _meta: { "io.modelcontextprotocol/serverInfo": serverInfo } };
+		await server.send({ jsonrpc: "2.0", id: msg.id, result });
+		if (protocol === "stateless") await server.close();
+	};
+	const client = new McpClient({ transport, protocol });
+	try {
+		if (protocol === "session") await expect(client.connect()).rejects.toThrow("Expected a session-based");
+		if (protocol === "stateless") await expect(client.connect()).rejects.toThrow("closed during initialization");
+		if (protocol === "auto") await expect(client.connect()).resolves.toMatchObject({ serverInfo, capabilities: {} });
+	} finally {
+		await client.close();
+	}
+});
+
+it("rejects bad logging capabilities in discovery", async () => {
+	const transport = new HttpMcpTransport({
+		url: endpoint,
+		fetch: async () =>
+			Response.json({ jsonrpc: "2.0", id: 1, result: { ...discovery, capabilities: { logging: false } } }),
+	});
+	await expect(new McpClient({ transport, protocol: "stateless" }).connect()).rejects.toThrow("Invalid MCP discovery");
 });

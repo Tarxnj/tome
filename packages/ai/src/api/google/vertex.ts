@@ -1,16 +1,12 @@
-import { requestPayload } from "../../internal/request-payload.ts";
 import { GoogleGenAI, type HttpOptions, ResourceScope } from "@google/genai";
 import type { FetchFunction, Model, ProviderHeaders, SimpleStreamOptions, StreamFunction } from "../../types.ts";
 import { providerHeadersToRecord } from "../../utils/headers.ts";
 import { getProviderEnvValue } from "../../utils/provider-env.ts";
-import { collapseSystemMessages } from "../../utils/transcript.ts";
 import { type ClientIdentity, getIdentityHeaders } from "../../utils/client-identity.ts";
-import { googleRequest, googleSimpleOptions } from "./request.ts";
-import { retryGoogleRequest } from "./protocol.ts";
+import { googleSimpleOptions } from "./request.ts";
 import { googleStream } from "./stream.ts";
 import type { GoogleVertexOptions } from "../shared/options.ts";
 export type { GoogleVertexOptions } from "../shared/options.ts";
-let toolId = 0;
 function vertexHttp(
 	model: Model<"google-vertex">,
 	headers: ProviderHeaders | undefined,
@@ -68,19 +64,7 @@ function clientFor(model: Model<"google-vertex">, options: GoogleVertexOptions, 
 		httpOptions: vertexHttp(model, headers, identity, fetch),
 	});
 }
-export const stream: StreamFunction<"google-vertex", GoogleVertexOptions> = (model, context, options = {}) => {
-	const transcript = collapseSystemMessages(context);
-	return googleStream(
-		model,
-		options,
-		async (fetch) => {
-			const client = clientFor(model, options, fetch),
-				params = googleRequest(model, transcript, options);
-			const payload = await requestPayload(options, model, params);
-			return retryGoogleRequest(() => client.models.generateContentStream(payload), model, options);
-		},
-		(name) => `${(name || "tool").slice(0, 32)}_${Date.now()}_${++toolId}`,
-	);
-};
+export const stream: StreamFunction<"google-vertex", GoogleVertexOptions> = (model, context, options = {}) =>
+	googleStream(model, context, options, (fetch) => clientFor(model, options, fetch));
 export const streamSimple: StreamFunction<"google-vertex", SimpleStreamOptions> = (model, context, options = {}) =>
 	stream(model, context, googleSimpleOptions(model, context, options));

@@ -2,7 +2,7 @@ import { Intrinsics, JSException, MAX_STACK_SIZE, QuickJS, type JSValueHandle } 
 import type { CodemodeOutputItem } from "./sandbox-types.ts";
 import type { CodemodeWasmModule } from "./load-wasm.ts";
 import { PRELUDE_SOURCE } from "./globals.ts";
-import { describeError, scriptException } from "../errors.ts";
+import { describeError, errorMessage, scriptException } from "../errors.ts";
 import { quietOutput } from "./wasi.ts";
 import type { HostToWorkerMessage, VmStartData, WorkerToHostMessage } from "../worker-messages.ts";
 interface VmSession {
@@ -127,7 +127,7 @@ export async function startVm(options: StartVmOptions): Promise<VmSession> {
 			serialized = scriptException(error);
 			if (deterministic && isHeapExhaustion(error)) during = { seq: processing, issued };
 		} finally {
-			if (!disposed) error.dispose();
+			error.dispose();
 		}
 		post({
 			type: "done",
@@ -263,7 +263,7 @@ export async function startVm(options: StartVmOptions): Promise<VmSession> {
 							vm.compile(wrapper, "codemode.js");
 						} catch (error) {
 							done = true;
-							const raw = error instanceof Error ? error.message : String(error);
+							const raw = errorMessage(error);
 							const message =
 								raw.replace(/^Compilation error:\s*(?:SyntaxError:\s*)?/i, "") || "Invalid script syntax";
 							post({
@@ -287,7 +287,7 @@ export async function startVm(options: StartVmOptions): Promise<VmSession> {
 			});
 			if (ran && !disposed && deterministic) post({ type: "idle", seq: 0, issued });
 		} catch (error) {
-			if (!disposed) failScript(error);
+			failScript(error);
 		}
 	} catch (error) {
 		crash(error);

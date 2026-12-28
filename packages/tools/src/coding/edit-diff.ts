@@ -1,4 +1,5 @@
-import { createTwoFilesPatch, diffLines, FILE_HEADERS_ONLY } from "diff";
+import { FILE_HEADERS_ONLY, formatPatch, type Change, type StructuredPatchHunk } from "diff";
+import { edgeDiffLines, splitDiffLines } from "./edit-diff-lines.ts";
 
 const normalizeToLF = (text: string): string => text.replace(/\r\n?/g, "\n");
 export function stripBom(text: string): { bom: string; text: string } {
@@ -26,67 +27,72 @@ interface TextEdit {
 }
 interface IndexedText {
 	readonly text: string;
-	readonly starts: readonly number[];
-	readonly ends: readonly number[];
+	start(at: number): number;
+	end(before: number): number;
 }
 
-function buildLfIndex(content: string): IndexedText {
-	const chars: string[] = [];
-	const starts: number[] = [];
-	const ends: number[] = [];
-	for (let i = 0; i < content.length; ) {
-		const ch = content.charAt(i);
-		if (ch === "\r") {
-			const end = content[i + 1] === "\n" ? i + 2 : i + 1;
-			chars.push("\n");
-			starts.push(i);
-			ends.push(end);
-			i = end;
-			continue;
+// Most characters keep their original offsets. Record only boundaries where
+// the offset changes or splitting a normalized grapheme would be ambiguous.
+function indexText(content: string, fuzzy: boolean): IndexedText {
+	type Span = { at: number; after: number; from: number; to: number };
+	const spans: Span[] = [];
+	const chunks: string[] = [];
+	let pieces: string[] = [];
+	let copied = 0;
+	let shift = 0;
+	const replace = (from: number, to: number, value: string) => {
+		const at = from + shift;
+		if (to - from !== 1 || value.length !== 1) spans.push({ at, after: at + value.length, from, to });
+		if (value === content.slice(from, to)) return;
+		pieces.push(content.slice(copied, from), value);
+		copied = to;
+		shift += value.length - (to - from);
+		// Join batches rather than retaining a string slice for every line of a large file.
+		if (pieces.length >= 4096) {
+			chunks.push(pieces.join(""));
+			pieces = [];
 		}
-		chars.push(ch);
-		starts.push(i);
-		ends.push(i + 1);
-		i++;
-	}
-	return { text: chars.join(""), starts, ends };
-}
-
-function buildFuzzyIndex(content: string): IndexedText {
-	const chars: string[] = [];
-	const starts: number[] = [];
-	const ends: number[] = [];
-	let i = 0;
-	while (i < content.length) {
-		const lineStart = i;
-		while (i < content.length && content[i] !== "\n" && content[i] !== "\r") i++;
-		const bodyEnd = i;
-		const trimmed = content.slice(lineStart, bodyEnd).trimEnd();
-		for (const { segment, index } of graphemeSegmenter.segment(trimmed)) {
-			const origStart = lineStart + index;
-			const origEnd = origStart + segment.length;
-			const normalized = normalizeFuzzyPiece(segment);
-			for (let k = 0; k < normalized.length; k++) {
-				chars.push(normalized.charAt(k));
-				starts.push(origStart);
-				ends.push(origEnd);
+	};
+	let line = 0;
+	const normalizeLine = (end: number) => {
+		const trimmed = content.slice(line, end).trimEnd();
+		if (/\P{ASCII}/u.test(trimmed)) {
+			for (const { segment, index } of graphemeSegmenter.segment(trimmed)) {
+				const from = line + index;
+				replace(from, from + segment.length, normalizeFuzzyPiece(segment));
 			}
 		}
-		if (i < content.length) {
-			const eolEnd = content[i] === "\r" && content[i + 1] === "\n" ? i + 2 : i + 1;
-			chars.push("\n");
-			starts.push(bodyEnd);
-			ends.push(eolEnd);
-			i = eolEnd;
-		}
+		if (line + trimmed.length < end) replace(line + trimmed.length, end, "");
+	};
+	for (const { 0: eol, index } of content.matchAll(/\r\n?|\n/g)) {
+		if (fuzzy) normalizeLine(index);
+		line = index + eol.length;
+		if (eol !== "\n") replace(index, line, "\n");
 	}
-	return { text: chars.join(""), starts, ends };
-}
+	if (fuzzy) normalizeLine(content.length);
+	pieces.push(content.slice(copied));
+	chunks.push(pieces.join(""));
 
-function offsetAt(offsets: readonly number[], index: number): number {
-	const value = offsets[index];
-	if (value === undefined) throw new RangeError("Match falls outside the original text");
-	return value;
+	// A match starting at a trimmed gap uses its right edge. A match ending
+	// there uses its left edge. Interior grapheme offsets overlap by design.
+	const locate = (offset: number, end: boolean) => {
+		let low = 0;
+		let high = spans.length;
+		const target = end ? offset - 1 : offset;
+		let previous: Span | undefined;
+		while (low < high) {
+			const mid = (low + high) >>> 1;
+			const span = spans[mid];
+			if (span && span.at <= target) {
+				previous = span;
+				low = mid + 1;
+			} else high = mid;
+		}
+		if (!previous) return offset;
+		if (offset < previous.after) return end ? previous.to : previous.from;
+		return previous.to + offset - previous.after;
+	};
+	return { text: chunks.join(""), start: (at) => locate(at, false), end: (before) => locate(before, true) };
 }
 
 function findUniqueIndexedMatch(
@@ -103,16 +109,12 @@ function findUniqueIndexedMatch(
 	for (let at = indexed.text.indexOf(needle); at >= 0; at = indexed.text.indexOf(needle, at + 1)) {
 		const after = at + needle.length;
 		if (checkBoundaries) {
-			if (at > 0 && offsetAt(indexed.ends, at - 1) > offsetAt(indexed.starts, at)) continue;
-			if (after < indexed.text.length && offsetAt(indexed.ends, after - 1) > offsetAt(indexed.starts, after))
-				continue;
+			if (indexed.end(at) > indexed.start(at) || indexed.end(after) > indexed.start(after)) continue;
 		}
 		if (accept !== undefined && !accept(at, after)) continue;
 		count++;
 		if (count === 1) {
-			const bounds = span
-				? span(at, after)
-				: { start: offsetAt(indexed.starts, at), end: offsetAt(indexed.ends, after - 1) };
+			const bounds = span ? span(at, after) : { start: indexed.start(at), end: indexed.end(after) };
 			firstStart = bounds.start;
 			firstEnd = bounds.end;
 		}
@@ -126,41 +128,32 @@ function findFuzzyMatch(
 	oldText: string,
 ): { readonly count: number; readonly start: number; readonly end: number } {
 	const lf = normalizeToLF(oldText);
-	const rawLines = lf.split("\n");
-	const lastIndex = rawLines.length - 1;
-	const firstLine = rawLines[0] ?? "";
+	const lastStart = lf.lastIndexOf("\n") + 1;
+	const firstLine = lastStart === 0 ? lf : lf.slice(0, lf.indexOf("\n"));
 	const firstTrimmedToEmpty = firstLine.length > 0 && firstLine.trimEnd().length === 0;
-	const lastLine = rawLines[lastIndex] ?? "";
+	const lastLine = lf.slice(lastStart);
 	const lastTrimmedLength = lastLine.trimEnd().length;
 	const lastHasTrailingSpace = lastLine.length > 0 && lastTrimmedLength < lastLine.length;
-	const lastTrimmedToEmpty = rawLines.length > 1 && lastLine.length > 0 && lastTrimmedLength === 0;
+	const lastTrimmedToEmpty = lastStart > 0 && lastLine.length > 0 && lastTrimmedLength === 0;
 	const solCheck = (at: number) => !firstTrimmedToEmpty || at === 0 || indexed.text[at - 1] === "\n";
-	const startFor = (at: number) =>
-		firstTrimmedToEmpty ? (at === 0 ? 0 : offsetAt(indexed.ends, at - 1)) : offsetAt(indexed.starts, at);
-	const endForTrimmed = (after: number) =>
-		lastTrimmedToEmpty
-			? after < indexed.text.length
-				? offsetAt(indexed.starts, after)
-				: content.length
-			: offsetAt(indexed.ends, after - 1);
+	const startFor = (at: number) => (firstTrimmedToEmpty ? indexed.end(at) : indexed.start(at));
+	const endForTrimmed = (after: number) => (lastTrimmedToEmpty ? indexed.start(after) : indexed.end(after));
 	const trimmedNeedle = normalizeForFuzzyMatch(oldText);
 	if (lastHasTrailingSpace) {
-		const exactTailNeedle = rawLines
-			.map((line, i) => normalizeFuzzyPiece(i === lastIndex ? line : line.trimEnd()))
-			.join("\n");
+		const exactTailNeedle = normalizeForFuzzyMatch(lf.slice(0, lastStart)) + normalizeFuzzyPiece(lastLine);
 		const exactTail = findUniqueIndexedMatch(
 			indexed,
 			exactTailNeedle,
 			true,
 			(at) => solCheck(at),
-			(at, after) => ({ start: startFor(at), end: offsetAt(indexed.ends, after - 1) }),
+			(at, after) => ({ start: startFor(at), end: indexed.end(after) }),
 		);
 		if (exactTail.count > 0) {
 			const expectedTrailing = normalizeFuzzyPiece(lastLine.slice(lastTrimmedLength));
 			const eolWithSpace = findUniqueIndexedMatch(indexed, trimmedNeedle, true, (at, after) => {
 				if (!solCheck(at) || (after < indexed.text.length && indexed.text[after] !== "\n")) return false;
-				const matchEnd = offsetAt(indexed.ends, after - 1);
-				const lineBodyEnd = after < indexed.text.length ? offsetAt(indexed.starts, after) : content.length;
+				const matchEnd = indexed.end(after);
+				const lineBodyEnd = indexed.start(after);
 				return (
 					lineBodyEnd > matchEnd &&
 					normalizeFuzzyPiece(content.slice(matchEnd, lineBodyEnd)).startsWith(expectedTrailing)
@@ -262,7 +255,7 @@ export function applyEdits(content: string, edits: readonly TextEdit[], path: st
 			}
 
 			if (contentHasCr || edit.oldText.includes("\r")) {
-				lfIndex ??= buildLfIndex(content);
+				lfIndex ??= indexText(content, false);
 				const lfMatch = findUniqueIndexedMatch(lfIndex, normalizeToLF(edit.oldText), false);
 				if (lfMatch.count > 1) throw duplicateError(lfMatch.count, index);
 				if (lfMatch.count === 1) {
@@ -275,7 +268,7 @@ export function applyEdits(content: string, edits: readonly TextEdit[], path: st
 				}
 			}
 
-			fuzzyIndex ??= buildFuzzyIndex(content);
+			fuzzyIndex ??= indexText(content, true);
 			const fuzzyMatch = findFuzzyMatch(fuzzyIndex, content, edit.oldText);
 			if (fuzzyMatch.count > 1) throw duplicateError(fuzzyMatch.count, index);
 			if (fuzzyMatch.count === 1) {
@@ -322,20 +315,73 @@ export function applyEdits(content: string, edits: readonly TextEdit[], path: st
 	return newContent;
 }
 
-export function generateUnifiedPatch(path: string, oldContent: string, newContent: string, contextLines = 4): string {
-	return createTwoFilesPatch(path, path, oldContent, newContent, undefined, undefined, {
-		context: contextLines,
-		headerOptions: FILE_HEADERS_ONLY,
-	});
+export function generateUnifiedPatch(path: string, parts: readonly Change[], contextLines = 4): string {
+	const hunks: StructuredPatchHunk[] = [];
+	let active: StructuredPatchHunk | undefined;
+	let oldLine = 1;
+	let newLine = 1;
+	const append = (hunk: StructuredPatchHunk, prefix: string, lines: readonly string[], terminated: boolean) => {
+		if (lines.length === 0) return;
+		for (const line of lines) hunk.lines.push(prefix + line);
+		if (!terminated) hunk.lines.push("\\ No newline at end of file");
+		if (prefix !== "+") hunk.oldLines += lines.length;
+		if (prefix !== "-") hunk.newLines += lines.length;
+	};
+	for (const [index, part] of parts.entries()) {
+		if (part.added || part.removed) {
+			if (!active) {
+				const previous = parts[index - 1]?.value ?? "";
+				const leading = edgeDiffLines(previous, contextLines, true);
+				active = {
+					oldStart: oldLine - leading.length,
+					newStart: newLine - leading.length,
+					oldLines: 0,
+					newLines: 0,
+					lines: [],
+				};
+				append(active, " ", leading, previous.endsWith("\n"));
+			}
+			append(active, part.added ? "+" : "-", splitDiffLines(part.value), part.value.endsWith("\n"));
+			if (part.removed) oldLine += part.count;
+			else newLine += part.count;
+		} else {
+			if (active) {
+				if (part.count <= contextLines * 2 && index < parts.length - 1)
+					append(active, " ", splitDiffLines(part.value), part.value.endsWith("\n"));
+				else {
+					append(
+						active,
+						" ",
+						edgeDiffLines(part.value, contextLines, false),
+						part.count > contextLines || part.value.endsWith("\n"),
+					);
+					hunks.push(active);
+					active = undefined;
+				}
+			}
+			oldLine += part.count;
+			newLine += part.count;
+		}
+	}
+	if (active) hunks.push(active);
+	return formatPatch(
+		{ oldFileName: path, newFileName: path, oldHeader: undefined, newHeader: undefined, hunks },
+		FILE_HEADERS_ONLY,
+	);
 }
 
 export function generateDiffString(
-	oldContent: string,
-	newContent: string,
+	parts: readonly Change[],
 	contextLines = 4,
-): { diff: string; firstChangedLine: number | undefined } {
-	const parts = diffLines(oldContent, newContent);
-	const width = String(Math.max(oldContent.split("\n").length, newContent.split("\n").length)).length;
+): { diff: string; firstChangedLine?: number } {
+	let oldLines = 1;
+	let newLines = 1;
+	for (const part of parts) {
+		const breaks = part.count - Number(!part.value.endsWith("\n"));
+		if (!part.added) oldLines += breaks;
+		if (!part.removed) newLines += breaks;
+	}
+	const width = String(Math.max(oldLines, newLines)).length;
 	const result: string[] = [];
 	let oldLine = 1;
 	let newLine = 1;
@@ -348,11 +394,9 @@ export function generateDiffString(
 		}
 	};
 	for (const [index, part] of parts.entries()) {
-		const lines = part.value.split("\n");
-		if (lines.at(-1) === "") lines.pop();
 		if (part.added || part.removed) {
 			firstChangedLine ??= newLine;
-			for (const line of lines)
+			for (const line of splitDiffLines(part.value))
 				result.push(
 					`${part.added ? "+" : "-"}${String(part.added ? newLine++ : oldLine++).padStart(width, " ")} ${line}`,
 				);
@@ -360,20 +404,13 @@ export function generateDiffString(
 		}
 		const before = !!(parts[index - 1]?.added || parts[index - 1]?.removed);
 		const after = !!(parts[index + 1]?.added || parts[index + 1]?.removed);
-		if (!before && !after) {
-			oldLine += lines.length;
-			newLine += lines.length;
+		if (before && after && part.count <= contextLines * 2) {
+			context(splitDiffLines(part.value));
 			continue;
 		}
-		if (before && after && lines.length <= contextLines * 2) {
-			context(lines);
-			continue;
-		}
-		const leading = before ? lines.slice(0, contextLines) : [];
-		const skipped = before
-			? lines.length - leading.length - (after ? lines.slice(lines.length - contextLines).length : 0)
-			: Math.max(0, lines.length - contextLines);
-		const trailing = after ? lines.slice(before ? lines.length - contextLines : skipped) : [];
+		const leading = before ? edgeDiffLines(part.value, contextLines, false) : [];
+		const trailing = after ? edgeDiffLines(part.value, contextLines, true) : [];
+		const skipped = before ? part.count - leading.length - trailing.length : Math.max(0, part.count - contextLines);
 		context(leading);
 		if ((before && after) || skipped > 0) {
 			ellipsis();
@@ -382,5 +419,5 @@ export function generateDiffString(
 		}
 		context(trailing);
 	}
-	return { diff: result.join("\n"), firstChangedLine };
+	return firstChangedLine === undefined ? { diff: "" } : { diff: result.join("\n"), firstChangedLine };
 }

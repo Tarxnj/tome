@@ -38,9 +38,9 @@ vi.mock("node:fs", async (original) => {
 	};
 });
 
-it("checks an ancestor filesystem when the target filesystem query fails", async () => {
+it.each(["ancestor", "network"])("uses polling when the filesystem probe indicates %s", async (mode) => {
 	const cwd = mkdtempSync(join(tmpdir(), "tome-watch-mode-"));
-	watching.filesystemTarget = cwd;
+	watching.filesystemTarget = mode === "ancestor" ? cwd : "remote";
 	vi.stubGlobal("process", { ...process, platform: "linux" });
 	try {
 		const watcher = getOrThrow(

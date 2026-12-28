@@ -8,7 +8,7 @@ Source: [`packages/ai/src/provider-options.ts`](../../../../packages/ai/src/prov
 
 Kind: interface.
 
-[Source declaration](../../../../packages/ai/src/provider-options.ts#L85).
+[Source declaration](../../../../packages/ai/src/provider-options.ts#L86).
 
 ```ts
 export interface ApiOptionsMap {
@@ -32,17 +32,17 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `"anthropic-messages"` | [Source](../../../../packages/ai/src/provider-options.ts#L86) |
-| `"openai-completions"` | [Source](../../../../packages/ai/src/provider-options.ts#L87) |
-| `"openai-responses"` | [Source](../../../../packages/ai/src/provider-options.ts#L88) |
-| `"openai-codex-responses"` | [Source](../../../../packages/ai/src/provider-options.ts#L89) |
-| `"azure-openai-responses"` | [Source](../../../../packages/ai/src/provider-options.ts#L90) |
-| `"google-generative-ai"` | [Source](../../../../packages/ai/src/provider-options.ts#L91) |
-| `"google-interactions"` | [Source](../../../../packages/ai/src/provider-options.ts#L92) |
-| `"google-vertex"` | [Source](../../../../packages/ai/src/provider-options.ts#L93) |
-| `"mistral-conversations"` | [Source](../../../../packages/ai/src/provider-options.ts#L94) |
-| `"bedrock-converse-stream"` | [Source](../../../../packages/ai/src/provider-options.ts#L95) |
-| `"tome-messages"` | [Source](../../../../packages/ai/src/provider-options.ts#L96) |
+| `"anthropic-messages"` | [Source](../../../../packages/ai/src/provider-options.ts#L87) |
+| `"openai-completions"` | [Source](../../../../packages/ai/src/provider-options.ts#L88) |
+| `"openai-responses"` | [Source](../../../../packages/ai/src/provider-options.ts#L89) |
+| `"openai-codex-responses"` | [Source](../../../../packages/ai/src/provider-options.ts#L90) |
+| `"azure-openai-responses"` | [Source](../../../../packages/ai/src/provider-options.ts#L91) |
+| `"google-generative-ai"` | [Source](../../../../packages/ai/src/provider-options.ts#L92) |
+| `"google-interactions"` | [Source](../../../../packages/ai/src/provider-options.ts#L93) |
+| `"google-vertex"` | [Source](../../../../packages/ai/src/provider-options.ts#L94) |
+| `"mistral-conversations"` | [Source](../../../../packages/ai/src/provider-options.ts#L95) |
+| `"bedrock-converse-stream"` | [Source](../../../../packages/ai/src/provider-options.ts#L96) |
+| `"tome-messages"` | [Source](../../../../packages/ai/src/provider-options.ts#L97) |
 
 Referenced declarations: [`AnthropicOptions`](api/shared/options.md#symbol-anthropicoptions), [`AzureOpenAIResponsesOptions`](api/shared/options.md#symbol-azureopenairesponsesoptions), [`BedrockOptions`](api/shared/options.md#symbol-bedrockoptions), [`GoogleInteractionsOptions`](api/shared/options.md#symbol-googleinteractionsoptions), [`GoogleOptions`](api/shared/options.md#symbol-googleoptions), [`GoogleVertexOptions`](api/shared/options.md#symbol-googlevertexoptions), [`MistralOptions`](api/shared/options.md#symbol-mistraloptions), [`OpenAICodexResponsesOptions`](api/shared/options.md#symbol-openaicodexresponsesoptions), [`OpenAICompletionsOptions`](api/shared/options.md#symbol-openaicompletionsoptions), [`OpenAIResponsesOptions`](api/shared/options.md#symbol-openairesponsesoptions), [`TomeMessagesOptions`](api/shared/options.md#symbol-tomemessagesoptions).
 
@@ -50,7 +50,7 @@ Referenced declarations: [`AnthropicOptions`](api/shared/options.md#symbol-anthr
 
 Kind: type.
 
-[Source declaration](../../../../packages/ai/src/provider-options.ts#L98).
+[Source declaration](../../../../packages/ai/src/provider-options.ts#L99).
 
 ```ts
 export type ApiStreamOptions<A extends Api> = A extends keyof ApiOptionsMap ? ApiOptionsMap[A] : ProviderStreamOptions;
@@ -62,7 +62,7 @@ Referenced declarations: [`Api`](model-types.md#symbol-api), [`ApiOptionsMap`](p
 
 Kind: type.
 
-[Source declaration](../../../../packages/ai/src/provider-options.ts#L154).
+[Source declaration](../../../../packages/ai/src/provider-options.ts#L155).
 
 ```ts
 export type ClassifierFunction<O extends ClassifierOptions = ClassifierOptions> = (model: ClassifierModel<ClassifierApi>, context: ClassifierContext, options?: O) => Promise<ClassifierResult>;
@@ -74,7 +74,7 @@ Referenced declarations: [`ClassifierApi`](model-types.md#symbol-classifierapi),
 
 Kind: interface.
 
-[Source declaration](../../../../packages/ai/src/provider-options.ts#L127).
+[Source declaration](../../../../packages/ai/src/provider-options.ts#L128).
 
 ```ts
 export interface ClassifierOptions extends ProviderRequestOptions<ClassifierModel<ClassifierApi>> {
@@ -89,8 +89,8 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `temperature` | [Source](../../../../packages/ai/src/provider-options.ts#L128) |
-| `sessionId` | [Source](../../../../packages/ai/src/provider-options.ts#L129) |
+| `temperature` | [Source](../../../../packages/ai/src/provider-options.ts#L129) |
+| `sessionId` | [Source](../../../../packages/ai/src/provider-options.ts#L130) |
 
 Referenced declarations: [`ClassifierApi`](model-types.md#symbol-classifierapi), [`ClassifierModel`](model-types.md#symbol-classifiermodel), [`ProviderRequestOptions`](provider-options.md#symbol-providerrequestoptions).
 
@@ -98,7 +98,7 @@ Referenced declarations: [`ClassifierApi`](model-types.md#symbol-classifierapi),
 
 Kind: type.
 
-[Source declaration](../../../../packages/ai/src/provider-options.ts#L84).
+[Source declaration](../../../../packages/ai/src/provider-options.ts#L85).
 
 ```ts
 export type DeferredCancelOptions = ProviderRequestOptions<Model<Api>>;
@@ -110,7 +110,7 @@ Referenced declarations: [`Api`](model-types.md#symbol-api), [`Model`](model-typ
 
 Kind: interface.
 
-[Source declaration](../../../../packages/ai/src/provider-options.ts#L81).
+[Source declaration](../../../../packages/ai/src/provider-options.ts#L82).
 
 ```ts
 export interface DeferredFetchOptions extends ProviderRequestOptions<Model<Api>> {
@@ -124,7 +124,7 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `wait` | [Source](../../../../packages/ai/src/provider-options.ts#L82) |
+| `wait` | [Source](../../../../packages/ai/src/provider-options.ts#L83) |
 
 Referenced declarations: [`Api`](model-types.md#symbol-api), [`Model`](model-types.md#symbol-model), [`ProviderRequestOptions`](provider-options.md#symbol-providerrequestoptions).
 
@@ -142,7 +142,7 @@ export type FetchFunction = typeof globalThis.fetch;
 
 Kind: type.
 
-[Source declaration](../../../../packages/ai/src/provider-options.ts#L149).
+[Source declaration](../../../../packages/ai/src/provider-options.ts#L150).
 
 ```ts
 export type ImagesFunction<O extends ImagesOptions = ImagesOptions> = (model: ImageModel<ImageApi>, context: ImagesContext, options?: O) => Promise<AssistantImages>;
@@ -154,7 +154,7 @@ Referenced declarations: [`AssistantImages`](message-types.md#symbol-assistantim
 
 Kind: interface.
 
-[Source declaration](../../../../packages/ai/src/provider-options.ts#L131).
+[Source declaration](../../../../packages/ai/src/provider-options.ts#L132).
 
 ```ts
 export interface ImagesOptions extends ProviderRequestOptions<ImageModel<ImageApi>> {
@@ -171,10 +171,10 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `aspectRatio` | [Source](../../../../packages/ai/src/provider-options.ts#L132) |
-| `size` | [Source](../../../../packages/ai/src/provider-options.ts#L133) |
-| `sessionId` | [Source](../../../../packages/ai/src/provider-options.ts#L134) |
-| `metadata` | [Source](../../../../packages/ai/src/provider-options.ts#L135) |
+| `aspectRatio` | [Source](../../../../packages/ai/src/provider-options.ts#L133) |
+| `size` | [Source](../../../../packages/ai/src/provider-options.ts#L134) |
+| `sessionId` | [Source](../../../../packages/ai/src/provider-options.ts#L135) |
+| `metadata` | [Source](../../../../packages/ai/src/provider-options.ts#L136) |
 
 Referenced declarations: [`ImageApi`](model-types.md#symbol-imageapi), [`ImageModel`](model-types.md#symbol-imagemodel), [`ProviderRequestOptions`](provider-options.md#symbol-providerrequestoptions).
 
@@ -182,7 +182,7 @@ Referenced declarations: [`ImageApi`](model-types.md#symbol-imageapi), [`ImageMo
 
 Kind: interface.
 
-[Source declaration](../../../../packages/ai/src/provider-options.ts#L120).
+[Source declaration](../../../../packages/ai/src/provider-options.ts#L121).
 
 ```ts
 export interface ProviderClassifier {
@@ -196,7 +196,7 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `classify` | [Source](../../../../packages/ai/src/provider-options.ts#L121) |
+| `classify` | [Source](../../../../packages/ai/src/provider-options.ts#L122) |
 
 Referenced declarations: [`ClassifierApi`](model-types.md#symbol-classifierapi), [`ClassifierContext`](message-types.md#symbol-classifiercontext), [`ClassifierModel`](model-types.md#symbol-classifiermodel), [`ClassifierOptions`](provider-options.md#symbol-classifieroptions), [`ClassifierResult`](message-types.md#symbol-classifierresult).
 
@@ -224,7 +224,7 @@ export type ProviderHeaders = Record<string, string | null>;
 
 Kind: interface.
 
-[Source declaration](../../../../packages/ai/src/provider-options.ts#L113).
+[Source declaration](../../../../packages/ai/src/provider-options.ts#L114).
 
 ```ts
 export interface ProviderImages {
@@ -238,7 +238,7 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `generateImages` | [Source](../../../../packages/ai/src/provider-options.ts#L114) |
+| `generateImages` | [Source](../../../../packages/ai/src/provider-options.ts#L115) |
 
 Referenced declarations: [`AssistantImages`](message-types.md#symbol-assistantimages), [`ImageApi`](model-types.md#symbol-imageapi), [`ImageModel`](model-types.md#symbol-imagemodel), [`ImagesContext`](message-types.md#symbol-imagescontext), [`ImagesOptions`](provider-options.md#symbol-imagesoptions).
 
@@ -246,7 +246,7 @@ Referenced declarations: [`AssistantImages`](message-types.md#symbol-assistantim
 
 Kind: type.
 
-[Source declaration](../../../../packages/ai/src/provider-options.ts#L137).
+[Source declaration](../../../../packages/ai/src/provider-options.ts#L138).
 
 ```ts
 export type ProviderImagesOptions = ImagesOptions & Record<string, unknown>;
@@ -274,6 +274,7 @@ export interface ProviderRequestOptions<TModel = Model<Api>> {
 	headers?: ProviderHeaders;
 	timeoutMs?: number;
 	maxRetries?: number;
+	/** Maximum accepted server retry delay in milliseconds. Finite and nonnegative; 0 disables the cap. */
 	maxRetryDelayMs?: number;
 }
 ```
@@ -295,7 +296,7 @@ Private members are omitted. Public and protected declarations retain their Type
 | `headers` | [Source](../../../../packages/ai/src/provider-options.ts#L63) |
 | `timeoutMs` | [Source](../../../../packages/ai/src/provider-options.ts#L64) |
 | `maxRetries` | [Source](../../../../packages/ai/src/provider-options.ts#L65) |
-| `maxRetryDelayMs` | [Source](../../../../packages/ai/src/provider-options.ts#L66) |
+| `maxRetryDelayMs` | [Source](../../../../packages/ai/src/provider-options.ts#L67) |
 
 Referenced declarations: [`Api`](model-types.md#symbol-api), [`ClientIdentity`](utils/client-identity.md#symbol-clientidentity), [`FetchFunction`](provider-options.md#symbol-fetchfunction), [`Model`](model-types.md#symbol-model), [`ProviderEnv`](provider-options.md#symbol-providerenv), [`ProviderHeaders`](provider-options.md#symbol-providerheaders), [`ProviderResponse`](provider-options.md#symbol-providerresponse), [`TelemetrySpan`](../telemetry/index.md#symbol-telemetryspan).
 
@@ -325,7 +326,7 @@ Private members are omitted. Public and protected declarations retain their Type
 
 Kind: type.
 
-[Source declaration](../../../../packages/ai/src/provider-options.ts#L80).
+[Source declaration](../../../../packages/ai/src/provider-options.ts#L81).
 
 ```ts
 export type ProviderStreamOptions = StreamOptions & Record<string, unknown>;
@@ -337,7 +338,7 @@ Referenced declarations: [`StreamOptions`](provider-options.md#symbol-streamopti
 
 Kind: interface.
 
-[Source declaration](../../../../packages/ai/src/provider-options.ts#L99).
+[Source declaration](../../../../packages/ai/src/provider-options.ts#L100).
 
 ```ts
 export interface ProviderStreams {
@@ -354,10 +355,10 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `stream` | [Source](../../../../packages/ai/src/provider-options.ts#L100) |
-| `streamSimple` | [Source](../../../../packages/ai/src/provider-options.ts#L101) |
-| `fetchDeferred` | [Source](../../../../packages/ai/src/provider-options.ts#L106) |
-| `cancelDeferred` | [Source](../../../../packages/ai/src/provider-options.ts#L111) |
+| `stream` | [Source](../../../../packages/ai/src/provider-options.ts#L101) |
+| `streamSimple` | [Source](../../../../packages/ai/src/provider-options.ts#L102) |
+| `fetchDeferred` | [Source](../../../../packages/ai/src/provider-options.ts#L107) |
+| `cancelDeferred` | [Source](../../../../packages/ai/src/provider-options.ts#L112) |
 
 Referenced declarations: [`Api`](model-types.md#symbol-api), [`AssistantMessageEventStream`](utils/event-stream.md#symbol-assistantmessageeventstream), [`DeferredCancelOptions`](provider-options.md#symbol-deferredcanceloptions), [`DeferredFetchOptions`](provider-options.md#symbol-deferredfetchoptions), [`DeferredHandle`](message-types.md#symbol-deferredhandle), [`Model`](model-types.md#symbol-model), [`SimpleStreamOptions`](provider-options.md#symbol-simplestreamoptions), [`StreamOptions`](provider-options.md#symbol-streamoptions), [`TranscriptContext`](message-types.md#symbol-transcriptcontext).
 
@@ -365,7 +366,7 @@ Referenced declarations: [`Api`](model-types.md#symbol-api), [`AssistantMessageE
 
 Kind: interface.
 
-[Source declaration](../../../../packages/ai/src/provider-options.ts#L138).
+[Source declaration](../../../../packages/ai/src/provider-options.ts#L139).
 
 ```ts
 export interface SimpleStreamOptions extends StreamOptions {
@@ -384,10 +385,10 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `toolChoice` | [Source](../../../../packages/ai/src/provider-options.ts#L139) |
-| `reasoning` | [Source](../../../../packages/ai/src/provider-options.ts#L140) |
-| `deferred` | [Source](../../../../packages/ai/src/provider-options.ts#L141) |
-| `thinkingBudgets` | [Source](../../../../packages/ai/src/provider-options.ts#L142) |
+| `toolChoice` | [Source](../../../../packages/ai/src/provider-options.ts#L140) |
+| `reasoning` | [Source](../../../../packages/ai/src/provider-options.ts#L141) |
+| `deferred` | [Source](../../../../packages/ai/src/provider-options.ts#L142) |
+| `thinkingBudgets` | [Source](../../../../packages/ai/src/provider-options.ts#L143) |
 
 Referenced declarations: [`StreamOptions`](provider-options.md#symbol-streamoptions), [`ThinkingBudgets`](provider-options.md#symbol-thinkingbudgets), [`ThinkingLevel`](providers/model-schema.md#symbol-thinkinglevel), [`ToolChoice`](provider-options.md#symbol-toolchoice).
 
@@ -395,7 +396,7 @@ Referenced declarations: [`StreamOptions`](provider-options.md#symbol-streamopti
 
 Kind: type.
 
-[Source declaration](../../../../packages/ai/src/provider-options.ts#L144).
+[Source declaration](../../../../packages/ai/src/provider-options.ts#L145).
 
 ```ts
 export type StreamFunction<A extends Api = Api, O extends StreamOptions = StreamOptions> = (model: Model<A>, context: TranscriptContext, options?: O) => AssistantMessageEventStream;
@@ -407,7 +408,7 @@ Referenced declarations: [`Api`](model-types.md#symbol-api), [`AssistantMessageE
 
 Kind: interface.
 
-[Source declaration](../../../../packages/ai/src/provider-options.ts#L68).
+[Source declaration](../../../../packages/ai/src/provider-options.ts#L69).
 
 ```ts
 export interface StreamOptions extends ProviderRequestOptions<Model<Api>> {
@@ -430,16 +431,16 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `onProviderStreamEvent` | [Source](../../../../packages/ai/src/provider-options.ts#L69) |
-| `temperature` | [Source](../../../../packages/ai/src/provider-options.ts#L70) |
-| `samplingParams` | [Source](../../../../packages/ai/src/provider-options.ts#L71) |
-| `maxTokens` | [Source](../../../../packages/ai/src/provider-options.ts#L72) |
-| `transport` | [Source](../../../../packages/ai/src/provider-options.ts#L73) |
-| `cacheRetention` | [Source](../../../../packages/ai/src/provider-options.ts#L74) |
-| `sessionId` | [Source](../../../../packages/ai/src/provider-options.ts#L75) |
-| `disableContinuation` | [Source](../../../../packages/ai/src/provider-options.ts#L76) |
-| `websocketConnectTimeoutMs` | [Source](../../../../packages/ai/src/provider-options.ts#L77) |
-| `metadata` | [Source](../../../../packages/ai/src/provider-options.ts#L78) |
+| `onProviderStreamEvent` | [Source](../../../../packages/ai/src/provider-options.ts#L70) |
+| `temperature` | [Source](../../../../packages/ai/src/provider-options.ts#L71) |
+| `samplingParams` | [Source](../../../../packages/ai/src/provider-options.ts#L72) |
+| `maxTokens` | [Source](../../../../packages/ai/src/provider-options.ts#L73) |
+| `transport` | [Source](../../../../packages/ai/src/provider-options.ts#L74) |
+| `cacheRetention` | [Source](../../../../packages/ai/src/provider-options.ts#L75) |
+| `sessionId` | [Source](../../../../packages/ai/src/provider-options.ts#L76) |
+| `disableContinuation` | [Source](../../../../packages/ai/src/provider-options.ts#L77) |
+| `websocketConnectTimeoutMs` | [Source](../../../../packages/ai/src/provider-options.ts#L78) |
+| `metadata` | [Source](../../../../packages/ai/src/provider-options.ts#L79) |
 
 Referenced declarations: [`Api`](model-types.md#symbol-api), [`CacheRetention`](providers/model-schema.md#symbol-cacheretention), [`Model`](model-types.md#symbol-model), [`ProviderRequestOptions`](provider-options.md#symbol-providerrequestoptions), [`SamplingParams`](model-types.md#symbol-samplingparams), [`Transport`](provider-options.md#symbol-transport).
 

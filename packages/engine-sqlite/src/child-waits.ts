@@ -39,6 +39,29 @@ export async function assertNoWaitCycle(
 	if (target !== undefined) throw new WaitCycleError(waiterRunId, target);
 }
 
+/** Persist the same winning child whether it settles before or after registration. */
+export async function recordChildResult(
+	tx: SqliteExecutor,
+	prefix: string,
+	waiterId: string,
+	stepKey: string,
+	runId: string,
+	outcome: RunOutcome,
+	now: number,
+) {
+	const any = stepKey.startsWith("wait_any_child:");
+	if (!any && !stepKey.startsWith("wait_child:")) return;
+	await tx.run(
+		`INSERT OR IGNORE INTO ${prefix}journal (run_id, step_key, kind, status, value_json, created_at) VALUES (?, ?, ?, 'ok', ?, ?)`,
+		waiterId,
+		stepKey,
+		any ? "wait_any_child" : "wait_child",
+		JSON.stringify(any ? { runId, outcome } : outcome),
+		now,
+	);
+	if (any) await tx.run(`DELETE FROM ${prefix}waiters WHERE waiter_run_id = ? AND step_key = ?`, waiterId, stepKey);
+}
+
 export async function wakeChildWaiters(
 	tx: SqliteExecutor,
 	prefix: string,
@@ -51,28 +74,7 @@ export async function wakeChildWaiters(
 		runId,
 	);
 	for (const waiter of waiters) {
-		if (waiter.step_key.startsWith("wait_any_child:")) {
-			await tx.run(
-				`INSERT OR IGNORE INTO ${prefix}journal (run_id, step_key, kind, status, value_json, created_at) VALUES (?, ?, 'wait_any_child', 'ok', ?, ?)`,
-				waiter.waiter_run_id,
-				waiter.step_key,
-				JSON.stringify({ runId, outcome }),
-				now,
-			);
-			await tx.run(
-				`DELETE FROM ${prefix}waiters WHERE waiter_run_id = ? AND step_key = ?`,
-				waiter.waiter_run_id,
-				waiter.step_key,
-			);
-		} else if (waiter.step_key.startsWith("wait_child:")) {
-			await tx.run(
-				`INSERT OR IGNORE INTO ${prefix}journal (run_id, step_key, kind, status, value_json, created_at) VALUES (?, ?, 'wait_child', 'ok', ?, ?)`,
-				waiter.waiter_run_id,
-				waiter.step_key,
-				JSON.stringify(outcome),
-				now,
-			);
-		}
+		await recordChildResult(tx, prefix, waiter.waiter_run_id, waiter.step_key, runId, outcome, now);
 		await tx.run(
 			`UPDATE ${prefix}runs SET status = 'queued', wake_at = NULL, waiting_signals_json = NULL, updated_at = ? WHERE run_id = ? AND status = 'suspended'`,
 			now,

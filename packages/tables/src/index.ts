@@ -1,4 +1,5 @@
 import type { ConversationReadStore, ConversationStore, DocumentIdentity, DocumentQuery } from "@tome/agent";
+import { compareRecordKeys } from "@tome/core/engine";
 import { copyJson, type JsonValue } from "@tome/spine/json";
 import type { Static, TSchema } from "typebox";
 import { Compile } from "typebox/compile";
@@ -19,14 +20,6 @@ export interface Table<T> {
 function documents<T>(store: { readonly documents?: T }): T {
 	if (store.documents === undefined) throw new Error("Application tables require a store with document storage");
 	return store.documents;
-}
-
-function compareRows(a: TableRow<unknown>, b: TableRow<unknown>): number {
-	for (let i = 0; i < a.key.length && i < b.key.length; i++) {
-		const difference = (a.key.codePointAt(i) ?? 0) - (b.key.codePointAt(i) ?? 0);
-		if (difference) return difference;
-	}
-	return a.key.length - b.key.length;
 }
 
 /** Typed JSON rows. Pass tx.store to share a commit with other tables, conversations and task admissions. */
@@ -57,7 +50,7 @@ export function defineTable<Schema extends TSchema>(name: string, schema: Schema
 			const rows = await documents(store).scan(query);
 			return rows
 				.map((row) => ({ key: row.identity.key, sequence: row.sequence, value: parse(row.value) }))
-				.sort(compareRows);
+				.sort((a, b) => compareRecordKeys(a.key, b.key));
 		},
 		async put(store, key, value) {
 			const stored = parse(value);

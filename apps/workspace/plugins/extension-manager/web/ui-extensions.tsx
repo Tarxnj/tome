@@ -1,4 +1,5 @@
-import { useLabels, type Label } from "@/lib/language";
+import { useLabels } from "@/lib/language";
+import type { Label } from "@/languages/labels";
 import { readExtensionViews, parseUiExtensionFile, readUiExtensions, type UiExtension } from "@tome/shared";
 import { useQuery } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";

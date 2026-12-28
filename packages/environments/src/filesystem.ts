@@ -118,6 +118,8 @@ export interface FileSystem {
 	cwd: string;
 	absolutePath(path: string, context: Context): Promise<Result<string, FileError>>;
 	joinPath(parts: string[], context: Context): Promise<Result<string, FileError>>;
+	/** Case rules for identity comparisons, including paths that do not exist yet. Omission means case-sensitive. */
+	pathCaseSensitive?(path: string, context: Context): Promise<Result<boolean, FileError>>;
 	readTextFile(path: string, context: Context): Promise<Result<string, FileError>>;
 	openTextLineReader(path: string, context: Context): Promise<Result<TextLineReader, FileError>>;
 	readTextLines(

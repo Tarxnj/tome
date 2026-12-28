@@ -8,7 +8,7 @@ Source: [`packages/spine/src/sqlite/database.ts`](../../../../../packages/spine/
 
 Kind: value.
 
-[Source declaration](../../../../../packages/spine/src/sqlite/database.ts#L23).
+[Source declaration](../../../../../packages/spine/src/sqlite/database.ts#L25).
 
 ```ts
 declare const BOUND_LIMIT = "LIMIT +?";
@@ -29,6 +29,8 @@ export interface SqliteDatabase extends SqliteExecutor {
 	transaction<T>(callback: (transaction: SqliteExecutor) => Promise<T>): Promise<T>;
 	/** Optional deferred read-only transaction that takes a consistent snapshot without acquiring a write lock. */
 	readTransaction?<T>(callback: (transaction: SqliteExecutor) => Promise<T>): Promise<T>;
+	/** Observe journaled changes, including writes from another process. End if the journal stops. */
+	observeCommits?(changed: () => void, ended: (reason?: unknown) => void): () => void;
 	close(): Promise<void>;
 }
 ```
@@ -43,7 +45,8 @@ Private members are omitted. Public and protected declarations retain their Type
 | `readOnly` | [Source](../../../../../packages/spine/src/sqlite/database.ts#L15) |
 | `transaction` | [Source](../../../../../packages/spine/src/sqlite/database.ts#L16) |
 | `readTransaction` | [Source](../../../../../packages/spine/src/sqlite/database.ts#L18) |
-| `close` | [Source](../../../../../packages/spine/src/sqlite/database.ts#L19) |
+| `observeCommits` | [Source](../../../../../packages/spine/src/sqlite/database.ts#L20) |
+| `close` | [Source](../../../../../packages/spine/src/sqlite/database.ts#L21) |
 
 Referenced declarations: [`SqliteExecutor`](database.md#symbol-sqliteexecutor).
 

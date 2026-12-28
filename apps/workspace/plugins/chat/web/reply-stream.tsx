@@ -1,8 +1,9 @@
+import { WorkspaceView } from "@/extensions/workspace-context";
 import { createContext, lazy, type ReactNode, use, useLayoutEffect, useRef, useState } from "react";
-import { useWorkspace } from "@/extensions/workspace-context";
 import { FormattedReply } from "./formatted-reply";
 import { AnswerTurn } from "./answers/answer-memory";
 import { answerFence, plainReply } from "./answers/answer-fence";
+import { AnswerDraft } from "./answer-draft";
 
 const Prefix = createContext<string | undefined>(undefined);
 const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -61,34 +62,34 @@ export function AssistantReply({
 	content,
 	turn,
 	stage,
+	canAddToDraft = false,
 	children,
 }: {
 	content: string;
 	turn: string;
 	stage: "live" | "latest" | "history";
+	canAddToDraft?: boolean;
 	children?: ReactNode;
 }) {
-	const { Message = MessageContent } = useWorkspace();
 	const partial = stage === "history" ? undefined : use(Prefix);
+	const draft = use(AnswerDraft);
 	const text = partial ?? content;
 	const streaming = stage === "live" || partial !== undefined;
 	return (
 		<>
-			<Message author="assistant" text={text} streaming={streaming}>
-				<AnswerTurn.Provider value={turn}>
-					<MessageMarkdown content={text} isAnimating={streaming} />
-				</AnswerTurn.Provider>
-			</Message>
+			<WorkspaceView slot="Message" value={{ author: "assistant", text, streaming }}>
+				<AnswerDraft.Provider value={!streaming && canAddToDraft ? draft : null}>
+					<AnswerTurn.Provider value={turn}>
+						<MessageMarkdown content={text} isAnimating={streaming} />
+					</AnswerTurn.Provider>
+				</AnswerDraft.Provider>
+			</WorkspaceView>
 			{!streaming && children}
 		</>
 	);
 }
 
 const RichMessage = lazy(() => import("./message-markdown"));
-
-export function MessageContent({ children }: { children: ReactNode }) {
-	return children;
-}
 
 // Evaluate only if the rich renderer is unavailable. Keep text on both sides of each panel.
 function PlainMessage({ content }: { content: string }) {

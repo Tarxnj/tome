@@ -45,7 +45,7 @@ it.each(["EBADF", "ESRCH", "EPERM"])("starts Windows tree cleanup and contains a
 	}
 });
 
-it.each(["spawn", "event", "exit"])("falls back to killing the child on a taskkill %s failure", (mode) => {
+it.each(["spawn", "event", "exit", "success"])("checks the direct kill fallback after taskkill %s", (mode) => {
 	const child = new ChildProcess();
 	Object.defineProperty(child, "pid", { value: 4200 });
 	const kill = vi.spyOn(child, "kill").mockReturnValue(true);
@@ -61,7 +61,9 @@ it.each(["spawn", "event", "exit"])("falls back to killing the child on a taskki
 		terminate(child);
 		if (mode === "event") killer.emit("error", new Error("unavailable"));
 		if (mode === "exit") killer.emit("exit", 1);
-		expect(kill).toHaveBeenCalledExactlyOnceWith("SIGKILL");
+		if (mode === "success") killer.emit("exit", 0);
+		if (mode === "success") expect(kill).not.toHaveBeenCalled();
+		else expect(kill).toHaveBeenCalledExactlyOnceWith("SIGKILL");
 	} finally {
 		Object.defineProperty(process, "platform", platform);
 		kill.mockRestore();

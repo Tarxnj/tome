@@ -1,3 +1,4 @@
+import { writeOne } from "./write-one.ts";
 import { parseDrainResult } from "../submission-validation.ts";
 import { parseActiveRun } from "../record-validation.ts";
 import { requireStored } from "../require-stored.ts";
@@ -23,7 +24,7 @@ import {
 	selectQueuedInputs,
 } from "../submission-admission.ts";
 import { decodeSubmission, type ConvRow, type SubmissionRow } from "./conversation-schema.ts";
-import { writeHistory } from "./submissions.ts";
+import { appendSubmissionEntry, writeHistory } from "./submissions.ts";
 import type { StoreHost } from "./store-host.ts";
 
 export async function getActiveRun(
@@ -40,7 +41,12 @@ export async function clearActiveRun(host: StoreHost, conversationId: Conversati
 		if (row.active_run_json === null) return false;
 		const active = parseActiveRun(row.active_run_json);
 		if (active.runId !== runId) return false;
-		await tx.run(`UPDATE ${host.prefix}conversations SET active_run_json = NULL WHERE id = ?`, conversationId);
+		await writeOne(
+			tx,
+			"conversation",
+			`UPDATE ${host.prefix}conversations SET active_run_json = NULL WHERE id = ?`,
+			conversationId,
+		);
 		return true;
 	});
 }
@@ -57,7 +63,9 @@ export async function acknowledgeRunDispatch(
 		if (active.runId !== runId) return false;
 		if (!active.pendingDispatch) return true;
 		const { pendingDispatch: _pending, ...acknowledged } = active;
-		await tx.run(
+		await writeOne(
+			tx,
+			"conversation",
 			`UPDATE ${host.prefix}conversations SET active_run_json = ? WHERE id = ?`,
 			JSON.stringify(acknowledged),
 			conversationId,
@@ -97,7 +105,9 @@ export async function abortSubmission(
 		if (row.status === "done" || row.status === "unanswered") return "settled";
 		if (row.status === "placed") return "already_placed";
 		const settlement = { status: "unanswered" as const, reason: "aborted" as const };
-		await tx.run(
+		await writeOne(
+			tx,
+			"submission",
 			`UPDATE ${host.prefix}submissions SET status = 'unanswered', settlement_json = ? WHERE id = ?`,
 			JSON.stringify(settlement),
 			id,
@@ -141,7 +151,9 @@ export async function drainBoundary(
 				if (sub.draft.type !== "write") continue;
 				if (await isStaleWriteTx(writeHistory(host, tx, conversationId), sub.draft)) {
 					const settlement = { status: "unanswered" as const, reason: "stale" as const };
-					await tx.run(
+					await writeOne(
+						tx,
+						"submission",
 						`UPDATE ${host.prefix}submissions SET status = 'unanswered', settlement_json = ? WHERE id = ?`,
 						JSON.stringify(settlement),
 						sub.id,
@@ -149,11 +161,12 @@ export async function drainBoundary(
 					stale.push({ ...sub, status: "unanswered", settlement });
 					continue;
 				}
-				const [entry] = await host.appendTx(tx, conversationId, [sub.draft.entry], options.now);
-				if (!entry) throw new Error("Missing appended submission entry");
+				const entry = await appendSubmissionEntry(host, tx, conversationId, sub.draft.entry, options.now);
 				entries.push(entry);
 				const settlement = { status: "done" as const, entryId: entry.id };
-				await tx.run(
+				await writeOne(
+					tx,
+					"submission",
 					`UPDATE ${host.prefix}submissions SET status = 'done', entry_id = ?, run_id = ?, settlement_json = ? WHERE id = ?`,
 					entry.id,
 					options.runId,
@@ -173,10 +186,11 @@ export async function drainBoundary(
 				const addedSubIds: SubmissionId[] = [];
 				for (const sub of chosen) {
 					const entryDraft = buildInputEntry(sub.draft, options.now);
-					const [entry] = await host.appendTx(tx, conversationId, [entryDraft], options.now);
-					if (!entry) throw new Error("Missing appended submission entry");
+					const entry = await appendSubmissionEntry(host, tx, conversationId, entryDraft, options.now);
 					entries.push(entry);
-					await tx.run(
+					await writeOne(
+						tx,
+						"submission",
 						`UPDATE ${host.prefix}submissions SET status = 'placed', entry_id = ?, run_id = ? WHERE id = ?`,
 						entry.id,
 						options.runId,
@@ -190,7 +204,9 @@ export async function drainBoundary(
 						...active,
 						submissions: [...active.submissions, ...addedSubIds],
 					};
-					await tx.run(
+					await writeOne(
+						tx,
+						"conversation",
 						`UPDATE ${host.prefix}conversations SET active_run_json = ? WHERE id = ?`,
 						JSON.stringify(updatedActive),
 						conversationId,
@@ -201,7 +217,9 @@ export async function drainBoundary(
 
 		const result: DrainBoundaryResult = { placed, entries, stale, reset };
 		if (options.idempotencyKey !== undefined) {
-			await tx.run(
+			await writeOne(
+				tx,
+				"idempotency",
 				`INSERT INTO ${host.prefix}idempotency (scope, idempotency_key, result_json) VALUES (?, ?, ?)`,
 				`boundary:${conversationId}`,
 				options.idempotencyKey,
@@ -231,7 +249,9 @@ export async function chainInputsTx(
 	);
 	const firstEntry = requireStored(entries[0], "first chained entry");
 	for (const [index, submission] of inputs.entries()) {
-		await tx.run(
+		await writeOne(
+			tx,
+			"submission",
 			`UPDATE ${host.prefix}submissions SET status = 'placed', entry_id = ?, run_id = ? WHERE id = ?`,
 			requireStored(entries[index], "submission entry").id,
 			runId,
@@ -246,7 +266,9 @@ export async function chainInputsTx(
 		submissions: inputs.map((submission) => submission.id),
 		firstEntryId: firstEntry.id,
 	};
-	await tx.run(
+	await writeOne(
+		tx,
+		"conversation",
 		`UPDATE ${host.prefix}conversations SET active_run_json = ? WHERE id = ?`,
 		JSON.stringify(active),
 		conversationId,
@@ -273,7 +295,9 @@ export async function withdrawQueuedSubmissions(
 		const settlement = { status: "unanswered" as const, reason };
 		const settled: SettledSubmissionRecord[] = [];
 		for (const row of rows) {
-			await tx.run(
+			await writeOne(
+				tx,
+				"submission",
 				`UPDATE ${host.prefix}submissions SET status = 'unanswered', settlement_json = ? WHERE id = ?`,
 				JSON.stringify(settlement),
 				row.id,

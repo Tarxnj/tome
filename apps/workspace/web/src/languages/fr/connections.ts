@@ -149,8 +149,8 @@ export default {
 	"Remove variables and edit command": "Retirer les variables et modifier la commande",
 	"Renaming keeps you signed in.": "Un changement de nom conserve la connexion.",
 	"Requested access": "Accès demandé",
-	"Requires tome on the receiving host. Review the text from the latest 500 records. Check it for private information. Files stay here. The copy waits for you to send a new message.":
-		"L’hôte de destination doit exécuter tome. Vérifiez le texte des 500 derniers éléments et retirez les informations privées. Les fichiers restent ici. La copie attendra votre prochain message.",
+	"The receiving host must run tome. Check the text below for private information before copying. Files stay here. The copy waits for your next message.":
+		"L’hôte de destination doit exécuter tome. Vérifiez que le texte ci-dessous ne contient pas d’informations privées avant de le copier. Les fichiers restent ici. La copie attendra votre prochain message.",
 	resources: "des ressources",
 	Resources: "Ressources",
 	"resources or prompts": "des ressources ou des consignes",

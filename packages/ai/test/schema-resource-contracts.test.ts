@@ -150,3 +150,51 @@ test("a reference chain applies fields and dependencies beside an intermediate r
 	expect(read(parameters, { item: { count: "7", label: 5 } })).toEqual({ item: { count: 7, label: "5" } });
 	expect(() => read(parameters, { item: { count: 7 } })).toThrow("item.label: required when count is present");
 });
+
+test("resolves fragment IDs in named resources and preserves their diagnostic paths", () => {
+	const schema = {
+		$id: "schema://tool/",
+		type: "object",
+		$defs: { quantity: { $id: "#quantity", type: "integer", minimum: 1 } },
+		properties: { items: { $ref: "#quantity" } },
+	};
+	expect(read(schema, { items: "3" })).toEqual({ items: 3 });
+	expect(() => read(schema, { items: -1 })).toThrow("items: expected >= 1");
+});
+
+test("uses the overflow schema to convert and check extra items in an older tuple", () => {
+	const schema = {
+		type: "object",
+		properties: {
+			row: { type: "array", items: [{ type: "string" }], additionalItems: { type: "integer", minimum: 2 } },
+		},
+	};
+	expect(read(schema, { row: ["size", "3", "4"] })).toEqual({ row: ["size", 3, 4] });
+	expect(() => read(schema, { row: ["size", 1] })).toThrow("row.1: expected >= 2");
+});
+
+test("reports every invalid key matched by an older expression without treating its punctuation as a pattern", () => {
+	const schema = {
+		type: "object",
+		patternProperties: { "^\\a": { type: "integer", minimum: 1 } },
+		additionalProperties: false,
+	};
+	expect(read(schema, { "a.b": "2" })).toEqual({ "a.b": 2 });
+	expect(() => read(schema, { "a.b": 0 })).toThrow("a.b: expected >= 1");
+	expect(() => read(schema, { z: 1 })).toThrow("unknown field");
+});
+
+test.each(["anyOf", "oneOf", "allOf"])("rejects a broken %s branch before it can act as a wildcard", (keyword) => {
+	const schema = { type: "object", [keyword]: [{ type: "string" }, undefined] };
+	expect(() => read(schema, { items: 1 })).toThrow("Invalid schema branch");
+});
+
+test("a closed empty alternative does not hide an actionable field error", () => {
+	const parameters = {
+		anyOf: [
+			{ type: "object", additionalProperties: false },
+			{ type: "object", properties: { count: { type: "integer", minimum: 2 } } },
+		],
+	};
+	expect(() => read(parameters, { count: 1 })).toThrow("count: expected >= 2");
+});

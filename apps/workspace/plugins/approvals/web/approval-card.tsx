@@ -1,3 +1,5 @@
+import { shortcutDefinition, type ShortcutAction } from "@/lib/keyboard-shortcuts";
+import { useShortcuts } from "@/lib/use-shortcuts";
 import { useLabels } from "@/lib/language";
 import {
 	APP_SIGN_IN_SCOPE,
@@ -21,15 +23,14 @@ const fileActions = new Map<string, "save" | "edit" | "send">([
 ]);
 
 const DECISIONS: ReadonlyArray<{
-	key: string;
+	shortcut: ShortcutAction;
 	decision: ApprovalDecision;
-	label: "Allow once" | "Allow in this chat" | "Always allow for this agent" | "Decline";
 	variant: "default" | "outline" | "destructive";
 }> = [
-	{ key: "1", decision: "allow_once", label: "Allow once", variant: "default" },
-	{ key: "2", decision: "allow_conversation", label: "Allow in this chat", variant: "outline" },
-	{ key: "3", decision: "allow_always", label: "Always allow for this agent", variant: "outline" },
-	{ key: "4", decision: "deny", label: "Decline", variant: "destructive" },
+	{ shortcut: "approvalAllow", decision: "allow_once", variant: "default" },
+	{ shortcut: "approvalChat", decision: "allow_conversation", variant: "outline" },
+	{ shortcut: "approvalAlways", decision: "allow_always", variant: "outline" },
+	{ shortcut: "approvalDecline", decision: "deny", variant: "destructive" },
 ];
 const ONE_TIME_DECISIONS = DECISIONS.filter((item) => item.decision === "allow_once" || item.decision === "deny");
 
@@ -66,6 +67,7 @@ export type ApprovalProps = {
 
 function ToolApproval({ approval, onDecide, enableShortcuts = false, className }: ApprovalProps) {
 	const t = useLabels();
+	const shortcuts = useShortcuts();
 
 	const [expanded, setExpanded] = useState(false);
 	const [busy, setBusy] = useState<ApprovalDecision | null>(null);
@@ -122,16 +124,8 @@ function ToolApproval({ approval, onDecide, enableShortcuts = false, className }
 	useEffect(() => {
 		if (!enableShortcuts) return;
 		const onKey = (e: KeyboardEvent) => {
-			if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat) return;
-			const target = e.target;
-			if (
-				!(target instanceof Element) ||
-				target.closest("input, textarea, select, canvas, .xterm") ||
-				(target instanceof HTMLElement && target.isContentEditable)
-			)
-				return;
 			if (document.querySelector('[role="dialog"]')) return;
-			const found = decisions.find((d) => d.key === e.key);
+			const found = decisions.find((d) => shortcuts.matches(d.shortcut, e));
 			if (found && (ONE_TIME_DECISIONS.includes(found) || scopeDetails.current?.open)) {
 				e.preventDefault();
 				void submit(found.decision);
@@ -139,26 +133,26 @@ function ToolApproval({ approval, onDecide, enableShortcuts = false, className }
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [enableShortcuts, submit, decisions]);
+	}, [shortcuts, enableShortcuts, submit, decisions]);
 
 	function choice(item: (typeof DECISIONS)[number]) {
 		return (
 			<Button
 				disabled={busy !== null}
-				aria-keyshortcuts={enableShortcuts ? item.key : undefined}
+				aria-keyshortcuts={enableShortcuts ? shortcuts.aria(item.shortcut) : undefined}
 				className="max-md:min-h-10"
 				key={item.decision}
 				onClick={() => void submit(item.decision)}
 				size="sm"
 				variant={item.variant}
 			>
-				<span>{busy === item.decision ? t("Working…") : t(item.label)}</span>
+				<span>{busy === item.decision ? t("Working…") : t(shortcutDefinition(item.shortcut).label)}</span>
 				{enableShortcuts && (
 					<span
 						aria-hidden="true"
-						className="hidden md:inline ml-1 rounded bg-black/10 dark:bg-white/10 px-1 py-0.5 text-[10px] font-mono opacity-75"
+						className="hidden md:inline ml-1 rounded bg-black/10 dark:bg-white/10 px-1 py-0.5 text-[10px] font-mono"
 					>
-						{item.key}
+						{shortcuts.text(item.shortcut)}
 					</span>
 				)}
 			</Button>

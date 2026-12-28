@@ -197,3 +197,30 @@ it("keeps the previous issuer while it is still advertised and ignores a withdra
 		expect(lookup.requests[1]).toContain(preferredIssuer === issuer ? "/org" : "/other");
 	}
 });
+
+it("ignores unterminated challenges and discovers an issuer at its root without requiring scopes", async () => {
+	expect(mcpAuthorizationChallenge(new Headers({ "www-authenticate": 'Bearer scope="broken' }))).toBeUndefined();
+	const root = "https://accounts.example";
+	const http = responses({ resource, authorization_servers: [root] }, { ...server, issuer: root });
+	vi.stubGlobal("fetch", http.fetch);
+	try {
+		const result = await discoverMcpAuthorization(resource);
+		expect(result.issuer).toBe(root);
+		expect(result).not.toHaveProperty("scope");
+		expect(http.requests.at(-1)).toBe(`${root}/.well-known/oauth-authorization-server`);
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});
+
+it("preserves failures outside the metadata JSON syntax", async () => {
+	const http = responses(metadata);
+	const parse = vi.spyOn(JSON, "parse").mockImplementationOnce(() => {
+		throw new RangeError("no memory");
+	});
+	try {
+		await expect(discoverMcpAuthorization(resource, { fetch: http.fetch })).rejects.toThrow("no memory");
+	} finally {
+		parse.mockRestore();
+	}
+});

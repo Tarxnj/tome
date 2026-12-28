@@ -16,6 +16,8 @@ export interface SqliteDatabase extends SqliteExecutor {
 	transaction<T>(callback: (transaction: SqliteExecutor) => Promise<T>): Promise<T>;
 	/** Optional deferred read-only transaction that takes a consistent snapshot without acquiring a write lock. */
 	readTransaction?<T>(callback: (transaction: SqliteExecutor) => Promise<T>): Promise<T>;
+	/** Observe journaled changes, including writes from another process. End if the journal stops. */
+	observeCommits?(changed: () => void, ended: (reason?: unknown) => void): () => void;
 	close(): Promise<void>;
 }
 

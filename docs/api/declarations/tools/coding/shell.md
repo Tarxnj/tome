@@ -129,7 +129,7 @@ declare const bashSchema: Type.TObject<{
 
 Kind: function.
 
-[Source declaration](../../../../../packages/tools/src/coding/shell.ts#L139).
+[Source declaration](../../../../../packages/tools/src/coding/shell.ts#L141).
 
 ```ts
 export declare function createBashTool(options?: BashToolOptions): import("@tome/agent").ToolRegistration<Type.TObject<{
@@ -150,7 +150,7 @@ Referenced declarations: [`BashToolOptions`](shell.md#symbol-bashtooloptions), [
 
 Kind: function.
 
-[Source declaration](../../../../../packages/tools/src/coding/shell.ts#L149).
+[Source declaration](../../../../../packages/tools/src/coding/shell.ts#L151).
 
 ```ts
 export declare function createPowerShellTool(options?: PowerShellToolOptions): import("@tome/agent").ToolRegistration<Type.TObject<{

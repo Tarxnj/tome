@@ -5,7 +5,7 @@ import { BACKGROUND_CONTEXT as context } from "@tome/spine/context";
 import { expect, test } from "vitest";
 import { NodeExecutionEnv } from "../src/node/index.ts";
 import type { ExecutionEnv, FileChange } from "../src/execution-env.ts";
-import { createEnvConformance, createExpectAssertions } from "../src/conformance/index.ts";
+import { registerEnvConformance, createEnvConformance, createExpectAssertions } from "../src/conformance/index.ts";
 
 class WatchEnv extends NodeExecutionEnv {
 	stops = 0;
@@ -83,5 +83,52 @@ test("enabling listing checks on an environment without listing reports the miss
 	} finally {
 		await env.cleanup(context);
 		await rm(directory, { recursive: true, force: true });
+	}
+});
+
+test("registers default checks and verifies a polling adapter stops after being closed twice", async () => {
+	const directory = await mkdtemp(join(tmpdir(), "tome-default-check-")),
+		env = new WatchEnv(directory, false);
+	try {
+		const tests = new Map<string, () => Promise<void>>();
+		registerEnvConformance(
+			{ describe: (_, body) => body(), it: (name, run) => tests.set(name, run), expect },
+			"polling",
+			(use) => use(env),
+		);
+		const run = tests.get("watch stops reporting once closed");
+		if (!run) throw new Error("Missing watcher check");
+		await run();
+		expect(env.stops).toBe(2);
+		expect([...tests.keys()].some((name) => name.startsWith("listFiles"))).toBe(false);
+	} finally {
+		await env.cleanup(context);
+		await rm(directory, { recursive: true, force: true });
+	}
+});
+
+test("the conformance suite detects a watcher that delivers after stop", async () => {
+	const cwd = await mkdtemp(join(tmpdir(), "tome-polling-check-"));
+	const env = new WatchEnv(cwd, true);
+	const watch = env.watch.bind(env);
+	env.watch = async (...args) => {
+		const result = await watch(...args);
+		result.value.stop = async () => {
+			env.stops++;
+		};
+		return result;
+	};
+	try {
+		const check = createEnvConformance({
+			assertions: createExpectAssertions(expect),
+			withEnv: (use) => use(env),
+		}).find((x) => x.name === "watch stops reporting once closed");
+		if (!check) throw new Error("Missing watcher check");
+		await expect(check.run()).rejects.toThrow();
+		expect(env.stops).toBe(2);
+		expect(env.notifications).toBe(1);
+	} finally {
+		await env.cleanup(context);
+		await rm(cwd, { recursive: true, force: true });
 	}
 });

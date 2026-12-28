@@ -152,3 +152,26 @@ const timer = setInterval(() => {
 		}
 	},
 );
+
+test("cleanup while allocating a spill file cannot recreate the file", async () => {
+	const cwd = await mkdtemp(join(tmpdir(), "spill-cancel-"));
+	const env = new NodeExecutionEnv({ cwd });
+	const noLongerOwned = join(cwd, "removed", "output");
+	const create = vi.spyOn(env, "createTempFile").mockImplementationOnce(async () => {
+		await env.cleanup(context);
+		return ok(noLongerOwned);
+	});
+	try {
+		const result = await env.exec(
+			[process.execPath, "-e", "process.stdout.write('ok')"],
+			{ timeout: 4, spill: { afterBytes: 0, afterLines: 0 } },
+			context,
+		);
+		expect(create).toHaveBeenCalledOnce();
+		expect(getOrThrow(result).spillPath).toBeUndefined();
+	} finally {
+		create.mockRestore();
+		await env.cleanup(context);
+		await rm(cwd, { recursive: true, force: true });
+	}
+});

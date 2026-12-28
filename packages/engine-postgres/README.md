@@ -11,10 +11,14 @@ Call `await postgresEngineFactory.create({ db })` with an existing database adap
 - Driver-agnostic `PostgresDatabase` adapter with built-in helpers for `pg` (`fromPgPool`), `postgres.js` (`fromPostgresJs`), and `@electric-sql/pglite` (`fromPglite`).
 - Multi-host worker claiming via PostgreSQL `FOR UPDATE SKIP LOCKED` leases with epoch fencing and automatic lease renewal/reclamation.
 - Cross-host wakeups via PostgreSQL `LISTEN` / `NOTIFY` with polling fallback.
-- Native durable cron and interval schedules with `skip`, `allow`, and `cancel_previous` overlap policies.
+- [Cron and interval schedules](../../docs/engines.md#native-cron-schedules-and-phase-checkpoint-tasks) with `skip`, `allow`, and `cancel_previous` overlap policies. Admission, predecessor cancellation and the run count commit together.
 - Full `ConversationStore` implementation (`@tome/engine-postgres/store`) including durable batched streaming progress checkpoints.
 
+A worker allows five interruption recoveries per run by default. Set `maxReclaims` to a non-negative safe integer or `Infinity` for unlimited recovery. Invalid values fail at setup.
+
 ## Upgrade a workflow
+
+The idle timer and row locks use the same worker filters. A worker skips queues and schedules for versions it cannot run. A suspended run can migrate when only its new definition is installed. Keeping both definitions leaves its original wait intact. [Worker tests](test/worker-deadlines.test.ts)
 
 Register active versions side by side, use a recorded `wf.version()` gate or migrate the saved history. `migrateRun()` locks a queued or suspended run and validates its journal before calling your synchronous migration. The transaction updates the version, input, journal and pending signals together. [Workflow upgrades](../../docs/operations.md#upgrade-in-flight-workflows)
 
@@ -22,7 +26,13 @@ If an automatic migration throws or returns invalid data, the run fails with `WO
 
 ## Reading conversation history
 
-Use `getEntry` for a known entry and `scanEntries` for a page. The store restricts reads to the requested IDs and follows each ancestor only up to the inherited fork boundary. It fetches at most one extra row to check for another page and decodes only the entries it returns. Always reuse the same order with a continuation cursor. A malformed entry still fails a read that includes it.
+Use `getEntry` for a known entry and `scanEntries` for a page. The store restricts reads to the requested IDs and follows each ancestor only up to the inherited fork boundary. It rejects a missing, unrelated or unreachable boundary before returning inherited entries or copying documents and state. It fetches at most one extra row to check for another page and decodes only the entries it returns. Always reuse the same order with a continuation cursor. A malformed entry still fails a read that includes it.
+
+## Retry conversation writes
+
+When you provide an idempotency key, the store commits the result with the change. This applies to conversation creation and forks, appends, state updates, usage, message delivery at a run boundary and settlement. If PostgreSQL skips a required receipt, a task document owner change or a state or usage write, the transaction rolls back without notifying subscribers. Retry with the same key after storage recovers. The [receipt tests](test/idempotency-receipts.test.ts) also cover two clients using one key.
+
+A [required memo write](test/memo-receipts.test.ts) must also return a stored row. If a database trigger skips the insert or update, earlier changes in the same transaction roll back. With `ifAbsent`, an existing memo still wins.
 
 ## Prune expired memos and retry keys
 
@@ -38,15 +48,19 @@ A failed retry lookup or a failed write to the step journal, signal checkpoint, 
 
 If your `ctx.commit` callback throws, its writes roll back and the activity can handle the error. If the driver reports a failure after PostgreSQL commits, the worker stops the attempt. Recovery reads the saved result and skips the activity. [Worker recovery tests](test/worker-recovery.test.ts)
 
-A worker claim increments the run’s lease epoch. Once a worker has claimed the run, even its first signal wait can require cancellation cleanup. Repeated cancellation keeps that work eligible to replay after a restart. A worker must have the workflow registered to finish its cleanup. A protected cleanup wait can suspend across a restart. Closing the worker aborts the workflow signal, including during cleanup. Let the replacement worker resume the run.
+A worker claim increments the run’s lease epoch. Progress writes and releases require the same worker ID and epoch. Only one renewal per attempt can run at a time. The engine waits for that renewal before shutting down. If a peer requeues a run, the original worker waits for its local attempt to finish before claiming that run again. [Ownership tests](test/lease-scope.test.ts)
+
+Once a worker has claimed the run, even its first signal wait can require cancellation cleanup. Repeated cancellation keeps that work eligible to replay after a restart. A worker must have the workflow registered to finish its cleanup. A protected cleanup wait can suspend across a restart. Closing the worker aborts the workflow signal, including during cleanup. Let the replacement worker resume the run.
 
 Cancelling an unclaimed run skips its workflow. If an owner is already cancelling its children, a newly attached run goes straight to `completing` with a saved cancellation. A worker can finish its terminal hooks without claiming the run. By default, a parent waits in `completing` until its owned children settle. A parent with `supervision: "manual"` requests cancellation of remaining owned children and can finish before their cleanup ends.
 
 With either policy, the worker saves the workflow outcome before it calls terminal participants. If a participant fails, a worker retries the saved outcome without running the workflow body again. Configure the same participants on every worker. [Cancellation and restart tests](test/worker-recovery.test.ts)
 
-Use finite values for `leaseMs`, `pollIntervalMs` and `concurrency`. A worker can reclaim an expired lease until the restart limit is reached. With terminal participants, `recover()` saves a `RESTART_LIMIT` outcome for a worker to settle. One failed participant cannot roll back recovery of other expired runs. Even `recover({ forceReclaimAll: true })` skips executions still active on the calling engine. An operator retry resets that count. The default retry also clears earlier child waits so a retried parent can see a child's new outcome. Pass at least one run ID to `waitForAnyChild`.
+Use finite values for `leaseMs`, `pollIntervalMs` and `concurrency`. A worker can reclaim an expired lease until the restart limit is reached. Recovery preserves a previously requested cancellation and its reason at that limit. With terminal participants, `recover()` saves a `RESTART_LIMIT` outcome for a worker to settle. One failed participant cannot roll back recovery of other expired runs. Even `recover({ forceReclaimAll: true })` skips executions still active on the calling engine. An operator retry resets that count. The default retry also clears earlier child waits so a retried parent can see a child's new outcome. Pass at least one run ID to `waitForAnyChild`.
 
 When retrying `store.consumeSignal`, pass the same consumer key and targets. Concurrent retries return the same delivery and leave later signals available to other consumers. Signal and progress addresses, state namespaces and usage keys must be non-empty Unicode text without NUL. [Store boundary tests](test/transaction-boundaries.test.ts)
+
+`store.saveSignal` and `engine.sendSignal` return `"duplicate"` only when a matching signal receipt exists. If storage suppresses a new insertion without saving the receipt, the call rejects. Retry with the same run ID, signal name and key after storage recovers. A duplicate preserves the first payload, including after consumption. [Signal acceptance tests](test/signal-acceptance.test.ts)
 
 Queued input decisions lock the matching rows in ID order. If one client aborts an input while another withdraws the queue, the second client waits for the first transaction and withdraws only inputs that remain queued.
 
@@ -91,6 +105,8 @@ Engine schema version 3 stores workflow versions, schedule versions, run counts 
 
 Back up the database and stop older workers before upgrading. The first `PostgresDurableEngine.open()` rewrites the runs and schedules tables under exclusive locks. Allow time for this on large databases. Older engines cannot reopen the upgraded schema. [Upgrade and restart tests](test/engine-schema.test.ts)
 
+For a custom schema, give `applyPostgresMigrations` a list of strictly increasing positive versions up to 2,147,483,647. Gaps are allowed. The adapter captures the statements before waiting for a connection and uses the same lock for different capitalizations of an unquoted table name. It reads the version back after each step. A missing or altered version rolls back the transaction, including the schema changes.
+
 ## Schedule IDs
 
 Separate clients can create the same schedule concurrently. Both receive the definition that won the insert. Use `updateSchedule` to change it. Invalid overlap policies, misfire policies and run limits raise a `RangeError` before a write. [Scheduling guide](../../docs/engines.md)
@@ -107,7 +123,9 @@ NODE_PATH="$driver/node_modules" PGDATABASE=tome_test TOME_TEST_POSTGRES=1 npm r
 
 ## Pooled connections
 
-`fromPgPool` uses a dedicated connection for a subscription. A failed subscribe or unsubscribe discards the connection. A disconnect after a successful subscription triggers reconnection. Close the subscription to stop retries. See the [pool lifecycle tests](test/postgres-transactions.test.ts).
+`fromPgPool` uses a dedicated connection for a subscription. A failed subscribe or unsubscribe discards the connection. A disconnect after a successful subscription triggers reconnection. Close the subscription to stop retries. Repeated calls to the same unsubscribe function wait for the same cleanup. See the [pool lifecycle tests](test/postgres-transactions.test.ts).
+
+A notification callback can throw or return a rejected promise. Pass `onListenerError` to `fromPgPool` to record that failure. The connection keeps serving new notifications. An empty payload after a reconnect tells the listener to check the database for missed work. [Listener tests](test/postgres-listener.test.ts)
 
 A transaction can commit before releasing its connection fails. In that case the adapter reports the release error and leaves the commit intact. Check the recorded outcome before repeating a write.
 

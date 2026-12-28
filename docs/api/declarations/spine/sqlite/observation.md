@@ -8,7 +8,7 @@ Source: [`packages/spine/src/sqlite/observation.ts`](../../../../../packages/spi
 
 Kind: class.
 
-[Source declaration](../../../../../packages/spine/src/sqlite/observation.ts#L41).
+[Source declaration](../../../../../packages/spine/src/sqlite/observation.ts#L47).
 
 ```ts
 export declare class ObservedSqliteDatabase implements SqliteDatabase {
@@ -22,6 +22,8 @@ export declare class ObservedSqliteDatabase implements SqliteDatabase {
 	readObservation<T>(read: (sql: SqliteExecutor) => Promise<T>, context?: Context): Promise<ObservationSnapshot<T>>;
 	source<T>(read: (sql: SqliteExecutor) => Promise<T>): SnapshotSource<T>;
 	subscribeChanges(listener: () => void | Promise<void>): () => void;
+	/** A single journal watch covers all live handles on this database. */
+	observeCommits(changed: () => void, ended: (reason?: unknown) => void): () => void;
 	readCommits(after: ObservationCursor, limit?: number): Promise<readonly {
 		readonly revision: number;
 		readonly committedAt: number;
@@ -42,23 +44,24 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `persistent` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L42) |
-| `identity` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L52) |
-| `open` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L78) |
-| `readOnly` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L123) |
-| `position` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L133) |
-| `readTransaction` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L143) |
-| `readObservation` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L152) |
-| `source` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L163) |
-| `subscribeChanges` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L170) |
-| `readCommits` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L183) |
-| `transaction` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L209) |
-| `exec` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L240) |
-| `run` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L243) |
-| `runCounted` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L246) |
-| `get` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L249) |
-| `all` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L255) |
-| `close` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L261) |
+| `persistent` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L48) |
+| `identity` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L58) |
+| `open` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L84) |
+| `readOnly` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L129) |
+| `position` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L139) |
+| `readTransaction` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L149) |
+| `readObservation` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L158) |
+| `source` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L169) |
+| `subscribeChanges` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L176) |
+| `observeCommits` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L199) |
+| `readCommits` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L235) |
+| `transaction` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L261) |
+| `exec` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L301) |
+| `run` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L304) |
+| `runCounted` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L307) |
+| `get` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L310) |
+| `all` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L316) |
+| `close` | [Source](../../../../../packages/spine/src/sqlite/observation.ts#L322) |
 
 Referenced declarations: [`Context`](../context/index.md#symbol-context), [`ObservationCursor`](../state/cursor.md#symbol-observationcursor), [`ObservationPosition`](../state/cursor.md#symbol-observationposition), [`ObservationSnapshot`](../state/index.md#symbol-observationsnapshot), [`SnapshotSource`](../state/index.md#symbol-snapshotsource), [`SqliteDatabase`](database.md#symbol-sqlitedatabase), [`SqliteExecutor`](database.md#symbol-sqliteexecutor), [`SqliteObservationOptions`](observation.md#symbol-sqliteobservationoptions), [`SqliteValue`](database.md#symbol-sqlitevalue).
 
@@ -66,7 +69,7 @@ Referenced declarations: [`Context`](../context/index.md#symbol-context), [`Obse
 
 Kind: type.
 
-[Source declaration](../../../../../packages/spine/src/sqlite/observation.ts#L9).
+[Source declaration](../../../../../packages/spine/src/sqlite/observation.ts#L15).
 
 ```ts
 export type SqliteObservationOptions = {
@@ -81,7 +84,7 @@ export type SqliteObservationOptions = {
 
 Kind: value.
 
-[Source declaration](../../../../../packages/spine/src/sqlite/observation.ts#L269).
+[Source declaration](../../../../../packages/spine/src/sqlite/observation.ts#L331).
 
 ```ts
 declare const openObservedSqliteDatabase: typeof ObservedSqliteDatabase.open;
@@ -93,7 +96,7 @@ Referenced declarations: [`ObservedSqliteDatabase`](observation.md#symbol-observ
 
 Kind: value.
 
-[Source declaration](../../../../../packages/spine/src/sqlite/observation.ts#L270).
+[Source declaration](../../../../../packages/spine/src/sqlite/observation.ts#L332).
 
 ```ts
 declare const sqliteDatabaseIdentity: typeof ObservedSqliteDatabase.identity;

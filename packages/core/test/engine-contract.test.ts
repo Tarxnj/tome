@@ -67,9 +67,10 @@ test("the portable engine only imports pure JSON and observer helpers outside it
 	for (const [input, metadata] of Object.entries(result.metafile.inputs)) {
 		const path = input.replaceAll("\\", "/");
 		expect(path).toMatch(
-			/^packages\/(?:core\/src\/engine\/.+|spine\/src\/(?:json|state\/observer)|telemetry\/src\/observer)\.ts$/,
+			/^packages\/(?:core\/src\/engine\/.+|spine\/src\/(?:json|json-tree|state\/observer)|telemetry\/src\/observer)\.ts$/,
 		);
-		if (path === "packages/telemetry/src/observer.ts") expect(metadata.imports).toHaveLength(0);
+		if (path === "packages/telemetry/src/observer.ts" || path === "packages/spine/src/json-tree.ts")
+			expect(metadata.imports).toHaveLength(0);
 		expect(metadata.imports.every((value) => !value.external)).toBe(true);
 	}
 	const code = new TextDecoder().decode(expectPresent(result.outputFiles[0]).contents);

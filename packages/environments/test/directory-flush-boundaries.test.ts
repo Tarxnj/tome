@@ -11,7 +11,7 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-test.each(["directory", "file", "replaced", "sync-failed", "close-failed"])(
+test.each(["directory", "file", "replaced", "sync-failed", "close-failed", "regular"])(
 	"the Windows directory-flush boundary checks names and handles and closes them: %s",
 	async (scenario) => {
 		const actual = await vi.importActual<typeof files>("node:fs/promises");
@@ -19,7 +19,10 @@ test.each(["directory", "file", "replaced", "sync-failed", "close-failed"])(
 		const filename = join(cwd, "file");
 		await files.writeFile(filename, "unchanged");
 		const env = new NodeExecutionEnv({ cwd });
-		const handle = await actual.open(scenario === "replaced" ? filename : cwd, scenario === "replaced" ? "r+" : "r");
+		const handle = await actual.open(
+			scenario === "replaced" || scenario === "regular" ? filename : cwd,
+			scenario === "replaced" || scenario === "regular" ? "r+" : "r",
+		);
 		const warning = vi.spyOn(process, "emitWarning").mockImplementation(() => {});
 		const closed = vi.spyOn(handle, "close");
 		const synced = vi.spyOn(handle, "sync").mockResolvedValue(undefined);
@@ -34,6 +37,12 @@ test.each(["directory", "file", "replaced", "sync-failed", "close-failed"])(
 				}),
 			);
 			vi.mocked(files.open).mockResolvedValue(handle);
+			if (scenario === "regular") {
+				expect((await env.flushFile(filename, context)).ok).toBe(true);
+				expect(synced).toHaveBeenCalledOnce();
+				expect(closed).toHaveBeenCalledOnce();
+				return;
+			}
 			if (scenario === "sync-failed")
 				synced.mockRejectedValue(Object.assign(new Error("device refused"), { code: "EIO" }));
 			if (scenario === "close-failed") {

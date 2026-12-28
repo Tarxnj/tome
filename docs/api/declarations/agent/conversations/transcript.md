@@ -8,7 +8,7 @@ Source: [`packages/agent/src/conversations/transcript.ts`](../../../../../packag
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/conversations/transcript.ts#L12).
+[Source declaration](../../../../../packages/agent/src/conversations/transcript.ts#L14).
 
 ```ts
 export type ConversationSnapshot = {
@@ -23,12 +23,17 @@ Referenced declarations: [`EntryId`](record-ids.md#symbol-entryid), [`EntryRecor
 
 Kind: class.
 
-[Source declaration](../../../../../packages/agent/src/conversations/transcript.ts#L63).
+[Source declaration](../../../../../packages/agent/src/conversations/transcript.ts#L72).
 
 ```ts
 export declare class ConversationTranscript {
 	constructor(load: EntryLoader, options?: ConversationTranscriptOptions);
 	get newest(): EntryId | undefined;
+	/** A bounded snapshot or watch window after the latest covered entry or cursor. */
+	get window(): {
+		readonly after?: EntryId;
+		readonly limit: number;
+	};
 	merge(snapshot: ConversationSnapshot): TranscriptView;
 	loadEarlier(context: Context): Promise<TranscriptView>;
 	fillGap(gap: TranscriptGap, context: Context): Promise<TranscriptView>;
@@ -41,11 +46,12 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `constructor` | [Source](../../../../../packages/agent/src/conversations/transcript.ts#L70) |
-| `newest` | [Source](../../../../../packages/agent/src/conversations/transcript.ts#L78) |
-| `merge` | [Source](../../../../../packages/agent/src/conversations/transcript.ts#L83) |
-| `loadEarlier` | [Source](../../../../../packages/agent/src/conversations/transcript.ts#L93) |
-| `fillGap` | [Source](../../../../../packages/agent/src/conversations/transcript.ts#L105) |
+| `constructor` | [Source](../../../../../packages/agent/src/conversations/transcript.ts#L79) |
+| `newest` | [Source](../../../../../packages/agent/src/conversations/transcript.ts#L87) |
+| `window` | [Source](../../../../../packages/agent/src/conversations/transcript.ts#L93) |
+| `merge` | [Source](../../../../../packages/agent/src/conversations/transcript.ts#L98) |
+| `loadEarlier` | [Source](../../../../../packages/agent/src/conversations/transcript.ts#L108) |
+| `fillGap` | [Source](../../../../../packages/agent/src/conversations/transcript.ts#L121) |
 
 Referenced declarations: [`Context`](../../spine/context/index.md#symbol-context), [`ConversationSnapshot`](transcript.md#symbol-conversationsnapshot), [`ConversationTranscriptOptions`](transcript.md#symbol-conversationtranscriptoptions), [`EntryId`](record-ids.md#symbol-entryid), [`EntryLoader`](transcript.md#symbol-entryloader), [`TranscriptGap`](transcript.md#symbol-transcriptgap), [`TranscriptView`](transcript.md#symbol-transcriptview).
 
@@ -53,7 +59,7 @@ Referenced declarations: [`Context`](../../spine/context/index.md#symbol-context
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/conversations/transcript.ts#L30).
+[Source declaration](../../../../../packages/agent/src/conversations/transcript.ts#L32).
 
 ```ts
 export type ConversationTranscriptOptions = {
@@ -65,7 +71,7 @@ export type ConversationTranscriptOptions = {
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/conversations/transcript.ts#L23).
+[Source declaration](../../../../../packages/agent/src/conversations/transcript.ts#L25).
 
 ```ts
 export type EntryLoader = (query: Omit<EntryQuery, "conversationId">, limit: number, context: Context) => Promise<Page<EntryRecord, Cursor>>;
@@ -77,7 +83,7 @@ Referenced declarations: [`Context`](../../spine/context/index.md#symbol-context
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/conversations/transcript.ts#L31).
+[Source declaration](../../../../../packages/agent/src/conversations/transcript.ts#L40).
 
 ```ts
 type TranscriptGap = Extract<TranscriptItem, {
@@ -91,7 +97,7 @@ Referenced declarations: [`TranscriptItem`](transcript.md#symbol-transcriptitem)
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/conversations/transcript.ts#L6).
+[Source declaration](../../../../../packages/agent/src/conversations/transcript.ts#L8).
 
 ```ts
 export type TranscriptItem = {
@@ -112,7 +118,7 @@ Referenced declarations: [`EntryId`](record-ids.md#symbol-entryid), [`EntryRecor
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/conversations/transcript.ts#L18).
+[Source declaration](../../../../../packages/agent/src/conversations/transcript.ts#L20).
 
 ```ts
 export type TranscriptView = {

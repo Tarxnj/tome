@@ -87,3 +87,21 @@ it("renders inline labels, preserves user text verbatim and rejects changed para
 	expect(() => translated("Move {item} up", { name: "ok" })).toThrow(/Missing item/);
 	expect(createLabels<"Plain">("en")("Plain")).toBe("Plain");
 });
+
+it("retains validated messages if the caller reuses the catalog for an update", () => {
+	const en = { heading: "Active work", total: { other: "{count} notes" } };
+	const fr = { heading: "Travail" };
+	const t = createTranslator({ language: "en", messages: en, translations: { fr } }, "fr");
+	fr.heading = "{other}";
+	en.total.other = "{other}";
+	expect(t.text("heading")).toBe("Travail");
+	expect(t.text("total", { count: 3 })).toBe("3 notes");
+});
+
+it("treats an undefined optional label in dynamic catalogs as untranslated", () => {
+	const translations = { Done: "Fini", Cancel: "Annuler" };
+	Reflect.set(translations, "Done", undefined);
+	const label = createLabels("fr", translations);
+	expect(label("Done")).toBe("Done");
+	expect(label("Cancel")).toBe("Annuler");
+});

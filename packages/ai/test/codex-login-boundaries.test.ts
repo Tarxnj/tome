@@ -265,3 +265,22 @@ test("an aborted login fetch is reported as cancellation while unrelated errors 
 		openaiCodexOAuth.login({ signal: new AbortController().signal, notify() {}, prompt: async () => "other" }),
 	).rejects.toThrow("Unknown OpenAI Codex login method");
 });
+
+test.each(["at selection", "during bind"])("browser login cancelled %s never asks for a manual code", async (when) => {
+	const controller = new AbortController();
+	const notify = vi.fn();
+	const prompt = vi.fn(async () => {
+		if (when === "at selection") controller.abort();
+		return "browser";
+	});
+	const start = vi.spyOn(callbacks, "startOAuthCallbackServer").mockImplementation(async () => {
+		controller.abort();
+		throw new Error("Bind cancelled");
+	});
+	await expect(openaiCodexOAuth.login({ signal: controller.signal, notify, prompt })).rejects.toThrow(
+		when === "at selection" ? "Login cancelled" : "Bind cancelled",
+	);
+	expect(start).toHaveBeenCalledTimes(when === "at selection" ? 0 : 1);
+	expect(notify).not.toHaveBeenCalled();
+	expect(prompt).toHaveBeenCalledOnce();
+});

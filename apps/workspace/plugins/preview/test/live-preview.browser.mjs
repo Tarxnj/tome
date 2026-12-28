@@ -24,7 +24,8 @@ export async function checkLivePreview(browser) {
 	const fixture = await createTestHost({ webDistDir });
 	const { host } = fixture;
 	const page = await browser.newPage({ viewport: { width: 1350, height: 840 } });
-	page.setDefaultTimeout(7500);
+	const timeoutMs = 7500;
+	page.setDefaultTimeout(timeoutMs);
 	try {
 		const model = fauxProvider({ provider: "draft-test", models: [{ id: "model", name: "Draft test" }] });
 		host.auth.models.setProvider(model.provider);
@@ -57,6 +58,17 @@ export async function checkLivePreview(browser) {
 		const button = (name) => page.getByRole("button", { name, exact: true });
 		const pane = page.getByRole("region", { name: "Live preview" });
 		const frame = pane.frameLocator("iframe");
+		const runCopy = async (name) => {
+			await button("Run this copy").click();
+			const target = pane.frameLocator('iframe[sandbox="allow-scripts"]').getByRole("button", { name, exact: true });
+			// A new sandbox can paint before Chromium routes pointer events into the frame.
+			const deadline = performance.now() + timeoutMs;
+			do {
+				await target.hover();
+				assert.ok(performance.now() < deadline, "The interactive copy must receive pointer events");
+			} while (!(await target.evaluate((element) => element.matches(":hover"))));
+			await target.click();
+		};
 		const generate = async (title, path = "report.html") => {
 			const fragment =
 				"<h1>" +
@@ -78,7 +90,7 @@ export async function checkLivePreview(browser) {
 			await host.runtime.sendMessage(chat.id, { content: `Build ${title}` });
 			await page.getByText(`Saved ${title}`, { exact: true }).first().waitFor();
 		};
-		const timeout = setTimeout(() => request.reject(new Error("No initial preview response")), 7500);
+		const timeout = setTimeout(() => request.reject(new Error("No initial preview response")), timeoutMs);
 		try {
 			await request.promise;
 			await generate("First");
@@ -162,13 +174,8 @@ export async function checkLivePreview(browser) {
 		await host.runtime.sendMessage(chat.id, { content: "Share this copy" });
 		await pane.getByText("Shared in chat").waitFor();
 		assert.equal(await entry.count(), 0);
-		await button("Run this copy").click();
-		const next = frame.getByRole("button", { name: "Next (ready)", exact: true });
-		// A new sandbox can paint before Chromium routes pointer events into the frame.
-		await next.hover();
+		await runCopy("Next (ready)");
 		assert.equal(await oldFinish.isVisible(), false, "Interactive preview keeps the same finish");
-		if (!(await next.evaluate((element) => element.matches(":hover")))) await next.hover();
-		await next.click();
 		await frame.getByText("Clicked").waitFor();
 		const downloadDraft = pane.getByRole("button", { name: "Download", exact: true });
 		await page.route(
@@ -565,9 +572,7 @@ export async function checkLivePreview(browser) {
 		]);
 		await host.runtime.sendMessage(chat.id, { content: "Share the button" });
 		await frame.getByRole("button", { name: "Select" }).waitFor();
-		assert.equal(await button("Run this copy").count(), 1);
-		await button("Run this copy").click();
-		await frame.getByRole("button", { name: "Select" }).click();
+		await runCopy("Select");
 		await frame.getByText("Selected").waitFor();
 		await collectPage(page);
 		await fixture.open(page, "/files");

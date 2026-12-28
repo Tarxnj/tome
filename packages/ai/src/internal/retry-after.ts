@@ -9,6 +9,11 @@ export function retryAfterMs(headers: Headers | undefined): number | undefined {
 	return Number.isFinite(parsed) ? Math.max(0, parsed) : undefined;
 }
 
+export function retryDelayLimit(value = 60_000): number {
+	if (!Number.isFinite(value) || value < 0) throw new Error("maxRetryDelayMs must be finite and nonnegative");
+	return value;
+}
+
 function duration(ms: number) {
 	return ms % 1000 === 0 ? `${ms / 1000}s` : `${ms}ms`;
 }

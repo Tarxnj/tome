@@ -8,7 +8,7 @@ Source: [`packages/spine/src/client/outbox.ts`](../../../../../packages/spine/sr
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/spine/src/client/outbox.ts#L24).
+[Source declaration](../../../../../packages/spine/src/client/outbox.ts#L25).
 
 ```ts
 export interface OfflineConflict {
@@ -23,14 +23,14 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `id` | [Source](../../../../../packages/spine/src/client/outbox.ts#L25) |
-| `reason` | [Source](../../../../../packages/spine/src/client/outbox.ts#L26) |
+| `id` | [Source](../../../../../packages/spine/src/client/outbox.ts#L26) |
+| `reason` | [Source](../../../../../packages/spine/src/client/outbox.ts#L27) |
 
 ## Symbol `OfflineStorage`
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/spine/src/client/outbox.ts#L5).
+[Source declaration](../../../../../packages/spine/src/client/outbox.ts#L6).
 
 ```ts
 export interface OfflineStorage {
@@ -48,17 +48,17 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `length` | [Source](../../../../../packages/spine/src/client/outbox.ts#L6) |
-| `key` | [Source](../../../../../packages/spine/src/client/outbox.ts#L7) |
-| `getItem` | [Source](../../../../../packages/spine/src/client/outbox.ts#L8) |
-| `setItem` | [Source](../../../../../packages/spine/src/client/outbox.ts#L9) |
-| `removeItem` | [Source](../../../../../packages/spine/src/client/outbox.ts#L10) |
+| `length` | [Source](../../../../../packages/spine/src/client/outbox.ts#L7) |
+| `key` | [Source](../../../../../packages/spine/src/client/outbox.ts#L8) |
+| `getItem` | [Source](../../../../../packages/spine/src/client/outbox.ts#L9) |
+| `setItem` | [Source](../../../../../packages/spine/src/client/outbox.ts#L10) |
+| `removeItem` | [Source](../../../../../packages/spine/src/client/outbox.ts#L11) |
 
 ## Symbol `OfflineTarget`
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/spine/src/client/outbox.ts#L28).
+[Source declaration](../../../../../packages/spine/src/client/outbox.ts#L29).
 
 ```ts
 export interface OfflineTarget<T> {
@@ -74,8 +74,8 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `read` | [Source](../../../../../packages/spine/src/client/outbox.ts#L29) |
-| `write` | [Source](../../../../../packages/spine/src/client/outbox.ts#L31) |
+| `read` | [Source](../../../../../packages/spine/src/client/outbox.ts#L30) |
+| `write` | [Source](../../../../../packages/spine/src/client/outbox.ts#L32) |
 
 Referenced declarations: [`OfflineVersion`](outbox.md#symbol-offlineversion).
 
@@ -83,7 +83,7 @@ Referenced declarations: [`OfflineVersion`](outbox.md#symbol-offlineversion).
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/spine/src/client/outbox.ts#L12).
+[Source declaration](../../../../../packages/spine/src/client/outbox.ts#L13).
 
 ```ts
 export interface OfflineVersion<T> {
@@ -100,15 +100,15 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `value` | [Source](../../../../../packages/spine/src/client/outbox.ts#L13) |
-| `revision` | [Source](../../../../../packages/spine/src/client/outbox.ts#L14) |
-| `audience` | [Source](../../../../../packages/spine/src/client/outbox.ts#L16) |
+| `value` | [Source](../../../../../packages/spine/src/client/outbox.ts#L14) |
+| `revision` | [Source](../../../../../packages/spine/src/client/outbox.ts#L15) |
+| `audience` | [Source](../../../../../packages/spine/src/client/outbox.ts#L17) |
 
 ## Symbol `Outbox`
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/spine/src/client/outbox.ts#L33).
+[Source declaration](../../../../../packages/spine/src/client/outbox.ts#L34).
 
 ```ts
 export interface Outbox<T> {
@@ -125,10 +125,10 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `stage` | [Source](../../../../../packages/spine/src/client/outbox.ts#L34) |
-| `pending` | [Source](../../../../../packages/spine/src/client/outbox.ts#L35) |
-| `discard` | [Source](../../../../../packages/spine/src/client/outbox.ts#L36) |
-| `flush` | [Source](../../../../../packages/spine/src/client/outbox.ts#L37) |
+| `stage` | [Source](../../../../../packages/spine/src/client/outbox.ts#L35) |
+| `pending` | [Source](../../../../../packages/spine/src/client/outbox.ts#L36) |
+| `discard` | [Source](../../../../../packages/spine/src/client/outbox.ts#L37) |
+| `flush` | [Source](../../../../../packages/spine/src/client/outbox.ts#L38) |
 
 Referenced declarations: [`OfflineConflict`](outbox.md#symbol-offlineconflict), [`OfflineTarget`](outbox.md#symbol-offlinetarget), [`OfflineVersion`](outbox.md#symbol-offlineversion), [`PendingEdit`](outbox.md#symbol-pendingedit).
 
@@ -136,7 +136,7 @@ Referenced declarations: [`OfflineConflict`](outbox.md#symbol-offlineconflict), 
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/spine/src/client/outbox.ts#L18).
+[Source declaration](../../../../../packages/spine/src/client/outbox.ts#L19).
 
 ```ts
 export interface PendingEdit<T> {
@@ -153,10 +153,10 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `id` | [Source](../../../../../packages/spine/src/client/outbox.ts#L19) |
-| `key` | [Source](../../../../../packages/spine/src/client/outbox.ts#L20) |
-| `base` | [Source](../../../../../packages/spine/src/client/outbox.ts#L21) |
-| `value` | [Source](../../../../../packages/spine/src/client/outbox.ts#L22) |
+| `id` | [Source](../../../../../packages/spine/src/client/outbox.ts#L20) |
+| `key` | [Source](../../../../../packages/spine/src/client/outbox.ts#L21) |
+| `base` | [Source](../../../../../packages/spine/src/client/outbox.ts#L22) |
+| `value` | [Source](../../../../../packages/spine/src/client/outbox.ts#L23) |
 
 Referenced declarations: [`OfflineVersion`](outbox.md#symbol-offlineversion).
 
@@ -164,7 +164,7 @@ Referenced declarations: [`OfflineVersion`](outbox.md#symbol-offlineversion).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/client/outbox.ts#L67).
+[Source declaration](../../../../../packages/spine/src/client/outbox.ts#L47).
 
 ```ts
 export declare function openOutbox<S extends TSchema>(schema: S, scope: string, storage: OfflineStorage): Outbox<Static<S>>;

@@ -6,6 +6,7 @@ import { useUiExtensions } from "../../extension-manager/web/ui-extensions";
 import { api } from "@/lib/workspace-api";
 import { Button, Modal } from "@/components/ui/primitives";
 
+const WidgetPreview = lazy(() => import("./widget-preview"));
 const Markdown = lazy(() => import("../../chat/web/message-markdown"));
 const FilePreview = lazy(() => import("./file-preview"));
 export type PreviewFile = { id: string; filename: string };
@@ -27,11 +28,7 @@ export function DocumentPreview({ file }: { file: PreviewFile }) {
 			>
 				{t("Preview")}
 			</Button>
-			{open && (
-				<Modal open title={file.filename} onOpenChange={setOpen}>
-					<DocumentContent file={file} />
-				</Modal>
-			)}
+			{open && <DocumentContent key={file.id} file={file} onOpenChange={setOpen} />}
 		</>
 	);
 }
@@ -169,58 +166,90 @@ export function PdfPreview({ file, path }: { file: PreviewFile; path?: string })
 	);
 }
 
-export function DocumentContent({ file }: { file: PreviewFile }) {
+export function DocumentContent({
+	file: original,
+	onOpenChange,
+}: {
+	file: PreviewFile;
+	onOpenChange?: (open: boolean) => void;
+}) {
+	const [file, select] = useState(original);
+	const content = <FileContent key={file.id} file={file} select={select} />;
+	if (onOpenChange)
+		return (
+			<Modal open title={file.filename} onOpenChange={onOpenChange}>
+				{content}
+			</Modal>
+		);
+	return (
+		<>
+			<h2 className="mb-4 shrink-0 truncate text-sm font-semibold">{file.filename}</h2>
+			{content}
+		</>
+	);
+}
+
+function FileContent({ file, select }: { file: PreviewFile; select: (file: PreviewFile) => void }) {
 	const t = useLabels();
 
 	const pdf = /\.pdf$/i.test(file.filename);
 	const markdown = /\.md$/i.test(file.filename);
 	const html = /\.html?$/i.test(file.filename);
 	const [source, setSource] = useState(false);
+	const [running, setRunning] = useState(false);
 	const preview = useQuery({
 		queryKey: ["document-preview", file.id],
 		enabled: !pdf,
 		queryFn: () => api.previewDocument(file.id),
 		retry: false,
 	});
-	return (
-		<div className="space-y-4">
-			{pdf ? (
-				<PdfPreview key={file.id} file={file} />
-			) : preview.isPending ? (
-				<p role="status">{t("Reading document…")}</p>
-			) : preview.error ? (
-				<p role="alert">{preview.error.message}</p>
-			) : (
-				<div className="space-y-3">
-					{html && preview.data?.text && <InstallView key={file.id} html={preview.data.text} />}
-					{(markdown || html) && (
-						<div className="flex gap-1 rounded-lg bg-muted p-1 w-fit">
-							{[html ? t("Preview") : t("Read"), t("Source")].map((name, i) => (
-								<button
-									key={name}
-									type="button"
-									aria-pressed={source === (i === 1)}
-									className="cursor-pointer rounded-md px-3 py-1 text-sm font-medium text-muted-foreground aria-pressed:bg-background aria-pressed:shadow-xs aria-pressed:text-foreground"
-									onClick={() => setSource(i === 1)}
-								>
-									{name}
-								</button>
-							))}
-						</div>
-					)}
-					<div className="max-h-[68dvh] overflow-auto rounded-xl border border-border bg-card p-4">
-						<Suspense fallback="Reading file…">
-							{html && !source ? (
-								<HtmlPreview filename={file.filename} html={preview.data?.text ?? ""} />
-							) : markdown && !source ? (
-								<Markdown document content={preview.data?.text ?? ""} />
-							) : (
-								<FilePreview path={file.filename} content={preview.data?.text ?? ""} truncated={false} />
-							)}
-						</Suspense>
-					</div>
+	if (pdf) return <PdfPreview key={file.id} file={file} />;
+	if (preview.isPending) return <p role="status">{t("Reading document…")}</p>;
+	if (preview.error) return <p role="alert">{preview.error.message}</p>;
+	const content = (
+		<div className="space-y-3">
+			{html && preview.data?.text && <InstallView key={file.id} html={preview.data.text} />}
+			{(markdown || html) && (
+				<div className="flex gap-1 rounded-lg bg-muted p-1 w-fit">
+					{[html ? t("Preview") : t("Read"), t("Source")].map((name, i) => (
+						<button
+							key={name}
+							type="button"
+							aria-pressed={source === (i === 1)}
+							className="cursor-pointer rounded-md px-3 py-1 text-sm font-medium text-muted-foreground aria-pressed:bg-background aria-pressed:shadow-xs aria-pressed:text-foreground"
+							onClick={() => setSource(i === 1)}
+						>
+							{name}
+						</button>
+					))}
 				</div>
 			)}
+			<div className="max-h-[68dvh] overflow-auto rounded-xl border border-border bg-card p-4">
+				<Suspense fallback="Reading file…">
+					{html && !source ? (
+						<HtmlPreview filename={file.filename} html={preview.data?.text ?? ""} />
+					) : markdown && !source ? (
+						<Markdown document content={preview.data?.text ?? ""} />
+					) : (
+						<FilePreview path={file.filename} content={preview.data?.text ?? ""} truncated={false} />
+					)}
+				</Suspense>
+			</div>
 		</div>
+	);
+	if (!preview.data?.widget) return content;
+	return (
+		<section className="flex min-h-0 min-w-0 flex-1 flex-col gap-3" aria-label={t("Widget history")}>
+			<Suspense fallback={<p role="status">{t("Loading…")}</p>}>
+				<WidgetPreview
+					file={file}
+					html={preview.data.text}
+					select={select}
+					open={running}
+					onOpenChange={setRunning}
+				/>
+			</Suspense>
+			{!running && content}
+		</section>
 	);
 }

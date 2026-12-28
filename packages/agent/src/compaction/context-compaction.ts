@@ -1,3 +1,4 @@
+import { errorMessage } from "../errors.ts";
 import { withCleanup } from "../execution/cleanup.ts";
 import { isEngineControlError } from "../execution/interruption.ts";
 import type { WorkflowContext, WorkflowDefinition } from "@tome/core/engine";
@@ -27,11 +28,10 @@ export const contextCompaction: WorkflowDefinition<ContextCompactionInput, Conte
 					return { status: "skipped" };
 				}
 
-				let summary: string | undefined;
-				let lastError: string | undefined;
+				let summary: string;
 				const maxAttempts = selection.retry.enabled ? selection.retry.maxRetries + 1 : 1;
 
-				for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+				for (let attempt = 1; ; attempt++) {
 					const res = await wf.step(
 						`summarize:${attempt}`,
 						"compaction.summarize",
@@ -51,16 +51,11 @@ export const contextCompaction: WorkflowDefinition<ContextCompactionInput, Conte
 						summary = res.summary;
 						break;
 					}
-					lastError = res.error;
 					if (res.kind === "retryable_error" && attempt < maxAttempts) {
 						await wf.sleepUntil(`retry:${attempt}`, res.retryAt);
 						continue;
 					}
-					break;
-				}
-
-				if (summary === undefined) {
-					const error = lastError ?? "Compaction failed";
+					const error = res.error;
 					await wf.step(
 						"fail",
 						"compaction.fail",
@@ -90,11 +85,7 @@ export const contextCompaction: WorkflowDefinition<ContextCompactionInput, Conte
 				return { status: "skipped" };
 			} catch (error) {
 				if (isEngineControlError(error)) throw error;
-				const message = wf.signal.aborted
-					? "Compaction aborted"
-					: error instanceof Error
-						? error.message
-						: String(error);
+				const message = wf.signal.aborted ? "Compaction aborted" : errorMessage(error);
 				await withCleanup(wf, async (wf) => {
 					await wf.step(
 						"fail:unhandled",

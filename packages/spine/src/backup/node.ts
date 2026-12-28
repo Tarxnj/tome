@@ -10,27 +10,11 @@ import {
 import { constants, type BigIntStats } from "node:fs";
 import { link, lstat, mkdir, mkdtemp, open, readdir, rename, rm, unlink, rmdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { Type, type Static } from "typebox";
-import { Check } from "typebox/value";
-import { isRecord, parseJson } from "../json.ts";
+import { isRecord } from "../json.ts";
+import { type ReplicaManifest, assertReplicaLayout, replicaPath, decodeManifest } from "./manifest.ts";
 
 const chunkSize = 256 * 1024;
 const manifestLimit = 32 * 1024 * 1024;
-const part = Type.Object({
-	path: Type.String(),
-	mode: Type.Integer(),
-	directory: Type.Boolean(),
-	chunks: Type.Array(Type.String({ pattern: "^[a-f0-9]{64}$" })),
-});
-const indexSchema = Type.Object({
-	version: Type.Literal(1),
-	writer: Type.String(),
-	origin: Type.String(),
-	revision: Type.Integer(),
-	createdAt: Type.Integer(),
-	files: Type.Array(part),
-});
-type Index = Static<typeof indexSchema>;
 
 export interface ReplicaLocation {
 	/** An existing private directory on a filesystem with atomic directory rename. Hard links save space. */
@@ -52,20 +36,8 @@ export interface ReplicaWrite extends ReplicaLocation {
 	readonly after?: number;
 	readonly signal?: AbortSignal;
 }
-export type ReplicaRevision = Pick<Index, "origin" | "revision" | "writer" | "createdAt">;
+export type ReplicaRevision = Pick<ReplicaManifest, "origin" | "revision" | "writer" | "createdAt">;
 
-function safe(path: string) {
-	if (
-		path.length === 0 ||
-		!path.isWellFormed() ||
-		path.includes("\\") ||
-		path.includes(":") ||
-		path.includes("\0") ||
-		path.split("/").some((s) => !s || s === "." || s === ".." || /[ .]$/.test(s))
-	)
-		throw new Error("Invalid replica path");
-	return path;
-}
 function address(directory: string, rev: number) {
 	if (!Number.isSafeInteger(rev) || rev < 1) throw new RangeError("Invalid replica revision");
 	return join(directory, `rev-${rev}`);
@@ -170,22 +142,21 @@ export async function listReplicaRevisions(directory: string): Promise<number[]>
 		.filter(Number.isSafeInteger)
 		.sort((a, b) => b - a);
 }
-async function readIndex(location: ReplicaLocation, rev: number) {
+async function readManifest(location: ReplicaLocation, rev: number) {
 	const path = address(location.directory, rev);
 	await requireDirectory(path);
 	const data = await load(join(path, "index"), manifestLimit);
 	const body = vault(location.key).open(`index-${rev}`, data);
-	const index = parseJson(body.toString("utf8"));
-	if (!Check(indexSchema, index) || index.revision !== rev) throw new Error("Invalid replica manifest");
+	const index = decodeManifest(body.toString("utf8"), rev);
 	return { ...index, manifestId: createHash("sha256").update(data).digest("hex") };
 }
-function summary({ origin, revision, writer, createdAt }: Index): ReplicaRevision {
+function summary({ origin, revision, writer, createdAt }: ReplicaManifest): ReplicaRevision {
 	return { origin, revision, writer, createdAt };
 }
 /** Inspect the newest authenticated revision without transferring its data. */
 export async function readReplica(location: ReplicaLocation): Promise<ReplicaRevision | undefined> {
 	const [rev] = await listReplicaRevisions(location.directory);
-	return rev === undefined ? undefined : summary(await readIndex(location, rev));
+	return rev === undefined ? undefined : summary(await readManifest(location, rev));
 }
 
 async function* blocks(path: string, expected: BigIntStats, signal?: AbortSignal) {
@@ -251,7 +222,7 @@ export async function writeReplica(options: ReplicaWrite): Promise<ReplicaRevisi
 	const storage = vault(key);
 	if (!writer.trim() || !origin.trim()) throw new Error("Missing replica writer or origin");
 	const [head] = await listReplicaRevisions(directory);
-	const prior = head ? await readIndex(options, head) : undefined;
+	const prior = head ? await readManifest(options, head) : undefined;
 	if (prior && prior.writer !== writer)
 		throw new Error("This backup already belongs to a different writer. Choose another folder.");
 	if (options.after !== undefined && options.after !== (head ?? 0)) throw new Error("The replica has advanced");
@@ -260,13 +231,13 @@ export async function writeReplica(options: ReplicaWrite): Promise<ReplicaRevisi
 	let bytesSent = 0;
 	try {
 		const paths = new Map<string, boolean>();
-		const files: Index["files"] = [];
+		const files: ReplicaManifest["files"] = [];
 		const reused = new Set(prior?.files.flatMap((x) => x.chunks));
 		const stored = new Set<string>();
 		const links = new Map<string, string>();
 		for await (const entry of options.files) {
 			signal?.throwIfAborted();
-			const path = safe(entry.path);
+			const path = replicaPath(entry.path);
 			if (paths.has(path)) throw new Error("Duplicate replica path");
 			const stat = await lstat(entry.source, { bigint: true });
 			paths.set(path, stat.isDirectory());
@@ -289,21 +260,21 @@ export async function writeReplica(options: ReplicaWrite): Promise<ReplicaRevisi
 			}
 			files.push({ path, directory: stat.isDirectory(), mode: Number(stat.mode & 0o700n), chunks });
 		}
-		for (const path of paths.keys()) {
-			for (let i = path.indexOf("/"); i !== -1; i = path.indexOf("/", i + 1)) {
-				if (paths.get(path.slice(0, i)) === false) throw new Error("Replica entry conflicts with a file");
-			}
-		}
-		files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+		assertReplicaLayout(paths);
+		files.sort((a, b) => Number(a.path > b.path) - Number(a.path < b.path));
 		signal?.throwIfAborted();
 		if ((await listReplicaRevisions(directory))[0] !== head) throw new Error("The replica has advanced");
-		if (prior && !bytesSent && prior.origin === origin && JSON.stringify(files) === JSON.stringify(prior.files))
-			return { ...summary(prior), bytesSent: 0 };
+		if (prior && !bytesSent && prior.origin === origin && JSON.stringify(files) === JSON.stringify(prior.files)) {
+			// An async producer can yield after we inspect the last inherited block.
+			const checked = await verifyReplica({ directory, key, revision: prior.revision, ...(signal && { signal }) });
+			if ((await listReplicaRevisions(directory))[0] !== head) throw new Error("The replica has advanced");
+			return { ...checked, bytesSent: 0 };
+		}
 		for (const [id, source] of links) {
 			signal?.throwIfAborted();
 			bytesSent += await reuse(storage, id, source, join(stage, id));
 		}
-		const index: Index = { version: 1, writer, revision, origin, createdAt: Date.now(), files };
+		const index: ReplicaManifest = { version: 1, writer, revision, origin, createdAt: Date.now(), files };
 		const body = Buffer.from(JSON.stringify(index));
 		if (body.length + overhead > manifestLimit) throw new Error("Replica manifest too large");
 		await create(join(stage, "index"), storage.seal(`index-${revision}`, body));
@@ -322,7 +293,7 @@ async function openRevision(options: ReplicaLocation & { revision?: number }) {
 	const rev = options.revision ?? (await listReplicaRevisions(options.directory))[0];
 	if (options.revision !== undefined) await requireDirectory(options.directory);
 	if (!rev) throw new Error("No backup found");
-	const index = await readIndex(options, rev);
+	const index = await readManifest(options, rev);
 	const base = address(options.directory, rev);
 	return {
 		index,
@@ -339,7 +310,6 @@ export async function verifyReplica(
 	const { index, readBlock } = await openRevision(options);
 	const checked = new Set<string>();
 	for (const file of index.files) {
-		safe(file.path);
 		for (const id of file.chunks) {
 			if (checked.has(id)) continue;
 			signal?.throwIfAborted();
@@ -374,7 +344,7 @@ export async function restoreReplica(
 	try {
 		for (const file of index.files) {
 			signal?.throwIfAborted();
-			const name = safe(file.path);
+			const name = file.path;
 			if (filter && !filter(name, file.directory)) continue;
 			const path = join(target, name);
 			await mkdir(dirname(path), { recursive: true, mode: 0o700 });
@@ -412,14 +382,18 @@ export async function pruneReplicas(options: ReplicaLocation & { writer: string;
 	if (latest === undefined || list.length <= options.keep) return [];
 	const verified = await verifyReplica({ directory: options.directory, key: options.key, revision: latest });
 	if (verified.writer !== options.writer) throw new Error("Unrelated replica writer");
-	const removed: number[] = [];
+	const retiring: { rev: number; path: string; children: string[] }[] = [];
 	for (const rev of list.slice(options.keep).reverse()) {
-		const index = await readIndex(options, rev);
+		const index = await readManifest(options, rev);
 		if (index.writer !== options.writer) throw new Error("Unrelated replica writer");
 		const path = address(options.directory, rev);
 		const known = new Set(index.files.flatMap((file) => file.chunks));
 		const children = await readdir(path);
 		if (children.some((x) => x !== "index" && !known.has(x))) throw new Error("Unexpected file in replica directory");
+		retiring.push({ rev, path, children });
+	}
+	const removed: number[] = [];
+	for (const { rev, path, children } of retiring) {
 		// Retire the complete revision before deleting any blocks. A crash cannot leave a torn revision visible.
 		const retired = join(options.directory, `.retired-${randomUUID()}`);
 		await rename(path, retired);

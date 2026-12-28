@@ -1,4 +1,4 @@
-import type { SqliteEngineHost } from "./run-host.ts";
+import type { ExecutionHost, SqliteEngineHost } from "./run-host.ts";
 import { deliverSignal } from "./signal-delivery.ts";
 import { isSettledStatus, type RunRow } from "./engine-records.ts";
 import { applyRunMigration } from "./run-migration.ts";
@@ -16,6 +16,7 @@ import {
 	type EngineJsonValue,
 	type SendSignalOptions,
 	type StartRunOptions,
+	type WorkflowDefinition,
 } from "@tome/core/engine";
 import { type SqliteExecutor, sqliteDatabaseIdentity } from "@tome/spine/sqlite";
 import type { MigrateRunOptions } from "./engine-api.ts";
@@ -146,11 +147,7 @@ export async function admitRun<I extends EngineJsonValue>(
 	owner?: RunRow,
 ): Promise<boolean> {
 	if (host.isClosing()) throw new Error("Engine is closed");
-	const existing = await sql.get<{ run_id: string }>(
-		`SELECT run_id FROM ${host.prefix}runs WHERE run_id = ?`,
-		options.runId,
-	);
-	if (existing) return false;
+	if (await sql.get(`SELECT 1 FROM ${host.prefix}runs WHERE run_id = ?`, options.runId)) return false;
 	const def = host.resolveWorkflow(options.workflow, options.version);
 	if (!def) {
 		throw new Error(
@@ -166,6 +163,19 @@ export async function admitRun<I extends EngineJsonValue>(
 			(owner.completion_json !== null &&
 				cancelsOwnedChildren(owner, decodeCandidateOutcome(owner.completion_json))));
 	const reason = cancelling ? (owner.cancel_reason ?? "Owner run ended") : null;
+	return insertRun(host, sql, options, def, now, owner ? { row: owner, policy: "cancel", reason } : undefined);
+}
+
+export async function insertRun(
+	host: ExecutionHost,
+	sql: SqliteExecutor,
+	options: StartRunOptions<EngineJsonValue>,
+	def: WorkflowDefinition,
+	now: number,
+	parent?: { row: RunRow; policy: "cancel" | "abandon"; reason?: string | null },
+) {
+	const reason = parent?.reason ?? null;
+	const cancelling = reason !== null;
 	const changes = await sql.runCounted(
 		`INSERT OR IGNORE INTO ${host.prefix}runs (
 				run_id, workflow, version, concurrency_key, status, input_json, trace_json, supervision,
@@ -178,19 +188,23 @@ export async function admitRun<I extends EngineJsonValue>(
 		cancelling ? "completing" : "queued",
 		JSON.stringify(options.input),
 		options.trace === undefined ? null : JSON.stringify(options.trace),
-		def.supervision ?? (owner ? owner.supervision : "drain"),
+		def.supervision ?? (parent ? parent.row.supervision : "drain"),
 		encodeSignalSchemas(def),
 		await workflowRevision(def),
 		cancelling ? 1 : 0,
 		now,
 		now,
-		owner?.run_id ?? null,
-		owner ? "cancel" : null,
+		parent?.row.run_id ?? null,
+		parent?.policy ?? null,
 		reason,
 		cancelling ? JSON.stringify({ status: "cancelled", reason }) : null,
 	);
-	if (changes > 0) await host.beforeStartTx(sql, options.runId, options.workflow, owner?.run_id);
-	return changes > 0;
+	if (changes === 0) {
+		if (await sql.get(`SELECT 1 FROM ${host.prefix}runs WHERE run_id = ?`, options.runId)) return false;
+		throw new Error(`Could not admit run ${options.runId}`);
+	}
+	await host.beforeStartTx(sql, options.runId, options.workflow, parent?.row.run_id);
+	return true;
 }
 
 export async function sendSignal<T extends EngineJsonValue>(

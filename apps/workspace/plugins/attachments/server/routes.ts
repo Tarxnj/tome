@@ -1,7 +1,16 @@
+import { chatWidget, canPreviewText, inlineImage } from "@tome/shared";
+import { matchesWidget, widgetObject } from "./widgets.js";
 import type { AppExtension } from "../../../src/extensions/app-registry.js";
-import { canPreviewText, inlineImage } from "@tome/shared";
 import { open } from "node:fs/promises";
-import { type ApiRequest, safeDecodeParam, HttpError, sendJson, readJsonBody, parseSchema } from "@tome/spine/http";
+import {
+	type ApiRequest,
+	objectRoute,
+	safeDecodeParam,
+	HttpError,
+	sendJson,
+	readJsonBody,
+	parseSchema,
+} from "@tome/spine/http";
 import { saveAttachment } from "./save-attachment.js";
 import { constants } from "node:fs";
 import { isUtf8 } from "node:buffer";
@@ -80,7 +89,8 @@ async function handleAttachmentRequest({ req, res, url, method }: ApiRequest, li
 				offset += bytesRead;
 			}
 			if (content.includes(0) || !isUtf8(content)) throw new HttpError(422, "This file contains binary data.");
-			sendJson(res, 200, { text: content.toString("utf8") });
+			const widget = /\.html?$/i.test(att.filename) && (await matchesWidget(liveDb.sqlite, att.id, content));
+			sendJson(res, 200, { text: content.toString("utf8"), ...(widget ? { widget: true } : {}) });
 			return true;
 		}
 		const inlineSafe = inlineImage(att.mimeType);
@@ -104,5 +114,19 @@ async function handleAttachmentRequest({ req, res, url, method }: ApiRequest, li
 export const attachmentsApp: AppExtension = {
 	name: "attachments",
 	toolGroups: ["models"],
-	start: ({ db }) => ({ handle: (request) => handleAttachmentRequest(request, db) }),
+	start({ db, objects, events }) {
+		const widgets = widgetObject(db.sqlite, objects, events);
+		const widget = objectRoute(widgets, { limit: 128 * 1024 });
+		return {
+			objects: [widgets],
+			async handle(request) {
+				const match = /^\/api\/attachments\/([^/]+)\/widget$/.exec(request.url.pathname);
+				if (!match) return handleAttachmentRequest(request, db);
+				const key = safeDecodeParam(match[1]);
+				await widget(request, request, key, request.device ?? "host");
+				if (request.method === "POST") objects?.invalidate(chatWidget, key);
+				return true;
+			},
+		};
+	},
 };

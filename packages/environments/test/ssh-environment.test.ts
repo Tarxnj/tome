@@ -360,3 +360,54 @@ it("keeps other requests connected when a remote watch observer throws", async (
 	await watch.stop(context);
 	expect(changes).toEqual(["overflow"]);
 });
+
+it("rejects broken adapters, forwards polling notifications and aborts outstanding work on EOF", async () => {
+	const adapter = new URL("../src/node/local-environment.ts", import.meta.url);
+	const workerUrl = new URL("../src/node/ssh-worker.ts", import.meta.url);
+	const child = spawn(process.execPath, [
+		"--conditions=source",
+		"--input-type=module",
+		"-e",
+		`
+ const { NodeExecutionEnv }=await import(${JSON.stringify(adapter.href)});
+ const adapter=NodeExecutionEnv.prototype;
+ adapter.joinPath=null;
+ adapter.openDirReader=async()=>({ok:true,value:null});
+ adapter.openTextLineReader=async()=>({ok:true,value:{stop(){}}});
+ adapter.watch=async(_,notify)=>{
+ notify({kind:"overflow"});
+ return {ok:true,value:{mode:"polling",stop(){}}};
+ };
+ adapter.readTextFile=(_,ctx)=>new Promise(resolve=>{
+ ctx.abortSignal.addEventListener("abort",()=>resolve({ok:false,error:{code:"aborted",message:"closed"}}));
+ });
+ await import(${JSON.stringify(workerUrl.href)});
+`,
+	]);
+	const closed = once(child, "close");
+	onTestFinished(() => {
+		child.kill();
+	});
+	const replies = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+	const take = async () => {
+		const item = await replies.next();
+		if (item.done) throw new Error("worker disconnected");
+		return decodeSshResponse(item.value);
+	};
+	function send(id: number, op: string, args: unknown[] = []) {
+		child.stdin.write(`${JSON.stringify({ id, op, args, cwd: process.cwd() })}\n`);
+	}
+	send(1, "joinPath");
+	expect(await take()).toMatchObject({ kind: "error", error: { message: "Unknown environment operation." } });
+	for (const method of ["openDirReader", "openTextLineReader"]) {
+		send(2, method);
+		expect(await take()).toMatchObject({ kind: "error", error: { message: "Invalid remote resource." } });
+	}
+	send(3, "watch", [[]]);
+	expect(await take()).toEqual({ id: 3, kind: "change", change: { kind: "overflow" } });
+	expect(await take()).toMatchObject({ id: 3, kind: "return", value: { ok: true, value: { mode: "polling" } } });
+	send(4, "readTextFile", ["note"]);
+	child.stdin.end();
+	expect(await take()).toMatchObject({ id: 4, kind: "return", value: { ok: false, error: { code: "aborted" } } });
+	expect(await closed).toEqual([0, null]);
+});

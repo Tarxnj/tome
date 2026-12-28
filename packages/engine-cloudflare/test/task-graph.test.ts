@@ -41,6 +41,7 @@ it("follows coordinated workflow instances after reopening, including owners dra
 		await expect(readTaskGraph(reader)).rejects.toThrow("Account unavailable");
 		unavailable = false;
 		states.set("parent", { status: "queued" });
+		expect((await readTaskGraph(reader)).nodes[0]?.status).toBe("queued");
 		if (!writer.startRunForOwner) throw new Error("Missing coordination");
 		await writer.startRunForOwner("parent", { ...run, runId: "child" });
 		states.set("parent", { status: "running" });

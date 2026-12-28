@@ -8,7 +8,7 @@ Source: [`packages/ai/src/utils/retry.ts`](../../../../../packages/ai/src/utils/
 
 Kind: value.
 
-[Source declaration](../../../../../packages/ai/src/utils/retry.ts#L88).
+[Source declaration](../../../../../packages/ai/src/utils/retry.ts#L89).
 
 ```ts
 declare const DEFAULT_MAX_AGENT_RETRY_DELAY_MS = 60000;
@@ -18,7 +18,7 @@ declare const DEFAULT_MAX_AGENT_RETRY_DELAY_MS = 60000;
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/ai/src/utils/retry.ts#L106).
+[Source declaration](../../../../../packages/ai/src/utils/retry.ts#L107).
 
 ```ts
 export interface RetryCallbacks {
@@ -34,15 +34,15 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `onRetryScheduled` | [Source](../../../../../packages/ai/src/utils/retry.ts#L107) |
-| `onRetryAttemptStart` | [Source](../../../../../packages/ai/src/utils/retry.ts#L113) |
-| `onRetryFinished` | [Source](../../../../../packages/ai/src/utils/retry.ts#L114) |
+| `onRetryScheduled` | [Source](../../../../../packages/ai/src/utils/retry.ts#L108) |
+| `onRetryAttemptStart` | [Source](../../../../../packages/ai/src/utils/retry.ts#L114) |
+| `onRetryFinished` | [Source](../../../../../packages/ai/src/utils/retry.ts#L115) |
 
 ## Symbol `RetryPolicy`
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/ai/src/utils/retry.ts#L82).
+[Source declaration](../../../../../packages/ai/src/utils/retry.ts#L83).
 
 ```ts
 export interface RetryPolicy {
@@ -59,16 +59,16 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `enabled` | [Source](../../../../../packages/ai/src/utils/retry.ts#L83) |
-| `maxRetries` | [Source](../../../../../packages/ai/src/utils/retry.ts#L84) |
-| `baseDelayMs` | [Source](../../../../../packages/ai/src/utils/retry.ts#L85) |
-| `maxAgentDelayMs` | [Source](../../../../../packages/ai/src/utils/retry.ts#L86) |
+| `enabled` | [Source](../../../../../packages/ai/src/utils/retry.ts#L84) |
+| `maxRetries` | [Source](../../../../../packages/ai/src/utils/retry.ts#L85) |
+| `baseDelayMs` | [Source](../../../../../packages/ai/src/utils/retry.ts#L86) |
+| `maxAgentDelayMs` | [Source](../../../../../packages/ai/src/utils/retry.ts#L87) |
 
 ## Symbol `isRetryableAssistantError`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/ai/src/utils/retry.ts#L116).
+[Source declaration](../../../../../packages/ai/src/utils/retry.ts#L130).
 
 ```ts
 export declare function isRetryableAssistantError(message: AssistantMessage): boolean;
@@ -80,7 +80,7 @@ Referenced declarations: [`AssistantMessage`](../message-types.md#symbol-assista
 
 Kind: function.
 
-[Source declaration](../../../../../packages/ai/src/utils/retry.ts#L126).
+[Source declaration](../../../../../packages/ai/src/utils/retry.ts#L133).
 
 ```ts
 export declare function retryAssistantCall(produce: () => Promise<AssistantMessage>, policy: RetryPolicy | undefined, signal: AbortSignal | undefined, callbacks?: RetryCallbacks): Promise<AssistantMessage>;
@@ -92,7 +92,7 @@ Referenced declarations: [`AssistantMessage`](../message-types.md#symbol-assista
 
 Kind: function.
 
-[Source declaration](../../../../../packages/ai/src/utils/retry.ts#L95).
+[Source declaration](../../../../../packages/ai/src/utils/retry.ts#L96).
 
 ```ts
 export declare function retryDelayMs(policy: Pick<RetryPolicy, "baseDelayMs" | "maxAgentDelayMs">, attempt: number): number;
@@ -104,7 +104,7 @@ Referenced declarations: [`RetryPolicy`](retry.md#symbol-retrypolicy).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/ai/src/utils/retry.ts#L90).
+[Source declaration](../../../../../packages/ai/src/utils/retry.ts#L91).
 
 ```ts
 export declare function retryLimit(maxRetries: number): number;

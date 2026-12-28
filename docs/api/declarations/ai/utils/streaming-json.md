@@ -38,7 +38,7 @@ export type JsonPath = readonly (string | number)[];
 
 Kind: class.
 
-[Source declaration](../../../../../packages/ai/src/utils/streaming-json.ts#L49).
+[Source declaration](../../../../../packages/ai/src/utils/streaming-json.ts#L50).
 
 ```ts
 export declare class StreamingJsonParser {
@@ -53,8 +53,8 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `append` | [Source](../../../../../packages/ai/src/utils/streaming-json.ts#L59) |
-| `snapshot` | [Source](../../../../../packages/ai/src/utils/streaming-json.ts#L90) |
+| `append` | [Source](../../../../../packages/ai/src/utils/streaming-json.ts#L60) |
+| `snapshot` | [Source](../../../../../packages/ai/src/utils/streaming-json.ts#L91) |
 
 Referenced declarations: [`JsonChange`](streaming-json.md#symbol-jsonchange), [`JsonValue`](../json-types.md#symbol-jsonvalue).
 
@@ -62,7 +62,7 @@ Referenced declarations: [`JsonChange`](streaming-json.md#symbol-jsonchange), [`
 
 Kind: class.
 
-[Source declaration](../../../../../packages/ai/src/utils/streaming-json.ts#L278).
+[Source declaration](../../../../../packages/ai/src/utils/streaming-json.ts#L274).
 
 ```ts
 export declare class ToolCallArgumentsStream {
@@ -82,9 +82,9 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `text` | [Source](../../../../../packages/ai/src/utils/streaming-json.ts#L282) |
-| `append` | [Source](../../../../../packages/ai/src/utils/streaming-json.ts#L285) |
-| `replace` | [Source](../../../../../packages/ai/src/utils/streaming-json.ts#L290) |
-| `finish` | [Source](../../../../../packages/ai/src/utils/streaming-json.ts#L302) |
+| `text` | [Source](../../../../../packages/ai/src/utils/streaming-json.ts#L278) |
+| `append` | [Source](../../../../../packages/ai/src/utils/streaming-json.ts#L281) |
+| `replace` | [Source](../../../../../packages/ai/src/utils/streaming-json.ts#L286) |
+| `finish` | [Source](../../../../../packages/ai/src/utils/streaming-json.ts#L298) |
 
 Referenced declarations: [`ToolCall`](../message-types.md#symbol-toolcall).

@@ -45,7 +45,7 @@ function Proposal({ changes }: { changes: AppearanceProposal }) {
 	const { current, pinned, update } = useLayout();
 	const { setPreview } = theme;
 	const [open, setOpen] = useState(false);
-	const [undo, setUndo] = useState<{ pins?: string[]; restore: () => void } | null>(null);
+	const [undo, setUndo] = useState<{ pins?: string[]; restore: (updateLayout: typeof update) => void } | null>(null);
 	useEffect(() => {
 		if (!open) return;
 		setPreview(changes);
@@ -78,9 +78,9 @@ function Proposal({ changes }: { changes: AppearanceProposal }) {
 		if (pins) update({ pinned: pins });
 		setUndo({
 			...(pins !== undefined && { pins }),
-			restore: () => {
+			restore: (updateLayout) => {
 				restoreAppearance();
-				if (first) update({ pinned: current.pinned });
+				if (first) updateLayout({ pinned: current.pinned });
 				setUndo(null);
 			},
 		});
@@ -111,8 +111,10 @@ function Proposal({ changes }: { changes: AppearanceProposal }) {
 				</div>
 				{applied ? (
 					undo &&
-					(!undo.pins || undo.pins === current.pinned) && (
-						<Button variant="outline" size="sm" onClick={undo.restore}>
+					(!undo.pins ||
+						(undo.pins.length === current.pinned.length &&
+							undo.pins.every((name, i) => name === current.pinned[i]))) && (
+						<Button variant="outline" size="sm" onClick={() => undo.restore(update)}>
 							{t("Undo")}
 						</Button>
 					)

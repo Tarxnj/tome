@@ -654,6 +654,8 @@ it("thread checkpoints evict the oldest session while preserving a recently upda
 	const sessions = Array.from({ length: 10001 }, (_, index) => `bounded-thread-${index}`);
 	const remember = (session: string) => recordAnthropicThread({ session, body: full }, selected, full, reply, false);
 	try {
+		remember("");
+		expect(prepareAnthropicThread("", selected, next)).toBeUndefined();
 		for (const session of sessions.slice(0, 10000)) remember(session);
 		remember("bounded-thread-0");
 		remember("bounded-thread-10000");
@@ -1202,7 +1204,10 @@ describe("Anthropic messages", () => {
 	it("retries a rejected preferred tool added in a system message and keeps the initial tool strict", async () => {
 		const transcript = normalizeContext({
 			tools: [required],
-			messages: [...context.messages, { role: "system", content: "", toolsAdded: [preferredTool], timestamp: 2 }],
+			messages: [
+				...context.messages,
+				{ role: "system", content: "Additional tools", toolsAdded: [preferredTool], timestamp: 2 },
+			],
 		});
 		const compat = {
 			supportsStrictTools: true,
@@ -1224,10 +1229,10 @@ describe("Anthropic messages", () => {
 		expect(payloads).toHaveLength(2);
 		for (const payload of payloads) {
 			expect(payload).toHaveProperty("tools.0", expect.objectContaining({ name: required.name, strict: true }));
-			expect(payload).toHaveProperty("messages.1.content.0.tool.definition.name", preferredTool.name);
+			expect(payload).toHaveProperty("messages.1.content.1.tool.definition.name", preferredTool.name);
 		}
-		expect(payloads[0]).toHaveProperty("messages.1.content.0.tool.definition.strict", true);
-		expect(payloads[1]).not.toHaveProperty("messages.1.content.0.tool.definition.strict");
+		expect(payloads[0]).toHaveProperty("messages.1.content.1.tool.definition.strict", true);
+		expect(payloads[1]).not.toHaveProperty("messages.1.content.1.tool.definition.strict");
 	});
 	it("surfaces a rejected required schema without downgrading its preferred neighbor", async () => {
 		const payloads: unknown[] = [];
@@ -1545,4 +1550,109 @@ it.each(["null", "[]", "{}", '{"type":"message_stop"}'])("rejects mismatched mes
 	const response = new Response(`event: message_start\ndata: ${data}\n\n`);
 	await expect(readEvents(response)).rejects.toThrow("Expected message_start");
 	expect(response.body?.locked).toBe(false);
+});
+
+it("keeps an empty session stateless without advertising thread continuation", async () => {
+	let request: unknown;
+	const result = await stream({ ...model, id: "served-model", compat: { supportsMessageThreads: true } }, context, {
+		sessionId: "",
+		apiKey: "fixture",
+		onPayload(body) {
+			request = body;
+		},
+		fetch: async () => answer(),
+	}).result();
+	expect(result.stopReason).toBe("stop");
+	expect(request).not.toHaveProperty("thread");
+	expect(request).not.toMatchObject({ betas: expect.arrayContaining(["message-threads-2026-08-12"]) });
+});
+it("dropping unsupported thread state preserves unrelated beta features", async () => {
+	const calls: unknown[] = [];
+	const sessionId = "thread-with-other-flags";
+	const features: string[] = [];
+	try {
+		const result = await stream({ ...model, id: "served-model", compat: { supportsMessageThreads: true } }, context, {
+			sessionId,
+			apiKey: "fixture",
+			thinkingEnabled: true,
+			thinkingBudgetTokens: 1024,
+			fetch: async (_url, init) => {
+				calls.push(JSON.parse(String(init?.body)));
+				features.push(new Headers(init?.headers).get("anthropic-beta") ?? "");
+				if (calls.length === 1)
+					return Response.json(
+						{
+							type: "error",
+							error: { type: "invalid_request_error", details: { error_code: "thread_unsupported_request" } },
+						},
+						{ status: 400 },
+					);
+				return answer();
+			},
+		}).result();
+		expect(result.stopReason).toBe("stop");
+		expect(calls).toHaveLength(2);
+		expect(calls[0]).toHaveProperty("thread");
+		expect(calls[1]).not.toHaveProperty("thread");
+		expect(features[0]).toContain("message-threads");
+		expect(features[1]).not.toContain("message-threads");
+		expect(features[1]).toContain("interleaved-thinking");
+		expect(result.diagnostics?.[0]).toMatchObject({ type: "anthropic_thread_fallback" });
+	} finally {
+		cleanupSessionResources(sessionId);
+	}
+});
+it("a rejection without a provider message never retries a strict request by guessing", async () => {
+	const fetch = vi.fn(async () =>
+		Response.json({ type: "error", error: { type: "invalid_request_error" } }, { status: 400 }),
+	);
+	const result = await stream(
+		{ ...model, compat: { supportsStrictTools: true } },
+		normalizeContext({ messages: context.messages, tools: [tool] }),
+		{ apiKey: "fixture", fetch },
+	).result();
+	expect(result.stopReason).toBe("error");
+	expect(fetch).toHaveBeenCalledOnce();
+});
+it("a final text fragment remains visible when the provider omits its block stop", async () => {
+	const result = await stream(model, context, {
+		apiKey: "fixture",
+		fetch: async () =>
+			response([
+				start,
+				{ type: "content_block_start", index: 0, content_block: { type: "text", text: "answer" } },
+				stop,
+				end,
+			]),
+	}).result();
+	expect(result).toMatchObject({ stopReason: "stop", content: [{ type: "text", text: "answer" }] });
+});
+
+it("drops stale thread headers if another request disables the session during payload preparation", async () => {
+	const selected = { ...model, id: "served-model", compat: { supportsMessageThreads: true } };
+	const options = { sessionId: "overlapping-threads", apiKey: "fixture" };
+	const features: string[] = [];
+	const fetch: NonNullable<AnthropicOptions["fetch"]> = async (_url, init) => {
+		features.push(new Headers(init?.headers).get("anthropic-beta") ?? "");
+		return features.length === 1
+			? Response.json(
+					{ type: "error", error: { type: "invalid_request_error", message: "Threads are unsupported" } },
+					{ status: 400 },
+				)
+			: answer();
+	};
+	try {
+		const result = await stream(selected, context, {
+			...options,
+			fetch,
+			async onPayload() {
+				expect((await stream(selected, context, { ...options, fetch }).result()).stopReason).toBe("stop");
+			},
+		}).result();
+		expect(result.stopReason).toBe("stop");
+		expect(features).toHaveLength(3);
+		expect(features.map((header) => header.includes("message-threads"))).toEqual([true, false, false]);
+	} finally {
+		cleanupSessionResources(options.sessionId);
+	}
 });

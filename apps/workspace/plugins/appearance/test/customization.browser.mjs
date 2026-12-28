@@ -176,9 +176,15 @@ export async function checkCustomization(page, server, faux) {
 		await tab.getByText(/no PDF header/).waitFor();
 		assert.equal(await tab.locator('iframe[title="Preview invalid.pdf"]').count(), 0);
 		await frame.waitFor({ state: "detached" });
-		await assert.rejects(
-			tab.evaluate((url) => fetch(url), pdfUrl),
-			/Failed to fetch/,
+		// The embedded viewer can hold a reference until it finishes unloading.
+		await tab.waitForFunction(
+			(url) =>
+				fetch(url).then(
+					() => false,
+					() => true,
+				),
+			pdfUrl,
+			{ polling: 100 },
 		);
 		await collectPage(tab);
 	} finally {

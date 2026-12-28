@@ -108,4 +108,17 @@ assert.equal(counts.cloudflare, cloudflare.size);
 const { defineEngineFactory } = await import("@tome/core/engine");
 assert.equal((await import("@tome/agent")).defineEngineFactory, defineEngineFactory);
 assert.equal((await import("@tome/agent/engine")).defineEngineFactory, defineEngineFactory);
+const { createNodePhotonImages } = await import("@tome/images/node");
+const { DEFAULT_IMAGE_LIMITS } = await import("@tome/images");
+const pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AP8AAP8FAAH/+lyI0QAAAABJRU5ErkJggg==";
+let processedInWorker = false;
+process.once("worker", (worker) => {
+	worker.on("message", (reply) => {
+		if (reply.kind === "prepared") processedInWorker = true;
+	});
+});
+const images = await createNodePhotonImages({ idleMs: 100 });
+const image = await images.prepare(Buffer.from(pixel, "base64"), "image/png", DEFAULT_IMAGE_LIMITS);
+assert.equal(image?.data, pixel);
+assert(processedInWorker, "Installed images package fell back to inline processing");
 console.log("Installed export verification", JSON.stringify({ conditions: process.execArgv, ...counts }));

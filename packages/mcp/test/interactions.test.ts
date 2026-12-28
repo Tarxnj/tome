@@ -319,3 +319,49 @@ it("forwards only an intentional server response and never exception details or 
 	expect(signal.aborted).toBe(true);
 	expect(seen).toHaveLength(1);
 });
+
+it("rejects malformed local inputs before resuming a server operation", async () => {
+	const invalid = vi.fn().mockResolvedValue(null);
+	const { client, calls } = await remote(() => ask, { inputHandlers: { "roots/list": invalid } });
+	await expect(client.callTool("write")).rejects.toThrow("must return an object");
+	expect(calls).toHaveLength(2);
+	const peer = await remote(() => ({ resultType: "confirm" }), {
+		clientCapabilities: { extensions: { [extension]: {} } },
+	});
+	await expect(
+		peer.client.callTool("write", {}, { extensionResults: { confirm: { extension, respond: invalid } } }),
+	).rejects.toThrow("extension state");
+	expect(peer.calls).toHaveLength(2);
+});
+
+it("routes unsupported requests before and after initialization without revealing inputs", async () => {
+	const [transport, server] = createInMemoryMcpPair();
+	const replies: unknown[] = [];
+	server.onmessage = (message) => {
+		if (message.method === "initialize" && message.id !== undefined)
+			void server.send({
+				jsonrpc: "2.0",
+				id: message.id,
+				result: { protocolVersion: "1", serverInfo: { name: "local" }, capabilities: {} },
+			});
+		if (message.method === undefined) replies.push(message);
+	};
+	const client = new McpClient({ transport });
+	onTestFinished(() => client.close());
+	await server.send({ jsonrpc: "2.0", id: 1, method: "roots/list" });
+	await client.connect();
+	for (const requestId of [true, 21])
+		await server.send({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId } });
+	await server.send({ jsonrpc: "2.0", id: 2, method: "roots/list" });
+	await expect
+		.poll(() => replies)
+		.toMatchObject([
+			{ id: 1, error: { code: -32601 } },
+			{ id: 2, error: { code: -32601 } },
+		]);
+});
+
+it.each([null, { content: [null] }])("rejects invalid remote tool output %j", async (result) => {
+	const { client } = await remote(() => result);
+	await expect(client.callTool("echo")).rejects.toThrow("tools/call");
+});

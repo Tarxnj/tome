@@ -1,4 +1,5 @@
-import * as fs from "node:fs";
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
@@ -9,9 +10,7 @@ import { ModuleStore } from "../../../src/extensions/module-store.js";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createTomeServer } from "../../../src/http/http-server.js";
 
-vi.mock("node:fs", async (original) => ({ ...(await original<typeof fs>()) }));
-
-async function library(importPath = "./version.ts") {
+async function library(importPath = "./version.ts", sessionWorkers = false) {
 	const dataDir = await mkdtemp(join(tmpdir(), "tome-updates-"));
 	const file = join(dataDir, "counter.ts");
 	const version = join(dataDir, "version.ts");
@@ -27,7 +26,8 @@ async function library(importPath = "./version.ts") {
 	await status();
 	const write = (n: number) => writeFile(version, `export const revision: string = "${n}"`);
 	await write(1);
-	const open = () => createTomeServer({ port: 0, dataDir, offeredExtensions: [file], webDistDir: null });
+	const open = () =>
+		createTomeServer({ port: 0, dataDir, offeredExtensions: [file], webDistDir: null, sessionWorkers });
 	let host = await open();
 	onTestFinished(async () => {
 		await host.close();
@@ -43,13 +43,18 @@ async function library(importPath = "./version.ts") {
 	const { id } = await list();
 	const change = (action: string, sourceRevision?: string) => request("", { id, action, sourceRevision });
 	return {
+		get host() {
+			return host;
+		},
 		write,
 		file,
 		version,
 		list,
 		change,
-		install: async (action = "install") =>
-			expect((await change(action, (await list()).sourceRevision)).status).toBe(200),
+		install: async (action = "install") => {
+			const result = await change(action, (await list()).sourceRevision);
+			expect(result.status, await result.text()).toBe(200);
+		},
 		history: async () => (await request(`/${id}/history`)).json(),
 		route: () => fetch(`${host.url}/api/extensions/report/`, { headers: { "x-tome-token": host.token } }),
 		current: () => host.runtime.views.ui[0]?.html,
@@ -124,10 +129,12 @@ it("rejects a helper edited during compilation and requires a fresh review", asy
 		return bytes;
 	});
 	try {
+		syncBuiltinESMExports();
 		const response = await f.change("update", reviewed.sourceRevision);
 		expect(response.status, await response.text()).toBe(409);
 	} finally {
 		edit.mockRestore();
+		syncBuiltinESMExports();
 	}
 	expect(f.current()).toBe("1");
 	expect((await f.history()).at(-1)).toMatchObject({
@@ -435,3 +442,139 @@ describe("Chat-created modules", () => {
 		]);
 	});
 });
+
+it("publishes an approved TypeScript catalog to an authenticated client outside a checkout", async () => {
+	const { once } = await import("node:events");
+	const { WebSocket } = await import("ws");
+	const { Type } = await import("typebox");
+	const { defineObject, connectObjects, openObject, socketChannel } = await import("@tome/spine/objects");
+	const reports = defineObject({
+		name: "reports.available",
+		version: 1,
+		key: Type.Null(),
+		view: Type.Array(Type.String()),
+		methods: {},
+	});
+	const f = await library();
+	async function write(title: string) {
+		await writeFile(
+			f.file,
+			[
+				'import {Type,defineCatalog,defineObject,provideObject,definePlugin,type HostSession} from "@tome/server/v1";',
+				'const reports=defineObject({name:"reports.available",version:1,key:Type.Null(),view:Type.Array(Type.String()),methods:{}});',
+				'const titles=defineCatalog("reports.titles",Type.String());',
+				`export default definePlugin({name:"finance",version:${JSON.stringify(title)},start(ctx){`,
+				'if(!ctx.objects) throw Error("Start the host first."); const list=ctx.objects.catalog(titles);',
+				"const shared=provideObject<typeof reports,HostSession>(reports,{allow:({principal})=>!principal.device,open:({invalidate})=>({",
+				"read:()=>list.getSnapshot().map(x=>x.value),methods:{},close:list.subscribe(invalidate)})});",
+				`return {objects:[shared],contributions:[titles.item("monthly",${JSON.stringify(title)})]};`,
+				"}});",
+			].join("\n"),
+		);
+		expect((await f.list()).buildError).toBeUndefined();
+	}
+	await write("April");
+	await f.install();
+	const socket = new WebSocket(`${f.host.url.replace("http://", "ws://")}/ws/objects`, [`tome-token.${f.host.token}`]);
+	await once(socket, "open", { signal: AbortSignal.timeout(3000) });
+	const link = connectObjects(socketChannel(socket));
+	try {
+		const list = await openObject(link, reports, null);
+		expect(list.getSnapshot()).toEqual({ status: "ready", value: ["April"] });
+		await write("May");
+		await f.install("update");
+		await expect.poll(() => list.getSnapshot()).toEqual({ status: "ready", value: ["May"] });
+		await f.change("disable");
+		await expect.poll(() => list.getSnapshot().status).toBe("unavailable");
+	} finally {
+		link.close();
+	}
+});
+
+it("offers plugin providers in Connect AI and switches a real chat worker with the reviewed revision", async () => {
+	const f = await library(undefined, true);
+	const id = "plugin.orbit";
+	async function offer(version: string, source = "provider") {
+		await writeFile(
+			f.file,
+			[
+				'import { definePlugin } from "@tome/server/v1"',
+				'import { envApiKeyAuth, fauxProvider, fauxAssistantMessage } from "@tome/ai"',
+				'const model = fauxProvider({provider: "plugin.orbit", api: "orbit-chat", models:[{ id: "demo", name: "Orbit mini" }]})',
+				`model.setResponses(Array.from({length:4}, () => fauxAssistantMessage("Revision ${version}")))`,
+				'const provider = {...model.provider, name: "Orbit", auth: {apiKey: envApiKeyAuth("Orbit key", [])}}',
+				`export default definePlugin({name:"orbit",version:"${version}",agent:{providers:[${source}]}})`,
+			].join("\n"),
+		);
+	}
+	const menu = async () => {
+		const data = await (
+			await fetch(`${f.host.url}/api/bootstrap`, { headers: { "x-tome-token": f.host.token } })
+		).json();
+		return data.providerCatalog.find((entry: { id: string }) => entry.id === id);
+	};
+	const processDependent = `process.pid === ${process.pid} ? provider : { ...provider, getModels:()=>[], getAllModels:()=>[] }`;
+	await offer("0", processDependent);
+	const firstAttempt = await f.change("install", (await f.list()).sourceRevision);
+	expect(firstAttempt.status).toBe(400);
+	expect(await firstAttempt.text()).toContain("disagree");
+	expect(await menu()).toBeUndefined();
+	await offer("1");
+	expect(await menu()).toBeUndefined();
+	await f.install();
+	expect(await menu()).toMatchObject({ name: "Orbit", supportsApiKey: true, supportsOAuth: false });
+	expect(await f.host.auth.resolveModelRef({ provider: id })).toBeNull();
+	const login = f.host.auth.startApiKeyLogin(id);
+	await expect.poll(() => f.host.auth.getOAuthSession(login.id)?.promptType).toBe("secret");
+	const prompt = f.host.auth.getOAuthSession(login.id)?.promptId;
+	if (!prompt) throw new Error("Missing key prompt.");
+	f.host.auth.submitOAuthCode(login.id, "private-test-key", prompt);
+	await expect.poll(() => f.host.auth.getOAuthSession(login.id)?.status).toBe("completed");
+	const { id: channel } = await f.host.runtime.createChannel({ agentId: "agent-tome" });
+	async function run(version: string) {
+		await f.host.runtime.sendMessage(channel, { content: "Which revision?" });
+		await expect
+			.poll(
+				async () => ({
+					running: await f.host.runtime.isChannelRunning(channel),
+					answer: (await f.host.runtime.getChannelDetail(channel))?.messages.at(-1)?.content,
+				}),
+				{ timeout: 20000, interval: 100 },
+			)
+			.toEqual({ running: false, answer: `Revision ${version}` });
+	}
+	await run("1");
+	expect(() => f.host.runtime.reloadExtensions([])).toThrow(/session workers/i);
+	await expect(f.host.runtime.refreshSavedTools([])).rejects.toThrow(/session workers/i);
+	await offer("2");
+	await f.install("update");
+	await f.host.auth.init();
+	await run("2");
+	await offer("3", ' {...provider,id:"openai"}');
+	expect((await f.change("update", (await f.list()).sourceRevision)).status).toBe(400);
+	await offer("4", processDependent);
+	const mismatch = await f.change("update", (await f.list()).sourceRevision);
+	expect(mismatch.status).toBe(400);
+	expect(await mismatch.text()).toContain("disagree");
+	await run("2");
+	expect((await f.change("rollback", (await f.list()).previous.hash)).status).toBe(200);
+	await run("1");
+	expect((await f.change("disable")).ok).toBe(true);
+	expect(await menu()).toBeUndefined();
+	expect(f.host.auth.models.getProvider(id)).toBeUndefined();
+	const offline = await f.host.auth.getCatalogue();
+	expect(offline.connections.find((provider) => provider.id === id)).toMatchObject({
+		login: "api-key",
+		ready: false,
+		isDefault: true,
+		models: [],
+	});
+	expect(offline.defaultProvider).toBe(id);
+	expect(await f.host.auth.resolveModelRef({ provider: id })).toBeNull();
+	expect((await f.change("enable")).ok).toBe(true);
+	await run("1");
+	await f.restart();
+	await run("1");
+	expect((await f.change("remove")).ok).toBe(true);
+	expect(f.host.auth.models.getProvider(id)).toBeUndefined();
+}, 120_000);

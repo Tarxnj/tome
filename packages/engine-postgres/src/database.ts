@@ -1,4 +1,6 @@
-import type { PostgresExecutor, PostgresQueryResult, PostgresValue } from "@tome/core/engine";
+import { closeOnce, notifyObserver } from "@tome/spine/observer";
+import { scheduleDeadline } from "@tome/spine/platform";
+import type { PostgresExecutor, PostgresValue } from "@tome/core/engine";
 export type { PostgresExecutor, PostgresQueryResult, PostgresValue } from "@tome/core/engine";
 
 export interface PostgresDatabase extends PostgresExecutor {
@@ -78,21 +80,31 @@ export type PostgresMigration = {
 	readonly statements: readonly string[];
 };
 
-const VALID_PREFIX = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
-const VALID_CHANNEL = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+const VALID_IDENTIFIER = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
 export function validatePostgresSchemaPrefix(prefix: string): string {
-	if (!VALID_PREFIX.test(prefix) || prefix.length > 40) {
+	if (!VALID_IDENTIFIER.test(prefix) || prefix.length > 40) {
 		throw new RangeError(`Invalid PostgreSQL table prefix "${prefix}"`);
 	}
 	return prefix;
 }
 
 export function validatePostgresChannel(channel: string): string {
-	if (!VALID_CHANNEL.test(channel) || channel.length > 60) {
+	if (!VALID_IDENTIFIER.test(channel) || channel.length > 60) {
 		throw new RangeError(`Invalid PostgreSQL LISTEN/NOTIFY channel "${channel}"`);
 	}
 	return channel;
+}
+
+/** A trigger may suppress a row without raising an SQL error. Require a receipt even on drivers without rowCount. */
+export async function writeOne(
+	tx: PostgresExecutor,
+	subject: string,
+	statement: string,
+	params: readonly PostgresValue[],
+): Promise<void> {
+	const { rows } = await tx.query(`${statement} RETURNING 1`, params);
+	if (rows.length !== 1) throw new Error(`PostgreSQL did not save exactly one ${subject}`);
 }
 
 export function toNumber(value: unknown): number {
@@ -107,7 +119,7 @@ export function toNullableNumber(value: unknown): number | null {
 	return toNumber(value);
 }
 
-function stableLockKey(name: string): number {
+export function stableLockKey(name: string): number {
 	let hash = 2166136261;
 	for (let i = 0; i < name.length; i++) {
 		hash ^= name.charCodeAt(i);
@@ -122,7 +134,15 @@ export async function applyPostgresMigrations(
 	migrations: readonly PostgresMigration[],
 ): Promise<number> {
 	validatePostgresSchemaPrefix(schemaTable);
-	const lockKey = stableLockKey(schemaTable);
+	const lockKey = stableLockKey(schemaTable.toLowerCase());
+	// PostgreSQL stores schema versions as signed INTEGERs. A plan may intentionally skip a version.
+	let supported = 0;
+	const plan = Array.from(migrations, ({ version, statements }) => {
+		if (!Number.isInteger(version) || version <= supported || version > 2 ** 31 - 1)
+			throw new RangeError("PostgreSQL migration versions must be increasing positive 32-bit integers");
+		supported = version;
+		return { version, statements: [...statements] };
+	});
 	return db.transaction(async (tx) => {
 		await tx.query("SELECT pg_advisory_xact_lock($1)", [lockKey]);
 		await tx.exec(
@@ -131,65 +151,65 @@ export async function applyPostgresMigrations(
 				version INTEGER NOT NULL
 			)`,
 		);
-		const row = (await tx.query<{ version: number | string }>(`SELECT version FROM ${schemaTable} WHERE id = 1`))
-			.rows[0];
-		let current = row ? toNumber(row.version) : 0;
-		const supported = migrations.at(-1)?.version ?? 0;
+		const readVersion = async () => {
+			const {
+				rows: [row],
+			} = await tx.query<{ version: number | string }>(`SELECT version FROM ${schemaTable} WHERE id = 1`);
+			return row ? toNumber(row.version) : 0;
+		};
+		let current = await readVersion();
+		if (!Number.isSafeInteger(current) || current < 0) throw new Error("Invalid PostgreSQL schema version");
 		if (current > supported) {
 			throw new Error(`PostgreSQL schema version ${current} is newer than supported version ${supported}`);
 		}
-		for (const migration of migrations) {
+		for (const migration of plan) {
 			if (migration.version <= current) continue;
 			for (const statement of migration.statements) {
 				await tx.exec(statement);
 			}
-			current = migration.version;
 			await tx.query(
 				`INSERT INTO ${schemaTable} (id, version) VALUES (1, $1)
 				 ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version`,
-				[current],
+				[migration.version],
 			);
+			current = await readVersion();
+			if (current !== migration.version) throw new Error("PostgreSQL did not save the requested schema version");
 		}
 		return current;
 	});
 }
 
+function pgExecutor(connection: Pick<PgLikeClient, "query">): PostgresExecutor {
+	return {
+		async query<T extends object>(sql: string, params?: readonly PostgresValue[]) {
+			const result = await connection.query<T>(sql, params ? [...params] : undefined);
+			return { rows: result.rows, rowCount: result.rowCount ?? result.rows.length };
+		},
+		async exec(sql) {
+			await connection.query(sql);
+		},
+	};
+}
+
 export function fromPgPool(
 	pool: PgLikePool,
-	options?: { readonly persistent?: boolean; readonly ownsPool?: boolean },
+	options?: {
+		readonly persistent?: boolean;
+		readonly ownsPool?: boolean;
+		readonly onListenerError?: (error: unknown) => void;
+	},
 ): PostgresDatabase {
 	const persistent = options?.persistent ?? true;
 	const ownsPool = options?.ownsPool ?? false;
 	return {
 		persistent,
-		async query<T extends object = Record<string, unknown>>(
-			sql: string,
-			params?: readonly PostgresValue[],
-		): Promise<PostgresQueryResult<T>> {
-			const res = await pool.query<T>(sql, params ? [...params] : undefined);
-			return { rows: res.rows, rowCount: res.rowCount ?? res.rows.length };
-		},
-		async exec(sql: string): Promise<void> {
-			await pool.query(sql);
-		},
+		...pgExecutor(pool),
 		async transaction<T>(callback: (tx: PostgresExecutor) => Promise<T>): Promise<T> {
 			const client = await pool.connect();
 			let result: T;
 			try {
 				await client.query("BEGIN");
-				const tx: PostgresExecutor = {
-					async query<R extends object = Record<string, unknown>>(
-						sql: string,
-						params?: readonly PostgresValue[],
-					): Promise<PostgresQueryResult<R>> {
-						const res = await client.query<R>(sql, params ? [...params] : undefined);
-						return { rows: res.rows, rowCount: res.rowCount ?? res.rows.length };
-					},
-					async exec(sql: string): Promise<void> {
-						await client.query(sql);
-					},
-				};
-				result = await callback(tx);
+				result = await callback(pgExecutor(client));
 				await client.query("COMMIT");
 			} catch (error) {
 				try {
@@ -206,22 +226,24 @@ export function fromPgPool(
 		},
 		async listen(channel: string, onNotification: (payload: string) => void): Promise<() => Promise<void>> {
 			const validChannel = validatePostgresChannel(channel);
+			const deliver = (payload: string) => notifyObserver(() => onNotification(payload), options?.onListenerError);
 			let closed = false;
 			let stopClient: (() => Promise<void>) | undefined;
-			let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+			let cancelReconnect: (() => void) | undefined;
 			let reconnectAttempt = 0;
 			let connecting: Promise<void> | undefined;
 
 			const scheduleReconnect = () => {
-				if (closed || reconnectTimer !== undefined) return;
+				if (closed) return;
 				const delayMs = Math.min(30_000, 100 * 2 ** Math.min(reconnectAttempt, 8));
 				reconnectAttempt++;
-				reconnectTimer = setTimeout(() => {
-					reconnectTimer = undefined;
-					if (closed) return;
-					connecting = attach(true).catch(scheduleReconnect);
-				}, delayMs);
-				if (typeof reconnectTimer === "object" && "unref" in reconnectTimer) reconnectTimer.unref();
+				cancelReconnect = scheduleDeadline(
+					Date.now() + delayMs,
+					() => {
+						connecting = attach(true).catch(scheduleReconnect);
+					},
+					{ ref: false },
+				);
 			};
 
 			const attach = async (isReconnect: boolean): Promise<void> => {
@@ -242,8 +264,8 @@ export function fromPgPool(
 						msg.channel !== validChannel
 					)
 						return;
-					if (!("payload" in msg) || msg.payload == null) onNotification("");
-					else if (typeof msg.payload === "string") onNotification(msg.payload);
+					if (!("payload" in msg) || msg.payload == null) deliver("");
+					else if (typeof msg.payload === "string") deliver(msg.payload);
 				};
 				const detach = () => {
 					const remove = client.off ?? client.removeListener;
@@ -283,17 +305,16 @@ export function fromPgPool(
 					}
 				};
 				reconnectAttempt = 0;
-				if (isReconnect && !closed) onNotification("");
+				if (isReconnect && !closed) deliver("");
 			};
 
 			await attach(false);
-			return async () => {
-				if (closed) return;
+			return closeOnce(async () => {
 				closed = true;
-				clearTimeout(reconnectTimer);
+				cancelReconnect?.();
 				await connecting;
 				await stopClient?.();
-			};
+			});
 		},
 		async notify(channel: string, payload = ""): Promise<void> {
 			const validChannel = validatePostgresChannel(channel);
@@ -301,6 +322,18 @@ export function fromPgPool(
 		},
 		async close(): Promise<void> {
 			if (ownsPool) await pool.end?.();
+		},
+	};
+}
+
+function liteExecutor(client: Pick<PgliteLike, "query" | "exec">): PostgresExecutor {
+	return {
+		async query<T extends object>(sql: string, params?: readonly PostgresValue[]) {
+			const result = await client.query<T>(sql, params ? [...params] : undefined);
+			return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length };
+		},
+		async exec(sql) {
+			await client.exec(sql);
 		},
 	};
 }
@@ -314,33 +347,8 @@ export function fromPglite(
 	const listen = pglite.listen?.bind(pglite);
 	return {
 		persistent,
-		async query<T extends object = Record<string, unknown>>(
-			sql: string,
-			params?: readonly PostgresValue[],
-		): Promise<PostgresQueryResult<T>> {
-			const res = await pglite.query<T>(sql, params ? [...params] : undefined);
-			return { rows: res.rows, rowCount: res.affectedRows ?? res.rows.length };
-		},
-		async exec(sql: string): Promise<void> {
-			await pglite.exec(sql);
-		},
-		async transaction<T>(callback: (tx: PostgresExecutor) => Promise<T>): Promise<T> {
-			return pglite.transaction(async (rawTx) => {
-				const tx: PostgresExecutor = {
-					async query<R extends object = Record<string, unknown>>(
-						sql: string,
-						params?: readonly PostgresValue[],
-					): Promise<PostgresQueryResult<R>> {
-						const res = await rawTx.query<R>(sql, params ? [...params] : undefined);
-						return { rows: res.rows, rowCount: res.affectedRows ?? res.rows.length };
-					},
-					async exec(sql: string): Promise<void> {
-						await rawTx.exec(sql);
-					},
-				};
-				return callback(tx);
-			});
-		},
+		...liteExecutor(pglite),
+		transaction: (run) => pglite.transaction((tx) => run(liteExecutor(tx))),
 		...(listen
 			? {
 					listen: async (channel: string, onNotification: (payload: string) => void) => {
@@ -364,6 +372,18 @@ export function fromPglite(
 	};
 }
 
+function postgresExecutor(client: Pick<PostgresJsLike, "unsafe">): PostgresExecutor {
+	return {
+		async query<T extends object>(sql: string, params?: readonly PostgresValue[]) {
+			const rows = await client.unsafe<T>(sql, params ? [...params] : undefined);
+			return { rows, rowCount: rows.count ?? rows.length };
+		},
+		async exec(sql) {
+			await client.unsafe(sql);
+		},
+	};
+}
+
 export function fromPostgresJs(
 	sqlClient: PostgresJsLike,
 	options?: { readonly persistent?: boolean; readonly ownsClient?: boolean },
@@ -373,33 +393,8 @@ export function fromPostgresJs(
 	const listen = sqlClient.listen?.bind(sqlClient);
 	return {
 		persistent,
-		async query<T extends object = Record<string, unknown>>(
-			sql: string,
-			params?: readonly PostgresValue[],
-		): Promise<PostgresQueryResult<T>> {
-			const rows = await sqlClient.unsafe<T>(sql, params ? [...params] : undefined);
-			return { rows, rowCount: rows.count ?? rows.length };
-		},
-		async exec(sql: string): Promise<void> {
-			await sqlClient.unsafe(sql);
-		},
-		async transaction<T>(callback: (tx: PostgresExecutor) => Promise<T>): Promise<T> {
-			return sqlClient.begin(async (rawTx) => {
-				const tx: PostgresExecutor = {
-					async query<R extends object = Record<string, unknown>>(
-						sql: string,
-						params?: readonly PostgresValue[],
-					): Promise<PostgresQueryResult<R>> {
-						const rows = await rawTx.unsafe<R>(sql, params ? [...params] : undefined);
-						return { rows, rowCount: rows.count ?? rows.length };
-					},
-					async exec(sql: string): Promise<void> {
-						await rawTx.unsafe(sql);
-					},
-				};
-				return callback(tx);
-			});
-		},
+		...postgresExecutor(sqlClient),
+		transaction: (run) => sqlClient.begin((tx) => run(postgresExecutor(tx))),
 		...(listen
 			? {
 					listen: async (channel: string, onNotification: (payload: string) => void) => {

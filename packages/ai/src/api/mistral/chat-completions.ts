@@ -24,7 +24,7 @@ export const stream: StreamFunction<"mistral-conversations", MistralOptions> = (
 			const source = await mistralHttp(model, params, apiKey, options);
 			events.push({ type: "start", partial: output });
 			await consumeMistral(source, model, output, events, streamObserver(options));
-			if (options.signal?.aborted) throw new Error("Request was aborted");
+			options.signal?.throwIfAborted();
 			if (output.stopReason === "pending") throw new Error("Mistral stream ended without a finish reason");
 			if (output.stopReason === "aborted" || output.stopReason === "error")
 				throw new Error(output.errorMessage || "An unknown error occurred");

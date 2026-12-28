@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { fauxProvider } from "@tome/ai";
+import { envApiKeyAuth, fauxProvider } from "@tome/ai";
 import { visitPage, expectActionFailure } from "../../../test/browser/browser-host.mjs";
+import { checkSignInQuestions } from "./sign-in-questions.browser.mjs";
 
 async function checkPendingSave(page, path, submit, ...fields) {
 	const dialog = page.getByRole("dialog");
@@ -257,12 +258,13 @@ export async function checkAccounts(page, server) {
 		await remove.click();
 		await remove.waitFor({ state: "hidden" });
 	}
+	await checkSignInQuestions(page, server);
 }
 
 export async function checkEndpointDiscovery(page, server) {
 	await visitPage(page, `${server.url}/settings/providers`);
 	const dialog = page.getByRole("dialog");
-	const custom = page.getByRole("button", { name: /^OpenAI-compatible server/ });
+	const custom = page.getByRole("button", { name: /^Custom server/ });
 	const model = dialog.getByLabel("Default model ID");
 	const url = dialog.getByLabel("Base URL");
 	const button = (name) => dialog.getByRole("button", { name, exact: true });
@@ -408,4 +410,127 @@ export async function checkAccountModels(page, server) {
 		globalThis.fetch = original;
 		await page.setViewportSize({ width: 1200, height: 820 });
 	}
+}
+
+export async function checkPluginAccounts({ page, server }) {
+	const id = "plugin.orbit";
+	const name = "Orbit AI";
+	const model = fauxProvider({ provider: id, api: "orbit-chat", models: [{ id: "pilot", name: "Orbit Pilot" }] });
+	const provider = {
+		...model.provider,
+		name,
+		auth: {
+			apiKey: {
+				...envApiKeyAuth(name, []),
+				async login(interaction) {
+					const secret = await interaction.prompt({ type: "secret", message: "Pilot key" });
+					const region = await interaction.prompt({ type: "text", message: "Service region" });
+					return { type: "api_key", key: `normalized-${secret}`, env: { REGION: region } };
+				},
+				async resolve({ credential }) {
+					return credential?.key === "normalized-plugin-test-key" && credential.env?.REGION === "west"
+						? { auth: { apiKey: credential.key } }
+						: undefined;
+				},
+			},
+		},
+	};
+	const install = () => server.runtime.reloadExtensions([{ name: "orbit", providers: [provider] }]);
+	const remove = () => server.runtime.reloadExtensions([]);
+	await visitPage(page, `${server.url}/settings/providers`);
+	const button = page.getByRole("button", { name: /^Orbit AI Provided by/ });
+	const dialog = page.getByRole("dialog");
+	const key = dialog.getByLabel("Pilot key", { exact: true });
+	await page.getByRole("searchbox", { name: "Find a provider" }).waitFor();
+	assert.equal(await button.count(), 0);
+	install();
+	await button.click();
+	await key.fill("never-saved");
+	remove();
+	await dialog.waitFor({ state: "hidden", timeout: 4000 });
+	await button.waitFor({ state: "hidden" });
+	install();
+	await button.click();
+	assert.equal(await key.inputValue(), "");
+	assert.equal(await key.getAttribute("type"), "password");
+	await key.fill("plugin-test-key");
+	const next = dialog.getByRole("button", { name: "Continue", exact: true });
+	await next.click();
+	const region = dialog.getByLabel("Service region", { exact: true });
+	assert.equal(await region.inputValue(), "");
+	await region.fill("west");
+	await next.click();
+	await dialog.getByRole("button", { name: "Done", exact: true }).click();
+	await dialog.waitFor({ state: "hidden" });
+	const connection = page.getByRole("group", { name, exact: true });
+	await connection.getByText("pilot", { exact: true }).waitFor();
+	await connection.getByRole("button", { name: "Set default" }).click();
+	await connection.getByText("Default", { exact: true }).waitFor();
+	await page.setViewportSize({ width: 390, height: 840 });
+	remove();
+	const warning = page.getByText(/^Plugin unavailable/);
+	await warning.waitFor();
+	assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+	await page.getByRole("button", { name: `Disconnect ${id}` }).click();
+	await warning.waitFor({ state: "hidden" });
+	install();
+	await button.waitFor();
+	assert.equal(await server.auth.resolveModelRef({ provider: id }), null);
+
+	// A tools-only sign-in saves its credentials but must leave the chat setup open.
+	const finish = Promise.withResolvers();
+	const specialist = {
+		...provider,
+		auth: {
+			apiKey: {
+				...provider.auth.apiKey,
+				async check({ credential }) {
+					if (!credential) return;
+					await finish.promise;
+					return { type: "api_key" };
+				},
+			},
+		},
+		getModels: () => [],
+		getAllModels: () => [{ ...model.getModel(), type: "image", output: ["image"] }],
+		async generateImages() {
+			throw new Error("No generation was requested");
+		},
+	};
+	server.auth.models.deleteProvider("browser-fixture");
+	server.runtime.reloadExtensions([{ name: "orbit", providers: [specialist] }]);
+	await server.db.updateSettings({ defaultProvider: null, defaultModel: null, onboardingCompleted: false });
+	await visitPage(page, `${server.url}/onboarding`);
+	await button.click();
+	await key.fill("plugin-test-key");
+	await next.click();
+	await region.fill("west");
+	await next.click();
+	try {
+		const saving = dialog.getByText("Saving…", { exact: true });
+		await saving.waitFor({ timeout: 4000 });
+		assert.throws(remove, /saving/i);
+		assert.equal(await dialog.getByRole("button", { name: "Cancel" }).count(), 0);
+		await page.keyboard.press("Escape");
+		await saving.waitFor();
+	} finally {
+		finish.resolve();
+	}
+	await dialog.getByRole("button", { name: "Done", exact: true }).click();
+	await page.getByText("Your specialist tools are connected. Choose a chat model to start.").waitFor();
+	assert.equal((await server.db.getSettings()).onboardingCompleted, false);
+
+	const chat = fauxProvider({ provider: "plugin.planet", api: "orbit-chat" });
+	server.runtime.reloadExtensions([
+		{ name: "orbit", providers: [specialist] },
+		{ name: "planet", providers: [{ ...chat.provider, name: "Planet", auth: provider.auth }] },
+	]);
+	await page.getByRole("button", { name: /^Planet Provided by/ }).click();
+	await key.fill("plugin-test-key");
+	await next.click();
+	await region.fill("west");
+	await next.click();
+	await page.waitForURL(`${server.url}/`);
+	assert.equal((await server.db.getSettings()).onboardingCompleted, true);
+	assert.equal((await server.auth.resolveModelRef())?.provider, "plugin.planet");
 }

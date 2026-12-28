@@ -1,4 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
+import { watchColorScheme, preferredColorScheme } from "@tome/spine/web";
 import { readPreference, writePreference } from "@/lib/device-preferences";
 import {
 	type AppearanceProposal,
@@ -32,6 +33,8 @@ function useDeviceChoice<T extends string>(key: string, choices: readonly [T, ..
 	}, [key, value]);
 	return [value, setValue] as const;
 }
+
+export const activityLevels = ["Standard", "Compact", "Summaries", "Expanded"] as const;
 
 export const defaultChatScene = { chatVisibility: 65, chatBlur: 1 };
 function useSceneLevel(key: keyof typeof defaultChatScene, max: number) {
@@ -83,6 +86,7 @@ function useAppearance(preview?: AppearanceProposal) {
 	const [motion, setMotion] = useDeviceChoice("motion", motions, preview?.motion);
 	const [font, setFont] = useDeviceChoice("chatFont", chatFonts, preview?.font);
 	const [bubbles, setBubbles] = useDeviceChoice("bubbles", bubbleStyles, preview?.bubbles);
+	const [chatActivity, setChatActivity] = useDeviceChoice("chatActivity", activityLevels);
 	const [sound, setSound] = useDeviceChoice("replySound", replySounds);
 	const [selection, setWallpaper] = useDeviceChoice("wallpaper", wallpapers, preview?.wallpaper);
 	const [chatVisibility, setChatVisibility] = useSceneLevel("chatVisibility", 100);
@@ -96,6 +100,8 @@ function useAppearance(preview?: AppearanceProposal) {
 		setFont,
 		bubbles,
 		setBubbles,
+		chatActivity,
+		setChatActivity,
 		sound,
 		setSound,
 		wallpaper,
@@ -132,11 +138,6 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 const STORAGE_KEY = "tome.theme";
 
-function computeResolved(pref: ThemePreference): "light" | "dark" {
-	if (pref === "light" || pref === "dark") return pref;
-	return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
-
 export function ThemeProvider({
 	onPersist,
 	children,
@@ -154,7 +155,7 @@ export function ThemeProvider({
 
 	const theme = deviceTheme ?? hostTheme;
 	const effectiveTheme = preview?.theme ?? theme;
-	const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">(() => computeResolved(effectiveTheme));
+	const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">(() => preferredColorScheme(effectiveTheme));
 	const {
 		mutate: persist,
 		isError,
@@ -164,19 +165,15 @@ export function ThemeProvider({
 		mutationFn: onPersist,
 	});
 
-	useEffect(() => {
-		const apply = () => {
-			const next = computeResolved(effectiveTheme);
-			setResolvedTheme(next);
-			document.documentElement.classList.toggle("dark", next === "dark");
-			document.documentElement.style.colorScheme = next;
-		};
-		apply();
-		if (effectiveTheme !== "system") return;
-		const mq = window.matchMedia("(prefers-color-scheme: dark)");
-		mq.addEventListener("change", apply);
-		return () => mq.removeEventListener("change", apply);
-	}, [effectiveTheme]);
+	useEffect(
+		() =>
+			watchColorScheme(effectiveTheme, (next) => {
+				setResolvedTheme(next);
+				document.documentElement.classList.toggle("dark", next === "dark");
+				document.documentElement.style.colorScheme = next;
+			}),
+		[effectiveTheme],
+	);
 
 	const setDeviceTheme = useCallback((next: ThemePreference | null) => {
 		setDeviceThemeState(next);
@@ -237,6 +234,15 @@ export function useTheme() {
 	const theme = useContext(ThemeContext);
 	if (!theme) throw new Error("useTheme requires a ThemeProvider");
 	return theme;
+}
+
+export function useChatActivity() {
+	const { chatActivity } = useTheme();
+	return {
+		compact: chatActivity === "Compact",
+		summaries: chatActivity === "Summaries" || chatActivity === "Expanded",
+		expanded: chatActivity === "Expanded",
+	};
 }
 
 export function useDeviceTheme() {

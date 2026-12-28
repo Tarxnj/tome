@@ -2,6 +2,7 @@ import { InProcessEngine, ReplayTestEngine } from "@tome/agent/engine";
 import type { RunTerminalParticipant, WorkflowDefinition } from "@tome/core/engine";
 import { describe, expect, it } from "vitest";
 import { openNodeSqliteEngine } from "../src/node.ts";
+import { cancellationProbe } from "./fixtures/cancellation-probe.ts";
 
 const factories = [
 	{ name: "in-process", open: async () => new InProcessEngine() },
@@ -164,9 +165,7 @@ for (const factory of factories)
 		for (const ending of ["failure", "cancel"] as const)
 			it(`drains cancellation cleanup before publishing parent ${ending}`, async () => {
 				const engine = await factory.open();
-				const entered = Promise.withResolvers<void>();
-				const cleaning = Promise.withResolvers<void>();
-				const finish = Promise.withResolvers<void>();
+				const probe = cancellationProbe("child");
 				engine.register({
 					workflows: [
 						{
@@ -181,35 +180,13 @@ for (const factory of factories)
 								return "body result";
 							},
 						},
-						{
-							name: "child",
-							async run(wf) {
-								try {
-									await wf.step("entered", "entered", null);
-									await wf.waitForSignal("hold", [{ signal: "hold", key: "hold" }]);
-									return null;
-								} catch (error) {
-									if (wf.signal.aborted) await wf.nonCancellable(() => wf.step("cleanup", "cleanup", null));
-									throw error;
-								}
-							},
-						},
+						probe.workflow,
 					],
-					activities: {
-						entered: async () => {
-							entered.resolve();
-							return null;
-						},
-						cleanup: async () => {
-							cleaning.resolve();
-							await finish.promise;
-							return null;
-						},
-					},
+					activities: probe.activities,
 				});
 				try {
 					await engine.startRun({ runId: "parent", workflow: "parent", input: null });
-					await entered.promise;
+					await probe.entered;
 					let cancelling: Promise<unknown> | undefined;
 					if (ending === "failure")
 						await engine.sendSignal({ runId: "parent", signal: "end", key: "end", payload: null });
@@ -217,9 +194,9 @@ for (const factory of factories)
 						await expect.poll(async () => (await engine.getRunRecord("parent"))?.status).toBe("completing");
 						cancelling = engine.cancelRun("parent", "stop");
 					}
-					await cleaning.promise;
+					await probe.cleaning;
 					expect(await engine.getRun("parent")).toEqual({ status: "running" });
-					finish.resolve();
+					probe.finish();
 					const result = await engine.waitForRun("parent");
 					expect(result).toEqual(
 						ending === "failure"
@@ -229,7 +206,7 @@ for (const factory of factories)
 					await cancelling;
 					expect((await engine.getRun("child"))?.status).toBe("cancelled");
 				} finally {
-					finish.resolve();
+					probe.finish();
 					await engine.close();
 				}
 			});

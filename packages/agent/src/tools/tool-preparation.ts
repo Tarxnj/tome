@@ -8,7 +8,6 @@ import { copyJson, isRecord, jsonEqual, type JsonValue, type JsonObject } from "
 import type { BoundedOutput } from "@tome/spine/output";
 import type { ExecutionEnv } from "@tome/environments";
 import { AssistantEntry } from "../conversations/entries.ts";
-import { readDefinedState, updateDefinedState, writeDefinedState } from "../conversations/state.ts";
 import { errorMessage } from "../errors.ts";
 import type { ActivityContext, ChildRunHandle, EngineJsonValue } from "@tome/core/engine";
 import {
@@ -31,11 +30,12 @@ import type {
 	ToolRegistration,
 } from "./tool-execution.ts";
 import type { HookApi } from "../extensions/hooks.ts";
+import { conversationAccess } from "../conversations/state.ts";
 import { clearCommittedProgress, type ActivityHost } from "../runtime/activity-host.ts";
 import { forgetNestedRun } from "./nested-runs.ts";
 import { copyArguments } from "./tool-input.ts";
 export class ToolParkUnwindError extends Error {
-	constructor(message = "Parent tool parked") {
+	constructor(message: string) {
 		super(message);
 		this.name = "ToolParkUnwindError";
 	}
@@ -188,18 +188,11 @@ export async function runToolCancel(params: {
 		...(checkpoint === undefined ? {} : { checkpoint: copyJson(checkpoint) }),
 		agent: (c?: Context) => host.resolveAgent(conversationId, c ?? context),
 		now: () => host.now(),
-		entry: (id, c) => host.store.getEntry(conversationId, id, c ?? context),
-		entries: (query = {}, limit = 100, cursor, c) =>
-			host.store.scanEntries({ ...query, conversationId }, limit, cursor, c ?? context),
+		...conversationAccess(host.store, conversationId, context),
 		output() {},
 		retainedOutput: () => ({ text: "", truncated: false, droppedBytes: 0, droppedLines: 0 }),
 		diagnostic() {},
 		details() {},
-		getState: (ns, c) => host.store.getState(conversationId, ns, undefined, c ?? context),
-		putState: (ns, val, opts, c) => host.store.putState(conversationId, ns, val, opts, c ?? context),
-		readState: (state, c) => readDefinedState(host.store, conversationId, state, undefined, c ?? context),
-		writeState: (state, value, c) => writeDefinedState(host.store, conversationId, state, value, c ?? context),
-		updateState: (state, updater, c) => updateDefinedState(host.store, conversationId, state, updater, c ?? context),
 		getMemo: async () => undefined,
 		putMemo: async () => {
 			throw new Error("Cannot write tool memos inside cancel()");
@@ -265,7 +258,10 @@ export async function runToolGate(params: {
 }): Promise<NestedToolGateResult> {
 	const { host, agent, tool, call, hookApi, context, signal } = params;
 	let args = call.arguments;
-	for (let index = params.startIndex ?? 0; index < agent.extensions.length; index++) {
+	const start = params.startIndex ?? 0;
+	if (!Number.isSafeInteger(start) || start < 0 || (start > 0 && start >= agent.extensions.length))
+		throw new RangeError("Invalid tool gate extension index.");
+	for (let index = start; index < agent.extensions.length; index++) {
 		const ext = agent.extensions[index];
 		if (!ext) throw new Error("Missing tool extension.");
 		const before = ext.hooks?.beforeTool;

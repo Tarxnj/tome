@@ -50,7 +50,7 @@ export async function settleConversationTurn(
 	trace?: Readonly<Record<string, string>>,
 ): Promise<{ settled: SettleRunResult; nextRunId?: string }> {
 	const { store, engine } = host;
-	const owner = store.listOwnedConversations ? (await store.getConversation(id, context))?.ownerRunId : undefined;
+	const owner = (await store.getConversation(id, context))?.ownerRunId;
 	if (owner === undefined) {
 		const settled = await store.settleRun(id, options, context);
 		await publishSettlement(host, id, settled, context);

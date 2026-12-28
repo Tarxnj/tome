@@ -8,7 +8,7 @@ Source: [`packages/ai/src/auth/context.ts`](../../../../../packages/ai/src/auth/
 
 Kind: function.
 
-[Source declaration](../../../../../packages/ai/src/auth/context.ts#L2).
+[Source declaration](../../../../../packages/ai/src/auth/context.ts#L3).
 
 ```ts
 export declare function defaultProviderAuthContext(): AuthContext;

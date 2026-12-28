@@ -6,10 +6,20 @@ import { type ReactNode, useState } from "react";
 import { showResult } from "../../tools/web/tool-steps";
 import { elapsed } from "./reasoning-summary";
 
-function TurnActivity({ duration, children }: { duration: number; children: ReactNode }) {
+function TurnActivity({
+	duration,
+	count,
+	compact,
+	children,
+}: {
+	duration: number;
+	count: number;
+	compact: boolean;
+	children: ReactNode;
+}) {
 	const t = useLabels();
 
-	const [expanded, setExpanded] = useState(true);
+	const [expanded, setExpanded] = useState(!compact);
 	return (
 		<div className="space-y-1">
 			{expanded && <div className="space-y-2.5">{children}</div>}
@@ -21,7 +31,8 @@ function TurnActivity({ duration, children }: { duration: number; children: Reac
 				className="flex min-h-8 w-full cursor-pointer items-center gap-1.5 text-left text-[13px] text-muted-foreground hover:text-foreground max-md:min-h-10"
 			>
 				<span>
-					{t("Worked for")} {duration < 1000 ? "less than a second" : elapsed(Math.floor(duration / 1000))}
+					{t("Worked for")} {duration < 1000 ? t("less than a second") : elapsed(Math.floor(duration / 1000))} ·{" "}
+					{count === 1 ? t("1 step") : t("{count} steps", { count })}
 				</span>
 				<HugeiconsIcon icon={ArrowRight01Icon} size={13} className={expanded ? "rotate-90" : ""} />
 				<span className="ml-1 h-px flex-1 bg-border" />
@@ -35,10 +46,12 @@ function TurnActivity({ duration, children }: { duration: number; children: Reac
 export function renderHistory(
 	messages: readonly TranscriptMessage[],
 	start: number,
+	compact: boolean,
 	render: (message: TranscriptMessage, index: number) => ReactNode,
 ) {
 	const rows: ReactNode[] = [];
 	let steps: ReactNode[] = [];
+	let count = 0;
 	let first: TranscriptMessage | undefined;
 	for (let index = start; index < messages.length; index++) {
 		const message = messages[index];
@@ -54,18 +67,20 @@ export function renderHistory(
 		) {
 			first ??= message;
 			steps.push(row);
+			count += calls.length;
 			continue;
 		}
 		if (first) {
 			const duration = Date.parse(message.createdAt) - Date.parse(first.createdAt);
-			if (steps.length > 1 && assistant && message.content && !calls?.length && duration >= 0) {
+			if ((compact || steps.length > 1) && assistant && message.content && !calls?.length && duration >= 0) {
 				rows.push(
-					<TurnActivity key={first.id} duration={duration}>
+					<TurnActivity key={first.id} duration={duration} count={count} compact={compact}>
 						{steps}
 					</TurnActivity>,
 				);
 			} else rows.push(...steps);
 			steps = [];
+			count = 0;
 			first = undefined;
 		}
 		rows.push(row);

@@ -11,7 +11,7 @@ export async function checkConnectionControls(page, server) {
 	const approvalUrl = "https://login.tailscale.com/f/serve?node=nmExample123";
 	let installed = false;
 	let tailscale = { status: "off" };
-	let next = { status: "unavailable", setup: "login" };
+	let next = { status: "unavailable", setup: "login", linuxSetup: "terminal" };
 	let expires = null;
 	const actions = [];
 	await page.route(`${endpoint}/programs`, (route) =>
@@ -35,17 +35,22 @@ export async function checkConnectionControls(page, server) {
 		const data = route.request().postDataJSON();
 		actions.push(data);
 		if ("enabled" in data) tailscale = data.enabled ? next : { status: "off" };
+		if ("requestOperator" in data) tailscale = next;
 		if ("sharing" in data) tailscale.sharing = data.sharing;
 		return route.fulfill({ json: { ok: true } });
 	});
 	try {
 		await visitPage(page, `${server.url}/settings/devices`);
-		await button("Pair a phone Tailscale").click();
+		await page.getByRole("heading", { name: "Devices", exact: true }).waitFor();
+		await page.locator("[data-page-rows]").first().waitFor();
+		assert.equal(await page.getByText("Phone access off", { exact: true }).count(), 0);
+		assert.equal(await page.getByText("Other ways to connect", { exact: true }).count(), 0);
 		assert.equal(await get.getAttribute("href"), "https://tailscale.com/download");
 		assert.equal(await button("Connect Tailscale").count(), 0);
 		installed = true;
-		await button("Check again").click();
-		await page.getByText("Tailscale is installed", { exact: true }).waitFor();
+		await button("Check again Tailscale").click();
+		await button("Connect Tailscale").waitFor();
+		assert.equal(await button("Copy Tailscale command").count(), 0);
 		assert.equal(await get.count(), 0);
 		assert.equal(await disconnect.count(), 0);
 		assert.deepEqual(actions, []);
@@ -59,22 +64,51 @@ export async function checkConnectionControls(page, server) {
 		next = { status: "unavailable", setup: "stopped" };
 		await button("Connect Tailscale").click();
 		await page.getByRole("heading", { name: "Turn on Tailscale" }).waitFor();
+		assert.equal(await button("Copy Tailscale command").count(), 0);
 		next = { status: "unavailable", setup: "device" };
 		await button("Connect Tailscale").click();
 		await page.getByRole("heading", { name: "Approve this computer" }).waitFor();
 		assert.equal(await page.getByText("sudo tailscale up", { exact: true }).count(), 0);
-		next = { status: "unavailable", setup: "service" };
+		next = { status: "unavailable", setup: "service", linuxSetup: "terminal" };
 		await button("Try again").click();
 		await page.getByRole("heading", { name: "Start the Tailscale service" }).waitFor();
 		await page.getByText("sudo systemctl start tailscaled", { exact: true }).waitFor();
-		next = { status: "unavailable", setup: "operator" };
+		next = { status: "unavailable", setup: "operator", linuxSetup: "prompt" };
 		await button("Try again").click();
-		const permissions = page.getByRole("link", { name: "Tailscale permissions guide" });
+		const allow = button("Allow and connect");
+		await allow.waitFor();
 		assert.equal(
-			await permissions.getAttribute("href"),
-			"https://tailscale.com/docs/reference/troubleshooting/linux/linux-operator-permission",
+			actions.some((data) => "requestOperator" in data),
+			false,
 		);
-		assert.equal(await button("Copy Tailscale command").count(), 0);
+		assert.equal(await button("Copy Tailscale command").isVisible(), false);
+		assert.equal(await qr.count(), 0);
+		next = { status: "unavailable", setup: "operator", linuxSetup: "terminal" };
+		await allow.click();
+		await allow.waitFor({ state: "hidden" });
+		const command = 'sudo tailscale set --operator="$USER"';
+		await page.getByText(command, { exact: true }).waitFor();
+		await page.evaluate(() => {
+			let value;
+			Object.defineProperty(navigator, "clipboard", {
+				configurable: true,
+				value: {
+					writeText: async (text) => {
+						value = text;
+					},
+					readText: async () => value,
+				},
+			});
+		});
+		try {
+			const copy = button("Copy Tailscale command");
+			await copy.click();
+			await copy.getByText("Copied", { exact: true }).waitFor();
+			assert.equal(await page.evaluate(() => navigator.clipboard.readText()), command);
+		} finally {
+			await page.evaluate(() => Reflect.deleteProperty(navigator, "clipboard"));
+		}
+		assert.equal(await page.getByRole("link", { name: "Tailscale permissions guide" }).count(), 0);
 		assert.equal(await qr.count(), 0);
 		next = { status: "unavailable", approvalUrl };
 		await button("Try again").click();
@@ -86,8 +120,14 @@ export async function checkConnectionControls(page, server) {
 		await button("Try again").click();
 		await qr.waitFor();
 		const address = await qr.innerHTML();
-		await button("Get pairing code").click();
+		const getCode = button("Get pairing code");
+		const failure = "Could not issue a pairing code.";
+		await expectActionFailure(page, getCode, `${endpoint}/pair`, failure);
+		assert.equal(await button("Cancel code").count(), 0);
+		assert.equal(await qr.innerHTML(), address);
+		await getCode.click();
 		await page.getByText("17845230", { exact: true }).waitFor();
+		assert.equal(await page.getByText(failure).count(), 0);
 		assert.equal(await qr.innerHTML(), address);
 		assert.equal(await approve.count(), 0);
 		await button("Cancel code").click();
@@ -128,16 +168,42 @@ export async function checkConnectionControls(page, server) {
 		assert.equal(await qr.count(), 0);
 		assert.equal(await notice.count(), 0);
 		await disconnect.click();
-		await button("Pair a phone Tailscale").click();
 		await button("Connect Tailscale").waitFor();
 		assert.deepEqual(actions, [
-			...Array(9).fill({ enabled: true }),
+			...Array(5).fill({ enabled: true }),
+			{ requestOperator: true },
+			...Array(4).fill({ enabled: true }),
 			{ sharing: true },
 			{ sharing: false },
 			{ enabled: true },
 			{ enabled: false },
 		]);
 		assert.equal(await notice.count(), 0);
+		next = { status: "unavailable", setup: "operator", linuxSetup: "prompt" };
+		await button("Connect Tailscale").click();
+		await button("Use Terminal instead").click();
+		await button("Copy Tailscale command").waitFor();
+		assert.equal(await allow.count(), 0);
+		assert.deepEqual(actions.at(-1), { enabled: true });
+		await button("Try again").click();
+		await allow.waitFor();
+		assert.deepEqual(actions.at(-1), { enabled: true });
+		await button("Use Terminal instead").click();
+		next = { status: "unavailable", setup: "operator", message: "Ask an administrator." };
+		await button("Try again").click();
+		await page.getByText("Ask an administrator.", { exact: true }).waitFor();
+		assert.equal(await allow.count(), 0);
+		assert.equal(await button("Copy Tailscale command").count(), 0);
+		assert.equal(await qr.count(), 0);
+		assert.equal(actions.filter((data) => data.requestOperator).length, 1);
+		next = { status: "unavailable", saved: true, setup: "disconnect" };
+		await button("Try again").click();
+		await page.getByRole("heading", { name: "Finish disconnecting" }).waitFor();
+		assert.equal(await button("Try again").count(), 0);
+		assert.equal(await page.getByText(/tome will retry the saved connection/).count(), 0);
+		await disconnect.click();
+		await button("Connect Tailscale").waitFor();
+		assert.deepEqual(actions.at(-1), { enabled: false });
 	} finally {
 		await page.unroute(endpoint);
 		await page.unroute(`${endpoint}/pair*`);

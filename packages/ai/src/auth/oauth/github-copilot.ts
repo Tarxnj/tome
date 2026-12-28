@@ -1,9 +1,16 @@
+import { isRecord } from "../../internal/is-record.ts";
 import { cancelStream } from "../../utils/abort.ts";
 import { GITHUB_COPILOT_MODELS } from "../../providers/github-copilot.models.ts";
 import { sleep } from "../../utils/sleep.ts";
 import type { OAuthAuth, OAuthCredential } from "../auth-provider.ts";
 import { pollOAuthDeviceCodeFlow } from "./device-code.ts";
-import { oauthJson, oauthErrorDetail, trustedOAuthUrl } from "./device-http.ts";
+import {
+	oauthJson,
+	oauthErrorDetail,
+	oauthRequestSignal,
+	positiveOAuthNumber,
+	trustedOAuthUrl,
+} from "./device-http.ts";
 
 const clientId = "Iv1.b507a08c87ecfe98";
 const headers = {
@@ -12,7 +19,9 @@ const headers = {
 	"Editor-Plugin-Version": "copilot-chat/0.35.0",
 	"Copilot-Integration-Id": "vscode-chat",
 };
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+function hasText(value: unknown): value is string {
+	return typeof value === "string" && value.trim() !== "";
+}
 function domain(input: string): string | undefined {
 	if (!input.trim()) return undefined;
 	try {
@@ -32,7 +41,7 @@ function endpoint(token: string, host?: string): string {
 			? `https://copilot-api.${host}`
 			: "https://api.individual.githubcopilot.com";
 }
-async function checkedJson(response: Response): Promise<unknown> {
+async function checkedJson(response: Response) {
 	const json = await oauthJson(response);
 	if (!response.ok)
 		throw new Error(`GitHub Copilot request failed (HTTP ${response.status})${oauthErrorDetail(json)}`);
@@ -74,18 +83,18 @@ async function accountCatalog(token: string, host: string | undefined, signal: A
 			retries,
 		),
 	);
-	if (!isObject(raw) || !Array.isArray(raw.data)) throw new Error("Invalid Copilot models response");
+	if (!isRecord(raw) || !Array.isArray(raw.data)) throw new Error("Invalid Copilot models response");
 	const models: { id: string; picker: boolean; policy: unknown; type: unknown }[] = [];
 	for (const item of raw.data) {
-		if (!isObject(item) || typeof item.id !== "string") continue;
-		const capabilities = isObject(item.capabilities) ? item.capabilities : undefined;
-		const supports = isObject(capabilities?.supports) ? capabilities.supports : undefined;
+		if (!isRecord(item) || typeof item.id !== "string") continue;
+		const capabilities = isRecord(item.capabilities) ? item.capabilities : undefined;
+		const supports = isRecord(capabilities?.supports) ? capabilities.supports : undefined;
 		if (supports?.tool_calls === false) continue;
 		models.push({
 			id: item.id,
 			type: capabilities?.type,
 			picker: item.model_picker_enabled === true,
-			policy: isObject(item.policy) ? item.policy.state : undefined,
+			policy: isRecord(item.policy) ? item.policy.state : undefined,
 		});
 	}
 	const picker = models.filter((model) => model.picker && model.policy !== "disabled").map((model) => model.id);
@@ -113,13 +122,14 @@ async function tokenCredential(
 	const raw = await checkedJson(
 		await fetch(`https://api.${host || "github.com"}/copilot_internal/v2/token`, {
 			headers: { Accept: "application/json", Authorization: `Bearer ${refresh}`, ...headers },
-			signal,
+			signal: oauthRequestSignal(signal),
 		}),
 	);
-	if (!isObject(raw)) throw new Error("Invalid Copilot token response");
-	if (typeof raw.token !== "string" || typeof raw.expires_at !== "number")
+	if (!isRecord(raw)) throw new Error("Invalid Copilot token response");
+	const expiresAt = (positiveOAuthNumber(raw.expires_at) ?? 0) * 1000;
+	if (!hasText(raw.token) || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now())
 		throw new Error("Invalid Copilot token response fields");
-	return { type: "oauth", access: raw.token, refresh, expires: raw.expires_at * 1000 - 300000, enterpriseUrl: host };
+	return { type: "oauth", access: raw.token, refresh, expires: expiresAt - 300000, enterpriseUrl: host };
 }
 async function enablePolicies(
 	token: string,
@@ -163,6 +173,7 @@ export const githubCopilotOAuth: OAuthAuth = {
 	async login(interaction) {
 		const input = await interaction.prompt({
 			type: "text",
+			optional: true,
 			message: "GitHub Enterprise URL/domain (blank for github.com)",
 			placeholder: "company.ghe.com",
 		});
@@ -179,17 +190,20 @@ export const githubCopilotOAuth: OAuthAuth = {
 					"User-Agent": headers["User-Agent"],
 				},
 				body: new URLSearchParams({ client_id: clientId, ...fields }),
-				signal: interaction.signal,
+				signal: oauthRequestSignal(interaction.signal),
 			}).then(checkedJson);
 		const device = await form("/login/device/code", { scope: "read:user" });
-		if (!isObject(device)) throw new Error("Invalid device code response");
-		const { device_code: code, user_code: userCode, verification_uri: uri, interval, expires_in: expires } = device;
+		if (!isRecord(device)) throw new Error("Invalid device code response");
+		const { device_code: code, user_code: userCode, verification_uri: uri } = device;
+		const interval = positiveOAuthNumber(device.interval);
+		const expires = positiveOAuthNumber(device.expires_in);
 		if (
-			typeof code !== "string" ||
-			typeof userCode !== "string" ||
+			!hasText(code) ||
+			!hasText(userCode) ||
 			typeof uri !== "string" ||
-			(interval !== undefined && typeof interval !== "number") ||
-			typeof expires !== "number"
+			(device.interval !== undefined && interval === undefined) ||
+			expires === undefined ||
+			!Number.isSafeInteger(Math.ceil(expires * 1000))
 		)
 			throw new Error("Invalid device code response fields");
 		const verificationUri = trustedOAuthUrl(uri);
@@ -199,7 +213,7 @@ export const githubCopilotOAuth: OAuthAuth = {
 			userCode,
 			verificationUri,
 			...(interval !== undefined && { intervalSeconds: interval }),
-			...(expires !== undefined && { expiresInSeconds: expires }),
+			expiresInSeconds: expires,
 		});
 		const refresh = await pollOAuthDeviceCodeFlow<string>({
 			...(interval !== undefined && { intervalSeconds: interval }),
@@ -211,8 +225,8 @@ export const githubCopilotOAuth: OAuthAuth = {
 					device_code: code,
 					grant_type: "urn:ietf:params:oauth:grant-type:device_code",
 				});
-				if (isObject(raw)) {
-					if (typeof raw.access_token === "string") return { status: "complete", value: raw.access_token };
+				if (isRecord(raw)) {
+					if (hasText(raw.access_token)) return { status: "complete", value: raw.access_token };
 					if (raw.error === "authorization_pending") return { status: "pending" };
 					if (raw.error === "slow_down")
 						return {

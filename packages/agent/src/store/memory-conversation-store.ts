@@ -2,7 +2,7 @@ import { readRecordCursor, recordPageSize } from "./record-page.ts";
 import { updateSubmissionState } from "./transaction-views.ts";
 import { copyMetadata, readForkPolicy } from "./record-validation.ts";
 import { requireStored } from "./require-stored.ts";
-import { ListenerSet, notifyObserver } from "@tome/spine/observer";
+import { detachOnce, ListenerSet, notifyObserver } from "@tome/spine/observer";
 import type { Usage } from "@tome/ai";
 import type { SnapshotSource } from "@tome/spine/state";
 import {
@@ -107,16 +107,14 @@ export class MemoryConversationStore implements ConversationStore {
 	readonly #documentStorage: MemoryDocumentStorage;
 	readonly #observationSource = globalThis.crypto.randomUUID();
 	readonly #observers = new ListenerSet();
-	#observationRevision = 0;
-	#pendingObservers: readonly (() => void)[] | undefined;
+	#pendingObservers: readonly (() => void)[] = [];
 	#transactionTail: Promise<void> = Promise.resolve();
 	#pendingLocks = 0;
 	#inSerializedWrite = false;
 	#active = true;
-	#bound: ApplicationTransactionScope | "read" | undefined;
+	#bound: ApplicationTransactionScope | undefined;
 	#lifecycleEpoch = 0;
 	readonly #drafts = new WeakMap<ApplicationTransactionScope, MemoryConversationStore>();
-	readonly #activeTransactions = new WeakMap<ApplicationTransactionScope, ConversationTransaction>();
 	readonly #joinedTransactions = new WeakMap<ApplicationTransactionScope, Promise<ConversationTransaction>>();
 	readonly supportsRetainedActiveRun = true;
 	readonly supportsIdempotentConversationCreation = true;
@@ -143,16 +141,16 @@ export class MemoryConversationStore implements ConversationStore {
 	}
 
 	#changed(): void {
+		this.#records.revision++;
 		if (this.#bound) return;
-		this.#observationRevision++;
 		if (!this.#observers.size) return;
-		const scheduled = this.#pendingObservers !== undefined;
+		const scheduled = this.#pendingObservers.length > 0;
 		this.#pendingObservers = this.#observers.snapshot();
 		if (scheduled) return;
 		queueMicrotask(() => {
 			const pending = this.#pendingObservers;
-			this.#pendingObservers = undefined;
-			for (const listener of pending ?? []) {
+			this.#pendingObservers = [];
+			for (const listener of pending) {
 				notifyObserver(listener);
 			}
 		});
@@ -163,7 +161,7 @@ export class MemoryConversationStore implements ConversationStore {
 		return {
 			read: async (context) => {
 				context.abortSignal?.throwIfAborted();
-				const cursor = { source: this.#observationSource, revision: this.#observationRevision };
+				const cursor = { source: this.#observationSource, revision: this.#records.revision };
 				return this.readTransaction(async (store) => ({ cursor, retainedFrom: 0, value: await read(store) }));
 			},
 			subscribe: (listener) => this.#observers.subscribe(listener),
@@ -244,53 +242,17 @@ export class MemoryConversationStore implements ConversationStore {
 	async transaction<T>(callback: (transaction: ConversationTransaction) => Promise<T>): Promise<T> {
 		this.#checkActive();
 		if (this.#bound) throw new Error("Nested conversation transactions are not supported");
-		const before = this.#transactionTail;
-		const barrier = Promise.withResolvers<void>();
-		this.#transactionTail = before.then(() => barrier.promise);
-		this.#pendingLocks++;
-		await before;
-		const original = new MemoryConversationStore();
-		this.#copyTo(original);
-		const draft = new MemoryConversationStore();
-		this.#copyTo(draft);
-		draft.#records.transactionSequence = ++draft.#records.seq;
 		const control = createApplicationTransactionScope({ kind: "memory", owner: this });
-		draft.#bound = control.scope;
-		this.#drafts.set(control.scope, draft);
-		const txHandle: ConversationTransaction = {
-			store: draft,
-			documents: transactionDocuments(this.documents, draft.documents, control.scope),
-			sequence: draft.#records.transactionSequence,
-			scope: control.scope,
-		};
-		this.#activeTransactions.set(control.scope, txHandle);
-		const epoch = this.#lifecycleEpoch;
-		let installed = false;
-		let applied = false;
 		try {
-			const result = await callback(txHandle);
+			const tx = await this.joinTransaction({ kind: "memory", scope: control.scope });
+			const result = await callback(tx);
 			control.validate();
-			if (epoch !== this.#lifecycleEpoch)
-				throw new Error("Memory task lifecycle changed during transaction; retry the transaction");
-			draft.#copyTo(this);
-			installed = true;
 			control.apply();
-			applied = true;
 			control.commit();
-			this.#changed();
 			return result;
 		} catch (error) {
-			if (!applied) {
-				if (installed) original.#copyTo(this);
-				control.rollback();
-			}
+			control.rollback();
 			throw error;
-		} finally {
-			draft.#active = false;
-			this.#drafts.delete(control.scope);
-			this.#activeTransactions.delete(control.scope);
-			this.#pendingLocks--;
-			barrier.resolve();
 		}
 	}
 
@@ -299,8 +261,6 @@ export class MemoryConversationStore implements ConversationStore {
 		if (this.#bound) throw new Error("Join transaction on the owning memory conversation store");
 		const scope = useApplicationTransactionScope(transaction.scope);
 		if (scope.kind !== "memory") throw new Error("Memory store requires a memory step commit transaction");
-		const activeTx = this.#activeTransactions.get(transaction.scope);
-		if (activeTx) return Promise.resolve(activeTx);
 		const existing = this.#joinedTransactions.get(transaction.scope);
 		if (existing) return existing;
 		const pending = (async (): Promise<ConversationTransaction> => {
@@ -311,16 +271,13 @@ export class MemoryConversationStore implements ConversationStore {
 			await before;
 			let draft: MemoryConversationStore | undefined;
 			let installed = false;
-			let released = false;
-			const release = () => {
-				if (released) return;
-				released = true;
+			const release = detachOnce(() => {
 				if (draft) draft.#active = false;
 				this.#drafts.delete(transaction.scope);
 				this.#joinedTransactions.delete(transaction.scope);
 				this.#pendingLocks--;
 				barrier.resolve();
-			};
+			});
 			try {
 				this.#checkActive();
 				scope.assertActive();
@@ -334,12 +291,15 @@ export class MemoryConversationStore implements ConversationStore {
 				this.#drafts.set(transaction.scope, draft);
 				const epoch = this.#lifecycleEpoch;
 				const activeDraft = draft;
-				scope.validate(() => {
+				const checkLifecycle = () => {
 					this.#checkActive();
 					if (epoch !== this.#lifecycleEpoch)
 						throw new Error("Memory task lifecycle changed during transaction; retry the transaction");
-				});
+				};
+				// External engines can pause between validation and installation. A local commit checks after its admission hooks.
+				if (scope.owner !== this) scope.validate(checkLifecycle);
 				scope.stage(() => {
+					checkLifecycle();
 					activeDraft.#copyTo(this);
 					installed = true;
 				});
@@ -370,7 +330,6 @@ export class MemoryConversationStore implements ConversationStore {
 		this.#checkActive();
 		const view = new MemoryConversationStore();
 		this.#copyReadableTo(view);
-		view.#bound = "read";
 		try {
 			return await callback({
 				documents: documentReader(view.documents),
@@ -517,20 +476,16 @@ export class MemoryConversationStore implements ConversationStore {
 			...(options?.metadata === undefined ? {} : { metadata: copyMetadata(options.metadata) }),
 		});
 		const copiedStates = new Map<string, StateVersion[]>();
-		const parentStates = this.#records.states.get(parentId);
-		if (parentStates) {
-			for (const [namespace, versions] of parentStates) {
-				const latest = versions.at(-1);
-				if (!latest || latest.forkPolicy === "initial") continue;
-				const chosen =
-					latest.forkPolicy === "current"
-						? latest
-						: this.#records.resolveAsOfState(parentId, namespace, target.seq);
-				if (chosen) {
-					copiedStates.set(namespace, [
-						{ seq: target.seq, value: copyJson(chosen.value), forkPolicy: latest.forkPolicy },
-					]);
-				}
+		const parentStates = requireStored(this.#records.states.get(parentId), "state index");
+		for (const [namespace, versions] of parentStates) {
+			const latest = versions.at(-1);
+			if (!latest || latest.forkPolicy === "initial") continue;
+			const chosen =
+				latest.forkPolicy === "current" ? latest : this.#records.resolveAsOfState(parentId, namespace, target.seq);
+			if (chosen) {
+				copiedStates.set(namespace, [
+					{ seq: target.seq, value: copyJson(chosen.value), forkPolicy: latest.forkPolicy },
+				]);
 			}
 		}
 		this.#registerConversation(record, options?.idempotencyKey, copiedStates);
@@ -603,6 +558,7 @@ export class MemoryConversationStore implements ConversationStore {
 			return this.#serialize(() => this.appendEntries(conversationId, captured.drafts, captured.options));
 		}
 		this.#records.requireConversation(conversationId);
+		const revision = this.#records.revision;
 		const key = options?.idempotencyKey === undefined ? undefined : `${conversationId}:${options.idempotencyKey}`;
 		const existing = key === undefined ? undefined : this.#records.appendIdempotency.get(key);
 		if (existing) return existing.map(copyEntry);
@@ -621,13 +577,13 @@ export class MemoryConversationStore implements ConversationStore {
 		const memoValue = memo
 			? copyJson(memo.makeValue(created.map(copyEntry)), { omitUndefinedProperties: true })
 			: undefined;
-		this.#records.commitEntries(conversationId, created);
+		this.#records.commitEntries(conversationId, created, revision);
 		if (usage && counters && nextUsage) {
 			counters.set(usage.key, nextUsage);
 		}
 		if (memo && memoValue !== undefined) this.#records.memos.set(memo.scopeKey, memoValue);
 		if (key !== undefined) this.#records.appendIdempotency.set(key, created);
-		if (created.length === 0 && ((usage && nextUsage) || (memo && memoValue !== undefined))) {
+		if (created.length === 0 && ((usage && nextUsage) || (memo && memoValue !== undefined) || key !== undefined)) {
 			this.#changed();
 		}
 		return created.map(copyEntry);
@@ -729,7 +685,6 @@ export class MemoryConversationStore implements ConversationStore {
 			return store.admitSubmission(conversationId, draft, options);
 		};
 		if (!this.#bound) return this.transaction(({ store }) => admit(store));
-		if (this.#bound === "read") throw new Error("Cannot mutate a read-only conversation store");
 		const scope = useApplicationTransactionScope(this.#bound);
 		try {
 			return await admit(this);

@@ -138,6 +138,7 @@ it("preserves short tool names and gives an exact request priority over namespac
 	];
 	expect(rankDocuments("IT", tools, 3)).toEqual(["help__it"]);
 	expect(rankDocuments("open", tools, 1)).toEqual(["open"]);
+	expect(rankDocuments("OPEN", tools, 1)).toEqual(["open"]);
 	expect(rankDocuments("OPEN", tools, 2)).toEqual(["open", "files__open"]);
 	expect(rankDocuments("new-chart", tools, 2)).toEqual(["new-chart", "new_chart"]);
 	expect(rankDocuments("new-chart", tools, 1)).toEqual(["new-chart"]);
@@ -158,6 +159,7 @@ it("rejects invalid limits before listing tools and doesn't load anything for an
 			return base.agent();
 		},
 	};
+	await expect(search.execute({ query: "   " }, api, context)).rejects.toThrow("Enter a tool name");
 	for (const limit of [0, -1, 1.5]) {
 		await expect(search.execute({ query: "ledger", limit }, api, context)).rejects.toThrow("whole number");
 	}
@@ -167,5 +169,38 @@ it("rejects invalid limits before listing tools and doesn't load anything for an
 	expect(result).toEqual({
 		details: { loaded: [] },
 		output: [{ type: "text", text: expect.stringContaining("No tools matched") }],
+	});
+});
+
+it("matches inflections in a catalog with no descriptions", () => {
+	const names = ["library", "branch", "class", "inbox", "match", "quiz"];
+	const docs = names.map((name) => ({ name: `team__${name}`, text: "" }));
+	expect(rankDocuments("libraries branches classes inboxes matches", docs, 6)).toEqual(
+		docs.slice(0, 5).map((d) => d.name),
+	);
+});
+
+it("finds deeply nested fields even when a tool has no description", async () => {
+	const { checkpoint: _checkpoint, ...base } = scriptHost().makeApi();
+	let field: object = { type: "string", description: "receipt_status" };
+	for (let i = 0; i < 12000; i++) field = { type: "array", items: field };
+	const api = {
+		...base,
+		details() {},
+		agent: async () => ({
+			...(await base.agent()),
+			deferred: [
+				{
+					name: "receipts",
+					execute: async () => ({ output: [] }),
+					description: "",
+					parameters: Type.Unsafe({ type: "object", properties: { items: field } }),
+				},
+			],
+		}),
+	};
+	expect(await createToolSearchTool().execute({ query: "receipt_status" }, api, context)).toMatchObject({
+		output: [{ type: "text", text: "Available on your next request\n- receipts" }],
+		control: { addTools: ["receipts"] },
 	});
 });

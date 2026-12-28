@@ -6,7 +6,9 @@ tome manages all AI model connections through `@tome/ai` and stores encrypted cr
 
 The source project can run a weekly [catalog review](../../../packages/ai/docs/catalog.md#review-a-proposed-update) on a separate candidate. A maintainer reviews model removals, pricing and limits before [updating the framework](../README.md#update-the-framework-packages).
 
-tome reads the models in its installed `@tome/ai` package and the endpoints you configure. The picker filters that list. The default provider registry uses bundled catalogs. New entries for OpenAI and ChatGPT arrive when you update the tome packages, rebuild and restart the host. Signing in again renews access to an account. It does not install a new catalog or guarantee access to every listed model.
+tome reads models from its installed `@tome/ai` package, the endpoints you configure and enabled [provider plugins](#plugin-providers). The picker filters that list. The default provider registry uses bundled catalogs. New entries for OpenAI and ChatGPT arrive when you update the tome packages, rebuild and restart the host. Signing in again renews access to an account. It does not install a new catalog or guarantee access to every listed model.
+
+When you connect an account, tome suggests its preferred chat model if your account can use it. Otherwise it offers the first available chat model in the provider’s list. You can choose a different model in the chat. An explicit choice stays with that chat.
 
 The picker waits for tome to check all connected accounts. Checks for saved sign-ins run in parallel. Once a conversation has a provider, sending a message checks only that provider. A renewal on an unrelated account cannot hold up that check. If a saved model becomes unavailable, choose another model or reconnect the account in **AI Providers**. An explicit selection cannot silently switch to a different provider. A custom endpoint can supply its own default when you leave the model unset.
 
@@ -20,11 +22,17 @@ From the repository root, run `npm ci` and `npm run verify`. Restart the host af
 
 The checked list is encrypted with the saved connection and survives restarts. Switching keys, signing in again or disconnecting clears the list and cancels any check in progress. If a check fails or finds no matching installed models, tome keeps your previous list. Environment-only keys use the installed list. The check does not guarantee that a request will succeed or that the account has enough credit.
 
+## Plugin providers
+
+A trusted [host plugin](app-extensions.md#add-a-model-provider) can supply a model and its connection method. In **Settings → AI Providers**, look for the plugin name under the provider. Enter your key or sign in if required. Models that the plugin can use immediately appear in the picker.
+
+Disabling or removing the plugin stops new requests to its models and cancels any unanswered sign-in prompts. An unavailable provider with a saved login or default stays visible by ID. You can re-enable the plugin, choose a new default or select **Disconnect** to forget the saved login and clear that default. A plugin using the same ID can use the saved connection when it returns. Disconnect before installing an unrelated plugin with the same name.
+
 ## Connection Methods
 
 Open **Settings → AI Providers** to add or switch providers. On first launch or in Settings, use **Find a provider** to search by name or connection method. Try `Ollama` or `API key`. Press Enter to focus the first match or Escape to clear the search.
 
-After you select **Save key** or **Save endpoint**, the form stays open and locks its fields until the host replies. If the save fails, edit the same form and retry. You can still cancel a sign-in that is waiting for the provider.
+After you select **Save key** or **Save endpoint**, the form stays open and locks its fields until the host replies. If the save fails, edit the same form and retry. You can still cancel a sign-in that is waiting for the provider. When **Saving…** appears, wait for the result before disconnecting, starting another sign-in or updating that provider’s plugin. Connecting a service that offers only image generation or classification leaves setup open so you can choose a chat model.
 
 ### 1. Account OAuth Sign-In
 
@@ -36,11 +44,15 @@ Choose one of the account sign-in options supported by the provider. Eligibility
 - **OpenRouter** (browser OAuth)
 - **xAI (Grok)** (device-code flow)
 
+For GitHub Copilot on github.com, leave **GitHub Enterprise URL/domain** blank and choose **Continue**. Enter a domain only for an Enterprise account. Other text fields, secrets and authorization codes require an answer unless the provider marks the text field optional.
+
 On desktop, follow the sign-in link in your system browser. When the provider sends you back to tome’s local page, **Sign-in complete** means the provider accepted the exchange. Close that tab and check the connected account in tome. A provider that uses a device code controls its own confirmation page. Enter the code from tome there and return to the app. If the browser blocks clipboard access, **Could not copy** appears. You can still select the displayed code or type it manually.
 
 If the page says **Sign-in failed**, start again from the app. If you chose a manual method, paste the requested code or redirect into the sign-in dialog. Keep codes and redirect URLs out of chat. tome encrypts eligible credentials in SQLite and renews them through `@tome/ai`.
 
-Each window follows the sign-in it started. A late reply cannot replace a newer sign-in status or erase a code you entered for the next step. Starting a second sign-in for the same provider cancels the earlier attempt. Use **Try again** in the window you want to keep. If the service is temporarily unavailable, you can resubmit the code with **Continue** or Enter. If it has expired, request a fresh code.
+Each window follows the sign-in it started. A late reply cannot replace a newer sign-in status or erase a code you entered for the next step. Starting a second sign-in for the same provider cancels the earlier attempt if it is still waiting for input or authorization. Use **Try again** in the window you want to keep. If the service is temporarily unavailable, you can resubmit the code with **Continue** or Enter. If it has expired, request a fresh code.
+
+When a provider asks a new question, tome clears the previous answer, including consecutive text questions. Updating the sign-in link keeps the answer you are typing.
 
 ### 2. Developer API Keys
 
@@ -61,17 +73,30 @@ Choose Console or Go to save an [OpenCode API key](https://opencode.ai/docs/cons
 
 Environment variables (such as `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`) are also detected automatically as read-only environment connections if present when starting the server.
 
-### 3. Local and Custom OpenAI-Compatible Endpoints
+### 3. Local and custom endpoints
 
-Under **Local and custom endpoints**, choose a server that supports OpenAI Chat Completions.
+In **Settings → AI Providers**, find **Local and custom endpoints**. Choose the preset for your server or select **Custom server**.
 
 - **Ollama (Local)** defaults to `http://127.0.0.1:11434/v1`.
 - **LM Studio (Local)** defaults to `http://127.0.0.1:1234/v1`.
-- **OpenAI-compatible server** accepts a base URL for vLLM, LiteLLM, llama.cpp or a compatible gateway. Opening this form starts a new connection, even if another server has the same name. Retrying in the same form keeps the same connection ID.
+- **Custom server** lets you choose the protocol and base URL. Opening this form starts a new connection, even if another server has the same name. Retrying in the same form keeps the same connection ID.
 
-Select **Discover** to load model IDs from `/models`. The first result is a suggestion. Changing the URL or key clears those results. A model you type or select stays in place. Changing the URL also clears the key.
+Choose **API format** to match the protocol your server speaks. Enter the URL up to the prefix in this table, without a query, fragment or embedded credentials. Use the separate key field if your server requires one.
 
-Discovery confirms which IDs the endpoint lists. It does not verify the model’s context size, image support, reasoning options or price. For custom endpoints tome assumes a 128,000-token window, a 16,384-token output limit and text and image input. It estimates reasoning support from the model ID. A zero cost in the workspace means the rate is unknown. Check the server’s configured limits and pricing before using a large prompt.
+| Format                   | Example base URL                | Request path after the prefix        |
+| ------------------------ | ------------------------------- | ------------------------------------ |
+| OpenAI Chat Completions  | `http://127.0.0.1:11434/v1`     | `/chat/completions`                  |
+| OpenAI Responses         | `https://server.example/v1`     | `/responses`                         |
+| Anthropic Messages       | `https://server.example`        | `/v1/messages`                       |
+| Google Gemini            | `https://server.example/v1beta` | `/models/{id}:streamGenerateContent` |
+| Mistral Chat Completions | `https://server.example`        | `/v1/chat/completions`               |
+
+1. Choose **Discover** or type a **Default model ID**. Discovery lists up to 64 model IDs. The first is a suggestion. Changing the URL, format or key clears discovery results. A model you type or select stays in place. Changing the URL also clears the key.
+2. Expand **Model settings** for the chosen ID. Enter the **Context window** and **Max output** in tokens. Check **Image input** and **Reasoning** only if the model supports them. The four optional rates are US dollars per million tokens. Use zero to leave a category unpriced.
+3. Choose **Save endpoint** and send a short message to test the connection. Discovery alone does not check that the server can generate a reply.
+4. Use **Edit models** on the connected row to adjust another model or choose **Add a model**. **Save model** keeps the server address, saved key and other model settings. If another window has changed this connection, close and reopen the editor before applying your change.
+
+When you enter just an ID, tome starts with a 128,000-token window, a 16,384-token output limit, image input enabled, a reasoning estimate based on the ID and zero rates. Check your server’s limits. A small window may leave little room for a reply after instructions, tools and history. The host scales the default summary thresholds for smaller models.
 
 If tome cannot open a saved custom provider key on refresh, it drops that endpoint from the active catalog. Check the provider named in the host warning and save a valid key again. The warning leaves out the key.
 

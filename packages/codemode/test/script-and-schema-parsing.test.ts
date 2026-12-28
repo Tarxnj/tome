@@ -45,6 +45,7 @@ describe("script and schema parsing", () => {
 		const tuple = new Array<unknown>(1);
 		Object.setPrototypeOf(tuple, [{ type: "string" }]);
 		expect(resolveSchemaRef("#/items/0", { items: tuple })).toBeUndefined();
+		expect(resolveSchemaRef("#/items/01", { items: [true, false] })).toBeUndefined();
 		expect(schemaToType({ anyOf: [{ type: "string" }, { $ref: "#/anyOf/0" }] })).toBe("string");
 	});
 
@@ -68,4 +69,11 @@ it("distinguishes a directive in nested template text from a misplaced directive
 		expect(() => parseCodemodeSource(`${invalid}\n${directive}`)).toThrow(/must be the first line/);
 	}
 	expect(() => parseCodemodeSource(`${source}\n${directive}`)).toThrow(/must be the first line/);
+});
+
+it("keeps incomplete escapes for the script compiler and counts Windows line endings", () => {
+	for (const code of ["'unfinished\\", "/unfinished\\", "/unfinished\\\n", "let i = 2;\r\ni--;"]) {
+		expect(parseCodemodeSource(code).code).toBe(code);
+	}
+	expect(() => parseCodemodeSource("let i = 2;\r\ni--;\r\n// @options: {}")).toThrow(/line 3/);
 });

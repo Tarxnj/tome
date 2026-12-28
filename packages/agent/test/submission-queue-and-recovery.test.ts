@@ -23,7 +23,7 @@ import {
 	type WorkflowDefinition,
 } from "../src/index.ts";
 import { openNodeSqliteStore } from "../src/store/sqlite/node.ts";
-import { resultText } from "./fixtures/tool-result.ts";
+import { resultText } from "../../../test/tool-result.ts";
 
 describe("Turn loop, hooks, submission controls, runtime usage, and abort safety", () => {
 	it("drains queued follow-ups before onYield, resets maxTurns across boundaries, stamps thinkingLevel, and blocks unoffered tools even when zero tools are offered", async () => {

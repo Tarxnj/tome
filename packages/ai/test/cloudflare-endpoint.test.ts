@@ -90,3 +90,10 @@ it("routes the registered Workers AI classifier through the selected account wit
 	expect(urls).toEqual(["https://api.cloudflare.com/client/v4/accounts/classifier-account/ai/run"]);
 	expect(model.baseUrl).toContain("{CLOUDFLARE_ACCOUNT_ID}");
 });
+
+it("keeps unresolved placeholders intact when only the account is configured", () => {
+	const model = { baseUrl: "https://example.test/{CLOUDFLARE_ACCOUNT_ID}/{CLOUDFLARE_GATEWAY_ID}" };
+	expect(
+		resolveCloudflareModel(model, { CLOUDFLARE_ACCOUNT_ID: "one/two", CLOUDFLARE_GATEWAY_ID: "  " }).baseUrl,
+	).toBe("https://example.test/one%2Ftwo/{CLOUDFLARE_GATEWAY_ID}");
+});

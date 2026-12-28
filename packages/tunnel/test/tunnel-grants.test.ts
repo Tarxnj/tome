@@ -112,6 +112,11 @@ it("issues group invitations and binds a machine grant to the intended gateway",
 		await expect(relayCommand(machine)).rejects.toThrow(/trusted gateway/);
 		vi.stubEnv("TOME_RELAY_PASSTHROUGH", undefined);
 		await expect(relayCommand(["link", "studio", "-bad"])).rejects.toThrow(/machine name/);
+		vi.stubEnv("TOME_RELAY_PORT", undefined);
+		vi.stubEnv("TOME_RELAY_DOMAIN", "example.test/path");
+		await expect(relayCommand(["link", "studio", "desk"])).rejects.toThrow(/bare DNS domain/);
+		vi.stubEnv("TOME_RELAY_DOMAIN", "example.test");
+		vi.stubEnv("TOME_RELAY_PORT", "4443");
 		await expect(relayCommand(["machine", "two words", origin, gateway, file])).rejects.toThrow(/group name/);
 		await relayCommand(["link", "studio", "desk"]);
 		const link = new URL(String(log.mock.calls.at(-1)?.[0]));
@@ -125,4 +130,16 @@ it("issues group invitations and binds a machine grant to the intended gateway",
 		log.mockRestore();
 		vi.unstubAllEnvs();
 	}
+});
+
+it("accepts implicit HTTPS control ports and separates personal and machine grants", () => {
+	const file = join(root, "member.json");
+	const gateway = "https://gateway.test";
+	expect(() => inviteHost(root, origin, gateway, Date.now(), "not a group")).toThrow(/group name/);
+	grantHost(root, origin, file, 443, { group: "studio", gateway });
+	const { machine, ...personal } = readGrant(file);
+	expect(machine).toBe(gateway);
+	expect(() => machineNetwork(personal)).toThrow(/machine grant/);
+	writeFileSync(file, JSON.stringify({ ...personal, gateway }));
+	expect(readGrant(file).control).toBe(443);
 });

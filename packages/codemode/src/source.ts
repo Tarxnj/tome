@@ -92,7 +92,8 @@ function findMisplacedOptionsCommentLine(input: string): number | undefined {
 		| { readonly kind: "template" }
 		| { readonly kind: "block_comment" }
 		| { readonly kind: "regex"; inClass: boolean };
-	const stack: LexState[] = [{ kind: "code" }];
+	const root: LexState = { kind: "code" };
+	const stack: LexState[] = [];
 
 	const parenStack: boolean[] = [];
 	let line = 1;
@@ -112,14 +113,13 @@ function findMisplacedOptionsCommentLine(input: string): number | undefined {
 			line++;
 			return index + 1;
 		}
-		return nextChar !== undefined ? index + 1 : index;
+		return index + 1;
 	};
 
 	for (let i = 0; i < input.length; i++) {
 		const ch = input.charAt(i);
 		const next = input[i + 1];
-		const top = stack.at(-1);
-		if (!top) throw new SyntaxError("Unbalanced source context");
+		const top: LexState = stack.at(-1) ?? root;
 
 		if (ch === "\n") {
 			if (top.kind === "string" || top.kind === "regex") {

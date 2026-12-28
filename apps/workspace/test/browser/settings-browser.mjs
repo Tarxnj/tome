@@ -3,6 +3,37 @@ import {
 	checkProjectSetup,
 	checkProjectWorkspaces,
 } from "../../plugins/workspace/test/project-workspaces.browser.mjs";
+import {
+	checkWidgetDrafts,
+	checkWidgetDraftReview,
+	checkWidgetDraftIsolation,
+} from "../../plugins/attachments/test/widget-drafts.browser.mjs";
+import { checkAnswerDraft } from "../../plugins/chat/test/answer-draft.browser.mjs";
+import { checkInteractiveWorksheet } from "../../plugins/chat/test/interactive-worksheet.browser.mjs";
+import { checkWidgets } from "../../plugins/attachments/test/widgets.browser.mjs";
+import {
+	checkWorkspaceUpdates,
+	checkWorkspaceRecovery,
+	checkWorkspaceFallback,
+} from "../../plugins/workspace/test/workspace-updates.browser.mjs";
+import { checkSessionParts } from "../../plugins/subagents/test/session-parts.browser.mjs";
+import { checkChatParts } from "../../plugins/chat/test/chat-parts.browser.mjs";
+import { checkAccessParts } from "../../plugins/devices/test/access-parts.browser.mjs";
+import { checkPanelParts } from "../../plugins/workspace/test/panel-parts.browser.mjs";
+import { checkWorkspaceParts } from "../../plugins/workspace/test/workspace-parts.browser.mjs";
+import { checkWorkspaceViews } from "../../plugins/workspace/test/workspace-views.browser.mjs";
+import {
+	checkKeyboardShortcuts,
+	checkShortcutPreferences,
+	checkContextualShortcuts,
+	checkShortcutApprovals,
+} from "../../plugins/workspace/test/keyboard-shortcuts.browser.mjs";
+import {
+	checkPendingWork,
+	checkPendingDependencies,
+	checkPendingWithoutTimings,
+} from "../../plugins/workspace/test/pending-work.browser.mjs";
+import { checkRevisionReviews } from "../../plugins/git/test/reviews.browser.mjs";
 import { checkWorkspaceControls } from "../../plugins/workspace/test/workspace-controls.browser.mjs";
 import { checkDiscord } from "../../plugins/discord/test/discord.browser.mjs";
 import { checkReports } from "../../plugins/reports/test/reports.browser.mjs";
@@ -18,6 +49,7 @@ import {
 import { checkReasoningSummary } from "../../plugins/chat/test/reasoning-summary.browser.mjs";
 import { checkThreads } from "../../plugins/subagents/test/threads.browser.mjs";
 import { checkCustomization } from "../../plugins/appearance/test/customization.browser.mjs";
+import { checkProjectAppearance } from "../../plugins/appearance/test/project-appearance.browser.mjs";
 import { checkLanguage } from "../../plugins/appearance/test/language.browser.mjs";
 import { checkThemes } from "../../plugins/appearance/test/themes.browser.mjs";
 import { checkSettingsNavigation } from "../../plugins/workspace/test/settings-navigation.browser.mjs";
@@ -31,14 +63,16 @@ import { fauxAssistantMessage, fauxProvider } from "@tome/ai";
 import { chromium } from "playwright-core";
 import { checkAgentSettings } from "../../plugins/agents/test/agent-settings.browser.mjs";
 import { checkCommands } from "../../plugins/chat/test/commands.browser.mjs";
-import { checkFollowLatest } from "../../plugins/chat/test/follow-latest.browser.mjs";
+import { checkFollowLatest, checkFollowSteps } from "../../plugins/chat/test/follow-latest.browser.mjs";
 import { checkRetryProgress } from "../../plugins/chat/test/chat-recovery.browser.mjs";
 import { checkCompaction } from "../../plugins/chat/test/compaction.browser.mjs";
 import {
 	checkAccountModels,
 	checkAccounts,
+	checkPluginAccounts,
 	checkEndpointDiscovery,
 } from "../../plugins/providers/test/accounts.browser.mjs";
+import { checkEndpointModels } from "../../plugins/providers/test/endpoint-models.browser.mjs";
 import { checkShellPermissions } from "../../plugins/tools/test/tool-access.browser.mjs";
 import { checkAppConnections } from "../../plugins/connections/test/app-connections.browser.mjs";
 import { checkMcpSignIn } from "../../plugins/connections/test/mcp-sign-in.browser.mjs";
@@ -48,19 +82,46 @@ export const settingsChecks = [
 	checkCompaction,
 	checkRetryProgress,
 	checkFollowLatest,
+	checkFollowSteps,
 	checkLayoutPresets,
+	checkProjectAppearance,
 	checkProjectSetup,
 	checkProjectWorkspaces,
 	checkWorkspaceControls,
+	checkPendingWork,
+	checkPendingDependencies,
+	checkPendingWithoutTimings,
+	checkKeyboardShortcuts,
+	checkShortcutPreferences,
+	checkContextualShortcuts,
+	checkShortcutApprovals,
+	checkWorkspaceViews,
+	checkWorkspaceParts,
+	checkPanelParts,
+	checkRevisionReviews,
+	checkAccessParts,
+	checkChatParts,
+	checkSessionParts,
+	checkWorkspaceUpdates,
+	checkWorkspaceRecovery,
+	checkWorkspaceFallback,
 	checkReports,
 	checkDiscord,
 	checkAgentPreferences,
 	checkConnections,
 	checkProviderSettings,
+	checkPluginAccounts,
+	checkEndpointModels,
 	checkCommands,
 	checkPreferences,
 	checkShellPermissions,
 	checkAppearance,
+	checkWidgets,
+	checkWidgetDrafts,
+	checkWidgetDraftReview,
+	checkWidgetDraftIsolation,
+	checkInteractiveWorksheet,
+	checkAnswerDraft,
 	checkLanguage,
 	checkAutomaticBackups,
 	checkDesktopRestore,

@@ -29,13 +29,26 @@ export async function saveSignal(
 	payload: JsonValue,
 ): Promise<"delivered" | "duplicate"> {
 	validateSignalAddress(runId, signal, key);
-	const inserted = await write(
-		host,
-		`INSERT INTO ${host.prefix}signals (run_id, signal, key, payload_json, consumed)
+	const encoded = JSON.stringify(copyJson(payload));
+	const inserted = await host.writeTransaction(async (tx) => {
+		const result = await tx.query(
+			`INSERT INTO ${host.prefix}signals (run_id, signal, key, payload_json, consumed)
 		 VALUES ($1, $2, $3, $4, 0)
 		 ON CONFLICT (run_id, signal, key) DO NOTHING RETURNING run_id`,
-		[runId, signal, key, JSON.stringify(copyJson(payload))],
-	);
+			[runId, signal, key, encoded],
+		);
+		if (!result.rows.length) {
+			const prior = await tx.query(
+				`SELECT 1 FROM ${host.prefix}signals WHERE run_id = $1 AND signal = $2 AND key = $3`,
+				[runId, signal, key],
+			);
+			if (!prior.rows.length) throw new Error("Could not save signal");
+			return false;
+		}
+		await host.bumpRevisionTx(tx);
+		return true;
+	});
+	if (inserted) host.emitCommit();
 	return inserted ? "delivered" : "duplicate";
 }
 
@@ -163,14 +176,14 @@ export async function pruneMaintenanceData(
 			`SELECT 1 FROM ${host.prefix}conversations WHERE active_run_json IS NOT NULL LIMIT 1`,
 		);
 		if (active.rows.length) return { memosDeleted: 0, idempotencyDeleted: 0 };
-		const memos = await tx.query(`DELETE FROM ${host.prefix}memos WHERE created_at <= $1`, [cutoff]);
-		const idempotency = await tx.query(
-			`DELETE FROM ${host.prefix}idempotency WHERE scope <> 'conv_create' AND created_at <= $1`,
+		const {
+			rows: [counts],
+		} = await tx.query<{ memos: number | string; retries: number | string }>(
+			`WITH old_memos AS (DELETE FROM ${host.prefix}memos WHERE created_at <= $1 RETURNING 1),
+ old_retries AS (DELETE FROM ${host.prefix}idempotency WHERE scope <> 'conv_create' AND created_at <= $1 RETURNING 1)
+ SELECT (SELECT COUNT(*) FROM old_memos) AS memos,(SELECT COUNT(*) FROM old_retries) AS retries`,
 			[cutoff],
 		);
-		return {
-			memosDeleted: memos.rowCount ?? 0,
-			idempotencyDeleted: idempotency.rowCount ?? 0,
-		};
+		return { memosDeleted: toNumber(counts?.memos), idempotencyDeleted: toNumber(counts?.retries) };
 	});
 }

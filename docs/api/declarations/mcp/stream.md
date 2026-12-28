@@ -35,8 +35,8 @@ Private members are omitted. Public and protected declarations retain their Type
 | `onclose` | [Source](../../../../packages/mcp/src/stream.ts#L29) |
 | `constructor` | [Source](../../../../packages/mcp/src/stream.ts#L31) |
 | `start` | [Source](../../../../packages/mcp/src/stream.ts#L40) |
-| `send` | [Source](../../../../packages/mcp/src/stream.ts#L50) |
-| `close` | [Source](../../../../packages/mcp/src/stream.ts#L79) |
+| `send` | [Source](../../../../packages/mcp/src/stream.ts#L56) |
+| `close` | [Source](../../../../packages/mcp/src/stream.ts#L85) |
 
 Referenced declarations: [`McpTransport`](mcp-messages.md#symbol-mcptransport), [`McpTransportMessage`](mcp-messages.md#symbol-mcptransportmessage), [`StreamMcpTransportOptions`](stream.md#symbol-streammcptransportoptions).
 

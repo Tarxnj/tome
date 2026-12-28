@@ -1,7 +1,14 @@
 import type { AppExtension } from "../../../src/extensions/app-registry.js";
 import { Type } from "typebox";
 import { safeDecodeParam, HttpError, sendJson, readJsonBody, parseSchema } from "@tome/spine/http";
-import { ServiceUrlSchema, THINKING_LEVELS } from "@tome/shared";
+import {
+	EndpointApiSchema,
+	EndpointEditSchema,
+	EndpointModelsSchema,
+	OAuthSubmissionSchema,
+	ServiceUrlSchema,
+	THINKING_LEVELS,
+} from "@tome/shared";
 export const providersApp: AppExtension = {
 	name: "providers",
 	toolGroups: ["models"],
@@ -35,9 +42,10 @@ export const providersApp: AppExtension = {
 							}),
 							name: Type.String({ trim: true, minLength: 1, maxLength: 80 }),
 							baseUrl: ServiceUrlSchema,
+							api: Type.Optional(EndpointApiSchema),
 							apiKey: Type.Optional(Type.String()),
 							defaultModel: Type.String({ trim: true, default: "" }),
-							models: Type.Optional(Type.Array(Type.String())),
+							models: Type.Optional(EndpointModelsSchema),
 						}),
 						await readJsonBody(req),
 					);
@@ -46,15 +54,23 @@ export const providersApp: AppExtension = {
 					return true;
 				}
 
+				if (method === "POST" && path === "/api/ai/endpoint/model") {
+					const change = parseSchema(EndpointEditSchema, await readJsonBody(req));
+					sendJson(res, 200, await auth.saveEndpointModel(change));
+					events.emit({ type: "settings.updated" });
+					return true;
+				}
+
 				if (method === "POST" && path === "/api/ai/endpoint/discover") {
 					const body = parseSchema(
 						Type.Object({
 							baseUrl: ServiceUrlSchema,
+							api: Type.Optional(EndpointApiSchema),
 							apiKey: Type.Optional(Type.String()),
 						}),
 						await readJsonBody(req),
 					);
-					sendJson(res, 200, { models: await auth.discoverEndpointModels(body.baseUrl, body.apiKey) });
+					sendJson(res, 200, { models: await auth.discoverEndpointModels(body.baseUrl, body.apiKey, body.api) });
 					return true;
 				}
 
@@ -85,12 +101,18 @@ export const providersApp: AppExtension = {
 					return true;
 				}
 
-				if (method === "POST" && path === "/api/ai/oauth/start") {
+				if (method === "POST" && (path === "/api/ai/oauth/start" || path === "/api/ai/api-key/start")) {
 					const body = parseSchema(
 						Type.Object({ provider: Type.String({ minLength: 1 }) }),
 						await readJsonBody(req),
 					);
-					sendJson(res, 200, auth.startOAuth(body.provider));
+					sendJson(
+						res,
+						200,
+						path === "/api/ai/api-key/start"
+							? auth.startApiKeyLogin(body.provider)
+							: auth.startOAuth(body.provider),
+					);
 					return true;
 				}
 
@@ -104,11 +126,8 @@ export const providersApp: AppExtension = {
 
 				const oauthSubmitMatch = path.match(/^\/api\/ai\/oauth\/([^/]+)\/submit$/);
 				if (method === "POST" && oauthSubmitMatch) {
-					const body = parseSchema(
-						Type.Object({ code: Type.String({ trim: true, minLength: 1 }) }),
-						await readJsonBody(req),
-					);
-					sendJson(res, 200, auth.submitOAuthCode(safeDecodeParam(oauthSubmitMatch[1]), body.code));
+					const body = parseSchema(OAuthSubmissionSchema, await readJsonBody(req));
+					sendJson(res, 200, auth.submitOAuthCode(safeDecodeParam(oauthSubmitMatch[1]), body.code, body.promptId));
 					return true;
 				}
 

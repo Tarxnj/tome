@@ -19,7 +19,7 @@ General-purpose TypeScript AI agent framework with a pluggable durable execution
 | `@tome/agent/hot-reload/node` | 4 | [Reference](hot-reload/node.md) |
 | `@tome/agent/package.json` | Package metadata | [Reference](package.json.md) |
 | `@tome/agent/store` | 29 | [Reference](store.md) |
-| `@tome/agent/store/records` | 45 | [Reference](store/records.md) |
+| `@tome/agent/store/records` | 49 | [Reference](store/records.md) |
 | `@tome/agent/store/sqlite/node` | 1 | [Reference](store/sqlite/node.md) |
 | `@tome/agent/stream` | 2 | [Reference](stream.md) |
 | `@tome/agent/subagents` | 27 | [Reference](subagents.md) |

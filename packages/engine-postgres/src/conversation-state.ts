@@ -1,55 +1,39 @@
+import { EntryNotVisible, type ConversationId, type EntryId, type ForkStatePolicy, type UsageState } from "@tome/agent";
 import {
-	EntryNotVisible,
-	conversationId as parseConversationId,
-	type ConversationId,
-	type EntryId,
-	type ForkStatePolicy,
-	type UsageState,
-} from "@tome/agent";
-import { parseUsage, addUsage, validateStorageKey, readForkPolicy } from "@tome/agent/store/records";
-import type { PgConversationRow, PgStateRow } from "./conversation-records.ts";
+	type HistorySegment,
+	parseUsage,
+	addUsage,
+	validateStorageKey,
+	readForkPolicy,
+} from "@tome/agent/store/records";
+import { entryAt } from "./entry-history.ts";
+import type { PgStateRow } from "./conversation-records.ts";
 import type { Usage } from "@tome/ai";
 import { cloneJson, parseJson, type JsonValue } from "@tome/spine/json";
-import { toNumber, type PostgresExecutor } from "./database.ts";
+import { writeOne, type PostgresExecutor } from "./database.ts";
+import { readIdempotency, writeIdempotency } from "./idempotency.ts";
 import type { StoreHost } from "./store-host.ts";
 
 export async function resolveAsOfStateTx(
 	host: StoreHost,
 	tx: PostgresExecutor,
-	ownerConvId: ConversationId,
+	segments: readonly HistorySegment[],
 	namespace: string,
 	maxSeq: number,
-): Promise<{ readonly seq: number; readonly value: JsonValue; readonly forkPolicy: ForkStatePolicy } | undefined> {
-	let cur: ConversationId | undefined = ownerConvId;
-	let seqLimit = maxSeq;
-	while (cur !== undefined) {
+): Promise<{ readonly value: JsonValue } | undefined> {
+	for (const [index, { id, maxSequence }] of segments.entries()) {
 		const row = (
 			await tx.query<PgStateRow>(
-				`SELECT * FROM ${host.prefix}state
+				`SELECT fork_policy,value_json FROM ${host.prefix}state
 					 WHERE conversation_id = $1 AND namespace = $2 AND seq <= $3
 					 ORDER BY seq DESC LIMIT 1`,
-				[cur, namespace, seqLimit],
+				[id, namespace, Math.min(maxSeq, maxSequence)],
 			)
 		).rows[0];
 		if (row) {
 			const policy = readForkPolicy(row.fork_policy);
-			if (cur === ownerConvId || policy === "asOf") {
-				return { seq: toNumber(row.seq), value: parseJson(row.value_json), forkPolicy: policy };
-			}
-			return undefined;
+			return index === 0 || policy === "asOf" ? { value: parseJson(row.value_json) } : undefined;
 		}
-		const convRow: PgConversationRow | undefined = (
-			await tx.query<PgConversationRow>(`SELECT * FROM ${host.prefix}conversations WHERE id = $1`, [cur])
-		).rows[0];
-		if (!convRow || convRow.parent_id === null || convRow.fork_at_entry_id === null) break;
-		const forkEntry = (
-			await tx.query<{ seq: number | string }>(`SELECT seq FROM ${host.prefix}entries WHERE id = $1`, [
-				toNumber(convRow.fork_at_entry_id),
-			])
-		).rows[0];
-		if (!forkEntry) break;
-		cur = parseConversationId(toNumber(convRow.parent_id));
-		seqLimit = Math.min(seqLimit, toNumber(forkEntry.seq));
 	}
 	return undefined;
 }
@@ -77,12 +61,7 @@ export async function putStateTx<T>(
 			? undefined
 			: JSON.stringify([conversationId, namespace, options.idempotencyKey]);
 	if (idKey !== undefined) {
-		const hit = (
-			await tx.query<{ result_json: string }>(
-				`SELECT result_json FROM ${host.prefix}idempotency WHERE scope = 'state' AND idempotency_key = $1`,
-				[idKey],
-			)
-		).rows[0];
+		const hit = await readIdempotency(tx, host.prefix, "state", idKey);
 		if (hit) return;
 	}
 	const latest = (
@@ -99,15 +78,14 @@ export async function putStateTx<T>(
 			[conversationId, namespace],
 		);
 	}
-	await tx.query(
+	await writeOne(
+		tx,
+		"conversation state",
 		`INSERT INTO ${host.prefix}state (conversation_id, namespace, seq, fork_policy, value_json) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (conversation_id,namespace,seq) DO UPDATE SET fork_policy=excluded.fork_policy,value_json=excluded.value_json`,
 		[conversationId, namespace, seq, forkPolicy, JSON.stringify(value)],
 	);
 	if (idKey !== undefined) {
-		await tx.query(
-			`INSERT INTO ${host.prefix}idempotency (scope, idempotency_key, result_json) VALUES ('state', $1, $2) ON CONFLICT DO NOTHING`,
-			[idKey, JSON.stringify({ defined: true, value })],
-		);
+		await writeIdempotency(tx, host.prefix, "state", idKey, JSON.stringify({ defined: true, value }));
 	}
 	await host.bumpRevisionTx(tx);
 }
@@ -125,12 +103,7 @@ export async function recordUsageTx(
 	const idKey =
 		idempotencyKey === undefined ? undefined : JSON.stringify([conversationId, bucket, key, idempotencyKey]);
 	if (idKey !== undefined) {
-		const hit = (
-			await tx.query<{ result_json: string }>(
-				`SELECT result_json FROM ${host.prefix}idempotency WHERE scope = 'usage' AND idempotency_key = $1`,
-				[idKey],
-			)
-		).rows[0];
+		const hit = await readIdempotency(tx, host.prefix, "usage", idKey);
 		if (hit) return;
 	}
 	const existing = (
@@ -140,16 +113,15 @@ export async function recordUsageTx(
 		)
 	).rows[0];
 	const next = addUsage(existing ? parseUsage(existing.usage_json) : undefined, usage);
-	await tx.query(
+	await writeOne(
+		tx,
+		"conversation usage",
 		`INSERT INTO ${host.prefix}usage (conversation_id, bucket, key, usage_json) VALUES ($1, $2, $3, $4)
 			 ON CONFLICT (conversation_id, bucket, key) DO UPDATE SET usage_json = EXCLUDED.usage_json`,
 		[conversationId, bucket, key, JSON.stringify(next)],
 	);
 	if (idKey !== undefined) {
-		await tx.query(
-			`INSERT INTO ${host.prefix}idempotency (scope, idempotency_key, result_json) VALUES ('usage', $1, 'true') ON CONFLICT DO NOTHING`,
-			[idKey],
-		);
+		await writeIdempotency(tx, host.prefix, "usage", idKey, "true");
 	}
 }
 
@@ -161,8 +133,8 @@ export async function getStateTx<T = JsonValue>(
 	{ atEntryId }: { readonly atEntryId?: EntryId } = {},
 ): Promise<T | undefined> {
 	validateStorageKey(namespace, "State namespace");
-	await host.requireConversationTx(tx, conversationId);
 	if (atEntryId === undefined) {
+		await host.requireConversationTx(tx, conversationId);
 		const row = (
 			await tx.query<PgStateRow>(
 				`SELECT * FROM ${host.prefix}state WHERE conversation_id = $1 AND namespace = $2 ORDER BY seq DESC LIMIT 1`,
@@ -173,9 +145,9 @@ export async function getStateTx<T = JsonValue>(
 		readForkPolicy(row.fork_policy);
 		return parseJson(row.value_json) as T;
 	}
-	const target = await host.entryTx(tx, conversationId, atEntryId);
+	const { entry: target, segments } = await entryAt(tx, host.prefix, conversationId, atEntryId);
 	if (!target) throw new EntryNotVisible(conversationId, atEntryId);
-	const chosen = await resolveAsOfStateTx(host, tx, conversationId, namespace, target.seq);
+	const chosen = await resolveAsOfStateTx(host, tx, segments, namespace, target.seq);
 	return chosen?.value as T | undefined;
 }
 
@@ -233,12 +205,7 @@ export async function updateStateTx<T = JsonValue>(
 			? undefined
 			: JSON.stringify([conversationId, namespace, options.idempotencyKey]);
 	if (idKey !== undefined) {
-		const hit = (
-			await tx.query<{ result_json: string }>(
-				`SELECT result_json FROM ${host.prefix}idempotency WHERE scope = 'state' AND idempotency_key = $1`,
-				[idKey],
-			)
-		).rows[0];
+		const hit = await readIdempotency(tx, host.prefix, "state", idKey);
 		if (hit) {
 			const parsed = parseJson(hit.result_json);
 			if (
@@ -255,15 +222,15 @@ export async function updateStateTx<T = JsonValue>(
 	const next = updater(current === undefined ? undefined : cloneJson(current));
 	if (next === undefined) {
 		if (idKey !== undefined) {
-			await tx.query(
-				`INSERT INTO ${host.prefix}idempotency (scope, idempotency_key, result_json) VALUES ('state', $1, $2) ON CONFLICT DO NOTHING`,
-				[
-					idKey,
-					JSON.stringify({
-						defined: current !== undefined,
-						...(current === undefined ? {} : { value: current }),
-					}),
-				],
+			await writeIdempotency(
+				tx,
+				host.prefix,
+				"state",
+				idKey,
+				JSON.stringify({
+					defined: current !== undefined,
+					...(current === undefined ? {} : { value: current }),
+				}),
 			);
 		}
 		return current;
@@ -273,10 +240,7 @@ export async function updateStateTx<T = JsonValue>(
 		...(options?.forkPolicy === undefined ? {} : { forkPolicy: options.forkPolicy }),
 	});
 	if (idKey !== undefined) {
-		await tx.query(
-			`INSERT INTO ${host.prefix}idempotency (scope, idempotency_key, result_json) VALUES ('state', $1, $2) ON CONFLICT DO NOTHING`,
-			[idKey, JSON.stringify({ defined: true, value: cloned })],
-		);
+		await writeIdempotency(tx, host.prefix, "state", idKey, JSON.stringify({ defined: true, value: cloned }));
 	}
 	return cloned;
 }
@@ -410,7 +374,9 @@ export async function putMemo<T = JsonValue>(
 			if (claim.created) await host.bumpRevisionTx(tx);
 			return claim;
 		}
-		await tx.query(
+		await writeOne(
+			tx,
+			"memo",
 			`INSERT INTO ${host.prefix}memos (scope_key, value_json, created_at) VALUES ($1, $2, $3)
 				 ON CONFLICT (scope_key) DO UPDATE SET value_json = EXCLUDED.value_json, created_at = EXCLUDED.created_at`,
 			[scopeKey, JSON.stringify(saved), Date.now()],

@@ -4,21 +4,24 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { checkoutInUse, discardRisk } from "./checkout.js";
 import { completedWork } from "./completed-work.js";
-import { GitAction, WorktreeAction } from "@tome/shared";
+import { AgentIdSchema, GitAction, WorktreeAction, trySchema } from "@tome/shared";
 import { definePlugin } from "../../../src/extensions/v1.js";
 import { assertSafeWorkspaceDir } from "../../../src/security.js";
 import { HttpError, parseSchema, readJsonBody, sendJson } from "@tome/spine/http";
+import { ReviewActionSchema, ReviewSelectionSchema } from "../review-contract.js";
+import { initializeReviews, reviews } from "./reviews.js";
 
 export const gitApp = definePlugin({
 	name: "git",
 	version: "1",
-	start(context) {
+	async start(context) {
 		const { db, options, runtime } = context;
+		await initializeReviews(db.sqlite);
 		const changing = new Set<string>();
 		return {
 			async handle({ url, method, device, req, res }) {
-				const route = url.pathname.match(/^\/api\/projects\/([a-z0-9-]+)\/git$/);
-				if (!route?.[1]) return false;
+				const route = url.pathname.match(/^\/api\/projects\/([^/]+)\/git(\/reviews)?$/);
+				if (!route?.[1] || !trySchema(AgentIdSchema, route[1]).success) return false;
 				if (device) throw new HttpError(403, "Use the host for repository actions.");
 				const channel = url.searchParams.get("channel");
 				if (channel !== null && (await db.getChannel(channel))?.agentId !== route[1])
@@ -38,6 +41,34 @@ export const gitApp = definePlugin({
 					db.sensitiveInternalPaths(),
 					db.workspacesDir,
 				);
+				if (route[2]) {
+					if (!channel) throw new HttpError(400, "Open a conversation to review changes.");
+					const review = reviews(db.sqlite, { project: project.id, channel, folder });
+					if (method === "POST")
+						sendJson(res, 200, await review.act(parseSchema(ReviewActionSchema, await readJsonBody(req, 32768))));
+					else if (method === "GET") {
+						const id = url.searchParams.get("id");
+						const file = url.searchParams.get("file");
+						const base = url.searchParams.get("base");
+						const head = url.searchParams.get("head");
+						const snapshot = url.searchParams.get("snapshot");
+						if (id !== null) sendJson(res, 200, await review.open(id));
+						else if (base !== null || head !== null) {
+							const comparison = await review.compare(base ?? "", head ?? "");
+							sendJson(res, 200, file !== null ? await review.file(comparison.selection, file) : comparison);
+						} else if (snapshot !== null || file !== null) {
+							if (snapshot === null || file === null)
+								throw new HttpError(400, "Choose a file and its revision together.");
+							const selection = parseSchema(ReviewSelectionSchema, {
+								kind: "working",
+								snapshot,
+								staged: url.searchParams.get("staged") === "1",
+							});
+							sendJson(res, 200, await review.file(selection, file));
+						} else sendJson(res, 200, await review.history());
+					} else return false;
+					return true;
+				}
 				const requireIdleProject = async () => {
 					if ((await runtime.listChannels({ agentId: project.id })).some((c) => c.busy || c.waitingApproval))
 						throw new HttpError(409, "Wait for the project’s active work to finish.");

@@ -4,7 +4,8 @@ import { dirname, join } from "node:path";
 
 // Check the complete upstream declarations, correcting only the two WASM bindings.
 // Keep generated types out of node_modules, package tarballs and runtime resolution.
-const require = createRequire(import.meta.url);
+const images = createRequire(new URL("../packages/images/package.json", import.meta.url));
+const codeMode = createRequire(new URL("../packages/codemode/package.json", import.meta.url));
 const output = new URL("../dist/dependency-types/", import.meta.url);
 mkdirSync(output, { recursive: true });
 
@@ -16,11 +17,11 @@ function correct(path, target, match, replacement, expected) {
 }
 
 // WASM multi-value exports return arrays of numeric pointers and lengths.
-correct(require.resolve("@silvia-odwyer/photon/photon_rs.d.ts"), "photon.d.ts", /=> Array;/g, "=> number[];", 8);
+correct(images.resolve("@silvia-odwyer/photon/photon_rs.d.ts"), "photon.d.ts", /=> Array;/g, "=> number[];", 8);
 
 // JSException overrides the optional native stack with an accessor that may
 // explicitly return undefined. Preserve the real accessor type and Error members.
-const vm = dirname(require.resolve("quickjs-wasi"));
+const vm = dirname(codeMode.resolve("quickjs-wasi"));
 for (const name of ["extensions.d.ts", "wasi-shim.d.ts"]) copyFileSync(join(vm, name), new URL(name, output));
 correct(
 	join(vm, "index.d.ts"),

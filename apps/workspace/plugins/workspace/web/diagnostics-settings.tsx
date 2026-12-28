@@ -1,3 +1,4 @@
+import { WorkerActivityView } from "./worker-activity";
 import { useLabels } from "@/lib/language";
 import { useState } from "react";
 import { DiagnosticsSchema, TraceListSchema, TraceEntriesSchema, type StepTiming } from "@tome/shared";
@@ -206,6 +207,7 @@ export function DiagnosticsSettings() {
 					{error.message}
 				</p>
 			)}
+			<WorkerActivityView />
 			{report?.enabled &&
 				(report.entries.length ? (
 					<>

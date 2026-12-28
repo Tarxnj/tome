@@ -1,6 +1,6 @@
 import { createModels } from "@tome/ai";
 import { expect, it } from "vitest";
-import { createRuntime, defineCheckpointTask, defineWorkflow } from "../src/index.ts";
+import { type CheckpointTaskDefinition, createRuntime, defineCheckpointTask, defineWorkflow } from "../src/index.ts";
 
 it.each(["group", "individual"])("resumes a checkpoint after timers and %s child waits", async (mode) => {
 	const leaf = defineWorkflow<string, string>({
@@ -91,24 +91,37 @@ it("rejects a resume from a child outside the checkpoint wait set", async () => 
 });
 
 it("reports missing phases, invalid sleeps and typed task failures", async () => {
-	const task = defineCheckpointTask<string, { phase: string }, string>({
+	const taskDefinition: CheckpointTaskDefinition<string, { phase: string }, string> = {
 		name: "validate",
 		initial: (phase) => ({ phase }),
 		phases: {
 			async invalid({ checkpoint }) {
 				return { status: "sleeping", checkpoint };
 			},
+			async fail() {
+				return { status: "failed", error: "No reason code" };
+			},
 			async decline() {
 				return { status: "failed", error: "Declined", code: "DECLINED" };
 			},
 		},
-	});
+	};
+	const task = defineCheckpointTask(taskDefinition);
 	const runtime = createRuntime({ models: createModels(), workflows: [task.workflow], activities: task.activities });
 	try {
 		const run = async (phase: string) => (await runtime.startWorkflow(task.workflow, phase)).result();
 		expect(await run("decline")).toEqual({
 			status: "failed",
 			error: { message: "Declined", code: "DECLINED", name: "CheckpointTaskFailedError" },
+		});
+		expect(await run("fail")).toEqual({
+			status: "failed",
+			error: { message: "No reason code", name: "CheckpointTaskFailedError" },
+		});
+		Object.defineProperty(taskDefinition.phases, "removed", { value: null });
+		expect(await run("removed")).toMatchObject({
+			status: "failed",
+			error: { message: expect.stringContaining("Invalid checkpoint handler") },
 		});
 		expect(await run("invalid")).toMatchObject({
 			status: "failed",
@@ -158,3 +171,35 @@ it("runs the abort phase once when the engine only supports callback cleanup", a
 		await runtime.close();
 	}
 }, 5000);
+
+it("replays the original initializer and wakes a supervised checkpoint at its signal deadline", async () => {
+	const definition: CheckpointTaskDefinition<null, { phase: "hold" }, string> = {
+		name: "hold",
+		supervision: "drain",
+		signals: [{ name: "ready", parse: () => true }],
+		initial: () => ({ phase: "hold" }),
+		phases: {
+			async hold({ checkpoint, wake }) {
+				if (!wake)
+					return { status: "sleeping", checkpoint, signals: [{ signal: "ready", key: "approval" }], until: 0 };
+				return { status: "completed", result: wake.kind };
+			},
+		},
+	};
+	expect(() => defineCheckpointTask({ ...definition, name: " " })).toThrow("non-empty");
+	const task = defineCheckpointTask(definition);
+	expect(task.workflow).toMatchObject({ supervision: "drain", signals: definition.signals });
+	const workflow = defineWorkflow<null, string>({
+		...task.workflow,
+		run(context, input) {
+			return task.workflow.run({ ...context, version: async () => 1 }, input);
+		},
+	});
+	const runtime = createRuntime({ models: createModels(), workflows: [workflow], activities: task.activities });
+	try {
+		const run = await runtime.startWorkflow(workflow, null);
+		expect(await run.result()).toEqual({ status: "completed", value: "timeout" });
+	} finally {
+		await runtime.close();
+	}
+});

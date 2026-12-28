@@ -399,3 +399,126 @@ it("discards a skipped activity child after a normal worker restart", async () =
 it.each(outcomes)("handles invalid %s output on PostgreSQL", async (test) => {
 	await withDatabase(async (db) => checkInvalidOutput(test, () => PostgresDurableEngine.open(db)));
 });
+
+it("inherits trace context and enforces the strictest requested child ownership on reuse", async () => {
+	await withDatabase(async (db) => {
+		const worker = await PostgresDurableEngine.open(db, { concurrency: 1, notifyChannel: false });
+		const trace = { traceparent: "parent-context" };
+		const manual = { ...finished, supervision: "manual" as const };
+		const strict = { ...finished, name: "owned", supervision: "drain" as const };
+		const message = (error: unknown) => (error instanceof Error ? error.message : "unexpected");
+		try {
+			worker.register({
+				workflows: [
+					manual,
+					strict,
+					{
+						name: "manual",
+						supervision: "manual",
+						async run(wf) {
+							const first = await wf.startChild("a", child);
+							const shared = await wf.startChild("b", child);
+							const required = await wf.startChild("strict", {
+								...child,
+								workflow: strict.name,
+								runId: "owned",
+							});
+							return [
+								first.runId,
+								shared.runId,
+								required.runId,
+								await wf
+									.startChild("wrong", {
+										...child,
+										workflow: strict.name,
+										runId: "owned",
+										parentClosePolicy: "abandon",
+									})
+									.then(() => null, message),
+								await wf.startChild("unknown", { ...child, version: 4 }).then(() => null, message),
+							];
+						},
+					},
+					{
+						name: parent.workflow,
+						async run(wf) {
+							const adopted = { ...child, runId: "adopted" };
+							await wf.startChild("admit", adopted);
+							return [
+								(await wf.startChild("again", adopted)).runId,
+								await wf.startChild("other", child).then(() => null, message),
+								await wf
+									.startChild("change", { ...adopted, parentClosePolicy: "abandon" })
+									.then(() => null, message),
+							];
+						},
+					},
+				],
+				activities: {},
+			});
+			await worker.startRun({ ...parent, workflow: "manual", runId: "origin", trace });
+			expect(await worker.waitForRun("origin", AbortSignal.timeout(5000))).toEqual({
+				status: "completed",
+				value: ["c", "c", "owned", expect.stringContaining("different ownership"), "Unknown workflow: child v4"],
+			});
+			expect((await db.query("SELECT trace_json FROM tome_engine_runs WHERE run_id='c'")).rows).toEqual([
+				{ trace_json: JSON.stringify(trace) },
+			]);
+			await worker.startRun(parent);
+			expect(await worker.waitForRun(parent.runId, AbortSignal.timeout(5000))).toEqual({
+				status: "completed",
+				value: [
+					"adopted",
+					expect.stringContaining("different ownership"),
+					expect.stringContaining("different ownership"),
+				],
+			});
+		} finally {
+			await worker.close();
+		}
+	});
+});
+
+it("uses a winner recorded by a child after the parent loaded its journal", async () => {
+	await withDatabase(async (db) => {
+		const worker = await PostgresDurableEngine.open(db, { notifyChannel: false });
+		const recorded = { runId: "second", outcome: { status: "completed", value: "second" } };
+		const entered = Promise.withResolvers<void>();
+		const ready = Promise.withResolvers<void>();
+		try {
+			worker.register({
+				workflows: [
+					{ ...finished, run: async (wf) => wf.runId },
+					{
+						name: parent.workflow,
+						async run(wf) {
+							if (!wf.waitForAnyChild) throw new Error("missing child selection");
+							entered.resolve();
+							await ready.promise;
+							return wf.waitForAnyChild("pick", ["first", "second"]);
+						},
+					},
+				],
+				activities: {},
+			});
+			for (const runId of ["first", "second"]) {
+				await worker.startRun({ ...child, runId });
+				await worker.waitForRun(runId, AbortSignal.timeout(5000));
+			}
+			await worker.startRun(parent);
+			await entered.promise;
+			await db.query(
+				"INSERT INTO tome_engine_journal (run_id,step_key,kind,status,value_json,created_at) VALUES ($1,'wait_any_child:pick','wait_any_child','ok',$2,1)",
+				[parent.runId, JSON.stringify(recorded)],
+			);
+			ready.resolve();
+			expect(await worker.waitForRun(parent.runId, AbortSignal.timeout(5000))).toEqual({
+				status: "completed",
+				value: recorded,
+			});
+		} finally {
+			ready.resolve();
+			await worker.close();
+		}
+	});
+});

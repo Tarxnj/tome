@@ -322,6 +322,8 @@ export interface FileSystem {
 	cwd: string;
 	absolutePath(path: string, context: Context): Promise<Result<string, FileError>>;
 	joinPath(parts: string[], context: Context): Promise<Result<string, FileError>>;
+	/** Case rules for identity comparisons, including paths that do not exist yet. Omission means case-sensitive. */
+	pathCaseSensitive?(path: string, context: Context): Promise<Result<boolean, FileError>>;
 	readTextFile(path: string, context: Context): Promise<Result<string, FileError>>;
 	openTextLineReader(path: string, context: Context): Promise<Result<TextLineReader, FileError>>;
 	readTextLines(path: string, options: {
@@ -372,30 +374,31 @@ Private members are omitted. Public and protected declarations retain their Type
 | `cwd` | [Source](../../../../packages/environments/src/filesystem.ts#L118) |
 | `absolutePath` | [Source](../../../../packages/environments/src/filesystem.ts#L119) |
 | `joinPath` | [Source](../../../../packages/environments/src/filesystem.ts#L120) |
-| `readTextFile` | [Source](../../../../packages/environments/src/filesystem.ts#L121) |
-| `openTextLineReader` | [Source](../../../../packages/environments/src/filesystem.ts#L122) |
-| `readTextLines` | [Source](../../../../packages/environments/src/filesystem.ts#L123) |
-| `readBinaryFile` | [Source](../../../../packages/environments/src/filesystem.ts#L128) |
-| `openBinaryReader` | [Source](../../../../packages/environments/src/filesystem.ts#L129) |
-| `writeFile` | [Source](../../../../packages/environments/src/filesystem.ts#L134) |
-| `appendFile` | [Source](../../../../packages/environments/src/filesystem.ts#L135) |
-| `truncateFile` | [Source](../../../../packages/environments/src/filesystem.ts#L136) |
-| `flushFile` | [Source](../../../../packages/environments/src/filesystem.ts#L137) |
-| `flushDir` | [Source](../../../../packages/environments/src/filesystem.ts#L139) |
-| `renameFile` | [Source](../../../../packages/environments/src/filesystem.ts#L140) |
-| `fileInfo` | [Source](../../../../packages/environments/src/filesystem.ts#L141) |
-| `listDir` | [Source](../../../../packages/environments/src/filesystem.ts#L142) |
-| `openFileSearch` | [Source](../../../../packages/environments/src/filesystem.ts#L143) |
-| `listFiles` | [Source](../../../../packages/environments/src/filesystem.ts#L148) |
-| `openDirReader` | [Source](../../../../packages/environments/src/filesystem.ts#L153) |
-| `watch` | [Source](../../../../packages/environments/src/filesystem.ts#L154) |
-| `canonicalPath` | [Source](../../../../packages/environments/src/filesystem.ts#L159) |
-| `exists` | [Source](../../../../packages/environments/src/filesystem.ts#L160) |
-| `createDir` | [Source](../../../../packages/environments/src/filesystem.ts#L161) |
-| `remove` | [Source](../../../../packages/environments/src/filesystem.ts#L166) |
-| `createTempDir` | [Source](../../../../packages/environments/src/filesystem.ts#L171) |
-| `createTempFile` | [Source](../../../../packages/environments/src/filesystem.ts#L172) |
-| `cleanup` | [Source](../../../../packages/environments/src/filesystem.ts#L176) |
+| `pathCaseSensitive` | [Source](../../../../packages/environments/src/filesystem.ts#L122) |
+| `readTextFile` | [Source](../../../../packages/environments/src/filesystem.ts#L123) |
+| `openTextLineReader` | [Source](../../../../packages/environments/src/filesystem.ts#L124) |
+| `readTextLines` | [Source](../../../../packages/environments/src/filesystem.ts#L125) |
+| `readBinaryFile` | [Source](../../../../packages/environments/src/filesystem.ts#L130) |
+| `openBinaryReader` | [Source](../../../../packages/environments/src/filesystem.ts#L131) |
+| `writeFile` | [Source](../../../../packages/environments/src/filesystem.ts#L136) |
+| `appendFile` | [Source](../../../../packages/environments/src/filesystem.ts#L137) |
+| `truncateFile` | [Source](../../../../packages/environments/src/filesystem.ts#L138) |
+| `flushFile` | [Source](../../../../packages/environments/src/filesystem.ts#L139) |
+| `flushDir` | [Source](../../../../packages/environments/src/filesystem.ts#L141) |
+| `renameFile` | [Source](../../../../packages/environments/src/filesystem.ts#L142) |
+| `fileInfo` | [Source](../../../../packages/environments/src/filesystem.ts#L143) |
+| `listDir` | [Source](../../../../packages/environments/src/filesystem.ts#L144) |
+| `openFileSearch` | [Source](../../../../packages/environments/src/filesystem.ts#L145) |
+| `listFiles` | [Source](../../../../packages/environments/src/filesystem.ts#L150) |
+| `openDirReader` | [Source](../../../../packages/environments/src/filesystem.ts#L155) |
+| `watch` | [Source](../../../../packages/environments/src/filesystem.ts#L156) |
+| `canonicalPath` | [Source](../../../../packages/environments/src/filesystem.ts#L161) |
+| `exists` | [Source](../../../../packages/environments/src/filesystem.ts#L162) |
+| `createDir` | [Source](../../../../packages/environments/src/filesystem.ts#L163) |
+| `remove` | [Source](../../../../packages/environments/src/filesystem.ts#L168) |
+| `createTempDir` | [Source](../../../../packages/environments/src/filesystem.ts#L173) |
+| `createTempFile` | [Source](../../../../packages/environments/src/filesystem.ts#L174) |
+| `cleanup` | [Source](../../../../packages/environments/src/filesystem.ts#L178) |
 
 Referenced declarations: [`BinaryReader`](filesystem.md#symbol-binaryreader), [`Context`](../spine/context/index.md#symbol-context), [`DirReader`](filesystem.md#symbol-dirreader), [`FileChange`](filesystem.md#symbol-filechange), [`FileError`](filesystem.md#symbol-fileerror), [`FileInfo`](filesystem.md#symbol-fileinfo), [`FileListing`](filesystem.md#symbol-filelisting), [`FileSearch`](filesystem.md#symbol-filesearch), [`FileSearchOptions`](filesystem.md#symbol-filesearchoptions), [`FileWatcher`](filesystem.md#symbol-filewatcher), [`ListFilesOptions`](filesystem.md#symbol-listfilesoptions), [`Result`](result.md#symbol-result), [`TextLineReader`](filesystem.md#symbol-textlinereader), [`WatchTarget`](filesystem.md#symbol-watchtarget).
 

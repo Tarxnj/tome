@@ -1,3 +1,4 @@
+import { Type } from "typebox";
 import { expect, test, vi } from "vitest";
 import { bedrockRequest, bedrockSimpleOptions } from "../src/api/bedrock/request.ts";
 import { fauxAssistantMessage } from "../src/providers/faux.ts";
@@ -19,6 +20,7 @@ const model: Model<"bedrock-converse-stream"> = {
 function assistant(content: AssistantMessage["content"], selected = model): AssistantMessage {
 	return { ...fauxAssistantMessage(content), api: selected.api, provider: selected.provider, model: selected.id };
 }
+const read = { name: "read", description: "Read", parameters: Type.Object({}) };
 const image: ImageContent = { type: "image", data: "AA==", mimeType: "image/png" };
 
 test("Bedrock skips an imported history entry with an unknown role without losing surrounding messages", () => {
@@ -45,6 +47,7 @@ test("Bedrock normalizes blank user and tool text without losing subsequent mess
 	const messages = bedrockRequest(
 		model,
 		normalizeContext({
+			tools: [read],
 			messages: [
 				{ role: "user", content: [{ type: "text", text: " \n" }], timestamp: 0 },
 				assistant([
@@ -87,6 +90,7 @@ test("Bedrock omits blank assistant content and empty redacted signatures", () =
 				assistant([
 					{ type: "text", text: " " },
 					{ type: "thinking", thinking: " " },
+					{ type: "thinking", thinking: "\n", thinkingSignature: "signed" },
 				]),
 				assistant([
 					{ type: "text", text: "answer" },
@@ -111,6 +115,7 @@ test("Claude error-result images are attached after the error rather than inside
 	const messages = bedrockRequest(
 		model,
 		normalizeContext({
+			tools: [read],
 			messages: [
 				assistant([{ type: "toolCall", id: "failed", name: "read", arguments: {} }]),
 				{
@@ -216,4 +221,14 @@ test("invalid redacted signatures are ignored but decoder failures propagate", (
 	} finally {
 		decoder.mockRestore();
 	}
+});
+
+test("simple thinking retains custom budgets for adaptive models and yields to a tiny answer window", () => {
+	const context = normalizeContext({ messages: [] });
+	const options = { reasoning: "high" as const, thinkingBudgets: { high: 2048 } };
+	const adaptive = bedrockSimpleOptions({ ...model, id: "anthropic.claude-opus-4-8" }, context, options);
+	expect(adaptive.thinkingBudgets).toEqual({ high: 2048 });
+	const bounded = bedrockSimpleOptions({ ...model, maxTokens: 512 }, context, options);
+	expect(bounded.maxTokens).toBeLessThanOrEqual(512);
+	expect(bounded.reasoning).toBeUndefined();
 });

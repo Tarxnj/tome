@@ -5,9 +5,9 @@ import { createServer, type ServerResponse } from "node:http";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { getProviderEnvValue } from "../../utils/provider-env.ts";
-import { oauthErrorHtml, oauthPageHeaders, oauthSuccessHtml } from "../../utils/oauth-page.ts";
+import { oauthErrorHtml, oauthSuccessHtml } from "../../utils/oauth-page.ts";
 import type { OAuthAuth, OAuthCredential, ProviderAuthInteraction, LoginOptions } from "../auth-provider.ts";
-import { invalidOAuthResponse } from "./callback-server.ts";
+import { invalidOAuthResponse, sendCallbackPage } from "./callback-server.ts";
 import { generatePKCE } from "./pkce.ts";
 
 const redirect = "http://127.0.0.1:1455/auth/callback";
@@ -94,28 +94,25 @@ async function listenForRegistration(state: string, signal?: AbortSignal) {
 	const result = Promise.withResolvers<DeviceRegistration>();
 	void result.promise.catch(() => {});
 	const onAbort = () => result.reject(new Error("Login cancelled"));
-	const send = (response: ServerResponse, status: number, html: string) => {
-		response.writeHead(status, oauthPageHeaders);
-		response.end(html);
-	};
 	let pending: ServerResponse | undefined;
 	const server = createServer((request, response) => {
 		try {
-			if (!request.url) return send(response, 404, oauthErrorHtml("Callback route not found."));
+			if (!request.url) return sendCallbackPage(response, 404, oauthErrorHtml("Callback route not found."));
 			const url = new URL(request.url, redirect);
-			if (url.pathname !== "/auth/callback") return send(response, 404, oauthErrorHtml("Callback route not found."));
+			if (url.pathname !== "/auth/callback")
+				return sendCallbackPage(response, 404, oauthErrorHtml("Callback route not found."));
 			const error = url.searchParams.get("error");
 			if (request.method !== "GET" && !(request.method === "POST" && error))
-				return send(response, 404, oauthErrorHtml("Callback route not found."));
-			if (pending) return send(response, 409, oauthErrorHtml("This sign-in has already been handled."));
+				return sendCallbackPage(response, 404, oauthErrorHtml("Callback route not found."));
+			if (pending) return sendCallbackPage(response, 409, oauthErrorHtml("This sign-in has already been handled."));
 			if (
 				invalidOAuthResponse(url.searchParams) ||
 				(url.searchParams.has("state") && url.searchParams.get("state") !== state)
 			)
-				return send(response, 400, oauthErrorHtml("Invalid authorization response."));
+				return sendCallbackPage(response, 400, oauthErrorHtml("Invalid authorization response."));
 			// A provider may omit state on a denial.
 			if (error) {
-				send(response, 400, oauthErrorHtml("ChatGPT was not connected.", oauthErrorCode(error)));
+				sendCallbackPage(response, 400, oauthErrorHtml("ChatGPT was not connected.", oauthErrorCode(error)));
 				result.reject(new Error(`ChatGPT authorization failed${oauthErrorDetail({ error })}`));
 				return;
 			}
@@ -123,12 +120,12 @@ async function listenForRegistration(state: string, signal?: AbortSignal) {
 			try {
 				value = registration(url.searchParams, state);
 			} catch (error) {
-				return send(response, 400, oauthErrorHtml(formatThrownValue(error)));
+				return sendCallbackPage(response, 400, oauthErrorHtml(formatThrownValue(error)));
 			}
 			pending = response;
 			result.resolve(value);
 		} catch {
-			send(response, 500, oauthErrorHtml("Could not process the callback."));
+			sendCallbackPage(response, 500, oauthErrorHtml("Could not process the callback."));
 		}
 	});
 	await new Promise<void>((resolve, reject) => {
@@ -150,8 +147,17 @@ async function listenForRegistration(state: string, signal?: AbortSignal) {
 		close(connected: boolean) {
 			if (pending) {
 				if (connected)
-					send(pending, 200, oauthSuccessHtml("ChatGPT is connected. You can close this tab and return to tome."));
-				else send(pending, 502, oauthErrorHtml("Couldn’t connect to ChatGPT. Return to tome and try again."));
+					sendCallbackPage(
+						pending,
+						200,
+						oauthSuccessHtml("ChatGPT is connected. You can close this tab and return to tome."),
+					);
+				else
+					sendCallbackPage(
+						pending,
+						502,
+						oauthErrorHtml("Couldn’t connect to ChatGPT. Return to tome and try again."),
+					);
 			}
 			signal?.removeEventListener("abort", onAbort);
 			server.close();

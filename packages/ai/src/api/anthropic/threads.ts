@@ -22,8 +22,15 @@ registerSessionResourceCleanup((session) => {
 	else checkpoints.clear();
 });
 
-export function isAnthropicThreadDisabled(session: string | undefined): boolean {
-	return !!session && checkpoints.get(session) === "disabled";
+export function activeThreadSession(session: string | undefined): string | undefined {
+	return session && checkpoints.get(session) !== "disabled" ? session : undefined;
+}
+export function withoutThreadBeta(full: MessageParams): MessageParams {
+	const fallback = { ...full };
+	const betas = full.betas?.filter((beta) => beta !== "message-threads-2026-08-12");
+	if (betas?.length) fallback.betas = betas;
+	else delete fallback.betas;
+	return fallback;
 }
 
 function remember(session: string, value: Checkpoint | "disabled"): void {
@@ -31,8 +38,10 @@ function remember(session: string, value: Checkpoint | "disabled"): void {
 	checkpoints.delete(session);
 	checkpoints.set(session, value);
 	if (checkpoints.size > 10000) {
-		const first = checkpoints.keys().next();
-		if (!first.done) checkpoints.delete(first.value);
+		for (const oldest of checkpoints.keys()) {
+			checkpoints.delete(oldest);
+			break;
+		}
 	}
 }
 function fingerprint(
@@ -133,11 +142,7 @@ export async function sendAnthropicThread(
 			const thread: PendingThread = { session: prepared.session, body: { ...full, thread: { type: "create" } } };
 			return { response: await send(thread.body), thread };
 		}
-		const filteredBetas = full.betas?.filter((beta) => beta !== "message-threads-2026-08-12");
-		const fallbackBody: MessageParams = { ...full };
-		if (filteredBetas && filteredBetas.length > 0) fallbackBody.betas = filteredBetas;
-		else delete fallbackBody.betas;
-		const response = await send(fallbackBody);
+		const response = await send(withoutThreadBeta(full));
 		remember(prepared.session, "disabled");
 		return { response };
 	}

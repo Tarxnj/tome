@@ -1,4 +1,12 @@
 export default {
+	"This module changed in another tab. Select the file again to review the update.":
+		"Ce module a changé dans un autre onglet. Sélectionnez à nouveau le fichier pour vérifier la mise à jour.",
+	"Add controls only": "Ajouter uniquement les commandes d’interface",
+	"Keep your layout. This module can add commands and add or replace individual controls.":
+		"Gardez votre disposition. Ce module peut ajouter des commandes et ajouter ou remplacer des contrôles individuels.",
+	"All workspaces on this device": "Tous les espaces de travail sur cet appareil",
+	"Could not load controls from {name}.": "Impossible de charger les contrôles de {name}.",
+	"Manage plugins": "Gérer les modules",
 	"Apply workspace to": "Appliquer l’espace de travail à",
 	"All projects using this module will get the update.": "Tous les projets qui utilisent ce module seront mis à jour.",
 	"Keep current assignments": "Conserver les affectations actuelles",
@@ -14,8 +22,6 @@ export default {
 	Actions: "Actions",
 	Activity: "Activité",
 	"Agent not found": "Agent introuvable",
-	"Allow the first pending request in this chat once":
-		"Autoriser une fois la première demande en attente dans cette discussion",
 	Approvals: "Approbations",
 	"Ask before acting": "Demander avant d’agir",
 	"Ask before file edits, commands and browser actions. Apps and policies can still require confirmation.":
@@ -63,7 +69,6 @@ export default {
 		"Recherche indisponible dans l’historique. Les commandes locales et les discussions récentes restent disponibles.",
 	"Create SQLite backups, export or import archives":
 		"Créer des sauvegardes SQLite, exporter ou importer des archives",
-	"Decline the first pending request in this chat": "Refuser la première demande en attente dans cette discussion",
 	"Default workspace directory": "Dossier de travail par défaut",
 	"Describe your task…": "Décrivez votre tâche…",
 	"Each chat has its own files and terminal. The browser and connected apps are shared.":

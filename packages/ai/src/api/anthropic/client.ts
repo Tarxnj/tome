@@ -29,10 +29,10 @@ export function anthropicRetention(options: AnthropicOptions): CacheRetention {
 		options.cacheRetention ?? (getProviderEnvValue("TOME_CACHE_RETENTION", options.env) === "long" ? "long" : "short")
 	);
 }
-function authenticated(key: string | undefined, headers: ProviderHeaders | undefined): boolean {
+function authenticated(key: string | undefined, headers: ProviderHeaders): boolean {
 	return (
 		!!key ||
-		Object.entries(headers ?? {}).some(
+		Object.entries(headers).some(
 			([name, value]) =>
 				["authorization", "x-api-key", "cf-aig-authorization"].includes(name.toLowerCase()) && !!value?.trim(),
 		)

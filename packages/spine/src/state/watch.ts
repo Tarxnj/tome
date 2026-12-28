@@ -144,20 +144,18 @@ export class NativeWatch<Value> implements NativeWatchHandle<Value> {
 		return next;
 	}
 	#pending(): void {
-		if (!this.#started || this.#terminal || this.#running || this.#scheduled) return;
+		const listener = this.#listener;
+		if (!listener || this.#running || this.#scheduled) return;
 		this.#scheduled = true;
 		queueMicrotask(() => {
 			this.#scheduled = false;
-			void this.#drain();
+			void this.#drain(listener);
 		});
 	}
-	async #drain(): Promise<void> {
-		if (this.#terminal || this.#running || !this.#started) return;
+	async #drain(listener: WatchListener<NativeWatchCall<Value>>): Promise<void> {
 		this.#running = true;
 		try {
 			while (this.#terminal === undefined) {
-				const listener = this.#listener;
-				if (listener === undefined) break;
 				const next = this.#consume();
 				if (next === undefined) {
 					if (this.#finishing) this.#finish(ended);
@@ -204,3 +202,5 @@ export class NativeWatch<Value> implements NativeWatchHandle<Value> {
 		this.#closed.resolve(finalEnd);
 	}
 }
+
+export { coalesceReload } from "./reload.ts";

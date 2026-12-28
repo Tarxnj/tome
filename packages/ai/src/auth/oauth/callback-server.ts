@@ -31,8 +31,9 @@ export function manualCode(input: string): { code?: string; state?: string } {
 	if (!text) return {};
 	const url = URL.parse(text);
 	if (!url && !text.includes("code=")) {
-		const [code = "", state] = text.split("#", 2);
-		return state === undefined ? { code } : { code, state };
+		const separator = text.indexOf("#");
+		if (separator < 0) return { code: text };
+		return { code: text.slice(0, separator), state: text.slice(separator + 1).replace(/#.*$/s, "") };
 	}
 	const query = url?.searchParams ?? new URLSearchParams(text.slice(text.indexOf("?") + 1).split("#", 1)[0]);
 	if (invalidOAuthResponse(query) || query.has("error")) return {};
@@ -45,6 +46,16 @@ function loginFailure(cause: unknown): Error {
 	return cause instanceof Error ? cause : new Error(typeof cause === "string" ? cause : "Login failed", { cause });
 }
 
+// The browser can go away while a provider is exchanging credentials.
+export function sendCallbackPage(response: ServerResponse, status: number, html: string): void {
+	if (response.destroyed) return;
+	try {
+		response.writeHead(status, oauthPageHeaders);
+		response.end(html);
+	} catch {
+		response.destroy();
+	}
+}
 export async function startOAuthCallbackServer<T>({
 	providerName,
 	signal,
@@ -71,39 +82,35 @@ export async function startOAuthCallbackServer<T>({
 		else waiting.resolve(result.value);
 	};
 	const abort = () => finish({ error: new Error("Login cancelled") });
-	const send = (response: ServerResponse, status: number, html: string) => {
-		response.writeHead(status, oauthPageHeaders);
-		response.end(html);
-	};
 	const handle = async (request: IncomingMessage, response: ServerResponse) => {
 		try {
 			const url = new URL(request.url ?? "/", "http://localhost");
 			if (request.method !== "GET" || url.pathname !== path) {
-				send(response, 404, oauthErrorHtml("Callback route not found."));
+				sendCallbackPage(response, 404, oauthErrorHtml("Callback route not found."));
 				return;
 			}
 			if (invalidOAuthResponse(url.searchParams)) {
-				send(response, 400, oauthErrorHtml("Invalid authorization response."));
+				sendCallbackPage(response, 400, oauthErrorHtml("Invalid authorization response."));
 				return;
 			}
 			if (state !== undefined && url.searchParams.get("state") !== state) {
-				send(response, 400, oauthErrorHtml("State mismatch."));
+				sendCallbackPage(response, 400, oauthErrorHtml("State mismatch."));
 				return;
 			}
 			if (claimed || settled) {
-				send(response, 409, oauthErrorHtml("This sign-in has already been handled."));
+				sendCallbackPage(response, 409, oauthErrorHtml("This sign-in has already been handled."));
 				return;
 			}
 			const error = url.searchParams.get("error");
 			if (error) {
 				const detail = oauthErrorCode(error) ?? "Sign-in was declined";
 				finish({ error: new Error(`${providerName} authorization failed: ${detail}`) });
-				send(response, 400, oauthErrorHtml(`${providerName} authorization failed.`, detail));
+				sendCallbackPage(response, 400, oauthErrorHtml(`${providerName} authorization failed.`, detail));
 				return;
 			}
 			const code = url.searchParams.get("code");
 			if (!code) {
-				send(response, 400, oauthErrorHtml("Missing authorization code."));
+				sendCallbackPage(response, 400, oauthErrorHtml("Missing authorization code."));
 				return;
 			}
 			// Claim before the exchange awaits so a second callback cannot mint another credential.
@@ -113,29 +120,21 @@ export async function startOAuthCallbackServer<T>({
 				value = await complete(code);
 			} catch (error) {
 				finish({ error: loginFailure(error) });
-				return send(
+				return sendCallbackPage(
 					response,
 					502,
 					oauthErrorHtml(`Couldn’t connect to ${providerName}. Return to tome and try again.`),
 				);
 			}
-			if (settled) return send(response, 409, oauthErrorHtml("This sign-in is no longer active."));
+			if (settled) return sendCallbackPage(response, 409, oauthErrorHtml("This sign-in is no longer active."));
 			finish({ value });
-			send(
+			sendCallbackPage(
 				response,
 				200,
 				oauthSuccessHtml(`${providerName} is connected. You can close this tab and return to tome.`),
 			);
 		} catch {
-			try {
-				if (!response.headersSent && !response.destroyed) {
-					send(response, 400, oauthErrorHtml("Invalid callback request."));
-				} else if (!response.destroyed) {
-					response.destroy();
-				}
-			} catch {
-				response.destroy();
-			}
+			sendCallbackPage(response, 400, oauthErrorHtml("Invalid callback request."));
 		}
 	};
 	const server = createServer((request, response) => {

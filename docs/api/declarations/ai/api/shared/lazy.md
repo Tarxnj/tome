@@ -8,7 +8,7 @@ Source: [`packages/ai/src/api/shared/lazy.ts`](../../../../../../packages/ai/src
 
 Kind: interface.
 
-[Source declaration](../../../../../../packages/ai/src/api/shared/lazy.ts#L67).
+[Source declaration](../../../../../../packages/ai/src/api/shared/lazy.ts#L84).
 
 ```ts
 export interface LazyApiCapabilities {
@@ -23,8 +23,8 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `fetchDeferred` | [Source](../../../../../../packages/ai/src/api/shared/lazy.ts#L68) |
-| `cancelDeferred` | [Source](../../../../../../packages/ai/src/api/shared/lazy.ts#L69) |
+| `fetchDeferred` | [Source](../../../../../../packages/ai/src/api/shared/lazy.ts#L85) |
+| `cancelDeferred` | [Source](../../../../../../packages/ai/src/api/shared/lazy.ts#L86) |
 
 ## Symbol `LazyStreamObserver`
 
@@ -54,7 +54,7 @@ Referenced declarations: [`AssistantMessage`](../../message-types.md#symbol-assi
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/ai/src/api/shared/lazy.ts#L71).
+[Source declaration](../../../../../../packages/ai/src/api/shared/lazy.ts#L88).
 
 ```ts
 export declare function lazyApi(load: () => Promise<ProviderStreams>, capabilities?: LazyApiCapabilities): ProviderStreams;

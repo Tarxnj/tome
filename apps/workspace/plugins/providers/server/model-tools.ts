@@ -42,7 +42,7 @@ const target = {
 	provider: label,
 	model: label,
 	imageIds: Type.Optional(
-		Type.Array(Type.String({ pattern: "^att-[a-f0-9]{8}-[a-f0-9]{3}$" }), { maxItems: 4, uniqueItems: true }),
+		Type.Array(Type.String({ pattern: "^att-[a-f0-9]{8}[-a-f0-9][a-f0-9]{3}$" }), { maxItems: 4, uniqueItems: true }),
 	),
 };
 

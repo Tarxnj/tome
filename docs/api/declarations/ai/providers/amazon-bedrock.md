@@ -8,7 +8,7 @@ Source: [`packages/ai/src/providers/amazon-bedrock.ts`](../../../../../packages/
 
 Kind: function.
 
-[Source declaration](../../../../../packages/ai/src/providers/amazon-bedrock.ts#L87).
+[Source declaration](../../../../../packages/ai/src/providers/amazon-bedrock.ts#L131).
 
 ```ts
 export declare function amazonBedrockProvider(): Provider<"bedrock-converse-stream">;

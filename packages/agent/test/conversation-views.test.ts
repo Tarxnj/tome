@@ -246,3 +246,62 @@ describe("conversation views", () => {
 		await expect(chat.watchView()).rejects.toThrow("closed");
 	});
 });
+
+it("preserves live thinking, compaction and the next retry when a client returns mid-run", async () => {
+	const store = await openNodeSqliteStore(":memory:");
+	const runtime = createRuntime({ models: createModels(), store, ownsStore: true });
+	try {
+		const chat = await runtime.createConversation();
+		const conversationId = chat.id;
+		const runId = "run";
+		const meta = { conversationId, runId };
+		await chat.submit({ type: "write", entry: { kind: "first" } });
+		const [row] = (await chat.snapshot()).entries;
+		if (!row) throw Error("expected initial entry");
+		await store.admitSubmission(
+			conversationId,
+			{ type: "input", content: "go" },
+			{ now: 1, runIdFactory: () => runId },
+		);
+		await store.putProgress(conversationId, runId, "model", {
+			kind: "model",
+			stepKey: "model",
+			attempt: 1,
+			message: fauxAssistantMessage("older response"),
+		});
+		runtime.stream.publish({ type: "run_start", ...meta });
+		runtime.stream.publish({
+			type: "compaction_start",
+			conversationId,
+			runId: "summary",
+			reason: "threshold",
+			blocking: false,
+		});
+		runtime.stream.publish({
+			type: "assistant_event",
+			...meta,
+			seq: 1,
+			event: { type: "thinking_start", contentIndex: 0, partial: fauxAssistantMessage("new draft") },
+		});
+		runtime.stream.publish({ type: "run_start", ...meta });
+		const live = await chat.watchView({ after: row.id });
+		expect(live.value.activeRun?.runId).toBe(runId);
+		expect(live.value.live).toMatchObject({
+			thinkingActive: true,
+			compaction: { runId: "summary", mode: "background" },
+		});
+		expect(live.value.live.generation?.content).toMatchObject([{ text: "new draft" }]);
+		await live.stop();
+		runtime.stream.publish({ type: "retry_scheduled", ...meta, attempt: 1, retryAt: 300, error: "private details" });
+		const retry = await chat.watchView();
+		expect(retry.value.live).toEqual({
+			runId,
+			tools: [],
+			compaction: { runId: "summary", mode: "background" },
+			retry: { attempt: 1, retryAt: 300 },
+		});
+		await retry.stop();
+	} finally {
+		await runtime.close();
+	}
+});

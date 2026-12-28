@@ -1,13 +1,12 @@
 import type { Navigate } from "@/lib/workspace-routes";
 import { useLabels, useLanguage } from "@/lib/language";
 import { useMachineList } from "../../execution/web/machine-list";
-import { OptionalAppSchema, AppServiceSchema } from "@tome/shared";
+import { OptionalAppSchema, AppServiceSchema, type BootstrapData, type OptionalApp } from "@tome/shared";
 import { Type } from "typebox";
 import { TrustedModules } from "./trusted-modules";
 import { useLayout } from "../../workspace/web/layout";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { PortForwards } from "../../execution/web/port-forwards";
-import type { BootstrapData, OptionalApp } from "@tome/shared";
 import { requestData } from "@/lib/http-client";
 import { isPairedDevice } from "@/lib/session-token";
 import { Switch, Button } from "@/components/ui/primitives";

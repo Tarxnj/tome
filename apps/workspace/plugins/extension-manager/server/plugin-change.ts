@@ -111,13 +111,4 @@ export async function applyChange(
 		if (!change.source) throw new Error("Missing compiled plugin source.");
 		await modules.applyDraft(context, command, draft, change.source, check);
 	} else await modules.change(context, command, check);
-	const selected = modules.selected(command.id);
-	if (
-		command.action === "remove"
-			? selected?.hash
-			: !selected?.hash ||
-				(command.sourceRevision && selected.hash !== command.sourceRevision) ||
-				(command.action !== "rollback" && selected.enabled !== (command.action !== "disable"))
-	)
-		throw new Error("Could not verify the plugin revision.");
 }

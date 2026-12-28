@@ -59,7 +59,11 @@ export async function deliverSignal<T extends EngineJsonValue>(
 		validated,
 		now,
 	);
-	if (inserted === 0) return "duplicate" as const;
+	if (inserted === 0) {
+		const prior = await tx.get(`SELECT 1 FROM ${prefix}signals WHERE run_id = ? AND signal = ? AND key = ?`, ...key);
+		if (!prior) throw new Error("Could not save signal");
+		return "duplicate" as const;
+	}
 	if (row.status === "suspended" && row.waiting_signals_json !== null) {
 		const subs = decodeSignalSubscriptions(row.waiting_signals_json);
 		if (subs.some((s) => s.signal === options.signal && s.key === options.key)) {

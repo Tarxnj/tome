@@ -6,7 +6,7 @@ import { acquireDatabase, queuedDatabase, type BrowserSqliteOptions } from "./sq
 function isTransientHandleContention(error: unknown): boolean {
 	if (error === null || typeof error !== "object") return false;
 	const name = "name" in error && typeof error.name === "string" ? error.name : "";
-	const message = "message" in error && typeof error.message === "string" ? error.message : String(error);
+	const message = "message" in error && typeof error.message === "string" ? error.message : "";
 	return (
 		name === "NoModificationAllowedError" ||
 		message.includes("NoModificationAllowedError") ||

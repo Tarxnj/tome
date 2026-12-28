@@ -9,6 +9,18 @@
 	"types": "./dist/index.d.ts",
 	"sideEffects": false,
 	"exports": {
+		"./jobs": {
+			"source": "./src/jobs/index.ts",
+			"types": "./dist/jobs/index.d.ts",
+			"import": "./dist/jobs/index.js",
+			"default": "./dist/jobs/index.js"
+		},
+		"./objects": {
+			"source": "./src/objects/index.ts",
+			"types": "./dist/objects/index.d.ts",
+			"import": "./dist/objects/index.js",
+			"default": "./dist/objects/index.js"
+		},
 		"./files": {
 			"source": "./src/files/node.ts",
 			"types": "./dist/files/node.d.ts",
@@ -46,6 +58,12 @@
 			"default": "./dist/index.js"
 		},
 		"./package.json": "./package.json",
+		"./plugins/node": {
+			"source": "./src/host/modules.ts",
+			"types": "./dist/host/modules.d.ts",
+			"import": "./dist/host/modules.js",
+			"default": "./dist/host/modules.js"
+		},
 		"./plugins": {
 			"source": "./src/host/plugins.ts",
 			"types": "./dist/host/plugins.d.ts",
@@ -53,16 +71,22 @@
 			"default": "./dist/host/plugins.js"
 		},
 		"./host": {
-			"source": "./src/host/index.ts",
-			"types": "./dist/host/index.d.ts",
-			"import": "./dist/host/index.js",
-			"default": "./dist/host/index.js"
+			"source": "./src/host/node.ts",
+			"types": "./dist/host/node.d.ts",
+			"import": "./dist/host/node.js",
+			"default": "./dist/host/node.js"
 		},
 		"./protocol": {
 			"source": "./src/transport/protocol.ts",
 			"types": "./dist/transport/protocol.d.ts",
 			"import": "./dist/transport/protocol.js",
 			"default": "./dist/transport/protocol.js"
+		},
+		"./web": {
+			"source": "./src/client/web.ts",
+			"types": "./dist/client/web.d.ts",
+			"import": "./dist/client/web.js",
+			"default": "./dist/client/web.js"
 		},
 		"./client": {
 			"source": "./src/client/index.ts",
@@ -178,6 +202,12 @@
 			"import": "./dist/http/compression.js",
 			"default": "./dist/http/compression.js"
 		},
+		"./http/fetch": {
+			"source": "./src/http/fetch.ts",
+			"types": "./dist/http/fetch.d.ts",
+			"import": "./dist/http/fetch.js",
+			"default": "./dist/http/fetch.js"
+		},
 		"./http": {
 			"source": "./src/http/index.ts",
 			"types": "./dist/http/index.d.ts",
@@ -245,6 +275,20 @@
 		"@tome/telemetry": "0.0.1",
 		"get-east-asian-width": "1.7.0",
 		"typebox": "1.4.9"
+	},
+	"peerDependencies": {
+		"esbuild": "^0.28.2"
+	},
+	"peerDependenciesMeta": {
+		"esbuild": {
+			"optional": true
+		}
+	},
+	"devDependencies": {
+		"@types/react": "^19.3.4",
+		"@types/react-dom": "^19.1.5",
+		"react": "^19.1.0",
+		"react-dom": "^19.1.0"
 	},
 	"engines": {
 		"node": ">=22.19.0 <26 || >=26.15.1"

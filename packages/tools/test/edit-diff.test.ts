@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { editDiffLines } from "../src/coding/edit-diff-lines.ts";
 import { applyEdits, generateDiffString } from "../src/coding/edit-diff.ts";
 
 const replace = (oldText: string, newText = "revised") => ({ oldText, newText });
@@ -49,6 +50,12 @@ test("keeps distinct line breaks when edits bring a lone CR and an LF together",
 	expect(applyEdits("a\rb\nc", [replace("b", ""), replace("\nc", "z")], "mixed")).toBe("a\rz");
 });
 
+test("uses the preceding local line ending when appending at the end of a line", () => {
+	for (const eol of ["\r", "\n", "\r\n"]) {
+		expect(applyEdits(`a${eol}end at b`, [replace("b", "b\nc")], "draft")).toBe(`a${eol}end at b${eol}c`);
+	}
+});
+
 test("keeps literal CR and LF conversions", () => {
 	expect(applyEdits("a\nb", [replace("a", "a\r")], "unix")).toBe("a\r\nb");
 	expect(applyEdits("a\r\nb", [replace("a\r", "a")], "windows")).toBe("a\nb");
@@ -58,20 +65,28 @@ test("keeps literal CR and LF conversions", () => {
 test("shows both sides of separate changes with correct numbering and bounded context", () => {
 	const oldText = "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\n";
 	const newText = "a\nb\nC\nextra\nd\ne\nf\ng\nH\ni\nj\n";
-	const { firstChangedLine, diff } = generateDiffString(oldText, newText, 1);
+	const changes = editDiffLines(oldText, newText);
+	const { firstChangedLine, diff } = generateDiffString(changes, 1);
 	expect(firstChangedLine).toBe(3);
 	expect(diff).toMatch(/-\s*3 c/);
 	expect(diff).toMatch(/\+\s*4 extra/);
 	expect(diff).toMatch(/-\s*8 h/);
 	expect(diff).toMatch(/\+\s*9 H/);
 	expect(diff).not.toContain("5 e");
-	expect(generateDiffString(oldText, newText, 0).diff).not.toContain("2 b");
-	expect(generateDiffString(oldText, newText, 3).diff).toContain("5 e");
-	expect(generateDiffString(oldText, oldText)).toEqual({ diff: "", firstChangedLine: undefined });
+	expect(generateDiffString(changes, 0).diff).not.toContain("2 b");
+	expect(generateDiffString(changes, 3).diff).toContain("5 e");
+	expect(generateDiffString(editDiffLines(oldText, oldText))).toStrictEqual({ diff: "" });
 });
 
 test.each(["\r\n", "\n", "\r", ""])("uses the preceding line ending %j for a multiline edit at EOF", (ending) => {
 	const prefix = ending ? `header${ending}` : "";
 	const changed = applyEdits(`${prefix}last`, [replace("last", "alpha\nbeta")], "draft");
 	expect(changed).toBe(`${prefix}alpha${ending || "\n"}beta`);
+});
+
+test("keeps whole blank edges and rejects whitespace that normalizes to nothing", () => {
+	expect(applyEdits("  \r\n“Hello”\r\n   ", [replace(' \n"Hello"\n ')], "draft")).toBe("revised");
+	expect(() => applyEdits("sample", [replace("   ")], "draft")).toThrow(/Could not find/);
+	expect(() => applyEdits("“hi” note\r\n“hi” ", [replace('"hi" ')], "draft")).toThrow(/2 occurrences/);
+	expect(applyEdits("start\rlast", [replace("last", "a\nb")], "draft")).toBe("start\ra\rb");
 });

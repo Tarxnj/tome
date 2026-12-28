@@ -88,7 +88,8 @@ export async function createMcpExtension(
 				description: remoteTool.description || `Call MCP tool "${remoteTool.name}" on ${serverName}`,
 				...visibility,
 				async execute(args, api) {
-					const result = await client.callTool(remoteTool.name, isRecord(args) ? args : {}, {
+					if (!isRecord(args)) throw new TypeError("MCP tool arguments must be an object.");
+					const result = await client.callTool(remoteTool.name, args, {
 						signal: api.signal,
 						onProgress: mcpProgressWriter(api.output),
 					});

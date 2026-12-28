@@ -1,3 +1,4 @@
+import { emitToolDelta } from "../../internal/assistant-message.ts";
 import { optionalJson } from "../../internal/optional-json.ts";
 import { tokenCount, usageFromTokens } from "../../internal/usage.ts";
 import type {
@@ -42,7 +43,7 @@ import {
 	resolveGrammarConstrainedSampling,
 	resolveJsonSchemaStrictSampling,
 } from "../shared/constrained-sampling.ts";
-import { transformMessages } from "../shared/transform-messages.ts";
+import { transformMessages, wireCallId } from "../shared/transform-messages.ts";
 
 export interface OpenAIResponsesStreamOptions {
 	onProviderStreamEvent?: StreamOptions["onProviderStreamEvent"];
@@ -196,7 +197,8 @@ function renderResponsesTranscript<A extends Api>(
 			.replace(/_+$/, "") || `call_${shortHash(part)}`;
 	const messages = transformMessages(transcript.messages, model, (id, _target, source) => {
 		if (!allowedToolCallProviders.has(model.provider) || !id.includes("|")) return bounded(id);
-		const [call = "", item = ""] = id.split("|");
+		const call = wireCallId(id);
+		const item = wireCallId(id.slice(call.length + 1));
 		const prefix = item.startsWith("ctc_") ? "ctc_" : "fc_";
 		let replayId =
 			source.api !== model.api || source.provider !== model.provider ? `${prefix}${shortHash(item)}` : bounded(item);
@@ -328,10 +330,11 @@ function renderResponsesTranscript<A extends Api>(
 							content: [{ type: "output_text", text: sanitizeSurrogates(block.text), annotations: [] }],
 						});
 					} else {
-						const [callId = "", rawId] = block.id.split("|");
+						const callId = wireCallId(block.id);
+						const rawId = wireCallId(block.id.slice(callId.length + 1));
 						const property = options.grammarToolInputProperties?.get(block.name);
 						const prefix = property === undefined ? "fc_" : "ctc_";
-						const id = (sameApi && !sameModel) || !rawId?.startsWith(prefix) ? undefined : rawId;
+						const id = (sameApi && !sameModel) || !rawId.startsWith(prefix) ? undefined : rawId;
 						const namespace = sameModel && block.namespace !== undefined ? { namespace: block.namespace } : {};
 						// Replayed calls must match completed server items to retain the reasoning prefix.
 						const replay = { status: "completed" as const, ...namespace };
@@ -372,7 +375,7 @@ function renderResponsesTranscript<A extends Api>(
 					: "function_call_output";
 				result.push({
 					type,
-					call_id: message.toolCallId.split("|")[0] ?? "",
+					call_id: wireCallId(message.toolCallId),
 					output: toolOutput(model, message.content),
 				});
 				break;
@@ -466,9 +469,10 @@ export async function processResponsesStream<A extends Api>(
 		});
 		return slot;
 	};
-	const toolDelta = (slot: Extract<StreamSlot, { kind: "toolCall" }>, delta: string | undefined) => {
-		if (delta !== undefined)
-			stream.push({ type: "toolcall_delta", contentIndex: slot.index, delta, partial: output });
+	const endTool = ({ block, index }: Extract<StreamSlot, { kind: "toolCall" }>, namespace?: string) => {
+		if (namespace !== undefined) block.namespace = namespace;
+		unfinished.delete(block);
+		stream.push({ type: "toolcall_end", contentIndex: index, toolCall: block, partial: output });
 	};
 	const grammarDelta = (slot: Extract<StreamSlot, { kind: "toolCall" }>, value: string, close: boolean) => {
 		const input = slot.input;
@@ -481,7 +485,7 @@ export async function processResponsesStream<A extends Api>(
 			delta = input.unsent + (delta ?? "");
 			input.unsent = "";
 		}
-		toolDelta(slot, delta);
+		emitToolDelta(stream, output, slot.index, delta);
 	};
 	const recordMetadata = (response: Terminal) => {
 		const removals = Array.isArray(response.input_transformations)
@@ -620,14 +624,14 @@ export async function processResponsesStream<A extends Api>(
 				if (slot?.kind === "toolCall" && slot.input.kind === "json") {
 					const delta = responseText(event.delta);
 					slot.block.arguments = slot.input.arguments.append(delta);
-					toolDelta(slot, delta);
+					emitToolDelta(stream, output, slot.index, delta);
 				}
 				break;
 			case "response.function_call_arguments.done":
 				if (slot?.kind === "toolCall" && slot.input.kind === "json") {
 					const replaced = slot.input.arguments.replace(responseText(event.arguments));
 					slot.block.arguments = replaced.arguments;
-					if (replaced.delta) toolDelta(slot, replaced.delta);
+					if (replaced.delta) emitToolDelta(stream, output, slot.index, replaced.delta);
 				}
 				break;
 			case "response.custom_tool_call_input.delta":
@@ -683,28 +687,14 @@ export async function processResponsesStream<A extends Api>(
 				} else if (current?.kind === "toolCall" && item.type === "function_call" && current.input.kind === "json") {
 					if (item.arguments) current.input.arguments.replace(item.arguments);
 					Object.assign(current.block, current.input.arguments.finish());
-					if (item.namespace !== undefined) current.block.namespace = item.namespace;
-					unfinished.delete(current.block);
-					stream.push({
-						type: "toolcall_end",
-						contentIndex: current.index,
-						toolCall: current.block,
-						partial: output,
-					});
+					endTool(current, item.namespace);
 				} else if (
 					current?.kind === "toolCall" &&
 					item.type === "custom_tool_call" &&
 					current.input.kind === "custom"
 				) {
 					grammarDelta(current, item.input, true);
-					if (item.namespace !== undefined) current.block.namespace = item.namespace;
-					unfinished.delete(current.block);
-					stream.push({
-						type: "toolcall_end",
-						contentIndex: current.index,
-						toolCall: current.block,
-						partial: output,
-					});
+					endTool(current, item.namespace);
 				} else break;
 				slots.delete(event.output_index);
 				break;
@@ -748,16 +738,10 @@ export async function processResponsesStream<A extends Api>(
 					content: current.block.text,
 					partial: output,
 				});
-			} else if (current.kind === "toolCall") {
+			} else {
 				if (current.input.kind === "json") Object.assign(current.block, current.input.arguments.finish());
 				else grammarDelta(current, current.input.jsonBuffer.input, true);
-				unfinished.delete(current.block);
-				stream.push({
-					type: "toolcall_end",
-					contentIndex: current.index,
-					toolCall: current.block,
-					partial: output,
-				});
+				endTool(current);
 			}
 			slots.delete(outputIndex);
 		}

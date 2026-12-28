@@ -8,7 +8,7 @@ Source: [`packages/agent/src/tools/tool-execution.ts`](../../../../../packages/a
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L95).
+[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L89).
 
 ```ts
 export type GateSleep = {
@@ -23,7 +23,7 @@ Referenced declarations: [`ToolSignalSubscription`](tool-execution.md#symbol-too
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L105).
+[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L99).
 
 ```ts
 type MemoValue<T> = T extends null | boolean | number | string ? T : [T] extends [JsonValue] ? T : T extends (...args: never[]) => unknown ? never : T extends object ? {
@@ -37,7 +37,7 @@ Referenced declarations: [`JsonValue`](../../spine/json.md#symbol-jsonvalue).
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L48).
+[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L42).
 
 ```ts
 export type NestedCallOptions = {
@@ -52,7 +52,7 @@ export type NestedCallOptions = {
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L67).
+[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L61).
 
 ```ts
 export type NestedToolCall = {
@@ -67,7 +67,7 @@ Referenced declarations: [`Context`](../../spine/context/index.md#symbol-context
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L56).
+[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L50).
 
 ```ts
 export type NestedToolExecutionResult = ToolExecutionResult & {
@@ -87,7 +87,7 @@ Referenced declarations: [`JsonObject`](../../spine/json.md#symbol-jsonobject), 
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L193).
+[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L170).
 
 ```ts
 export type ToolArgs<P extends object> = P extends TSchema ? Static<P> : P;
@@ -97,7 +97,7 @@ export type ToolArgs<P extends object> = P extends TSchema ? Static<P> : P;
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L29).
+[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L23).
 
 ```ts
 export type ToolControl = {
@@ -111,7 +111,7 @@ export type ToolControl = {
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L22).
+[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L16).
 
 ```ts
 export type ToolDiagnostic = {
@@ -125,10 +125,10 @@ export type ToolDiagnostic = {
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L116).
+[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L110).
 
 ```ts
-export type ToolExecutionApi<D = unknown, C = unknown> = {
+export type ToolExecutionApi<D = unknown, C = unknown> = ConversationAccess & {
 	readonly conversationId: ConversationId;
 	readonly runId: string;
 	readonly callId: string;
@@ -141,8 +141,6 @@ export type ToolExecutionApi<D = unknown, C = unknown> = {
 	readonly wake?: ToolWake;
 	agent(context?: Context): Promise<ResolvedAgent>;
 	now(): number;
-	entry(id: EntryId, context?: Context): Promise<EntryRecord | undefined>;
-	entries(query?: Omit<EntryQuery, "conversationId">, limit?: number, cursor?: Cursor, context?: Context): Promise<Page<EntryRecord, Cursor>>;
 	/** Available when the engine supports activity-owned children.
 	 * Keys are scoped to this tool call. Replay reuses the first child's input and result.
 	 */
@@ -156,13 +154,6 @@ export type ToolExecutionApi<D = unknown, C = unknown> = {
 	};
 	diagnostic(diagnostic: ToolDiagnostic): void;
 	details(value: D): void;
-	getState<T = JsonValue>(namespace: string, context?: Context): Promise<T | undefined>;
-	putState<T = JsonValue>(namespace: string, value: T, options?: {
-		readonly forkPolicy?: ForkStatePolicy;
-	}, context?: Context): Promise<void>;
-	readState<T>(state: StateDefinition<T>, context?: Context): Promise<T>;
-	writeState<T>(state: StateDefinition<T>, value: T, context?: Context): Promise<void>;
-	updateState<T>(state: StateDefinition<T>, updater: (current: T) => T, context?: Context): Promise<T>;
 	getMemo<T = JsonValue>(key: string, context?: Context): Promise<T | undefined>;
 	putMemo<T = JsonValue>(key: string, value: T & MemoValue<T>, options?: {
 		readonly ifAbsent?: boolean;
@@ -188,13 +179,13 @@ export type ToolExecutionApi<D = unknown, C = unknown> = {
 };
 ```
 
-Referenced declarations: [`ChildRunOptions`](../../core/engine/durable-engine.md#symbol-childrunoptions), [`Context`](../../spine/context/index.md#symbol-context), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`Cursor`](../conversations/conversation-records.md#symbol-cursor), [`EngineJsonValue`](../../core/engine/durable-engine.md#symbol-enginejsonvalue), [`EntryId`](../conversations/record-ids.md#symbol-entryid), [`EntryQuery`](../conversations/conversation-records.md#symbol-entryquery), [`EntryRecord`](../conversations/conversation-records.md#symbol-entryrecord), [`ExecutionEnv`](../../environments/execution-env.md#symbol-executionenv), [`ForkStatePolicy`](../conversations/conversation-records.md#symbol-forkstatepolicy), [`JsonObject`](../../spine/json.md#symbol-jsonobject), [`JsonValue`](../../spine/json.md#symbol-jsonvalue), [`MemoValue`](tool-execution.md#symbol-memovalue), [`Models`](../../ai/model-registry.md#symbol-models), [`NestedCallOptions`](tool-execution.md#symbol-nestedcalloptions), [`NestedToolCall`](tool-execution.md#symbol-nestedtoolcall), [`NestedToolExecutionResult`](tool-execution.md#symbol-nestedtoolexecutionresult), [`Page`](../conversations/conversation-records.md#symbol-page), [`RegistrySnapshot`](../extensions/agent-extension.md#symbol-registrysnapshot), [`ResolvedAgent`](../extensions/agent-extension.md#symbol-resolvedagent), [`RunOutcome`](../../core/engine/durable-engine.md#symbol-runoutcome), [`ShellOutputSkip`](../../environments/shell.md#symbol-shelloutputskip), [`ShellOutputWindow`](../../environments/shell.md#symbol-shelloutputwindow), [`StateDefinition`](../conversations/conversation-records.md#symbol-statedefinition), [`ToolDiagnostic`](tool-execution.md#symbol-tooldiagnostic), [`ToolWake`](tool-input.md#symbol-toolwake).
+Referenced declarations: [`ChildRunOptions`](../../core/engine/durable-engine.md#symbol-childrunoptions), [`Context`](../../spine/context/index.md#symbol-context), [`ConversationAccess`](../conversations/state.md#symbol-conversationaccess), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`EngineJsonValue`](../../core/engine/durable-engine.md#symbol-enginejsonvalue), [`ExecutionEnv`](../../environments/execution-env.md#symbol-executionenv), [`ForkStatePolicy`](../conversations/conversation-records.md#symbol-forkstatepolicy), [`JsonObject`](../../spine/json.md#symbol-jsonobject), [`JsonValue`](../../spine/json.md#symbol-jsonvalue), [`MemoValue`](tool-execution.md#symbol-memovalue), [`Models`](../../ai/model-registry.md#symbol-models), [`NestedCallOptions`](tool-execution.md#symbol-nestedcalloptions), [`NestedToolCall`](tool-execution.md#symbol-nestedtoolcall), [`NestedToolExecutionResult`](tool-execution.md#symbol-nestedtoolexecutionresult), [`RegistrySnapshot`](../extensions/agent-extension.md#symbol-registrysnapshot), [`ResolvedAgent`](../extensions/agent-extension.md#symbol-resolvedagent), [`RunOutcome`](../../core/engine/durable-engine.md#symbol-runoutcome), [`ShellOutputSkip`](../../environments/shell.md#symbol-shelloutputskip), [`ShellOutputWindow`](../../environments/shell.md#symbol-shelloutputwindow), [`ToolDiagnostic`](tool-execution.md#symbol-tooldiagnostic), [`ToolWake`](tool-input.md#symbol-toolwake).
 
 ## Symbol `ToolExecutionResult`
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L36).
+[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L30).
 
 ```ts
 export type ToolExecutionResult<D = JsonValue, Output = JsonValue> = {
@@ -215,7 +206,7 @@ Referenced declarations: [`JsonValue`](../../spine/json.md#symbol-jsonvalue), [`
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L101).
+[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L95).
 
 ```ts
 export type ToolHookCall = ToolCall & {
@@ -232,7 +223,7 @@ Referenced declarations: [`ToolCall`](../../ai/message-types.md#symbol-toolcall)
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L226).
+[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L203).
 
 ```ts
 export type ToolNamespace = {
@@ -248,7 +239,7 @@ export type ToolNamespace = {
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L76).
+[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L70).
 
 ```ts
 export type ToolPark<C = JsonValue> = {
@@ -274,7 +265,7 @@ Referenced declarations: [`JsonValue`](../../spine/json.md#symbol-jsonvalue), [`
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L196).
+[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L173).
 
 ```ts
 export type ToolRegistration<P extends object = object, D = unknown, C = unknown, Schema extends TSchema = TSchema> = Tool<P> & {
@@ -304,7 +295,7 @@ Referenced declarations: [`Context`](../../spine/context/index.md#symbol-context
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L73).
+[Source declaration](../../../../../packages/agent/src/tools/tool-execution.ts#L67).
 
 ```ts
 export type ToolSignalSubscription = SignalSubscription;

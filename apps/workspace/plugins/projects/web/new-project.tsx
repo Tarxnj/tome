@@ -1,9 +1,8 @@
 import { useLabels } from "@/lib/language";
 import { useMachineList } from "../../execution/web/machine-list";
-import { AgentSchema } from "@tome/shared";
+import { AgentSchema, type Agent } from "@tome/shared";
 import { FolderInput } from "../../workspace/web/folder-input";
 import { useQueryClient } from "@tanstack/react-query";
-import type { Agent } from "@tome/shared";
 import { useState } from "react";
 import { Button, Input, Modal } from "@/components/ui/primitives";
 import { requestData } from "@/lib/http-client";

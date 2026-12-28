@@ -53,6 +53,7 @@ async function executeShell(
 			throw new Error("Invalid timeout: must be a finite number of seconds");
 		if (timeout > 2_147_483.647) throw new Error("Invalid timeout: maximum is 2147483.647 seconds");
 	}
+	context.abortSignal?.throwIfAborted();
 	const env = requireEnv(api);
 	const execution: BashExecution = {
 		command: options?.commandPrefix ? `${options.commandPrefix}\n${args.command}` : args.command,
@@ -63,6 +64,7 @@ async function executeShell(
 	await options?.prepare?.(execution, api, context);
 	let result: Awaited<ReturnType<typeof env.exec>> | undefined;
 	for (const command of commands(execution.command)) {
+		context.abortSignal?.throwIfAborted();
 		result = await env.exec(
 			command,
 			{

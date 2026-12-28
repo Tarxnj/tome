@@ -1,10 +1,12 @@
 import { memoryObservations, trackSignalWait } from "./memory-observations.ts";
 import { MemoryRunQueue } from "./memory-run-queue.ts";
 import {
+	cancelledOutcome,
 	cancelMemoryRun,
 	readMemoryRun,
 	waitForMemoryRun,
 	closeMemoryRuns,
+	assertMemoryRunOpen,
 	assertNoWaitCycle,
 	memoryWait,
 	sleepUntil,
@@ -89,11 +91,7 @@ export class ReplayTestEngine implements DurableEngine {
 		related: (a, b) => this.#isAncestor(b.runId, a.parentRunId) || this.#isAncestor(a.runId, b.parentRunId),
 		changed: () => this.#observations.changed(),
 		execute: (run) => this.#drive(run),
-		cancel: (run) =>
-			this.#complete(run, {
-				status: "cancelled",
-				...(run.cancelReason === undefined ? {} : { reason: run.cancelReason }),
-			}),
+		cancel: (run) => this.#complete(run, cancelledOutcome(run)),
 	});
 	readonly #crashAfterActivity = new Set<string>();
 	readonly #signalScope = createAsyncScope<{ readonly run: ReplayRun; readonly signal: AbortSignal }>();
@@ -223,8 +221,10 @@ export class ReplayTestEngine implements DurableEngine {
 				yielded = true;
 				throw new ReplayYield();
 			};
-			const checkYielded = (): void => {
+			const assertCurrentAttempt = (): void => {
+				assertMemoryRunOpen(run);
 				if (yielded) throw new ReplayYield();
+				replayAbort.signal.throwIfAborted();
 			};
 
 			const track = <T>(promise: Promise<T>): Promise<T> => {
@@ -250,7 +250,7 @@ export class ReplayTestEngine implements DurableEngine {
 						return currentSignal();
 					},
 					async now(stepKey: string): Promise<number> {
-						checkYielded();
+						assertCurrentAttempt();
 						const jk = `now:${stepKey}`;
 						recordKey(jk);
 						const cached = run.journal.get(jk);
@@ -261,7 +261,7 @@ export class ReplayTestEngine implements DurableEngine {
 						return value;
 					},
 					async uuid(stepKey: string): Promise<string> {
-						checkYielded();
+						assertCurrentAttempt();
 						const jk = `uuid:${stepKey}`;
 						recordKey(jk);
 						const cached = run.journal.get(jk);
@@ -272,7 +272,7 @@ export class ReplayTestEngine implements DurableEngine {
 						return value;
 					},
 					async step(stepKey: string, activityName: string, input: EngineJsonValue, options?: StepOptions) {
-						checkYielded();
+						assertCurrentAttempt();
 						const jk = `step:${stepKey}`;
 						recordKey(jk);
 						const cached = run.journal.get(jk);
@@ -316,7 +316,7 @@ export class ReplayTestEngine implements DurableEngine {
 						);
 					},
 					async sleepUntil(stepKey: string, timestampMs: number): Promise<void> {
-						checkYielded();
+						assertCurrentAttempt();
 						const wakeAt = resolveWakeAt(stepKey, timestampMs);
 						const jk = `sleep:${stepKey}`;
 						recordKey(jk);
@@ -336,7 +336,7 @@ export class ReplayTestEngine implements DurableEngine {
 						targets: readonly SignalSubscription[],
 						options?: { readonly deadlineMs?: number },
 					): Promise<SignalWake<T>> {
-						checkYielded();
+						assertCurrentAttempt();
 						const { subscriptions, deadlineMs } = snapshotSignalWait(stepKey, targets, options);
 						const jk = `signal:${stepKey}`;
 						recordKey(jk);
@@ -347,7 +347,6 @@ export class ReplayTestEngine implements DurableEngine {
 
 						const work = (async (): Promise<SignalWake<T>> => {
 							for (;;) {
-								if (run.outcome !== undefined) throw new Error(`Run ${run.runId} settled`);
 								sig.throwIfAborted();
 
 								const wake = run.signals.read<T>(jk, subscriptions, deadlineMs, engine.#now());
@@ -379,7 +378,7 @@ export class ReplayTestEngine implements DurableEngine {
 									};
 									const onAbort = () => {
 										cleanup();
-										reject(sig.reason ?? new Error("Aborted"));
+										reject(sig.reason);
 									};
 									run.waiters.add(doneWait);
 									sig.addEventListener("abort", onAbort, { once: true });
@@ -398,9 +397,12 @@ export class ReplayTestEngine implements DurableEngine {
 						})();
 						return track(work);
 					},
-					withCleanup: (fn) => runCleanup(engine.#closeController.signal, makeContext, fn),
+					async withCleanup(fn) {
+						assertMemoryRunOpen(run);
+						return runCleanup(engine.#closeController.signal, makeContext, fn);
+					},
 					async nonCancellable<T>(fn: () => Promise<T>): Promise<T> {
-						checkYielded();
+						assertCurrentAttempt();
 						return runCleanup(
 							engine.#closeController.signal,
 							(signal) => signal,
@@ -411,14 +413,17 @@ export class ReplayTestEngine implements DurableEngine {
 						stepKey: string,
 						options: ChildRunOptions<I>,
 					): Promise<ChildRunHandle<R>> {
-						checkYielded();
+						assertCurrentAttempt();
 						const jk = `child:${stepKey}`;
 						recordKey(jk);
 						const work = (async (): Promise<ChildRunHandle<R>> => {
-							if (!run.journal.has(jk)) {
+							const cached = run.journal.get(jk);
+							let recordedRunId: string;
+							if (cached?.kind === "ok" && typeof cached.value === "string") recordedRunId = cached.value;
+							else {
 								currentSignal().throwIfAborted();
 
-								const childId = await startMemoryChild(
+								recordedRunId = await startMemoryChild(
 									engine.#runs,
 									run,
 									options,
@@ -426,11 +431,8 @@ export class ReplayTestEngine implements DurableEngine {
 									(id) => engine.#isAncestor(id, run.runId),
 									engine.#startRunInternal.bind(engine),
 								);
-								run.journal.set(jk, { kind: "ok", value: childId });
+								run.journal.set(jk, { kind: "ok", value: recordedRunId });
 							}
-							const entry = run.journal.get(jk);
-							const recordedRunId =
-								entry?.kind === "ok" && typeof entry.value === "string" ? entry.value : options.runId;
 							return {
 								runId: recordedRunId,
 								result: () =>
@@ -452,7 +454,7 @@ export class ReplayTestEngine implements DurableEngine {
 						stepKey: string,
 						runId: string,
 					): Promise<RunOutcome<R>> {
-						checkYielded();
+						assertCurrentAttempt();
 						const jk = `wait-child:${stepKey}`;
 						recordKey(jk);
 						const cached = run.journal.get(jk);
@@ -477,7 +479,7 @@ export class ReplayTestEngine implements DurableEngine {
 						stepKey: string,
 						runIds: readonly string[],
 					): Promise<ChildRunSelection<R>> {
-						checkYielded();
+						assertCurrentAttempt();
 						if (runIds.length === 0) throw new Error("waitForAnyChild requires at least one run");
 						const jk = `wait-any-child:${stepKey}`;
 						recordKey(jk);
@@ -516,7 +518,7 @@ export class ReplayTestEngine implements DurableEngine {
 						return track(engine.#wait(run, jk, { kind: "children", runIds: [...runIds] }, () => work));
 					},
 					async version(changeId: string, minSupported: number, maxSupported: number): Promise<number> {
-						checkYielded();
+						assertCurrentAttempt();
 						const gate = workflowVersionGate(run.definition.name, changeId, minSupported, maxSupported);
 						seenThisReplay.add(gate.key);
 						const cached = run.journal.get(gate.key);
@@ -538,7 +540,7 @@ export class ReplayTestEngine implements DurableEngine {
 				}
 				if (yielded) continue;
 				outcome = run.controller.signal.aborted
-					? { status: "cancelled", ...(run.cancelReason === undefined ? {} : { reason: run.cancelReason }) }
+					? cancelledOutcome(run)
 					: {
 							status: "completed",
 							value: value === undefined ? null : copyJson(value, { omitUndefinedProperties: true }),
@@ -551,14 +553,9 @@ export class ReplayTestEngine implements DurableEngine {
 				if (yielded || error instanceof ReplayYield) {
 					continue;
 				}
-				if (run.controller.signal.aborted) {
-					outcome = {
-						status: "cancelled",
-						...(run.cancelReason === undefined ? {} : { reason: run.cancelReason }),
-					};
-				} else {
-					outcome = { status: "failed", error: extractErrorMeta(error) };
-				}
+				outcome = run.controller.signal.aborted
+					? cancelledOutcome(run)
+					: { status: "failed", error: extractErrorMeta(error) };
 			}
 		}
 
@@ -578,8 +575,6 @@ export class ReplayTestEngine implements DurableEngine {
 	}
 
 	#publishTerminal(run: ReplayRun, outcome: RunOutcome): void {
-		for (const wake of [...run.waiters]) wake();
-		run.waiters.clear();
 		run.blocked.clear();
 		run.done.resolve(outcome);
 		this.#observations.changed();

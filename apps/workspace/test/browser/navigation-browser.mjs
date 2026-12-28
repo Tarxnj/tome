@@ -29,8 +29,13 @@ import {
 } from "../../plugins/workspace/test/workspace-recovery.browser.mjs";
 import { chromiumOptions, collectPage, createTestHost, webDistDir } from "./browser-host.mjs";
 
-export const navigationWidths = [1360, 390];
-export async function checkNavigation(width) {
+export const navigationChecks = [1360, 390].flatMap((width) => [
+	{ width, area: "conversations", check: checkConversations },
+	{ width, area: "device settings", check: checkDeviceSettings },
+	{ width, area: "project recovery", check: checkProjectRecovery },
+]);
+
+export async function checkNavigation({ width, check }) {
 	const browser = await chromium.launch(chromiumOptions);
 	try {
 		const fixture = await createTestHost({ webDistDir });
@@ -51,40 +56,9 @@ export async function checkNavigation(width) {
 			const errors = [];
 			page.on("pageerror", (e) => errors.push(e.message));
 			page.setDefaultTimeout(7500);
-			await checkDeletion(page, host);
-			await checkDefaultModel(page, host);
-			await checkDelayedCreate(page, host);
-			await checkSearch(page, host, model);
-			await checkWorkspaceRecovery(page, host);
-			await checkForkIntent(page, host, model);
-			await checkReadOnlyCommand(page, host);
-			await checkAttachmentCommands(page, host);
-			await checkRetry(page, host, model);
-			await checkModelDeadline(page, host, model);
-			await checkChatActions(page, host, model);
-			await checkConnectionControls(page, host);
-			await checkToolAccess(page, host, model);
-			await checkAppearance(page, host);
-			if (width === 1360) await checkPhotoUpgrade(page, host);
-			await checkWorkspaceFiles(page, host);
-			await checkDevicePanels(page, host);
-			await checkHostRecovery(page, host);
-			await checkBlockedStorage(page, host);
-			await checkWorkspaceStartup(page, host);
+			await check(page, host, model, width);
 			await collectPage(page);
 			await page.close();
-			const recovery = await browser.newPage(viewport);
-			recovery.on("pageerror", (e) => errors.push(e.message));
-			recovery.setDefaultTimeout(7500);
-			await checkHomeProgress(recovery, host, model);
-			await checkSkillUpdates(recovery, host);
-			await checkPausedProject(recovery, host);
-			await checkProjectOptions(recovery, host);
-			await checkForwardedApp(recovery, host);
-			await checkSocketRecovery(recovery, host);
-			await checkVoiceControls(recovery, host, model);
-			await collectPage(recovery);
-			await recovery.close();
 			assert.deepEqual(errors, []);
 		} finally {
 			await fixture.dispose();
@@ -94,4 +68,40 @@ export async function checkNavigation(width) {
 	}
 }
 
-if (import.meta.main) for (const width of navigationWidths) await checkNavigation(width);
+async function checkConversations(page, host, model) {
+	await checkDeletion(page, host);
+	await checkDefaultModel(page, host);
+	await checkDelayedCreate(page, host);
+	await checkSearch(page, host, model);
+	await checkWorkspaceRecovery(page, host);
+	await checkForkIntent(page, host, model);
+	await checkReadOnlyCommand(page, host);
+	await checkAttachmentCommands(page, host);
+	await checkRetry(page, host, model);
+	await checkModelDeadline(page, host, model);
+	await checkChatActions(page, host, model);
+}
+
+async function checkDeviceSettings(page, host, model, width) {
+	await checkConnectionControls(page, host);
+	await checkToolAccess(page, host, model);
+	await checkAppearance(page, host);
+	if (width === 1360) await checkPhotoUpgrade(page, host);
+	await checkWorkspaceFiles(page, host);
+	await checkDevicePanels(page, host);
+	await checkHostRecovery(page, host);
+	await checkBlockedStorage(page, host);
+	await checkWorkspaceStartup(page, host);
+}
+
+async function checkProjectRecovery(page, host, model) {
+	await checkHomeProgress(page, host, model);
+	await checkSkillUpdates(page, host);
+	await checkPausedProject(page, host);
+	await checkProjectOptions(page, host);
+	await checkForwardedApp(page, host);
+	await checkSocketRecovery(page, host);
+	await checkVoiceControls(page, host, model);
+}
+
+if (import.meta.main) for (const item of navigationChecks) await checkNavigation(item);

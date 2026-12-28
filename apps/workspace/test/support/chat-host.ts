@@ -36,7 +36,12 @@ export function useChatHost() {
 			fetch(live.url + path, { ...init, headers: { "x-tome-token": live.token, ...init.headers } });
 		return { live, faux, call };
 	}
-	async function currentCapabilities({ live, faux }: Awaited<ReturnType<typeof start>>, channelId: string) {
+	async function currentCapabilities(
+		{ live, faux }: Awaited<ReturnType<typeof start>>,
+		channelId: string,
+		submit: () => Promise<unknown> = () =>
+			live.runtime.sendMessage(channelId, { content: "Which actions are available?" }),
+	) {
 		let captured: { prompt: string; tools: string[] } | undefined;
 		faux.setResponses([
 			(context) => {
@@ -49,7 +54,7 @@ export function useChatHost() {
 				return fauxAssistantMessage("Checked.");
 			},
 		]);
-		await live.runtime.sendMessage(channelId, { content: "Which actions are available?" });
+		await submit();
 		return vi.waitFor(
 			async () => {
 				if (!captured || (await live.runtime.isChannelRunning(channelId)))

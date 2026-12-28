@@ -32,35 +32,39 @@ On the host, **Settings → Devices** groups paired devices, configured SSH mach
 
 1. On the computer, open **Settings → Devices**. On a managed Linux desktop, turn on **Keep running in background** to keep using tome after closing the window. Confirm **Start background host** and wait for tome to reconnect. The same switch is under **Settings → Workspace defaults**.
 2. Install [Tailscale](https://tailscale.com/download) on both devices. Sign in to the same private network and check that both devices are connected. The host account needs access to the `tailscale` command.
-3. On the computer, open **Settings → Devices → Pair a phone** and choose **Connect Tailscale**. If tome can’t find the command, use **Get Tailscale** and then **Check again**. If prompted to **Allow HTTPS in Tailscale**, approve the request for this computer, then return and select **Try again**.
+3. In **Settings → Devices**, select **Connect Tailscale**. If the command is missing, use **Get Tailscale**, install it and select **Check again**. Complete any [approval steps](#if-setup-stops).
 4. When you see **Tailscale connected**, scan the QR code with your phone camera. To use a Home Screen icon, [add it and open it](#install-on-iphone-or-android) before entering the code.
 5. Choose **Get pairing code** on the computer. On the phone, enter the eight digits, optionally rename **My phone** and tap **Pair this device**. The code works once for five minutes. Check for **Phone paired** and your device name on the computer.
 
 ### If setup stops
 
-| What you see on the computer                      | What to do                                                                                                                                                                                  |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Start the Tailscale service**                   | Open Tailscale. On Linux with systemd, run `sudo systemctl start tailscaled` on the host. Choose **Try again**.                                                                             |
-| **Check Tailscale permissions**                   | Ask the computer administrator to review [operator access][operator] for the account running tome. An operator can manage Tailscale on this computer.                                       |
-| **Sign in to Tailscale** or **Turn on Tailscale** | Open Tailscale and connect. On Linux, expand **Connect on Linux** and run the displayed command in a terminal on the host. Open any sign-in link there and return to **Connect Tailscale**. |
-| **Approve this computer**                         | Ask the private network owner to approve the mini PC, then try again.                                                                                                                       |
-| **Tailscale is starting**                         | Let the service finish starting and retry.                                                                                                                                                  |
-| **Allow private HTTPS**                           | [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) needs MagicDNS and HTTPS. The network owner may need to enable them and permit private access on port 443.           |
-| **Code accepted**                                 | Open tome again in the same browser or Home Screen app. If the form reappears, allow cookies for this site. Revoke the waiting device on the computer and get a fresh code.                 |
+**Allow Tailscale access** means this Linux account needs permission to manage Tailscale Serve. [Operator access][operator] lets the account change Tailscale settings across the computer, including outside tome. On a shared or managed computer, ask the administrator first.
+
+- If you want to grant that permission, select **Allow and connect** on a supported Linux desktop. Approve the system prompt. tome retries the private connection after approval. Enter your password only in the system prompt.
+- If you prefer the terminal or the prompt is unavailable, open a terminal on the host as the account that runs tome. Copy the command from Devices (`sudo tailscale set --operator="$USER"`), run it and select **Try again**. If another account is already the operator, ask the administrator before changing it.
+
+| What you see                                      | What to do                                                                                                                                                                                                                                                  |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Start the Tailscale service**                   | Open Tailscale. On Linux with systemd, run `sudo systemctl start tailscaled` on the host. Choose **Try again**.                                                                                                                                             |
+| **Sign in to Tailscale** or **Turn on Tailscale** | Open Tailscale and connect. On Linux, run `sudo tailscale up` and follow any sign-in link in the terminal. Return to **Connect Tailscale**.                                                                                                                 |
+| **Approve this computer**                         | Ask the private network owner to approve the mini PC, then try again.                                                                                                                                                                                       |
+| **Tailscale is starting**                         | Let the service finish starting and retry.                                                                                                                                                                                                                  |
+| **Allow private HTTPS**                           | Choose **Allow HTTPS in Tailscale** if offered. Approve the request for this host, then choose **Try again**. [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) requires MagicDNS, HTTPS and permission to reach the host on port 443. |
+| **Code accepted**                                 | Open tome again in the same browser or Home Screen app. If the form reappears, allow cookies for this site. Revoke the waiting device on the computer and get a fresh code.                                                                                 |
 
 [operator]: https://tailscale.com/docs/reference/troubleshooting/linux/linux-operator-permission
 
 The QR code contains the address only. The first request with the new cookie confirms pairing. If that request never arrives, the waiting entry expires five minutes after the code was accepted. If the form is open in two tabs, the second tab uses the existing session without spending a fresh code.
 
-tome remembers the address in the host data directory and reconnects on startup. If a connection drops, the host retries while it runs. If the address changes, check the new computer name and network before disconnecting and reconnecting. If another service owns port 443 or Tailscale Funnel is enabled, tome leaves that configuration alone. Use a separate protected address if you need to keep that service.
+tome saves the address after Tailscale confirms the private route. Stopping the host during setup cancels the attempt. A saved connection resumes the next time the host starts. If a connection drops, the host retries while it runs. If the address changes, check the new computer name and network before disconnecting and reconnecting. If another service owns port 443 or Tailscale Funnel is enabled, tome leaves that configuration alone. Use a separate protected address if you need to keep that service.
 
-**Disconnect Tailscale** stops this workspace's phone listener and clears its saved connection choice. Your other Tailscale services and paired device records stay in place. Choose **Revoke** to remove a device.
+**Disconnect Tailscale** cancels retries, stops this workspace's phone listener and clears the saved connection and any unused pairing code. If cleanup fails, tome waits until it can clear the old code before opening the listener again. If you see **Finish disconnecting**, phone access has stopped but the host could reconnect on restart. Restore write access to the host data folder and choose **Disconnect Tailscale** again before restarting.
+
+Paired device records, other Tailscale services and Linux operator access stay in place. Choose **Revoke** to remove a device. An administrator can clear the operator with `sudo tailscale set --operator=` if no other application needs that permission.
 
 ### Other connection options
 
-If the host has no phone address yet, open **Settings → Devices → Other ways to connect**. You can see the setup steps without installing any networking software. Only choose a gateway when you have one to use.
-
-Open **Other ways to connect** in Devices. An explicit phone, temporary link or gateway configuration takes precedence. Use one route per host. Adding an SSH machine lets the agent run work there. It does not connect a phone.
+The desktop offers Tailscale for new phone connections. You can configure a private address, a temporary test link or a gateway when starting the host instead. An explicit route replaces the Tailscale setup in Devices. Use one route per host. SSH targets are for running tools on another computer.
 
 For [tome Tunnel](relay.md), use the private enrollment file with `TOME_RELAY_FILE`. **Settings → Devices** shows **Tunnel connected** when the host has reached the gateway. The separate `TOME_TUNNEL_TOKEN_FILE` option starts Cloudflare Tunnel. Skip the proxy instructions below and continue at [Install on iPhone or Android](#install-on-iphone-or-android).
 
@@ -78,7 +82,9 @@ The listener is off by default. Use `TOME_PHONE_PORT` for another loopback port 
 
 The [background host](desktop-and-cli.md#run-the-host-in-the-background) runs the agent on your computer after closing the desktop window. It needs power, Internet access and an active service. The desktop stops a host it started itself when you quit. Closing a browser tab leaves a separately started host running.
 
-Keep Tailscale connected on both devices. Turn off Wi-Fi on the phone, open tome and tap **Open navigation → Settings → Devices → Check connection**. Look for **Connected to your host**. On the computer, **Check host** checks the local Tailscale connection. Only the phone can confirm that the route works from its network.
+Keep Tailscale connected on both devices. Turn off Wi-Fi on the phone, open tome and tap **Open navigation → Settings → Devices → Check connection**. Look for **Connected to your host**. Only the phone can confirm that the route works from its network.
+
+On the computer, **Check host** verifies that the private HTTPS address still points to tome’s phone listener. If the route disappears or points to a different port, tome closes its listener and pauses pairing. Use **Try again** to reconnect or wait for the saved connection to retry.
 
 You can also use a protected HTTPS address, a [named tunnel](hosting.md#use-a-named-tunnel-instead-of-a-reverse-proxy) or an [enrolled relay](relay.md#managed-enrollment-with-host-tls). The last two use outbound connections from your computer. A relay needs an operator and a reachable gateway. Keep the local desktop port private.
 

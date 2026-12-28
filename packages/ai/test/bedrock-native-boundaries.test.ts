@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
-import { EventStreamCodec } from "@smithy/core/event-streams";
+import { bedrockFrames } from "./fixtures/bedrock-frames.ts";
 import { expect, test } from "vitest";
 import { stream, streamSimple } from "../src/api/bedrock/converse-stream.ts";
 import { fauxAssistantMessage } from "../src/providers/faux.ts";
@@ -55,22 +55,7 @@ async function endpoint(reply: (response: ServerResponse) => void) {
 	};
 }
 function eventStream(events: readonly [string, unknown][]): Buffer {
-	const codec = new EventStreamCodec(
-		(bytes) => new TextDecoder().decode(bytes),
-		(text) => new TextEncoder().encode(text),
-	);
-	return Buffer.concat(
-		events.map(([type, value]) =>
-			codec.encode({
-				headers: {
-					":message-type": { type: "string", value: "event" },
-					":event-type": { type: "string", value: type },
-					":content-type": { type: "string", value: "application/json" },
-				},
-				body: new TextEncoder().encode(JSON.stringify(value)),
-			}),
-		),
-	);
+	return Buffer.concat(bedrockFrames(events));
 }
 
 test.each([

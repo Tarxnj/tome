@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { loseQueueReceipt } from "./lost-receipt.mjs";
 import { fauxAssistantMessage } from "@tome/ai";
 import { expectActionFailure, visitPage } from "../../../test/browser/browser-host.mjs";
 
@@ -224,17 +225,8 @@ export async function checkChatActions(page, server, model) {
 		await send("Estimate the cost.");
 		await button("Steer now").waitFor();
 		const messages = `${url}/messages`;
-		await page.route(
-			messages,
-			async (route) => {
-				assert.ok((await route.fetch()).ok());
-				await route.fulfill({ status: 503, json: { error: "Correction receipt lost." } });
-			},
-			{ times: 1 },
-		);
 		const initial = page.waitForRequest(messages);
-		await send("Apply the discount.");
-		await page.getByText("Correction receipt lost.").waitFor();
+		await loseQueueReceipt(page, url, () => send("Apply the discount."), "Correction receipt lost.");
 		const request = (await initial).postDataJSON();
 		assert.equal(request.delivery, "steer");
 		held.resolve(fauxAssistantMessage("Initial estimate."));

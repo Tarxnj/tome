@@ -135,3 +135,17 @@ it("ending a request observation without a final message settles its span withou
 	expect(requests[0]?.attributes).not.toHaveProperty("stop");
 	expect(recorder.getMetrics()).toEqual([]);
 });
+
+it("records a failed response even when a provider supplies no message", async () => {
+	const recorder = new InMemoryTelemetryContext();
+	await recorder.startSpan({ name: "caller" }, async (parent) => {
+		const observer = observeModelRequest(model, { telemetry: parent }, false);
+		observer.onResult?.(fauxAssistantMessage([], { stopReason: "error" }));
+		await vi.waitFor(() =>
+			expect(recorder.getSpans().find((span) => span.name.endsWith(".ai.request"))).toMatchObject({
+				settled: true,
+				status: { status: "error", error: { name: "provider_error", message: "" } },
+			}),
+		);
+	});
+});

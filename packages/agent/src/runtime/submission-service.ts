@@ -75,8 +75,16 @@ export function createSubmissionService(
 		engine.durableStartIds === true &&
 		store.acknowledgeRunDispatch !== undefined &&
 		store.listPendingRunDispatches !== undefined;
-	const startInConversation = async <I extends EngineJsonValue>(id: ConversationId, run: StartRunOptions<I>) => {
-		const owner = store.listOwnedConversations ? (await store.getConversation(id))?.ownerRunId : undefined;
+	const startInConversation = async <I extends EngineJsonValue>(
+		id: ConversationId,
+		run: StartRunOptions<I>,
+		context?: Context,
+	) => {
+		const owner = (await store.getConversation(id, context))?.ownerRunId;
+		if (context) {
+			ensureOpen();
+			context.abortSignal?.throwIfAborted();
+		}
 		if (owner === undefined) {
 			await engine.startRun(run);
 			return false;
@@ -103,10 +111,12 @@ export function createSubmissionService(
 				report(error, { kind: "run_error", runId, conversationId: id }, withoutAbortSignal(context));
 			}
 		};
-		const start = dispatch().finally(() => {
-			if (startingRuns.get(runId)?.promise === start) startingRuns.delete(runId);
-			existing?.release?.();
-		});
+		const start = Promise.resolve()
+			.then(dispatch)
+			.finally(() => {
+				startingRuns.delete(runId);
+				existing?.release?.();
+			});
 		startingRuns.set(runId, { promise: start, placeholder: false });
 		return start;
 	};
@@ -136,7 +146,6 @@ export function createSubmissionService(
 		id: ConversationId,
 		context: Context,
 	): Promise<"awaiting_parent" | undefined> => {
-		if (isClosed()) return;
 		const active = await store.getActiveRun(id, context);
 		if (isClosed() || !active || startingRuns.has(active.runId)) return;
 		const runState = await engine.getRun(active.runId);
@@ -233,7 +242,7 @@ export function createSubmissionService(
 		waiters: Map<K, Set<Waiter<V>>>,
 		key: K,
 		context: Context,
-		poll: (finish: (value: V) => void) => Promise<void>,
+		poll: (waiter: Waiter<V>) => Promise<void>,
 	): Promise<V> =>
 		new Promise((resolve, reject) => {
 			ensureOpen();
@@ -262,9 +271,8 @@ export function createSubmissionService(
 			group.add(waiter);
 			signal?.addEventListener("abort", abort, { once: true });
 			const check = async () => {
-				if (isClosed()) return waiter.reject(new RuntimeClosedError());
 				try {
-					await poll(waiter.resolve);
+					await poll(waiter);
 				} catch (error) {
 					if (!isClosed() && group.has(waiter))
 						report(error, { kind: "host_error", callback: "waitForUpdate" }, context);
@@ -274,22 +282,20 @@ export function createSubmissionService(
 			void check();
 		});
 
-	const waitForSubmission = async (
-		id: SubmissionId,
-		context: Context = BACKGROUND_CONTEXT,
-	): Promise<SettledSubmissionRecord> => {
+	const waitForSubmission = async (id: SubmissionId, context: Context): Promise<SettledSubmissionRecord> => {
 		context.abortSignal?.throwIfAborted();
 		const current = await store.getSubmission(id, context);
 		context.abortSignal?.throwIfAborted();
 		if (!current) throw new Error(`Submission ${id} does not exist`);
 		if (isSettledSubmission(current)) return current;
-		return waitForUpdate(submissionWaiters, id, context, async (finish) => {
+		return waitForUpdate(submissionWaiters, id, context, async ({ resolve, reject }) => {
 			await reconcileOrphanedRun(current.conversationId, withoutAbortSignal(context)).catch((error) => {
 				if (!isClosed()) report(error, { kind: "host_error", callback: "reconcileOrphanedRun" }, context);
 			});
 			context.abortSignal?.throwIfAborted();
 			const record = await store.getSubmission(id, context);
-			if (record && isSettledSubmission(record)) finish(record);
+			if (!record) return reject(new Error(`Submission ${id} does not exist`));
+			if (isSettledSubmission(record)) resolve(record);
 		});
 	};
 
@@ -343,13 +349,13 @@ export function createSubmissionService(
 			};
 			try {
 				const admit = (target: ConversationStore) => {
+					ensureOpen();
+					context.abortSignal?.throwIfAborted();
 					if (!update) return target.admitSubmission(id, draft, admissionOptions, context);
 					const atomic = target === store && admitWithState ? admitWithState : atomicAdmission(target);
 					return atomic(id, draft, admissionOptions, update, context);
 				};
-				const owner = store.listOwnedConversations
-					? (await store.getConversation(id, context))?.ownerRunId
-					: undefined;
+				const owner = (await store.getConversation(id, context))?.ownerRunId;
 				if (owner !== undefined && !engine.startRunForOwner)
 					throw new Error("This engine cannot run work in a task-owned conversation");
 				let dispatched = false;
@@ -460,7 +466,8 @@ export function createSubmissionService(
 				if (isClosed()) return;
 				report(error, info);
 				await delay(pollIntervalMs, undefined, { signal: shutdown.signal, ref: false });
-				return isClosed() ? undefined : operation();
+				shutdown.signal.throwIfAborted();
+				return operation();
 			}
 		};
 		let pending = await retry(listPending, {
@@ -513,14 +520,15 @@ export function createSubmissionService(
 		}
 		const stillActive = await store.getActiveRun(id, context);
 		if (!stillActive) return;
-		return waitForUpdate(idleWaiters, id, context, async (finish) => {
+		return waitForUpdate(idleWaiters, id, context, async ({ resolve }) => {
 			await reconcileOrphanedRun(id, withoutAbortSignal(context));
 			context.abortSignal?.throwIfAborted();
-			if (!(await store.getActiveRun(id, context))) finish();
+			if (!(await store.getActiveRun(id, context))) resolve();
 		});
 	}
-	function rejectWaiters() {
+	function beginShutdown() {
 		const closedError = new RuntimeClosedError();
+		shutdown.abort(closedError);
 		for (const set of [...submissionWaiters.values()]) {
 			for (const waiter of [...set]) waiter.reject(closedError);
 		}
@@ -533,9 +541,8 @@ export function createSubmissionService(
 		settleUnanswered,
 		waitForIdle,
 		pendingStart: (runId: string) => startingRuns.get(runId)?.promise,
-		rejectWaiters,
 		subscribe: () => stream.subscribeAll(onStreamEvent),
-		beginShutdown: () => shutdown.abort(new RuntimeClosedError()),
+		beginShutdown,
 		startRecovery,
 	};
 }

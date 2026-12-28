@@ -8,7 +8,7 @@ Source: [`packages/agent/src/conformance/store-conformance.ts`](../../../../../p
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/agent/src/conformance/store-conformance.ts#L7).
+[Source declaration](../../../../../packages/agent/src/conformance/store-conformance.ts#L8).
 
 ```ts
 export interface StoreConformanceRunner {
@@ -23,14 +23,14 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `describe` | [Source](../../../../../packages/agent/src/conformance/store-conformance.ts#L8) |
-| `it` | [Source](../../../../../packages/agent/src/conformance/store-conformance.ts#L9) |
+| `describe` | [Source](../../../../../packages/agent/src/conformance/store-conformance.ts#L9) |
+| `it` | [Source](../../../../../packages/agent/src/conformance/store-conformance.ts#L10) |
 
 ## Symbol `registerStoreConformance`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/conformance/store-conformance.ts#L12).
+[Source declaration](../../../../../packages/agent/src/conformance/store-conformance.ts#L18).
 
 ```ts
 export declare function registerStoreConformance(runner: StoreConformanceRunner, name: string, withStore: (use: (store: ConversationStore) => Promise<void>) => Promise<void>): void;

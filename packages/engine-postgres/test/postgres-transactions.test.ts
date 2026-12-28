@@ -2,6 +2,7 @@ import { expectCapability } from "../../../test/expect-present.ts";
 import { expect, it, vi } from "vitest";
 import {
 	fromPgPool,
+	fromPglite,
 	fromPostgresJs,
 	type PgLikePool,
 	type PostgresJsLike,
@@ -209,4 +210,44 @@ it("discards a connection with failed UNLISTEN instead of returning a subscribed
 	await stop();
 	await stop();
 	expect(release).toHaveBeenCalledExactlyOnceWith(failure);
+});
+
+it("preserves count-free query results and keeps caller-owned clients open", async () => {
+	const close = vi.fn(async () => {});
+	const calls: unknown[] = [];
+	const liteClient = {
+		async query(sql: string, params?: readonly unknown[]) {
+			calls.push([sql, params]);
+			return { rows: [] };
+		},
+		async exec(sql: string) {
+			calls.push(sql);
+		},
+	};
+	const lite = fromPglite({ ...liteClient, transaction: async (run) => run(liteClient), close });
+	const jsClient = {
+		async unsafe(sql: string, params?: readonly unknown[]) {
+			calls.push([sql, params]);
+			return [];
+		},
+	};
+	const js = fromPostgresJs({ ...jsClient, begin: async (run) => run(jsClient), end: close });
+	const pg = fromPgPool({
+		...liteClient,
+		async connect() {
+			return liteClient;
+		},
+		end: close,
+	});
+	for (const db of [lite, js, pg]) {
+		calls.length = 0;
+		expect(await db.query("SELECT 1 WHERE FALSE")).toEqual({ rows: [], rowCount: 0 });
+		expect(await db.transaction((tx) => tx.query("SELECT 1 WHERE FALSE"))).toEqual({ rows: [], rowCount: 0 });
+		await db.notify?.("jobs");
+		expect(calls.at(-1)).toEqual(["SELECT pg_notify($1, $2)", ["jobs", ""]]);
+		await db.close();
+	}
+	expect(lite.listen).toBeUndefined();
+	expect(js.listen).toBeUndefined();
+	expect(close).not.toHaveBeenCalled();
 });

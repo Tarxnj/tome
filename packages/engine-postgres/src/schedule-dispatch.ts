@@ -2,6 +2,8 @@ import {
 	assertScheduleId,
 	snapshotScheduleFilter,
 	decodeScheduleRecord,
+	scheduleRunOptions,
+	scheduleRunValues,
 	type ScheduleRow,
 	nextScheduleRun,
 	type CreateScheduleOptions,
@@ -11,10 +13,11 @@ import {
 	type ScheduleTriggerResult,
 	type UpdateScheduleOptions,
 } from "@tome/core/engine";
-import { toNullableNumber, toNumber } from "./database.ts";
+import { writeOne, toNumber, type PostgresExecutor, type PostgresValue } from "./database.ts";
 import { CancellationBatch, type PostgresEngineHost } from "./run-host.ts";
 import { isSettledStatus } from "./engine-records.ts";
 import { cascadeCancelTx } from "./run-settlement.ts";
+import { workerFilter } from "./run-claim.ts";
 import { admitRunTx } from "./run-admission.ts";
 
 export async function createSchedule<I extends EngineJsonValue>(
@@ -74,6 +77,42 @@ export async function deleteSchedule(host: PostgresEngineHost, scheduleId: strin
 	return host.schedules.delete(scheduleId);
 }
 
+async function admitOccurrence(
+	host: PostgresEngineHost,
+	tx: PostgresExecutor,
+	effects: CancellationBatch,
+	record: ScheduleRecord,
+	now: number,
+	due?: { scheduledFor: number; following: number },
+): Promise<string | undefined> {
+	if (record.lastRunId !== undefined && record.overlap === "skip") {
+		const previous = (
+			await tx.query<{ status: string }>(`SELECT status FROM ${host.prefix}runs WHERE run_id = $1`, [
+				record.lastRunId,
+			])
+		).rows[0];
+		if (previous && !isSettledStatus(previous.status)) return;
+	}
+	const options = scheduleRunOptions(record, due?.scheduledFor ?? now, due === undefined ? host.uuid() : undefined);
+	if (!(await admitRunTx(host, tx, options))) {
+		if (due !== undefined) return;
+		throw new Error("Manual schedule run ID already exists");
+	}
+	if (record.lastRunId !== undefined && record.overlap === "cancel_previous") {
+		const reason = `Superseded by schedule ${record.scheduleId}`;
+		await cascadeCancelTx(host, tx, record.lastRunId, reason, now, effects);
+	}
+	await writeOne(
+		tx,
+		"schedule",
+		`UPDATE ${host.prefix}schedules
+		 SET last_run_at = $1, last_run_id = $2, run_count = $3, paused = $4, next_run_at = $5, updated_at = $6
+		 WHERE schedule_id = $7`,
+		scheduleRunValues(record, options.runId, now, due),
+	);
+	return options.runId;
+}
+
 export async function triggerSchedule(host: PostgresEngineHost, scheduleId: string): Promise<ScheduleTriggerResult> {
 	if (host.isClosing()) throw new Error("Engine is closed");
 	assertScheduleId(scheduleId);
@@ -90,46 +129,16 @@ export async function triggerSchedule(host: PostgresEngineHost, scheduleId: stri
 		if (!row) throw new Error(`Unknown schedule: ${scheduleId}`);
 		const record = decodeScheduleRecord(row);
 		if (record.maxRuns !== undefined && record.runCount >= record.maxRuns) {
-			await tx.query(
+			await writeOne(
+				tx,
+				"schedule",
 				`UPDATE ${host.prefix}schedules SET paused = 1, next_run_at = NULL, updated_at = $1 WHERE schedule_id = $2`,
 				[now, scheduleId],
 			);
 			return { scheduleId, scheduledFor: now, action: "completed_cap" };
 		}
-		if (record.lastRunId !== undefined && record.overlap !== "allow") {
-			const prev = (
-				await tx.query<{ status: string }>(`SELECT status FROM ${host.prefix}runs WHERE run_id = $1`, [
-					record.lastRunId,
-				])
-			).rows[0];
-			if (prev && !isSettledStatus(prev.status)) {
-				if (record.overlap === "skip") return { scheduleId, scheduledFor: now, action: "skipped_overlap" };
-				await cascadeCancelTx(host, tx, record.lastRunId, `Superseded by schedule ${scheduleId}`, now, effects);
-			}
-		}
-		const runId = `sched:${scheduleId}:manual:${now}:${host.uuid()}`;
-		await admitRunTx(host, tx, {
-			runId,
-			workflow: record.workflow,
-			...(record.version === undefined ? {} : { version: record.version }),
-			...(record.concurrencyKey === undefined ? {} : { concurrencyKey: record.concurrencyKey }),
-			input: record.input,
-		});
-		const nextCount = record.runCount + 1;
-		const reachedCap = record.maxRuns !== undefined && nextCount >= record.maxRuns;
-		await tx.query(
-			`UPDATE ${host.prefix}schedules
-				 SET last_run_at = $1, last_run_id = $2, run_count = $3, paused = $4, next_run_at = $5, updated_at = $1
-				 WHERE schedule_id = $6`,
-			[
-				now,
-				runId,
-				nextCount,
-				reachedCap ? 1 : toNumber(row.paused),
-				reachedCap ? null : toNullableNumber(row.next_run_at),
-				scheduleId,
-			],
-		);
+		const runId = await admitOccurrence(host, tx, effects, record, now);
+		if (runId === undefined) return { scheduleId, scheduledFor: now, action: "skipped_overlap" };
 		return { scheduleId, scheduledFor: now, action: "started", runId };
 	});
 
@@ -147,75 +156,41 @@ export async function fireDueSchedules(host: PostgresEngineHost): Promise<void> 
 	const effects = new CancellationBatch();
 
 	await host.db.transaction(async (tx) => {
+		const params: PostgresValue[] = [now];
 		const dueRows = (
-			await tx.query<ScheduleRow<string | number>>(
-				`SELECT * FROM ${host.prefix}schedules
-					 WHERE paused = 0 AND next_run_at IS NOT NULL AND next_run_at <= $1
-					 ORDER BY next_run_at ASC, schedule_id ASC
-					 FOR UPDATE SKIP LOCKED`,
-				[now],
+			await tx.query<ScheduleRow<string | number> & { next_run_at: number | string }>(
+				`SELECT * FROM ${host.prefix}schedules r
+ WHERE paused = 0 AND next_run_at <= $1 AND ${workerFilter(host, params, "schedule")}
+ ORDER BY next_run_at ASC, schedule_id ASC
+ FOR UPDATE SKIP LOCKED`,
+				params,
 			)
 		).rows;
 		for (const row of dueRows) {
 			const record = decodeScheduleRecord(row);
-			if (!host.resolveWorkflow(record.workflow, record.version)) continue;
-			const scheduledFor = record.nextRunAt;
-			if (scheduledFor === undefined) throw new Error("Due schedule has no next run time");
+			const scheduledFor = toNumber(row.next_run_at);
 			if (record.maxRuns !== undefined && record.runCount >= record.maxRuns) {
-				await tx.query(
+				await writeOne(
+					tx,
+					"schedule",
 					`UPDATE ${host.prefix}schedules SET paused = 1, next_run_at = NULL, updated_at = $1 WHERE schedule_id = $2`,
 					[now, record.scheduleId],
 				);
 				continue;
 			}
 			const following = nextScheduleRun(record.spec, Math.max(now, scheduledFor));
-			if (record.misfire === "skip" && nextScheduleRun(record.spec, scheduledFor) <= now) {
-				await tx.query(
+			const missed = record.misfire === "skip" && nextScheduleRun(record.spec, scheduledFor) <= now;
+			const runId = missed
+				? undefined
+				: await admitOccurrence(host, tx, effects, record, now, { scheduledFor, following });
+			if (runId === undefined) {
+				await writeOne(
+					tx,
+					"schedule",
 					`UPDATE ${host.prefix}schedules SET next_run_at = $1, updated_at = $2 WHERE schedule_id = $3`,
 					[following, now, record.scheduleId],
 				);
-				continue;
 			}
-			if (record.lastRunId !== undefined && record.overlap !== "allow") {
-				const prev = (
-					await tx.query<{ status: string }>(`SELECT status FROM ${host.prefix}runs WHERE run_id = $1`, [
-						record.lastRunId,
-					])
-				).rows[0];
-				if (prev && !isSettledStatus(prev.status)) {
-					if (record.overlap === "skip") {
-						await tx.query(
-							`UPDATE ${host.prefix}schedules SET next_run_at = $1, updated_at = $2 WHERE schedule_id = $3`,
-							[following, now, record.scheduleId],
-						);
-						continue;
-					}
-					await cascadeCancelTx(
-						host,
-						tx,
-						record.lastRunId,
-						`Superseded by schedule ${record.scheduleId}`,
-						now,
-						effects,
-					);
-				}
-			}
-			const runId = `sched:${record.scheduleId}:${scheduledFor}`;
-			const created = await admitRunTx(host, tx, {
-				runId,
-				workflow: record.workflow,
-				...(record.version === undefined ? {} : { version: record.version }),
-				...(record.concurrencyKey === undefined ? {} : { concurrencyKey: record.concurrencyKey }),
-				input: record.input,
-			});
-			const nextCount = record.runCount + (created ? 1 : 0);
-			const reachedCap = record.maxRuns !== undefined && nextCount >= record.maxRuns;
-			await tx.query(
-				`UPDATE ${host.prefix}schedules
-					 SET last_run_at = $1, last_run_id = $2, run_count = $3, paused = $4, next_run_at = $5, updated_at = $6
-					 WHERE schedule_id = $7`,
-				[scheduledFor, runId, nextCount, reachedCap ? 1 : 0, reachedCap ? null : following, now, record.scheduleId],
-			);
 		}
 	});
 

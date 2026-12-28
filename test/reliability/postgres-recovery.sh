@@ -17,16 +17,7 @@ initdb -D "$PGDATA" -U "$PGUSER" --auth-local=trust --auth-host=reject --locale=
 start(){ pg_ctl -D "$PGDATA" -o "-h '' -k $PGHOST -p $PGPORT" -w -l "$work/postgres.log" start; }
 start
 psql -X -v ON_ERROR_STOP=1 -c "SELECT version(), current_setting('listen_addresses') AS network_listeners;"
-TOME_TEST_POSTGRES=1 npm run test:framework -- \
- packages/engine-postgres/test/postgres-engine-and-store.test.ts \
- packages/engine-postgres/test/engine-schema.test.ts \
- packages/engine-postgres/test/postgres-listener.test.ts \
- packages/engine-postgres/test/transaction-boundaries.test.ts \
- packages/engine-postgres/test/replay-boundaries.test.ts \
- packages/engine-postgres/test/child-admission.test.ts \
- packages/engine-postgres/test/task-graph.test.ts \
- test/task-observation.test.ts \
- packages/engine-postgres/test/worker-recovery.test.ts
+TOME_TEST_POSTGRES=1 npm run test:framework -- packages/engine-postgres/test test/task-observation.test.ts
 test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_namespace WHERE nspname LIKE 'test_%';")" = 0
 export RUN_RESTART_PROBE=disposable-cluster
 node test/reliability/postgres-idle.mjs

@@ -1,5 +1,5 @@
 import type { appPreviews } from "../../plugins/preview/server/app-preview.js";
-import { PluginHost, type PluginHandlers } from "@tome/spine/host";
+import { PluginHost, type PluginHandlers } from "@tome/spine";
 import { selectPlugins, type PluginDefinition } from "@tome/spine/plugins";
 import type { SharedResources as HostResources, ResourceRegistry as HostRegistry } from "@tome/spine/permissions";
 export type { SharedItem } from "@tome/spine/permissions";
@@ -18,6 +18,7 @@ import type { SecretBox } from "../security.js";
 export type AppContext = Pick<TomeServerInstance, "db" | "runtime" | "auth" | "computer" | "mcp" | "a2a"> & {
 	readonly previews?: ReturnType<typeof appPreviews>;
 	readonly events: EventHub;
+	readonly objects?: Pick<AppExtensions, "presence" | "invalidate" | "catalog">;
 	readonly secrets: SecretBox;
 	readonly options: Readonly<CreateServerOptions>;
 };
@@ -26,19 +27,20 @@ export type AppContext = Pick<TomeServerInstance, "db" | "runtime" | "auth" | "c
 export type SharedResources = HostResources<SqliteExecutor>;
 export type ResourceRegistry = HostRegistry<SqliteExecutor>;
 /** An authenticated workspace request. The device field identifies a paired owner session. */
-export type HostRequest = ApiRequest & { device?: string };
+export type HostSession = { readonly device?: string };
+export type HostRequest = ApiRequest & HostSession;
 /** Request, resource and cleanup handlers returned by a workspace plugin. */
-export type AppHandlers = PluginHandlers<HostRequest, SqliteExecutor>;
+export type AppHandlers = PluginHandlers<HostRequest, SqliteExecutor, HostSession>;
 
 /** A workspace host plugin with optional worker launch and tool group configuration. */
-export interface AppExtension extends PluginDefinition<AppContext, HostRequest, SqliteExecutor> {
+export interface AppExtension extends PluginDefinition<AppContext, HostRequest, SqliteExecutor, HostSession> {
 	readonly agent?: AgentExtension;
 	readonly launchSession?: SessionLauncher;
 	readonly toolGroups?: readonly Builtin[];
 }
 
 /** Manage the active workspace plugins and coordinate compatible service replacements. */
-export class AppExtensions extends PluginHost<AppContext, HostRequest, SqliteExecutor, AppExtension> {
+export class AppExtensions extends PluginHost<AppContext, HostRequest, SqliteExecutor, AppExtension, HostSession> {
 	readonly #bundled: Set<string>;
 	readonly #modules: HostModules;
 	readonly options: CreateServerOptions;

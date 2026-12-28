@@ -1,6 +1,6 @@
 import { notifyObserver } from "@tome/spine/observer";
 import { messageLimit, readMcpLines } from "./message-reader.ts";
-import { McpError, type McpTransport, type McpTransportMessage } from "./mcp-messages.ts";
+import { McpError, transportError, type McpTransport, type McpTransportMessage } from "./mcp-messages.ts";
 
 export type StreamMcpTransportOptions = {
 	/** The server's stdout and stdin. Supply a new pair for each connection. */
@@ -34,7 +34,7 @@ export class StreamMcpTransport implements McpTransport {
 	}
 
 	#report = (cause: unknown) => {
-		notifyObserver(() => this.onerror?.(cause instanceof Error ? cause : new McpError(String(cause))));
+		notifyObserver(() => this.onerror?.(transportError(cause)));
 	};
 
 	async start() {
@@ -42,7 +42,13 @@ export class StreamMcpTransport implements McpTransport {
 		if (this.#connection) return;
 		const { readable, writable } = this.#streams;
 		if (readable.locked || writable.locked) throw new McpError("MCP streams are already in use");
-		this.#connection = { reader: readable.getReader(), writer: writable.getWriter() };
+		const reader = readable.getReader();
+		try {
+			this.#connection = { reader, writer: writable.getWriter() };
+		} catch (error) {
+			reader.releaseLock();
+			throw error;
+		}
 		void this.#connection.writer.closed.catch(() => this.close());
 		void this.#read(this.#connection.reader);
 	}

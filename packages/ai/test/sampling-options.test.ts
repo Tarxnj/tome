@@ -132,3 +132,8 @@ it("forwards transport controls and keeps API-specific reasoning options out of 
 	expect(request).not.toHaveProperty("reasoning");
 	expect(request).not.toHaveProperty("other");
 });
+
+it("builds a bounded request without any optional settings", () => {
+	const entry = model("openai-responses");
+	expect(buildBaseOptions(entry, transcript)).toMatchObject({ maxTokens: entry.maxTokens });
+});

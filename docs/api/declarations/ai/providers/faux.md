@@ -233,7 +233,7 @@ Referenced declarations: [`FauxModelDefinition`](faux.md#symbol-fauxmodeldefinit
 
 Kind: function.
 
-[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L286).
+[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L283).
 
 ```ts
 export declare function createFauxCore(options: RegisterFauxProviderOptions): {
@@ -279,7 +279,7 @@ Referenced declarations: [`AssistantMessage`](../message-types.md#symbol-assista
 
 Kind: function.
 
-[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L541).
+[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L539).
 
 ```ts
 export declare function fauxProvider(options?: RegisterFauxProviderOptions): FauxProviderHandle;

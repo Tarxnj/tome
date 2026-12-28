@@ -1,13 +1,14 @@
 import { expectPresent } from "../../../test/expect-present.ts";
+import { DatabaseSync } from "node:sqlite";
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT, withCancel } from "../src/context/index.ts";
 import { watchSnapshots, type ObservationFrame } from "../src/state/index.ts";
-import { openNodeSqliteDatabase } from "../src/sqlite/node.ts";
+import { openNodeSqliteDatabase, NodeSqliteDatabase } from "../src/sqlite/node.ts";
 import { openNodeJsonlDatabase } from "../src/sqlite/jsonl/node.ts";
 import { openObservedSqliteDatabase, sqliteDatabaseIdentity } from "../src/sqlite/observation.ts";
 
@@ -523,6 +524,132 @@ it("releases a cancelled observation while its reader is still waiting", async (
 		expect(await stopped).toEqual([{ status: "rejected", reason }]);
 	} finally {
 		gate.resolve();
+		await db.close();
+	}
+});
+
+it("stops an unused journal subscription and reports the loss of its source to the remaining observers", async () => {
+	const raw = await openNodeSqliteDatabase(":memory:");
+	const db = await openObservedSqliteDatabase(raw);
+	try {
+		const updates: number[] = [];
+		const failed = Promise.withResolvers<unknown>();
+		const removed = db.observeCommits(
+			() => updates.push(0),
+			() => updates.push(-1),
+		);
+		removed();
+		removed();
+		const detach = db.observeCommits(() => updates.push(1), failed.resolve);
+		await until(() => updates.length > 0);
+		expect(updates).toEqual([1]);
+		await raw.close();
+		await expect(failed.promise).resolves.toBeInstanceOf(Error);
+		detach();
+	} finally {
+		await db.close();
+	}
+});
+
+it.each(["insert", "advance", "trim"] as const)(
+	"rolls back user writes if a journal %s is suppressed",
+	async (kind) => {
+		const raw = await openNodeSqliteDatabase(":memory:");
+		const db = await openObservedSqliteDatabase(raw, { retainRevisions: 1 });
+		try {
+			await db.exec("CREATE TABLE items(id INTEGER PRIMARY KEY)");
+			await db.run("INSERT INTO items VALUES(1)");
+			const start = await db.position();
+			const target = {
+				insert: "INSERT ON tome_observation_commits",
+				advance: "UPDATE OF retained_from ON tome_observation_metadata",
+				trim: "DELETE ON tome_observation_commits",
+			}[kind];
+			await raw.exec(`CREATE TRIGGER veto BEFORE ${target} BEGIN SELECT RAISE(IGNORE);END`);
+			let notifications = 0;
+			db.subscribeChanges(() => {
+				notifications++;
+			});
+			await expect(db.run("INSERT INTO items VALUES(2)")).rejects.toThrow(/journal/i);
+			expect(await db.position()).toEqual(start);
+			expect(await db.all("SELECT id FROM items")).toEqual([{ id: 1 }]);
+			expect(notifications).toBe(0);
+			await raw.exec("DROP TRIGGER veto");
+			await db.run("INSERT INTO items VALUES(2)");
+			expect(notifications).toBe(1);
+			expect((await db.position()).retainedFrom).toBe(1);
+		} finally {
+			await db.close();
+		}
+	},
+);
+
+it("rejects a missing change count and rolls back a query that writes through a scalar function", async () => {
+	const native = new DatabaseSync(":memory:");
+	native.exec("CREATE TABLE log(value TEXT)");
+	native.function("record", () => {
+		native.exec("INSERT INTO log VALUES('side effect')");
+		return 1;
+	});
+	const db = await openObservedSqliteDatabase(new NodeSqliteDatabase(native));
+	const prepare = native.prepare.bind(native);
+	const spy = vi.spyOn(native, "prepare").mockImplementationOnce((sql) => {
+		const statement = prepare(sql);
+		vi.spyOn(statement, "get").mockReturnValueOnce(undefined);
+		return statement;
+	});
+	try {
+		await expect(db.readTransaction(async () => null)).rejects.toThrow("change count is unavailable");
+		spy.mockRestore();
+		const write = "SELECT record()";
+		await expect(db.readTransaction((tx) => tx.get(write))).rejects.toThrow("Cannot mutate a read-only transaction");
+		const reader = await openObservedSqliteDatabase(db, { readOnly: true });
+		try {
+			await expect(reader.transaction((tx) => tx.get(write))).rejects.toThrow("Cannot mutate an observation reader");
+		} finally {
+			await reader.close();
+		}
+		expect(await db.all("SELECT * FROM log")).toEqual([]);
+	} finally {
+		spy.mockRestore();
+		await db.close();
+	}
+});
+it("unsubscribes during the first read and during notification without calling retired observers", async () => {
+	const db = await openObservedSqliteDatabase(await openNodeSqliteDatabase(":memory:"));
+	try {
+		const deliveries: number[] = [];
+		let detach = () => {};
+		const first = db.observeCommits(
+			() => {
+				deliveries.push(1);
+				detach();
+			},
+			() => {},
+		);
+		detach = db.observeCommits(
+			() => deliveries.push(2),
+			() => {},
+		);
+		await until(() => deliveries.length === 1);
+		expect(deliveries).toEqual([1]);
+		first();
+		for (let step = 0; step < 40; step++) {
+			let live = true;
+			const stop = db.observeCommits(
+				() => {
+					if (!live) deliveries.push(3);
+				},
+				() => {},
+			);
+			for (let i = 0; i < step; i++) await Promise.resolve();
+			live = false;
+			stop();
+			await new Promise<void>((resolve) => setImmediate(resolve));
+		}
+		await db.position();
+		expect(deliveries).toEqual([1]);
+	} finally {
 		await db.close();
 	}
 });

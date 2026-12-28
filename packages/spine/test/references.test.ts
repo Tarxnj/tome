@@ -652,3 +652,23 @@ it("releases a shared reference when its first request mounts another listener",
 	expect.soft(requests).toBe(1);
 	expect(detach).toHaveBeenCalledOnce();
 });
+
+it("reports disconnect cleanup failures, continues revocation and rejects an explicit release error", async () => {
+	const errors: unknown[] = [];
+	const host = createReferenceHost(contract, { onReleaseError: (error) => errors.push(error) });
+	const second = vi.fn(async () => {
+		throw Error("second");
+	});
+	const failure = () => {
+		throw Error("first");
+	};
+	const key = host.publish(() => undefined, failure);
+	await expect(host.call({ op: "release", key })).rejects.toThrow("first");
+	const other = host.publish(() => undefined, failure);
+	host.publish(() => undefined, second);
+	host.close();
+	host.revoke(other);
+	await nextTurn();
+	expect(second).toHaveBeenCalledOnce();
+	expect(errors).toEqual([new Error("first"), new Error("second")]);
+});

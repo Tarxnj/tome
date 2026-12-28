@@ -24,6 +24,7 @@ Use a disposable checkout. Apply each change separately and restore the original
 2. In `MemoryRecords.visitHistory`, replace the minimum upper bound with the current fork ID. The same test must catch entries outside the requested range.
 3. In `MemoryConversationStore.scanEntries`, stop descending as soon as `remaining` reaches zero. The test must catch a missing next page.
 4. In `validateTaskGraph`, insert `if (dep === "a") continue;` inside the `visiting.has(dep)` branch. The four-node test must catch an accepted cycle. Changing the branch condition alone can revisit the same cycle from another node.
+5. In `MemoryRecords.commitEntries`, remove the revision check. The test with a memo builder that appends during staging must detect the duplicate entry ID.
 
 Rerun both test files with the original code. Compare the independent models with the implementation before refreshing any changed hashes. Run `npm run check:packages` to check all five snapshots. On Linux you can also check them directly from the repository root.
 
@@ -32,9 +33,9 @@ sed -n '/^[a-f0-9]\{64\}  packages\//p' .agents/skills/verify-tome-history/SKILL
 ```
 
 ```text
-1a69bd52971e490d3e1dfcf80a82541539599b0c9acbc4ae7e1644fdb8e052f6  packages/agent/src/store/memory-conversation-store.ts
-ba4c3a89abf57dea19f58feb905c7d46a2e2e5f32603e9f38f03393e86dd2f2f  packages/agent/src/store/memory-records.ts
-2cd4652458bfe1d5989ff1a5941647fa7190e5448e4a521789063578068bc56f  packages/agent/src/subagents/task-graph.ts
+af2a904563d5bcc5f119d7fc99f3164dc582f164f12d16baf607ee92f9da23ce  packages/agent/src/store/memory-conversation-store.ts
+6fc0d0c938f672a175a09d1b11cdb640fa41c0812e5c7b43ad9dfad50207914d  packages/agent/src/store/memory-records.ts
+a1bcbb940c7b96d598102b57d738da8b9b1630b9833d2063a761bb51078d5836  packages/agent/src/subagents/task-graph.ts
 037edb1aa7667538d70a462fc82e3e77ea5c2130a28732b835996200ed57bcb4  packages/agent/test/memory-history.test.ts
 45cad2d1f88b2ffd0f4c276e6aeeae83fcd5da62bc0ea2de277fb32f855e4b0d  packages/agent/test/subagents-and-task-graph.test.ts
 ```

@@ -2,6 +2,9 @@ import {
 	BootstrapDataSchema,
 	UserSettingsSchema,
 	ModelCatalogueSchema,
+	type EndpointApi,
+	type EndpointEdit,
+	type EndpointModels,
 	OAuthSessionStateSchema,
 	AgentSchema,
 	ChannelSummarySchema,
@@ -29,26 +32,24 @@ import {
 	ComputerActivityEntrySchema,
 	WorkspaceFileEntrySchema,
 	WorkspaceFilePreviewSchema,
+	type CreateProfileInput,
+	type ApprovalDecision,
+	type ChannelSummary,
+	type CreateChannelInput,
+	type SendMessageInput,
+	type CreateA2aPeerInput,
+	type CreateApprovalRuleInput,
+	type CreateMcpServerInput,
+	type ChangeAppAuthentication,
+	type CreateSkillInput,
+	type McpServerConfig,
+	type ThinkingLevel,
+	type ToolChanges,
+	type UpdateAgentInput,
+	type UpdateSettingsInput,
+	type UpdateSkillInput,
 } from "@tome/shared";
 import { Type, type TSchema } from "typebox";
-import type {
-	CreateProfileInput,
-	ApprovalDecision,
-	ChannelSummary,
-	CreateChannelInput,
-	SendMessageInput,
-	CreateA2aPeerInput,
-	CreateApprovalRuleInput,
-	CreateMcpServerInput,
-	ChangeAppAuthentication,
-	CreateSkillInput,
-	McpServerConfig,
-	ThinkingLevel,
-	ToolChanges,
-	UpdateAgentInput,
-	UpdateSettingsInput,
-	UpdateSkillInput,
-} from "@tome/shared";
 import { requestData, successResponse } from "./http-client.js";
 import { downloadAuthenticatedFile, fetchDownload } from "./downloads.js";
 
@@ -96,10 +97,16 @@ export const api = {
 		baseUrl: string;
 		apiKey?: string;
 		defaultModel?: string;
-		models?: string[];
+		api?: EndpointApi;
+		models?: EndpointModels;
 	}) => postJson(ModelCatalogueSchema, "/api/ai/endpoint", input),
-	discoverEndpoint: (baseUrl: string, apiKey?: string) =>
-		postJson(Type.Object({ models: Type.Array(Type.String()) }), "/api/ai/endpoint/discover", { baseUrl, apiKey }),
+	saveEndpointModel: (input: EndpointEdit) => postJson(ModelCatalogueSchema, "/api/ai/endpoint/model", input),
+	discoverEndpoint: (baseUrl: string, apiKey?: string, api?: EndpointApi) =>
+		postJson(Type.Object({ models: Type.Array(Type.String()) }), "/api/ai/endpoint/discover", {
+			baseUrl,
+			apiKey,
+			api,
+		}),
 	setDefaultModel: (provider: string, modelId?: string | null, thinking?: ThinkingLevel) =>
 		postJson(ModelCatalogueSchema, "/api/ai/default", { provider, modelId, thinking }),
 	removeConnection: (providerId: string) =>
@@ -108,10 +115,11 @@ export const api = {
 		enabled
 			? postJson(ModelCatalogueSchema, "/api/ai/connections/openrouter/models")
 			: deleteJson(ModelCatalogueSchema, "/api/ai/connections/openrouter/models"),
-	startOAuth: (provider: string) => postJson(OAuthSessionStateSchema, "/api/ai/oauth/start", { provider }),
+	startProviderSignIn: (provider: string, method: "oauth" | "api-key") =>
+		postJson(OAuthSessionStateSchema, `/api/ai/${method}/start`, { provider }),
 	getOAuth: (id: string) => requestData(OAuthSessionStateSchema, `/api/ai/oauth/${encodeURIComponent(id)}`),
-	submitOAuthCode: (id: string, code: string) =>
-		postJson(OAuthSessionStateSchema, `/api/ai/oauth/${encodeURIComponent(id)}/submit`, { code }),
+	submitOAuthCode: (id: string, code: string, promptId: string) =>
+		postJson(OAuthSessionStateSchema, `/api/ai/oauth/${encodeURIComponent(id)}/submit`, { code, promptId }),
 	cancelOAuth: (id: string) => postJson(successResponse, `/api/ai/oauth/${encodeURIComponent(id)}/cancel`),
 
 	getAgent: (id: string) => requestData(AgentSchema, `/api/agents/${encodeURIComponent(id)}`),
@@ -227,7 +235,10 @@ export const api = {
 		return bytes.slice(0, bytes.size, "application/pdf");
 	},
 	previewDocument: (id: string) =>
-		requestData(Type.Object({ text: Type.String() }), `/api/attachments/${encodeURIComponent(id)}/preview`),
+		requestData(
+			Type.Object({ text: Type.String(), widget: Type.Optional(Type.Literal(true)) }),
+			`/api/attachments/${encodeURIComponent(id)}/preview`,
+		),
 	searchApps: (q: string) => postJson(Type.Array(DirectoryAppSchema), "/api/apps/search", { q }),
 	addRequestedApp: (id: string) => postJson(McpServerConfigSchema, `/api/apps/requests/${encodeURIComponent(id)}`),
 	createApp: (input: CreateMcpServerInput) => postJson(McpServerConfigSchema, "/api/apps", input),

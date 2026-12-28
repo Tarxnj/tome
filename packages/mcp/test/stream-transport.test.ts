@@ -35,7 +35,7 @@ it("communicates with a process started and monitored by the application", async
 	}
 });
 
-function pair(maxMessageBytes = 512) {
+function pair(maxMessageBytes = 512, ignoreNonRpcOutput = false) {
 	let input: ReadableStreamDefaultController<Uint8Array> | undefined;
 	const writes: string[] = [];
 	const readable = new ReadableStream<Uint8Array>({
@@ -51,7 +51,7 @@ function pair(maxMessageBytes = 512) {
 			writes.push("closed");
 		},
 	});
-	const transport = new StreamMcpTransport({ readable, writable, maxMessageBytes });
+	const transport = new StreamMcpTransport({ readable, writable, maxMessageBytes, ignoreNonRpcOutput });
 	const closed = Promise.withResolvers<void>();
 	let count = 0;
 	const errors: string[] = [];
@@ -180,3 +180,42 @@ it("interrupts a write waiting for the caller during shutdown", async () => {
 	await sending;
 	expect(readable.locked || writable.locked).toBe(false);
 }, 1100);
+
+it("releases the read side if the write stream cannot be acquired", async () => {
+	const readable = new ReadableStream<Uint8Array>();
+	const transport = new StreamMcpTransport({
+		readable,
+		writable: {
+			locked: false,
+			getWriter() {
+				throw new Error("writer unavailable");
+			},
+		},
+	});
+	await expect(transport.start()).rejects.toThrow("writer unavailable");
+	expect(readable.locked).toBe(false);
+});
+
+it.each([true, false])("reports stream faults only before shutdown (closing %s)", async (closing) => {
+	const p = pair();
+	await p.transport.start();
+	p.input.error(Object.create(null));
+	if (closing) await p.transport.close();
+	await p.closed;
+	expect(p.errors).toEqual(closing ? [] : ["MCP transport failed"]);
+	expect(p.readable.locked || p.writable.locked).toBe(false);
+});
+
+it("tolerates log output without silently swallowing an invalid RPC response", async () => {
+	const p = pair(512, true);
+	await p.transport.start();
+	p.input.enqueue(
+		text.encode(
+			["", "diagnostic", "null", "{}", '{"jsonrpc":"2.0","result":true}', JSON.stringify(ping), ""].join("\n"),
+		),
+	);
+	p.input.close();
+	await p.closed;
+	expect(p.errors).toEqual(["Invalid JSON-RPC message from MCP server"]);
+	expect(p.messages).toEqual([ping]);
+});

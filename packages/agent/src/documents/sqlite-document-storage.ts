@@ -1,3 +1,6 @@
+import type { HistorySegment } from "../store/fork-history.ts";
+import { readForkDocuments } from "./fork-documents.ts";
+import { writeOne } from "../store/sqlite/write-one.ts";
 import { parseJson } from "@tome/spine/json";
 import type { SqliteExecutor } from "@tome/spine/sqlite";
 import {
@@ -98,7 +101,11 @@ export class SqliteDocumentStorage implements DocumentStorage {
 			return this.#snapshot(sql, identity, atSequence);
 		});
 	}
-	async #scan(sql: SqliteExecutor, query: DocumentQuery): Promise<readonly StoredDocument[]> {
+	async #scan(
+		sql: SqliteExecutor,
+		query: DocumentQuery,
+		through = Number.MAX_SAFE_INTEGER,
+	): Promise<readonly StoredDocument[]> {
 		const where: string[] = [];
 		const params: (string | number)[] = [];
 		if (query.scope !== undefined) {
@@ -115,8 +122,9 @@ export class SqliteDocumentStorage implements DocumentStorage {
 		}
 		const filterSql = where.length > 0 ? `${where.join(" AND ")} AND ` : "";
 		const rows = await sql.all<DocumentRow>(
-			`SELECT d.* FROM ${this.#context.prefix}documents d WHERE ${filterSql}d.seq = (SELECT MAX(h.seq) FROM ${this.#context.prefix}documents h WHERE h.scope_kind = d.scope_kind AND h.scope_id = d.scope_id AND h.name = d.name AND h.doc_key = d.doc_key) ORDER BY d.scope_kind, d.scope_id, d.name, d.doc_key`,
+			`SELECT d.* FROM ${this.#context.prefix}documents d WHERE ${filterSql}d.seq = (SELECT MAX(h.seq) FROM ${this.#context.prefix}documents h WHERE h.scope_kind = d.scope_kind AND h.scope_id = d.scope_id AND h.name = d.name AND h.doc_key = d.doc_key AND h.seq <= ?) ORDER BY d.scope_kind, d.scope_id, d.name, d.doc_key`,
 			...params,
+			through,
 		);
 		return rows.map(fromRow);
 	}
@@ -131,12 +139,12 @@ export class SqliteDocumentStorage implements DocumentStorage {
 		sequence: number,
 	): Promise<void> {
 		const body = checkedBody(document);
-		await sql.run(
+		const address = [identity.scope.kind, documentScopeId(identity.scope), identity.name, identity.key] as const;
+		await writeOne(
+			sql,
+			"document",
 			`INSERT INTO ${this.#context.prefix}documents (scope_kind, scope_id, name, doc_key, seq, incarnation, version, history, fork_policy, retired, value_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(scope_kind, scope_id, name, doc_key, seq) DO UPDATE SET incarnation = excluded.incarnation, version = excluded.version, history = excluded.history, fork_policy = excluded.fork_policy, retired = excluded.retired, value_json = excluded.value_json`,
-			identity.scope.kind,
-			documentScopeId(identity.scope),
-			identity.name,
-			identity.key,
+			...address,
 			sequence,
 			body.incarnation,
 			body.version,
@@ -145,6 +153,15 @@ export class SqliteDocumentStorage implements DocumentStorage {
 			body.retired ? 1 : 0,
 			JSON.stringify(body.value),
 		);
+		if (body.history === "latest") {
+			await sql.run(
+				`DELETE FROM ${this.#context.prefix}documents
+				 WHERE scope_kind=? AND scope_id=? AND name=? AND doc_key=? AND incarnation=? AND history='latest' AND seq<?`,
+				...address,
+				body.incarnation,
+				sequence,
+			);
+		}
 	}
 	mutate<T>(
 		address: DocumentIdentity,
@@ -175,15 +192,24 @@ export class SqliteDocumentStorage implements DocumentStorage {
 		);
 		if (current?.retired === 1 && !restart) throw new Error(`Task document owner already retired: ${runId}`);
 		if (current === undefined)
-			await sql.run(
+			await writeOne(
+				sql,
+				"task document owner",
 				`INSERT INTO ${this.#context.prefix}document_task_scopes (run_id, retired) VALUES (?, 0)`,
 				runId,
 			);
 		else if (current.retired === 1)
-			await sql.run(`UPDATE ${this.#context.prefix}document_task_scopes SET retired = 0 WHERE run_id = ?`, runId);
+			await writeOne(
+				sql,
+				"task document owner",
+				`UPDATE ${this.#context.prefix}document_task_scopes SET retired = 0 WHERE run_id = ?`,
+				runId,
+			);
 	}
 	async retireTask(sql: SqliteExecutor, runId: string): Promise<void> {
-		await sql.run(
+		await writeOne(
+			sql,
+			"task document owner",
 			`INSERT INTO ${this.#context.prefix}document_task_scopes (run_id, retired) VALUES (?, 1) ON CONFLICT(run_id) DO UPDATE SET retired = 1`,
 			runId,
 		);
@@ -197,42 +223,11 @@ export class SqliteDocumentStorage implements DocumentStorage {
 		sql: SqliteExecutor,
 		childId: ConversationId,
 		atSequence: number,
-		ancestry: readonly { readonly id: ConversationId; readonly maxSequence: number }[],
+		ancestry: readonly HistorySegment[],
 	): Promise<void> {
-		const candidates = new Map<string, StoredDocument>();
-		for (const ancestor of ancestry) {
-			const rows = await sql.all<DocumentRow>(
-				`SELECT d.* FROM ${this.#context.prefix}documents d WHERE scope_kind = 'conversation' AND scope_id = ? AND seq <= ? AND seq = (SELECT MAX(h.seq) FROM ${this.#context.prefix}documents h WHERE h.scope_kind = d.scope_kind AND h.scope_id = d.scope_id AND h.name = d.name AND h.doc_key = d.doc_key AND h.seq <= ?)`,
-				String(ancestor.id),
-				ancestor.maxSequence,
-				ancestor.maxSequence,
-			);
-			for (const record of rows.map(fromRow)) {
-				const key = JSON.stringify([record.identity.name, record.identity.key]);
-				if (!candidates.has(key)) candidates.set(key, record);
-			}
-		}
-		for (const record of candidates.values()) {
-			if (record.forkPolicy === "initial") continue;
-			let chosen: StoredDocument | undefined = record;
-			if (record.forkPolicy === "asOf") {
-				chosen = undefined;
-				for (const ancestor of ancestry) {
-					chosen = await this.#snapshot(
-						sql,
-						{ ...record.identity, scope: { kind: "conversation", conversationId: ancestor.id } },
-						Math.min(atSequence, ancestor.maxSequence),
-					);
-					if (chosen) break;
-				}
-			}
-			if (!chosen || chosen.retired || chosen.forkPolicy === "initial") continue;
-			await this.#insert(
-				sql,
-				{ ...record.identity, scope: { kind: "conversation", conversationId: childId } },
-				{ ...chosen, incarnation: 1 },
-				atSequence,
-			);
-		}
+		const copies = await readForkDocuments(ancestry, childId, atSequence, (conversationId, through) =>
+			this.#scan(sql, { scope: { kind: "conversation", conversationId }, includeRetired: true }, through),
+		);
+		for (const copy of copies) await this.#insert(sql, copy.identity, copy, copy.sequence);
 	}
 }

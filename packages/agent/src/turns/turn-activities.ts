@@ -7,7 +7,7 @@ import { cloneJson } from "@tome/spine/json";
 import { Progress, utf8ByteLength } from "@tome/spine/output";
 import type { ExecutionEnv } from "@tome/environments";
 import { readContext } from "../agents/model-context.ts";
-import { planSystemEntries, renderSections, replaySections } from "../agents/prompt-builder.ts";
+import { directTools, planSystemEntries, renderSections, replaySections } from "../agents/prompt-builder.ts";
 import { compactionPolicy, sectionExtension } from "../agents/resolve-agent.ts";
 import { AssistantEntry, SystemEntry, ToolResultEntry, UserEntry } from "../conversations/entries.ts";
 import { readDefinedState } from "../conversations/state.ts";
@@ -28,7 +28,7 @@ import type {
 } from "../conversations/conversation-records.ts";
 import type { ResolvedAgent } from "../extensions/agent-extension.ts";
 import type { RunSummary } from "../extensions/hooks.ts";
-import type { AgentActivityMap, CallModelResult } from "../execution/workflow-steps.ts";
+import type { AgentActivityMap, CallModelResult, PrepareTurnResult } from "../execution/workflow-steps.ts";
 import { contextCutoff, estimateContext, selectCut } from "../compaction/compaction-activities.ts";
 import {
 	childCancellationTarget,
@@ -37,9 +37,8 @@ import {
 	type SubagentRecord,
 } from "../subagents/subagent-lifecycle.ts";
 import { clearCommittedProgress, runEachHook, type ActivityHost } from "../runtime/activity-host.ts";
-import { toolProgressKeyForStep } from "../tools/tool-preparation.ts";
+import { toolProgressKeyForStep, clearPendingGates } from "../tools/tool-preparation.ts";
 import { buildInterruptedToolResult, commitToolResultEntry, runtimeToolError } from "../tools/tool-results.ts";
-import { clearPendingGates } from "../tools/tool-preparation.ts";
 import { commitModelResponse, readDeferredHandle } from "./model-response.ts";
 
 function needsAnswer(messages: readonly Message[]) {
@@ -187,31 +186,20 @@ export function createTurnActivities(
 				}
 
 				const agent = await host.resolveAgent(convId, context);
-				const settings = host.settings();
-				const afterFailedRun = agent.afterFailedRun ?? settings.afterFailedRun;
-
+				const stop = (reason: Extract<PrepareTurnResult, { kind: "stop" }>["reason"], error: string) => ({
+					kind: "stop" as const,
+					reason,
+					error,
+					afterFailedRun: agent.afterFailedRun ?? host.settings().afterFailedRun,
+				});
 				const effectiveTurn = input.turnCount ?? input.turn;
-				if (agent.maxTurns !== undefined && effectiveTurn >= agent.maxTurns) {
-					return {
-						kind: "stop",
-						reason: "turn_limit",
-						error: `Reached turn limit (${agent.maxTurns})`,
-						afterFailedRun,
-					};
-				}
-
-				if (!agent.model) {
-					return { kind: "stop", reason: "no_model", error: "No model is configured", afterFailedRun };
-				}
+				if (agent.maxTurns !== undefined && effectiveTurn >= agent.maxTurns)
+					return stop("turn_limit", `Reached turn limit (${agent.maxTurns})`);
+				if (!agent.model) return stop("no_model", "No model is configured");
 
 				const view = await readContext(host.store, convId, { cache: host.contextCache }, context);
-				const noInput = {
-					kind: "stop",
-					reason: "nothing_to_answer",
-					error: "The conversation has nothing to answer",
-					afterFailedRun,
-				} as const;
-				if (!needsAnswer(view.messages)) return noInput;
+				const noInput = () => stop("nothing_to_answer", "The conversation has nothing to answer");
+				if (!needsAnswer(view.messages)) return noInput();
 
 				const env = await resolveEnvSafe(convId, agent, actCtx.signal, context);
 
@@ -224,14 +212,7 @@ export function createTurnActivities(
 					ref = (await select({ model: ref, messages: view.messages }, api, context)) ?? ref;
 				}
 				const model = host.models().getModel(ref.provider, ref.modelId);
-				if (!model) {
-					return {
-						kind: "stop",
-						reason: "no_model",
-						error: `Model ${ref.provider}/${ref.modelId} is not available`,
-						afterFailedRun,
-					};
-				}
+				if (!model) return stop("no_model", `Model ${ref.provider}/${ref.modelId} is not available`);
 
 				const shown = replaySections(view.messages);
 				const desired = await renderSections(
@@ -261,16 +242,18 @@ export function createTurnActivities(
 
 				const currentTail = contextCutoff(currentView);
 				if (currentTail === undefined || (currentView !== view && !needsAnswer(currentView.messages)))
-					return noInput;
+					return noInput();
 
+				const settings = host.settings(model.contextWindow);
+				const afterFailedRun = agent.afterFailedRun ?? settings.afterFailedRun;
 				const now = host.now();
-				const systemDrafts = planSystemEntries(currentView, desired, agent.tools, now);
+				const systemDrafts = planSystemEntries(currentView, desired, directTools(agent), now);
 				const policy = compactionPolicy(settings, ref, agent.compaction);
 				let compaction: "none" | "blocking" | "background" = "none";
 				if (!input.alreadyCompacted && policy.enabled && model.contextWindow > 0) {
 					const tokens = estimateContext(
 						currentView,
-						systemDrafts.flatMap((d) => d.model ?? []),
+						systemDrafts.flatMap((d) => d.model),
 					);
 					const limit = model.contextWindow - policy.reserveTokens;
 					if (tokens > limit) compaction = "blocking";
@@ -339,13 +322,6 @@ export function createTurnActivities(
 						settings.progress.interruptedModelStream !== "retry" &&
 						savedProgress.payload.message.content.some(isPartialText)
 					) {
-						const view = await readContext(
-							host.store,
-							convId,
-							{ at: cutoffId, cache: host.contextCache },
-							context,
-						);
-						const offeredNames = new Set(getCurrentTools(view.messages).map((t) => t.name));
 						const partial = sanitizeInterruptedAssistantMessage(
 							savedProgress.payload.message,
 							"Model stream interrupted before completion",
@@ -360,7 +336,7 @@ export function createTurnActivities(
 							contextWindow: model.contextWindow,
 							attempt: input.attempt,
 							thinkingLevel: agent.thinkingLevel,
-							offeredNames,
+							offeredNames: new Set(),
 							message: partial,
 							interruptedStream: settings.progress.interruptedModelStream,
 							context,
@@ -415,9 +391,8 @@ export function createTurnActivities(
 				const stream = host.models().streamSimple(model, { messages: [...messages] }, options);
 				let seq = 0;
 				let latestPartial: AssistantMessage | undefined;
-				let settled = false;
+
 				const flushPartial = async (snapshot: AssistantMessage): Promise<number> => {
-					if (!persistEnabled || !host.store.putProgress) return 0;
 					const cloned = cloneJson(snapshot);
 					await saveStreamProgress(
 						host.store,
@@ -446,7 +421,7 @@ export function createTurnActivities(
 				const progress = persistEnabled
 					? new Progress(
 							async () => {
-								if (settled || !latestPartial?.content.some(isPartialText)) return 0;
+								if (!latestPartial?.content.some(isPartialText)) return 0;
 								return flushPartial(latestPartial);
 							},
 							(error) => {
@@ -458,7 +433,7 @@ export function createTurnActivities(
 									);
 								}
 							},
-							settings.progress.partialIntervalMs ?? settings.progress.outputIntervalMs,
+							settings.progress.partialIntervalMs,
 						)
 					: undefined;
 
@@ -479,12 +454,11 @@ export function createTurnActivities(
 					}
 					message = await stream.result();
 				} catch (error) {
-					settled = true;
 					await progress?.stop();
 					await saveInterrupted(latestPartial);
 					throw error;
 				}
-				settled = true;
+
 				await progress?.stop();
 				if (actCtx.signal.aborted && (message.stopReason === "error" || message.stopReason === "aborted")) {
 					await saveInterrupted(message.content.some(isPartialText) ? message : latestPartial);
@@ -746,7 +720,8 @@ export function createTurnActivities(
 				actCtx.signal.throwIfAborted();
 				const convId = parseConversationId(input.conversationId);
 				const active = await host.store.getActiveRun(convId, context);
-				const firstEntryId = active?.runId === actCtx.runId ? active.firstEntryId : undefined;
+				if (active?.runId !== actCtx.runId) return;
+				const firstEntryId = active.firstEntryId;
 				const agent = await host.resolveAgent(convId, context);
 				const env = await resolveEnvSafe(convId, agent, actCtx.signal, context);
 				const runSummary = summary(input, actCtx.runId, firstEntryId);
@@ -814,6 +789,11 @@ export function createTurnActivities(
 					}
 				}
 				const activeBeforeCleanup = await host.store.getActiveRun(convId, context);
+				if (activeBeforeCleanup && activeBeforeCleanup.runId !== actCtx.runId) {
+					await clearPendingGates(host, convId, actCtx.runId, context);
+					await clearCommittedProgress(host, convId, actCtx.runId, undefined, context);
+					return;
+				}
 				const settings = host.settings();
 				const persistedProgress = (await host.store.listProgress?.(convId, { runId: actCtx.runId }, context)) ?? [];
 				if (settings.progress.interruptedModelStream !== "retry") {
@@ -833,14 +813,13 @@ export function createTurnActivities(
 							},
 							context,
 						);
-						if (saved) {
-							host.stream.publish({
-								type: "entry_appended",
-								conversationId: convId,
-								runId: actCtx.runId,
-								entries: [saved],
-							});
-						}
+						if (!saved) throw new Error("Missing interrupted assistant entry after append");
+						host.stream.publish({
+							type: "entry_appended",
+							conversationId: convId,
+							runId: actCtx.runId,
+							entries: [saved],
+						});
 					}
 				}
 				if (input.assistantEntryId !== undefined) {

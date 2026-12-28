@@ -348,3 +348,22 @@ test.each(["writeFile", "appendFile"] as const)(
 		expect(result).toEqual({ ok: true, value: undefined });
 	},
 );
+
+test("a byte reader reports unrecognized metadata after it opens", async () => {
+	const { env } = await fixture();
+	let opened: FileHandle | undefined;
+	boundary.file = (handle) => {
+		opened = handle;
+	};
+	const result = await env.openBinaryReader("data", undefined, context);
+	const stream = getOrUndefined(result);
+	if (!stream || !opened) throw Error("Expected a binary reader");
+	try {
+		const stats = await opened.stat();
+		vi.spyOn(stats, "isFile").mockReturnValue(false);
+		vi.spyOn(opened, "stat").mockResolvedValueOnce(stats);
+		expect(await stream.info(context)).toMatchObject({ ok: false, error: { code: "invalid" } });
+	} finally {
+		await stream.close(context);
+	}
+});

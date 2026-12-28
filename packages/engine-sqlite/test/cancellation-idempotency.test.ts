@@ -1,6 +1,7 @@
 import { InProcessEngine, ReplayTestEngine } from "@tome/agent/engine";
 import { describe, expect, it } from "vitest";
 import { openNodeSqliteEngine } from "../src/node.ts";
+import { cancellationProbe } from "./fixtures/cancellation-probe.ts";
 
 const engines = [
 	{ name: "in-process", open: async () => new InProcessEngine() },
@@ -12,52 +13,26 @@ for (const factory of engines)
 	describe(`${factory.name} cancellation identity`, () => {
 		for (const ending of factory.name === "SQLite" ? ["repeat"] : ["repeat", "close"])
 			it(`retains the first accepted reason through ${ending} while cleanup drains`, async () => {
-				const entered = Promise.withResolvers<void>();
-				const cleaning = Promise.withResolvers<void>();
-				const finish = Promise.withResolvers<void>();
+				const probe = cancellationProbe("job");
 				const engine = await factory.open();
 				engine.register({
-					workflows: [
-						{
-							name: "job",
-							async run(wf) {
-								try {
-									await wf.step("entered", "entered", null);
-									await wf.waitForSignal("hold", [{ signal: "hold", key: "hold" }]);
-									return null;
-								} catch (error) {
-									if (wf.signal.aborted) await wf.nonCancellable(() => wf.step("cleanup", "cleanup", null));
-									throw error;
-								}
-							},
-						},
-					],
-					activities: {
-						entered: async () => {
-							entered.resolve();
-							return null;
-						},
-						cleanup: async () => {
-							cleaning.resolve();
-							await finish.promise;
-							return null;
-						},
-					},
+					workflows: [probe.workflow],
+					activities: probe.activities,
 				});
 				try {
 					await engine.startRun({ runId: "job", workflow: "job", input: null });
-					await entered.promise;
+					await probe.entered;
 					const first = engine.cancelRun("job", "first request");
-					await cleaning.promise;
+					await probe.cleaning;
 					const duplicate = ending === "close" ? engine.close() : engine.cancelRun("job", "later request");
-					finish.resolve();
+					probe.finish();
 					expect(await engine.waitForRun("job")).toEqual({ status: "cancelled", reason: "first request" });
 					expect(await Promise.all([first, duplicate])).toEqual([
 						"cancelled",
 						ending === "close" ? undefined : "cancelled",
 					]);
 				} finally {
-					finish.resolve();
+					probe.finish();
 					await engine.close();
 				}
 			});

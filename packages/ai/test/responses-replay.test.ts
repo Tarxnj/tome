@@ -332,3 +332,41 @@ test("thinking configurations follow same-model history and the next request's r
 		{ type: "configuration_update", reasoning: { effort: "high" } },
 	]);
 });
+
+test("replays signed summaries and opaque items without inventing missing reasoning", () => {
+	const summary = { type: "reasoning", id: "first", summary: [{ type: "summary_text", text: "Checked files" }] };
+	const encrypted = { type: "reasoning", id: "second", encrypted_content: "opaque" };
+	const transcript = normalizeContext({
+		messages: [
+			assistant(
+				[summary, encrypted, { type: "reasoning", id: "empty" }].map((item) => ({
+					type: "thinking",
+					thinking: "",
+					thinkingSignature: JSON.stringify(item),
+				})),
+			),
+		],
+	});
+	expect(convertResponsesMessages(model, transcript, allowed)).toEqual([summary, encrypted]);
+});
+test("switching models under the same provider removes item IDs while preserving call and output identities", () => {
+	const original = "call:9|legacy|unused";
+	const messages = normalizeContext({
+		messages: [
+			assistant([{ type: "toolCall", name: "read", id: original, arguments: {} }], { model: "other" }),
+			{
+				role: "toolResult",
+				toolCallId: original,
+				toolName: "read",
+				isError: false,
+				timestamp: 1,
+				content: [{ type: "text", text: "ready" }],
+			},
+		],
+	});
+	const request = convertResponsesMessages(model, messages, allowed);
+	expect(request).toMatchObject([
+		{ type: "function_call", call_id: "call_9", id: undefined },
+		{ type: "function_call_output", call_id: "call_9", output: "ready" },
+	]);
+});

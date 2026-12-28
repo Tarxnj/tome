@@ -311,7 +311,8 @@ export async function guestDiscussion(
 	previews: AppContext["previews"] | undefined,
 	wait: GuestWait | undefined,
 ) {
-	const base = url.pathname.replace(/^(\/api\/share\/[a-f0-9-]{36})\/in\/(ch-[a-f0-9-]{10})(?=\/|$)/, "$1");
+	// Imported conversations have different IDs. Access still requires this invitation's grant and session.
+	const base = url.pathname.replace(/^(\/api\/share\/[a-f0-9-]{36})\/in\/[A-Za-z0-9_-]+(?=\/|$)/, "$1");
 	const selected = base !== url.pathname ? url.pathname.split("/")[5] : undefined;
 	const match =
 		/^\/api\/share\/([a-f0-9-]{36})(?:\/(join|messages|presence|stop|notes|agent(?:\/withdraw)?|preview\/[a-f0-9-]{36}|(?:files\/(att-[a-f0-9-]{12})|resources\/([a-z][a-z0-9-]*)\/([a-zA-Z0-9_-]{1,96}))))?$/.exec(

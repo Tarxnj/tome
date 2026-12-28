@@ -6,7 +6,7 @@ import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
 import assert from "node:assert/strict";
 import { createRuntime, defineAgent, defineSignal, readTaskGraph } from "@tome/agent";
 import { createModels, fauxAssistantMessage, fauxProvider, fauxText, Type } from "@tome/ai";
-import type { ActivityMap, EngineJsonValue, WorkflowDefinition } from "@tome/core/engine";
+import type { ActivityContext, ActivityMap, EngineJsonValue, WorkflowDefinition } from "@tome/core/engine";
 import { describe, it } from "vitest";
 import {
 	CloudflareWorkflowsEngine,
@@ -19,6 +19,7 @@ import {
 	type CloudflareWorkflowEvent,
 	type CloudflareWorkflowInstance,
 	type CloudflareWorkflowPayload,
+	type CloudflareOwnership,
 	type CloudflareWorkflowStep,
 	type CloudflareWorkflowStepConfig,
 } from "../src/index.ts";
@@ -76,6 +77,7 @@ function createCloudflareWorkflowSimulator(
 						inst.cache.set(name, out);
 						return out;
 					} catch (err) {
+						if (inst.status.status === "paused" || inst.status.status === "waitingForPause") throw err;
 						lastError = err;
 						if (attempt < maxAttempts) {
 							await new Promise((r) => setTimeout(r, Math.min(20, config?.retries?.delay ?? 5)));
@@ -233,12 +235,388 @@ function createCloudflareWorkflowSimulator(
 	};
 }
 
+it("shares the first version decision across concurrent callers and replay", async () => {
+	const workflow: WorkflowDefinition = {
+		name: "version-decision",
+		async run(wf) {
+			const version = expectCapability(wf, "version").version;
+			const selected = await Promise.all([version("ship", 1, 2), version("ship", 1, 3)]);
+			await assert.rejects(version("ship", 3, 3), /outside supported range/);
+			return [...selected, await version("ship", 1, 3)];
+		},
+	};
+	const sim = createCloudflareWorkflowSimulator(() =>
+		createCloudflareWorkflowHandler({ workflows: [workflow], activities: {} }),
+	);
+	const engine = new CloudflareWorkflowsEngine({ binding: sim.binding, pollIntervalMs: 25 });
+	try {
+		engine.register({ workflows: [workflow], activities: {} });
+		await engine.startRun({ runId: "version-decision", workflow: workflow.name, input: null });
+		for (let pass = 0; pass < 2; pass++) {
+			if (pass) await sim.replay("version-decision");
+			assert.deepEqual(await engine.waitForRun("version-decision", AbortSignal.timeout(3000)), {
+				status: "completed",
+				value: [2, 2, 2],
+			});
+			assert.equal(sim.getInstance("version-decision")?.cache.get("version:ship"), "2");
+		}
+	} finally {
+		await engine.close();
+	}
+});
+
+const retryParent: WorkflowDefinition = {
+	name: "parent",
+	run: (wf) => wf.step("send", "send", null, { retry: { maxAttempts: 2 } }),
+};
+const echoChild: WorkflowDefinition = { name: "child", run: async (_, input) => input };
+function startStableChild(ctx: ActivityContext) {
+	return expectCapability(ctx, "startChild").startChild("stable", {
+		runId: `child-${ctx.attempt}`,
+		workflow: "child",
+		input: ctx.attempt,
+	});
+}
+async function retryChild(_: unknown, ctx: ActivityContext) {
+	const child = await startStableChild(ctx);
+	if (ctx.attempt === 1) throw new Error("retry the same child");
+	return child.result();
+}
+
+it.each([false, true])("retains an activity child key across retries with a coordinator %s", async (managed) => {
+	const db = await openNodeSqliteDatabase(":memory:");
+	const ownership = managed ? await openCloudflareOwnership(db) : undefined;
+	let calls = 0;
+	const workflows: WorkflowDefinition[] = [
+		retryParent,
+		{ name: "child", run: (wf, input) => wf.step("write", "write", input) },
+	];
+	const activities: ActivityMap = {
+		send: retryChild,
+		async write(input) {
+			calls++;
+			return input;
+		},
+	};
+	const sim = createCloudflareWorkflowSimulator((binding) =>
+		createCloudflareWorkflowHandler({ binding, ...(ownership && { ownership }), workflows, activities }),
+	);
+	const engine = new CloudflareWorkflowsEngine({
+		binding: sim.binding,
+		...(ownership && { ownership }),
+		pollIntervalMs: 25,
+	});
+	try {
+		await engine.startRun({ runId: "parent", workflow: "parent", input: null });
+		assert.deepEqual(await engine.waitForRun("parent", AbortSignal.timeout(3000)), {
+			status: "completed",
+			value: { status: "completed", value: 1 },
+		});
+		assert.equal(calls, 1);
+		assert.equal(sim.getInstance("child-2"), undefined);
+	} finally {
+		await engine.close();
+		await db.close();
+	}
+});
+
+it("rejects a duplicate activity child key before a second dispatch", async () => {
+	const sim = createCloudflareWorkflowSimulator((binding) =>
+		createCloudflareWorkflowHandler({
+			binding,
+			workflows: [{ name: "parent", run: (wf) => wf.step("send", "send", null) }, echoChild],
+			activities: {
+				async send(_, ctx) {
+					const start = expectCapability(ctx, "startChild").startChild;
+					const first = start("same", { runId: "first", workflow: "child", input: 1 });
+					await assert.rejects(start("same", { runId: "second", workflow: "child", input: 2 }), /Duplicate/);
+					return (await first).result();
+				},
+			},
+		}),
+	);
+	const engine = new CloudflareWorkflowsEngine({ binding: sim.binding, pollIntervalMs: 25 });
+	try {
+		await engine.startRun({ runId: "parent", workflow: "parent", input: null });
+		assert.deepEqual(await engine.waitForRun("parent", AbortSignal.timeout(3000)), {
+			status: "completed",
+			value: { status: "completed", value: 1 },
+		});
+		assert.equal(sim.getInstance("second"), undefined);
+	} finally {
+		await engine.close();
+	}
+});
+
+it.each(["return", "retry", "failure", "timeout"] as const)(
+	"cancels unclaimed activity work before the workflow continues after %s",
+	async (mode) => {
+		const sim = createCloudflareWorkflowSimulator((binding) =>
+			createCloudflareWorkflowHandler({
+				binding,
+				workflows: [
+					{
+						name: "parent",
+						async run(wf) {
+							try {
+								await wf.step("launch", "launch", null, {
+									retry: { maxAttempts: mode === "retry" ? 2 : 1 },
+									timeoutMs: mode === "timeout" ? 30 : 1000,
+								});
+							} catch (error) {
+								assert.match(error instanceof Error ? error.message : String(error), /stop|timed out/);
+							}
+							return (await (await binding.get("unclaimed")).status()).status;
+						},
+					},
+					{ name: "hold", run: (wf) => wf.waitForSignal("wait", [{ signal: "release", key: "job" }]) },
+				],
+				activities: {
+					async launch(_, ctx) {
+						if (ctx.attempt === 1) {
+							await expectCapability(ctx, "startChild").startChild("unclaimed", {
+								runId: "unclaimed",
+								workflow: "hold",
+								input: null,
+							});
+							if (mode === "retry" || mode === "failure") throw new Error("stop");
+							if (mode === "timeout") await new Promise<never>(() => {});
+						}
+						return null;
+					},
+				},
+			}),
+		);
+		const engine = new CloudflareWorkflowsEngine({ binding: sim.binding, pollIntervalMs: 25 });
+		try {
+			await engine.startRun({ runId: "parent", workflow: "parent", input: null });
+			assert.deepEqual(await engine.waitForRun("parent", AbortSignal.timeout(3000)), {
+				status: "completed",
+				value: "terminated",
+			});
+		} finally {
+			await engine.cancelRun("unclaimed");
+			await engine.close();
+		}
+	},
+);
+
+it.each([false, true])(
+	"recovers activity receipts after a fresh handler only with a coordinator %s",
+	async (managed) => {
+		const db = await openNodeSqliteDatabase(":memory:");
+		let ownership = managed ? await openCloudflareOwnership(db) : undefined;
+		let attempts = 0;
+		let writes = 0;
+		const workflows: WorkflowDefinition[] = [
+			{
+				name: "parent",
+				supervision: "manual",
+				async run(wf) {
+					const outcome = await wf.step("send", "send", null, { retry: { maxAttempts: 2 } });
+					return { outcome, skipped: (await (await sim.binding.get("skipped")).status()).status };
+				},
+			},
+			{ name: "child", run: (wf, input) => wf.step("write", "write", input) },
+			{ name: "hold", run: (wf) => wf.waitForSignal("wait", [{ signal: "release", key: "job" }]) },
+		];
+		const activities: ActivityMap = {
+			async send(_, ctx) {
+				attempts++;
+				const child = await expectCapability(ctx, "startChild").startChild("stable", {
+					runId: `child-${attempts}`,
+					workflow: "child",
+					input: attempts,
+				});
+				if (attempts === 1) {
+					await expectCapability(ctx, "startChild").startChild("skipped", {
+						runId: "skipped",
+						workflow: "hold",
+						input: null,
+					});
+					expectPresent(sim.getInstance("parent")).status = { status: "paused" };
+					throw new Error("interrupted before the activity result was journaled");
+				}
+				return child.result();
+			},
+			async write(input) {
+				writes++;
+				return input;
+			},
+		};
+		const sim = createCloudflareWorkflowSimulator(
+			(binding) => async (event, step) =>
+				createCloudflareWorkflowHandler({ binding, ...(ownership && { ownership }), workflows, activities })(
+					event,
+					step,
+				),
+		);
+		const engine = new CloudflareWorkflowsEngine({
+			binding: sim.binding,
+			...(ownership && { ownership }),
+			pollIntervalMs: 25,
+		});
+		try {
+			await engine.startRun({ runId: "parent", workflow: "parent", input: null });
+			const parent = expectPresent(sim.getInstance("parent"));
+			assert.equal((await engine.waitForRun("parent", AbortSignal.timeout(3000))).status, "failed");
+			assert.equal(attempts, 1);
+			assert.equal(writes, 1);
+			parent.failures.delete("step:send");
+			if (managed) ownership = await openCloudflareOwnership(db);
+			await sim.replay("parent");
+			assert.deepEqual(await engine.waitForRun("parent", AbortSignal.timeout(3000)), {
+				status: "completed",
+				value: {
+					outcome: { status: "completed", value: managed ? 1 : 2 },
+					skipped: managed ? "terminated" : "running",
+				},
+			});
+			assert.equal(writes, managed ? 1 : 2);
+			assert.equal(sim.getInstance("skipped")?.status.status, managed ? "terminated" : "running");
+			assert.equal(sim.getInstance("child-2") !== undefined, !managed);
+		} finally {
+			await engine.cancelRun("skipped");
+			await engine.close();
+			await db.close();
+		}
+	},
+);
+
+it.each([false, true])("keeps an activity handoff and cleans up skipped work after restart %s", async (restart) => {
+	const db = await openNodeSqliteDatabase(":memory:");
+	let ownership = await openCloudflareOwnership(db);
+	const continued = Promise.withResolvers<string>();
+	let attempts = 0;
+	const workflows: WorkflowDefinition[] = [
+		{
+			name: "parent",
+			async run(wf) {
+				const id = await wf.step("start", "start", null, { retry: { maxAttempts: 2 } });
+				assert.equal(id, "kept");
+				continued.resolve((await (await sim.binding.get("unclaimed")).status()).status);
+				return wf.waitForChild("join", "kept");
+			},
+		},
+		{ name: "hold", run: (wf) => wf.waitForSignal("wait", [{ signal: "release", key: "job" }]) },
+	];
+	const activities: ActivityMap = {
+		async start(_, ctx) {
+			attempts++;
+			if (attempts === 1) {
+				const start = expectCapability(ctx, "startChild").startChild;
+				await start("unclaimed", { runId: "unclaimed", workflow: "hold", input: null });
+				const kept = await start("kept", { runId: "kept", workflow: "hold", input: null });
+				expectCapability(kept, "handoff").handoff();
+				if (restart) {
+					expectPresent(sim.getInstance("parent")).status = { status: "paused" };
+					throw new Error("interrupted after saving the handoff");
+				}
+			} else {
+				assert.equal(ctx.attempt, 2);
+				expectCapability(ctx, "restoreChildHandoffs").restoreChildHandoffs(["kept", "unrelated"]);
+			}
+			return "kept";
+		},
+	};
+	const sim = createCloudflareWorkflowSimulator(
+		(binding) => async (event, step) =>
+			createCloudflareWorkflowHandler({ binding, ...(ownership && { ownership }), workflows, activities })(
+				event,
+				step,
+			),
+	);
+	const engine = new CloudflareWorkflowsEngine({
+		binding: sim.binding,
+		...(ownership && { ownership }),
+		pollIntervalMs: 25,
+	});
+	try {
+		await engine.startRun({ runId: "parent", workflow: "parent", input: null });
+		let replay: Promise<void> | undefined;
+		if (restart) {
+			assert.equal((await engine.waitForRun("parent", AbortSignal.timeout(3000))).status, "failed");
+			expectPresent(sim.getInstance("parent")).failures.delete("step:start");
+			ownership = await openCloudflareOwnership(db);
+			replay = sim.replay("parent");
+		}
+		assert.equal(await continued.promise, "terminated");
+		assert.deepEqual(await engine.getRun("kept"), { status: "running" });
+		await engine.sendSignal({ runId: "kept", signal: "release", key: "job", payload: null });
+		await replay;
+		assert.deepEqual(await engine.waitForRun("parent", AbortSignal.timeout(3000)), {
+			status: "completed",
+			value: { status: "completed", value: { kind: "signal", signal: "release", key: "job", value: null } },
+		});
+	} finally {
+		await engine.cancelRun("kept");
+		await engine.cancelRun("parent");
+		await engine.close();
+		await db.close();
+	}
+});
+
+it.each([false, true])(
+	"replaces an explicitly cancelled activity child on retry with a coordinator %s",
+	async (managed) => {
+		const db = await openNodeSqliteDatabase(":memory:");
+		const ownership = managed ? await openCloudflareOwnership(db) : undefined;
+		const sim = createCloudflareWorkflowSimulator((binding) =>
+			createCloudflareWorkflowHandler({
+				binding,
+				...(ownership && { ownership }),
+				workflows: [retryParent, echoChild],
+				activities: {
+					async send(_, ctx) {
+						const child = await expectCapability(ctx, "startChild").startChild("replace", {
+							runId: `child-${ctx.attempt}`,
+							workflow: "child",
+							input: ctx.attempt,
+						});
+						if (ctx.attempt === 1) {
+							await child.result();
+							await Promise.all([child.cancel(), child.cancel()]);
+							throw new Error("replace a settled child");
+						}
+						return child.result();
+					},
+				},
+			}),
+		);
+		const engine = new CloudflareWorkflowsEngine({
+			binding: sim.binding,
+			...(ownership && { ownership }),
+			pollIntervalMs: 25,
+		});
+		try {
+			await engine.startRun({ runId: "parent", workflow: "parent", input: null });
+			assert.deepEqual(await engine.waitForRun("parent", AbortSignal.timeout(3000)), {
+				status: "completed",
+				value: { status: "completed", value: 2 },
+			});
+			assert.equal(sim.getInstance("child-2")?.params.input, 2);
+		} finally {
+			await engine.close();
+			await db.close();
+		}
+	},
+);
+
 describe("CloudflareWorkflowsEngine & createCloudflareWorkflowHandler", () => {
 	it("rejects damaged dispatch records before handing them back to a parent", async () => {
 		const db = await openNodeSqliteDatabase(":memory:");
 		try {
 			const ownership = await openCloudflareOwnership(db);
-			const payload = { workflow: "demo", input: {}, trace: { attempt: "1" }, journalVersion: 2 as const };
+			const payload = {
+				workflow: "demo",
+				input: {},
+				trace: { attempt: "1" },
+				journalVersion: 2 as const,
+				version: 2,
+				definitionRevision: "abc",
+				concurrencyKey: "batch",
+				parentClosePolicy: "cancel" as const,
+			};
 			await ownership.reserve("demo", payload);
 			assert.deepEqual((await ownership.reserve("demo", payload)).pending, payload);
 			for (const invalid of [
@@ -248,6 +626,9 @@ describe("CloudflareWorkflowsEngine & createCloudflareWorkflowHandler", () => {
 				{ ...payload, journalVersion: 9 },
 				{ ...payload, parentClosePolicy: "cancel", parentRunId: "unexpected" },
 				{ ...payload, version: 0.25 },
+				{ ...payload, version: 0 },
+				{ ...payload, definitionRevision: 3 },
+				{ ...payload, concurrencyKey: null },
 			]) {
 				await db.run("UPDATE tome_workflow_ownership SET pending=?", JSON.stringify(invalid));
 				await assert.rejects(ownership.reserve("demo", payload), /pending|trace/i);
@@ -1178,8 +1559,7 @@ it("fences incompatible owners and seals new dispatches after a parent fails", a
 	}
 });
 
-it("checks worker bindings, raw event payloads and stored results before resuming", async () => {
-	const stamp = new Date(1000);
+function immediateStep(): CloudflareWorkflowStep {
 	const step: CloudflareWorkflowStep = {
 		async do(
 			_name: string,
@@ -1198,6 +1578,79 @@ it("checks worker bindings, raw event payloads and stored results before resumin
 			throw new Error("queue unavailable");
 		},
 	};
+	return step;
+}
+it("cancels unfinished remote children under manual supervision without a task directory", async () => {
+	const db = await openNodeSqliteDatabase(":memory:");
+	try {
+		const ownership = await openCloudflareOwnership(db);
+		const manual = {
+			name: "manual",
+			supervision: "manual" as const,
+			async run() {
+				return null;
+			},
+		};
+		const stopped: string[] = [];
+		const ownedRun = {
+			timestamp: new Date(1000),
+			instanceId: "manual-parent",
+			payload: { input: null, managedOwnership: true as const, workflow: manual.name },
+		};
+		await ownership.reserve(ownedRun.instanceId, ownedRun.payload);
+		const childInstance: CloudflareWorkflowInstance = {
+			id: "worker-task",
+			async status() {
+				return { status: "running" };
+			},
+			async sendEvent() {
+				assert.fail("unexpected event");
+			},
+			async terminate() {
+				stopped.push(this.id);
+			},
+		};
+		const childBinding: CloudflareWorkflowBinding = {
+			async create(request) {
+				assert.equal(request?.params?.workflow, "another-worker");
+				assert.equal(request?.params?.definitionRevision, undefined);
+				return childInstance;
+			},
+			async get(id) {
+				assert.equal(id, childInstance.id);
+				return childInstance;
+			},
+		};
+		const { accepting, seal, started, reserve } = ownership;
+		const client = new CloudflareWorkflowsEngine({
+			binding: childBinding,
+			ownership: { accepting, seal, started, reserve },
+		});
+		try {
+			assert.equal(client.taskGraphSource, undefined);
+			assert.equal(await client.canOwnConversation?.(ownedRun.instanceId, { kind: "sqlite" }), undefined);
+		} finally {
+			await client.close();
+		}
+		// Workflows loaded from JavaScript can return without an explicit value.
+		Reflect.set(manual, "run", async (wf: Parameters<WorkflowDefinition["run"]>[0]) => {
+			await wf.startChild("delegate", { runId: childInstance.id, workflow: "another-worker", input: null });
+		});
+		const execute = createCloudflareWorkflowHandler({
+			workflows: [manual],
+			activities: {},
+			binding: childBinding,
+			ownership,
+		});
+		assert.equal(await execute(ownedRun, immediateStep()), null);
+		assert.deepEqual(stopped, [childInstance.id]);
+	} finally {
+		await db.close();
+	}
+});
+it("checks worker bindings, raw event payloads and stored results before resuming", async () => {
+	const stamp = new Date(1000);
+	const step = immediateStep();
 	const workflows: WorkflowDefinition[] = [
 		{
 			name: "receive",
@@ -1216,6 +1669,17 @@ it("checks worker bindings, raw event payloads and stored results before resumin
 						]);
 					case "read":
 						return wf.step("version", "read", null);
+					case "duplicate": {
+						const sub = { signal: "!", key: "." };
+						return wf.waitForSignal("reply", [sub, sub], { deadlineMs: 50 });
+					}
+					case "missing":
+						return wf.step("check", "not-registered", null);
+					case "retry":
+						return wf.step("check", "read", null, {
+							timeoutMs: 0,
+							retry: { maxAttempts: 3, backoffCoefficient: 1 },
+						});
 					case "finish":
 						return true;
 					default:
@@ -1224,7 +1688,7 @@ it("checks worker bindings, raw event payloads and stored results before resumin
 			},
 		},
 	];
-	const options = { workflows, activities: { read: async () => "first" } };
+	const options = { workflows, activities: { read: async () => "first" }, now: () => 0 };
 	const handle = createCloudflareWorkflowHandler(options);
 	options.activities.read = async () => "later";
 	const event = (input: string) => ({
@@ -1235,6 +1699,35 @@ it("checks worker bindings, raw event payloads and stored results before resumin
 	assert.equal(await handle(event("read"), step, { activities: { read: async () => "override" } }), "override");
 	await assert.rejects(handle(event("read"), step, { activities: { "": async () => 1 } }), /activity name/i);
 	assert.equal(await handle(event("read"), step), "first");
+	await assert.rejects(handle(event("missing"), step), /Unknown activity: not-registered/);
+	assert.equal(
+		await handle(event("retry"), {
+			...step,
+			async do(
+				_: string,
+				config: CloudflareWorkflowStepConfig | (() => Promise<string>),
+				invoke?: () => Promise<string>,
+			) {
+				assert.deepEqual(config, { retries: { delay: 100, limit: 2, backoff: "constant" } });
+				return expectPresent(invoke)();
+			},
+		}),
+		"first",
+	);
+	let calls = 0;
+	assert.deepEqual(
+		await handle(event("duplicate"), {
+			...step,
+			async waitForEvent(_, req) {
+				calls++;
+				assert.match(req.type, /^tome_s_s_[a-f0-9]{8}$/);
+				assert.equal(req.timeout, 50);
+				return Promise.reject("event timeout");
+			},
+		}),
+		{ kind: "timeout" },
+	);
+	assert.equal(calls, 1);
 	await assert.rejects(
 		handle({ ...event(""), payload: { workflow: "unknown", version: 2, input: null } }, step),
 		/unknown v2/,
@@ -1302,6 +1795,15 @@ it("checks worker bindings, raw event payloads and stored results before resumin
 			assert.equal(await ownership.accepting("worker"), true);
 		}
 		const run = createCloudflareWorkflowHandler({ ...options, binding, ownership });
+		await assert.rejects(
+			run(event("start"), {
+				...step,
+				async do() {
+					return '{"runId":42}';
+				},
+			}),
+			/Invalid stored child run ID/,
+		);
 		await assert.rejects(
 			run(managed, {
 				...step,
@@ -1725,7 +2227,7 @@ it("retries unfinished child cancellation after the managed parent failed and th
 	}
 });
 
-it("keeps cancelling siblings after a transient child failure and lets the caller retry", async () => {
+it.each([1, 2])("continues sibling cancellation after %i transient failures and allows retry", async (failures) => {
 	const db = await openNodeSqliteDatabase(":memory:");
 	const ownership = await openCloudflareOwnership(db);
 	const stopped = new Set<string>();
@@ -1738,7 +2240,7 @@ it("keeps cancelling siblings after a transient child failure and lets the calle
 		},
 		async sendEvent() {},
 		async terminate() {
-			if (offline && id === "first") throw unavailable;
+			if (offline && (id === "first" || (failures === 2 && id === "third"))) throw unavailable;
 			if (stopped.has(id)) throw new Error("Cannot terminate an inactive instance");
 			stopped.add(id);
 		},
@@ -1756,16 +2258,23 @@ it("keeps cancelling siblings after a transient child failure and lets the calle
 		const job = { workflow: "wait", input: null };
 		await engine.startRun({ ...job, runId: "parent" });
 		const start = expectCapability(engine, "startRunForOwner").startRunForOwner;
-		for (const runId of ["first", "second"]) await start("parent", { ...job, runId });
-		await assert.rejects(engine.cancelRun("parent"), (error) => error === unavailable);
+		const unavailableIds = failures === 1 ? ["first"] : ["first", "third"];
+		for (const runId of [...unavailableIds, "second"]) await start("parent", { ...job, runId });
+		await assert.rejects(engine.cancelRun("parent"), (error) =>
+			failures === 1
+				? error === unavailable
+				: error instanceof AggregateError &&
+					error.errors.length === 2 &&
+					error.errors.every((e) => e === unavailable),
+		);
 		assert.deepEqual([...stopped], ["second"]);
 		assert.deepEqual(
 			(await readTaskGraph(engine)).nodes.map((node) => node.runId),
-			["first", "parent"],
+			[...unavailableIds, "parent"].sort(),
 		);
 		offline = false;
 		assert.equal(await engine.cancelRun("parent"), "cancelled");
-		assert.deepEqual([...stopped], ["second", "first", "parent"]);
+		assert.deepEqual([...stopped], ["second", ...unavailableIds, "parent"]);
 		assert.deepEqual((await readTaskGraph(engine)).nodes, []);
 		assert.deepEqual(await ownership.listTasks?.(), []);
 	} finally {
@@ -1828,3 +2337,466 @@ it.each(outcomes)("handles invalid %s output in a workflow", async (test) => {
 		(id) => replay(id),
 	);
 });
+
+it.each([
+	[false, false],
+	[false, true],
+	[true, false],
+	[true, true],
+])("retries child dispatch with its original payload (managed %s, lost response %s)", async (managed, lostResponse) => {
+	const db = await openNodeSqliteDatabase(":memory:");
+	const ownership = managed ? await openCloudflareOwnership(db) : undefined;
+	let interrupted = false;
+	let writes = 0;
+	const sim = createCloudflareWorkflowSimulator((binding) =>
+		createCloudflareWorkflowHandler({
+			...(ownership && { ownership }),
+			binding: {
+				get: binding.get,
+				async create(options) {
+					if (!interrupted && options?.id === "child-1") {
+						interrupted = true;
+						if (lostResponse) await binding.create(options);
+						throw new Error(lostResponse ? "Temporary child dispatch failure" : "Temporary write conflict");
+					}
+					return binding.create(options);
+				},
+			},
+			workflows: [retryParent, { name: "child", run: (wf, input) => wf.step("write", "write", input) }],
+			activities: {
+				async send(_, ctx) {
+					const child = await startStableChild(ctx);
+					return child.result();
+				},
+				async write(input) {
+					writes++;
+					return input;
+				},
+			},
+		}),
+	);
+	const engine = new CloudflareWorkflowsEngine({
+		binding: sim.binding,
+		...(ownership && { ownership }),
+		pollIntervalMs: 25,
+	});
+	try {
+		await engine.startRun({ runId: "parent", workflow: "parent", input: null });
+		assert.deepEqual(await engine.waitForRun("parent", AbortSignal.timeout(3000)), {
+			status: "completed",
+			value: { status: "completed", value: 1 },
+		});
+		assert.equal(writes, 1);
+		assert.equal(sim.getInstance("child-2"), undefined);
+	} finally {
+		await engine.close();
+		await db.close();
+	}
+});
+
+it.each([false, true])(
+	"cleans an activity reservation after a final lost create response (managed %s)",
+	async (managed) => {
+		const db = await openNodeSqliteDatabase(":memory:");
+		const ownership = managed ? await openCloudflareOwnership(db) : undefined;
+		const sim = createCloudflareWorkflowSimulator((binding) =>
+			createCloudflareWorkflowHandler({
+				...(ownership && { ownership }),
+				binding: {
+					get: binding.get,
+					async create(options) {
+						await binding.create(options);
+						throw new Error("Lost create response");
+					},
+				},
+				workflows: [
+					{
+						name: "parent",
+						async run(wf) {
+							await assert.rejects(wf.step("send", "send", null), /Lost create response/);
+							return (await (await binding.get("child")).status()).status;
+						},
+					},
+					{ name: "hold", run: (wf) => wf.waitForSignal("wait", [{ signal: "release", key: "job" }]) },
+				],
+				activities: {
+					async send(_, ctx) {
+						await expectCapability(ctx, "startChild").startChild("child", {
+							runId: "child",
+							workflow: "hold",
+							input: null,
+						});
+						return null;
+					},
+				},
+			}),
+		);
+		const engine = new CloudflareWorkflowsEngine({
+			binding: sim.binding,
+			...(ownership && { ownership }),
+			pollIntervalMs: 25,
+		});
+		try {
+			await engine.startRun({ runId: "parent", workflow: "parent", input: null });
+			assert.deepEqual(await engine.waitForRun("parent", AbortSignal.timeout(3000)), {
+				status: "completed",
+				value: "terminated",
+			});
+		} finally {
+			await engine.cancelRun("child");
+			await engine.close();
+			await db.close();
+		}
+	},
+);
+
+it("collects a dropped activity admission that rejects after the callback returns", async () => {
+	let opening: Promise<unknown> | undefined;
+	const sim = createCloudflareWorkflowSimulator((binding) =>
+		createCloudflareWorkflowHandler({
+			binding,
+			workflows: [
+				{ name: "parent", run: (wf) => wf.step("send", "send", null) },
+				{ name: "child", run: async () => true },
+			],
+			activities: {
+				async send(_, ctx) {
+					opening = expectCapability(ctx, "startChild").startChild("child", {
+						runId: "child",
+						workflow: "child",
+						input: null,
+					});
+					return null;
+				},
+			},
+		}),
+	);
+	const engine = new CloudflareWorkflowsEngine({ binding: sim.binding, pollIntervalMs: 25 });
+	try {
+		await engine.startRun({ runId: "parent", workflow: "parent", input: null });
+		assert.deepEqual(await engine.waitForRun("parent", AbortSignal.timeout(3000)), {
+			status: "completed",
+			value: null,
+		});
+		await assert.rejects(expectPresent(opening), /Activity already completed/);
+		assert.equal(sim.getInstance("child"), undefined);
+	} finally {
+		await engine.close();
+	}
+});
+
+it.each([false, true])(
+	"reports activity cleanup failure after trying its other children (managed %s)",
+	async (managed) => {
+		const db = await openNodeSqliteDatabase(":memory:");
+		const ownership = managed ? await openCloudflareOwnership(db) : undefined;
+		let unavailable = true;
+		const sim = createCloudflareWorkflowSimulator((binding) =>
+			createCloudflareWorkflowHandler({
+				...(ownership && { ownership }),
+				binding: {
+					create: binding.create,
+					async get(id) {
+						const instance = await binding.get(id);
+						return id === "first"
+							? {
+									...instance,
+									async terminate() {
+										if (unavailable) {
+											unavailable = false;
+											throw new Error("Cleanup unavailable");
+										}
+										await instance.terminate();
+									},
+								}
+							: instance;
+					},
+				},
+				workflows: [
+					{
+						name: "parent",
+						supervision: "manual",
+						async run(wf) {
+							await assert.rejects(wf.step("send", "send", null), /Cleanup unavailable/);
+							return Promise.all(
+								["first", "second"].map(async (id) => (await (await binding.get(id)).status()).status),
+							);
+						},
+					},
+					{ name: "hold", run: (wf) => wf.waitForSignal("wait", [{ signal: "release", key: "job" }]) },
+				],
+				activities: {
+					async send(_, ctx) {
+						const start = expectCapability(ctx, "startChild").startChild;
+						await start("first", { runId: "first", workflow: "hold", input: null });
+						await start("second", { runId: "second", workflow: "hold", input: null });
+						return null;
+					},
+				},
+			}),
+		);
+		const engine = new CloudflareWorkflowsEngine({
+			binding: sim.binding,
+			...(ownership && { ownership }),
+			pollIntervalMs: 25,
+		});
+		try {
+			await engine.startRun({ runId: "parent", workflow: "parent", input: null });
+			assert.deepEqual(await engine.waitForRun("parent", AbortSignal.timeout(3000)), {
+				status: "completed",
+				value: ["running", "terminated"],
+			});
+		} finally {
+			await engine.cancelRun("first");
+			await engine.close();
+			await db.close();
+		}
+	},
+);
+
+it.each(["paused", "waitingForPause"] as const)(
+	"retains activity children while the platform reports %s",
+	async (status) => {
+		const db = await openNodeSqliteDatabase(":memory:");
+		const ownership = await openCloudflareOwnership(db);
+		const sim = createCloudflareWorkflowSimulator((binding) =>
+			createCloudflareWorkflowHandler({
+				binding,
+				ownership,
+				workflows: [
+					{ name: "parent", run: (wf) => wf.step("send", "send", null) },
+					{ name: "hold", run: (wf) => wf.waitForSignal("wait", [{ signal: "release", key: "job" }]) },
+				],
+				activities: {
+					async send(_, ctx) {
+						await expectCapability(ctx, "startChild").startChild("child", {
+							runId: "child",
+							workflow: "hold",
+							input: null,
+						});
+						expectPresent(sim.getInstance("parent")).status = { status };
+						throw new Error("Platform interrupted the activity");
+					},
+				},
+			}),
+		);
+		const engine = new CloudflareWorkflowsEngine({ binding: sim.binding, ownership, pollIntervalMs: 25 });
+		try {
+			await engine.startRun({ runId: "parent", workflow: "parent", input: null });
+			assert.equal((await engine.waitForRun("parent", AbortSignal.timeout(3000))).status, "failed");
+			assert.equal(await ownership.accepting("parent"), true);
+			assert.deepEqual(await engine.getRun("child"), { status: "running" });
+		} finally {
+			await engine.cancelRun("parent");
+			await engine.close();
+			await db.close();
+		}
+	},
+);
+
+it.each([undefined, false, true])(
+	"opts into activity receipts on an RPC-like coordinator with %s",
+	async (receipts) => {
+		const db = await openNodeSqliteDatabase(":memory:");
+		const direct = await openCloudflareOwnership(db);
+		const legacy: CloudflareOwnership = {
+			accepting: direct.accepting,
+			reserve: direct.reserve,
+			started: direct.started,
+			seal: direct.seal,
+		};
+		let unknownCalls = 0;
+		let opens = 0;
+		const ownership = new Proxy(receipts === undefined ? legacy : direct, {
+			get(target, key) {
+				const method = key === "activityChildReceipts" ? undefined : Reflect.get(target, key);
+				const invoke = (...args: unknown[]) => {
+					if (typeof method !== "function") {
+						unknownCalls++;
+						throw new Error(`RPC method ${String(key)} is unavailable`);
+					}
+					if (key === "openActivity") opens++;
+					return Reflect.apply(method, target, args);
+				};
+				return new Proxy(invoke, {
+					get(target, property) {
+						if (property === "bind")
+							return () => {
+								unknownCalls++;
+								throw new Error("RPC method bind is unavailable");
+							};
+						return Reflect.get(target, property);
+					},
+				});
+			},
+		});
+		const sim = createCloudflareWorkflowSimulator((binding) =>
+			createCloudflareWorkflowHandler({
+				binding,
+				ownership,
+				...(receipts === undefined ? {} : { activityChildReceipts: receipts }),
+				workflows: [retryParent, echoChild],
+				activities: { send: retryChild },
+			}),
+		);
+		const engine = new CloudflareWorkflowsEngine({ binding: sim.binding, ownership, pollIntervalMs: 25 });
+		try {
+			await engine.startRun({ runId: "parent", workflow: "parent", input: null });
+			assert.deepEqual(await engine.waitForRun("parent", AbortSignal.timeout(3000)), {
+				status: "completed",
+				value: { status: "completed", value: 1 },
+			});
+			assert.equal(opens, receipts === true ? 2 : 0);
+			if (receipts !== undefined) assert.deepEqual((await readTaskGraph(engine)).nodes, []);
+			assert.equal(unknownCalls, 0);
+			assert.equal(sim.getInstance("child-2"), undefined);
+		} finally {
+			await engine.close();
+			await db.close();
+		}
+	},
+);
+
+it.each(["binding", "legacy", "receipts"] as const)(
+	"rejects an unadmitted activity claim without cancelling another run (%s)",
+	async (mode) => {
+		const db = await openNodeSqliteDatabase(":memory:");
+		const registry = await openCloudflareOwnership(db);
+		const ownership =
+			mode === "binding"
+				? undefined
+				: mode === "receipts"
+					? registry
+					: {
+							accepting: registry.accepting,
+							reserve: registry.reserve,
+							started: registry.started,
+							seal: registry.seal,
+						};
+		let claimed = false;
+		const sim = createCloudflareWorkflowSimulator((binding) =>
+			createCloudflareWorkflowHandler({
+				binding,
+				...(ownership && { ownership }),
+				workflows: [
+					{
+						name: "parent",
+						async run(wf) {
+							await assert.rejects(
+								wf.step("claim", "claim", null, { retry: { maxAttempts: 2 } }),
+								/no recorded admission|different owner/,
+							);
+							return (await (await binding.get("foreign")).status()).status;
+						},
+					},
+					{ name: "hold", run: (wf) => wf.waitForSignal("wait", [{ signal: "release", key: "job" }]) },
+				],
+				activities: {
+					async claim(_, ctx) {
+						const child = await expectCapability(ctx, "startChild").startChild("foreign", {
+							runId: "foreign",
+							workflow: "hold",
+							input: null,
+						});
+						claimed = true;
+						return child.runId;
+					},
+				},
+			}),
+		);
+		const engine = new CloudflareWorkflowsEngine({
+			binding: sim.binding,
+			...(ownership && { ownership }),
+			pollIntervalMs: 25,
+		});
+		try {
+			await engine.startRun({ runId: "foreign", workflow: "hold", input: null });
+			await engine.startRun({ runId: "parent", workflow: "parent", input: null });
+			assert.deepEqual(await engine.waitForRun("parent", AbortSignal.timeout(3000)), {
+				status: "completed",
+				value: "running",
+			});
+			assert.equal(claimed, false);
+			assert.deepEqual(await engine.getRun("foreign"), { status: "running" });
+		} finally {
+			await engine.cancelRun("foreign");
+			await engine.close();
+			await db.close();
+		}
+	},
+);
+
+it.each(["unmanaged", "openActivity", "reserveActivityChild", "forgetActivityChildren"] as const)(
+	"rejects explicit activity receipts before execution when %s is unavailable",
+	async (missing) => {
+		const db = await openNodeSqliteDatabase(":memory:");
+		const ownership = await openCloudflareOwnership(db);
+		if (missing !== "unmanaged") delete ownership[missing];
+		let calls = 0;
+		const sim = createCloudflareWorkflowSimulator((binding) =>
+			createCloudflareWorkflowHandler({
+				binding,
+				ownership,
+				activityChildReceipts: true,
+				workflows: [{ name: "parent", run: (wf) => wf.step("send", "send", null) }],
+				activities: {
+					async send() {
+						calls++;
+						return null;
+					},
+				},
+			}),
+		);
+		const engine = new CloudflareWorkflowsEngine({
+			binding: sim.binding,
+			...(missing === "unmanaged" ? {} : { ownership }),
+			pollIntervalMs: 25,
+		});
+		try {
+			await engine.startRun({ runId: "parent", workflow: "parent", input: null });
+			const result = await engine.waitForRun("parent", AbortSignal.timeout(3000));
+			assert.equal(result.status, "failed");
+			assert.match(
+				result.status === "failed" ? result.error.message : "",
+				/require managed ownership and all three/,
+			);
+			assert.equal(calls, 0);
+		} finally {
+			await engine.close();
+			await db.close();
+		}
+	},
+);
+
+it.each(["openActivity", "reserveActivityChild", "forgetActivityChildren"] as const)(
+	"retains the binding-only activity behavior when a coordinator omits %s",
+	async (omitted) => {
+		const db = await openNodeSqliteDatabase(":memory:");
+		const ownership = await openCloudflareOwnership(db);
+		delete ownership[omitted];
+		const sim = createCloudflareWorkflowSimulator((binding) =>
+			createCloudflareWorkflowHandler({
+				binding,
+				...(ownership && { ownership }),
+				workflows: [retryParent, echoChild],
+				activities: { send: retryChild },
+			}),
+		);
+		const engine = new CloudflareWorkflowsEngine({
+			binding: sim.binding,
+			...(ownership && { ownership }),
+			pollIntervalMs: 25,
+		});
+		try {
+			await engine.startRun({ runId: "parent", workflow: "parent", input: null });
+			assert.deepEqual(await engine.waitForRun("parent", AbortSignal.timeout(3000)), {
+				status: "completed",
+				value: { status: "completed", value: 1 },
+			});
+			assert.equal(sim.getInstance("child-2"), undefined);
+		} finally {
+			await engine.close();
+			await db.close();
+		}
+	},
+);

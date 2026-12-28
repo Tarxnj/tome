@@ -1,5 +1,7 @@
 # Chat controls and voice
 
+This guide uses the default [keyboard shortcuts](desktop.md#keyboard-shortcuts). You can change or disable shortcuts on each device.
+
 Open a conversation or start from Home. Pick a model in the message input. Open **Thinking level** beside the model name to choose how much effort to spend. The current level appears beside the model. Open the menu to compare the available levels. The menu appears only for models with supported levels. Changing it in a conversation saves the choice for the next request. Search by model name, ID or provider to see matches across connected accounts. Check the provider beside each result. Use the arrow keys to move between results and press Enter to pick a model. With a single search result, Enter selects it directly. With several results, Enter in the search field focuses the first one. Escape closes the picker without changing the model.
 
 If tome cannot save your choice on Home, it still applies to the next chat. Select it again to retry. Once saved, selecting the same level again closes the menu without updating the default.
@@ -12,7 +14,7 @@ If sending the first message fails, the draft stays in the message box. Use **Ar
 
 The [first-use guide](README.md) explains how a conversation, a turn, a parent task and a subagent fit together in the same chat.
 
-A chat opens at the latest reply. New text and tool output stay in view as the message box grows or shrinks. Scroll up to read an older exchange. New replies from another device leave your place intact. After a disconnect, tome loads the missing pages between your position and the latest reply. Return to the bottom, choose **Jump to latest** or send a message to follow live work again.
+A chat opens at the latest reply. New text and tool output stay in view as the message box changes size or you open and close Preview. Scroll up to read an older exchange. New replies from another device leave your place intact. After a disconnect, tome loads the missing pages between your position and the latest reply. Return to the bottom, choose **Jump to latest** or send a message to follow live work again.
 
 tome requests about 80 stored entries at a time. When formatting first loads, tome shows the text before the first formatting marker and a short placeholder for the rest. If a later part needs extra formatting, the text you already see stays visible. Code and formulas can appear as plain text while their formatting loads. If a formatter fails, the conversation stays open in plain text. A placeholder marks each interactive panel so you can still read the surrounding text. Reload after saving any draft to restore formatting. Scroll up and select **Show earlier messages** to read further back. Once you reach the start of the messages on your device, tome asks the host for the next page. It keeps your place and groups each tool result with its call. If the connection fails, retry in the same spot.
 
@@ -54,22 +56,38 @@ Check **Changes** and any completed actions first. **Draft a follow-up** adds a 
 
 Try “Show how my monthly budget changes with the number of seats at $12 a seat. Give me a slider and a graph.” If the model includes a panel, drag the slider or tap the graph to pick a value. With a keyboard, focus either control and use the arrow keys. The total and chart update immediately. A panel also works on a phone.
 
-The chat saves the original reply. Moving a slider or changing a selection updates this view only. Your choices survive the end of streaming. The most recent 128 edited panels keep their values until you reset them, leave the conversation or reload. To use a choice in a follow-up, tell the agent the value. Changing it never sends a message, runs a tool or grants permission.
+The chat saves the original reply. Moving a slider or changing a selection updates this view only. Your choices survive the end of streaming. The most recent 128 edited panels keep their values until you reset them, leave the conversation or reload. Changing a value never sends a message, runs a tool or grants permission.
+
+After the reply finishes, choose **Add to draft** to copy the panel title and input values into the message box. Review the text and edit it before sending. This keeps your existing draft, attachments and delivery choice. A read-only conversation or a quote has no draft action. A missing or invalid number keeps the last valid result on screen. Correct the field or choose **Reset** before copying.
 
 The model can include a `tome-ui` block in a reply. A complete example follows.
 
 ```tome-ui
 <panel title="Team budget">
   <range id="seats" label="Seats" min="1" max="50" value="5"/>
-  <stat label="Monthly cost" value="seats * 12" format="USD"/>
-  <plot label="Cost by seats" x="seats" value="seats * 12" format="USD"/>
+  <number id="price" label="Price per seat" min="0" max="1000" step="0.01" value="12"/>
+  <stat label="Monthly cost" value="seats * price" format="USD"/>
+  <table label="Compare plans" rowlabel="Plan" columns="Monthly|Annual">
+    <tr label="Basic"><cell value="seats*price" format="USD"/><cell value="seats*price*12" format="USD"/></tr>
+    <tr label="Plus"><cell value="seats*(price+3)" format="USD"/><cell value="seats*(price+3)*12" format="USD"/></tr>
+  </table>
+  <plot label="Cost by seats" x="seats" value="seats * price" format="USD"/>
 </panel>
 ```
 
-- Use `range`, `toggle` or `choice` to define a numeric input before a calculation. A toggle has value 0 or 1. A choice takes `options="Basic:9|Team:29"`.
+- Use `number`, `range`, `toggle` or `choice` to define a numeric input before a calculation. A toggle has value 0 or 1. A choice takes `options="Basic:9|Team:29"`.
+- For `number`, set `min`, `max` and `step` when you need a specific interval. A step counts from the minimum. For a table, give each row and column a different label and supply one formula per cell. A panel can contain up to three tables, each with one to eight data columns and up to twelve rows. Swipe a wide table sideways, use the buttons below it, or press Tab to focus the table and scroll with the left and right arrow keys.
 - Group items with `row` and `box`. Use `text` for a short explanation, `stat` for a number, `bar` for a value with a maximum and `plot` for a curve over a range. Formats include `number`, `percent` (a fraction) and currency codes such as `USD`.
 - A `diagram` can draw lines, circles, dots and labels with coordinates on a 320 by 180 canvas. Coordinates and calculations can use earlier input names, arithmetic, parentheses, `pi`, `sin`, `cos`, `abs`, `sqrt`, `round`, `min` and `max`.
 - The [panel reader](../plugins/chat/web/answers/panel.ts) accepts a bounded set of elements and formulas. Unsupported markup stays readable as code. Panels cannot load remote content, run scripts or submit forms. Use [Preview](#live-preview) for an actual app.
+
+## Review steps for a reply
+
+Select **Steps** above the message box while the agent works, or type `/steps` in a conversation. **Latest reply** follows the current task. The current tool opens automatically in Steps. Select any tool to expand or collapse its input, progress and result. If the model supplies a reasoning summary, you can expand that too. **Review in chat** returns you to a pending decision without granting permission.
+
+After the agent answers, choose **Steps for this reply** on a message with saved activity. You can also pick an earlier request from the list in Steps. Use **Load earlier steps** to reach older replies. You can keep reading an earlier reply while a new one runs. Select **Latest reply** to return to the live task.
+
+A [correction](#queue-or-steer) appears in Steps when the agent receives it. A follow-up that waits until the answer finishes starts a new group. For a helper’s activity, open its own thread.
 
 ## Follow a tool call
 
@@ -87,11 +105,24 @@ tome uses the file extension for syntax highlighting in reads, proposed writes, 
 
 A draft can change, fail or be declined. Check **Changes** for saved edits. Providers that send complete calls in one event can skip the visible drafting phase. A quiet command can stay at **Running** until it exits. Expand a finished command to check its output and exit status.
 
-When a saved answer follows two or more consecutive tool-only steps, choose **Worked for** to fold or reopen those steps. The duration includes waits between the first grouped request and the saved answer. Only successful steps fold. Failed calls, pending approvals, shared files and appearance proposals stay visible.
+## Choose how much activity to show
+
+In **Settings → Appearance → Chat activity**, choose a starting view for this device.
+
+| View      | What opens in chat                                                                                                                        |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Standard  | Successful tool calls appear in rows. When two or more consecutive tool messages lead to a saved answer, use **Worked for** to fold them. |
+| Compact   | Successful tool messages leading to a saved answer start folded, even for a single call.                                                  |
+| Summaries | Standard rows with the model’s saved reasoning summaries open, when available.                                                            |
+| Expanded  | Summaries and tool details open together.                                                                                                 |
+
+**Worked for** shows the number of calls, including nested calls, and the elapsed time from the first grouped request to the saved answer, including waits. Click it to change just that group. Failed calls, pending approvals, shared files and appearance proposals stay visible.
+
+This setting changes what you see. It leaves the model, reasoning effort, saved history and other devices alone. **Reset appearance** restores Standard.
 
 ## Use the workspace
 
-**Subagents** shows who is working. Select a name to see the assignment. The workspace puts **Preview**, **Changes**, **Files**, **Terminal** and **Subagents** first when available. Open **More panels** for the other views. The selected view moves into the tab strip. On a narrow screen, swipe along the tabs or look for the icon. [Follow a task from assignment to verification](tasks.md)
+**Subagents** shows who is working. Select a name to see the assignment. On desktop, the workspace puts **Preview**, **Changes**, **Files**, **Terminal** and **Subagents** first when available. On a phone, the header shows the current panel. Open **More panels** to switch views. [Follow a task from assignment to verification](tasks.md)
 
 Choose **Computer** for live activity, workspace files, browser control and a terminal. **Preview** opens when you select a supported attachment.
 
@@ -120,7 +151,7 @@ Open **Projects → New project → Choose folder**. Choose the root folder of a
 If a project you picked on Home becomes unavailable, your draft stays in the message box. Choose a different project or select **No project** before sending. tome never sends the draft to a different folder automatically.
 
 1. **Browse files** shows the project folder. Use **Next page** and **Previous page** in folders with more than 300 entries. Opening a preview and going back keeps your page. Open a local text file and choose **Edit file**. Save with Ctrl+S or ⌘S. A stale save leaves the draft open so you can copy your changes before refreshing. The editor accepts complete UTF-8 files up to 256 KiB. Paired owners can edit these same files. Files on a separate remote machine use previews.
-2. Choose **Git changes** or the branch name to inspect working and staged changes. Select a path to view its diff. While a Git operation is saving, wait for it to finish before refreshing or submitting another change. New text files show all added lines before staging. Binary files show a change marker. Expand **Recent commits** to inspect up to 20 local revisions. **Unstage** leaves your working copy intact. When replacing a file with a folder or a folder with a file, stage deletions before additions. To reverse the staging, unstage additions first.
+2. Choose **Git changes** or the branch name to inspect working and staged changes. Select a path to view its diff. The file list pauses while Git refreshes or saves a change. After **Stage**, open the file under **Staged** to see the version ready to commit. New text files show all added lines before staging. Binary files show a change marker. Expand **Recent commits** to inspect up to 20 local revisions. **Unstage** leaves your working copy intact. When replacing a file with a folder or a folder with a file, stage deletions before additions. To reverse the staging, unstage additions first.
 3. Check every staged file, including files staged outside tome. Enter a commit message and choose **Commit locally**. Git uses the host repository and its configuration. A changed index requires another review. Use **Refresh repository** if you edited elsewhere.
 4. Select **New worktree** for parallel work. Give it a new branch name. tome opens a separate project and chat at the latest local commit. Uncommitted files stay in the original checkout. If the project was created but opening its chat failed, select **Retry opening chat** in the same dialog. If you already closed it or lost the response, check **Projects** and run `git worktree list` in the repository before creating another worktree. A worktree shares Git objects with its parent. It does not isolate system access.
 5. When two or more models are connected, **Run in parallel** lets you send a new prompt to selected models. Each gets its own branch from the latest commit, a project and a fresh conversation. Every run can incur provider charges. The results link to each thread. If a launch fails before creating a worktree, choose **Retry thread** to retry just that model. Check the error and the created projects first. Reopening the dialog keeps your prompt and selects only models that did not get a worktree. Open an existing worktree from its result to avoid creating a second one. The threads are independent once submitted.
@@ -129,6 +160,15 @@ If a project you picked on Home becomes unavailable, your draft stays in the mes
 The Git controls require the host workspace, Git on the host and a project with a shared local folder. The host owner can omit them with `--without-apps git`. [Repository requests](http-api.md#local-repository-and-file-edits)
 
 Select **Mark reviewed** in **Git changes** to record the revision you checked. **Changes** lists checks from the current turn. The revision status in **Changes** and **Git changes** shows whether a check applies to the current project files. A new edit, stage or commit can invalidate the record. Choose **Refresh** after external edits. [Understand the check label](tasks.md#check-the-exact-revision)
+
+### Compare revisions and comment on a line
+
+1. In the project conversation, open **Git actions → Git changes**. Choose a changed file to inspect your working copy or staged changes. To compare commits, expand **Compare revisions**. For example, set **Base revision** to `HEAD~1` and **Head revision** to `HEAD` and choose **Compare**.
+2. Select a line number in the diff, enter a comment and choose **Add comment**. An old line number refers to the original file and a new line number refers to the changed file. You can reply, resolve a thread or reopen it. This saves a local review on the host. It doesn’t change Git or send anything to a remote repository.
+3. Open **Previous reviews** to see the exact patch you commented on. **Refresh review** reloads its threads and checks the revision. **Out of date** means the working snapshot changed or the comparison’s head differs from the currently checked-out commit. Comments stay on the original lines.
+4. Choose **Compare** again to resolve moving branch names. **Clear comparison** returns to your current changes.
+
+The host remembers selected commits and files on this device. A review belongs to one project, conversation and repository folder. **Mark reviewed** records a separate verification decision. Binary files, mode-only changes and patches too large for the structured diff have no line buttons. [Review requests and limits](http-api.md#file-reviews)
 
 ## Commands in chat
 
@@ -147,11 +187,14 @@ Send or remove pending attachments and selected skills before using a command th
 | `/schedule`                    | [Schedule or cancel work](background-tasks.md) in an owner chat on the host.                                                       |
 | `/status`, `/compact`, `/fork` | In a conversation, open usage details, compact context or branch the chat. Compaction can use model tokens.                        |
 | `/export`                      | Download the full saved conversation as Markdown, including messages you haven’t scrolled to.                                      |
+| `/steps`                       | [Review the actions behind a reply](#review-steps-for-a-reply) or follow the current task.                                         |
 | `/stop`                        | Request a stop during an active turn.                                                                                              |
 | `/changes`                     | Inspect saved edits and writes since the latest message. Local Git checks can also open this panel. See **Activity** for commands. |
 | `/tools`                       | Open tool access for the current agent without leaving the conversation.                                                           |
 | `/mcp`, `/skills`              | Open connected apps or saved skills.                                                                                               |
 | `/tasks`                       | Return Home for pending decisions, running work and recent chats.                                                                  |
+
+If the connection drops after `/new`, retry in the same open chat with the same settings. tome reopens the chat the host already created. After a successful response, the next `/new` starts a separate chat.
 
 A saved [skill](connections-and-skills.md#slash-command-skills) can also take a message, such as `/weekly-report for design`. When names overlap, tome picks a built-in action first, a saved skill second and a local extension command last. Use **Use a skill** to attach a skill that shares a name with a built-in action. Press Escape to keep the current slash text as a literal message. You can edit the arguments before sending. Clear the slash or replace the draft to use a command again. If you use an input method to compose a character, Enter accepts the character first. Paths like `/usr/local/bin` work as text.
 
@@ -169,14 +212,16 @@ You can type your next message while the host accepts the previous one. If a sen
 
 In an existing chat, the message box clears when you send. You can start typing the next message while the host confirms the first. If the request fails, the first message returns above your new draft with the attachments from both.
 
-While the agent works, the button beside Send shows what Enter will do. Tap it to switch. Shift+Enter starts a new line.
+While the agent works, the button beside Send shows what **Send message** will do. Tap it to switch. **Send follow-up** queues the message regardless of that choice. Shift+Enter starts a new line. Change either [send shortcut](desktop.md#keyboard-shortcuts) in Settings.
 
 | What you want                             | How to send it                          | When the agent reads it                                           |
 | ----------------------------------------- | --------------------------------------- | ----------------------------------------------------------------- |
 | Correct the task. “Use Canadian dollars.” | **Steer now** and Enter, the default    | At the next break between steps. A running tool can finish first. |
 | Add a task. “Then make a printable copy.” | Alt+Enter, or select **Queue** and send | After the current answer. A later correction can arrive first.    |
 
-Look above the message box for **Queued** or **Steering**. A message stays there across reloads and on paired devices until it moves into the conversation. Open the row to read the message and see each attached filename. **Edit** takes your message out of the queue and returns it to that thread’s draft, even if you switch chats while the host responds. **Cancel** removes it. If saving a cancellation fails, the message can still reach the agent. Check the queue and retry if the message is still waiting. If the agent has already taken it, send a correction instead. For a helper, choose **Subagents → Open thread**.
+Corrections sent before the same step arrive together. For example, steer twice to change the currency and the tax rate. The agent sees both before the next model call after a tool finishes. Queued follow-ups wait until the current answer ends. Any corrections still waiting then join those follow-ups in the order you sent them. The agent answers that group together.
+
+On a slow connection you’ll see **Sending correction…** or **Sending follow-up…** above the message box. Once the host confirms the message, you can send another. Look for **Steering** or **Queued** while the agent is busy. A message stays there across reloads and on paired devices until it moves into the conversation. Open the row to read the message and see each attached filename. **Edit** takes your message out of the queue and returns it to that thread’s draft, even if you switch chats while the host responds. **Cancel** removes it. If saving a cancellation fails, the message can still reach the agent. Check the queue and retry if the message is still waiting. If the agent has already taken it, send a correction instead. For a helper, choose **Subagents → Open thread**.
 
 Choose **Stop**, type `/stop` or press Escape in the message box to stop the run. Escape dismisses an open command menu first. The window that stopped the run can return your waiting plain text to an empty draft. It never sends it for you. If you were already typing, or a waiting message includes files or a skill, open **Not sent → Add to draft**. Review the combined text, attachments and selected skill before sending. Each unsent message stays available in that thread until a new message enters the conversation. Stopping does not undo completed actions.
 
@@ -190,7 +235,7 @@ Open **⋯** beside **Computer** for **Conversation details**. Check total, inpu
 
 The usage details include replies that report a cost without a token count. Costs are in US dollars. A positive charge below one millionth of a dollar appears as `<$0.000001`. Provider totals can differ from estimates based on published model rates.
 
-Expand **Context and spending** after a reply. The meter shows the current context and how much room is left when the model publishes a limit. The two thresholds show when background work can start and when the next request may need to wait. tome estimates the share used by instructions, `AGENTS.md`, each selected skill, files, tool definitions, tool results and messages. The estimates divide the current context among those sources.
+Expand **Context and spending** after a reply. The meter shows the current context and how much room is left when the model publishes a limit. The compaction thresholds follow this conversation's saved policy for the selected model. They show when background work can start and when the next request may need to wait. Disabled compaction hides both thresholds; a zero background budget hides the background threshold. tome estimates the share used by instructions, `AGENTS.md`, each selected skill, files, tool definitions, tool results and messages. The estimates divide the current context among those sources.
 
 Use **Spending by** to compare this chat with its subagents. Choose day, month, project or agent, model or machine for a breakdown of saved replies on this host. Dates use UTC. Machine means the execution workspace assigned to the reply. A separate agent host keeps its own records. A fork contributes only new replies to the spending chart. Missing prices are flagged. Deleting history can change the totals.
 
@@ -301,7 +346,23 @@ Open **Chat files** on the desktop or **Files** on your phone. Select **Artifact
 
 To try a visual artifact, ask “Make a single HTML page with a styled table and expandable notes. Use inline styles, save it as report.html and share it here.” Keep the file within 256 KiB. Choose **Preview** on the file card. Switch to **Source** to inspect the code. Inline styles and native controls such as expandable details work. The preview blocks scripts, external resources, links and form submissions. Download only files you trust. Markdown offers **Read** and **Source**. For another version, ask the agent to share a revised file.
 
-To search the agent’s workspace, ask “Find all `*.csv` files under reports, search them for Quarterly and share the budget here.” The `find` tool matches names without regard to case. A wildcard pattern with a slash, such as `reports/*.csv`, starts at the selected folder. The `grep` tool searches file contents and `send_file` adds a download to the chat.
+To search the agent’s workspace, ask “Find all `*.csv` files under reports, search them for Quarterly and share the budget here.” The `find` tool matches names without regard to case. A wildcard pattern with a slash, such as `reports/*.csv`, starts at the selected folder. The `grep` tool searches file contents and `send_file` adds a download to the chat. If a search reports that it is incomplete, narrow the folder or simplify the pattern and search again.
+
+## Use a widget from chat
+
+Ask the agent to make a seat counter as a [tome widget](ui-extensions.md#send-a-widget-to-a-chat) and send the HTML to the chat. Open **Preview** on the file, or find it under **Chat files → Artifacts**.
+
+1. Review the file. The first preview keeps scripts off.
+2. For a file you trust, choose **Run widget**. The widget fills the available space in Preview. Click the counter. Wait for **Saved** and the revision number before you close the view.
+3. Ask for a second version with the same widget ID. Switch files in **Widget version**. Choose **Older versions** to load another page. Each file keeps its own saved state. Before the new file has saved anything, you can choose **Copy data from version 1** (or the version listed) to start from the nearest earlier file with saved data. Check that you trust the new file first. Copying leaves the older file alone and does not run the widget.
+4. To return to an earlier value in the current file, choose **Saved states** and **Restore**. A restore creates a new save. The host keeps the last 32 saves per file.
+5. Choose **Stop widget** to return to the static preview.
+
+If a widget suggests a message, read **Widget suggestion** below it. Scroll through long suggestions. Choose **Add to draft** to edit the text in this chat, or **Dismiss** to silence suggestions until you run the widget again. The widget cannot read your message box or send the message.
+
+If history becomes unavailable, the widget stops. Choose **Reload widget history** to reconnect, then **Run widget** to start it again. You can review the static file and cancel an installation while history loads.
+
+You can open the saved widget from a paired owner device. The connection count includes separate tabs on the live connection. Two tabs can change different fields at once. If you see **Changes merged**, choose **Reload** to see both edits. If both tabs changed the same field or someone restored a revision, reload before editing again. A guest with a file link receives the file alone. Running a widget here does not add it to Home.
 
 ## Live preview
 

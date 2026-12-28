@@ -2,7 +2,13 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
-import { HttpMcpTransport, McpClient, createInMemoryMcpPair, type McpTransport } from "../src/index.ts";
+import {
+	HttpMcpTransport,
+	InMemoryMcpTransport,
+	McpClient,
+	createInMemoryMcpPair,
+	type McpTransport,
+} from "../src/index.ts";
 import { StdioMcpTransport } from "../src/stdio.ts";
 
 const ping = { jsonrpc: "2.0", id: 1, method: "ping" } as const;
@@ -55,7 +61,7 @@ it.each(["application/json", "text/event-stream"])(
 	},
 );
 
-it.each([false, true])("isolates the Windows MCP search path, explicit Path: %s", async (explicit) => {
+it.each([false, true, undefined])("isolates the Windows MCP search path, explicit Path: %s", async (explicit) => {
 	const platform = Object.getOwnPropertyDescriptor(process, "platform");
 	if (!platform) throw new Error("Missing platform");
 	const code = `console.log(JSON.stringify({jsonrpc:"2.0",id:1,result:process.env.PATH??process.env.Path??null}))`;
@@ -65,7 +71,7 @@ it.each([false, true])("isolates the Windows MCP search path, explicit Path: %s"
 		local = new StdioMcpTransport({
 			command: process.execPath,
 			args: ["-e", code],
-			env: explicit ? { Path: "chosen" } : {},
+			...(explicit === undefined ? {} : { env: explicit ? { Path: "chosen" } : {} }),
 			inheritEnv: false,
 		});
 	} finally {
@@ -850,4 +856,74 @@ it.each(["normal", "failed handshake"])("joins transport shutdown during %s", as
 		await Promise.all([failed, other]);
 	}
 	expect(count).toBe(1);
+});
+
+it("settles a request on arbitrary transport rejection even without a printable message", async () => {
+	const [transport] = createInMemoryMcpPair();
+	transport.send = vi.fn().mockRejectedValueOnce(Object.create(null)).mockRejectedValueOnce("write failed");
+	const client = new McpClient({ transport, requestTimeoutMs: 150 });
+	try {
+		await expect(client.request("check")).rejects.toThrow("MCP transport failed");
+		await expect(client.request("check")).rejects.toThrow("write failed");
+	} finally {
+		await client.close();
+	}
+	await expect(client.request("late")).rejects.toThrow("closed");
+});
+
+it("keeps in-memory shutdown symmetric even when the caller's observer fails", async () => {
+	const [first, second] = createInMemoryMcpPair();
+	const otherClosed = vi.fn();
+	first.onclose = () => {
+		throw new Error("subscriber failed");
+	};
+	second.onmessage = vi.fn();
+	second.onclose = otherClosed;
+	const sending = first.send(notification);
+	await first.close();
+	await sending;
+	await second.close();
+	expect(second.onmessage).not.toHaveBeenCalled();
+	expect(otherClosed).toHaveBeenCalledOnce();
+	await expect(first.send(ping)).rejects.toThrow("closed");
+	await expect(second.send(ping)).rejects.toThrow("closed");
+});
+
+it("does not accept a write to an unpaired memory transport", async () => {
+	const transport = new InMemoryMcpTransport();
+	await expect(transport.send(ping)).rejects.toThrow("peer");
+	await transport.close();
+});
+
+it("keeps request metadata, omits missing notification params and ignores late write failures", async () => {
+	const sent: unknown[] = [];
+	const transport: McpTransport = {
+		async start() {},
+		async close() {},
+		async send(message) {
+			sent.push(message);
+			if (message.id !== undefined) {
+				this.onmessage?.({
+					jsonrpc: "2.0",
+					id: message.id,
+					error: { code: -32001, message: "failed", data: { retry: false } },
+				});
+				throw new Error("late failure");
+			}
+		},
+	};
+	const client = new McpClient({ transport });
+	try {
+		await client.notify("done");
+		await expect(client.request("load", { _meta: { key: 1 } }, { onProgress: vi.fn() })).rejects.toMatchObject({
+			message: "failed",
+			data: { retry: false },
+		});
+		expect(sent).toEqual([
+			{ jsonrpc: "2.0", method: "done" },
+			{ jsonrpc: "2.0", id: 1, method: "load", params: { _meta: { key: 1, progressToken: 1 } } },
+		]);
+	} finally {
+		await client.close();
+	}
 });

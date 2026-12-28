@@ -1,10 +1,18 @@
 import { answerFence } from "./answers/answer-fence";
 import { AnswerBlock, AnswerView } from "./answers/answer-view";
 import { memo, use, useDeferredValue, useMemo } from "react";
-import { Streamdown } from "streamdown";
+import { Streamdown, defaultComponents, type Components } from "streamdown";
 import { cn } from "@/lib/class-names";
+import { AnswerDraft } from "./answer-draft";
 
 const answerRenderers = [{ language: "tome-ui", component: AnswerView }];
+const components: Components = {
+	blockquote: (props) => (
+		<AnswerDraft.Provider value={null}>
+			<defaultComponents.blockquote {...props} />
+		</AnswerDraft.Provider>
+	),
+};
 
 let highlighting: Promise<typeof import("@streamdown/code")> | undefined;
 let formulas: Promise<typeof import("@streamdown/math")> | undefined;
@@ -47,6 +55,7 @@ export default memo(function MessageMarkdown({
 				isAnimating={isAnimating}
 				BlockComponent={interactive ? AnswerBlock : undefined}
 				plugins={plugins}
+				components={components}
 				{...(document
 					? {
 							mode: "static",

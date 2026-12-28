@@ -34,15 +34,13 @@ export function lazyOAuth(input: {
 }): OAuthAuth {
 	let loaded: Promise<OAuthAuth> | undefined;
 	const get = () => {
-		if (loaded !== undefined) return loaded;
-		const pending = Promise.resolve()
+		loaded ??= Promise.resolve()
 			.then(() => input.load())
 			.catch((error: unknown) => {
-				if (loaded === pending) loaded = undefined;
+				loaded = undefined;
 				throw error;
 			});
-		loaded = pending;
-		return pending;
+		return loaded;
 	};
 	return {
 		name: input.name,

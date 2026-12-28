@@ -1,4 +1,4 @@
-import { retryAfterMs, retryLimitMessage } from "../../internal/retry-after.ts";
+import { retryAfterMs, retryDelayLimit, retryLimitMessage } from "../../internal/retry-after.ts";
 import { optionalJson } from "../../internal/optional-json.ts";
 import { readSseFrames } from "../../utils/sse.ts";
 import type {
@@ -165,9 +165,9 @@ export function codexTimeout(value: number | undefined): number | undefined {
 }
 export class RetryDelayExceededError extends Error {}
 export function codexRetryDelay(headers: Headers, options: StreamOptions, attempt: number): number {
+	const maximum = retryDelayLimit(options.maxRetryDelayMs);
 	const delay = retryAfterMs(headers);
 	if (delay === undefined) return 1000 * 2 ** attempt;
-	const maximum = options.maxRetryDelayMs ?? 60_000;
 	if (maximum > 0 && delay > maximum) throw new RetryDelayExceededError(retryLimitMessage(delay, maximum));
 	return delay;
 }

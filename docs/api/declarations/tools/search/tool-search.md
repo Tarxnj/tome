@@ -40,7 +40,7 @@ export type ToolSearchToolDetails = {
 
 Kind: function.
 
-[Source declaration](../../../../../packages/tools/src/search/tool-search.ts#L93).
+[Source declaration](../../../../../packages/tools/src/search/tool-search.ts#L95).
 
 ```ts
 export declare function createToolSearchExtension(): import("@tome/agent").Extension<ToolRegistration>;
@@ -52,7 +52,7 @@ Referenced declarations: [`Extension`](../../agent/extensions/agent-extension.md
 
 Kind: function.
 
-[Source declaration](../../../../../packages/tools/src/search/tool-search.ts#L55).
+[Source declaration](../../../../../packages/tools/src/search/tool-search.ts#L60).
 
 ```ts
 export declare function createToolSearchTool(): ToolRegistration<Type.TObject<{

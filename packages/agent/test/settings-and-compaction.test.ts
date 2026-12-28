@@ -13,7 +13,7 @@ import {
 	type AgentStreamEvent,
 	type ReportInfo,
 } from "../src/index.ts";
-import { resultText } from "./fixtures/tool-result.ts";
+import { resultText } from "../../../test/tool-result.ts";
 
 describe("Settings, retry backoff cap, registry validation, wrap isolation, and compaction", () => {
 	it.each([NaN, Infinity, -1, 1.5])("rejects unusable retry limits (%s) before a turn starts", (maxRetries) => {

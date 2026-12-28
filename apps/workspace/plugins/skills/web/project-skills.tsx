@@ -1,7 +1,6 @@
 import { useLabels } from "@/lib/language";
-import { ProjectSkillSchema } from "@tome/shared";
+import { ProjectSkillSchema, type Agent, type ProjectSkill } from "@tome/shared";
 import { Type } from "typebox";
-import type { Agent, ProjectSkill } from "@tome/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@/components/ui/primitives";

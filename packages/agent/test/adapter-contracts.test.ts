@@ -129,3 +129,83 @@ it("detects a chained cancellation that resumes the tool instead of stopping it"
 		}),
 	).rejects.toMatchObject({ code: "ERR_ASSERTION", actual: false, expected: true });
 });
+
+it.each(["updateState", "updateStateWithMemo"] as const)(
+	"reports an adapter that calls %s before validating the key",
+	async (method) => {
+		await expect(
+			testStore("rejects ambiguous keys", (store) => {
+				vi.spyOn(store, method).mockImplementation(
+					async (_id: number, _key: string, update: (value: undefined) => unknown) => {
+						update(undefined);
+						throw new Error("premature state update");
+					},
+				);
+			}),
+		).rejects.toThrow(/invalid retry|invalid memo/);
+	},
+);
+
+it.each(["rejects ambiguous keys", "scopes request IDs"])(
+	"catches early run allocation in the check that %s",
+	async (check) => {
+		await expect(
+			testStore(check, (store) => {
+				const admit = store.admitSubmission.bind(store);
+				vi.spyOn(store, "admitSubmission").mockImplementation(async (id, draft, options) => {
+					options.runIdFactory();
+					return admit(id, draft, options);
+				});
+			}),
+		).rejects.toThrow(/unexpected run allocation/);
+	},
+);
+
+it("preserves an unexpected adapter failure in the deadline report", async () => {
+	await expect(
+		testEngine("invalid step options", (engine) => {
+			const register = engine.register.bind(engine);
+			vi.spyOn(engine, "register").mockImplementation(({ workflows, activities }) =>
+				register({
+					workflows: workflows.map((workflow) => ({
+						...workflow,
+						run(ctx, input) {
+							return workflow.run(
+								{
+									...ctx,
+									step: async () => {
+										throw new Error("adapter offline");
+									},
+								},
+								input,
+							);
+						},
+					})),
+					activities,
+				}),
+			);
+		}),
+	).rejects.toMatchObject({
+		code: "ERR_ASSERTION",
+		actual: { status: "failed", error: { message: "adapter offline" } },
+	});
+});
+
+it("ends the conformance check if an adapter accepts cancellation but never acknowledges it", async () => {
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+	try {
+		const invoked = Promise.withResolvers<void>();
+		const check = testEngine("aborts a parked follow-up", (engine) => {
+			vi.spyOn(engine, "cancelRun").mockImplementation(async () => {
+				invoked.resolve();
+				return new Promise<never>(() => {});
+			});
+		});
+		const rejected = expect(check).rejects.toThrow("Chained abort did not finish");
+		await invoked.promise;
+		await vi.advanceTimersByTimeAsync(2100);
+		await rejected;
+	} finally {
+		vi.useRealTimers();
+	}
+});

@@ -1,14 +1,14 @@
 {
 	"schemaVersion": 1,
 	"packages": 16,
-	"entrypoints": 302,
-	"moduleEntrypoints": 296,
+	"entrypoints": 307,
+	"moduleEntrypoints": 301,
 	"metadataEntrypoints": 6,
-	"exportBindings": 3084,
-	"runtimeBindings": 1491,
-	"typeBindings": 1717,
-	"declarations": 2332,
-	"memberSignatures": 2316,
+	"exportBindings": 3202,
+	"runtimeBindings": 1558,
+	"typeBindings": 1781,
+	"declarations": 2458,
+	"memberSignatures": 2498,
 	"entrypointInventory": [
 		{
 			"entrypoint": "@tome/telemetry",
@@ -132,6 +132,7 @@
 				"PluginHandlers",
 				"PluginHost",
 				"PluginOptions",
+				"PluginService",
 				"definePlugin"
 			]
 		},
@@ -251,7 +252,8 @@
 				"JsonDiffOptions",
 				"JsonEdit",
 				"applyDelta",
-				"diffJson"
+				"diffJson",
+				"mergeJson"
 			]
 		},
 		{
@@ -281,7 +283,7 @@
 		{
 			"entrypoint": "@tome/spine/host",
 			"reference": "spine/host.md",
-			"source": "packages/spine/src/host/index.ts",
+			"source": "packages/spine/src/host/node.ts",
 			"metadata": false,
 			"exports": [
 				"ActivePlugin",
@@ -301,12 +303,49 @@
 			"exports": [
 				"ApiRequest",
 				"HttpError",
+				"ShutdownOptions",
+				"WebPage",
+				"canSendError",
+				"closeHttp",
+				"fetchListener",
+				"listenHttp",
+				"objectRoute",
 				"parseSchema",
 				"readJsonBody",
 				"readRequestBody",
 				"safeDecodeParam",
 				"sendJson",
-				"serveResource"
+				"serveResource",
+				"serveWebPage",
+				"webMimeTypes"
+			]
+		},
+		{
+			"entrypoint": "@tome/spine/http/fetch",
+			"reference": "spine/http/fetch.md",
+			"source": "packages/spine/src/http/fetch.ts",
+			"metadata": false,
+			"exports": [
+				"FetchApplication",
+				"FetchCall",
+				"HttpError",
+				"createFetchHandler",
+				"fetchObject"
+			]
+		},
+		{
+			"entrypoint": "@tome/spine/jobs",
+			"reference": "spine/jobs.md",
+			"source": "packages/spine/src/jobs/index.ts",
+			"metadata": false,
+			"exports": [
+				"JobContext",
+				"JobContract",
+				"JobOptions",
+				"JobSnapshot",
+				"JobStatus",
+				"JobWorker",
+				"openJobs"
 			]
 		},
 		{
@@ -324,7 +363,8 @@
 				"isJsonValue",
 				"isRecord",
 				"jsonEqual",
-				"parseJson"
+				"parseJson",
+				"stringifyJson"
 			]
 		},
 		{
@@ -354,6 +394,46 @@
 				"Translator",
 				"createLabels",
 				"createTranslator"
+			]
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"reference": "spine/objects.md",
+			"source": "packages/spine/src/objects/index.ts",
+			"metadata": false,
+			"exports": [
+				"BoundObject",
+				"ForwardObjectOptions",
+				"LiveObject",
+				"MethodInput",
+				"MethodName",
+				"MethodResult",
+				"ObjectChannel",
+				"ObjectClient",
+				"ObjectContext",
+				"ObjectContract",
+				"ObjectHost",
+				"ObjectInstance",
+				"ObjectLink",
+				"ObjectNotice",
+				"ObjectProvider",
+				"ObjectRequest",
+				"ObjectService",
+				"ObjectUnavailable",
+				"ObjectView",
+				"ObjectVisitor",
+				"OpenConnection",
+				"SqliteObjectHandlers",
+				"connectObjects",
+				"defineObject",
+				"forwardObject",
+				"objectInbox",
+				"openHttpObject",
+				"openObject",
+				"provideObject",
+				"serveObjects",
+				"socketChannel",
+				"sqliteObject"
 			]
 		},
 		{
@@ -463,14 +543,39 @@
 			"source": "packages/spine/src/host/plugins.ts",
 			"metadata": false,
 			"exports": [
+				"Catalog",
+				"CatalogItem",
+				"Contribution",
 				"PluginDefinition",
 				"PluginOptions",
+				"defineCatalog",
 				"definePlugin",
 				"isPluginName",
 				"isPluginVersion",
 				"pluginStartOrder",
 				"selectPlugins",
 				"validatePlugin"
+			]
+		},
+		{
+			"entrypoint": "@tome/spine/plugins/node",
+			"reference": "spine/plugins/node.md",
+			"source": "packages/spine/src/host/modules.ts",
+			"metadata": false,
+			"exports": [
+				"BuildInputs",
+				"ModuleRollout",
+				"ModuleSelection",
+				"ModuleSource",
+				"ModuleSourceChanged",
+				"ModuleWatcher",
+				"RevisionStore",
+				"WatchModulesOptions",
+				"applyModule",
+				"loadModule",
+				"restoreModule",
+				"sha256Hex",
+				"watchModules"
 			]
 		},
 		{
@@ -481,7 +586,11 @@
 			"exports": [
 				"ModuleAction",
 				"ModuleChange",
+				"ModuleRequest",
 				"ModuleRevision",
+				"ProcessSample",
+				"SessionInfo",
+				"SessionReport",
 				"decodeEvent",
 				"successResponse"
 			]
@@ -529,6 +638,7 @@
 			"source": "packages/spine/src/transport/schema.ts",
 			"metadata": false,
 			"exports": [
+				"readJsonSchema",
 				"readSchema",
 				"trySchema"
 			]
@@ -546,16 +656,24 @@
 				"DocumentEdit",
 				"DocumentSnapshot",
 				"Documents",
+				"History",
+				"Mirror",
+				"MirrorOptions",
 				"ObservedSqliteDatabase",
 				"OperationQueue",
+				"Revision",
+				"RevisionUnavailable",
 				"SqliteDatabase",
 				"SqliteExecutor",
 				"SqliteMigration",
 				"SqliteObservationOptions",
 				"SqliteValue",
+				"TransactionalChangeFeed",
 				"applySqliteMigrations",
+				"defineHistory",
 				"openChangeFeed",
 				"openDocuments",
+				"openMirror",
 				"openObservedSqliteDatabase",
 				"sqliteDatabaseIdentity",
 				"validateSqliteSchemaPrefix"
@@ -601,11 +719,14 @@
 				"NodeSqliteDatabase",
 				"NodeSqliteDatabaseOptions",
 				"NodeSqliteMode",
+				"ProcessLock",
 				"SqliteBackupOptions",
 				"SqliteBackupResult",
 				"SqliteGroupCommitOptions",
 				"backupNodeSqliteDatabase",
-				"openNodeSqliteDatabase"
+				"openNodeSqliteDatabase",
+				"processLockHeld",
+				"tryProcessLock"
 			]
 		},
 		{
@@ -619,8 +740,12 @@
 				"ObservationPosition",
 				"ObservationSnapshot",
 				"ReactiveState",
+				"ReadableState",
+				"ReplicaSchema",
 				"SnapshotSource",
 				"SnapshotWatchOptions",
+				"derived",
+				"memoryState",
 				"openState",
 				"parseObservationCursor",
 				"sameObservationCursor",
@@ -643,16 +768,20 @@
 			"source": "packages/spine/src/client/terminal.ts",
 			"metadata": false,
 			"exports": [
+				"TerminalAction",
 				"TerminalAlignment",
 				"TerminalApplication",
 				"TerminalBlock",
 				"TerminalChoice",
 				"TerminalColumn",
+				"TerminalEditor",
 				"TerminalExtension",
 				"TerminalOptions",
 				"TerminalPicker",
 				"TerminalScreen",
 				"TerminalSize",
+				"TerminalTheme",
+				"bindTerminal",
 				"clipTerminal",
 				"launchTerminal",
 				"launchTerminalExtension",
@@ -688,7 +817,22 @@
 				"NativeWatchCall",
 				"NativeWatchHandle",
 				"NativeWatchable",
-				"WatchEnd"
+				"WatchEnd",
+				"coalesceReload"
+			]
+		},
+		{
+			"entrypoint": "@tome/spine/web",
+			"reference": "spine/web.md",
+			"source": "packages/spine/src/client/web.ts",
+			"metadata": false,
+			"exports": [
+				"ColorScheme",
+				"preferredColorScheme",
+				"preferredLanguage",
+				"readPageData",
+				"watchColorScheme",
+				"webObjects"
 			]
 		},
 		{
@@ -698,9 +842,13 @@
 			"metadata": false,
 			"exports": [
 				"SessionPool",
+				"SessionPoolOptions",
 				"SessionProcess",
 				"SessionSource",
-				"WorkerModuleChange"
+				"WorkerModuleChange",
+				"connectProcessSamples",
+				"sampleProcess",
+				"serveProcessSamples"
 			]
 		},
 		{
@@ -803,6 +951,7 @@
 				"createActivityChildren",
 				"createApplicationTransactionScope",
 				"createScheduleRecord",
+				"decodeCancellationRequest",
 				"decodeCandidateOutcome",
 				"decodeJournalEntry",
 				"decodePersistedRun",
@@ -834,9 +983,12 @@
 				"registerWorkflowDefinitions",
 				"resolveActivity",
 				"resolveDefaultStepTimeout",
+				"resolveMaxReclaims",
 				"resolveStepOptions",
 				"resolveWakeAt",
 				"runStateOf",
+				"scheduleRunOptions",
+				"scheduleRunValues",
 				"scheduleWriteValues",
 				"selectWorkflowVersion",
 				"snapshotRunOptions",
@@ -1826,8 +1978,10 @@
 			"metadata": false,
 			"exports": [
 				"SplitErrorToolResult",
+				"groupToolResults",
 				"splitErrorToolResultImages",
-				"transformMessages"
+				"transformMessages",
+				"wireCallId"
 			]
 		},
 		{
@@ -4881,6 +5035,8 @@
 			"source": "packages/agent/src/store/submission-admission.ts",
 			"metadata": false,
 			"exports": [
+				"ForkLink",
+				"HistorySegment",
 				"addUsage",
 				"admitNewSubmission",
 				"blocksContinuation",
@@ -4910,6 +5066,8 @@
 				"parseSettleResult",
 				"parseUsage",
 				"planQueuedInputs",
+				"readForkDocuments",
+				"readForkHistory",
 				"readForkPolicy",
 				"readRecordCursor",
 				"readSubmission",
@@ -6115,6 +6273,14 @@
 		},
 		{
 			"entrypoint": "@tome/spine",
+			"name": "PluginService",
+			"runtime": true,
+			"type": true,
+			"declaration": "packages/spine/src/host/plugin-service.ts#PluginService",
+			"reference": "declarations/spine/host/plugin-service.md#symbol-pluginservice"
+		},
+		{
+			"entrypoint": "@tome/spine",
 			"name": "definePlugin",
 			"runtime": true,
 			"type": false,
@@ -6626,6 +6792,14 @@
 			"reference": "declarations/spine/state/delta.md#symbol-diffjson"
 		},
 		{
+			"entrypoint": "@tome/spine/delta",
+			"name": "mergeJson",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/state/delta.ts#mergeJson",
+			"reference": "declarations/spine/state/delta.md#symbol-mergejson"
+		},
+		{
 			"entrypoint": "@tome/spine/diagnostics/node",
 			"name": "RecordingLimits",
 			"runtime": false,
@@ -6758,8 +6932,64 @@
 			"name": "HttpError",
 			"runtime": true,
 			"type": true,
-			"declaration": "packages/spine/src/http/index.ts#HttpError",
-			"reference": "declarations/spine/http/index.md#symbol-httperror"
+			"declaration": "packages/spine/src/http/resource.ts#HttpError",
+			"reference": "declarations/spine/http/resource.md#symbol-httperror"
+		},
+		{
+			"entrypoint": "@tome/spine/http",
+			"name": "ShutdownOptions",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/http/listener.ts#ShutdownOptions",
+			"reference": "declarations/spine/http/listener.md#symbol-shutdownoptions"
+		},
+		{
+			"entrypoint": "@tome/spine/http",
+			"name": "WebPage",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/http/web-page.ts#WebPage",
+			"reference": "declarations/spine/http/web-page.md#symbol-webpage"
+		},
+		{
+			"entrypoint": "@tome/spine/http",
+			"name": "canSendError",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/http/listener.ts#canSendError",
+			"reference": "declarations/spine/http/listener.md#symbol-cansenderror"
+		},
+		{
+			"entrypoint": "@tome/spine/http",
+			"name": "closeHttp",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/http/listener.ts#closeHttp",
+			"reference": "declarations/spine/http/listener.md#symbol-closehttp"
+		},
+		{
+			"entrypoint": "@tome/spine/http",
+			"name": "fetchListener",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/http/fetch-listener.ts#fetchListener",
+			"reference": "declarations/spine/http/fetch-listener.md#symbol-fetchlistener"
+		},
+		{
+			"entrypoint": "@tome/spine/http",
+			"name": "listenHttp",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/http/listener.ts#listenHttp",
+			"reference": "declarations/spine/http/listener.md#symbol-listenhttp"
+		},
+		{
+			"entrypoint": "@tome/spine/http",
+			"name": "objectRoute",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/http/index.ts#objectRoute",
+			"reference": "declarations/spine/http/index.md#symbol-objectroute"
 		},
 		{
 			"entrypoint": "@tome/spine/http",
@@ -6808,6 +7038,118 @@
 			"type": false,
 			"declaration": "packages/spine/src/http/index.ts#serveResource",
 			"reference": "declarations/spine/http/index.md#symbol-serveresource"
+		},
+		{
+			"entrypoint": "@tome/spine/http",
+			"name": "serveWebPage",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/http/web-page.ts#serveWebPage",
+			"reference": "declarations/spine/http/web-page.md#symbol-servewebpage"
+		},
+		{
+			"entrypoint": "@tome/spine/http",
+			"name": "webMimeTypes",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/http/web-page.ts#webMimeTypes",
+			"reference": "declarations/spine/http/web-page.md#symbol-webmimetypes"
+		},
+		{
+			"entrypoint": "@tome/spine/http/fetch",
+			"name": "FetchApplication",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/http/fetch.ts#FetchApplication",
+			"reference": "declarations/spine/http/fetch.md#symbol-fetchapplication"
+		},
+		{
+			"entrypoint": "@tome/spine/http/fetch",
+			"name": "FetchCall",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/http/fetch.ts#FetchCall",
+			"reference": "declarations/spine/http/fetch.md#symbol-fetchcall"
+		},
+		{
+			"entrypoint": "@tome/spine/http/fetch",
+			"name": "HttpError",
+			"runtime": true,
+			"type": true,
+			"declaration": "packages/spine/src/http/resource.ts#HttpError",
+			"reference": "declarations/spine/http/resource.md#symbol-httperror"
+		},
+		{
+			"entrypoint": "@tome/spine/http/fetch",
+			"name": "createFetchHandler",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/http/fetch.ts#createFetchHandler",
+			"reference": "declarations/spine/http/fetch.md#symbol-createfetchhandler"
+		},
+		{
+			"entrypoint": "@tome/spine/http/fetch",
+			"name": "fetchObject",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/http/fetch.ts#fetchObject",
+			"reference": "declarations/spine/http/fetch.md#symbol-fetchobject"
+		},
+		{
+			"entrypoint": "@tome/spine/jobs",
+			"name": "JobContext",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/jobs/index.ts#JobContext",
+			"reference": "declarations/spine/jobs/index.md#symbol-jobcontext"
+		},
+		{
+			"entrypoint": "@tome/spine/jobs",
+			"name": "JobContract",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/jobs/index.ts#JobContract",
+			"reference": "declarations/spine/jobs/index.md#symbol-jobcontract"
+		},
+		{
+			"entrypoint": "@tome/spine/jobs",
+			"name": "JobOptions",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/jobs/index.ts#JobOptions",
+			"reference": "declarations/spine/jobs/index.md#symbol-joboptions"
+		},
+		{
+			"entrypoint": "@tome/spine/jobs",
+			"name": "JobSnapshot",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/jobs/index.ts#JobSnapshot",
+			"reference": "declarations/spine/jobs/index.md#symbol-jobsnapshot"
+		},
+		{
+			"entrypoint": "@tome/spine/jobs",
+			"name": "JobStatus",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/jobs/store.ts#JobStatus",
+			"reference": "declarations/spine/jobs/store.md#symbol-jobstatus"
+		},
+		{
+			"entrypoint": "@tome/spine/jobs",
+			"name": "JobWorker",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/jobs/index.ts#JobWorker",
+			"reference": "declarations/spine/jobs/index.md#symbol-jobworker"
+		},
+		{
+			"entrypoint": "@tome/spine/jobs",
+			"name": "openJobs",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/jobs/index.ts#openJobs",
+			"reference": "declarations/spine/jobs/index.md#symbol-openjobs"
 		},
 		{
 			"entrypoint": "@tome/spine/json",
@@ -6888,6 +7230,14 @@
 			"type": false,
 			"declaration": "packages/spine/src/json.ts#parseJson",
 			"reference": "declarations/spine/json.md#symbol-parsejson"
+		},
+		{
+			"entrypoint": "@tome/spine/json",
+			"name": "stringifyJson",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/json.ts#stringifyJson",
+			"reference": "declarations/spine/json.md#symbol-stringifyjson"
 		},
 		{
 			"entrypoint": "@tome/spine/live",
@@ -6992,6 +7342,262 @@
 			"type": false,
 			"declaration": "packages/spine/src/client/messages.ts#createTranslator",
 			"reference": "declarations/spine/client/messages.md#symbol-createtranslator"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "BoundObject",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/objects/service.ts#BoundObject",
+			"reference": "declarations/spine/objects/service.md#symbol-boundobject"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "ForwardObjectOptions",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/objects/forward.ts#ForwardObjectOptions",
+			"reference": "declarations/spine/objects/forward.md#symbol-forwardobjectoptions"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "LiveObject",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/objects/client.ts#LiveObject",
+			"reference": "declarations/spine/objects/client.md#symbol-liveobject"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "MethodInput",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/objects/contract.ts#MethodInput",
+			"reference": "declarations/spine/objects/contract.md#symbol-methodinput"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "MethodName",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/objects/contract.ts#MethodName",
+			"reference": "declarations/spine/objects/contract.md#symbol-methodname"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "MethodResult",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/objects/contract.ts#MethodResult",
+			"reference": "declarations/spine/objects/contract.md#symbol-methodresult"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "ObjectChannel",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/objects/channel.ts#ObjectChannel",
+			"reference": "declarations/spine/objects/channel.md#symbol-objectchannel"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "ObjectClient",
+			"runtime": true,
+			"type": true,
+			"declaration": "packages/spine/src/objects/reconnect.ts#ObjectClient",
+			"reference": "declarations/spine/objects/reconnect.md#symbol-objectclient"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "ObjectContext",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/objects/service.ts#ObjectContext",
+			"reference": "declarations/spine/objects/service.md#symbol-objectcontext"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "ObjectContract",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/objects/contract.ts#ObjectContract",
+			"reference": "declarations/spine/objects/contract.md#symbol-objectcontract"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "ObjectHost",
+			"runtime": true,
+			"type": true,
+			"declaration": "packages/spine/src/objects/host.ts#ObjectHost",
+			"reference": "declarations/spine/objects/host.md#symbol-objecthost"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "ObjectInstance",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/objects/service.ts#ObjectInstance",
+			"reference": "declarations/spine/objects/service.md#symbol-objectinstance"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "ObjectLink",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/objects/host.ts#ObjectLink",
+			"reference": "declarations/spine/objects/host.md#symbol-objectlink"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "ObjectNotice",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/objects/host.ts#ObjectNotice",
+			"reference": "declarations/spine/objects/host.md#symbol-objectnotice"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "ObjectProvider",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/objects/service.ts#ObjectProvider",
+			"reference": "declarations/spine/objects/service.md#symbol-objectprovider"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "ObjectRequest",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/objects/host.ts#ObjectRequest",
+			"reference": "declarations/spine/objects/host.md#symbol-objectrequest"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "ObjectService",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/objects/service.ts#ObjectService",
+			"reference": "declarations/spine/objects/service.md#symbol-objectservice"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "ObjectUnavailable",
+			"runtime": true,
+			"type": true,
+			"declaration": "packages/spine/src/objects/service.ts#ObjectUnavailable",
+			"reference": "declarations/spine/objects/service.md#symbol-objectunavailable"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "ObjectView",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/objects/client.ts#ObjectView",
+			"reference": "declarations/spine/objects/client.md#symbol-objectview"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "ObjectVisitor",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/objects/host.ts#ObjectVisitor",
+			"reference": "declarations/spine/objects/host.md#symbol-objectvisitor"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "OpenConnection",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/objects/reconnect.ts#OpenConnection",
+			"reference": "declarations/spine/objects/reconnect.md#symbol-openconnection"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "SqliteObjectHandlers",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/objects/sqlite.ts#SqliteObjectHandlers",
+			"reference": "declarations/spine/objects/sqlite.md#symbol-sqliteobjecthandlers"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "connectObjects",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/objects/channel.ts#connectObjects",
+			"reference": "declarations/spine/objects/channel.md#symbol-connectobjects"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "defineObject",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/objects/contract.ts#defineObject",
+			"reference": "declarations/spine/objects/contract.md#symbol-defineobject"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "forwardObject",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/objects/forward.ts#forwardObject",
+			"reference": "declarations/spine/objects/forward.md#symbol-forwardobject"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "objectInbox",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/objects/channel.ts#objectInbox",
+			"reference": "declarations/spine/objects/channel.md#symbol-objectinbox"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "openHttpObject",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/objects/client.ts#openHttpObject",
+			"reference": "declarations/spine/objects/client.md#symbol-openhttpobject"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "openObject",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/objects/client.ts#openObject",
+			"reference": "declarations/spine/objects/client.md#symbol-openobject"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "provideObject",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/objects/service.ts#provideObject",
+			"reference": "declarations/spine/objects/service.md#symbol-provideobject"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "serveObjects",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/objects/channel.ts#serveObjects",
+			"reference": "declarations/spine/objects/channel.md#symbol-serveobjects"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "socketChannel",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/objects/socket.ts#socketChannel",
+			"reference": "declarations/spine/objects/socket.md#symbol-socketchannel"
+		},
+		{
+			"entrypoint": "@tome/spine/objects",
+			"name": "sqliteObject",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/objects/sqlite.ts#sqliteObject",
+			"reference": "declarations/spine/objects/sqlite.md#symbol-sqliteobject"
 		},
 		{
 			"entrypoint": "@tome/spine/observer",
@@ -7427,6 +8033,30 @@
 		},
 		{
 			"entrypoint": "@tome/spine/plugins",
+			"name": "Catalog",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/host/catalog.ts#Catalog",
+			"reference": "declarations/spine/host/catalog.md#symbol-catalog"
+		},
+		{
+			"entrypoint": "@tome/spine/plugins",
+			"name": "CatalogItem",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/host/catalog.ts#CatalogItem",
+			"reference": "declarations/spine/host/catalog.md#symbol-catalogitem"
+		},
+		{
+			"entrypoint": "@tome/spine/plugins",
+			"name": "Contribution",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/host/catalog.ts#Contribution",
+			"reference": "declarations/spine/host/catalog.md#symbol-contribution"
+		},
+		{
+			"entrypoint": "@tome/spine/plugins",
 			"name": "PluginDefinition",
 			"runtime": false,
 			"type": true,
@@ -7440,6 +8070,14 @@
 			"type": true,
 			"declaration": "packages/spine/src/host/plugins.ts#PluginOptions",
 			"reference": "declarations/spine/host/plugins.md#symbol-pluginoptions"
+		},
+		{
+			"entrypoint": "@tome/spine/plugins",
+			"name": "defineCatalog",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/host/catalog.ts#defineCatalog",
+			"reference": "declarations/spine/host/catalog.md#symbol-definecatalog"
 		},
 		{
 			"entrypoint": "@tome/spine/plugins",
@@ -7490,6 +8128,110 @@
 			"reference": "declarations/spine/host/plugins.md#symbol-validateplugin"
 		},
 		{
+			"entrypoint": "@tome/spine/plugins/node",
+			"name": "BuildInputs",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/host/revision-store.ts#BuildInputs",
+			"reference": "declarations/spine/host/revision-store.md#symbol-buildinputs"
+		},
+		{
+			"entrypoint": "@tome/spine/plugins/node",
+			"name": "ModuleRollout",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/host/modules.ts#ModuleRollout",
+			"reference": "declarations/spine/host/modules.md#symbol-modulerollout"
+		},
+		{
+			"entrypoint": "@tome/spine/plugins/node",
+			"name": "ModuleSelection",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/host/revision-store.ts#ModuleSelection",
+			"reference": "declarations/spine/host/revision-store.md#symbol-moduleselection"
+		},
+		{
+			"entrypoint": "@tome/spine/plugins/node",
+			"name": "ModuleSource",
+			"runtime": true,
+			"type": true,
+			"declaration": "packages/spine/src/host/module-source.ts#ModuleSource",
+			"reference": "declarations/spine/host/module-source.md#symbol-modulesource"
+		},
+		{
+			"entrypoint": "@tome/spine/plugins/node",
+			"name": "ModuleSourceChanged",
+			"runtime": true,
+			"type": true,
+			"declaration": "packages/spine/src/host/module-source.ts#ModuleSourceChanged",
+			"reference": "declarations/spine/host/module-source.md#symbol-modulesourcechanged"
+		},
+		{
+			"entrypoint": "@tome/spine/plugins/node",
+			"name": "ModuleWatcher",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/host/watch-modules.ts#ModuleWatcher",
+			"reference": "declarations/spine/host/watch-modules.md#symbol-modulewatcher"
+		},
+		{
+			"entrypoint": "@tome/spine/plugins/node",
+			"name": "RevisionStore",
+			"runtime": true,
+			"type": true,
+			"declaration": "packages/spine/src/host/revision-store.ts#RevisionStore",
+			"reference": "declarations/spine/host/revision-store.md#symbol-revisionstore"
+		},
+		{
+			"entrypoint": "@tome/spine/plugins/node",
+			"name": "WatchModulesOptions",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/host/watch-modules.ts#WatchModulesOptions",
+			"reference": "declarations/spine/host/watch-modules.md#symbol-watchmodulesoptions"
+		},
+		{
+			"entrypoint": "@tome/spine/plugins/node",
+			"name": "applyModule",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/host/modules.ts#applyModule",
+			"reference": "declarations/spine/host/modules.md#symbol-applymodule"
+		},
+		{
+			"entrypoint": "@tome/spine/plugins/node",
+			"name": "loadModule",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/host/watch-modules.ts#loadModule",
+			"reference": "declarations/spine/host/watch-modules.md#symbol-loadmodule"
+		},
+		{
+			"entrypoint": "@tome/spine/plugins/node",
+			"name": "restoreModule",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/host/modules.ts#restoreModule",
+			"reference": "declarations/spine/host/modules.md#symbol-restoremodule"
+		},
+		{
+			"entrypoint": "@tome/spine/plugins/node",
+			"name": "sha256Hex",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/host/revision-store.ts#sha256Hex",
+			"reference": "declarations/spine/host/revision-store.md#symbol-sha256hex"
+		},
+		{
+			"entrypoint": "@tome/spine/plugins/node",
+			"name": "watchModules",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/host/watch-modules.ts#watchModules",
+			"reference": "declarations/spine/host/watch-modules.md#symbol-watchmodules"
+		},
+		{
 			"entrypoint": "@tome/spine/protocol",
 			"name": "ModuleAction",
 			"runtime": true,
@@ -7507,11 +8249,43 @@
 		},
 		{
 			"entrypoint": "@tome/spine/protocol",
+			"name": "ModuleRequest",
+			"runtime": true,
+			"type": true,
+			"declaration": "packages/spine/src/transport/protocol.ts#ModuleRequest",
+			"reference": "declarations/spine/transport/protocol.md#symbol-modulerequest"
+		},
+		{
+			"entrypoint": "@tome/spine/protocol",
 			"name": "ModuleRevision",
 			"runtime": true,
 			"type": false,
 			"declaration": "packages/spine/src/transport/protocol.ts#ModuleRevision",
 			"reference": "declarations/spine/transport/protocol.md#symbol-modulerevision"
+		},
+		{
+			"entrypoint": "@tome/spine/protocol",
+			"name": "ProcessSample",
+			"runtime": true,
+			"type": true,
+			"declaration": "packages/spine/src/transport/protocol.ts#ProcessSample",
+			"reference": "declarations/spine/transport/protocol.md#symbol-processsample"
+		},
+		{
+			"entrypoint": "@tome/spine/protocol",
+			"name": "SessionInfo",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/transport/protocol.ts#SessionInfo",
+			"reference": "declarations/spine/transport/protocol.md#symbol-sessioninfo"
+		},
+		{
+			"entrypoint": "@tome/spine/protocol",
+			"name": "SessionReport",
+			"runtime": true,
+			"type": true,
+			"declaration": "packages/spine/src/transport/protocol.ts#SessionReport",
+			"reference": "declarations/spine/transport/protocol.md#symbol-sessionreport"
 		},
 		{
 			"entrypoint": "@tome/spine/protocol",
@@ -7635,6 +8409,14 @@
 		},
 		{
 			"entrypoint": "@tome/spine/schema",
+			"name": "readJsonSchema",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/transport/schema.ts#readJsonSchema",
+			"reference": "declarations/spine/transport/schema.md#symbol-readjsonschema"
+		},
+		{
+			"entrypoint": "@tome/spine/schema",
 			"name": "readSchema",
 			"runtime": true,
 			"type": false,
@@ -7707,6 +8489,30 @@
 		},
 		{
 			"entrypoint": "@tome/spine/sqlite",
+			"name": "History",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/sqlite/history.ts#History",
+			"reference": "declarations/spine/sqlite/history.md#symbol-history"
+		},
+		{
+			"entrypoint": "@tome/spine/sqlite",
+			"name": "Mirror",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/sqlite/mirror.ts#Mirror",
+			"reference": "declarations/spine/sqlite/mirror.md#symbol-mirror"
+		},
+		{
+			"entrypoint": "@tome/spine/sqlite",
+			"name": "MirrorOptions",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/sqlite/mirror.ts#MirrorOptions",
+			"reference": "declarations/spine/sqlite/mirror.md#symbol-mirroroptions"
+		},
+		{
+			"entrypoint": "@tome/spine/sqlite",
 			"name": "ObservedSqliteDatabase",
 			"runtime": true,
 			"type": true,
@@ -7720,6 +8526,22 @@
 			"type": true,
 			"declaration": "packages/spine/src/sqlite/operation-queue.ts#OperationQueue",
 			"reference": "declarations/spine/sqlite/operation-queue.md#symbol-operationqueue"
+		},
+		{
+			"entrypoint": "@tome/spine/sqlite",
+			"name": "Revision",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/sqlite/history.ts#Revision",
+			"reference": "declarations/spine/sqlite/history.md#symbol-revision"
+		},
+		{
+			"entrypoint": "@tome/spine/sqlite",
+			"name": "RevisionUnavailable",
+			"runtime": true,
+			"type": true,
+			"declaration": "packages/spine/src/sqlite/history.ts#RevisionUnavailable",
+			"reference": "declarations/spine/sqlite/history.md#symbol-revisionunavailable"
 		},
 		{
 			"entrypoint": "@tome/spine/sqlite",
@@ -7763,11 +8585,27 @@
 		},
 		{
 			"entrypoint": "@tome/spine/sqlite",
+			"name": "TransactionalChangeFeed",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/sqlite/change-feed.ts#TransactionalChangeFeed",
+			"reference": "declarations/spine/sqlite/change-feed.md#symbol-transactionalchangefeed"
+		},
+		{
+			"entrypoint": "@tome/spine/sqlite",
 			"name": "applySqliteMigrations",
 			"runtime": true,
 			"type": false,
 			"declaration": "packages/spine/src/sqlite/migrations.ts#applySqliteMigrations",
 			"reference": "declarations/spine/sqlite/migrations.md#symbol-applysqlitemigrations"
+		},
+		{
+			"entrypoint": "@tome/spine/sqlite",
+			"name": "defineHistory",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/sqlite/history.ts#defineHistory",
+			"reference": "declarations/spine/sqlite/history.md#symbol-definehistory"
 		},
 		{
 			"entrypoint": "@tome/spine/sqlite",
@@ -7784,6 +8622,14 @@
 			"type": false,
 			"declaration": "packages/spine/src/sqlite/documents.ts#openDocuments",
 			"reference": "declarations/spine/sqlite/documents.md#symbol-opendocuments"
+		},
+		{
+			"entrypoint": "@tome/spine/sqlite",
+			"name": "openMirror",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/sqlite/mirror.ts#openMirror",
+			"reference": "declarations/spine/sqlite/mirror.md#symbol-openmirror"
 		},
 		{
 			"entrypoint": "@tome/spine/sqlite",
@@ -7891,6 +8737,14 @@
 		},
 		{
 			"entrypoint": "@tome/spine/sqlite/node",
+			"name": "ProcessLock",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/sqlite/ownership.ts#ProcessLock",
+			"reference": "declarations/spine/sqlite/ownership.md#symbol-processlock"
+		},
+		{
+			"entrypoint": "@tome/spine/sqlite/node",
 			"name": "SqliteBackupOptions",
 			"runtime": false,
 			"type": true,
@@ -7928,6 +8782,22 @@
 			"type": false,
 			"declaration": "packages/spine/src/sqlite/node.ts#openNodeSqliteDatabase",
 			"reference": "declarations/spine/sqlite/node.md#symbol-opennodesqlitedatabase"
+		},
+		{
+			"entrypoint": "@tome/spine/sqlite/node",
+			"name": "processLockHeld",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/sqlite/ownership.ts#processLockHeld",
+			"reference": "declarations/spine/sqlite/ownership.md#symbol-processlockheld"
+		},
+		{
+			"entrypoint": "@tome/spine/sqlite/node",
+			"name": "tryProcessLock",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/sqlite/ownership.ts#tryProcessLock",
+			"reference": "declarations/spine/sqlite/ownership.md#symbol-tryprocesslock"
 		},
 		{
 			"entrypoint": "@tome/spine/state",
@@ -7971,6 +8841,22 @@
 		},
 		{
 			"entrypoint": "@tome/spine/state",
+			"name": "ReadableState",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/state/derived.ts#ReadableState",
+			"reference": "declarations/spine/state/derived.md#symbol-readablestate"
+		},
+		{
+			"entrypoint": "@tome/spine/state",
+			"name": "ReplicaSchema",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/state/batch.ts#ReplicaSchema",
+			"reference": "declarations/spine/state/batch.md#symbol-replicaschema"
+		},
+		{
+			"entrypoint": "@tome/spine/state",
 			"name": "SnapshotSource",
 			"runtime": false,
 			"type": true,
@@ -7984,6 +8870,22 @@
 			"type": true,
 			"declaration": "packages/spine/src/state/index.ts#SnapshotWatchOptions",
 			"reference": "declarations/spine/state/index.md#symbol-snapshotwatchoptions"
+		},
+		{
+			"entrypoint": "@tome/spine/state",
+			"name": "derived",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/state/derived.ts#derived",
+			"reference": "declarations/spine/state/derived.md#symbol-derived"
+		},
+		{
+			"entrypoint": "@tome/spine/state",
+			"name": "memoryState",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/state/derived.ts#memoryState",
+			"reference": "declarations/spine/state/derived.md#symbol-memorystate"
 		},
 		{
 			"entrypoint": "@tome/spine/state",
@@ -8035,6 +8937,14 @@
 		},
 		{
 			"entrypoint": "@tome/spine/terminal",
+			"name": "TerminalAction",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/client/terminal-extension.ts#TerminalAction",
+			"reference": "declarations/spine/client/terminal-extension.md#symbol-terminalaction"
+		},
+		{
+			"entrypoint": "@tome/spine/terminal",
 			"name": "TerminalAlignment",
 			"runtime": false,
 			"type": true,
@@ -8046,8 +8956,8 @@
 			"name": "TerminalApplication",
 			"runtime": false,
 			"type": true,
-			"declaration": "packages/spine/src/client/terminal.ts#TerminalApplication",
-			"reference": "declarations/spine/client/terminal.md#symbol-terminalapplication"
+			"declaration": "packages/spine/src/client/terminal-runner.ts#TerminalApplication",
+			"reference": "declarations/spine/client/terminal-runner.md#symbol-terminalapplication"
 		},
 		{
 			"entrypoint": "@tome/spine/terminal",
@@ -8075,19 +8985,27 @@
 		},
 		{
 			"entrypoint": "@tome/spine/terminal",
+			"name": "TerminalEditor",
+			"runtime": true,
+			"type": true,
+			"declaration": "packages/spine/src/client/terminal-editor.ts#TerminalEditor",
+			"reference": "declarations/spine/client/terminal-editor.md#symbol-terminaleditor"
+		},
+		{
+			"entrypoint": "@tome/spine/terminal",
 			"name": "TerminalExtension",
 			"runtime": false,
 			"type": true,
-			"declaration": "packages/spine/src/client/terminal.ts#TerminalExtension",
-			"reference": "declarations/spine/client/terminal.md#symbol-terminalextension"
+			"declaration": "packages/spine/src/client/terminal-extension.ts#TerminalExtension",
+			"reference": "declarations/spine/client/terminal-extension.md#symbol-terminalextension"
 		},
 		{
 			"entrypoint": "@tome/spine/terminal",
 			"name": "TerminalOptions",
 			"runtime": false,
 			"type": true,
-			"declaration": "packages/spine/src/client/terminal.ts#TerminalOptions",
-			"reference": "declarations/spine/client/terminal.md#symbol-terminaloptions"
+			"declaration": "packages/spine/src/client/terminal-runner.ts#TerminalOptions",
+			"reference": "declarations/spine/client/terminal-runner.md#symbol-terminaloptions"
 		},
 		{
 			"entrypoint": "@tome/spine/terminal",
@@ -8102,16 +9020,32 @@
 			"name": "TerminalScreen",
 			"runtime": false,
 			"type": true,
-			"declaration": "packages/spine/src/client/terminal.ts#TerminalScreen",
-			"reference": "declarations/spine/client/terminal.md#symbol-terminalscreen"
+			"declaration": "packages/spine/src/client/terminal-runner.ts#TerminalScreen",
+			"reference": "declarations/spine/client/terminal-runner.md#symbol-terminalscreen"
 		},
 		{
 			"entrypoint": "@tome/spine/terminal",
 			"name": "TerminalSize",
 			"runtime": false,
 			"type": true,
-			"declaration": "packages/spine/src/client/terminal.ts#TerminalSize",
-			"reference": "declarations/spine/client/terminal.md#symbol-terminalsize"
+			"declaration": "packages/spine/src/client/terminal-runner.ts#TerminalSize",
+			"reference": "declarations/spine/client/terminal-runner.md#symbol-terminalsize"
+		},
+		{
+			"entrypoint": "@tome/spine/terminal",
+			"name": "TerminalTheme",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/client/terminal-runner.ts#TerminalTheme",
+			"reference": "declarations/spine/client/terminal-runner.md#symbol-terminaltheme"
+		},
+		{
+			"entrypoint": "@tome/spine/terminal",
+			"name": "bindTerminal",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/client/terminal-runner.ts#bindTerminal",
+			"reference": "declarations/spine/client/terminal-runner.md#symbol-bindterminal"
 		},
 		{
 			"entrypoint": "@tome/spine/terminal",
@@ -8126,24 +9060,24 @@
 			"name": "launchTerminal",
 			"runtime": true,
 			"type": false,
-			"declaration": "packages/spine/src/client/terminal.ts#launchTerminal",
-			"reference": "declarations/spine/client/terminal.md#symbol-launchterminal"
+			"declaration": "packages/spine/src/client/terminal-runner.ts#launchTerminal",
+			"reference": "declarations/spine/client/terminal-runner.md#symbol-launchterminal"
 		},
 		{
 			"entrypoint": "@tome/spine/terminal",
 			"name": "launchTerminalExtension",
 			"runtime": true,
 			"type": false,
-			"declaration": "packages/spine/src/client/terminal.ts#launchTerminalExtension",
-			"reference": "declarations/spine/client/terminal.md#symbol-launchterminalextension"
+			"declaration": "packages/spine/src/client/terminal-extension.ts#launchTerminalExtension",
+			"reference": "declarations/spine/client/terminal-extension.md#symbol-launchterminalextension"
 		},
 		{
 			"entrypoint": "@tome/spine/terminal",
 			"name": "renderTerminal",
 			"runtime": true,
 			"type": false,
-			"declaration": "packages/spine/src/client/terminal.ts#renderTerminal",
-			"reference": "declarations/spine/client/terminal.md#symbol-renderterminal"
+			"declaration": "packages/spine/src/client/terminal-runner.ts#renderTerminal",
+			"reference": "declarations/spine/client/terminal-runner.md#symbol-renderterminal"
 		},
 		{
 			"entrypoint": "@tome/spine/terminal",
@@ -8274,12 +9208,76 @@
 			"reference": "declarations/spine/state/watch.md#symbol-watchend"
 		},
 		{
+			"entrypoint": "@tome/spine/watch",
+			"name": "coalesceReload",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/state/reload.ts#coalesceReload",
+			"reference": "declarations/spine/state/reload.md#symbol-coalescereload"
+		},
+		{
+			"entrypoint": "@tome/spine/web",
+			"name": "ColorScheme",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/client/web.ts#ColorScheme",
+			"reference": "declarations/spine/client/web.md#symbol-colorscheme"
+		},
+		{
+			"entrypoint": "@tome/spine/web",
+			"name": "preferredColorScheme",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/client/web.ts#preferredColorScheme",
+			"reference": "declarations/spine/client/web.md#symbol-preferredcolorscheme"
+		},
+		{
+			"entrypoint": "@tome/spine/web",
+			"name": "preferredLanguage",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/client/web.ts#preferredLanguage",
+			"reference": "declarations/spine/client/web.md#symbol-preferredlanguage"
+		},
+		{
+			"entrypoint": "@tome/spine/web",
+			"name": "readPageData",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/client/web.ts#readPageData",
+			"reference": "declarations/spine/client/web.md#symbol-readpagedata"
+		},
+		{
+			"entrypoint": "@tome/spine/web",
+			"name": "watchColorScheme",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/client/web.ts#watchColorScheme",
+			"reference": "declarations/spine/client/web.md#symbol-watchcolorscheme"
+		},
+		{
+			"entrypoint": "@tome/spine/web",
+			"name": "webObjects",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/client/web.ts#webObjects",
+			"reference": "declarations/spine/client/web.md#symbol-webobjects"
+		},
+		{
 			"entrypoint": "@tome/spine/workers",
 			"name": "SessionPool",
 			"runtime": true,
 			"type": true,
 			"declaration": "packages/spine/src/host/workers.ts#SessionPool",
 			"reference": "declarations/spine/host/workers.md#symbol-sessionpool"
+		},
+		{
+			"entrypoint": "@tome/spine/workers",
+			"name": "SessionPoolOptions",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/spine/src/host/workers.ts#SessionPoolOptions",
+			"reference": "declarations/spine/host/workers.md#symbol-sessionpooloptions"
 		},
 		{
 			"entrypoint": "@tome/spine/workers",
@@ -8304,6 +9302,30 @@
 			"type": true,
 			"declaration": "packages/spine/src/host/workers.ts#WorkerModuleChange",
 			"reference": "declarations/spine/host/workers.md#symbol-workermodulechange"
+		},
+		{
+			"entrypoint": "@tome/spine/workers",
+			"name": "connectProcessSamples",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/host/process-samples.ts#connectProcessSamples",
+			"reference": "declarations/spine/host/process-samples.md#symbol-connectprocesssamples"
+		},
+		{
+			"entrypoint": "@tome/spine/workers",
+			"name": "sampleProcess",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/host/process-samples.ts#sampleProcess",
+			"reference": "declarations/spine/host/process-samples.md#symbol-sampleprocess"
+		},
+		{
+			"entrypoint": "@tome/spine/workers",
+			"name": "serveProcessSamples",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/spine/src/host/process-samples.ts#serveProcessSamples",
+			"reference": "declarations/spine/host/process-samples.md#symbol-serveprocesssamples"
 		},
 		{
 			"entrypoint": "@tome/core",
@@ -8995,6 +10017,14 @@
 		},
 		{
 			"entrypoint": "@tome/core/engine",
+			"name": "decodeCancellationRequest",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/core/src/engine/persisted-records.ts#decodeCancellationRequest",
+			"reference": "declarations/core/engine/persisted-records.md#symbol-decodecancellationrequest"
+		},
+		{
+			"entrypoint": "@tome/core/engine",
 			"name": "decodeCandidateOutcome",
 			"runtime": true,
 			"type": false,
@@ -9243,6 +10273,14 @@
 		},
 		{
 			"entrypoint": "@tome/core/engine",
+			"name": "resolveMaxReclaims",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/core/src/engine/step-options.ts#resolveMaxReclaims",
+			"reference": "declarations/core/engine/step-options.md#symbol-resolvemaxreclaims"
+		},
+		{
+			"entrypoint": "@tome/core/engine",
 			"name": "resolveStepOptions",
 			"runtime": true,
 			"type": false,
@@ -9264,6 +10302,22 @@
 			"type": false,
 			"declaration": "packages/core/src/engine/run-record.ts#runStateOf",
 			"reference": "declarations/core/engine/run-record.md#symbol-runstateof"
+		},
+		{
+			"entrypoint": "@tome/core/engine",
+			"name": "scheduleRunOptions",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/core/src/engine/schedule-record.ts#scheduleRunOptions",
+			"reference": "declarations/core/engine/schedule-record.md#symbol-schedulerunoptions"
+		},
+		{
+			"entrypoint": "@tome/core/engine",
+			"name": "scheduleRunValues",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/core/src/engine/schedule-record.ts#scheduleRunValues",
+			"reference": "declarations/core/engine/schedule-record.md#symbol-schedulerunvalues"
 		},
 		{
 			"entrypoint": "@tome/core/engine",
@@ -13467,6 +14521,14 @@
 		},
 		{
 			"entrypoint": "@tome/ai/api/shared/transform-messages",
+			"name": "groupToolResults",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/ai/src/api/shared/transform-messages.ts#groupToolResults",
+			"reference": "declarations/ai/api/shared/transform-messages.md#symbol-grouptoolresults"
+		},
+		{
+			"entrypoint": "@tome/ai/api/shared/transform-messages",
 			"name": "splitErrorToolResultImages",
 			"runtime": true,
 			"type": false,
@@ -13480,6 +14542,14 @@
 			"type": false,
 			"declaration": "packages/ai/src/api/shared/transform-messages.ts#transformMessages",
 			"reference": "declarations/ai/api/shared/transform-messages.md#symbol-transformmessages"
+		},
+		{
+			"entrypoint": "@tome/ai/api/shared/transform-messages",
+			"name": "wireCallId",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/ai/src/api/shared/transform-messages.ts#wireCallId",
+			"reference": "declarations/ai/api/shared/transform-messages.md#symbol-wirecallid"
 		},
 		{
 			"entrypoint": "@tome/ai/api/tome/decision",
@@ -26859,6 +27929,22 @@
 		},
 		{
 			"entrypoint": "@tome/agent/store/records",
+			"name": "ForkLink",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/agent/src/store/fork-history.ts#ForkLink",
+			"reference": "declarations/agent/store/fork-history.md#symbol-forklink"
+		},
+		{
+			"entrypoint": "@tome/agent/store/records",
+			"name": "HistorySegment",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/agent/src/store/fork-history.ts#HistorySegment",
+			"reference": "declarations/agent/store/fork-history.md#symbol-historysegment"
+		},
+		{
+			"entrypoint": "@tome/agent/store/records",
 			"name": "addUsage",
 			"runtime": true,
 			"type": false,
@@ -27088,6 +28174,22 @@
 			"type": false,
 			"declaration": "packages/agent/src/store/submission-admission.ts#planQueuedInputs",
 			"reference": "declarations/agent/store/submission-admission.md#symbol-planqueuedinputs"
+		},
+		{
+			"entrypoint": "@tome/agent/store/records",
+			"name": "readForkDocuments",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/agent/src/documents/fork-documents.ts#readForkDocuments",
+			"reference": "declarations/agent/documents/fork-documents.md#symbol-readforkdocuments"
+		},
+		{
+			"entrypoint": "@tome/agent/store/records",
+			"name": "readForkHistory",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/agent/src/store/fork-history.ts#readForkHistory",
+			"reference": "declarations/agent/store/fork-history.md#symbol-readforkhistory"
 		},
 		{
 			"entrypoint": "@tome/agent/store/records",
@@ -31313,7 +32415,7 @@
 					"kind": "PropertySignature"
 				}
 			],
-			"signatureSha256": "11bddb0ba64d73d4e7cb733c9e2cb6d5cd792628b6174323dbf3543cf40cdc76"
+			"signatureSha256": "c268c31ecc326f76781581580d0e126c234bae617485de923e07b416042e1366"
 		},
 		{
 			"key": "packages/spine/src/host/plugin-service.ts#PluginHandlers",
@@ -31321,7 +32423,7 @@
 			"kind": "type",
 			"reference": "declarations/spine/host/plugin-service.md#symbol-pluginhandlers",
 			"members": [],
-			"signatureSha256": "c8d7dc4b7e3e0006fe38d141e92c834e975183be88ba55e1f293a6a1970b9588"
+			"signatureSha256": "2dc994ca88f9ee44a21449d2efb933006a2e54be3c462e819a5d227e08e56e1a"
 		},
 		{
 			"key": "packages/spine/src/host/index.ts#PluginHost",
@@ -31374,6 +32476,30 @@
 					"kind": "MethodDeclaration"
 				},
 				{
+					"name": "connectObjects",
+					"kind": "MethodDeclaration"
+				},
+				{
+					"name": "revokeObjects",
+					"kind": "MethodDeclaration"
+				},
+				{
+					"name": "presence",
+					"kind": "PropertyDeclaration"
+				},
+				{
+					"name": "invalidate",
+					"kind": "PropertyDeclaration"
+				},
+				{
+					"name": "catalog",
+					"kind": "MethodDeclaration"
+				},
+				{
+					"name": "mount",
+					"kind": "MethodDeclaration"
+				},
+				{
 					"name": "start",
 					"kind": "MethodDeclaration"
 				},
@@ -31398,7 +32524,7 @@
 					"kind": "MethodDeclaration"
 				}
 			],
-			"signatureSha256": "85153b73315001248cab48d5f79d79b95899953c4ba0352e045bc8abb68d5077"
+			"signatureSha256": "e138b9c3436add7cf5b88a3c314627d1f8d8d359416255b09ae04a9de50f94c3"
 		},
 		{
 			"key": "packages/spine/src/host/plugins.ts#PluginOptions",
@@ -31406,7 +32532,56 @@
 			"kind": "type",
 			"reference": "declarations/spine/host/plugins.md#symbol-pluginoptions",
 			"members": [],
-			"signatureSha256": "f42eecc8f5415c46c51220a803729644485c548757879168de45bf0cdc435555"
+			"signatureSha256": "ee4186a89589b5f8628e7a45382c15328d713579712c11dbaa357e3f338dbbdb"
+		},
+		{
+			"key": "packages/spine/src/host/plugin-service.ts#PluginService",
+			"name": "PluginService",
+			"kind": "class",
+			"reference": "declarations/spine/host/plugin-service.md#symbol-pluginservice",
+			"members": [
+				{
+					"name": "name",
+					"kind": "PropertyDeclaration"
+				},
+				{
+					"name": "revision",
+					"kind": "PropertyDeclaration"
+				},
+				{
+					"name": "instance",
+					"kind": "PropertyDeclaration"
+				},
+				{
+					"name": "validateResources",
+					"kind": "MethodDeclaration"
+				},
+				{
+					"name": "app",
+					"kind": "PropertyDeclaration"
+				},
+				{
+					"name": "constructor",
+					"kind": "Constructor"
+				},
+				{
+					"name": "resources",
+					"kind": "GetAccessor"
+				},
+				{
+					"name": "track",
+					"kind": "MethodDeclaration"
+				},
+				{
+					"name": "handle",
+					"kind": "MethodDeclaration"
+				},
+				{
+					"name": "close",
+					"kind": "MethodDeclaration"
+				}
+			],
+			"signatureSha256": "b386eb2c7e028c560b85d6ef7876bd3d921661ef790a6941527531b77df0a8dc"
 		},
 		{
 			"key": "packages/spine/src/host/plugins.ts#definePlugin",
@@ -31414,7 +32589,7 @@
 			"kind": "function",
 			"reference": "declarations/spine/host/plugins.md#symbol-defineplugin",
 			"members": [],
-			"signatureSha256": "dbc37f4c6a733bdb20fba2b54f5749df0d11e2907276492fb4e093fdb90ba833"
+			"signatureSha256": "6da119812a8f1def349ab4b2bf0ce9b31453751adc17609ba518087bfb1ff2f9"
 		},
 		{
 			"key": "packages/spine/src/auth/credentials.ts#CredentialOptions",
@@ -31719,7 +32894,7 @@
 			"kind": "type",
 			"reference": "declarations/spine/backup/node.md#symbol-replicarevision",
 			"members": [],
-			"signatureSha256": "99706e8604c921e30b3d4059897cd6a5c82ef55f6c0478f3deab799c36772ea2"
+			"signatureSha256": "2ff79cd4049e47aad4c7e931314c396a1f4601733c13623ecc93614a05a08c65"
 		},
 		{
 			"key": "packages/spine/src/backup/node.ts#ReplicaWrite",
@@ -31900,14 +33075,6 @@
 			"reference": "declarations/spine/client/replica.md#symbol-replicaoptions",
 			"members": [
 				{
-					"name": "value",
-					"kind": "PropertySignature"
-				},
-				{
-					"name": "change",
-					"kind": "PropertySignature"
-				},
-				{
 					"name": "cache",
 					"kind": "PropertySignature"
 				},
@@ -31916,15 +33083,11 @@
 					"kind": "MethodSignature"
 				},
 				{
-					"name": "apply",
-					"kind": "MethodSignature"
-				},
-				{
 					"name": "subscribe",
 					"kind": "MethodSignature"
 				}
 			],
-			"signatureSha256": "7f7884475fe7a6d817bfd32c9baa285ffb0683d3d147166c686b1e65cf454701"
+			"signatureSha256": "3b81a68e2181ca387c1fd5d15932f60f35aee2531c2dfde930c5bd13dd90ef33"
 		},
 		{
 			"key": "packages/spine/src/client/resource-view.ts#ResourceView",
@@ -32020,7 +33183,7 @@
 			"kind": "function",
 			"reference": "declarations/spine/client/index.md#symbol-connectsocket",
 			"members": [],
-			"signatureSha256": "f4bffd05d20c24bdd543cef555fa09f010dc4b1682bb6cd7dc8a69f78a281247"
+			"signatureSha256": "688d721949ad3b4525a94560e1d505fe9c99c2ccbd17161a6f19e2de08b5c331"
 		},
 		{
 			"key": "packages/spine/src/client/index.ts#createClient",
@@ -32254,6 +33417,14 @@
 			"signatureSha256": "b94a9312e84e6efe6fd5341ccd0cb13c658d323701bb3bf28dab087aa90d9164"
 		},
 		{
+			"key": "packages/spine/src/state/delta.ts#mergeJson",
+			"name": "mergeJson",
+			"kind": "function",
+			"reference": "declarations/spine/state/delta.md#symbol-mergejson",
+			"members": [],
+			"signatureSha256": "56fb0e0b1069aa35ec4b9425fa79a49602c6b1f60936770440ee8233833d97a6"
+		},
+		{
 			"key": "packages/spine/src/diagnostics/node.ts#RecordingLimits",
 			"name": "RecordingLimits",
 			"kind": "interface",
@@ -32439,55 +33610,6 @@
 			"signatureSha256": "d4b88821ee214b1dfeb6f50f467c15cc97683ae6178ddcebf7c2360fe6f985e4"
 		},
 		{
-			"key": "packages/spine/src/host/plugin-service.ts#PluginService",
-			"name": "PluginService",
-			"kind": "class",
-			"reference": "declarations/spine/host/plugin-service.md#symbol-pluginservice",
-			"members": [
-				{
-					"name": "name",
-					"kind": "PropertyDeclaration"
-				},
-				{
-					"name": "revision",
-					"kind": "PropertyDeclaration"
-				},
-				{
-					"name": "instance",
-					"kind": "PropertyDeclaration"
-				},
-				{
-					"name": "validateResources",
-					"kind": "MethodDeclaration"
-				},
-				{
-					"name": "app",
-					"kind": "PropertyDeclaration"
-				},
-				{
-					"name": "constructor",
-					"kind": "Constructor"
-				},
-				{
-					"name": "resources",
-					"kind": "GetAccessor"
-				},
-				{
-					"name": "track",
-					"kind": "MethodDeclaration"
-				},
-				{
-					"name": "handle",
-					"kind": "MethodDeclaration"
-				},
-				{
-					"name": "close",
-					"kind": "MethodDeclaration"
-				}
-			],
-			"signatureSha256": "8d75cd2a417fd52d681016602d31e757f49eff00d91398d72a0a7559b98dd5d1"
-		},
-		{
 			"key": "packages/spine/src/host/revision-store.ts#RevisionStore",
 			"name": "RevisionStore",
 			"kind": "class",
@@ -32554,10 +33676,10 @@
 			"signatureSha256": "a9c07475c303b96b61c34171738d6b677657115549e009e73bb679baa3e6fd47"
 		},
 		{
-			"key": "packages/spine/src/http/index.ts#HttpError",
+			"key": "packages/spine/src/http/resource.ts#HttpError",
 			"name": "HttpError",
 			"kind": "class",
-			"reference": "declarations/spine/http/index.md#symbol-httperror",
+			"reference": "declarations/spine/http/resource.md#symbol-httperror",
 			"members": [
 				{
 					"name": "status",
@@ -32569,6 +33691,108 @@
 				}
 			],
 			"signatureSha256": "bd5ed49087c845e2195cc522ff027a3335e9f5025d7e9e7bb8bc5451b9ebf583"
+		},
+		{
+			"key": "packages/spine/src/http/listener.ts#ShutdownOptions",
+			"name": "ShutdownOptions",
+			"kind": "interface",
+			"reference": "declarations/spine/http/listener.md#symbol-shutdownoptions",
+			"members": [
+				{
+					"name": "graceMs",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "sockets",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "upgrades",
+					"kind": "PropertySignature"
+				}
+			],
+			"signatureSha256": "ac9d5aa09f3927ecd2eaf2cba21642910f9d4c19169c7ee8019ed92a11ec989b"
+		},
+		{
+			"key": "packages/spine/src/http/web-page.ts#WebPage",
+			"name": "WebPage",
+			"kind": "interface",
+			"reference": "declarations/spine/http/web-page.md#symbol-webpage",
+			"members": [
+				{
+					"name": "directory",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "entry",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "head",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "startup",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "cookie",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "policy",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "mediaTypes",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "fallback",
+					"kind": "PropertySignature"
+				}
+			],
+			"signatureSha256": "460f9e9576de3c0d0cb37758ff1c31403ed087308332e500794416ec3074d820"
+		},
+		{
+			"key": "packages/spine/src/http/listener.ts#canSendError",
+			"name": "canSendError",
+			"kind": "function",
+			"reference": "declarations/spine/http/listener.md#symbol-cansenderror",
+			"members": [],
+			"signatureSha256": "3160dcb98a5128c0f990caa7b4c7a93c33da96df94b141aeec65b1dfba1d7269"
+		},
+		{
+			"key": "packages/spine/src/http/listener.ts#closeHttp",
+			"name": "closeHttp",
+			"kind": "function",
+			"reference": "declarations/spine/http/listener.md#symbol-closehttp",
+			"members": [],
+			"signatureSha256": "79c12583fcd2346a381e20e0bb8ac9381d5c07bd563ed448df212826b4d442d7"
+		},
+		{
+			"key": "packages/spine/src/http/fetch-listener.ts#fetchListener",
+			"name": "fetchListener",
+			"kind": "function",
+			"reference": "declarations/spine/http/fetch-listener.md#symbol-fetchlistener",
+			"members": [],
+			"signatureSha256": "bc79f7440b880b9efbda92d561f91f0e3f22573281bdb34c59a0596ef39bd224"
+		},
+		{
+			"key": "packages/spine/src/http/listener.ts#listenHttp",
+			"name": "listenHttp",
+			"kind": "function",
+			"reference": "declarations/spine/http/listener.md#symbol-listenhttp",
+			"members": [],
+			"signatureSha256": "d02f0eff7d303880d109b70f859665b2f30890478cc5a262bd98f7a4f0e41326"
+		},
+		{
+			"key": "packages/spine/src/http/index.ts#objectRoute",
+			"name": "objectRoute",
+			"kind": "function",
+			"reference": "declarations/spine/http/index.md#symbol-objectroute",
+			"members": [],
+			"signatureSha256": "7e5e5463d9fa814a647208bb3bcc617852438b4730ab74f88b9021d8a6019421"
 		},
 		{
 			"key": "packages/spine/src/http/index.ts#parseSchema",
@@ -32616,7 +33840,216 @@
 			"kind": "function",
 			"reference": "declarations/spine/http/index.md#symbol-serveresource",
 			"members": [],
-			"signatureSha256": "3cf84de39a42001e644d552c03da9e52ade3227124e9db4786992a1d0553758d"
+			"signatureSha256": "ecb4e1df2c049d2b8266c62ce3cf5e1e7b7c631e992c689cf61a441b571d5825"
+		},
+		{
+			"key": "packages/spine/src/http/web-page.ts#serveWebPage",
+			"name": "serveWebPage",
+			"kind": "function",
+			"reference": "declarations/spine/http/web-page.md#symbol-servewebpage",
+			"members": [],
+			"signatureSha256": "6b93ff90283b6cbb03fca317e3c4c9bc3098f7f4a4beb1595256e332c23df30a"
+		},
+		{
+			"key": "packages/spine/src/http/web-page.ts#webMimeTypes",
+			"name": "webMimeTypes",
+			"kind": "value",
+			"reference": "declarations/spine/http/web-page.md#symbol-webmimetypes",
+			"members": [],
+			"signatureSha256": "332bc937afd0a108121bcd747049685231d956e85d94a46e9a6cdb747b59af1d"
+		},
+		{
+			"key": "packages/spine/src/http/fetch.ts#FetchApplication",
+			"name": "FetchApplication",
+			"kind": "interface",
+			"reference": "declarations/spine/http/fetch.md#symbol-fetchapplication",
+			"members": [
+				{
+					"name": "authenticate",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "handle",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "wrap",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "onError",
+					"kind": "MethodSignature"
+				}
+			],
+			"signatureSha256": "4a0559153fbcdda5736c61bb4f3733703344891a436f492d89a53603068a362e"
+		},
+		{
+			"key": "packages/spine/src/http/fetch.ts#FetchCall",
+			"name": "FetchCall",
+			"kind": "type",
+			"reference": "declarations/spine/http/fetch.md#symbol-fetchcall",
+			"members": [],
+			"signatureSha256": "0b12a720ce2ea7c96ca68e5583471ba1f2c7c05c9020d28c3d57c031795036f5"
+		},
+		{
+			"key": "packages/spine/src/http/fetch.ts#createFetchHandler",
+			"name": "createFetchHandler",
+			"kind": "function",
+			"reference": "declarations/spine/http/fetch.md#symbol-createfetchhandler",
+			"members": [],
+			"signatureSha256": "01d6362b15028913a3d9a6cf751599c67ebecbad9f76cc9cf6a5e1f4566378ad"
+		},
+		{
+			"key": "packages/spine/src/http/fetch.ts#fetchObject",
+			"name": "fetchObject",
+			"kind": "function",
+			"reference": "declarations/spine/http/fetch.md#symbol-fetchobject",
+			"members": [],
+			"signatureSha256": "6de27589f7ea01f8cf7c60935c2b076e7853737254e95309ae96056ca5778c1d"
+		},
+		{
+			"key": "packages/spine/src/jobs/index.ts#JobContext",
+			"name": "JobContext",
+			"kind": "interface",
+			"reference": "declarations/spine/jobs/index.md#symbol-jobcontext",
+			"members": [
+				{
+					"name": "id",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "request",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "attempt",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "signal",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "report",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "receive",
+					"kind": "MethodSignature"
+				}
+			],
+			"signatureSha256": "eb6cf2bab025c05a22b491c4feaa8194a915ec49fddb54060802cabe8738be3d"
+		},
+		{
+			"key": "packages/spine/src/jobs/index.ts#JobContract",
+			"name": "JobContract",
+			"kind": "interface",
+			"reference": "declarations/spine/jobs/index.md#symbol-jobcontract",
+			"members": [
+				{
+					"name": "name",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "version",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "request",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "result",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "progress",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "input",
+					"kind": "PropertySignature"
+				}
+			],
+			"signatureSha256": "9eb06114a74140fe3f5396c07ba4093e12afd0678fecf8b82616553d5fe878dc"
+		},
+		{
+			"key": "packages/spine/src/jobs/index.ts#JobOptions",
+			"name": "JobOptions",
+			"kind": "interface",
+			"reference": "declarations/spine/jobs/index.md#symbol-joboptions",
+			"members": [
+				{
+					"name": "scope",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "concurrency",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "leaseMs",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "pollMs",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "now",
+					"kind": "PropertySignature"
+				}
+			],
+			"signatureSha256": "0a2f919123a7c7161e1d91bb97c92a6b9e7dd511847d81a14f496c283788febe"
+		},
+		{
+			"key": "packages/spine/src/jobs/index.ts#JobSnapshot",
+			"name": "JobSnapshot",
+			"kind": "type",
+			"reference": "declarations/spine/jobs/index.md#symbol-jobsnapshot",
+			"members": [],
+			"signatureSha256": "cf8747dd663dab4b0354b1a199d8f5bb7bc58a86f47aa84c4e2e722b64a0b5cd"
+		},
+		{
+			"key": "packages/spine/src/jobs/store.ts#JobStatus",
+			"name": "JobStatus",
+			"kind": "type",
+			"reference": "declarations/spine/jobs/store.md#symbol-jobstatus",
+			"members": [],
+			"signatureSha256": "309a45e23f02a5941eaf87670d0286a1e543ed4093bfab84cbbfd662fe31a938"
+		},
+		{
+			"key": "packages/spine/src/jobs/index.ts#JobWorker",
+			"name": "JobWorker",
+			"kind": "interface",
+			"reference": "declarations/spine/jobs/index.md#symbol-jobworker",
+			"members": [
+				{
+					"name": "signal",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "run",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "finish",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "onError",
+					"kind": "PropertySignature"
+				}
+			],
+			"signatureSha256": "a6174132cd95310682c6fb3925d3cfbdd971f7e668f617fce97f904e71597383"
+		},
+		{
+			"key": "packages/spine/src/jobs/index.ts#openJobs",
+			"name": "openJobs",
+			"kind": "function",
+			"reference": "declarations/spine/jobs/index.md#symbol-openjobs",
+			"members": [],
+			"signatureSha256": "69d499a385a1be802dc7bb05bc570152547988aa2fa5b54dedc36b9dc4de31e7"
 		},
 		{
 			"key": "packages/spine/src/json.ts#CopyJsonOptions",
@@ -32697,6 +34130,14 @@
 			"reference": "declarations/spine/json.md#symbol-parsejson",
 			"members": [],
 			"signatureSha256": "b0e8847f43f322def45fb09d478f922b6ee1d83b0b4600274445594a49140e5c"
+		},
+		{
+			"key": "packages/spine/src/json.ts#stringifyJson",
+			"name": "stringifyJson",
+			"kind": "function",
+			"reference": "declarations/spine/json.md#symbol-stringifyjson",
+			"members": [],
+			"signatureSha256": "64c72d872fdda32378201f1f3db788fbf4a7a9e86e7815a10304bd473b3e5e78"
 		},
 		{
 			"key": "packages/spine/src/transport/frames.ts#LiveFrame",
@@ -32846,6 +34287,452 @@
 			"reference": "declarations/spine/client/messages.md#symbol-createtranslator",
 			"members": [],
 			"signatureSha256": "c0c519381371484c6b3121342c44c3ab07f67f3bc5c2e32aca7dcb6113e48e43"
+		},
+		{
+			"key": "packages/spine/src/objects/service.ts#BoundObject",
+			"name": "BoundObject",
+			"kind": "interface",
+			"reference": "declarations/spine/objects/service.md#symbol-boundobject",
+			"members": [
+				{
+					"name": "read",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "change",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "close",
+					"kind": "MethodSignature"
+				}
+			],
+			"signatureSha256": "808ebb94887117d1919d783e146b202761fe5ab42c856c2a0239e43412a47d17"
+		},
+		{
+			"key": "packages/spine/src/objects/forward.ts#ForwardObjectOptions",
+			"name": "ForwardObjectOptions",
+			"kind": "interface",
+			"reference": "declarations/spine/objects/forward.md#symbol-forwardobjectoptions",
+			"members": [
+				{
+					"name": "allow",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "resolve",
+					"kind": "MethodSignature"
+				}
+			],
+			"signatureSha256": "51d7177a34391bcac0f7642d101bdba612dd32f4dbdd20aee130a84fe84abef2"
+		},
+		{
+			"key": "packages/spine/src/objects/client.ts#LiveObject",
+			"name": "LiveObject",
+			"kind": "interface",
+			"reference": "declarations/spine/objects/client.md#symbol-liveobject",
+			"members": [
+				{
+					"name": "release",
+					"kind": "MethodSignature"
+				}
+			],
+			"signatureSha256": "88935c22e9402c21ac6cc9d7edca8d4831eb6943b4931533e9ab7d9b8c4e0c41"
+		},
+		{
+			"key": "packages/spine/src/objects/contract.ts#MethodInput",
+			"name": "MethodInput",
+			"kind": "type",
+			"reference": "declarations/spine/objects/contract.md#symbol-methodinput",
+			"members": [],
+			"signatureSha256": "30b9b7a49e73b57f64a187cbbf06cb1b5d3153860be6d080a1d3fc16d81496e1"
+		},
+		{
+			"key": "packages/spine/src/objects/contract.ts#MethodName",
+			"name": "MethodName",
+			"kind": "type",
+			"reference": "declarations/spine/objects/contract.md#symbol-methodname",
+			"members": [],
+			"signatureSha256": "906dfef73dc99812c36f8855779afd680ea6effc8747d69173e4294b1427f3ee"
+		},
+		{
+			"key": "packages/spine/src/objects/contract.ts#MethodResult",
+			"name": "MethodResult",
+			"kind": "type",
+			"reference": "declarations/spine/objects/contract.md#symbol-methodresult",
+			"members": [],
+			"signatureSha256": "27f7362cd2af2332fd467a8b4ba6fad259bed1df8f230f545dec2259baff9632"
+		},
+		{
+			"key": "packages/spine/src/objects/channel.ts#ObjectChannel",
+			"name": "ObjectChannel",
+			"kind": "interface",
+			"reference": "declarations/spine/objects/channel.md#symbol-objectchannel",
+			"members": [
+				{
+					"name": "signal",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "send",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "subscribe",
+					"kind": "MethodSignature"
+				}
+			],
+			"signatureSha256": "33318c8ca65b80ba316128ad9ba8e9990877f673378aeccc7003fffa11b1c6c9"
+		},
+		{
+			"key": "packages/spine/src/objects/reconnect.ts#ObjectClient",
+			"name": "ObjectClient",
+			"kind": "class",
+			"reference": "declarations/spine/objects/reconnect.md#symbol-objectclient",
+			"members": [
+				{
+					"name": "constructor",
+					"kind": "Constructor"
+				},
+				{
+					"name": "connect",
+					"kind": "MethodDeclaration"
+				},
+				{
+					"name": "close",
+					"kind": "MethodDeclaration"
+				},
+				{
+					"name": "view",
+					"kind": "MethodDeclaration"
+				}
+			],
+			"signatureSha256": "94f30ae046c6492ee1ac2dffc1b4e10904bc6403cdbc4eb87de09ea2ba249edd"
+		},
+		{
+			"key": "packages/spine/src/objects/service.ts#ObjectContext",
+			"name": "ObjectContext",
+			"kind": "type",
+			"reference": "declarations/spine/objects/service.md#symbol-objectcontext",
+			"members": [],
+			"signatureSha256": "2c8f2220c2b148ebc89de51aae54f00840efce408da3f2166bfb1b12e56a56d7"
+		},
+		{
+			"key": "packages/spine/src/objects/contract.ts#ObjectContract",
+			"name": "ObjectContract",
+			"kind": "interface",
+			"reference": "declarations/spine/objects/contract.md#symbol-objectcontract",
+			"members": [
+				{
+					"name": "name",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "version",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "key",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "view",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "methods",
+					"kind": "PropertySignature"
+				}
+			],
+			"signatureSha256": "b3f2de9b0f10cf22dd15a16271e7f13b4abdb64ab52968835805cdc6c3c60fe4"
+		},
+		{
+			"key": "packages/spine/src/objects/host.ts#ObjectHost",
+			"name": "ObjectHost",
+			"kind": "class",
+			"reference": "declarations/spine/objects/host.md#symbol-objecthost",
+			"members": [
+				{
+					"name": "constructor",
+					"kind": "Constructor"
+				},
+				{
+					"name": "presence",
+					"kind": "MethodDeclaration"
+				},
+				{
+					"name": "invalidate",
+					"kind": "MethodDeclaration"
+				},
+				{
+					"name": "revoke",
+					"kind": "MethodDeclaration"
+				},
+				{
+					"name": "replace",
+					"kind": "MethodDeclaration"
+				},
+				{
+					"name": "prepare",
+					"kind": "MethodDeclaration"
+				},
+				{
+					"name": "connect",
+					"kind": "MethodDeclaration"
+				},
+				{
+					"name": "close",
+					"kind": "PropertyDeclaration"
+				}
+			],
+			"signatureSha256": "407971a2d761ac5fac06a0d2c1a5cf09bf539df1df896dc4c7a8ac68b398dc38"
+		},
+		{
+			"key": "packages/spine/src/objects/service.ts#ObjectInstance",
+			"name": "ObjectInstance",
+			"kind": "interface",
+			"reference": "declarations/spine/objects/service.md#symbol-objectinstance",
+			"members": [
+				{
+					"name": "read",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "methods",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "close",
+					"kind": "MethodSignature"
+				}
+			],
+			"signatureSha256": "12fab01e3ede42f514e729e9bbd06e48fe85fea8c4b361743db08c399b5501d6"
+		},
+		{
+			"key": "packages/spine/src/objects/host.ts#ObjectLink",
+			"name": "ObjectLink",
+			"kind": "interface",
+			"reference": "declarations/spine/objects/host.md#symbol-objectlink",
+			"members": [
+				{
+					"name": "signal",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "call",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "subscribe",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "close",
+					"kind": "MethodSignature"
+				}
+			],
+			"signatureSha256": "e0cc1b8d363746742f28a19e5855db2c642b409d0f2b02a33a72150b56352038"
+		},
+		{
+			"key": "packages/spine/src/objects/host.ts#ObjectNotice",
+			"name": "ObjectNotice",
+			"kind": "type",
+			"reference": "declarations/spine/objects/host.md#symbol-objectnotice",
+			"members": [],
+			"signatureSha256": "113b65c2a204e600cb49612735a62955ded91454e42f7fce97acf616c783f0d6"
+		},
+		{
+			"key": "packages/spine/src/objects/service.ts#ObjectProvider",
+			"name": "ObjectProvider",
+			"kind": "interface",
+			"reference": "declarations/spine/objects/service.md#symbol-objectprovider",
+			"members": [
+				{
+					"name": "allow",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "open",
+					"kind": "MethodSignature"
+				}
+			],
+			"signatureSha256": "6b93d106d43e671164e1d0b3a62e4b7d61e5e540e7b4d204fe7a085282061fac"
+		},
+		{
+			"key": "packages/spine/src/objects/host.ts#ObjectRequest",
+			"name": "ObjectRequest",
+			"kind": "type",
+			"reference": "declarations/spine/objects/host.md#symbol-objectrequest",
+			"members": [],
+			"signatureSha256": "4eeb09e49fdd59a18fb6188cdd2ed080fecd600cdd7075e96b05c87adece3018"
+		},
+		{
+			"key": "packages/spine/src/objects/service.ts#ObjectService",
+			"name": "ObjectService",
+			"kind": "interface",
+			"reference": "declarations/spine/objects/service.md#symbol-objectservice",
+			"members": [
+				{
+					"name": "contract",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "canRead",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "bind",
+					"kind": "MethodSignature"
+				}
+			],
+			"signatureSha256": "8ba5364cf3349904ea0479ce93c4cddd685cc98bae5e00d25a07eb558c0f9a96"
+		},
+		{
+			"key": "packages/spine/src/objects/service.ts#ObjectUnavailable",
+			"name": "ObjectUnavailable",
+			"kind": "class",
+			"reference": "declarations/spine/objects/service.md#symbol-objectunavailable",
+			"members": [
+				{
+					"name": "constructor",
+					"kind": "Constructor"
+				}
+			],
+			"signatureSha256": "61fb952da3338c9c345ac7b32fafdfc73fd509722a48c4c97f82bbdc90789e03"
+		},
+		{
+			"key": "packages/spine/src/objects/client.ts#ObjectView",
+			"name": "ObjectView",
+			"kind": "interface",
+			"reference": "declarations/spine/objects/client.md#symbol-objectview",
+			"members": [
+				{
+					"name": "call",
+					"kind": "MethodSignature"
+				}
+			],
+			"signatureSha256": "a0b1deac034e8b28db35f8a63b8e719e211ecd88938e5ae24735fe6011032aaf"
+		},
+		{
+			"key": "packages/spine/src/objects/host.ts#ObjectVisitor",
+			"name": "ObjectVisitor",
+			"kind": "type",
+			"reference": "declarations/spine/objects/host.md#symbol-objectvisitor",
+			"members": [],
+			"signatureSha256": "1b489b6891bc6c6d8b5016290939e8fb3676512cca0649969275f7f76137f7e4"
+		},
+		{
+			"key": "packages/spine/src/objects/reconnect.ts#OpenConnection",
+			"name": "OpenConnection",
+			"kind": "type",
+			"reference": "declarations/spine/objects/reconnect.md#symbol-openconnection",
+			"members": [],
+			"signatureSha256": "8f9588d8bdfd1408f718bfd05b5870ceff3431194fb2e7a2fbf835933b89e45b"
+		},
+		{
+			"key": "packages/spine/src/objects/sqlite.ts#SqliteObjectHandlers",
+			"name": "SqliteObjectHandlers",
+			"kind": "interface",
+			"reference": "declarations/spine/objects/sqlite.md#symbol-sqliteobjecthandlers",
+			"members": [
+				{
+					"name": "authorize",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "read",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "methods",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "subscribe",
+					"kind": "MethodSignature"
+				}
+			],
+			"signatureSha256": "97e7dd5215c7a3dea12b6979f6f2c7d1441593c26ea4915b4af01315301f2009"
+		},
+		{
+			"key": "packages/spine/src/objects/channel.ts#connectObjects",
+			"name": "connectObjects",
+			"kind": "function",
+			"reference": "declarations/spine/objects/channel.md#symbol-connectobjects",
+			"members": [],
+			"signatureSha256": "78a6a8e9af7ef6ba5bd951090157b4348294ca33adbf3e4a89e249adaed52c85"
+		},
+		{
+			"key": "packages/spine/src/objects/contract.ts#defineObject",
+			"name": "defineObject",
+			"kind": "function",
+			"reference": "declarations/spine/objects/contract.md#symbol-defineobject",
+			"members": [],
+			"signatureSha256": "e7c836f23251ff117bb135cfd96d48ab413e50846158746e7297a66b1d0e953d"
+		},
+		{
+			"key": "packages/spine/src/objects/forward.ts#forwardObject",
+			"name": "forwardObject",
+			"kind": "function",
+			"reference": "declarations/spine/objects/forward.md#symbol-forwardobject",
+			"members": [],
+			"signatureSha256": "4e56f7d56f508e7149999bf02707e43ddca98bdece0142fc1e3958c27051a62f"
+		},
+		{
+			"key": "packages/spine/src/objects/channel.ts#objectInbox",
+			"name": "objectInbox",
+			"kind": "function",
+			"reference": "declarations/spine/objects/channel.md#symbol-objectinbox",
+			"members": [],
+			"signatureSha256": "de2999a94aca03942894cdd982ebd548731f6971ed2424475630a9c811e3c2ec"
+		},
+		{
+			"key": "packages/spine/src/objects/client.ts#openHttpObject",
+			"name": "openHttpObject",
+			"kind": "function",
+			"reference": "declarations/spine/objects/client.md#symbol-openhttpobject",
+			"members": [],
+			"signatureSha256": "54a26a5e25bc0f33ce4c759c40d15b8839190690e8caa83f358d992df1a1c552"
+		},
+		{
+			"key": "packages/spine/src/objects/client.ts#openObject",
+			"name": "openObject",
+			"kind": "function",
+			"reference": "declarations/spine/objects/client.md#symbol-openobject",
+			"members": [],
+			"signatureSha256": "4ba307d0dcca81ababdd9d95492d55c9e0c7a35e4143ea20ae155fd016e24b59"
+		},
+		{
+			"key": "packages/spine/src/objects/service.ts#provideObject",
+			"name": "provideObject",
+			"kind": "function",
+			"reference": "declarations/spine/objects/service.md#symbol-provideobject",
+			"members": [],
+			"signatureSha256": "31f2a00cad88e04660efc25299218b90fc47acd695429ec27f8616e5bf92016b"
+		},
+		{
+			"key": "packages/spine/src/objects/channel.ts#serveObjects",
+			"name": "serveObjects",
+			"kind": "function",
+			"reference": "declarations/spine/objects/channel.md#symbol-serveobjects",
+			"members": [],
+			"signatureSha256": "6d20a02aa9dffc50cdb4e521a5c0d396b2460bbb48aa5487da10c7c2fa5fa0e8"
+		},
+		{
+			"key": "packages/spine/src/objects/socket.ts#socketChannel",
+			"name": "socketChannel",
+			"kind": "function",
+			"reference": "declarations/spine/objects/socket.md#symbol-socketchannel",
+			"members": [],
+			"signatureSha256": "e004e313852f8ac44223983c99baca653abe7f188bd726ae14d76620c50ec1c7"
+		},
+		{
+			"key": "packages/spine/src/objects/sqlite.ts#sqliteObject",
+			"name": "sqliteObject",
+			"kind": "function",
+			"reference": "declarations/spine/objects/sqlite.md#symbol-sqliteobject",
+			"members": [],
+			"signatureSha256": "58d3c84ce0995f8b51773042b84da05e1ec6762873a4043fccb1bf3f5cef22e0"
 		},
 		{
 			"key": "packages/spine/src/state/observer.ts#ListenerSet",
@@ -33528,6 +35415,68 @@
 			"signatureSha256": "561473bddbb2357032e69ce6d63c8d5aa7e5483af38dd7a944e4849a078cc2f7"
 		},
 		{
+			"key": "packages/spine/src/host/catalog.ts#Catalog",
+			"name": "Catalog",
+			"kind": "interface",
+			"reference": "declarations/spine/host/catalog.md#symbol-catalog",
+			"members": [
+				{
+					"name": "name",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "schema",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "item",
+					"kind": "MethodSignature"
+				}
+			],
+			"signatureSha256": "a98ff4e3f8a1f3c17491a76522e80516554cf2d851180e2ab74419c51432f6e5"
+		},
+		{
+			"key": "packages/spine/src/host/catalog.ts#CatalogItem",
+			"name": "CatalogItem",
+			"kind": "type",
+			"reference": "declarations/spine/host/catalog.md#symbol-catalogitem",
+			"members": [],
+			"signatureSha256": "09b8917dd1ae3af6c1732104e1f5d261c5e1a60a60df35e731e576d2aad0fbed"
+		},
+		{
+			"key": "packages/spine/src/host/catalog.ts#Contribution",
+			"name": "Contribution",
+			"kind": "interface",
+			"reference": "declarations/spine/host/catalog.md#symbol-contribution",
+			"members": [
+				{
+					"name": "catalog",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "schema",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "id",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "value",
+					"kind": "PropertySignature"
+				}
+			],
+			"signatureSha256": "71432e4abc6eeeaf641b050540d14fbadf02bb05e2736141c2be88a1f64b56dc"
+		},
+		{
+			"key": "packages/spine/src/host/catalog.ts#defineCatalog",
+			"name": "defineCatalog",
+			"kind": "function",
+			"reference": "declarations/spine/host/catalog.md#symbol-definecatalog",
+			"members": [],
+			"signatureSha256": "d774bc25d848b35b60b4f66dd9e82de33569c8f7cae54a8114d5b635154b3c00"
+		},
+		{
 			"key": "packages/spine/src/host/plugins.ts#isPluginName",
 			"name": "isPluginName",
 			"kind": "function",
@@ -33568,6 +35517,170 @@
 			"signatureSha256": "e261b53f8060a9c031d30fc5357ed3cf835c51cbb644ca7ce5af0395fb36764d"
 		},
 		{
+			"key": "packages/spine/src/host/modules.ts#ModuleRollout",
+			"name": "ModuleRollout",
+			"kind": "interface",
+			"reference": "declarations/spine/host/modules.md#symbol-modulerollout",
+			"members": [
+				{
+					"name": "store",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "source",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "current",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "check",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "prepare",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "activate",
+					"kind": "MethodSignature"
+				}
+			],
+			"signatureSha256": "b90f6ef7eaf5b9f94bd92aa4a64eade3b739f90145aabc64cc4e39e8c5866d3d"
+		},
+		{
+			"key": "packages/spine/src/host/module-source.ts#ModuleSource",
+			"name": "ModuleSource",
+			"kind": "class",
+			"reference": "declarations/spine/host/module-source.md#symbol-modulesource",
+			"members": [
+				{
+					"name": "path",
+					"kind": "PropertyDeclaration"
+				},
+				{
+					"name": "typescript",
+					"kind": "PropertyDeclaration"
+				},
+				{
+					"name": "constructor",
+					"kind": "Constructor"
+				},
+				{
+					"name": "restore",
+					"kind": "MethodDeclaration"
+				},
+				{
+					"name": "inspect",
+					"kind": "MethodDeclaration"
+				},
+				{
+					"name": "read",
+					"kind": "MethodDeclaration"
+				}
+			],
+			"signatureSha256": "2520eabbf146c219e6b71895a0077406002de2993903f929a3c004cecc038376"
+		},
+		{
+			"key": "packages/spine/src/host/module-source.ts#ModuleSourceChanged",
+			"name": "ModuleSourceChanged",
+			"kind": "class",
+			"reference": "declarations/spine/host/module-source.md#symbol-modulesourcechanged",
+			"members": [],
+			"signatureSha256": "00e1e735ab989200ecbb947f6c88a86e66aa867166d01f9de7d969c4278d3ccc"
+		},
+		{
+			"key": "packages/spine/src/host/watch-modules.ts#ModuleWatcher",
+			"name": "ModuleWatcher",
+			"kind": "interface",
+			"reference": "declarations/spine/host/watch-modules.md#symbol-modulewatcher",
+			"members": [
+				{
+					"name": "reload",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "close",
+					"kind": "MethodSignature"
+				}
+			],
+			"signatureSha256": "5e697a6fb69456f9ed888f75f59a91744e415808c3257c3400199f990df50073"
+		},
+		{
+			"key": "packages/spine/src/host/watch-modules.ts#WatchModulesOptions",
+			"name": "WatchModulesOptions",
+			"kind": "interface",
+			"reference": "declarations/spine/host/watch-modules.md#symbol-watchmodulesoptions",
+			"members": [
+				{
+					"name": "paths",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "signal",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "debounceMs",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "read",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "apply",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "onError",
+					"kind": "PropertySignature"
+				}
+			],
+			"signatureSha256": "785d9687d8b207387a85c49c482abcbd1920cd8ee1937c51f1a91a9d74af5169"
+		},
+		{
+			"key": "packages/spine/src/host/modules.ts#applyModule",
+			"name": "applyModule",
+			"kind": "function",
+			"reference": "declarations/spine/host/modules.md#symbol-applymodule",
+			"members": [],
+			"signatureSha256": "9550b056860e242798cd47675e58d5194aebb776d72bd4bcd236985b507e0950"
+		},
+		{
+			"key": "packages/spine/src/host/watch-modules.ts#loadModule",
+			"name": "loadModule",
+			"kind": "function",
+			"reference": "declarations/spine/host/watch-modules.md#symbol-loadmodule",
+			"members": [],
+			"signatureSha256": "60d6ac93361cff98aa05287d882a6ae4ae028d4b9467d754bb94ae34383542a4"
+		},
+		{
+			"key": "packages/spine/src/host/modules.ts#restoreModule",
+			"name": "restoreModule",
+			"kind": "function",
+			"reference": "declarations/spine/host/modules.md#symbol-restoremodule",
+			"members": [],
+			"signatureSha256": "63d535cc6b318148a6593e360269029098c9e8b9e174e20bee2f7f019f734366"
+		},
+		{
+			"key": "packages/spine/src/host/revision-store.ts#sha256Hex",
+			"name": "sha256Hex",
+			"kind": "function",
+			"reference": "declarations/spine/host/revision-store.md#symbol-sha256hex",
+			"members": [],
+			"signatureSha256": "0ee8a67352410bce20b55f77c6354a7464a81aa0e08af7af00d9f25d747caa25"
+		},
+		{
+			"key": "packages/spine/src/host/watch-modules.ts#watchModules",
+			"name": "watchModules",
+			"kind": "function",
+			"reference": "declarations/spine/host/watch-modules.md#symbol-watchmodules",
+			"members": [],
+			"signatureSha256": "a27a35296ee0d08cdcbf897bead8dae65eb6dad54870efa9ecf2ac6671db5010"
+		},
+		{
 			"key": "packages/spine/src/transport/protocol.ts#ModuleAction",
 			"name": "ModuleAction",
 			"kind": "value",
@@ -33584,12 +35697,44 @@
 			"signatureSha256": "0382bd052683b359e8f3581e9b3a04fd5240029d681c4f295a92bf05f5123c64"
 		},
 		{
+			"key": "packages/spine/src/transport/protocol.ts#ModuleRequest",
+			"name": "ModuleRequest",
+			"kind": "value",
+			"reference": "declarations/spine/transport/protocol.md#symbol-modulerequest",
+			"members": [],
+			"signatureSha256": "c2dbb41fe00d6b543d60f4201e48fd5bd0c66833e19dcd322cc970ca4dacc07f"
+		},
+		{
 			"key": "packages/spine/src/transport/protocol.ts#ModuleRevision",
 			"name": "ModuleRevision",
 			"kind": "value",
 			"reference": "declarations/spine/transport/protocol.md#symbol-modulerevision",
 			"members": [],
 			"signatureSha256": "663e2e28540fce088aaa240b1e7a4f44cf942e9b72b3597d702791f06703bcc4"
+		},
+		{
+			"key": "packages/spine/src/transport/protocol.ts#ProcessSample",
+			"name": "ProcessSample",
+			"kind": "value",
+			"reference": "declarations/spine/transport/protocol.md#symbol-processsample",
+			"members": [],
+			"signatureSha256": "896115729f92b3e068c79a47f6aff54b08b677b99f0dcf028385f40b00c976dd"
+		},
+		{
+			"key": "packages/spine/src/transport/protocol.ts#SessionInfo",
+			"name": "SessionInfo",
+			"kind": "value",
+			"reference": "declarations/spine/transport/protocol.md#symbol-sessioninfo",
+			"members": [],
+			"signatureSha256": "55582ee84e995dccf97257a0158d67915ba4cbb8218fbefbbc4bacd023b2ba0f"
+		},
+		{
+			"key": "packages/spine/src/transport/protocol.ts#SessionReport",
+			"name": "SessionReport",
+			"kind": "value",
+			"reference": "declarations/spine/transport/protocol.md#symbol-sessionreport",
+			"members": [],
+			"signatureSha256": "9845086b7ea795bbc0dbe8581a0e3059c2f4c09334660f39178ff53c8b8c5e38"
 		},
 		{
 			"key": "packages/spine/src/transport/event-data.ts#decodeEvent",
@@ -33613,7 +35758,7 @@
 			"kind": "function",
 			"reference": "declarations/spine/client/react.md#symbol-bindreact",
 			"members": [],
-			"signatureSha256": "34904c4b8c735bc8ab7ab7322f32f42d3a01d28675eae2253f4ebf019bdfebd3"
+			"signatureSha256": "db7d1b929b81475c813b78bd8142a14e64da3c8019169e8b0c6322591b956b2b"
 		},
 		{
 			"key": "packages/spine/src/transport/references.ts#ForwardOptions",
@@ -33676,7 +35821,7 @@
 					"kind": "MethodSignature"
 				}
 			],
-			"signatureSha256": "211cf60c29256966d01037325e4e8e6ccaeafcbf97f05671bd67812390462161"
+			"signatureSha256": "599f071f6ac264d60973a8e9382112f64b53cda2815e28d27fd4af8e305b4b64"
 		},
 		{
 			"key": "packages/spine/src/transport/references.ts#ReferenceRequest",
@@ -33700,7 +35845,7 @@
 			"kind": "function",
 			"reference": "declarations/spine/transport/references.md#symbol-createreferencehost",
 			"members": [],
-			"signatureSha256": "87e27e5b330c8284ee9656a0b43576885c749e72b13c437ef3ff9641d88652ff"
+			"signatureSha256": "ed585455b040bd16dd5da22f18d54e4a5c2e9e5fbf109c3a098b7e8e98c4536e"
 		},
 		{
 			"key": "packages/spine/src/transport/resources.ts#InvalidChange",
@@ -33784,6 +35929,14 @@
 			"reference": "declarations/spine/transport/resources.md#symbol-sqliteresource",
 			"members": [],
 			"signatureSha256": "6e83a4e59d11801c4539ce5d0da38cd4004e5892b5bd128b3e97128f511d058c"
+		},
+		{
+			"key": "packages/spine/src/transport/schema.ts#readJsonSchema",
+			"name": "readJsonSchema",
+			"kind": "function",
+			"reference": "declarations/spine/transport/schema.md#symbol-readjsonschema",
+			"members": [],
+			"signatureSha256": "cd9a9212f3caca95237ab94d4af226b0172ffed833ea5a9926fac15e5897f6c2"
 		},
 		{
 			"key": "packages/spine/src/transport/schema.ts#readSchema",
@@ -33889,6 +36042,77 @@
 			"signatureSha256": "b842003beca11dd6088cfec412feb55b0f05237ce8294ab4b4d9eee0e6f5bf42"
 		},
 		{
+			"key": "packages/spine/src/sqlite/history.ts#History",
+			"name": "History",
+			"kind": "interface",
+			"reference": "declarations/spine/sqlite/history.md#symbol-history",
+			"members": [
+				{
+					"name": "schema",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "read",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "list",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "append",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "restore",
+					"kind": "MethodSignature"
+				}
+			],
+			"signatureSha256": "daa535fda4716e3cc065ace77fc1610f1b96abacf1ea0708d23738061c47433e"
+		},
+		{
+			"key": "packages/spine/src/sqlite/mirror.ts#Mirror",
+			"name": "Mirror",
+			"kind": "interface",
+			"reference": "declarations/spine/sqlite/mirror.md#symbol-mirror",
+			"members": [
+				{
+					"name": "read",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "pull",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "clear",
+					"kind": "MethodSignature"
+				}
+			],
+			"signatureSha256": "b6cd3c96e182c4b1e1344174295fafbed9ea0afe13b25a152b96fa69c0939f7c"
+		},
+		{
+			"key": "packages/spine/src/sqlite/mirror.ts#MirrorOptions",
+			"name": "MirrorOptions",
+			"kind": "interface",
+			"reference": "declarations/spine/sqlite/mirror.md#symbol-mirroroptions",
+			"members": [
+				{
+					"name": "name",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "authorize",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "materialize",
+					"kind": "MethodSignature"
+				}
+			],
+			"signatureSha256": "a8ad7819bdd7a824f246c78e9b43db51f6e64d9c96b7a23ebaca375ab456e5c7"
+		},
+		{
 			"key": "packages/spine/src/sqlite/observation.ts#ObservedSqliteDatabase",
 			"name": "ObservedSqliteDatabase",
 			"kind": "class",
@@ -33931,6 +36155,10 @@
 					"kind": "MethodDeclaration"
 				},
 				{
+					"name": "observeCommits",
+					"kind": "MethodDeclaration"
+				},
+				{
 					"name": "readCommits",
 					"kind": "MethodDeclaration"
 				},
@@ -33963,7 +36191,7 @@
 					"kind": "MethodDeclaration"
 				}
 			],
-			"signatureSha256": "1666763999a865fc6b7adca17ecb57c46f397a0c87c2ec9c01f754af6cdeca66"
+			"signatureSha256": "8cf4b576795b906066080b467c0b292b715dae6b410a5db6e8722bb8b0ae013d"
 		},
 		{
 			"key": "packages/spine/src/sqlite/operation-queue.ts#OperationQueue",
@@ -33985,6 +36213,27 @@
 				}
 			],
 			"signatureSha256": "46b1afed9fb7fed5c14fd7b0ee3b8f091fa339dc40ada0b21fd2c23cc78061ad"
+		},
+		{
+			"key": "packages/spine/src/sqlite/history.ts#Revision",
+			"name": "Revision",
+			"kind": "type",
+			"reference": "declarations/spine/sqlite/history.md#symbol-revision",
+			"members": [],
+			"signatureSha256": "885cb14a94ad68f9d1b41f6ba4188b07c69f04b6a411fd97d1530fa71b80734e"
+		},
+		{
+			"key": "packages/spine/src/sqlite/history.ts#RevisionUnavailable",
+			"name": "RevisionUnavailable",
+			"kind": "class",
+			"reference": "declarations/spine/sqlite/history.md#symbol-revisionunavailable",
+			"members": [
+				{
+					"name": "constructor",
+					"kind": "Constructor"
+				}
+			],
+			"signatureSha256": "fcf4e77f5e611a2edd5720f8f815782868176e118b3f0b4b77d76b0ffaf70c04"
 		},
 		{
 			"key": "packages/spine/src/sqlite/database.ts#SqliteDatabase",
@@ -34009,11 +36258,15 @@
 					"kind": "MethodSignature"
 				},
 				{
+					"name": "observeCommits",
+					"kind": "MethodSignature"
+				},
+				{
 					"name": "close",
 					"kind": "MethodSignature"
 				}
 			],
-			"signatureSha256": "752aeddafc935c72e55cd6ca3abe0e1448b43f3a306d9d5746dd4906077f23fa"
+			"signatureSha256": "87e7360aa8c1c764baf76f9bf3b99ea337aad24066a889953e6b5137b6857f6b"
 		},
 		{
 			"key": "packages/spine/src/sqlite/database.ts#SqliteExecutor",
@@ -34069,6 +36322,19 @@
 			"signatureSha256": "c42d2e92a5c15771fcc91f5d4b9cf928f202b84fc452deb3740848c5f9a49370"
 		},
 		{
+			"key": "packages/spine/src/sqlite/change-feed.ts#TransactionalChangeFeed",
+			"name": "TransactionalChangeFeed",
+			"kind": "interface",
+			"reference": "declarations/spine/sqlite/change-feed.md#symbol-transactionalchangefeed",
+			"members": [
+				{
+					"name": "writeIn",
+					"kind": "MethodSignature"
+				}
+			],
+			"signatureSha256": "44a7bb358bc1d57bcc583cb1f04a41c6fb040765e07d53b0874951b1bf5765a6"
+		},
+		{
 			"key": "packages/spine/src/sqlite/migrations.ts#applySqliteMigrations",
 			"name": "applySqliteMigrations",
 			"kind": "function",
@@ -34077,12 +36343,20 @@
 			"signatureSha256": "2d23b6e7ae236c8ad8b865db042c97916dcb29c998840e76badd5f85b04e48b9"
 		},
 		{
+			"key": "packages/spine/src/sqlite/history.ts#defineHistory",
+			"name": "defineHistory",
+			"kind": "function",
+			"reference": "declarations/spine/sqlite/history.md#symbol-definehistory",
+			"members": [],
+			"signatureSha256": "2def91b31a716efca19e9d930a01d6e6acb1adbf1e47014a6bcbe3e4374489ac"
+		},
+		{
 			"key": "packages/spine/src/sqlite/change-feed.ts#openChangeFeed",
 			"name": "openChangeFeed",
 			"kind": "function",
 			"reference": "declarations/spine/sqlite/change-feed.md#symbol-openchangefeed",
 			"members": [],
-			"signatureSha256": "ebe9c9c0cc64a2c8fe94341462e6f131e761ec404def99435e63a0522fb33780"
+			"signatureSha256": "e9755776a45a008a317a889f8180e6e28cbdf19807374b43c7298d08cf4ffd3e"
 		},
 		{
 			"key": "packages/spine/src/sqlite/documents.ts#openDocuments",
@@ -34091,6 +36365,14 @@
 			"reference": "declarations/spine/sqlite/documents.md#symbol-opendocuments",
 			"members": [],
 			"signatureSha256": "e6fdeb6ea73ec9e0abfb3a284e36ce72b6ae35dbdeb3d9bb263f55a9c4323edb"
+		},
+		{
+			"key": "packages/spine/src/sqlite/mirror.ts#openMirror",
+			"name": "openMirror",
+			"kind": "function",
+			"reference": "declarations/spine/sqlite/mirror.md#symbol-openmirror",
+			"members": [],
+			"signatureSha256": "e0e06f452fb472a996f68b5918ea26da8f2cfaf7caccbaafffee4c598237d98e"
 		},
 		{
 			"key": "packages/spine/src/sqlite/observation.ts#openObservedSqliteDatabase",
@@ -34341,6 +36623,19 @@
 			"signatureSha256": "a8b45dc9e2af7c331a5f86aacd389de23aa5dc6a2781f7061e3666f8d1da7b96"
 		},
 		{
+			"key": "packages/spine/src/sqlite/ownership.ts#ProcessLock",
+			"name": "ProcessLock",
+			"kind": "interface",
+			"reference": "declarations/spine/sqlite/ownership.md#symbol-processlock",
+			"members": [
+				{
+					"name": "release",
+					"kind": "MethodSignature"
+				}
+			],
+			"signatureSha256": "0b2017b38ef0781db418bbc17ea5921d98f0f60f4c901fa7a548614268016e6d"
+		},
+		{
 			"key": "packages/spine/src/sqlite/node.ts#SqliteBackupOptions",
 			"name": "SqliteBackupOptions",
 			"kind": "type",
@@ -34379,6 +36674,22 @@
 			"reference": "declarations/spine/sqlite/node.md#symbol-opennodesqlitedatabase",
 			"members": [],
 			"signatureSha256": "d70d621ae9e974f6e5054722db94af6b7effb752d8d88a9145214520b8408360"
+		},
+		{
+			"key": "packages/spine/src/sqlite/ownership.ts#processLockHeld",
+			"name": "processLockHeld",
+			"kind": "function",
+			"reference": "declarations/spine/sqlite/ownership.md#symbol-processlockheld",
+			"members": [],
+			"signatureSha256": "f9f0b1b2db8d3056d4f335cd4a78c058410e13ff0d3bd764c561f5b7c4898adf"
+		},
+		{
+			"key": "packages/spine/src/sqlite/ownership.ts#tryProcessLock",
+			"name": "tryProcessLock",
+			"kind": "function",
+			"reference": "declarations/spine/sqlite/ownership.md#symbol-tryprocesslock",
+			"members": [],
+			"signatureSha256": "4567ecf8aec261712123a4526f340aa9e053096731da2155796a614f7a7b72dc"
 		},
 		{
 			"key": "packages/spine/src/state/cursor.ts#ObservationCursor",
@@ -34438,6 +36749,44 @@
 			"signatureSha256": "a2919efd9b37e97c67e7cc9c797d9f5f37bb5d6a49da1520946abdf6269f4a23"
 		},
 		{
+			"key": "packages/spine/src/state/derived.ts#ReadableState",
+			"name": "ReadableState",
+			"kind": "interface",
+			"reference": "declarations/spine/state/derived.md#symbol-readablestate",
+			"members": [
+				{
+					"name": "getSnapshot",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "subscribe",
+					"kind": "MethodSignature"
+				}
+			],
+			"signatureSha256": "f13790919a495478c1e1f8e3d72ea20d7aee9843590394cf44aeb7d4d99f7adc"
+		},
+		{
+			"key": "packages/spine/src/state/batch.ts#ReplicaSchema",
+			"name": "ReplicaSchema",
+			"kind": "interface",
+			"reference": "declarations/spine/state/batch.md#symbol-replicaschema",
+			"members": [
+				{
+					"name": "value",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "change",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "apply",
+					"kind": "MethodSignature"
+				}
+			],
+			"signatureSha256": "77bbd0da63a80615c84003eea7fd99c5fb93b8d2c3531c6320ebaa5eaa6892b1"
+		},
+		{
 			"key": "packages/spine/src/state/index.ts#SnapshotSource",
 			"name": "SnapshotSource",
 			"kind": "type",
@@ -34452,6 +36801,22 @@
 			"reference": "declarations/spine/state/index.md#symbol-snapshotwatchoptions",
 			"members": [],
 			"signatureSha256": "39d9d1165c845bb96b33081e7116963ce35056e9add5ecaf05132b69506c5739"
+		},
+		{
+			"key": "packages/spine/src/state/derived.ts#derived",
+			"name": "derived",
+			"kind": "function",
+			"reference": "declarations/spine/state/derived.md#symbol-derived",
+			"members": [],
+			"signatureSha256": "67191a01d05dfb265979543bd6412ba2ef6032d3e95247b7e6859d48152aae05"
+		},
+		{
+			"key": "packages/spine/src/state/derived.ts#memoryState",
+			"name": "memoryState",
+			"kind": "function",
+			"reference": "declarations/spine/state/derived.md#symbol-memorystate",
+			"members": [],
+			"signatureSha256": "5eb1c1eef796c19dd98d3b7f1689b606eda5e1d1e757b7ab8e5d61aa0e21844c"
 		},
 		{
 			"key": "packages/spine/src/state/index.ts#openState",
@@ -34545,6 +36910,10 @@
 					"kind": "Constructor"
 				},
 				{
+					"name": "monitor",
+					"kind": "MethodDeclaration"
+				},
+				{
 					"name": "add",
 					"kind": "MethodDeclaration"
 				},
@@ -34557,7 +36926,20 @@
 					"kind": "MethodDeclaration"
 				}
 			],
-			"signatureSha256": "9ee37bb3a5959a0c5661780f566be7b6d6ee97664d4978bf22ea9635721f7306"
+			"signatureSha256": "2cd50fbf63815308343568138dafb6e6c736f74746af33c6148dac8de7717664"
+		},
+		{
+			"key": "packages/spine/src/client/terminal-extension.ts#TerminalAction",
+			"name": "TerminalAction",
+			"kind": "interface",
+			"reference": "declarations/spine/client/terminal-extension.md#symbol-terminalaction",
+			"members": [
+				{
+					"name": "run",
+					"kind": "MethodSignature"
+				}
+			],
+			"signatureSha256": "ddc165204b12814ab4ccce1caf9b8fe1960584fcaca647c24cd29119eab3b9ec"
 		},
 		{
 			"key": "packages/spine/src/client/terminal-layout.ts#TerminalAlignment",
@@ -34568,11 +36950,19 @@
 			"signatureSha256": "02f35726c3f9ccf26a8a3e15384ab282010ffaa0443644af09563c33386990b1"
 		},
 		{
-			"key": "packages/spine/src/client/terminal.ts#TerminalApplication",
+			"key": "packages/spine/src/client/terminal-runner.ts#TerminalApplication",
 			"name": "TerminalApplication",
 			"kind": "interface",
-			"reference": "declarations/spine/client/terminal.md#symbol-terminalapplication",
+			"reference": "declarations/spine/client/terminal-runner.md#symbol-terminalapplication",
 			"members": [
+				{
+					"name": "multiline",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "subscribe",
+					"kind": "MethodSignature"
+				},
 				{
 					"name": "read",
 					"kind": "MethodSignature"
@@ -34582,7 +36972,7 @@
 					"kind": "MethodSignature"
 				}
 			],
-			"signatureSha256": "54f0b27c746bc8821e6e0f4cac0bb8d3a68f7a78f4a538be943f44af09567d25"
+			"signatureSha256": "d06dd583d111c07bffbb20511ebb6dfab5ca97a0ed4aeae48957c616712b3fb3"
 		},
 		{
 			"key": "packages/spine/src/client/terminal-layout.ts#TerminalBlock",
@@ -34622,10 +37012,79 @@
 			"signatureSha256": "67f59110b5bf4012162558d8d76be4b437584c6dbe4834af00bb1e8fa7dd6c33"
 		},
 		{
-			"key": "packages/spine/src/client/terminal.ts#TerminalExtension",
+			"key": "packages/spine/src/client/terminal-editor.ts#TerminalEditor",
+			"name": "TerminalEditor",
+			"kind": "class",
+			"reference": "declarations/spine/client/terminal-editor.md#symbol-terminaleditor",
+			"members": [
+				{
+					"name": "multiline",
+					"kind": "PropertyDeclaration"
+				},
+				{
+					"name": "limit",
+					"kind": "PropertyDeclaration"
+				},
+				{
+					"name": "constructor",
+					"kind": "Constructor"
+				},
+				{
+					"name": "text",
+					"kind": "GetAccessor"
+				},
+				{
+					"name": "overflow",
+					"kind": "GetAccessor"
+				},
+				{
+					"name": "undo",
+					"kind": "MethodDeclaration"
+				},
+				{
+					"name": "redo",
+					"kind": "MethodDeclaration"
+				},
+				{
+					"name": "reset",
+					"kind": "MethodDeclaration"
+				},
+				{
+					"name": "clear",
+					"kind": "MethodDeclaration"
+				},
+				{
+					"name": "backspace",
+					"kind": "MethodDeclaration"
+				},
+				{
+					"name": "delete",
+					"kind": "MethodDeclaration"
+				},
+				{
+					"name": "eraseWord",
+					"kind": "MethodDeclaration"
+				},
+				{
+					"name": "insert",
+					"kind": "MethodDeclaration"
+				},
+				{
+					"name": "move",
+					"kind": "MethodDeclaration"
+				},
+				{
+					"name": "render",
+					"kind": "MethodDeclaration"
+				}
+			],
+			"signatureSha256": "943748c433fbca5b25c525e166f17392910fe400dfdd500cccbf74486022f0c9"
+		},
+		{
+			"key": "packages/spine/src/client/terminal-extension.ts#TerminalExtension",
 			"name": "TerminalExtension",
 			"kind": "interface",
-			"reference": "declarations/spine/client/terminal.md#symbol-terminalextension",
+			"reference": "declarations/spine/client/terminal-extension.md#symbol-terminalextension",
 			"members": [
 				{
 					"name": "Sandbox",
@@ -34642,16 +37101,28 @@
 				{
 					"name": "submit",
 					"kind": "PropertySignature"
+				},
+				{
+					"name": "actions",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "subscribe",
+					"kind": "MethodSignature"
 				}
 			],
-			"signatureSha256": "d62b1cb3f333f62e3828ecfb27bd9789f7d4da0013cc87f16db7913883c1ccfc"
+			"signatureSha256": "acf95ba674293c57bec7e8bd59be40840c9dad7cd16ce50d24550c5f8ae20072"
 		},
 		{
-			"key": "packages/spine/src/client/terminal.ts#TerminalOptions",
+			"key": "packages/spine/src/client/terminal-runner.ts#TerminalOptions",
 			"name": "TerminalOptions",
 			"kind": "interface",
-			"reference": "declarations/spine/client/terminal.md#symbol-terminaloptions",
+			"reference": "declarations/spine/client/terminal-runner.md#symbol-terminaloptions",
 			"members": [
+				{
+					"name": "theme",
+					"kind": "PropertySignature"
+				},
 				{
 					"name": "signal",
 					"kind": "PropertySignature"
@@ -34669,7 +37140,7 @@
 					"kind": "PropertySignature"
 				}
 			],
-			"signatureSha256": "ac46a63d6e1ad627a32cf7f88715b8cb6fd2d226f52ee96072b86c85dc9b2822"
+			"signatureSha256": "1f85b10f51898a0645fd1468e354db8a67024a49d5331848967d3fd74685229f"
 		},
 		{
 			"key": "packages/spine/src/client/terminal-picker.ts#TerminalPicker",
@@ -34697,10 +37168,10 @@
 			"signatureSha256": "47640165a6782321696dae20bceaa61ed9d8656f030ec491b03cc87b60180aae"
 		},
 		{
-			"key": "packages/spine/src/client/terminal.ts#TerminalScreen",
+			"key": "packages/spine/src/client/terminal-runner.ts#TerminalScreen",
 			"name": "TerminalScreen",
 			"kind": "interface",
-			"reference": "declarations/spine/client/terminal.md#symbol-terminalscreen",
+			"reference": "declarations/spine/client/terminal-runner.md#symbol-terminalscreen",
 			"members": [
 				{
 					"name": "title",
@@ -34722,10 +37193,10 @@
 			"signatureSha256": "e38914dea332b49b14f87b1a57fbbf13984770939c8f027cdaa196bc4a2817c4"
 		},
 		{
-			"key": "packages/spine/src/client/terminal.ts#TerminalSize",
+			"key": "packages/spine/src/client/terminal-runner.ts#TerminalSize",
 			"name": "TerminalSize",
 			"kind": "interface",
-			"reference": "declarations/spine/client/terminal.md#symbol-terminalsize",
+			"reference": "declarations/spine/client/terminal-runner.md#symbol-terminalsize",
 			"members": [
 				{
 					"name": "columns",
@@ -34739,6 +37210,22 @@
 			"signatureSha256": "574bf95378e6afee0981b9c0e13054aac926426edfcaaf2270b40d98695dd628"
 		},
 		{
+			"key": "packages/spine/src/client/terminal-runner.ts#TerminalTheme",
+			"name": "TerminalTheme",
+			"kind": "type",
+			"reference": "declarations/spine/client/terminal-runner.md#symbol-terminaltheme",
+			"members": [],
+			"signatureSha256": "9ec7a81b60f2355323e68996911ace0bd489d21427314c5e1f59f2b4a8b86508"
+		},
+		{
+			"key": "packages/spine/src/client/terminal-runner.ts#bindTerminal",
+			"name": "bindTerminal",
+			"kind": "function",
+			"reference": "declarations/spine/client/terminal-runner.md#symbol-bindterminal",
+			"members": [],
+			"signatureSha256": "678151ffa0e1889a272ecb63097b3a85f5029d1438f376a7457aa4419abcc8c3"
+		},
+		{
 			"key": "packages/spine/src/client/terminal-text.ts#clipTerminal",
 			"name": "clipTerminal",
 			"kind": "function",
@@ -34747,26 +37234,26 @@
 			"signatureSha256": "8789dc71e14d97225f98638cac9114a41c8477a467294b983c898d4a342aa32f"
 		},
 		{
-			"key": "packages/spine/src/client/terminal.ts#launchTerminal",
+			"key": "packages/spine/src/client/terminal-runner.ts#launchTerminal",
 			"name": "launchTerminal",
 			"kind": "function",
-			"reference": "declarations/spine/client/terminal.md#symbol-launchterminal",
+			"reference": "declarations/spine/client/terminal-runner.md#symbol-launchterminal",
 			"members": [],
 			"signatureSha256": "1adecb5f309aed44f67e66aa892f3221d85213627135a60cd3c6e25e433fd7ce"
 		},
 		{
-			"key": "packages/spine/src/client/terminal.ts#launchTerminalExtension",
+			"key": "packages/spine/src/client/terminal-extension.ts#launchTerminalExtension",
 			"name": "launchTerminalExtension",
 			"kind": "function",
-			"reference": "declarations/spine/client/terminal.md#symbol-launchterminalextension",
+			"reference": "declarations/spine/client/terminal-extension.md#symbol-launchterminalextension",
 			"members": [],
 			"signatureSha256": "e848736ecf009dbccdb24d07def976bb20847def89d5b31922545673d5ddf0aa"
 		},
 		{
-			"key": "packages/spine/src/client/terminal.ts#renderTerminal",
+			"key": "packages/spine/src/client/terminal-runner.ts#renderTerminal",
 			"name": "renderTerminal",
 			"kind": "function",
-			"reference": "declarations/spine/client/terminal.md#symbol-renderterminal",
+			"reference": "declarations/spine/client/terminal-runner.md#symbol-renderterminal",
 			"members": [],
 			"signatureSha256": "8753a890ac4a8a940e25b54a2a74cb94260fa00c934587294617fbdcb434aa60"
 		},
@@ -34970,6 +37457,62 @@
 			"signatureSha256": "6d26a2b05ecb0c5f06bb93d357495f760195eb82916b4d210f4593f998b4de82"
 		},
 		{
+			"key": "packages/spine/src/state/reload.ts#coalesceReload",
+			"name": "coalesceReload",
+			"kind": "function",
+			"reference": "declarations/spine/state/reload.md#symbol-coalescereload",
+			"members": [],
+			"signatureSha256": "fd62935b642534539946deba01ec58ac7d17d06c800c3dcadf84225e3437a028"
+		},
+		{
+			"key": "packages/spine/src/client/web.ts#ColorScheme",
+			"name": "ColorScheme",
+			"kind": "type",
+			"reference": "declarations/spine/client/web.md#symbol-colorscheme",
+			"members": [],
+			"signatureSha256": "29a66e9598e2d9cdf50519c21de2a8fd3278499f720112769188d49686df777e"
+		},
+		{
+			"key": "packages/spine/src/client/web.ts#preferredColorScheme",
+			"name": "preferredColorScheme",
+			"kind": "function",
+			"reference": "declarations/spine/client/web.md#symbol-preferredcolorscheme",
+			"members": [],
+			"signatureSha256": "f5f885979921f7c06791e9ce772807e597e426a431887e0313882c770307b772"
+		},
+		{
+			"key": "packages/spine/src/client/web.ts#preferredLanguage",
+			"name": "preferredLanguage",
+			"kind": "function",
+			"reference": "declarations/spine/client/web.md#symbol-preferredlanguage",
+			"members": [],
+			"signatureSha256": "044d2e7ffe5045ba3a3ac2a05b8618efa8485b0e662023bed9a5d58a53eeaae4"
+		},
+		{
+			"key": "packages/spine/src/client/web.ts#readPageData",
+			"name": "readPageData",
+			"kind": "function",
+			"reference": "declarations/spine/client/web.md#symbol-readpagedata",
+			"members": [],
+			"signatureSha256": "8ebfe75c38205df3c473edc8ca491ad9977e235d3f2b3cc2e9180cddc28e2355"
+		},
+		{
+			"key": "packages/spine/src/client/web.ts#watchColorScheme",
+			"name": "watchColorScheme",
+			"kind": "function",
+			"reference": "declarations/spine/client/web.md#symbol-watchcolorscheme",
+			"members": [],
+			"signatureSha256": "0cfe192fbdae023e80593166033b42723feccf5d78ff1b2651480b37c8cf11f4"
+		},
+		{
+			"key": "packages/spine/src/client/web.ts#webObjects",
+			"name": "webObjects",
+			"kind": "function",
+			"reference": "declarations/spine/client/web.md#symbol-webobjects",
+			"members": [],
+			"signatureSha256": "920988e0a1f57ab56679a27929b2c2ba89ae6cf3be3b45670a64d0d8da11f785"
+		},
+		{
 			"key": "packages/spine/src/host/workers.ts#SessionPool",
 			"name": "SessionPool",
 			"kind": "class",
@@ -34978,6 +37521,10 @@
 				{
 					"name": "constructor",
 					"kind": "Constructor"
+				},
+				{
+					"name": "inspect",
+					"kind": "MethodDeclaration"
 				},
 				{
 					"name": "syncProviders",
@@ -35000,7 +37547,32 @@
 					"kind": "MethodDeclaration"
 				}
 			],
-			"signatureSha256": "7a37358daa6b08c6ac4e4ea81af88aa6587e9c15618bf57aabe38f9a5c6606fc"
+			"signatureSha256": "6e11333175374fb9219e22ce7ea251063b7593c59da0de7ab12951b749e67753"
+		},
+		{
+			"key": "packages/spine/src/host/workers.ts#SessionPoolOptions",
+			"name": "SessionPoolOptions",
+			"kind": "interface",
+			"reference": "declarations/spine/host/workers.md#symbol-sessionpooloptions",
+			"members": [
+				{
+					"name": "capacity",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "idleMs",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "pollMs",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "inspectMs",
+					"kind": "PropertySignature"
+				}
+			],
+			"signatureSha256": "cf1dd94c66c44839406c1ac58f6008155bada3a93e742ee6002d6564bc74efe8"
 		},
 		{
 			"key": "packages/spine/src/host/workers.ts#SessionProcess",
@@ -35008,7 +37580,7 @@
 			"kind": "type",
 			"reference": "declarations/spine/host/workers.md#symbol-sessionprocess",
 			"members": [],
-			"signatureSha256": "6ec563ad9bcc0ccc206ebb05edafba1a6e86b5bf2fd6071a3a297dd01c77f325"
+			"signatureSha256": "f22a350e0d76a70d9454f2dbb946dbb5e82dd34c490dfcb9379846e8ca6faec0"
 		},
 		{
 			"key": "packages/spine/src/host/workers.ts#SessionSource",
@@ -35021,6 +37593,10 @@
 					"kind": "PropertySignature"
 				},
 				{
+					"name": "checkIdleModules",
+					"kind": "MethodSignature"
+				},
+				{
 					"name": "runnable",
 					"kind": "MethodSignature"
 				},
@@ -35029,7 +37605,7 @@
 					"kind": "MethodSignature"
 				}
 			],
-			"signatureSha256": "723cb9f71842399ddbc4966373bc75c6ad7f21f352e143586cd4be42c3fc31cb"
+			"signatureSha256": "07c097f4b059154a858b3f065f436717595bab45a02baf353bb6224357f3989c"
 		},
 		{
 			"key": "packages/spine/src/host/workers.ts#WorkerModuleChange",
@@ -35038,6 +37614,30 @@
 			"reference": "declarations/spine/host/workers.md#symbol-workermodulechange",
 			"members": [],
 			"signatureSha256": "812f7303bfb701a5a9c92c8672086fbeb719741d6f231897edd8124a54f5e25c"
+		},
+		{
+			"key": "packages/spine/src/host/process-samples.ts#connectProcessSamples",
+			"name": "connectProcessSamples",
+			"kind": "function",
+			"reference": "declarations/spine/host/process-samples.md#symbol-connectprocesssamples",
+			"members": [],
+			"signatureSha256": "9b98cf7c7ae5d7eb303e445905609c73559603023d49dfb1bce440a698362eb2"
+		},
+		{
+			"key": "packages/spine/src/host/process-samples.ts#sampleProcess",
+			"name": "sampleProcess",
+			"kind": "function",
+			"reference": "declarations/spine/host/process-samples.md#symbol-sampleprocess",
+			"members": [],
+			"signatureSha256": "6865c0e6fa20fc670cd5a929a7ff977a6646c1b7ad5af94b64b93704273dc472"
+		},
+		{
+			"key": "packages/spine/src/host/process-samples.ts#serveProcessSamples",
+			"name": "serveProcessSamples",
+			"kind": "function",
+			"reference": "declarations/spine/host/process-samples.md#symbol-serveprocesssamples",
+			"members": [],
+			"signatureSha256": "ef82b396ff90d29e711d38be92792196795e309ca3d65b21423ea322899e44ce"
 		},
 		{
 			"key": "packages/core/src/schedule-snapshot.ts#snapshotScheduleOptions",
@@ -36082,6 +38682,14 @@
 			"signatureSha256": "54596427bdf5f966e5916d9fa367fe0e786f1910705817657449ec16a0526f8f"
 		},
 		{
+			"key": "packages/core/src/engine/persisted-records.ts#decodeCancellationRequest",
+			"name": "decodeCancellationRequest",
+			"kind": "function",
+			"reference": "declarations/core/engine/persisted-records.md#symbol-decodecancellationrequest",
+			"members": [],
+			"signatureSha256": "831635d605b1360295f4376d6b877989b57144ca487d6e870b044a8e9dfa59f3"
+		},
+		{
 			"key": "packages/core/src/engine/run-record.ts#decodeCandidateOutcome",
 			"name": "decodeCandidateOutcome",
 			"kind": "function",
@@ -36330,6 +38938,14 @@
 			"signatureSha256": "5102f7f9b507c99cd46ee1b515e7fe5957c60657206037553ab8d6ea47a2666e"
 		},
 		{
+			"key": "packages/core/src/engine/step-options.ts#resolveMaxReclaims",
+			"name": "resolveMaxReclaims",
+			"kind": "function",
+			"reference": "declarations/core/engine/step-options.md#symbol-resolvemaxreclaims",
+			"members": [],
+			"signatureSha256": "777e02fefad4be67eb521d3d00fe7cf305a057cbc28901eeb59179f4f4dc35ed"
+		},
+		{
 			"key": "packages/core/src/engine/step-options.ts#resolveStepOptions",
 			"name": "resolveStepOptions",
 			"kind": "function",
@@ -36352,6 +38968,22 @@
 			"reference": "declarations/core/engine/run-record.md#symbol-runstateof",
 			"members": [],
 			"signatureSha256": "7bfc55a5df0c293d70ffe8035e0a777d5b93c4862356b9f164355f01276353ea"
+		},
+		{
+			"key": "packages/core/src/engine/schedule-record.ts#scheduleRunOptions",
+			"name": "scheduleRunOptions",
+			"kind": "function",
+			"reference": "declarations/core/engine/schedule-record.md#symbol-schedulerunoptions",
+			"members": [],
+			"signatureSha256": "e07f52d42a753d19deffef8b0b2354f5014661f95032fba4f294dfb5113a6c58"
+		},
+		{
+			"key": "packages/core/src/engine/schedule-record.ts#scheduleRunValues",
+			"name": "scheduleRunValues",
+			"kind": "function",
+			"reference": "declarations/core/engine/schedule-record.md#symbol-schedulerunvalues",
+			"members": [],
+			"signatureSha256": "adea7ae45c258852133795e6f455d7260f0c4afc9013d50523157ddaac4ed4f2"
 		},
 		{
 			"key": "packages/core/src/engine/schedule-record.ts#scheduleWriteValues",
@@ -36602,7 +39234,7 @@
 					"kind": "MethodSignature"
 				}
 			],
-			"signatureSha256": "6fd0d418be986bfa707e7650e75473082f537e7ec0b9490208fcb95880d1d8f2"
+			"signatureSha256": "fd5b414e137abc74bade8f1e1b657132dc88b424aebf978291ddefb229c21a5c"
 		},
 		{
 			"key": "packages/ai/src/auth/auth-provider.ts#ApiKeyCredential",
@@ -36936,6 +39568,10 @@
 					"kind": "PropertySignature"
 				},
 				{
+					"name": "onCredentialCommit",
+					"kind": "MethodSignature"
+				},
+				{
 					"name": "prompt",
 					"kind": "MethodSignature"
 				},
@@ -36944,7 +39580,7 @@
 					"kind": "MethodSignature"
 				}
 			],
-			"signatureSha256": "9725587077c27781b032f8e20452a09d8e809fe37ee7c5af14400af4978d4e3b"
+			"signatureSha256": "b35003fcca648763ade61b279f8cd0e05c772418ac57be183962ccbde7e822c9"
 		},
 		{
 			"key": "packages/ai/src/auth/auth-provider.ts#AuthOperationOptions",
@@ -36965,7 +39601,7 @@
 			"kind": "type",
 			"reference": "declarations/ai/auth/auth-provider.md#symbol-authprompt",
 			"members": [],
-			"signatureSha256": "1c89f8f704b50a34a804ed64507066399a58ccd9f184afa48303271cb3b3d34e"
+			"signatureSha256": "2b7c976d5a60833525be589dfed2b462dab92319ea2cd184b80f665c205987c4"
 		},
 		{
 			"key": "packages/ai/src/auth/auth-provider.ts#AuthResult",
@@ -39530,7 +42166,7 @@
 					"kind": "PropertySignature"
 				}
 			],
-			"signatureSha256": "ba1a2ff354c34b782a08997876507e3b45169b07043272728aa59b66d0b0b7f9"
+			"signatureSha256": "985c03dd0f9d6e7ed55a5dc053f4857cfc3a80c4e25639f035556848a4263b41"
 		},
 		{
 			"key": "packages/ai/src/provider-options.ts#ProviderResponse",
@@ -40831,7 +43467,7 @@
 			"kind": "function",
 			"reference": "declarations/ai/utils/client-identity.md#symbol-mergeclientidentity",
 			"members": [],
-			"signatureSha256": "e4718ffc7952172aab0eea6c81084c48cf0689789d21b5d883160a22519e6472"
+			"signatureSha256": "54eb57e10152e0559355881d53669ab9ab05867698dfe471a9e168642b05a256"
 		},
 		{
 			"key": "packages/ai/src/model-registry.ts#modelsAreEqual",
@@ -42275,6 +44911,14 @@
 			"signatureSha256": "7141c0be4723c136c3ee46fb498f81eaed744551a20ea6166d2e98cf21eb2720"
 		},
 		{
+			"key": "packages/ai/src/api/shared/transform-messages.ts#groupToolResults",
+			"name": "groupToolResults",
+			"kind": "function",
+			"reference": "declarations/ai/api/shared/transform-messages.md#symbol-grouptoolresults",
+			"members": [],
+			"signatureSha256": "5365066f7daa742b390bd97591fc5c776c699833f5a5945a476e9348b0e64207"
+		},
+		{
 			"key": "packages/ai/src/api/shared/transform-messages.ts#splitErrorToolResultImages",
 			"name": "splitErrorToolResultImages",
 			"kind": "function",
@@ -42289,6 +44933,14 @@
 			"reference": "declarations/ai/api/shared/transform-messages.md#symbol-transformmessages",
 			"members": [],
 			"signatureSha256": "07f71ffa796406bfcdc1f1798eda01456f461a2ba3efd0f7682d1669d9a065b1"
+		},
+		{
+			"key": "packages/ai/src/api/shared/transform-messages.ts#wireCallId",
+			"name": "wireCallId",
+			"kind": "function",
+			"reference": "declarations/ai/api/shared/transform-messages.md#symbol-wirecallid",
+			"members": [],
+			"signatureSha256": "fdea86b421fc9740d9bdbcb1ff859b351d77eafe951de7e2f2cac1704713393e"
 		},
 		{
 			"key": "packages/ai/src/api/tome/decision.ts#classify",
@@ -46486,6 +49138,10 @@
 					"kind": "MethodSignature"
 				},
 				{
+					"name": "pathCaseSensitive",
+					"kind": "MethodSignature"
+				},
+				{
 					"name": "readTextFile",
 					"kind": "MethodSignature"
 				},
@@ -46582,7 +49238,7 @@
 					"kind": "MethodSignature"
 				}
 			],
-			"signatureSha256": "377dda9bba6f5932b27e83a40449ae6c651b3c5a4c5369a281cc92ac2f582f2b"
+			"signatureSha256": "f29347b12b7da443805cdf350bf48a7bdb0bc145037932c87883153db28b7df8"
 		},
 		{
 			"key": "packages/environments/src/filesystem.ts#FileWatcher",
@@ -46719,6 +49375,10 @@
 					"kind": "MethodDeclaration"
 				},
 				{
+					"name": "pathCaseSensitive",
+					"kind": "MethodDeclaration"
+				},
+				{
 					"name": "readTextFile",
 					"kind": "MethodDeclaration"
 				},
@@ -46819,7 +49479,7 @@
 					"kind": "MethodDeclaration"
 				}
 			],
-			"signatureSha256": "9cad4bd8bbe2055b0cffe8532220edb02523449316cc7ca8ce21d491505c3b1a"
+			"signatureSha256": "d89dd440c5133e71512f62bab83364392b37ebb430768035ed5456fc31e01c80"
 		},
 		{
 			"key": "packages/environments/src/node/file-watcher.ts#NodeWatchOptions",
@@ -47855,7 +50515,7 @@
 					"kind": "MethodSignature"
 				}
 			],
-			"signatureSha256": "db27a4b67c56abe265bfd8ce45da38c1e1fa83c7a50ce9222b71da30bc2b361a"
+			"signatureSha256": "4d13ed3010f7b0521070bbd72c24ffd2362cf13c0fb7c79e412b56dacf532781"
 		},
 		{
 			"key": "packages/agent/src/store/conversation-store.ts#AdmitResult",
@@ -47903,7 +50563,7 @@
 			"kind": "type",
 			"reference": "declarations/agent/extensions/hooks.md#symbol-agenthooks",
 			"members": [],
-			"signatureSha256": "53ebb39ad689cd1d3fdc0377373e1c7ac85166b9e6f7de5764f94d4ab8f31346"
+			"signatureSha256": "02b064ca8af3b9223b52f66f22f7d746394f582cac3c25cad2fe54dd1d6211e8"
 		},
 		{
 			"key": "packages/agent/src/runtime/agent-runtime.ts#AgentRuntime",
@@ -48760,6 +51420,10 @@
 					"kind": "GetAccessor"
 				},
 				{
+					"name": "window",
+					"kind": "GetAccessor"
+				},
+				{
 					"name": "merge",
 					"kind": "MethodDeclaration"
 				},
@@ -48772,7 +51436,7 @@
 					"kind": "MethodDeclaration"
 				}
 			],
-			"signatureSha256": "c0201a03f56ddeae693b6567853baeca8d7a24e197ec3ff1d202ee3da07b1951"
+			"signatureSha256": "75c6adba635d600d5ccff0551b0ec73460881021b31759b37dbca517906869d1"
 		},
 		{
 			"key": "packages/agent/src/conversations/transcript.ts#ConversationTranscriptOptions",
@@ -49271,7 +51935,7 @@
 			"kind": "type",
 			"reference": "declarations/agent/extensions/hooks.md#symbol-hookapi",
 			"members": [],
-			"signatureSha256": "cc698bab2e0bf5dd7bfa63e2a645dd82c1fe577792a03771ca45f354113252d9"
+			"signatureSha256": "0e4dba275d55cfaf292df6eb5b2e5492ea41a4624246336fbc0a6da79b628aaa"
 		},
 		{
 			"key": "packages/agent/src/extensions/hooks.ts#HookResult",
@@ -49436,7 +52100,7 @@
 			"kind": "type",
 			"reference": "declarations/agent/engine/in-process-engine.md#symbol-inprocessengineoptions",
 			"members": [],
-			"signatureSha256": "862c980701ae5d91be18d3149bda85d370c20faebde6b068671f0368db30abd5"
+			"signatureSha256": "68067698ab21f8ac1958315faefa71e013d1f6f9e719819759e50263ba3ad52f"
 		},
 		{
 			"key": "packages/agent/src/conversations/conversation-records.ts#InputSubmissionDraft",
@@ -50801,7 +53465,7 @@
 			"kind": "type",
 			"reference": "declarations/agent/tools/tool-execution.md#symbol-toolexecutionapi",
 			"members": [],
-			"signatureSha256": "ef5696b9645c3a395fbebf85864a3e0bd43779a431f56294ee6547bc16595574"
+			"signatureSha256": "d24e3448d5cfc4fade79f8267c9daedb75d5b095ea891f29552613c168cff2be"
 		},
 		{
 			"key": "packages/agent/src/agents/agent-options.ts#ToolExecutionMode",
@@ -51314,7 +53978,7 @@
 			"kind": "function",
 			"reference": "declarations/agent/agents/prompt-builder.md#symbol-plansystementries",
 			"members": [],
-			"signatureSha256": "18eeecc3a8f4fd67afb40c2067013a56f095a1b4be0cd773ad785c1df5ceb702"
+			"signatureSha256": "ebe4d0cd789db3873f1b407ee927c3b88b2766ec3510b536953692a3ea3fd18d"
 		},
 		{
 			"key": "packages/agent/src/observations.ts#readActiveCompactions",
@@ -51378,7 +54042,7 @@
 			"kind": "function",
 			"reference": "declarations/agent/agents/resolve-agent.md#symbol-resolvesettings",
 			"members": [],
-			"signatureSha256": "79d4b296280defbedb467b2f140166b781ef82d5688e1242503502103f685b82"
+			"signatureSha256": "1624276b8379fa3db2b591d13a438996741701f922647f4ecf5e237cf6c82051"
 		},
 		{
 			"key": "packages/agent/src/subagents/task-graph.ts#runTaskGraph",
@@ -51426,7 +54090,7 @@
 			"kind": "function",
 			"reference": "declarations/agent/subagents/subagent-lifecycle.md#symbol-spawnsubagent",
 			"members": [],
-			"signatureSha256": "f8de1a4e140814ee04e8df48b0698070dffb19b7c661b01dbfcc3c396e462bbc"
+			"signatureSha256": "5440a3deba7536d9de4f0fcb0950c0e416dc7d763937334f71aff84765d64147"
 		},
 		{
 			"key": "packages/agent/src/conversations/record-ids.ts#submissionId",
@@ -51642,6 +54306,52 @@
 			"reference": "declarations/agent/extensions/watch-node.md#symbol-watchextensionmodules",
 			"members": [],
 			"signatureSha256": "e8c8a44495aeaff2bc6b6f5b1b05dcf443f354d0956fafec6df7ddc0d6cfa856"
+		},
+		{
+			"key": "packages/agent/src/store/fork-history.ts#ForkLink",
+			"name": "ForkLink",
+			"kind": "interface",
+			"reference": "declarations/agent/store/fork-history.md#symbol-forklink",
+			"members": [
+				{
+					"name": "parentId",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "boundaryId",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "ownerId",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "sequence",
+					"kind": "PropertySignature"
+				}
+			],
+			"signatureSha256": "933248abe3d343acdb595063497bc564898d82ab79391274775a793299245fbc"
+		},
+		{
+			"key": "packages/agent/src/store/fork-history.ts#HistorySegment",
+			"name": "HistorySegment",
+			"kind": "interface",
+			"reference": "declarations/agent/store/fork-history.md#symbol-historysegment",
+			"members": [
+				{
+					"name": "id",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "maxId",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "maxSequence",
+					"kind": "PropertySignature"
+				}
+			],
+			"signatureSha256": "cb19403f442b02b4d038c77264aa0245123629ce5aebab8c5a20db68b54c6d57"
 		},
 		{
 			"key": "packages/agent/src/store/submission-admission.ts#addUsage",
@@ -51868,6 +54578,22 @@
 			"signatureSha256": "ad753fcefd93eaa3a29ae141c12521a6e80f81f09f162403b75745877e44aae7"
 		},
 		{
+			"key": "packages/agent/src/documents/fork-documents.ts#readForkDocuments",
+			"name": "readForkDocuments",
+			"kind": "function",
+			"reference": "declarations/agent/documents/fork-documents.md#symbol-readforkdocuments",
+			"members": [],
+			"signatureSha256": "5dc3ead3d1119368397b284e17433dc8fbd883cfc6c5c41a1cf59058099cb438"
+		},
+		{
+			"key": "packages/agent/src/store/fork-history.ts#readForkHistory",
+			"name": "readForkHistory",
+			"kind": "function",
+			"reference": "declarations/agent/store/fork-history.md#symbol-readforkhistory",
+			"members": [],
+			"signatureSha256": "9168edab90b2aa1045e3efa35cf1e840bd74c77ef033219ad7087335d4d03dfd"
+		},
+		{
 			"key": "packages/agent/src/store/record-validation.ts#readForkPolicy",
 			"name": "readForkPolicy",
 			"kind": "function",
@@ -51993,7 +54719,7 @@
 			"kind": "function",
 			"reference": "declarations/agent/store/sqlite/node.md#symbol-opennodesqlitestore",
 			"members": [],
-			"signatureSha256": "866301be37c0c5a1087e82870b5f0585bd904911dff44669f93736af9277b992"
+			"signatureSha256": "2fca28e9e91414f11a9fa5c8a16ab2a11d2f8ecccfedcf37fe1c242f8cfbd402"
 		},
 		{
 			"key": "packages/agent/src/execution/workflow-steps.ts#AGENT_LOOP_ID",
@@ -52963,7 +55689,7 @@
 			"kind": "function",
 			"reference": "declarations/engine-postgres/database.md#symbol-frompgpool",
 			"members": [],
-			"signatureSha256": "b9672d4fee7025eb6ee51bd267611800141b9720423a1ac90ca0cedad516ef45"
+			"signatureSha256": "f67df55167cba8cbd5acbb3103ea01e031d733f8c79b6289c273115bda97c07a"
 		},
 		{
 			"key": "packages/engine-postgres/src/database.ts#fromPglite",
@@ -53052,6 +55778,10 @@
 			"reference": "declarations/engine-cloudflare/conversation-ownership.md#symbol-cloudflareownership",
 			"members": [
 				{
+					"name": "activityChildReceipts",
+					"kind": "PropertySignature"
+				},
+				{
 					"name": "accepting",
 					"kind": "MethodSignature"
 				},
@@ -53070,9 +55800,21 @@
 				{
 					"name": "seal",
 					"kind": "MethodSignature"
+				},
+				{
+					"name": "openActivity",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "reserveActivityChild",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "forgetActivityChildren",
+					"kind": "MethodSignature"
 				}
 			],
-			"signatureSha256": "5cf94036b3b586e94838b966f987d8c2583efffe1f0ee5bbab6f8684d1a890c1"
+			"signatureSha256": "58e7373e1ebd37dc2b9bc230077d04e624071449c9bd696f9c341807c62c1e25"
 		},
 		{
 			"key": "packages/engine-cloudflare/src/workflow-bindings.ts#CloudflareWorkflowBinding",
@@ -53096,7 +55838,7 @@
 			"kind": "type",
 			"reference": "declarations/engine-cloudflare/workflow-bindings.md#symbol-cloudflareworkflowhandleroptions",
 			"members": [],
-			"signatureSha256": "ea2e6e0ea1909369793d861e5bf0e4102fab7c3dfe8b28b6d5c00615548eb5a1"
+			"signatureSha256": "3b664b47e63f1dacfc5e59f2c8ebb7f14d7f2434683776d1557e59d132362ca5"
 		},
 		{
 			"key": "packages/engine-cloudflare/src/workflow-bindings.ts#CloudflareWorkflowInstance",
@@ -54896,15 +57638,15 @@
 			"kind": "type",
 			"reference": "declarations/spine/host/index.md#symbol-hostplugin",
 			"members": [],
-			"signatureSha256": "daff6667ff1eb262f0c8bbb7946f64ea49f8204cca74d63c3c14633824375d31"
+			"signatureSha256": "c07a85c27f998c12261f43d1aeaca916f4ea39ec9546572f86bbd3e3dc63ca6b"
 		},
 		{
-			"key": "packages/spine/src/backup/node.ts#Index",
-			"name": "Index",
+			"key": "packages/spine/src/backup/manifest.ts#ReplicaManifest",
+			"name": "ReplicaManifest",
 			"kind": "type",
-			"reference": "declarations/spine/backup/node.md#symbol-index",
+			"reference": "declarations/spine/backup/manifest.md#symbol-replicamanifest",
 			"members": [],
-			"signatureSha256": "7fa93487cbf1a0df6905c8d68554e402d92a191072181de24f2f0dd119ab659f"
+			"signatureSha256": "187b3c5aa0fd6d7d44ed7494ac8d964bf24bc94679b126fef79dd405e10a3180"
 		},
 		{
 			"key": "packages/spine/src/transport/calls.ts#CallResult",
@@ -54955,12 +57697,93 @@
 			"signatureSha256": "a01402ecff09eeaef08b5f6267c6419fed03f94c4245e25aafe8939dcddd5dfb"
 		},
 		{
+			"key": "packages/spine/src/http/resource.ts#LiveScope",
+			"name": "LiveScope",
+			"kind": "type",
+			"reference": "declarations/spine/http/resource.md#symbol-livescope",
+			"members": [],
+			"signatureSha256": "1267713a180e9ab4798e94348bce565cbeb6abe1946f15f84c9cce2a28162346"
+		},
+		{
+			"key": "packages/spine/src/http/fetch.ts#Answer",
+			"name": "Answer",
+			"kind": "type",
+			"reference": "declarations/spine/http/fetch.md#symbol-answer",
+			"members": [],
+			"signatureSha256": "58c6e6c108a67552cc5148914144cfc12fcbbfaa76cf2b7fab8f20eab67131cd"
+		},
+		{
+			"key": "packages/spine/src/http/fetch.ts#RequestScope",
+			"name": "RequestScope",
+			"kind": "type",
+			"reference": "declarations/spine/http/fetch.md#symbol-requestscope",
+			"members": [],
+			"signatureSha256": "c6de999bac6fe17b866b1fc02427e939833a7e9fe475e5035f4d95f873ce980c"
+		},
+		{
 			"key": "packages/spine/src/client/messages.ts#ParametersFor",
 			"name": "ParametersFor",
 			"kind": "type",
 			"reference": "declarations/spine/client/messages.md#symbol-parametersfor",
 			"members": [],
 			"signatureSha256": "a787ddac586f6ea763e98736944f3db2aba73ac2cff861e4dae1cc4adf038a6f"
+		},
+		{
+			"key": "packages/spine/src/objects/forward.ts#Destination",
+			"name": "Destination",
+			"kind": "type",
+			"reference": "declarations/spine/objects/forward.md#symbol-destination",
+			"members": [],
+			"signatureSha256": "9b75c41b316ce89d839a1dcf780bbcb3389d017c7b63d86c3b1126b8e78a56d5"
+		},
+		{
+			"key": "packages/spine/src/objects/service.ts#Answer",
+			"name": "Answer",
+			"kind": "type",
+			"reference": "declarations/spine/objects/service.md#symbol-answer",
+			"members": [],
+			"signatureSha256": "58c6e6c108a67552cc5148914144cfc12fcbbfaa76cf2b7fab8f20eab67131cd"
+		},
+		{
+			"key": "packages/spine/src/objects/socket.ts#ObjectSocket",
+			"name": "ObjectSocket",
+			"kind": "interface",
+			"reference": "declarations/spine/objects/socket.md#symbol-objectsocket",
+			"members": [
+				{
+					"name": "readyState",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "bufferedAmount",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "addEventListener",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "addEventListener",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "removeEventListener",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "removeEventListener",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "send",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "close",
+					"kind": "MethodSignature"
+				}
+			],
+			"signatureSha256": "e9b28f771494dbfaa1e82da1b2b92083aaece10d7f56d6147c5f253b9e222c39"
 		},
 		{
 			"key": "packages/spine/src/state/observer.ts#Listener",
@@ -54985,6 +57808,14 @@
 			"reference": "declarations/spine/host/plugins.md#symbol-pluginidentity",
 			"members": [],
 			"signatureSha256": "7dbfd9216053b5f8a082d19179558a9f4b0e279edf11bc9127ced5cb37770109"
+		},
+		{
+			"key": "packages/spine/src/host/watch-modules.ts#ModuleReader",
+			"name": "ModuleReader",
+			"kind": "type",
+			"reference": "declarations/spine/host/watch-modules.md#symbol-modulereader",
+			"members": [],
+			"signatureSha256": "823526ca41774a5b1a80d544d9f9b14c3f80bdf060996db0d189a961e5e8f8b5"
 		},
 		{
 			"key": "packages/spine/src/client/react.ts#ExternalStore",
@@ -55065,7 +57896,7 @@
 					"kind": "MethodDeclaration"
 				}
 			],
-			"signatureSha256": "41f87fecf7e447f649c98df96d064ae53446578f04d25501356e8663217216f4"
+			"signatureSha256": "a8e24144e09de8c21a754fa6ae6859a8c8a82f0397fa9222261f4442d8902f1b"
 		},
 		{
 			"key": "packages/spine/src/sqlite/cloudflare.ts#SqlBinding",
@@ -55141,6 +57972,22 @@
 			"signatureSha256": "ffc8ba7a759826b044321788c9edd5e493d96936b885825c5eb3653dfda5fb5f"
 		},
 		{
+			"key": "packages/spine/src/state/derived.ts#ReadState",
+			"name": "ReadState",
+			"kind": "type",
+			"reference": "declarations/spine/state/derived.md#symbol-readstate",
+			"members": [],
+			"signatureSha256": "48213c1859e904d3fe382a8b2012e6cd79485d4888913a711b53566c8859185c"
+		},
+		{
+			"key": "packages/spine/src/client/terminal-editor.ts#Move",
+			"name": "Move",
+			"kind": "type",
+			"reference": "declarations/spine/client/terminal-editor.md#symbol-move",
+			"members": [],
+			"signatureSha256": "936972cd0fda7e587b86ca4f53889724943f5e5e8109627fd82bafc0aff11158"
+		},
+		{
 			"key": "packages/spine/src/state/watch.ts#WatchListener",
 			"name": "WatchListener",
 			"kind": "type",
@@ -55163,6 +58010,14 @@
 			"reference": "declarations/spine/state/watch.md#symbol-failurecall",
 			"members": [],
 			"signatureSha256": "150c05b5fa164e3ee48079960e7fd6bb1ca9a3a6ae9794f2e288497c50279c50"
+		},
+		{
+			"key": "packages/spine/src/client/web.ts#Preference",
+			"name": "Preference",
+			"kind": "type",
+			"reference": "declarations/spine/client/web.md#symbol-preference",
+			"members": [],
+			"signatureSha256": "1004c242b85775d6e5abbf2394288ab51c1fa12266f4f0c63e97fc4bd7c2da5f"
 		},
 		{
 			"key": "packages/core/src/engine/persisted-records.ts#WaitRow",
@@ -58059,6 +60914,14 @@
 			"signatureSha256": "ca655d8acf5009e7ede80226a179926fec1dd82416659ac1d1e6de779fe2c670"
 		},
 		{
+			"key": "packages/agent/src/conversations/state.ts#ConversationAccess",
+			"name": "ConversationAccess",
+			"kind": "type",
+			"reference": "declarations/agent/conversations/state.md#symbol-conversationaccess",
+			"members": [],
+			"signatureSha256": "895e1485d90af1c82a27c28a04fcc2eccc45681968c56d0bbc5a7a59c76a8a36"
+		},
+		{
 			"key": "packages/agent/src/tools/tool-execution.ts#MemoValue",
 			"name": "MemoValue",
 			"kind": "type",
@@ -58073,6 +60936,14 @@
 			"reference": "declarations/agent/tools/tool-input.md#symbol-wakedata",
 			"members": [],
 			"signatureSha256": "81ffd509043b587b00b4ccb0e9763bd16f2861829a1c4b621566edd9aad13876"
+		},
+		{
+			"key": "packages/agent/src/agents/prompt-builder.ts#SystemDraft",
+			"name": "SystemDraft",
+			"kind": "type",
+			"reference": "declarations/agent/agents/prompt-builder.md#symbol-systemdraft",
+			"members": [],
+			"signatureSha256": "4ff543e377d396074073c1698e74f82fbf5bc6b6795cd3623744646b834af58d"
 		},
 		{
 			"key": "packages/agent/src/store/submission-admission.ts#Admission",
@@ -58153,6 +61024,14 @@
 			"reference": "declarations/engine-cloudflare/conversation-ownership.md#symbol-admission",
 			"members": [],
 			"signatureSha256": "57fee1ca5f29cb48ea3418036889da33b9d1c87362750bc5976912322777284c"
+		},
+		{
+			"key": "packages/engine-cloudflare/src/conversation-ownership.ts#ActivityState",
+			"name": "ActivityState",
+			"kind": "type",
+			"reference": "declarations/engine-cloudflare/conversation-ownership.md#symbol-activitystate",
+			"members": [],
+			"signatureSha256": "13642147e1a7a9833c196c3892ec4c9435406857db8a37477edbe1062b67665f"
 		},
 		{
 			"key": "packages/mcp/src/list-changes.ts#filters",
@@ -58299,10 +61178,10 @@
 			"signatureSha256": "9665b5bdb8db5f5f1f5dd4766971d03808f93ba4848aeec1047cd62510d394a4"
 		},
 		{
-			"key": "packages/spine/src/backup/node.ts#indexSchema",
+			"key": "packages/spine/src/backup/manifest.ts#indexSchema",
 			"name": "indexSchema",
 			"kind": "value",
-			"reference": "declarations/spine/backup/node.md#symbol-indexschema",
+			"reference": "declarations/spine/backup/manifest.md#symbol-indexschema",
 			"members": [],
 			"signatureSha256": "149a349dc9dc475fae9fc67619bdd576bb32035fe66eb62cea0667df867a9913"
 		},

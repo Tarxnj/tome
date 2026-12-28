@@ -66,9 +66,10 @@ export function estimateContextTokens(context: TranscriptContext | readonly Mess
 	if (selected !== undefined) {
 		const usageTokens = calculateContextTokens(selected.usage);
 		let trailingTokens = 0;
-		for (let index = selected.index + 1; index < messages.length; index++) {
+		for (let index = selected.index + 1; ; index++) {
 			const message = messages[index];
-			if (message) trailingTokens += estimateMessageTokens(message);
+			if (!message) break;
+			trailingTokens += estimateMessageTokens(message);
 		}
 		return { tokens: usageTokens + trailingTokens, usageTokens, trailingTokens, lastUsageIndex: selected.index };
 	}

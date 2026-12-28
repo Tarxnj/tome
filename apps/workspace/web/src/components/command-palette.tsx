@@ -1,3 +1,5 @@
+import { useShortcuts } from "@/lib/use-shortcuts";
+import { shortcutDefinition } from "@/lib/keyboard-shortcuts";
 import { useLabels } from "@/lib/language";
 import { type Navigate, channelPath, channelIdFromPath, channelSettingsPath } from "../lib/workspace-routes";
 import { useLayout } from "../../../plugins/workspace/web/layout";
@@ -75,6 +77,7 @@ export function CommandPalette({
 	onOpenShortcuts?: () => void;
 }) {
 	const t = useLabels();
+	const shortcuts = useShortcuts();
 
 	const { panels } = useUiExtensions();
 	const { pages, disabled } = useLayout();
@@ -101,7 +104,7 @@ export function CommandPalette({
 				id: "act-new-chat",
 				group: "Actions",
 				title: t("New conversation"),
-				subtitle: t("Start a new conversation"),
+				subtitle: t(shortcutDefinition("newChat").label),
 				icon: Add01Icon,
 				run: () => onNewChat(),
 			},
@@ -131,7 +134,9 @@ export function CommandPalette({
 							id: "act-shortcuts",
 							group: "Actions" as const,
 							title: t("Keyboard shortcuts"),
-							subtitle: t("View navigation and approval hotkeys (?)"),
+							subtitle: [t(shortcutDefinition("shortcuts").label), shortcuts.text("shortcuts")]
+								.filter(Boolean)
+								.join(" · "),
 							icon: HelpCircleIcon,
 							run: () => onOpenShortcuts(),
 						},
@@ -297,6 +302,7 @@ export function CommandPalette({
 		onNavigate,
 		onNewChat,
 		onOpenShortcuts,
+		shortcuts,
 		setTheme,
 	]);
 

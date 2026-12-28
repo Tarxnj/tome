@@ -8,7 +8,7 @@ Source: [`packages/spine/src/sqlite/jsonl/node.ts`](../../../../../../packages/s
 
 Kind: class.
 
-[Source declaration](../../../../../../packages/spine/src/sqlite/jsonl/node.ts#L238).
+[Source declaration](../../../../../../packages/spine/src/sqlite/jsonl/node.ts#L225).
 
 ```ts
 export declare class NodeJsonlDatabase implements SqliteDatabase {
@@ -30,15 +30,15 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `persistent` | [Source](../../../../../../packages/spine/src/sqlite/jsonl/node.ts#L239) |
-| `open` | [Source](../../../../../../packages/spine/src/sqlite/jsonl/node.ts#L256) |
-| `transaction` | [Source](../../../../../../packages/spine/src/sqlite/jsonl/node.ts#L322) |
-| `exec` | [Source](../../../../../../packages/spine/src/sqlite/jsonl/node.ts#L451) |
-| `run` | [Source](../../../../../../packages/spine/src/sqlite/jsonl/node.ts#L454) |
-| `runCounted` | [Source](../../../../../../packages/spine/src/sqlite/jsonl/node.ts#L457) |
-| `get` | [Source](../../../../../../packages/spine/src/sqlite/jsonl/node.ts#L460) |
-| `all` | [Source](../../../../../../packages/spine/src/sqlite/jsonl/node.ts#L463) |
-| `close` | [Source](../../../../../../packages/spine/src/sqlite/jsonl/node.ts#L466) |
+| `persistent` | [Source](../../../../../../packages/spine/src/sqlite/jsonl/node.ts#L226) |
+| `open` | [Source](../../../../../../packages/spine/src/sqlite/jsonl/node.ts#L243) |
+| `transaction` | [Source](../../../../../../packages/spine/src/sqlite/jsonl/node.ts#L304) |
+| `exec` | [Source](../../../../../../packages/spine/src/sqlite/jsonl/node.ts#L433) |
+| `run` | [Source](../../../../../../packages/spine/src/sqlite/jsonl/node.ts#L436) |
+| `runCounted` | [Source](../../../../../../packages/spine/src/sqlite/jsonl/node.ts#L439) |
+| `get` | [Source](../../../../../../packages/spine/src/sqlite/jsonl/node.ts#L442) |
+| `all` | [Source](../../../../../../packages/spine/src/sqlite/jsonl/node.ts#L445) |
+| `close` | [Source](../../../../../../packages/spine/src/sqlite/jsonl/node.ts#L448) |
 
 Referenced declarations: [`SqliteDatabase`](../database.md#symbol-sqlitedatabase), [`SqliteExecutor`](../database.md#symbol-sqliteexecutor), [`SqliteValue`](../database.md#symbol-sqlitevalue).
 
@@ -46,7 +46,7 @@ Referenced declarations: [`SqliteDatabase`](../database.md#symbol-sqlitedatabase
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/spine/src/sqlite/jsonl/node.ts#L485).
+[Source declaration](../../../../../../packages/spine/src/sqlite/jsonl/node.ts#L467).
 
 ```ts
 export declare function openNodeJsonlDatabase(path: string): Promise<NodeJsonlDatabase>;

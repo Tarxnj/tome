@@ -8,7 +8,7 @@ Source: [`packages/spine/src/client/terminal-text.ts`](../../../../../packages/s
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/client/terminal-text.ts#L34).
+[Source declaration](../../../../../packages/spine/src/client/terminal-text.ts#L43).
 
 ```ts
 export declare function clipTerminal(text: string, width: number): string;
@@ -18,7 +18,7 @@ export declare function clipTerminal(text: string, width: number): string;
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/client/terminal-text.ts#L25).
+[Source declaration](../../../../../packages/spine/src/client/terminal-text.ts#L34).
 
 ```ts
 export declare function terminalWidth(text: string): number;
@@ -28,7 +28,7 @@ export declare function terminalWidth(text: string): number;
 
 Kind: function.
 
-[Source declaration](../../../../../packages/spine/src/client/terminal-text.ts#L46).
+[Source declaration](../../../../../packages/spine/src/client/terminal-text.ts#L55).
 
 ```ts
 export declare function wrapTerminal(text: string, width: number): string[];

@@ -11,7 +11,7 @@ export async function loadIgnoreRules(
 	try {
 		if (!(await lstat(file)).isFile()) return rules;
 		const content = await readFile(file, "utf8");
-		return [...rules, { base, matcher: ignore().add(content) }];
+		return [{ base, matcher: ignore().add(content) }, ...rules];
 	} catch (error) {
 		if (error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ENOTDIR"))
 			return rules;
@@ -20,9 +20,7 @@ export async function loadIgnoreRules(
 }
 
 export function isIgnored(rules: readonly IgnoreRule[], path: string, directory: boolean) {
-	for (let i = rules.length - 1; i >= 0; i--) {
-		const rule = rules[i];
-		if (!rule) continue;
+	for (const rule of rules) {
 		const match = rule.matcher.test(path.slice(rule.base.length) + (directory ? "/" : ""));
 		if (match.ignored || match.unignored) return match.ignored;
 	}

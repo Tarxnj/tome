@@ -1,87 +1,9 @@
-import {
-	createModels,
-	fauxAssistantMessage,
-	fauxProvider,
-	fauxToolCall,
-	Type,
-	AssistantMessageEventStream,
-} from "@tome/ai";
+import { fauxAssistantMessage, fauxToolCall, AssistantMessageEventStream } from "@tome/ai";
 import { expect, it, vi } from "vitest";
 import { expectPresent } from "../../../test/expect-present.ts";
-import { createAgentActivities } from "../src/activities/index.ts";
-import { type AgentHooks, createRuntime, defineExtension, defineTool, MemoryConversationStore } from "../src/index.ts";
-
-async function deferredRequest(hooks: AgentHooks = {}) {
-	const provider = fauxProvider();
-	const models = createModels();
-	models.setProvider(provider.provider);
-	const model = provider.getModel();
-	const store = new MemoryConversationStore();
-	const tool = defineTool({
-		name: "search",
-		description: "Look up a record",
-		parameters: Type.Object({}),
-		execute: async () => ({ output: [] }),
-	});
-	const runtime = createRuntime({
-		store,
-		models,
-		extensions: [defineExtension({ name: "records", tools: [tool], hooks })],
-	});
-	const chat = await runtime.createConversation({
-		agent: {
-			maxTurns: 3,
-			compaction: { backgroundTokens: 150000, keepRecentTokens: 1 },
-			model: { provider: model.provider, modelId: model.id },
-		},
-	});
-	const [entry] = await store.appendEntries(chat.id, [
-		{ kind: "tome.user", model: [{ role: "user", content: "continue", timestamp: 0 }] },
-	]);
-	const report = vi.fn();
-	const { activities, close } = createAgentActivities({
-		store,
-		stream: runtime.stream,
-		models: () => models,
-		registry: runtime.registry,
-		settings: () => ({ progress: { partialIntervalMs: 1 } }),
-		report,
-	});
-	const handle = { provider: model.provider, modelId: model.id, api: model.api, id: "response", data: { cursor: 4 } };
-	const input = {
-		conversationId: chat.id,
-		cutoffEntryId: expectPresent(entry).id,
-		modelProvider: model.provider,
-		modelId: model.id,
-		attempt: 1,
-		handle,
-	};
-	const context = {
-		runId: "pending",
-		stepKey: "poll",
-		signal: new AbortController().signal,
-		attempt: 1,
-		heartbeat() {},
-	};
-	return {
-		chat,
-		stream: runtime.stream,
-		provider,
-		models,
-		store,
-		report,
-		activities,
-		context,
-		input,
-		async [Symbol.asyncDispose]() {
-			await close();
-			await runtime.close();
-		},
-	};
-}
-
+import { turnWorker } from "./turn-worker.ts";
 it("stops malformed provider requests before polling or cancelling someone else's result", async () => {
-	await using f = await deferredRequest();
+	await using f = await turnWorker();
 	const fetch = vi.spyOn(f.models, "fetchDeferred").mockResolvedValue(fauxAssistantMessage("invalid"));
 	const cancel = vi.spyOn(f.models, "cancelDeferred").mockResolvedValue();
 	for (const handle of [
@@ -108,14 +30,14 @@ it("stops malformed provider requests before polling or cancelling someone else'
 });
 
 it("rejects a deferred provider response without a resumable handle", async () => {
-	await using f = await deferredRequest();
+	await using f = await turnWorker();
 	f.provider.setResponses([fauxAssistantMessage("", { stopReason: "deferred" })]);
 	await expect(f.activities["turn.callModel"](f.input, f.context)).rejects.toThrow(/deferred handle/i);
 	expect((await f.chat.entries({}, 10)).items).toHaveLength(1);
 });
 
 it("resumes a stored request without a saved tool list and memoizes its answer", async () => {
-	await using f = await deferredRequest();
+	await using f = await turnWorker();
 	const fetch = vi.spyOn(f.models, "fetchDeferred").mockResolvedValue(fauxAssistantMessage("complete"));
 	const result = await f.activities["turn.pollDeferred"](f.input, f.context);
 	expect(result).toMatchObject({ kind: "ok", toolCalls: [] });
@@ -125,7 +47,7 @@ it("resumes a stored request without a saved tool list and memoizes its answer",
 });
 
 it("returns the unavailable model without hitting a provider", async () => {
-	await using f = await deferredRequest();
+	await using f = await turnWorker();
 	for (const method of ["turn.callModel", "turn.pollDeferred"] as const) {
 		expect(await f.activities[method]({ ...f.input, modelId: "missing" }, f.context)).toMatchObject({
 			kind: "error",
@@ -135,7 +57,7 @@ it("returns the unavailable model without hitting a provider", async () => {
 });
 
 it("returns the same buffered payload on recovery but cannot consume it for another step", async () => {
-	await using f = await deferredRequest();
+	await using f = await turnWorker();
 	const request = { runId: f.context.runId, subscriptions: [{ signal: "release", key: "checkout" }] };
 	const value = { release: ["one"] };
 	await f.store.saveSignal(request.runId, "release", "checkout", value);
@@ -150,7 +72,7 @@ it("returns the same buffered payload on recovery but cannot consume it for anot
 });
 
 it("uses the actual retry turn count and only starts background work with a safe cutoff", async () => {
-	await using f = await deferredRequest();
+	await using f = await turnWorker();
 	const prepare = (turnCount: number) =>
 		f.activities["turn.prepare"](
 			{ conversationId: f.chat.id, turn: 1, turnCount, alreadyCompacted: false },
@@ -178,7 +100,7 @@ it("uses the actual retry turn count and only starts background work with a safe
 });
 
 it("rejects a stale compaction boundary before calling the model", async () => {
-	await using f = await deferredRequest();
+	await using f = await turnWorker();
 	const call = vi.spyOn(f.models, "completeSimple");
 	const edge = f.input.cutoffEntryId;
 	await expect(
@@ -191,7 +113,7 @@ it("rejects a stale compaction boundary before calling the model", async () => {
 });
 
 it("skips a blocking summary if the expected head changed", async () => {
-	await using f = await deferredRequest();
+	await using f = await turnWorker();
 	await f.chat.reset("Continue with the new project.");
 	const input = {
 		conversationId: f.chat.id,
@@ -206,7 +128,7 @@ it("skips a blocking summary if the expected head changed", async () => {
 });
 
 it("does not commit a failed deferred result after cancellation", async () => {
-	await using f = await deferredRequest();
+	await using f = await turnWorker();
 	const controller = new AbortController();
 	const before = await f.chat.entries({ order: "ascending" });
 	vi.spyOn(f.models, "fetchDeferred").mockImplementation(async () => {
@@ -220,7 +142,7 @@ it("does not commit a failed deferred result after cancellation", async () => {
 });
 
 it("discards an empty partial and saves streamed text if the provider closes without a result", async () => {
-	await using f = await deferredRequest();
+	await using f = await turnWorker();
 	const { runId, stepKey } = f.context;
 	const key = `model:${stepKey}`;
 	await f.store.putProgress(f.chat.id, runId, key, {
@@ -252,7 +174,7 @@ it("discards an empty partial and saves streamed text if the provider closes wit
 });
 
 it("stops preparing a turn if a model hook resets the conversation", async () => {
-	await using f = await deferredRequest({
+	await using f = await turnWorker({
 		selectModel: async () => {
 			await f.store.appendEntries(f.chat.id, [{ kind: "reset", head: "self" }]);
 			return undefined;
@@ -268,7 +190,7 @@ it("stops preparing a turn if a model hook resets the conversation", async () =>
 });
 
 it("publishes a stale queued write when a reset wins the turn boundary", async () => {
-	await using f = await deferredRequest();
+	await using f = await turnWorker();
 	const admit = { runIdFactory: () => f.context.runId, now: 1 };
 	const id = f.chat.id;
 	await f.store.admitSubmission(id, { type: "input", content: "hello" }, admit);
@@ -302,7 +224,7 @@ it("publishes a stale queued write when a reset wins the turn boundary", async (
 });
 
 it("keeps interrupted tool output and avoids saying execution never began", async () => {
-	await using f = await deferredRequest();
+	await using f = await turnWorker();
 	const id = f.chat.id;
 	const runId = f.context.runId;
 	await f.store.admitSubmission(id, { type: "input", content: "hello" }, { runIdFactory: () => runId, now: 1 });
@@ -333,7 +255,7 @@ it("keeps interrupted tool output and avoids saying execution never began", asyn
 });
 
 it("gives a background summary a repeatable identity when a store reserves a run ID during admission", async () => {
-	await using f = await deferredRequest();
+	await using f = await turnWorker();
 	const admit = f.store.admitSubmission.bind(f.store);
 	const attempts: string[] = [];
 	vi.spyOn(f.store, "admitSubmission").mockImplementation((id, draft, opts) => {
