@@ -371,9 +371,9 @@ it.each([true, false])(
 
 it("keeps literal unusual file names and validates CRLF, context and missing final newline anchors", async () => {
 	const { request, url, base, head, post, git, root } = await project();
-	const path = 'odd "quote"\tline\n雪.txt';
+	const path = process.platform === "win32" ? "odd [quote] #雪.txt" : 'odd "quote"\tline\n雪.txt';
 	await writeFile(join(root, path), "carriage\r\nlast");
-	git("add", "--", path);
+	git("-c", "core.autocrlf=false", "add", "--", path);
 	git("commit", "-m", "Unusual path");
 	const next = git("rev-parse", "HEAD");
 	const listing = await (await request(`${url}&base=${head}&head=${next}`)).json();
