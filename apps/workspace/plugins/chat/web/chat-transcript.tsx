@@ -122,9 +122,16 @@ export function ChatTranscript({
 	const start = Math.min(firstShown ?? latestPage, latestPage);
 	const [historyState, setHistoryState] = useState<"idle" | "loading" | "failed">("idle");
 	const anchor = useRef<{ row: HTMLElement; top: number; id: string | undefined } | null>(null);
+	const isEmpty =
+		!replyNotice &&
+		!onLoadEarlier &&
+		messages.length === 0 &&
+		!streaming.active &&
+		!streaming.text &&
+		subagents.length === 0;
 	const follow = useCallback(() => {
 		const list = scrollerRef.current;
-		if (!list) return;
+		if (!list || isEmpty) return;
 		anchor.current = null;
 		position.current = "latest";
 		const column = list.firstElementChild;
@@ -135,7 +142,7 @@ export function ChatTranscript({
 		lastTop.current = list.scrollTop;
 		setFirstShown(undefined);
 		setShowJump(false);
-	}, []);
+	}, [isEmpty]);
 	useImperativeHandle(followLatest, () => follow, [follow]);
 	const firstId = messages[start]?.id;
 	async function showEarlier() {
@@ -190,6 +197,17 @@ export function ChatTranscript({
 	useLayoutEffect(() => {
 		const list = scrollerRef.current;
 		if (!list) return;
+		// An opening prompt has no latest message. Keep it readable when the keyboard opens.
+		if (isEmpty) {
+			list.style.removeProperty("grid-template-rows");
+			list.scrollTop = 0;
+			lastTop.current = 0;
+			position.current = "latest";
+			anchor.current = null;
+			setFirstShown(undefined);
+			setShowJump(false);
+			return;
+		}
 		const column = list.firstElementChild;
 		if (!(column instanceof HTMLElement)) return;
 		const align = () => {
@@ -250,15 +268,7 @@ export function ChatTranscript({
 			cancelAnimationFrame(frame);
 			resize.disconnect();
 		};
-	}, [highlightLast]);
-
-	const isEmpty =
-		!replyNotice &&
-		!onLoadEarlier &&
-		messages.length === 0 &&
-		!streaming.active &&
-		!streaming.text &&
-		subagents.length === 0;
+	}, [highlightLast, isEmpty]);
 
 	const latest = lastTurnMessage(messages);
 
@@ -348,7 +358,10 @@ export function ChatTranscript({
 				onFocusCapture={(event) => {
 					if (event.target.closest(".answer-panel")) inspectDetail();
 				}}
-				className="grid min-h-0 flex-1 grid-cols-1 content-start items-start overflow-y-auto [overflow-anchor:none]"
+				className={cn(
+					"grid min-h-0 flex-1 grid-cols-1 items-start overflow-y-auto [overflow-anchor:none]",
+					isEmpty ? "[align-content:safe_center]" : "content-start",
+				)}
 				onClickCapture={(event) => {
 					if (
 						event.target instanceof Element &&
@@ -356,7 +369,7 @@ export function ChatTranscript({
 					)
 						inspectDetail();
 				}}
-				onScroll={handleScroll}
+				onScroll={isEmpty ? undefined : handleScroll}
 				ref={scrollerRef}
 			>
 				<div
@@ -364,7 +377,7 @@ export function ChatTranscript({
 					data-transcript-column=""
 				>
 					{isEmpty && (
-						<div className="flex flex-col items-center text-center pt-[clamp(2rem,20dvh,14rem)] pb-8">
+						<div className="flex flex-col items-center text-center">
 							<h2 className="text-[1.65rem] font-medium tracking-[-0.035em] text-balance sm:text-[2rem]">
 								{t("What should we work on?")}
 							</h2>

@@ -97,8 +97,8 @@ for (const [name, { directory }] of workspaces) {
 		projects.set(name, path.join(root, directory, "tsconfig.json"));
 }
 const graph = new Map();
-function checkImports(file, owner, source) {
-	const label = path.relative(root, file);
+function checkImports(label, owner, source) {
+	const file = path.resolve(root, label);
 	const { value, directory } = workspaces.get(owner);
 	const dependencies = moduleDependencies(source);
 	graph.set(file, dependencies);
@@ -143,7 +143,7 @@ try {
 				continue;
 			if (label.includes("/dist/") || label.includes("/node_modules/")) continue;
 			const owner = name === "framework" ? `@tome/${label.split("/")[1]}` : name;
-			checkImports(path.resolve(root, label), owner, program.getSourceFile(file));
+			checkImports(label, owner, program.getSourceFile(file));
 		}
 	}
 } finally {

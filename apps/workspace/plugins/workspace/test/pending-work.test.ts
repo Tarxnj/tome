@@ -1,4 +1,5 @@
 import { fauxAssistantMessage, fauxToolCall } from "@tome/ai";
+import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { defineExtension, defineTool } from "@tome/agent";
@@ -172,10 +173,16 @@ it("denies paired and invited viewers before consulting host task state", async 
 	expect(graph).not.toHaveBeenCalled();
 });
 
-it.runIf(process.platform === "linux")(
-	"inspects active and idle private-folder chats without starting another worker",
-	async () => {
-		const { live, call } = await start({ isolateWorkspaces: true, useLock: true, sessionWorkers: true });
+const privateFolders = process.platform === "linux" && existsSync("/usr/bin/bwrap");
+
+it.each(privateFolders ? ["shared", "private"] : ["shared"])(
+	"inspects active and idle chats in %s folders without starting another worker",
+	async (folders) => {
+		const { live, call } = await start({
+			isolateWorkspaces: folders === "private",
+			useLock: true,
+			sessionWorkers: true,
+		});
 		const idle = await live.runtime.createChannel({ agentId: "agent-tome" });
 		const before = await (await call("/api/diagnostics/workers")).json();
 		expect(before.pool.workers).toEqual([]);
@@ -233,7 +240,7 @@ it.runIf(process.platform === "linux")(
 		const approval = await vi.waitFor(
 			async () => {
 				const [item] = await live.db.approvals.list({ channelId: active.id, status: "pending" });
-				if (!item) throw new Error("Waiting for isolated worker approval");
+				if (!item) throw new Error("Waiting for worker approval");
 				return item;
 			},
 			{ timeout: 15000 },

@@ -12,10 +12,11 @@ export function historySegments(
 	tx: SqliteExecutor,
 	conversationId: ConversationId,
 ): Promise<HistorySegment[]> {
+	// Keep the indexed lookup prepared when a fork walk binds another parent ID.
 	return readForkHistory(conversationId, (id) =>
 		tx.get<ForkLink>(
 			`SELECT c.parent_id AS parentId, c.fork_at_entry_id AS boundaryId, e.conversation_id AS ownerId, e.seq AS sequence
-			 FROM ${host.prefix}conversations c LEFT JOIN ${host.prefix}entries e ON e.id=c.fork_at_entry_id WHERE c.id=?`,
+			 FROM ${host.prefix}conversations c LEFT JOIN ${host.prefix}entries e ON e.id=c.fork_at_entry_id WHERE c.id=+?`,
 			id,
 		),
 	);

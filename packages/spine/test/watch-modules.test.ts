@@ -211,10 +211,17 @@ it("follows redirected local imports and leaves package and virtual imports unde
 	}
 });
 
-it("ignores unrelated events and queued directory changes after shutdown", async () => {
+it("ignores stale events during and after a reload and cancels queued edits at shutdown", async () => {
 	const { main } = source();
 	const watch = vi.spyOn(fs, "watch");
-	const apply = vi.fn();
+	const started = Promise.withResolvers<void>();
+	const finish = Promise.withResolvers<void>();
+	const apply = vi.fn(async ([title]: readonly string[]) => {
+		if (title === "Updating") {
+			started.resolve();
+			await finish.promise;
+		}
+	});
 	try {
 		syncBuiltinESMExports();
 		const options = { paths: [main], read: readTitle, apply };
@@ -224,15 +231,30 @@ it("ignores unrelated events and queued directory changes after shutdown", async
 			const handle = watch.mock.results.find((result) => result.type === "return")?.value;
 			if (!handle) throw Error("Missing watcher");
 			handle.emit("change", "rename", "unrelated");
+			// Some systems report file creation again after the first import.
+			handle.emit("change", "rename", "panel.mjs");
+			handle.emit("change", "change", null);
 			await new Promise((resolve) => setTimeout(resolve, 20));
 			expect(apply).toHaveBeenCalledOnce();
+			writeFileSync(main, 'export default () => "Updating"');
+			const loading = files.reload();
+			await started.promise;
+			handle.emit("change", "change", "panel.mjs");
+			await new Promise((resolve) => setTimeout(resolve, 20));
+			finish.resolve();
+			await loading;
+			// An explicit reload is a barrier behind any queued publication.
+			await files.reload();
+			expect(apply.mock.calls.map(([titles]) => titles)).toEqual([["First"], ["Updating"], ["Updating"]]);
+			writeFileSync(main, 'export default () => "Queued"');
 			handle.emit("change", "change", "panel.mjs");
 			handle.emit("change", "change", "panel.mjs");
 			files.close();
 			handle.emit("change", "rename", "panel.mjs");
 			await new Promise((resolve) => setTimeout(resolve, 20));
-			expect(apply).toHaveBeenCalledOnce();
+			expect(apply).toHaveBeenCalledTimes(3);
 		} finally {
+			finish.resolve();
 			files.close();
 		}
 	} finally {

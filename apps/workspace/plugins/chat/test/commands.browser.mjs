@@ -91,6 +91,18 @@ export async function checkCommands({ page, server, faux }) {
 	assert.ok(opening.y >= (await history.boundingBox()).y, "Keep the opening question visible above the skill.");
 	const removeBox = await remove.boundingBox();
 	assert.ok(removeBox && removeBox.x >= 0 && removeBox.x + removeBox.width <= 320, "Keep Remove skill on screen.");
+	await page.setViewportSize({ width: 320, height: 410 });
+	assert.ok(
+		await history.getByRole("heading").evaluate(async (heading) => {
+			await document.fonts.ready;
+			await new Promise((ready) => requestAnimationFrame(() => requestAnimationFrame(ready)));
+			const box = heading.getBoundingClientRect();
+			const viewport = heading.closest("section").getBoundingClientRect();
+			return box.top >= viewport.top && box.bottom <= viewport.bottom;
+		}),
+		"Keep the opening question in view when the keyboard reduces the available height.",
+	);
+	assert.equal(await page.getByRole("button", { name: "Jump to latest" }).count(), 0);
 	await remove.click();
 	await page.setViewportSize(desktop);
 	const send = page.getByRole("button", { name: "Send message", exact: true });

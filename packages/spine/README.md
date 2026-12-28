@@ -308,7 +308,7 @@ const title = await watchModules({
 
 A failed initial load rejects. After startup, an import or validation error skips `apply` and the watcher continues to follow repairs. Keep the last working service until `apply` can publish the new set together. Check its second argument, an `AbortSignal`, before committing an asynchronous update. Closing a watcher cannot undo side effects in module code.
 
-Call `await title.reload()` to refresh by hand. Overlapping requests share a single follow-up pass through `coalesceReload` from `@tome/spine/watch`. Call `title.close()` during shutdown. For immutable staged files, `loadModule(path, read, { cacheBust: false })` uses the regular Node module cache.
+The watcher compares file identity, size and timestamps after a burst of events. Duplicate notifications for the same revision leave the service running. Call `await title.reload()` to refresh by hand even if those values are unchanged. Overlapping requests share a single follow-up pass through `coalesceReload` from `@tome/spine/watch`. Call `title.close()` during shutdown. For immutable staged files, `loadModule(path, read, { cacheBust: false })` uses the regular Node module cache.
 
 ## Update and recover
 

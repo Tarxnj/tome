@@ -98,17 +98,21 @@ export async function watchModules<T, R>(options: WatchModulesOptions<T, R>): Pr
 	};
 	const resolvedPaths = options.paths.map((p) => realpathSync(p));
 
-	let watchedFiles = new Set<string>();
+	let watchedFiles = new Map<string, string | undefined>();
 	let loadedPaths: string[] = [];
 	let startupCheck: ReturnType<typeof setTimeout> | undefined;
+	let loading = false;
 	const watchers = new Map<string, { watcher: FSWatcher; device: bigint; inode: bigint }>();
 	function observe(files: Map<string, string | undefined>) {
 		// A failed import may have discovered a helper that needs its own repair.
-		watchedFiles = new Set([...loadedPaths, ...files.keys()]);
+		for (const path of loadedPaths) {
+			if (!files.has(path)) files.set(path, fileVersion(path));
+		}
+		watchedFiles = files;
 		const directories = new Set<string>();
-		for (const path of watchedFiles) {
+		for (const path of watchedFiles.keys()) {
 			const dir = dirname(path);
-			if (!directories.has(dir) && !existsSync(dir)) watchedFiles.add(dir);
+			if (!directories.has(dir) && !existsSync(dir)) watchedFiles.set(dir, undefined);
 			else directories.add(dir);
 		}
 		for (const dir of new Set([...directories, ...watchers.keys()])) {
@@ -130,18 +134,23 @@ export async function watchModules<T, R>(options: WatchModulesOptions<T, R>): Pr
 		}
 		// Directory events can miss edits during import and watcher startup.
 		clearTimeout(startupCheck);
-		startupCheck = setTimeout(() => {
-			try {
-				for (const [path, version] of files) {
-					if (fileVersion(path) !== version) return trigger();
-				}
-			} catch (error) {
-				report(error);
+		startupCheck = setTimeout(() => checkInputs(trigger), 250).unref();
+	}
+	// Directory notifications can arrive after the edit has already been applied.
+	function checkInputs(changed: () => void) {
+		// A pending load checks its new inputs after publication, including edits made during apply.
+		if (loading) return;
+		try {
+			for (const [path, version] of watchedFiles) {
+				if (fileVersion(path) !== version) return changed();
 			}
-		}, 250).unref();
+		} catch (error) {
+			report(error);
+		}
 	}
 	const reload = coalesceReload(async (): Promise<R> => {
 		signal.throwIfAborted();
+		loading = true;
 		try {
 			const files = new Map(resolvedPaths.map((path) => [path, fileVersion(path)]));
 			try {
@@ -159,6 +168,8 @@ export async function watchModules<T, R>(options: WatchModulesOptions<T, R>): Pr
 		} catch (error) {
 			report(error);
 			throw error;
+		} finally {
+			loading = false;
 		}
 	});
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -167,7 +178,7 @@ export async function watchModules<T, R>(options: WatchModulesOptions<T, R>): Pr
 		if (timer !== undefined) clearTimeout(timer);
 		timer = setTimeout(() => {
 			timer = undefined;
-			notifyObserver(reload);
+			checkInputs(() => notifyObserver(reload));
 		}, debounceMs);
 	};
 
