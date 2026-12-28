@@ -497,41 +497,51 @@ describe("Work on this device", () => {
 		expect((await (await call("/api/host-modules")).json())[0].installed).toBe(false);
 	});
 
-	it("permanently withdraws private access on both direct invitations and inherited access", async () => {
-		const host = await start({ devMode: true, phone: { origin: "https://host.example", port: 0, sharing: true } });
-		const { call, live } = host;
-		const origin = await live.runtime.createChannel({ agentId, approvalMode: "auto_approve" });
-		const other = await live.runtime.createChannel({ agentId });
-		const link = `/api/channels/${origin.id}/sharing`;
-		await call(endpoint(origin.id), grant);
-		await call(endpoint(other.id), grant);
-		await toolTurn(host, origin.id, "manage_plugin", {
-			action: "create",
-			plugin: "desk",
-			source: 'export default {name:"desk"}',
-		});
-		const invitation = await call(link, post({ name: "Guest", role: "viewer" }));
-		expect(invitation.status).toBe(201);
-		const id = new URL((await invitation.json()).url).pathname.split("/").at(-1);
-		const rule = (role: string) =>
-			call(`${link}/access`, {
-				method: "PUT",
-				body: JSON.stringify({ scope: "workspace", members: [id], group: "", role }),
+	it.each(["queued", "applied"])(
+		"revokes private access through invitations and inherited sharing when a plugin change is %s",
+		async (state) => {
+			const host = await start({ devMode: true, phone: { origin: "https://host.example", port: 0, sharing: true } });
+			const { call, live } = host;
+			const origin = await live.runtime.createChannel({ agentId, approvalMode: "auto_approve" });
+			const other = await live.runtime.createChannel({ agentId });
+			const link = `/api/channels/${origin.id}/sharing`;
+			await call(endpoint(origin.id), grant);
+			await call(endpoint(other.id), grant);
+			const idle =
+				state === "queued"
+					? vi.spyOn(live.runtime, "readyForPluginChange", "get").mockReturnValue(false)
+					: undefined;
+			const change = await toolTurn(host, origin.id, "manage_plugin", {
+				action: "create",
+				plugin: "desk",
+				source: 'export default {name:"desk"}',
 			});
-		expect((await rule("viewer")).ok).toBe(true);
-		expect((await rule("remove")).ok).toBe(true);
-		expect((await call(`${link}/members/${id}`, { method: "DELETE" })).ok).toBe(true);
-		for (const channel of [origin, other]) {
-			expect(await (await call(endpoint(channel.id))).json()).toMatchObject({
-				available: true,
-				granted: false,
-				changes: [],
-			});
-		}
-		expect(
-			(await (await call("/api/host-modules")).json()).some((item: { name: string }) => item.name === "desk.mjs"),
-		).toBe(false);
-	});
+			expect(JSON.parse(change.text)).toMatchObject({ state: "queued" });
+			await expect.poll(async () => (await (await call(endpoint(origin.id))).json()).changes[0].state).toBe(state);
+			const invitation = await call(link, post({ name: "Guest", role: "viewer" }));
+			expect(invitation.status).toBe(201);
+			const id = new URL((await invitation.json()).url).pathname.split("/").at(-1);
+			const rule = (role: string) =>
+				call(`${link}/access`, {
+					method: "PUT",
+					body: JSON.stringify({ scope: "workspace", members: [id], group: "", role }),
+				});
+			expect((await rule("viewer")).ok).toBe(true);
+			idle?.mockRestore();
+			expect((await rule("remove")).ok).toBe(true);
+			expect((await call(`${link}/members/${id}`, { method: "DELETE" })).ok).toBe(true);
+			for (const channel of [origin, other]) {
+				expect(await (await call(endpoint(channel.id))).json()).toMatchObject({
+					available: true,
+					granted: false,
+					changes: [],
+				});
+			}
+			expect(
+				(await (await call("/api/host-modules")).json()).some((item: { name: string }) => item.name === "desk.mjs"),
+			).toBe(state === "applied");
+		},
+	);
 
 	it("can retry the first install with corrected code after loading fails", async () => {
 		const host = await start();

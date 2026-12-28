@@ -147,6 +147,11 @@ function withoutScreencast() {
 	});
 }
 
+// Chromium can restore the old viewport just before a screenshot resolves.
+function restoreDesktop(cdp: ChromiumDevTools, width: number, height: number) {
+	return cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+}
+
 it("ignores late desktop pictures labelled with the new phone viewport", async () => {
 	const { entry, frame, picture, act } = await fixture();
 	withoutScreencast();
@@ -154,6 +159,11 @@ it("ignores late desktop pictures labelled with the new phone viewport", async (
 	expect((await act({ action: "start", entry })).status).toBe(200);
 	const desktop = await picture();
 	expect((await act({ action: "phone" })).status).toBe(200);
+	vi.spyOn(ChromiumDevTools.prototype, "screenshot").mockImplementationOnce(async function (this: ChromiumDevTools) {
+		await restoreDesktop(this, desktop.width, desktop.height);
+		return desktop.image;
+	});
+	expect((await frame()).image).toBe("");
 	const phone = await picture();
 	expect(phone.width).toBeLessThan(desktop.width);
 	expect(phone.image).not.toBe(desktop.image);
@@ -697,20 +707,28 @@ it("fits the desktop panel even when a capture for the old layout is still pendi
 	expect((await act({ action: "start", entry })).status).toBe(200);
 	const original = await picture();
 	const fit = (width: number) => act({ action: "fit", viewportId: original.viewportId, width, height: 600 });
-	const started = Promise.withResolvers<void>();
+	const started = Promise.withResolvers<ChromiumDevTools>();
 	const previous = Promise.withResolvers<string>();
-	vi.spyOn(ChromiumDevTools.prototype, "screenshot").mockImplementationOnce(() => {
-		started.resolve();
+	vi.spyOn(ChromiumDevTools.prototype, "screenshot").mockImplementationOnce(function (this: ChromiumDevTools) {
+		started.resolve(this);
 		return previous.promise;
 	});
 	try {
 		expect((await fit(680)).status).toBe(200);
 		const pending = frame();
-		await started.promise;
+		const cdp = await started.promise;
 		expect((await fit(760)).status).toBe(200);
 		expect((await pending).image).toBe("");
 		const latest = await picture(original.version);
 		expect(latest.width).toBe(760);
+
+		await restoreDesktop(cdp, 680, 600);
+		previous.resolve(original.image);
+		await expect
+			.poll(() => cdp.send("Page.getLayoutMetrics"))
+			.toMatchObject({
+				cssLayoutViewport: { clientWidth: 760, clientHeight: 600 },
+			});
 	} finally {
 		previous.resolve(original.image);
 	}

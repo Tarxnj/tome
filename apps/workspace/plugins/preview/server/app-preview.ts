@@ -111,13 +111,15 @@ async function openViewer(
 				response.once("close", resume);
 			});
 		}
-		function show(image: string) {
+		function matchesViewport(image: string) {
 			// Chromium can report the new viewport before its last old-size picture arrives.
 			// Read just the JPEG header for the common case, including animated pages.
 			const size =
 				imageDimensions(Buffer.from(image.slice(0, 1024), "base64"), "image/jpeg") ??
 				imageDimensions(Buffer.from(image, "base64"), "image/jpeg");
-			if (size?.width !== frame.width || size.height !== frame.height) return;
+			return size?.width === frame.width && size.height === frame.height;
+		}
+		function show(image: string) {
 			frame.image = image;
 			frame.version = nextVersion();
 			notify();
@@ -220,7 +222,8 @@ async function openViewer(
 				isRecord(size) &&
 				size.deviceWidth === frame.width &&
 				size.deviceHeight === frame.height &&
-				typeof params.data === "string"
+				typeof params.data === "string" &&
+				matchesViewport(params.data)
 			)
 				show(params.data);
 		});
@@ -232,9 +235,12 @@ async function openViewer(
 			frame.image = "";
 			frame.width = width;
 			frame.height = height;
-			await send("Emulation.setDeviceMetricsOverride", {
-				width,
-				height,
+			await applyViewport();
+		}
+		function applyViewport() {
+			return send("Emulation.setDeviceMetricsOverride", {
+				width: frame.width,
+				height: frame.height,
 				deviceScaleFactor: 1,
 				mobile: frame.viewport === "phone",
 			});
@@ -261,10 +267,13 @@ async function openViewer(
 				// One retry and the first capture share the idle budget.
 				const pending = readDuringNavigation(() => cdp.screenshot(82, captureIdleMs / 2))
 					.catch(() => undefined)
-					.then((image) => {
-						if (picture !== pending) return;
-						picture = undefined;
-						if (image && !closed && !frame.image) show(image);
+					.then(async (image) => {
+						if (closed) return;
+						const current = picture === pending;
+						if (current) picture = undefined;
+						// Chromium can restore the captured viewport after a resize. Keep the newest frame and its size.
+						if (!current || (image && !matchesViewport(image))) await applyViewport().catch(report);
+						else if (image && !frame.image) show(image);
 					});
 				picture = pending;
 			}
