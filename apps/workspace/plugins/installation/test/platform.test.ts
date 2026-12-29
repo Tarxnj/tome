@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -101,6 +101,24 @@ it.skipIf(process.platform === "win32")(
 		expect(execFileSync(join(root, "tome-desktop"), ["a b"], { encoding: "utf8" }).trim()).toBe(
 			JSON.stringify(["release-1", paths.data, "a b"]),
 		);
+	},
+);
+
+it.skipIf(process.platform === "win32")(
+	"publishes the first link exclusively and replaces it only during a managed update",
+	async () => {
+		const paths = await fixture("darwin");
+		const missing = join(paths.root, "gone");
+		await symlink(missing, paths.current);
+		expect(() => activateRelease(paths, "release-1")).toThrow(/EEXIST/);
+		expect(await readlink(paths.current)).toBe(missing);
+		await rm(paths.current);
+		activateRelease(paths, "release-1");
+		expect(() => activateRelease(paths, "release-2")).toThrow(/EEXIST/);
+		expect(await readlink(paths.current)).toBe(join(paths.root, "release-1"));
+		activateRelease(paths, "release-2", "release-1");
+		expect(await readlink(paths.current)).toBe(join(paths.root, "release-2"));
+		expect(previousRelease(paths)).toBe(join(paths.root, "release-1"));
 	},
 );
 

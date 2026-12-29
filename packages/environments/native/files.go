@@ -176,7 +176,7 @@ func (w *worker) operation(ctx context.Context, r request) (any, error) {
 	case "fileInfo":
 		return information(path)
 	case "readBinaryFile", "readTextFile", "readTextLines":
-		f, err := openRegular(path, os.O_RDONLY)
+		f, err := openRegularReader(path, false)
 		if err != nil {
 			return nil, err
 		}
@@ -353,12 +353,7 @@ func (w *worker) operation(ctx context.Context, r request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		var f *os.File
-		if opts.NoFollow {
-			f, err = checkRegular(openNoFollow(path))
-		} else {
-			f, err = openRegular(path, os.O_RDONLY)
-		}
+		f, err := openRegularReader(path, opts.NoFollow)
 		if err != nil {
 			return nil, err
 		}

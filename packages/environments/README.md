@@ -52,6 +52,8 @@ Use `import type { ExecutionEnv } from "@tome/environments"` in portable clients
 
 Use `registerEnvConformance` to test another environment against the same contract. Turn on `createFile: true` for create-only uploads and `listFiles: true` for directory listings. The upload check races two writers with different contents and verifies that only the winning file remains.
 
+For a worker that runs string commands in PowerShell, pass `commandShell: "powershell"`. The argument-vector checks use a POSIX shell, by default `["sh", "-c"]`. Set `shell` to select a different POSIX interpreter on the target.
+
 ## Example
 
 ```ts
@@ -148,6 +150,8 @@ The store reuses a single worker connection. Each object can hold up to 32 MiB. 
 ## Use a remote workspace
 
 Use `machine.environment("/srv/project")` or `machine.environment("C:/work/project")` with an existing folder. On POSIX the default checks the noninteractive SSH path for Node.js `>=22.19.0 <26 || >=26.15.1`. Where available, tome streams its JavaScript worker over SSH. Otherwise, and for Windows, it installs the matching native worker under the remote account. Set `worker: "node"` to forbid installation or `worker: "native"` to require a standalone executable.
+
+The native Windows worker runs string commands in Windows PowerShell. Pass an argument vector to start a program directly. Open text and binary readers keep reading the same file after a rename, even if a new file takes its place.
 
 Concurrent requests share one worker startup. If the worker exits during startup, each waiting request fails. The next request starts a new worker. Check the previous outcome before retrying a write or command.
 

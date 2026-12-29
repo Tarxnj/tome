@@ -3,6 +3,32 @@ import { expect, test, vi } from "vitest";
 import { NodeExecutionEnv } from "../src/node/index.ts";
 import { createEnvConformance, createExpectAssertions } from "../src/conformance/index.ts";
 
+test("the output check uses the remote string shell independently of its argv fixture", async () => {
+	const env = new NodeExecutionEnv({ cwd: tmpdir() });
+	const exec = vi.spyOn(env, "exec").mockImplementation(async (_command, options, context) => {
+		options?.onOutput?.("out", context, { stream: "stdout" });
+		options?.onOutput?.("err", context, { stream: "stderr" });
+		options?.onOutput?.("more", context, { stream: "stdout" });
+		return { ok: true, value: { exitCode: 0 } };
+	});
+	try {
+		const check = createEnvConformance({
+			assertions: createExpectAssertions(expect),
+			withEnv: (use) => use(env),
+			shell: ["bash", "-c"],
+			commandShell: "powershell",
+		}).find((check) => check.name === "exec reports the stream of every chunk in both forms");
+		if (!check) throw new Error("Missing output conformance case");
+		await check.run();
+		expect(exec.mock.calls.map(([command]) => command)).toEqual([
+			["bash", "-c", expect.stringContaining("printf")],
+			expect.stringContaining("[Console]::Error.Write"),
+		]);
+	} finally {
+		exec.mockRestore();
+	}
+});
+
 test.each([
 	{ name: "byte overflow", retained: 60 },
 	{ name: "line overflow", retained: 10 },

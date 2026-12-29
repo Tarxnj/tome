@@ -32,7 +32,10 @@ func killProcess(cmd *exec.Cmd) error {
 	}
 	return nil
 }
-func openNoFollow(path string) (*os.File, error) {
+func openReader(path string, noFollow bool) (*os.File, error) {
+	if !noFollow {
+		return os.OpenFile(path, os.O_RDONLY|nonblock, 0)
+	}
 	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|nonblock, 0)
 	if errors.Is(err, syscall.ELOOP) {
 		return nil, invalid("Symbolic link refused")

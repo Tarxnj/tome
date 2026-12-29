@@ -37,6 +37,18 @@ function runNpm(args, cwd) {
 	else runChecked("npm", args, cwd);
 }
 
+// Add only the fixture dependencies so runtime checks still catch missing package dependencies.
+function addTypeCheckDependencies(directory, names = []) {
+	for (const name of ["@types/node", "undici-types", ...names]) {
+		const dest = path.join(directory, "node_modules", name);
+		if (!existsSync(dest)) cpSync(path.join(root, "node_modules", name), dest, { recursive: true });
+	}
+}
+
+function typeCheck(directory, config) {
+	runChecked(process.execPath, [path.join(root, "node_modules/typescript/bin/tsc"), "-p", config], directory);
+}
+
 try {
 	if (!process.argv[2]) {
 		if (!npmExecPath) throw new Error("Run this script via npm run verify:packages.");
@@ -57,7 +69,6 @@ try {
 		"release.json",
 	])
 		cpSync(path.join(releaseDir, file), path.join(appDir, file), { recursive: true });
-	const development = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).devDependencies;
 	const lockPath = path.join(releaseDir, "package-lock.json");
 	const installFlags = ["--ignore-scripts", "--no-audit", "--no-fund"];
 	const consumerLock = path.join(appDir, "package-lock.json");
@@ -108,19 +119,7 @@ try {
 	runNpm(["exec", "--no", "--", "tome-ai", "--help"], appDir);
 	runNpm(["exec", "--no", "--", "tome-eval", "--help"], appDir);
 	runNpm(["run", "examples"], appDir);
-	runNpm(
-		[
-			"install",
-			"--no-save",
-			"--package-lock=false",
-			...installFlags,
-			`typescript@${development.typescript}`,
-			`@types/node@${development["@types/node"]}`,
-			`react@${workspace.packages["node_modules/react"].version}`,
-			`@types/react@${workspace.packages["node_modules/@types/react"].version}`,
-		],
-		appDir,
-	);
+	addTypeCheckDependencies(appDir, ["react", "@types/react", "csstype"]);
 	cpSync(path.join(root, "scripts/markdown.mjs"), path.join(appDir, "markdown.mjs"));
 	cpSync(path.join(root, "scripts/fixtures"), path.join(appDir, "fixtures"), { recursive: true });
 	writeFileSync(
@@ -167,7 +166,7 @@ try {
 	runChecked(process.execPath, ["examples/mcp-sign-in.ts"], appDir);
 	runChecked(process.execPath, ["examples/agent-evaluation.ts"], appDir);
 	runChecked(process.execPath, ["--conditions=source", ...aliasCheck], appDir);
-	runChecked(process.execPath, [path.join(appDir, "node_modules/typescript/bin/tsc"), "-p", "tsconfig.json"], appDir);
+	typeCheck(appDir, "tsconfig.json");
 	console.log("Verified strict packed TypeScript consumer with skipLibCheck: false.");
 	writeFileSync(
 		path.join(appDir, "tsconfig.portable.json"),
@@ -177,11 +176,7 @@ try {
 			files: ["fixtures/portable-types.mts"],
 		}),
 	);
-	runChecked(
-		process.execPath,
-		[path.join(appDir, "node_modules/typescript/bin/tsc"), "-p", "tsconfig.portable.json"],
-		appDir,
-	);
+	typeCheck(appDir, "tsconfig.portable.json");
 	console.log("Verified the packed environment contract and client types without Node globals.");
 	writeFileSync(
 		path.join(appDir, "tsconfig.workers.json"),
@@ -195,11 +190,7 @@ try {
 			],
 		}),
 	);
-	runChecked(
-		process.execPath,
-		[path.join(appDir, "node_modules/typescript/bin/tsc"), "-p", "tsconfig.workers.json"],
-		appDir,
-	);
+	typeCheck(appDir, "tsconfig.workers.json");
 	console.log("Verified strict packed image and sandbox declarations with the Cloudflare Workers platform types.");
 	const smokeScript = `
 import assert from "node:assert/strict";
@@ -285,6 +276,7 @@ console.log("Verified end-to-end runtime execution from packed tarballs.");
 			path.join(directory, "package.json"),
 			JSON.stringify({ private: true, type: "module", dependencies }),
 		);
+		writeFileSync(path.join(directory, "package-lock.json"), releaseLock);
 		runNpm(["install", ...installFlags, "--offline"], directory);
 		return directory;
 	}
@@ -369,18 +361,7 @@ console.log("Verified end-to-end runtime execution from packed tarballs.");
 	console.log("Verified neutral bundle of the installed core engine entry point.");
 	cpSync(path.join(root, "scripts/fixtures/engine-only.ts"), path.join(engineAppDir, "engine-only.ts"));
 	runChecked(process.execPath, ["engine-only.ts"], engineAppDir);
-	runNpm(
-		[
-			"install",
-			"--no-save",
-			"--package-lock=false",
-			...installFlags,
-			"--offline",
-			`typescript@${development.typescript}`,
-			`@types/node@${development["@types/node"]}`,
-		],
-		engineAppDir,
-	);
+	addTypeCheckDependencies(engineAppDir);
 	writeFileSync(
 		path.join(engineAppDir, "tsconfig.json"),
 		JSON.stringify({
@@ -400,13 +381,11 @@ console.log("Verified end-to-end runtime execution from packed tarballs.");
 			files: ["engine-only.ts"],
 		}),
 	);
-	runChecked(
-		process.execPath,
-		[path.join(engineAppDir, "node_modules/typescript/bin/tsc"), "-p", "tsconfig.json"],
-		engineAppDir,
-	);
+	typeCheck(engineAppDir, "tsconfig.json");
 	console.log("Verified strict standalone SQLite consumer without agent or AI dependencies.");
 	runChecked(process.execPath, [path.join(root, "scripts/test-workers.mjs"), appDir], root);
+	if (!readFileSync(consumerLock).equals(releaseLock))
+		throw new Error("Package verification changed the consumer lock.");
 	if (!suppliedLock) {
 		writeFileSync(lockPath, releaseLock, { flag: "wx" });
 		checksums.push(`${createHash("sha256").update(releaseLock).digest("hex")}  package-lock.json`);

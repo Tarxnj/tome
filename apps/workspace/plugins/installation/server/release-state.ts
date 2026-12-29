@@ -168,9 +168,14 @@ export function checkRollbackData(release: string, data: string) {
 export function activateRelease(paths: InstallPaths, release: string, previous?: string) {
 	if (!validRelease(release) || (previous !== undefined && (!validRelease(previous) || previous === release)))
 		throw new Error("Invalid release name.");
-	const next = `${paths.current}.${randomUUID()}.next`;
 	const target = join(paths.root, release);
 	if (!lstatSync(target).isDirectory()) throw new Error("The managed release folder was replaced.");
+	// Creating the first link is already exclusive. macOS cannot hard-link a directory symlink.
+	if (paths.platform !== "win32" && !previous) {
+		symlinkSync(target, paths.current);
+		return;
+	}
+	const next = `${paths.current}.${randomUUID()}.next`;
 	try {
 		if (paths.platform === "win32") {
 			writeFileSync(next, JSON.stringify({ format: 1, release, ...(previous && { previous }) }), {

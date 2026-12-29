@@ -26,7 +26,7 @@ func readObject(r request, path string) (any, error) {
 	if err != nil || len(r.Args) < 3 || limit < 0 || limit > maxFrame/2 {
 		return nil, invalid("Invalid backup size limit.")
 	}
-	file, err := openNoFollow(path)
+	file, err := openRegularReader(path, true)
 	if errors.Is(err, fs.ErrNotExist) {
 		// A missing object must be distinguishable from a reply with no result.
 		return json.RawMessage("null"), nil
@@ -35,9 +35,6 @@ func readObject(r request, path string) (any, error) {
 		return nil, err
 	}
 	defer file.Close()
-	if err = regular(file); err != nil {
-		return nil, err
-	}
 	info, err := file.Stat()
 	if err != nil {
 		return nil, err

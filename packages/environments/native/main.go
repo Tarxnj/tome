@@ -384,6 +384,9 @@ func content(r request, n int) ([]byte, error) {
 func openRegular(path string, flags int) (*os.File, error) {
 	return checkRegular(os.OpenFile(path, flags|nonblock, 0600))
 }
+func openRegularReader(path string, noFollow bool) (*os.File, error) {
+	return checkRegular(openReader(path, noFollow))
+}
 func checkRegular(f *os.File, err error) (*os.File, error) {
 	if err != nil {
 		return nil, err

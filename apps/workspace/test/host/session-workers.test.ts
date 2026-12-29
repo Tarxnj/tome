@@ -257,6 +257,34 @@ it("checks device work on the host while a worker requests a tool change", async
 		.toBe("applied");
 }, 45000);
 
+it("keeps one model call when a live worker stalls after receiving the reply", async () => {
+	const app = await fixture();
+	// Pause only the worker's first local model response, longer than the old five-second lease.
+	const paused = join(app.host.db.dataDir, "paused");
+	await writeFile(
+		app.helper,
+		`
+import { writeFileSync } from "node:fs";
+const send = globalThis.fetch;
+globalThis.fetch = async (...args) => {
+ const response = await send(...args);
+ if(response.url.endsWith("/v1/chat/completions")){
+  globalThis.fetch = send;
+  writeFileSync(${JSON.stringify(paused)}, "model reply received");
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5500);
+ }
+ return response;
+};
+export const report="only this chat", action="record_once";`,
+	);
+	const chat = await app.send("leaf task");
+	await expect.poll(() => app.paths.length, workerPoll()).toBe(1);
+	await app.complete(chat);
+	expect(existsSync(paused)).toBe(true);
+	expect(app.launches).toHaveLength(1);
+	expect(app.paths).toEqual(["/v1/chat/completions"]);
+}, 45_000);
+
 it("uses the host's unlocked key for new workers without regenerating a missing reference", async () => {
 	const app = await fixture(false, true);
 	const file = join(app.host.db.dataDir, "master.key");

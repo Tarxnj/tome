@@ -47,6 +47,44 @@ func TestGitRoot(t *testing.T) {
 	}
 }
 
+func TestFileReadersFollowTheOpenHandle(t *testing.T) {
+	for _, noFollow := range []bool{false, true} {
+		dir := t.TempDir()
+		createFile(t, dir, "chapter", "draft")
+		path := filepath.Join(dir, "chapter")
+		f, err := openRegularReader(path, noFollow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := os.Rename(path, filepath.Join(dir, "previous")); err != nil {
+			t.Fatal(err)
+		}
+		createFile(t, dir, "chapter", "final")
+		if data, err := readAt(f, 0, 5); err != nil || string(data) != "draft" {
+			t.Fatalf("noFollow=%t, expected original file, got %q, %v", noFollow, data, err)
+		}
+	}
+}
+
+func TestReaderLinkPolicy(t *testing.T) {
+	dir := t.TempDir()
+	createFile(t, dir, "chapter", "content")
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink("chapter", link); err != nil {
+		t.Skipf("Unable to create a symlink: %v", err)
+	}
+	f, err := openRegularReader(link, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	if f, err := openRegularReader(link, true); err == nil {
+		f.Close()
+		t.Fatal("Expected the no-follow reader to refuse the link")
+	}
+}
+
 func TestScanSplitCharacters(t *testing.T) {
 	root := t.TempDir()
 	body := bytes.Repeat([]byte("x"), 65535)

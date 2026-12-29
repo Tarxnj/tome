@@ -36,7 +36,7 @@ test("verification rejects a changed bundle before starting npm", () => {
 	const verify = () =>
 		spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/verify-packages.mjs", import.meta.url)), bundle], {
 			cwd: dir,
-			env: { ...process.env, npm_execpath: npm },
+			env: { npm_execpath: npm, TMPDIR: dir, TMP: dir, TEMP: dir },
 			encoding: "utf8",
 			timeout: 10000,
 		});

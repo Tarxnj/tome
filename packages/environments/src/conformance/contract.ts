@@ -12,7 +12,10 @@ export type EnvConformanceProvider = (use: (env: ExecutionEnv) => Promise<void>)
 export interface EnvConformanceOptions {
 	readonly assertions: EnvConformanceAssertions;
 	readonly withEnv: EnvConformanceProvider;
+	/** POSIX interpreter and flags used by the argument-vector fixtures. */
 	readonly shell?: readonly string[];
+	/** Interpreter used by the environment for string commands. Defaults to POSIX. */
+	readonly commandShell?: "posix" | "powershell";
 	readonly symlinks?: boolean;
 	readonly listFiles?: boolean;
 	readonly createFile?: boolean;

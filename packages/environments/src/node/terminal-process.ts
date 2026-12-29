@@ -105,6 +105,9 @@ def cleanup():
 try:
     while not stop:
         try:
+            readers = [master] if pending else [stdin_fd, master]
+            rlist, wlist, _ = select.select(readers, [master] if pending else [], [], 0.1 if report_foreground else 0.25)
+            # Report the job that produced this output before forwarding its bytes.
             if report_foreground:
                 try:
                     group = os.tcgetpgrp(master)
@@ -114,8 +117,6 @@ try:
                 if status != last_status:
                     os.write(2, (status + "\\n").encode())
                     last_status = status
-            readers = [master] if pending else [stdin_fd, master]
-            rlist, wlist, _ = select.select(readers, [master] if pending else [], [], 0.1 if report_foreground else 0.25)
         except InterruptedError:
             continue
         if master in rlist:

@@ -38,18 +38,26 @@ func killProcess(cmd *exec.Cmd) error {
 	}
 	return nil
 }
-func openNoFollow(path string) (*os.File, error) {
-	// Open the reparse point itself, then reject it before any bytes are read.
+func openReader(path string, noFollow bool) (*os.File, error) {
 	p, err := syscall.UTF16PtrFromString(path)
 	if err != nil {
 		return nil, err
 	}
-	h, err := syscall.CreateFile(p, syscall.GENERIC_READ, syscall.FILE_SHARE_READ|syscall.FILE_SHARE_WRITE|syscall.FILE_SHARE_DELETE, nil, syscall.OPEN_EXISTING, syscall.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+	// Keep the open handle readable when an editor renames or replaces its file.
+	const share = syscall.FILE_SHARE_READ | syscall.FILE_SHARE_WRITE | syscall.FILE_SHARE_DELETE
+	flags := uint32(syscall.FILE_FLAG_BACKUP_SEMANTICS)
+	if noFollow {
+		flags |= syscall.FILE_FLAG_OPEN_REPARSE_POINT
+	}
+	h, err := syscall.CreateFile(p, syscall.GENERIC_READ, share, nil, syscall.OPEN_EXISTING, flags, 0)
 	if err != nil {
 		return nil, err
 	}
 	file := os.NewFile(uintptr(h), path)
-	info, err := os.Lstat(path)
+	if !noFollow {
+		return file, nil
+	}
+	info, err := file.Stat()
 	if err != nil || info.Mode()&os.ModeSymlink != 0 {
 		file.Close()
 		if err != nil {

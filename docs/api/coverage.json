@@ -8,7 +8,7 @@
 	"runtimeBindings": 1678,
 	"typeBindings": 1978,
 	"declarations": 2747,
-	"memberSignatures": 2997,
+	"memberSignatures": 2998,
 	"entrypointInventory": [
 		{
 			"entrypoint": "@tome/telemetry",
@@ -55745,6 +55745,10 @@
 					"kind": "PropertySignature"
 				},
 				{
+					"name": "commandShell",
+					"kind": "PropertySignature"
+				},
+				{
 					"name": "symlinks",
 					"kind": "PropertySignature"
 				},
@@ -55757,7 +55761,7 @@
 					"kind": "PropertySignature"
 				}
 			],
-			"signatureSha256": "ea74669985fdfc1f0c2a5c305e7af8154514a0714c65f21c0547545e071a1525"
+			"signatureSha256": "18ed7bb8465b0630f21f73c10704a546b353d5fb857b7dd7f583dc6dde6d9270"
 		},
 		{
 			"key": "packages/environments/src/conformance/contract.ts#EnvConformanceProvider",

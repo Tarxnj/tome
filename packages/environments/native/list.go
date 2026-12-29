@@ -90,14 +90,11 @@ func rulePattern(pattern string) *regexp.Regexp {
 	return patternRE
 }
 func readIgnoreFile(path string) []byte {
-	file, err := openNoFollow(path)
+	file, err := openRegularReader(path, true)
 	if err != nil {
 		return nil
 	}
 	defer file.Close()
-	if regular(file) != nil {
-		return nil
-	}
 	b, err := io.ReadAll(io.LimitReader(file, 1024*1024+1))
 	if err != nil || len(b) > 1024*1024 {
 		return nil

@@ -352,8 +352,12 @@ export function createEnvConformance(options: EnvConformanceOptions): readonly E
 		a.strictEqual(getOrThrow(await env.exists("pwned", context)), false);
 	});
 	add("exec reports the stream of every chunk in both forms", async (env) => {
-		const command = "printf out; printf err >&2; printf more";
-		for (const cmd of [[...shell, command], command]) {
+		const script = "printf out; printf err >&2; printf more";
+		const command =
+			options.commandShell === "powershell"
+				? "[Console]::Out.Write('out'); [Console]::Error.Write('err'); [Console]::Out.Write('more')"
+				: script;
+		for (const cmd of [[...shell, script], command]) {
 			const result = await collect(env, cmd);
 			a.strictEqual(getOrThrow(result.result).exitCode, 0);
 			a.strictEqual(result.stdout, "outmore");

@@ -55,7 +55,12 @@ for (const { kind, start } of workers)
 				await rm(cwd, { force: true, recursive: true, maxRetries: 5 });
 			}
 		},
-		{ createFile: true, listFiles: true, symlinks: process.platform !== "win32" },
+		{
+			createFile: true,
+			listFiles: true,
+			symlinks: platform !== "windows",
+			commandShell: kind === "native" && platform === "windows" ? "powershell" : "posix",
+		},
 	);
 
 it("keeps a large worker off the command line and preserves its first request", async () => {

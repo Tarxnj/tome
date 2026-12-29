@@ -134,34 +134,43 @@ it("directs Windows users to close a job when line input cannot interrupt it", a
 	}
 });
 
-it.skipIf(!supported)("reports a foreground job, interrupts it and waits for the shell", async () => {
-	const { exchange, close } = await fixture();
-	try {
-		const results = await exchange(
-			call("start", { action: "open", command: "printf 'JOB_%s\\n' started; sleep 30", pattern: "JOB_started" }),
-			call("busy", { action: "status" }),
-			call("stop", { action: "interrupt" }),
-			call("shell", { action: "wait", waitFor: "shell", timeoutMs: 2000 }),
-			call("ready", { action: "status" }),
-			call("run", {
-				action: "send",
-				command: "sleep 0.3; printf 'AFTER_%s\\n' job",
-				waitFor: "shell",
-				timeoutMs: 2000,
-			}),
-			call("close", { action: "close" }),
-			call("done", { action: "status" }),
-		);
-		expect(results.get("busy")).toMatch(/program|sleep/i);
-		expect(results.get("shell")).toMatch(/shell/i);
-		expect(results.get("ready")).toMatch(/shell/i);
-		expect(results.get("run")).toContain("AFTER_job");
-		expect(results.get("run")).not.toMatch(/timed out/i);
-		expect(results.get("done")).toMatch(/stopped|not running/i);
-	} finally {
-		await close();
-	}
-});
+it.skipIf(!supported).each(tmux ? [true, false] : [true])(
+	"reports a foreground job, interrupts it and waits for the shell (service %s)",
+	async (forceService) => {
+		const { exchange, close } = await fixture(forceService);
+		try {
+			const results = await exchange(
+				call("start", {
+					action: "open",
+					// The job itself must announce readiness after taking the foreground.
+					command: `python3 -c 'import time; print("JOB_%s" % "started", flush=True); time.sleep(30)'`,
+					pattern: "JOB_started",
+				}),
+				call("busy", { action: "status" }),
+				call("stop", { action: "interrupt" }),
+				call("shell", { action: "wait", waitFor: "shell", timeoutMs: 2000 }),
+				call("ready", { action: "status" }),
+				call("run", {
+					action: "send",
+					command: "sleep 0.3; printf 'AFTER_%s\\n' job",
+					waitFor: "shell",
+					timeoutMs: 2000,
+				}),
+				call("close", { action: "close" }),
+				call("done", { action: "status" }),
+			);
+			expect(results.get("start")).toContain("JOB_started");
+			expect(results.get("busy")).toMatch(/foreground program/i);
+			expect(results.get("shell")).toMatch(/shell/i);
+			expect(results.get("ready")).toMatch(/shell/i);
+			expect(results.get("run")).toContain("AFTER_job");
+			expect(results.get("run")).not.toMatch(/timed out/i);
+			expect(results.get("done")).toMatch(/stopped|not running/i);
+		} finally {
+			await close();
+		}
+	},
+);
 
 it.skipIf(!supported)("rejects invalid waits before opening or typing into a shell", async () => {
 	const { session, exchange, close } = await fixture();

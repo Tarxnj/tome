@@ -400,12 +400,13 @@ export class WorkspaceRuntime {
 		}
 		const engine = await sqliteEngineFactory.create({
 			db: this.#db.sqlite,
-			...(!worker && { workerId: "tome-local" }),
+			// The server lock and pool admit only one worker per conversation. Reuse its identity
+			// after exit so a replacement can recover immediately without shortening live leases.
+			workerId: worker ? `tome-session:${worker.id}` : "tome-local",
 			...(session && { workerPartition: { field: "conversationId", value: worker?.id ?? null } }),
-			...(worker && { leaseMs: 5000 }),
 			concurrency: 48,
 			pollIntervalMs: 50,
-			reclaimOwnLeasesOnOpen: !worker,
+			reclaimOwnLeasesOnOpen: true,
 		});
 
 		const chat = chatEngine(engine);

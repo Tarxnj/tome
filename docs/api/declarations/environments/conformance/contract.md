@@ -38,7 +38,7 @@ Private members are omitted. Public and protected declarations retain their Type
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/environments/src/conformance/contract.ts#L20).
+[Source declaration](../../../../../packages/environments/src/conformance/contract.ts#L23).
 
 ```ts
 export interface EnvConformanceCase {
@@ -54,9 +54,9 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `name` | [Source](../../../../../packages/environments/src/conformance/contract.ts#L21) |
-| `timeoutMs` | [Source](../../../../../packages/environments/src/conformance/contract.ts#L22) |
-| `run` | [Source](../../../../../packages/environments/src/conformance/contract.ts#L23) |
+| `name` | [Source](../../../../../packages/environments/src/conformance/contract.ts#L24) |
+| `timeoutMs` | [Source](../../../../../packages/environments/src/conformance/contract.ts#L25) |
+| `run` | [Source](../../../../../packages/environments/src/conformance/contract.ts#L26) |
 
 ## Symbol `EnvConformanceOptions`
 
@@ -68,7 +68,10 @@ Kind: interface.
 export interface EnvConformanceOptions {
 	readonly assertions: EnvConformanceAssertions;
 	readonly withEnv: EnvConformanceProvider;
+	/** POSIX interpreter and flags used by the argument-vector fixtures. */
 	readonly shell?: readonly string[];
+	/** Interpreter used by the environment for string commands. Defaults to POSIX. */
+	readonly commandShell?: "posix" | "powershell";
 	readonly symlinks?: boolean;
 	readonly listFiles?: boolean;
 	readonly createFile?: boolean;
@@ -83,10 +86,11 @@ Private members are omitted. Public and protected declarations retain their Type
 | --- | --- |
 | `assertions` | [Source](../../../../../packages/environments/src/conformance/contract.ts#L13) |
 | `withEnv` | [Source](../../../../../packages/environments/src/conformance/contract.ts#L14) |
-| `shell` | [Source](../../../../../packages/environments/src/conformance/contract.ts#L15) |
-| `symlinks` | [Source](../../../../../packages/environments/src/conformance/contract.ts#L16) |
-| `listFiles` | [Source](../../../../../packages/environments/src/conformance/contract.ts#L17) |
-| `createFile` | [Source](../../../../../packages/environments/src/conformance/contract.ts#L18) |
+| `shell` | [Source](../../../../../packages/environments/src/conformance/contract.ts#L16) |
+| `commandShell` | [Source](../../../../../packages/environments/src/conformance/contract.ts#L18) |
+| `symlinks` | [Source](../../../../../packages/environments/src/conformance/contract.ts#L19) |
+| `listFiles` | [Source](../../../../../packages/environments/src/conformance/contract.ts#L20) |
+| `createFile` | [Source](../../../../../packages/environments/src/conformance/contract.ts#L21) |
 
 Referenced declarations: [`EnvConformanceAssertions`](contract.md#symbol-envconformanceassertions), [`EnvConformanceProvider`](contract.md#symbol-envconformanceprovider).
 
