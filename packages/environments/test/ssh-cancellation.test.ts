@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { BACKGROUND_CONTEXT as context, withCancel } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as context, withCancel } from "@tome/kit/context";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { getOrThrow } from "../src/execution-env.ts";
 import { connectEnvironment } from "../src/node/ssh-environment.ts";

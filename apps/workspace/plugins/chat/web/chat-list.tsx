@@ -34,7 +34,7 @@ export function ChatList({
 						<button
 							key={chat.id}
 							type="button"
-							className="group flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-accent/60 focus-visible:outline-inset"
+							className="group flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-start transition-colors hover:bg-accent/60 focus-visible:outline-inset"
 							onClick={() => onNavigate(channelPath(chat.id))}
 						>
 							<HugeiconsIcon

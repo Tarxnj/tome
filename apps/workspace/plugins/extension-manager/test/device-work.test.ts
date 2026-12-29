@@ -10,6 +10,7 @@ import { AgentContextState } from "../../../src/agent-context.js";
 import { useChatHost } from "../../../test/support/chat-host.js";
 import { toolTurn } from "../../../test/support/tool-turn.js";
 import * as installation from "../../installation/server/install.js";
+import { DeviceWork } from "../server/device-work.js";
 
 const endpoint = (channelId: string) => `/api/channels/${channelId}/device-work`;
 const post = (body: unknown) => ({ method: "POST", body: JSON.stringify(body) });
@@ -239,6 +240,32 @@ describe("Work on this device", () => {
 		);
 	});
 
+	it("returns one queued change for overlapping deliveries of the same management call", async () => {
+		const duplicate = wrapTool("manage_plugin", (tool) => ({
+			...tool,
+			async execute(...args) {
+				const [first, second] = await Promise.all([tool.execute(...args), tool.execute(...args)]);
+				if (JSON.stringify(first) !== JSON.stringify(second)) throw new Error("Different change IDs");
+				return first;
+			},
+		}));
+		const host = await start({ extensions: [defineExtension({ name: "duplicate", wraps: [duplicate] })] });
+		const chat = await host.live.runtime.createChannel({ agentId, approvalMode: "auto_approve" });
+		const url = endpoint(chat.id);
+		expect((await host.call(url, grant)).ok).toBe(true);
+		const result = await toolTurn(host, chat.id, "manage_plugin", {
+			action: "create",
+			plugin: "report",
+			source: 'export default {name:"report"}',
+		});
+		expect(result.isError, result.text).toBe(false);
+		const change = JSON.parse(result.text);
+		expect(change.state).toBe("queued");
+		await expect
+			.poll(async () => (await (await host.call(url)).json()).changes)
+			.toMatchObject([{ id: change.id, state: "applied" }]);
+	});
+
 	it("keeps all 32 pending changes at capacity and frees a slot when one is cancelled", async () => {
 		const host = await start();
 		const { live, call, faux } = host;
@@ -306,6 +333,32 @@ describe("Work on this device", () => {
 				expect.objectContaining({ name: "notes", active: false }),
 			]),
 		);
+	});
+
+	it("leaves a change queued when a chat starts during the final permission check", async () => {
+		const host = await start();
+		const { live, call } = host;
+		const chat = await live.runtime.createChannel({ agentId, approvalMode: "auto_approve" });
+		const url = endpoint(chat.id);
+		await call(url, grant);
+		using idle = vi.spyOn(live.runtime, "readyForPluginChange", "get").mockReturnValue(false);
+		const result = await toolTurn(host, chat.id, "manage_plugin", { action: "disable", plugin: "notes" });
+		expect(result.isError).toBe(false);
+		const allowed = DeviceWork.prototype.allowed;
+		using check = vi.spyOn(DeviceWork.prototype, "allowed").mockImplementationOnce(async function (
+			this: DeviceWork,
+			...args
+		) {
+			const authorized = await allowed.call(this, ...args);
+			idle.mockReturnValue(false);
+			return authorized;
+		});
+		idle.mockReturnValue(true);
+		await expect.poll(() => check.mock.settledResults[0]?.value).toBe(true);
+		const state = async () => (await (await call(url)).json()).changes[0].state;
+		expect(await state()).toBe("queued");
+		idle.mockRestore();
+		await expect.poll(state).toBe("applied");
 	});
 
 	it("queues a tool change from its own turn and checks the live state on the next turn", async () => {

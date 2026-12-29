@@ -1,6 +1,6 @@
 import { expectPresent } from "../../../test/expect-present.ts";
 import { createModels, fauxAssistantMessage, fauxProvider } from "@tome/ai";
-import { BACKGROUND_CONTEXT, withAbortSignal } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT, withAbortSignal } from "@tome/kit/context";
 import { expect, it, vi } from "vitest";
 import {
 	conversationId,
@@ -8,11 +8,61 @@ import {
 	createRegistry,
 	createRuntime,
 	defineAgent,
+	defineState,
+	defineWorkflow,
 	InProcessEngine,
 	MemoryConversationStore,
 } from "../src/index.ts";
 import { createWorkflowHookApi } from "../src/runtime/hook-workflow.ts";
 import { LiveStreamHub } from "../src/stream/index.ts";
+
+it("leaves settings, state and branches unchanged when a request arrived cancelled", async () => {
+	const runtime = createRuntime({ models: createModels() });
+	try {
+		const chat = await runtime.createConversation({ agent: { maxTurns: 5 } });
+		const state = defineState({ namespace: "rating", initial: () => 0 });
+		const first = expectPresent((await runtime.store.appendEntries(chat.id, [{ kind: "note" }]))[0]);
+		const reason = new Error("left");
+		const context = withAbortSignal(AbortSignal.abort(reason), BACKGROUND_CONTEXT);
+		await expect.soft(chat.configure({ maxTurns: 1 }, context)).rejects.toBe(reason);
+		await expect.soft(chat.putState("rating", 1, undefined, context)).rejects.toBe(reason);
+		await expect.soft(chat.writeState(state, 2, context)).rejects.toBe(reason);
+		await expect.soft(chat.updateState(state, (rating) => rating + 1, context)).rejects.toBe(reason);
+		await expect.soft(chat.fork(first.id, undefined, context)).rejects.toBe(reason);
+		expect.soft(await chat.readState(state)).toBe(0);
+		expect.soft((await chat.agent()).maxTurns).toBe(5);
+		expect((await runtime.listConversations()).items).toHaveLength(1);
+	} finally {
+		await runtime.close();
+	}
+});
+
+it.each(["before delivery", "during run lookup"])(
+	"leaves a signal key available after cancellation %s",
+	async (when) => {
+		const task = defineWorkflow({
+			name: "release",
+			run: (ctx) => ctx.waitForSignal("approval", [{ signal: "answer", key: "one" }]),
+		});
+		const engine = new InProcessEngine();
+		if (when === "during run lookup") Object.assign(engine, { validatesSignals: false, buffersSignals: false });
+		const runtime = createRuntime({ models: createModels(), workflows: [task], engine, ownsEngine: true });
+		try {
+			const run = await runtime.startWorkflow(task, null);
+			const reason = new Error("closed");
+			const controller = new AbortController();
+			const context = withAbortSignal(controller.signal, BACKGROUND_CONTEXT);
+			if (when === "before delivery") controller.abort(reason);
+			const delivery = run.signal("answer", "one", "yes", context);
+			if (when === "during run lookup") controller.abort(reason);
+			await expect(delivery).rejects.toBe(reason);
+			expect(await run.signal("answer", "one", "no")).toBe("delivered");
+			expect(await run.result()).toMatchObject({ status: "completed", value: { value: "no" } });
+		} finally {
+			await runtime.close();
+		}
+	},
+);
 
 it("rejects cancelled manual compaction without dispatching a job", async () => {
 	const engine = new InProcessEngine();

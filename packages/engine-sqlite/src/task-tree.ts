@@ -7,7 +7,7 @@ import {
 	type TaskTree,
 	type TaskGraph,
 } from "@tome/core/engine";
-import type { SqliteExecutor } from "@tome/spine/sqlite";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
 import { decodeRunRecord, type RunRow } from "./engine-records.ts";
 
 function blockedKey(prefix: string) {

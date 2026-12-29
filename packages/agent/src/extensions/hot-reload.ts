@@ -1,6 +1,6 @@
-import { coalesceReload } from "@tome/spine/watch";
-import { raceWithAbort } from "@tome/spine/platform";
-import { notifyObserver } from "@tome/spine/observer";
+import { coalesceReload } from "@tome/kit/watch";
+import { raceWithAbort } from "@tome/kit/platform";
+import { notifyObserver } from "@tome/kit/observer";
 import type { Extension, Registry } from "./agent-extension.ts";
 import type { ToolRegistration } from "../tools/tool-execution.ts";
 

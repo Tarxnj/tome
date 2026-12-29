@@ -19,8 +19,8 @@ import {
 	type TranscriptToolCall,
 	TranscriptToolCallSchema,
 } from "@tome/shared";
-import { HttpError } from "@tome/spine/http";
-import { isRecord } from "@tome/spine/json";
+import { HttpError } from "@tome/kit/http";
+import { isRecord } from "@tome/kit/json";
 import type { TomeDb } from "../../../src/storage/database.js";
 import type { LegacyApprovalCall } from "../../approvals/server/approval-store.js";
 
@@ -178,6 +178,7 @@ export async function buildTranscript(
 			}
 			const guest = trySchema(Guest, data.guest).data;
 			const attachments = trySchema(Attachments, data.attachments).data;
+			const mentions = trySchema(TranscriptMessageSchema.properties.mentions, data.mentions).data;
 			const text = typeof data.displayText === "string" ? data.displayText : messageText(entry.model?.[0]);
 			messages.push({
 				id: `entry-${entry.id}`,
@@ -192,6 +193,9 @@ export async function buildTranscript(
 						}
 					: {}),
 				...(attachments ? { attachments } : {}),
+				...(mentions && { mentions }),
+				...(typeof data.templateRevision === "string" && { templateRevision: data.templateRevision }),
+				...(typeof data.renderedPrompt === "string" && { renderedPrompt: data.renderedPrompt }),
 				createdAt,
 			});
 			continue;

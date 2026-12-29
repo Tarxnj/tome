@@ -1,6 +1,6 @@
 import { defineEngineFactory } from "@tome/core/engine";
-import type { SqliteDatabase } from "@tome/spine/sqlite";
-import { type NodeSqliteDatabaseOptions, openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import type { SqliteDatabase } from "@tome/kit/sqlite";
+import { type NodeSqliteDatabaseOptions, openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { SqliteDurableEngine } from "./sqlite-engine.ts";
 import type { SqliteEngineOptions } from "./engine-api.ts";
 

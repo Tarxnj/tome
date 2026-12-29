@@ -33,9 +33,9 @@ sed -n '/^[a-f0-9]\{64\}  packages\//p' .agents/skills/verify-tome-history/SKILL
 ```
 
 ```text
-af2a904563d5bcc5f119d7fc99f3164dc582f164f12d16baf607ee92f9da23ce  packages/agent/src/store/memory-conversation-store.ts
-6fc0d0c938f672a175a09d1b11cdb640fa41c0812e5c7b43ad9dfad50207914d  packages/agent/src/store/memory-records.ts
-a1bcbb940c7b96d598102b57d738da8b9b1630b9833d2063a761bb51078d5836  packages/agent/src/subagents/task-graph.ts
+109fc6f49fccf934c487ab6819d1a671900763fd155bc2c94908de0ea4597bda  packages/agent/src/store/memory-conversation-store.ts
+89094edd91674f6a1f02dcfb5e8314a2628edda4883fe4bfa6b595365f0edee3  packages/agent/src/store/memory-records.ts
+80df859e184b2cd3776b278c25857856ba3be938f7e9e1a90c0766eaac1b2c26  packages/agent/src/subagents/task-graph.ts
 037edb1aa7667538d70a462fc82e3e77ea5c2130a28732b835996200ed57bcb4  packages/agent/test/memory-history.test.ts
-45cad2d1f88b2ffd0f4c276e6aeeae83fcd5da62bc0ea2de277fb32f855e4b0d  packages/agent/test/subagents-and-task-graph.test.ts
+657fc91af444b5e6af471d4f9b55d853cb140bda9c7a76222ac3b809be6b711b  packages/agent/test/subagents-and-task-graph.test.ts
 ```

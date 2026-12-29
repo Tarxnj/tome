@@ -1,10 +1,13 @@
-import { connectSocket, type SocketHandlers } from "@tome/spine/client";
+import { connectSocket, type SocketHandlers } from "@tome/kit/client";
 import { ensureSessionToken, isPairedDevice } from "./session-token.js";
 
 const eventPath = "/ws/events?sequence=1&heartbeat=1";
 
-export function connectSessionSocket(path: string, handlers: SocketHandlers) {
-	return connectSocket((refresh, signal) => openSessionSocket(path, refresh, signal), handlers);
+export function connectSessionSocket(path: string | (() => string), handlers: SocketHandlers) {
+	return connectSocket(
+		(refresh, signal) => openSessionSocket(typeof path === "function" ? path() : path, refresh, signal),
+		handlers,
+	);
 }
 export async function openSessionSocket(path: string, refresh: boolean, signal: AbortSignal) {
 	const token = await ensureSessionToken(refresh);

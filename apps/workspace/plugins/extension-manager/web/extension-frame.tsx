@@ -1,19 +1,20 @@
+import { widgetBridge, widgetOwnerBridge, type WidgetStorage } from "../../attachments/web/widget-bridge";
 import { useLabels } from "@/lib/language";
 import { defaultPalette, readableAccent } from "../../appearance/web/theme-colors";
-import { maxWidgetState as maxState, type TranscriptToolCall, type UiView } from "@tome/shared";
+import { maxWidgetStateBytes, type TranscriptToolCall, type UiView } from "@tome/shared";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type DisplayExtension, stateKey } from "./ui-extensions";
 import { useTheme } from "../../appearance/web/theme";
 
-export type FrameState = { initial: string; save: (json: string) => Promise<boolean> };
-
+const maxDeviceStateChars = 16_384;
 type FrameView = UiView | "card" | "session";
 type FrameProps = {
 	entry: Pick<DisplayExtension, "key" | "html" | "name">;
 	fill?: boolean;
 	onOfferDraft?: (value: unknown) => void;
+	onWidgetPort?: (port: MessagePort) => void;
 } & (
-	| { view: UiView; calls?: never; storage?: FrameState }
+	| { view: UiView; calls?: never; storage?: WidgetStorage }
 	| { view: "card" | "session"; calls: readonly TranscriptToolCall[]; storage?: never }
 );
 function readState(key: string): unknown {
@@ -24,7 +25,7 @@ function readState(key: string): unknown {
 	}
 }
 function writeState(key: string, json: unknown) {
-	if (typeof json !== "string" || json.length > maxState) return false;
+	if (typeof json !== "string" || json.length > maxDeviceStateChars) return false;
 	try {
 		JSON.parse(json);
 		localStorage.setItem(stateKey(key), json);
@@ -42,7 +43,10 @@ function frameDocument(
 	tools?: readonly TranscriptToolCall[],
 	initial?: string,
 	draft = false,
+	live = false,
+	review = false,
 ) {
+	const limit = initial === undefined ? maxDeviceStateChars : maxWidgetStateBytes;
 	const state: unknown = tools ? {} : initial === undefined ? readState(key) : JSON.parse(initial);
 	const calls = tools?.map((tool) => ({ status: tool.status, value: tool.details?.view ?? null }));
 	const context = JSON.stringify({ view, theme, accent, state, calls }).replaceAll("<", "\\u003c");
@@ -73,10 +77,13 @@ function frameDocument(
  if (!tome.calls) {
    let saved = JSON.stringify(tome.state);
    const writes = [];
+   let flushChanges;
+   ${live ? widgetBridge : ""}
+   ${review ? widgetOwnerBridge : ""}
    tome.save = value => {
      try {
        const json = JSON.stringify(value);
-       if (typeof json !== "string" || json.length > ${maxState}) throw new Error("Use at most ${maxState} characters of JSON.");
+       if (typeof json !== "string" || ${initial === undefined ? "json.length" : "new TextEncoder().encode(json).length"} > ${limit}) throw new Error("Use at most ${limit} ${initial === undefined ? "characters" : "bytes"} of JSON.");
        const { port1, port2 } = new MessageChannel();
        const write = { json };
        const result = new Promise(resolve => write.finish = resolve);
@@ -89,6 +96,7 @@ function frameDocument(
            else if (!writes.length) tome.state = JSON.parse(saved);
            result.finish(result.ok);
          }
+         flushChanges?.();
        };
        parent.postMessage({ type: "tome.save", json }, "*", [port2]);
        writes.push(write);
@@ -103,26 +111,54 @@ function frameDocument(
  </script>${html}`;
 }
 
-export function ExtensionFrame({ entry, view, calls, storage, fill, onOfferDraft }: FrameProps) {
-	const t = useLabels();
-
-	const fullHeight = fill || view === "panel" || view === "session";
-	const readOnly = calls !== undefined;
-	const ref = useRef<HTMLIFrameElement>(null);
+export function ExtensionFrame(props: FrameProps) {
 	const { resolvedTheme, palette, preview } = useTheme();
 	const accent = readableAccent(
 		(preview?.palette ?? palette ?? defaultPalette)[resolvedTheme],
 		resolvedTheme === "dark",
 	);
+	return <SandboxFrame {...props} resolvedTheme={resolvedTheme} accent={accent} />;
+}
+
+export function SandboxFrame({
+	entry,
+	view,
+	calls,
+	storage,
+	fill,
+	onOfferDraft,
+	onWidgetPort,
+	resolvedTheme,
+	accent,
+	guest = false,
+}: FrameProps & { resolvedTheme: string; accent: string; guest?: boolean }) {
+	const t = useLabels();
+	const fullHeight = fill || view === "panel" || view === "session";
+	const readOnly = calls !== undefined;
+	const ref = useRef<HTMLIFrameElement>(null);
 	const [error, setError] = useState(false);
 	const [failed, setFailed] = useState(false);
 	const [initial] = useState({ theme: resolvedTheme, accent });
 	const [draftAllowed] = useState(!!onOfferDraft);
 	const savedState = storage?.initial;
 	const allowDraft = draftAllowed && view === "widget" && !!storage;
+	const live = view === "widget" && !!storage?.live;
+	const review = !guest && view === "widget" && !!storage && !!onWidgetPort;
 	const srcDoc = useMemo(
-		() => frameDocument(view, entry.key, entry.html, initial.theme, initial.accent, calls, savedState, allowDraft),
-		[entry.key, entry.html, view, initial, calls, savedState, allowDraft],
+		() =>
+			frameDocument(
+				view,
+				entry.key,
+				entry.html,
+				initial.theme,
+				initial.accent,
+				calls,
+				savedState,
+				allowDraft,
+				live,
+				review,
+			),
+		[entry.key, entry.html, view, initial, calls, savedState, allowDraft, live, review],
 	);
 	const updateAppearance = () =>
 		ref.current?.contentWindow?.postMessage({ type: "tome.appearance", theme: resolvedTheme, accent }, "*");
@@ -132,6 +168,19 @@ export function ExtensionFrame({ entry, view, calls, storage, fill, onOfferDraft
 			if (event.origin !== "null" || event.source !== ref.current?.contentWindow) return;
 			const data = event.data;
 			if (!data || typeof data !== "object" || !("type" in data)) return;
+			if (guest && data.type === "tome.widget.ready") {
+				event.ports[0]?.postMessage(srcDoc);
+				event.ports[0]?.close();
+				return;
+			}
+			if (data.type === "tome.live") {
+				if (view === "widget" && event.ports[0]) storage?.live?.(event.ports[0]);
+				return;
+			}
+			if (data.type === "tome.widget.owner") {
+				if (review && event.ports[0]) onWidgetPort?.(event.ports[0]);
+				return;
+			}
 			if (data.type === "tome.offerDraft") {
 				if (storage && view === "widget" && onOfferDraft) onOfferDraft("text" in data ? data.text : undefined);
 				return;
@@ -150,7 +199,7 @@ export function ExtensionFrame({ entry, view, calls, storage, fill, onOfferDraft
 			if (readOnly || data.type !== "tome.save") return;
 			const json = "json" in data ? data.json : undefined;
 			const reply = event.ports[0];
-			if (storage && typeof json === "string" && json.length <= maxState && reply) {
+			if (storage && typeof json === "string" && json.length <= maxWidgetStateBytes && reply) {
 				void storage.save(json).then(
 					(ok) => reply.postMessage(ok),
 					() => reply.postMessage(false),
@@ -163,7 +212,7 @@ export function ExtensionFrame({ entry, view, calls, storage, fill, onOfferDraft
 		}
 		window.addEventListener("message", onMessage);
 		return () => window.removeEventListener("message", onMessage);
-	}, [entry.key, fullHeight, readOnly, storage, view, onOfferDraft]);
+	}, [entry.key, fullHeight, readOnly, storage, view, onOfferDraft, guest, srcDoc, review, onWidgetPort]);
 	return (
 		<>
 			<iframe
@@ -173,7 +222,7 @@ export function ExtensionFrame({ entry, view, calls, storage, fill, onOfferDraft
 				title={`${entry.name} ${view}`}
 				sandbox="allow-scripts"
 				referrerPolicy="no-referrer"
-				srcDoc={srcDoc}
+				{...(guest ? { src: "/assets/widget.html" } : { srcDoc })}
 				height={fullHeight ? undefined : 48}
 				className={fullHeight ? "w-full flex-1 min-h-0 border-0" : "block w-full border-0"}
 			/>
@@ -184,13 +233,9 @@ export function ExtensionFrame({ entry, view, calls, storage, fill, onOfferDraft
 			)}
 			{error && (
 				<p role="alert" className="text-sm text-destructive">
-					{storage ? (
-						t("The widget sent invalid state.")
-					) : (
-						<>
-							{t("Could not save changes for")} {entry.name} {t("on this device.")}
-						</>
-					)}
+					{storage
+						? t("The widget sent invalid state.")
+						: t("Could not save changes for {name} on this device.", { name: entry.name })}
 				</p>
 			)}
 		</>

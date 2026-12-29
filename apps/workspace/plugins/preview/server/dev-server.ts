@@ -6,7 +6,7 @@ import { killProcessGroup } from "../../../src/process-group.js";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 import { scrubbedChildEnv } from "../../../src/security.js";
 import { isolatedCommand } from "../../../src/workers/workspace-isolation.js";
 

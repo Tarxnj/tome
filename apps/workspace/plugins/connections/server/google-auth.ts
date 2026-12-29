@@ -1,8 +1,8 @@
-import { raceWithAbort } from "@tome/spine/platform";
-import { isRecord } from "@tome/spine/json";
+import { raceWithAbort } from "@tome/kit/platform";
+import { isRecord } from "@tome/kit/json";
 import { McpSignInRequired } from "@tome/mcp/oauth";
 import { GrantRefresh } from "./app-grants.js";
-import { SignInAttempts } from "@tome/spine/auth/node";
+import { SignInAttempts } from "@tome/kit/auth/node";
 import { Type } from "typebox";
 import {
 	AppRegistrationSchema,

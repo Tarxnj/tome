@@ -3,8 +3,8 @@ import { isGitHubApp, AppRegistrationSchema, type AppRegistration, readSchema } 
 import { beginMcpSignIn, refreshMcpGrant, McpSignInRequired, type McpSignIn } from "@tome/mcp/oauth";
 import { Type, type Static } from "typebox";
 import type { TomeDb } from "../../../src/storage/database.js";
-import { SignInAttempts } from "@tome/spine/auth/node";
-import { HttpError } from "@tome/spine/http";
+import { SignInAttempts } from "@tome/kit/auth/node";
+import { HttpError } from "@tome/kit/http";
 import { assertPublicHttpUrl, type SecretBox } from "../../../src/security.js";
 import { replaceMcpCredentials } from "./connection-store.js";
 import { GrantRefresh } from "./app-grants.js";

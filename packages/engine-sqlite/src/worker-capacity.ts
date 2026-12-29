@@ -1,4 +1,4 @@
-import type { SqliteValue } from "@tome/spine/sqlite";
+import type { SqliteValue } from "@tome/kit/sqlite";
 
 export type BorrowedSlot = { readonly parentRunId: string; readonly owned: boolean };
 

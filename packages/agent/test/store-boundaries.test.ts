@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createModels, fauxAssistantMessage, fauxProvider, type Usage } from "@tome/ai";
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ConversationTranscript } from "../src/conversations/transcript.ts";
 import { defineState } from "../src/conversations/state.ts";

@@ -10,7 +10,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { tryProcessLock } from "@tome/spine/sqlite/node";
+import { tryProcessLock } from "@tome/kit/sqlite/node";
 import { prepareDataDirectory } from "./security.js";
 import { systemErrorCode } from "./system-error.js";
 

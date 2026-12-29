@@ -37,7 +37,7 @@ Kind: function.
 [Source declaration](../../../../../packages/environments/src/conformance/index.ts#L20).
 
 ```ts
-export declare function registerEnvConformance(runner: ConformanceRunner, name: string, withEnv: EnvConformanceProvider, options?: Pick<EnvConformanceOptions, "shell" | "symlinks" | "listFiles">): void;
+export declare function registerEnvConformance(runner: ConformanceRunner, name: string, withEnv: EnvConformanceProvider, options?: Omit<EnvConformanceOptions, "assertions" | "withEnv">): void;
 ```
 
 Referenced declarations: [`ConformanceRunner`](index.md#symbol-conformancerunner), [`EnvConformanceOptions`](contract.md#symbol-envconformanceoptions), [`EnvConformanceProvider`](contract.md#symbol-envconformanceprovider).

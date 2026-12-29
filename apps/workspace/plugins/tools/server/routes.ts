@@ -1,5 +1,5 @@
 import type { AppExtension } from "../../../src/extensions/app-registry.js";
-import { safeDecodeParam, HttpError, sendJson } from "@tome/spine/http";
+import { safeDecodeParam, HttpError, sendJson } from "@tome/kit/http";
 import { WorkspaceUnavailable } from "../../execution/server/remote-workspace.js";
 export const toolsApp: AppExtension = {
 	name: "tools",

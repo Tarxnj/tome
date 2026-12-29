@@ -1,10 +1,10 @@
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { rebaseUpdates, type Update } from "@codemirror/collab";
-import { ChangeSet, Text, type ChangeDesc } from "@codemirror/state";
-import { HttpError } from "@tome/spine/http";
-import type { SqliteExecutor } from "@tome/spine/sqlite";
-import { documentLimit, type TextChanges, type DocumentSync } from "@tome/shared";
-import { changedDocument, checkText, type StoredDocument } from "./documents.js";
+import { ChangeSet, MapMode, Text, type ChangeDesc } from "@codemirror/state";
+import { HttpError } from "@tome/kit/http";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
+import { documentRequestLimit, type TextChanges, type DocumentSync, type DocumentPassage } from "@tome/shared";
+import { changedDocument, checkDocumentLength, checkText, type StoredDocument } from "./documents.js";
 
 const retainedUpdates = 256;
 
@@ -49,7 +49,24 @@ function mapPairs(pairs: Uint8Array, changes: ChangeDesc) {
 	return next;
 }
 
+function insidePair(text: string, at: number) {
+	const code = text.charCodeAt(at);
+	return code >= 0xdc00 && code <= 0xdfff;
+}
+
 function incoming(updates: TextChanges[], text: string, over: HistoryUpdate[], clientID: string) {
+	// The usual one-transaction write validates only the touched boundaries.
+	// Reconstruct the old character boundaries only for a stale or batched editor.
+	if (!over.length && updates.length === 1) {
+		let offset = 0;
+		for (const { from, to, insert } of updates[0] ?? []) {
+			if (from < offset || from > to || to > text.length || insidePair(text, from) || insidePair(text, to))
+				throw new HttpError(400, "Invalid edit range.");
+			checkText(insert);
+			offset = to;
+		}
+		return [{ changes: ChangeSet.of(updates[0] ?? [], text.length), clientID }];
+	}
 	let pairs = new Uint8Array(text.length);
 	for (const match of text.matchAll(lowSurrogate)) pairs[match.index] = 1;
 	for (const { changes, removedPairs } of over.toReversed()) {
@@ -65,7 +82,7 @@ function incoming(updates: TextChanges[], text: string, over: HistoryUpdate[], c
 			offset = to;
 		}
 		const changes = ChangeSet.of(splices, pairs.length);
-		if (changes.newLength > documentLimit) throw new HttpError(413, "Document too long.");
+		checkDocumentLength(changes.newLength);
 		if (index + 1 < updates.length) {
 			pairs = mapPairs(pairs, changes);
 			changes.iterChanges((_from, _to, start, _end, insert) => {
@@ -91,9 +108,9 @@ export async function commitUpdates(
 ) {
 	let text = Text.of(doc.text.split("\n"));
 	for (const { changes, clientID } of updates) {
+		checkDocumentLength(changes.newLength);
 		const stored = encode(changes, text);
 		text = changes.apply(text);
-		checkText(text.toString());
 		await tx.run(
 			"INSERT INTO tome_app_document_updates(document,version,base_token,client,batch,changes) VALUES(?,?,?,?,?,?)",
 			doc.id,
@@ -122,11 +139,12 @@ export async function commitUpdates(
 		SELECT max(version) FROM (
 			SELECT version,sum(length(CAST(changes AS BLOB))) OVER (ORDER BY version DESC) AS bytes
 			FROM tome_app_document_updates WHERE document=?
-		) WHERE bytes>2097152
+		) WHERE bytes>?
 	),0))`,
 		doc.id,
 		doc.version - retainedUpdates,
 		doc.id,
+		2 * documentRequestLimit,
 	);
 }
 
@@ -142,6 +160,47 @@ async function changesAfter(tx: SqliteExecutor, doc: StoredDocument, version: nu
 		: [];
 	if (rows.length !== behind) throw changedDocument();
 	return rows;
+}
+
+// Follow the code unit after a boundary until it is removed or reaches the current text.
+// This checks two offsets without reconstructing every prior document.
+function cutsPair(offset: number, updates: HistoryUpdate[], text: string) {
+	for (const { changes, removedPairs } of updates) {
+		const next = changes.mapPos(offset, 1, MapMode.TrackAfter);
+		if (next === null) return removedPairs?.includes(offset);
+		offset = next;
+	}
+	return insidePair(text, offset);
+}
+
+// Include insertions between surviving characters. Replacing all the selected characters
+// deletes the reference, even when the replacement has exactly the same spelling.
+export async function followPassage(
+	tx: SqliteExecutor,
+	doc: StoredDocument,
+	version: number,
+	{ from, to }: DocumentPassage,
+) {
+	const over = (await changesAfter(tx, doc, version)).map(decode);
+	const length = over[0]?.changes.length ?? doc.text.length;
+	if (from >= to || to > length) throw new HttpError(400, "Choose a nonempty passage within the document.");
+	if (cutsPair(from, over, doc.text) || cutsPair(to, over, doc.text))
+		throw new HttpError(400, "Choose whole characters.");
+	let span = ChangeSet.empty(length).desc;
+	for (const { changes } of over) span = span.composeDesc(changes);
+	let first = Infinity;
+	let end = 0;
+	let kept = 0;
+	span.iterGaps((old, current, count) => {
+		const start = Math.max(old, from);
+		const stop = Math.min(old + count, to);
+		if (start >= stop) return;
+		kept += stop - start;
+		first = Math.min(first, current + start - old);
+		end = current + stop - old;
+	});
+	if (!kept) return null;
+	return { passage: { from: first, to: end }, unchanged: kept === to - from && end - first === kept };
 }
 
 // Walk the surviving passage back through intervening edits. A new copy of the same words

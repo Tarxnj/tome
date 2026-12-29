@@ -2,7 +2,7 @@ import { captureSignalTargets, validateProgressAddress, validateSignalAddress } 
 import { snapshotProgress } from "./history-validation.ts";
 import { compareRecordKeys } from "@tome/core/engine";
 import type { SignalBufferOutcome } from "./conversation-store.ts";
-import { copyJson, type JsonValue } from "@tome/spine/json";
+import { copyJson, type JsonValue } from "@tome/kit/json";
 import type { ConversationId } from "../conversations/record-ids.ts";
 import type { StreamProgressPayload, StreamProgressRecord } from "../conversations/conversation-records.ts";
 import type { MemoryRecords } from "./memory-records.ts";

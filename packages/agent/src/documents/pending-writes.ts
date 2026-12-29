@@ -1,6 +1,6 @@
-import { detachOnce, ListenerSet } from "@tome/spine/observer";
-import { jsonEqual } from "@tome/spine/json";
-import type { SnapshotSource } from "@tome/spine/state";
+import { detachOnce, ListenerSet } from "@tome/kit/observer";
+import { jsonEqual } from "@tome/kit/json";
+import type { SnapshotSource } from "@tome/kit/state";
 import type { DocumentStorage, StoredDocument } from "./document-contracts.ts";
 import { documentKey } from "./document-records.ts";
 

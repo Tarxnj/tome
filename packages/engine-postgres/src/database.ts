@@ -1,5 +1,5 @@
-import { closeOnce, notifyObserver } from "@tome/spine/observer";
-import { scheduleDeadline } from "@tome/spine/platform";
+import { closeOnce, notifyObserver } from "@tome/kit/observer";
+import { scheduleDeadline } from "@tome/kit/platform";
 import type { PostgresExecutor, PostgresValue } from "@tome/core/engine";
 export type { PostgresExecutor, PostgresQueryResult, PostgresValue } from "@tome/core/engine";
 

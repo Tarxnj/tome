@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { readSchema, StepTimingSchema, type StepTiming, type TraceSummary } from "@tome/shared";
-import { SqliteRecorder } from "@tome/spine/diagnostics/node";
-import { HttpError } from "@tome/spine/http";
+import { SqliteRecorder } from "@tome/kit/diagnostics/node";
+import { HttpError } from "@tome/kit/http";
 import type { TomeDb } from "../../../src/storage/database.js";
 import { timingKey, stepTelemetry } from "./step-timing.js";
 

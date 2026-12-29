@@ -65,7 +65,7 @@ The defaults use an in-memory conversation store and in-process engine. Their st
 
 ## Configure ownership and platform
 
-`createRuntime()` requires `models`, either a collection or a getter. `agents` and `extensions` register definitions at startup. `settings` sets default agent behavior; an agent's configuration can override it. `env` supplies file and shell capabilities, directly or through a resolver. `telemetry` records operations. If an adapter throws, [telemetry isolation](../telemetry/docs/spec.md#adapter-failure-handling) preserves the operation’s result. `onReport` receives runtime diagnostics. `workflows` and `activities` register custom durable work.
+`createRuntime()` requires `models`, either a collection or a getter. `agents` and `extensions` register definitions at startup. `settings` sets default agent behavior; an agent's configuration can override it. `env` supplies file and shell capabilities, directly or through a resolver. `telemetry` records operations. If an adapter throws, [telemetry isolation](../telemetry/docs/spec.md#adapter-failure-handling) preserves the operation’s result. `onReport` receives runtime diagnostics. To inspect a request, supply `onPrompt(observation)`. It receives the conversation, run, step, attempt, model, time and the result of `describePrompt` after request hooks and before provider encoding. The optional callback is awaited. Its failures go to `onReport` and leave the model call intact. Keep it fast and limit access to its output. The observer excludes user messages and tool results but prompt sections can quote personal data. `redactPromptSecrets` masks common credential patterns only. `workflows` and `activities` register custom durable work.
 
 The runtime closes a store or engine that it creates. An injected `store` or `engine` stays caller-owned unless `ownsStore` or `ownsEngine` is true. Close the runtime before closing its adapters or execution environment. A supplied `env` remains caller-owned. Stop watches and subscriptions when their consumer ends.
 
@@ -78,6 +78,8 @@ Pass either `extensions` or `registry` to `createRuntime`. If you need to change
 With `defineAgent()`, list the extensions that agent can use in `extensions`. Installing an extension in the registry alone does not give it to every agent. Use `registry.reload([replacement])` to update a definition under the same name. The next turn uses the replacement. If validation fails, the previous version stays active. Use `registry.uninstall(name)` to remove the current registration. A loader that owns a particular definition can call `registry.uninstall(definition)` instead. That returns `false` if a newer definition has taken its place.
 
 `runtime.reloadAgent(blueprint)` updates the extensions without rewriting existing conversations. Use `conversations: "matching"` to target chats with that agent name, or pass a list of conversation IDs. Each existing ID is updated once. `preserveFields` keeps the selected settings as they stand when the store applies the update.
+
+For prompt attribution, pass the resolved agent from the same turn to `describePrompt(messages, agent)`. It keeps the names of the extensions that provided its tools and sections even when a later reload reuses those registrations.
 
 Use `defineTool()` to declare a typed tool with a TypeBox schema. Mark side-effecting tools `replay: "unsafe"` (the default) so `tool.exec` guards them with durable started and done memos across worker crashes. Mark pure or idempotent tools `replay: "safe"` to allow execution again after an uncommitted interruption.
 
@@ -122,7 +124,7 @@ Keep `cancel` callbacks idempotent. The runtime skips a callback after it saves 
 
 Tools receive `ToolExecutionApi`, which supports bounded streaming output (`api.output`, `api.outputWindow`), runtime diagnostics (`api.diagnostic`), structured output validation (`structuredOutputSchema`), persisted entry inspection (`api.entry`, `api.entries`), per-call replay memos (`api.getMemo`, `api.putMemo`), typed conversation state (`api.readState`, `api.writeState`, `api.updateState`), owned child workflows (`api.runWorkflow`), and synchronous or non-blocking nested tool calls (`api.executeTool(..., { wait: false })`). For built-in file, shell, tool-search, QuickJS codemode, and image-fitting extensions, see [packages/tools/README.md](../tools/README.md).
 
-Keep the execution API inside the tool callback. Await state and memo writes before returning. The runtime closes those writes, progress reporting and child launches when the call settles. A stored completion identifies the original tool and call even when a worker reconnects. See the [runtime contract](../../docs/runtime-contract.md).
+Keep the execution API inside the tool callback. Await state and memo writes before returning. The runtime closes those writes, progress reporting and child launches when the call settles. A cancellation during setup prevents the runtime from starting `execute`. When a parked tool needs cleanup, `cancel` receives its own API. Finish cleanup writes before returning from `cancel`. A stored completion identifies the original tool and call even when a worker reconnects. See the [runtime contract](../../docs/runtime-contract.md).
 
 Use `const result = await api.executeTool("readNote", {}, ctx, { namespace: "notes", key: "load-note" })` to call a member of one extension group. Inspect `result.structured` and `result.structuredOutput` for typed tool data, or read the output blocks and diagnostics. Reuse the same explicit key and request to rejoin the call after a wake. See [connecting an app](../../docs/building-an-agent.md#call-a-tool-while-an-app-connects).
 
@@ -130,7 +132,7 @@ Set `toolExecution: "sequential"` on the agent or `executionMode: "sequential"` 
 
 ### Reload a trusted module
 
-Use `loadExtensionModule(path)` for an explicit import. `watchExtensionModules({ registry, paths })` installs an initial set and watches its entry files and relative ESM imports. Both are available from `@tome/agent/hot-reload/node`. For services without a registry, [watch trusted modules directly with spine](../spine/README.md#watch-trusted-local-modules).
+Use `loadExtensionModule(path)` for an explicit import. `watchExtensionModules({ registry, paths })` installs an initial set and watches its entry files and relative ESM imports. Both are available from `@tome/agent/hot-reload/node`. For services without a registry, [watch trusted modules directly with kit](../kit/README.md#watch-trusted-local-modules).
 
 After the initial load, if a new relative import fails, fixing or creating that helper triggers another reload. The previous generation stays installed during the repair. Call `watcher.close()` when the host stops. Pending and future reloads reject immediately, even if an import is still running. Its result is discarded. To provide the same shutdown boundary to `createExtensionReloader` directly, pass an `AbortSignal` as `signal`.
 
@@ -141,6 +143,21 @@ Each wrapper needs a nonblank tool name or section key. The registry checks that
 Importing code can produce side effects. Only watch files controlled by trusted authors. Restart for package dependency changes.
 
 The first declaration of a namespace specifies whether its tools are still connecting. Explicit tool and extension groups take precedence over a declared name prefix. [Nested calls](../../docs/building-an-agent.md#call-a-tool-while-an-app-connects)
+
+### Render a prompt with arguments
+
+Use `renderPromptTemplate` from `@tome/agent/prompts` to expand a reviewed template. The helper accepts a string of arguments or the result of `parsePromptArguments`. Positional indices start at one. Named values use `name=value`. Single quotes group words at the start of an argument or immediately after `=`. Apostrophes in words such as `don't` are literal. Use double quotes for a group that contains an apostrophe. A default applies to a missing value, including a missing slice. An explicit empty string stays empty.
+
+```ts
+import { renderPromptTemplate } from "@tome/agent/prompts";
+
+const text = renderPromptTemplate("Check {{1}} for {{audience|maintainers}}. Cover {{2..}}.", '"the build" tests logs');
+console.log(text); // Check the build for maintainers. Cover tests logs.
+```
+
+For selections such as file or chat names, call `parsePromptArguments(input, selections)`. Supply each `{ start, text }` in order. The zero-based `start` is a UTF-16 offset into the original input. Selected text stays together inside its value, including spaces, quotes and equals signs. Pass the returned arguments to `renderPromptTemplate`. The renderer checks that the template uses every selected parameter. An outdated or omitted selection raises `PromptTemplateError` with code `invalid-arguments`.
+
+The parser accepts 64 arguments and 16,384 input characters. Each template is limited to 16,384 characters and each result to 32,768. `PromptTemplateError.code` distinguishes invalid arguments, invalid syntax, missing arguments and size limits. Substitution happens once. A value containing `{{another}}` remains literal. See the [workspace template guide](../../apps/workspace/docs/connections-and-skills.md#prompt-templates) for quoting and slice syntax.
 
 ## Answer and hook boundaries
 
@@ -236,6 +253,10 @@ Register `agents: [blueprint]` when creating a persistent runtime. Use `runtime.
 
 Use `whenBusy: "followUp"` to queue an input behind the active turn. You can omit this option for the same behavior. The built-in stores reject [malformed drafts](../../docs/runtime-contract.md#atomic-message-admission-and-host-state) before running a state update. Store adapters can use `validateSubmissionDraft` from `@tome/agent/store/records` to check the same contract.
 
+Use `submission.wait(context)` to wait for a saved result. Cancelling the wait leaves the submission intact. Both caller cancellation and runtime shutdown interrupt the wait even during its first storage read. To withdraw a queued input, call `submission.abort()`.
+
+The runtime rejects requests that arrive with a cancelled context before changing conversation settings or state, creating a fork, submitting or withdrawing input, or delivering a signal. Cancellation cannot undo a write or signal the runtime has already accepted.
+
 Cancelling a delegation withdraws its queued input. Once the input starts, cancellation targets the run that accepted it. A job ahead of the delegation can continue.
 
 SQLite and PostgreSQL save the submission ID in the parent when they admit the input. If cancellation wins before admission, `spawnSubagent()` rejects with `AbortError` and the store rolls back the input. When a recovered parent finishes, it cancels any owned delegation that still has no admitted input. For memory stores and adapters without transactions, cancel on the worker that started the delegation. That worker waits for the submission ID before it requests cancellation. If the parent fails to save the ID after admission, `spawnSubagent()` reports the write error. The worker keeps the ID so the parent can still wait for the child, cancel its input or recover the result with `parent.subagents()`.
@@ -244,7 +265,7 @@ Each new assistant entry records its run ID in `data.runId`. The runtime keeps t
 
 Use a stable submission `requestId` for one incoming message. Request IDs, store idempotency keys and memo scope keys must be non-empty, well-formed Unicode without NUL. Retries of the same type return the saved submission. Switching between `input`, `continue` and `write` with that ID in the same conversation raises `TypeError`. On the memory, SQLite and PostgreSQL stores, `conv.submitWithState(draft, async tx => ...)` updates conversation state and admits the submission in one transaction. Duplicates skip the callback. Rejected admission and callback errors roll back both changes. The callback exposes only `getState`, `putState`, and `updateState`, with conversation IDs.
 
-`SqliteConversationStore.transaction(async ({ store, sql, sequence }) => ...)` combines application SQL and conversation operations in one commit. Call only the supplied handles inside either callback. An application owns any external outbox dispatcher and receiver idempotency. See [atomic admission and host transactions](../../docs/runtime-contract.md#atomic-message-admission-and-host-state) for examples and limits.
+`SqliteConversationStore.transaction(async ({ store, sql, sequence }) => ...)` combines application SQL and conversation operations in one commit. Use the supplied handles only inside the callback. If a database adapter retries a transaction, the store runs the previous attempt's rollback handlers before it calls you again. Only the committed attempt runs its commit handlers. Keep external delivery in an outbox and deduplicate messages at the receiver. See [atomic admission and host transactions](../../docs/runtime-contract.md#atomic-message-admission-and-host-state) for examples and limits.
 
 ## Connecting a durable engine
 
@@ -278,6 +299,8 @@ Use normal writes for durable changes. Application code can explicitly buffer [r
 
 ## Conversation views
 
+Use `conv.subscribe(listener)` for live events in one conversation or `runtime.subscribe(listener)` for all conversations. The built-in `LiveStreamHub` gives each listener its own copy. Edits to a streamed message cannot change another listener's value, the submission receipt or the saved reply. A custom `LiveStreamSink` must isolate its listeners.
+
 Create one `ConversationTranscript` per conversation. Its `window` gives the next snapshot or watch request. On first open it asks for the newest page. After a merge it includes an exclusive `after` cursor. The request limit is the transcript page size, capped at 10,000.
 
 ```ts
@@ -295,11 +318,21 @@ async function catchUp() {
 }
 ```
 
-Call `catchUp()` on open and on reconnect. To follow active work, merge `watch.value` and subsequent updates from `await conv.watchView(transcript.window)`. If more than a page arrived while the client was away, the watch returns the first unread page and then follows the newest entries. Use `fillGap` to read any intervening rows. Pass a loader that calls `conv.entries(query, limit, undefined, context)`. Merge ascending, complete windows of committed entries. The transcript reuses its items for a window it already covers. Use `loadEarlier(context)` at the start of history and `fillGap(item, context)` between windows. A gap covers IDs strictly between `after` and `upTo`. A gap before a visible row uses that row’s ID as its upper label. An empty tail uses the next ID after its cursor and keeps that label when rows arrive there. The loader skips ranges already known to be empty, so the size of a gap does not tell you how many messages will load. Older empty snapshots leave the current view intact.
+Call `catchUp()` to load the newest page on first open. On reconnect it reads all entries after the saved cursor in order. A snapshot follows the store's continuation cursor if one scan returns fewer rows than requested.
 
-`await conv.watchView({ limit, after, namespaces, pollIntervalMs })` acquires a full-value conversation view before delivering updates through a native watch. It includes committed entries, usage, active run, selected state namespaces, and a `live` field combining local events with the persisted assistant and tool progress of the active run. `observeView(observer, options)` exposes the same values through `NativeObserver`. Slow listeners receive the newest pending full value; callbacks never overlap. Stop or detach to release the subscription.
+To follow active work, merge `watch.value` and subsequent updates from `await conv.watchView(transcript.window)`. If more than a page arrived while the client was away, the watch returns the first unread page and then follows the newest entries.
 
-Native SQLite views read committed fields in one read transaction and refresh after successful commits on that store handle, including direct `store.transaction` writes. On persistent SQLite databases, views also poll the database observation revision (`pollIntervalMs`, default 200 ms; pass `0` to disable polling) so committed writes from other processes or separate store handles arrive automatically. Runtime stream/state events also refresh views. Stores without `readTransaction` retain their own read consistency; stores without `subscribeCommits` require runtime notifications. Views use full values rather than a patch protocol; reconnect by acquiring a new view and merging its snapshot into `ConversationTranscript`. After a restart the last persisted batch is available through `conv.liveProgress()`. A tool keeps its saved progress until its result or park commits. Finalization clears progress records. The default `commit_and_retry` policy commits an interrupted draft and starts a fresh provider request when retries remain.
+Use `conv.watchView({ limit: 50, retain: 20 })` to start with the newest 20 entries. The view grows to 50 entries, then drops back to the newest 20 when another entry arrives. With an `after` cursor, the first page starts after that cursor and can contain up to `limit` entries. Each watch has its own bounds. Set `retain` to a whole number between 1 and `limit` or omit it to keep a fixed limit.
+
+Merge ascending, complete windows of committed entries. Use `loadEarlier(context)` at the start of history and `fillGap(item, context)` between windows. The transcript keeps each visible entry object and each gap object whose bounds stay the same. A renderer can use these objects as scroll anchors. Older empty snapshots leave the view intact.
+
+A gap covers IDs strictly between `after` and `upTo`. The upper label is the first visible row's ID. An empty tail uses the next ID after its cursor and keeps that label when rows arrive there. The loader skips ranges already known to be empty, so the size of a gap does not tell you how many messages will load.
+
+`await conv.watchView({ limit, retain, after, namespaces, pollIntervalMs })` returns a native watch. Its initial value includes committed entries, usage, the active run and the selected state namespaces. The `live` field combines local events with saved assistant and tool progress for the active run. `observeView(observer, options)` exposes the same values through `NativeObserver`. Call `start` after reading the initial value. If the source closes before the watch starts, the watch closes without waiting for a listener. An active listener receives pending updates before a normal shutdown. Slow listeners receive the newest pending full value. Callbacks never overlap. Stop or detach to release the subscription.
+
+Native SQLite views read committed fields in one transaction and refresh after commits on that store handle, including direct `store.transaction` writes. Views poll the database revision every 200 ms to discover commits from other processes or handles. Set `pollIntervalMs: 0` to disable polling. Stream and state events also refresh the view. Other adapters control read consistency through `readTransaction` and local commit notifications through `subscribeCommits`.
+
+After a restart, `conv.liveProgress()` returns the last saved batch. A tool keeps its saved progress until its result or park commits. Finalization clears progress records. The default `commit_and_retry` policy commits an interrupted draft and starts a fresh provider request when retries remain.
 
 `runtime.watchDocument(identity)`, `runtime.watchDocuments(query)` and `runtime.watchTaskTree(runId)` acquire committed full-value views with resumable cursors by default. For replaceable progress on the same store, use [live document reads and watches](docs/observation.md#show-unsaved-progress). Native SQLite readers discover commits from other handles/processes; memory revisions remain process-local. Read-only standalone viewers can use the root `watchDocument(store, ...)` and `watchTaskTree(engine, ...)` exports without starting a runtime. See [committed document and task views](docs/observation.md) for retirement, retention/reset and backend contracts.
 
@@ -321,6 +354,17 @@ export async function loadConversation(store: ConversationStore, raw: unknown) {
 ```
 
 The constructor checks the number. The store checks whether the conversation exists. Check the caller's access before you return a record.
+
+## Reconcile offline conversation copies
+
+Open `openConversationHistory(db, { session, replica, authorize })` from `@tome/agent/store` on each device. Use the same private session ID and a different replica name for each device. The application authenticates its peer and authorizes exporting the selected conversation and its ancestors.
+
+1. Save an idle conversation with `history.save(store, chatId, { expected: null, id: editId })`. Retain the returned commit ID. Use it as `expected` for your next edit. Reuse an edit ID only to retry the same snapshot.
+2. Send `history.synchronize(exchange)` over a private authenticated connection. The remote handler calls its own `history.exchange(bundle, signal)`. No transaction spans the network.
+3. When `read()` returns `conflict`, present both histories. Call `resolve({ expected: heads.map(h => h.id), keep: chosen.id })` after the user chooses. A further edit requires a new decision. Synchronize again to share the resolution.
+4. Call `restore(store, chosen.id)` to import the chosen archive. A repeated restore of the same content returns the existing local conversation. If a saved import refers to a missing conversation, the restore stops and reports the missing record. A different branch restores separately. The original history remains available.
+
+The archive includes saved state, transcript entries and usage. It can contain private data. Transfer project files separately. Restoring a transcript does not restart tools or processes. See the [two-device test](test/offline-conversation.test.ts) and [history limits](../kit/README.md#synchronize-disconnected-histories).
 
 ## Find work across conversations
 

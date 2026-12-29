@@ -149,7 +149,7 @@ export async function readChannelDetail({
 			? await readModelTimeout(db, channel.runtimeConversationId, messages)
 			: undefined;
 	const context = await conv?.readState(AgentContextState);
-	const assigned = onMachine(agent, context?.machine);
+	const assigned = onMachine(db, agent, context?.machine);
 	return {
 		readOnly: context?.readOnly ?? false,
 		...(timeout && { modelTimeout: timeout }),

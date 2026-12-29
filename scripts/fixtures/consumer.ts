@@ -23,7 +23,7 @@ import type {
 import { createModels, fauxProvider, Type, type AuthEvent } from "@tome/ai";
 import type { OAuthDeviceCodeInfo } from "@tome/ai/oauth";
 import { CodemodeSandbox } from "@tome/codemode";
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
 import type {
 	ActivityContext,
 	DurableEngine,
@@ -56,8 +56,8 @@ const approvalSignal = defineSignal({
 });
 const approvalValidator: SignalValidator<{ approved: boolean }> = approvalSignal;
 const sampleNotify: SubmissionNotify = { runId: "orch-1", key: "k1", signal: SUBMISSION_SETTLED_SIGNAL };
-const sampleSettledSignal: EngineJsonValue = null as unknown as SubmissionSettledSignal;
-void [approvalValidator, SignalValidationError, sampleNotify, sampleSettledSignal];
+const settledPayload = (signal: SubmissionSettledSignal): EngineJsonValue => signal;
+void [approvalValidator, SignalValidationError, sampleNotify, settledPayload];
 
 const deviceEvent = (info: OAuthDeviceCodeInfo): AuthEvent => ({ ...info, type: "device_code" });
 void deviceEvent;

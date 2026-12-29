@@ -1,4 +1,4 @@
-import { isRecord } from "@tome/spine/json";
+import { isRecord } from "@tome/kit/json";
 import { isEngineKey } from "./run-record.ts";
 import type { EngineJsonValue } from "./durable-engine.ts";
 
@@ -383,12 +383,11 @@ export function nextScheduleRun(spec: ScheduleSpec, afterMs: number): number {
 	const parsed = parseCronExpression(spec.expression);
 	const timezone = spec.timezone ?? "UTC";
 	const startParts = readZonedParts(afterMs, timezone);
-	const sameStartWallClock = (parts: ZonedParts): boolean =>
+	const repeatsLocalTime = (parts: ZonedParts): boolean =>
 		parts.year === startParts.year &&
 		parts.month === startParts.month &&
 		parts.day === startParts.day &&
-		parts.hour === startParts.hour &&
-		parts.minute === startParts.minute;
+		(parts.hour < startParts.hour || (parts.hour === startParts.hour && parts.minute <= startParts.minute));
 	const start = Math.floor(afterMs / MINUTE_MS) * MINUTE_MS + MINUTE_MS;
 	const deadline = start + MAX_CRON_SEARCH_YEARS * 366 * 24 * HOUR_MS;
 
@@ -410,7 +409,7 @@ export function nextScheduleRun(spec: ScheduleSpec, afterMs: number): number {
 			cursor += (60 - parts.minute) * MINUTE_MS;
 			continue;
 		}
-		if (!parsed.minutes.has(parts.minute) || sameStartWallClock(parts)) {
+		if (!parsed.minutes.has(parts.minute) || repeatsLocalTime(parts)) {
 			cursor += MINUTE_MS;
 			continue;
 		}

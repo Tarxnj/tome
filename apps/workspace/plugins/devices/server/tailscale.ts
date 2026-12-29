@@ -3,8 +3,8 @@ import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { isRecord } from "@tome/spine/json";
-import { HttpError } from "@tome/spine/http";
+import { isRecord } from "@tome/kit/json";
+import { HttpError } from "@tome/kit/http";
 import { TailscaleApprovalSchema, trySchema, type TailscaleSettings, type TailscaleAction } from "@tome/shared";
 import { operatorSetup, requestOperator } from "./tailscale-operator.js";
 

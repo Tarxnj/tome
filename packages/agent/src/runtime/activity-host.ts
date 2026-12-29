@@ -1,6 +1,6 @@
-import { raceWithAbort, randomUUID } from "@tome/spine/platform";
+import { raceWithAbort, randomUUID } from "@tome/kit/platform";
 import { cleanupSessionResources, type Models } from "@tome/ai";
-import { BACKGROUND_CONTEXT, withAbortSignal, withTelemetry, type Context } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT, withAbortSignal, withTelemetry, type Context } from "@tome/kit/context";
 import type { ExecutionEnv } from "@tome/environments";
 import {
 	isolateTelemetry,
@@ -52,6 +52,7 @@ export interface ActivityHost {
 	readonly now: () => number;
 	readonly report: (error: unknown, info: ReportInfo, context?: Context) => void;
 	readonly telemetry: TelemetryContext;
+	readonly onPrompt?: RuntimeOptions["onPrompt"];
 	readonly contextCache: ContextCache;
 	readonly providerSessionIds: Set<string>;
 	resolveAgent(conversationId: ConversationId, context?: Context): Promise<ResolvedAgent>;
@@ -90,6 +91,7 @@ export type CreateActivityHostOptions<T extends ToolRegistration = ToolRegistrat
 	readonly stream: LiveStreamSink;
 	readonly models: () => Models;
 	readonly registry: RegistryReader<T>;
+	readonly onPrompt?: RuntimeOptions<T>["onPrompt"];
 	readonly prepareTools?: RuntimeOptions<T>["prepareTools"];
 	readonly env?:
 		| ExecutionEnv
@@ -239,6 +241,7 @@ export function createActivityHost<T extends ToolRegistration = ToolRegistration
 		gateRegistryToken,
 		env: resolveEnv,
 		settings: getSettings,
+		...(options.onPrompt && { onPrompt: options.onPrompt }),
 		now,
 		report,
 		telemetry,

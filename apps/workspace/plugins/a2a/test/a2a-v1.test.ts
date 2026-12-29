@@ -111,6 +111,25 @@ it("admits a nonblocking message, keeps approval local and cancels it", async ()
 	expect(await rpc("CancelTask", { id })).toMatchObject({ error: { code: -32002 } });
 });
 
+it("keeps canceled tasks closed to both older follow-up methods", async () => {
+	model.setResponses([
+		fauxAssistantMessage([fauxToolCall("bash", { command: "echo waiting" }, { id: "waiting" })]),
+		fauxAssistantMessage("Unexpected work"),
+	]);
+	const { id } = (await rpc("SendMessage", { message })).result.task;
+	const followUp = { role: "user", parts: [{ type: "text", text: "Resume the canceled task" }] };
+	expect(await rpc("message/send", { message: { ...followUp, taskId: id } }, "0.3")).toMatchObject({
+		error: { code: -32004 },
+	});
+	expect(await rpc("CancelTask", { id })).toMatchObject({ result: { status: { state: "TASK_STATE_CANCELED" } } });
+	expect(await rpc("tasks/send", { id, message: followUp }, "0.3")).toMatchObject({ error: { code: -32004 } });
+	expect(await rpc("message/send", { message: { ...followUp, taskId: id } }, "0.3")).toMatchObject({
+		error: { code: -32004 },
+	});
+	const detail = await host.runtime.getChannelDetail(id);
+	expect(detail?.messages.map((item) => item.content)).not.toContain("Resume the canceled task");
+});
+
 it("chooses an advertised v1 interface, polls, accepts direct messages and refreshes to a legacy peer", async () => {
 	const calls: unknown[] = [];
 	let legacy = false;

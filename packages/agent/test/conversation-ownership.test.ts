@@ -9,8 +9,8 @@ import {
 	createContextKey,
 	withAbortSignal,
 	withContextValue,
-} from "@tome/spine/context";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+} from "@tome/kit/context";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { SqliteDurableEngine } from "@tome/engine-sqlite";
 import { describe, expect, it, vi } from "vitest";
 import {

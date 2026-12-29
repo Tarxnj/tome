@@ -31,7 +31,7 @@ export function ReportTable({ snapshot }: { snapshot: ReportSnapshot }) {
 				</Button>
 			</div>
 			<div className="max-h-[50dvh] min-w-0 overflow-auto rounded-xl border border-border">
-				<table aria-label={t("table")} className="w-full text-left text-sm tabular-nums @max-lg:block">
+				<table aria-label={t("table")} className="w-full text-start text-sm tabular-nums @max-lg:block">
 					<thead className="sticky top-0 bg-secondary text-xs text-muted-foreground @max-lg:sr-only">
 						<tr>
 							{columns.map((label) => (

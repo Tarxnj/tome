@@ -2,11 +2,41 @@ import { join } from "node:path";
 import { existsSync } from "node:fs";
 import { conversationId } from "@tome/agent";
 import { fauxAssistantMessage, fauxToolCall, getCurrentTools } from "@tome/ai";
-import { it, expect } from "vitest";
-import { startServer } from "../../../test/host/fixtures/test-server.js";
+import { it, expect, vi } from "vitest";
+import { startServer, waitFor } from "../../../test/host/fixtures/test-server.js";
 import { expectPresent } from "../../../../../test/expect-present.ts";
 import { AgentContextState, type AgentContextValue } from "../../../src/agent-context.js";
 import { approvalScope } from "../server/policy.js";
+
+it("keeps a pending action one-time when the administrator locks confirmation during review", async () => {
+	const { server, faux, api } = await startServer();
+	const chat = await server.runtime.createChannel({ agentId: "agent-tome", approvalMode: "ask_always" });
+	faux.setResponses([
+		fauxAssistantMessage([fauxToolCall("write", { path: "draft.txt", content: "notes" }, { id: "review" })]),
+		fauxAssistantMessage("Done."),
+	]);
+	await server.runtime.sendMessage(chat.id, { content: "Write the draft." });
+	const store = server.db.approvals;
+	const pending = await waitFor(async () => (await store.list({ status: "pending", channelId: chat.id }))[0]);
+	const rules = await store.listRules();
+	const policy = vi.spyOn(server.db.policy, "document", "get").mockReturnValue({
+		version: 1,
+		scopes: { workspace: { locks: { askFirst: true } } },
+	});
+	const decide = (decision: string) =>
+		api(`/api/approvals/${pending.id}/decide`, { method: "POST", body: JSON.stringify({ decision }) });
+	try {
+		for (const decision of ["allow_always", "allow_conversation"]) {
+			expect((await decide(decision)).status).toBe(409);
+			expect((await store.get(pending.id))?.status).toBe("pending");
+		}
+		expect((await decide("allow_once")).status).toBe(200);
+		await expect.poll(() => server.runtime.isChannelRunning(chat.id)).toBe(false);
+		expect(await store.listRules()).toEqual(rules);
+	} finally {
+		policy.mockRestore();
+	}
+});
 
 it("rejects a corrupted stored scope rather than turning an exact path into a prefix grant", async () => {
 	const {

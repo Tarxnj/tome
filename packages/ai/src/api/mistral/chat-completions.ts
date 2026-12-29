@@ -1,7 +1,7 @@
 import { streamObserver, ResponseObserverError } from "../../internal/stream-cleanup.ts";
 import { requestPayload } from "../../internal/request-payload.ts";
 import { pendingAssistantMessage } from "../../internal/assistant-message.ts";
-import { clampThinkingLevel } from "../../model-registry.ts";
+import { clampThinkingLevel } from "../../internal/thinking.ts";
 import type { SimpleStreamOptions, StreamFunction } from "../../types.ts";
 import { AssistantMessageEventStream } from "../../utils/event-stream.ts";
 import { resolveTranscript } from "../../utils/transcript.ts";

@@ -85,8 +85,18 @@ export async function checkQueuedAttachments(browser) {
 		for (const name of files) assert.equal(await button(`Remove ${name}`).count(), 1);
 		assert.equal(await field.inputValue(), combined);
 		assert.equal(await queue.count(), 0);
+		await field.press("Alt+Enter");
+		await row.waitFor();
+		await button("Stop").click();
+		const unsent = page.getByRole("region", { name: "Unsent messages" });
+		await unsent.getByText("Not sent", { exact: true }).waitFor();
 		gate.resolve();
-		await page.getByText("Ready for your files.", { exact: true }).waitFor();
+		assert.equal(await field.inputValue(), "", "Never restore a message without its files.");
+		await unsent.locator("summary").click();
+		await unsent.getByRole("button", { name: "Add to draft" }).click();
+		for (const name of files) await button(`Remove ${name}`).waitFor();
+		assert.equal(await field.inputValue(), combined);
+		assert.equal(await page.getByText("Ready for your files.", { exact: true }).count(), 0);
 		await collectPage(page);
 	} finally {
 		gate.resolve();

@@ -1,10 +1,11 @@
+import type { DocumentSelection } from "@/extensions/conversation-views";
 import { useLabels } from "@/lib/language";
 import { noteAudience, useOfflineNotes } from "./offline-notes.js";
 import { notesContract, type NoteChange } from "@tome/shared";
 import { DocumentList } from "./document-list";
 import { notesClient } from "./notes-client";
-import { httpLiveTransport, openLiveResource } from "@tome/spine/live";
-import { bindReact } from "@tome/spine/react";
+import { httpLiveTransport, openLiveResource } from "@tome/kit/live";
+import { bindReact } from "@tome/kit/react";
 
 import { lazy, Suspense, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
@@ -48,7 +49,7 @@ export default function Notes({
 	path: string;
 	guest?: boolean;
 	sharing?: boolean;
-	selection?: { id: string; choose: (id: string) => void } | undefined;
+	selection?: DocumentSelection | undefined;
 }) {
 	const t = useLabels();
 
@@ -153,29 +154,32 @@ export default function Notes({
 		}
 	}
 
-	if (selected)
-		return (
-			<Suspense
-				fallback={
-					<p role="status" className="p-3 text-sm">
-						{t("Opening document…")}
-					</p>
-				}
-			>
-				<LiveDocument
-					key={JSON.stringify([path, selected])}
-					id={selected}
-					path={path}
-					guest={guest}
-					busy={busy || offline}
-					problem={problem}
-					group={documentGroup}
-					back={back}
-					change={change}
-				/>
-			</Suspense>
-		);
-	if (guest && (!group || offline)) return null;
+	const editor = selected ? (
+		<Suspense
+			fallback={
+				<p
+					role="status"
+					className={guest ? "fixed inset-x-4 bottom-4 z-50 rounded-lg bg-popover p-3 text-sm" : "p-3 text-sm"}
+				>
+					{t("Opening document…")}
+				</p>
+			}
+		>
+			<LiveDocument
+				key={JSON.stringify([path, selected])}
+				id={selected}
+				path={path}
+				guest={guest}
+				attach={selection?.attach ?? null}
+				busy={busy || offline}
+				problem={problem}
+				group={documentGroup}
+				back={back}
+				change={change}
+			/>
+		</Suspense>
+	) : null;
+	if (!guest && editor) return editor;
 	const documents = (
 		<DocumentList
 			key={group?.id}
@@ -186,7 +190,7 @@ export default function Notes({
 			change={change}
 		/>
 	);
-	return (
+	const listing = (
 		<section aria-label={t("Notes")} className="min-h-0 flex-1 overflow-auto p-3 text-sm">
 			<header className="mb-3 flex items-center gap-2">
 				<h2 className="font-semibold">{t("Notes")}</h2>
@@ -203,7 +207,7 @@ export default function Notes({
 				)}
 				{!guest && group && (
 					<button
-						className={`${button} ml-auto text-primary`}
+						className={`${button} ms-auto text-primary`}
 						type="button"
 						disabled={busy || offline || !!draft}
 						onClick={() => setCreating(!creating)}
@@ -283,7 +287,12 @@ export default function Notes({
 												access === "read" ||
 												access === "edit"
 											)
-												void change({ id: group.id, revision: group.revision, action: "access", access });
+												void change({
+													id: group.id,
+													revision: group.revision,
+													action: "access",
+													access,
+												});
 										}}
 									>
 										<option value="private">{t("Private")}</option>
@@ -369,7 +378,7 @@ export default function Notes({
 						</p>
 					)}
 					{drafts.edits.map((edit) => (
-						<section key={edit.id} aria-label={t("Local draft")} className="border-l-2 border-border pl-3">
+						<section key={edit.id} aria-label={t("Local draft")} className="border-s-2 border-border ps-3">
 							<p className="text-xs text-muted-foreground">
 								{drafts.syncing ? t("Syncing…") : t("Saved on this device")}
 							</p>
@@ -528,7 +537,7 @@ export default function Notes({
 										))}
 										<button
 											type="button"
-											className={`${button} ml-auto`}
+											className={`${button} ms-auto`}
 											disabled={offline || !!editing}
 											onClick={() => {
 												if (window.confirm(t("Delete this note?")))
@@ -545,5 +554,14 @@ export default function Notes({
 				</fieldset>
 			)}
 		</section>
+	);
+	// The guest editor opens over the list. Keep the opener, scroll position and discussion height intact.
+	return guest ? (
+		<>
+			{group && !offline && listing}
+			{editor}
+		</>
+	) : (
+		listing
 	);
 }

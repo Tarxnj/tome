@@ -10,7 +10,7 @@ After you grant [Work on this device](app-extensions.md#manage-plugins-in-a-chat
 
 `manage_plugin` can validate a draft or queue a plugin change. The host rechecks access and the selected revision before applying a change. The agent needs no additional code review. Normal tool policies still apply. **Waiting for agents to finish** means the change is pending. On your next turn, ask the agent to check `inspect_tome` or look for **Applied** under **This computer**.
 
-Open [Agent instructions](chat-and-voice.md#inspect-agent-instructions) to check the saved system text for the current chat. Compare a project conversation with its helper thread to see which instructions each received.
+Open [Agent instructions](chat-and-voice.md#inspect-agent-instructions) to compare system text, prompt sections and tool schemas across model requests. The recorder observes the effective instructions after request hooks and before provider encoding. A snapshot can include an attempt that failed at the provider. Compare a project conversation with its helper thread to see which instructions each received.
 
 Try “Which tools can you use here, will you ask before acting, and how do I turn a tool off?” The host includes a short guide in the system prompt for a user conversation. Answering these questions needs no extra tool call. The agent can point you to a setting without gaining permission to change it.
 
@@ -43,7 +43,7 @@ For another page, pass `nextStart` back as `start` with the same request. Lists,
 
 1. **Your message.** The [runtime](../src/workspace-runtime.ts) checks that the selected skill is available to this agent. It adds the selected instructions to this turn, resolves permitted file mentions and prepares attachments. Other skills stay out unless you enable [discovery](connections-and-skills.md#choose-who-can-use-a-skill). In that case the model sees a short list of matching command names and summaries and can request one skill's instructions. An [approved project skill](connections-and-skills.md#project-skills) follows the same pattern. The host verifies its path, contents and read permissions again when the model requests it. A guest suggestion that you add to your draft is quoted. File mentions inside quoted lines stay literal.
 2. **Instructions.** The [chat extension](../plugins/chat/server/system-prompt.ts) combines the agent's identity and instructions with the assigned role, workspace, machine and current tools. A read-only assignment is identified here. Tool access is enforced separately by the host.
-3. **Project guidance.** With an allowed read, the [files extension](../plugins/coding/server/project-instructions.ts) looks for `AGENTS.override.md` at the workspace root and falls back to `AGENTS.md` if the override is absent. Each file must fit in 8 KiB. Reading a nested file can add guidance from its path, up to 16 directories and the last 16,384 characters. [Project rules](chat-and-voice.md) cannot grant tool access.
+3. **Project guidance.** With an allowed read, the [files extension](../plugins/coding/server/project-instructions.ts) looks for `AGENTS.override.md` at the workspace root and falls back to `AGENTS.md` if the override is absent. Each file must fit in 8 KiB. Reading a nested file can add guidance from up to 16 directories along its path. The host keeps whole sections, starting with the closest directory, up to 16,384 UTF-16 units. [Project rules](chat-and-voice.md) cannot grant tool access.
 4. **History.** The [framework](../../../packages/agent/src/agents/prompt-builder.ts) records named sections and tool definitions, then records changes as the conversation progresses. It can rebuild the baseline after compaction. The provider may still count earlier messages and instructions toward input tokens.
 5. **Tools.** With [Code Mode](connections-and-skills.md#code-mode), the [request hook](../plugins/coding/server/code-mode.ts) keeps enabled file reads, writes, edits, shell commands, history search, subagent creation and Code Mode directly available. The request separates direct calls from script names. Scripts can also call the listed direct tools when allowed. Use `await searchTools(query)` to find tools and `await describeTool(name)` to check arguments. Disabling Code Mode leaves enabled tools directly available.
 
@@ -61,6 +61,18 @@ For Word and Excel edits the agent receives a path to a working copy in a writab
 
 ## History search
 
-The optional `search_history` tool accepts `query` (1–512 characters), `limit` (1–20, default 8) and `scope`. The default `conversation` searches this chat. Use `workspace` when the user asks to recall earlier chats. The host restricts results to user-started chats with the same profile and project, including the same absence of a project. Active guest grants on either side exclude the match. The tool is unavailable for isolated, delegated or remote work.
+To search with the optional `search_history` tool, pass `query` (1–512 characters). Optionally set `limit` (1–20, default 8) and `scope`. The default `conversation` searches this chat. Use `workspace` when the user asks to recall earlier chats. The host restricts results to user-started chats with the same profile and project, including the same absence of a project. Active guest grants on either side exclude the match. The tool is unavailable for isolated, delegated or remote work.
 
-Results are short quotations of visible messages and tool outcomes. The tool uses the same substring and accent matching as **Search**. They grant no authority to run an action. The tool cannot retrieve saved skill bodies, notes, raw tool payloads or reasoning blocks. Disable the `history` tool group on the host to remove the tool while keeping owner search.
+Results are short quotations of visible messages and tool outcomes. The tool uses the same substring and accent matching as **Search**. In this chat, a result with one original message includes its `entryId`. Workspace results omit these IDs.
+
+To read visible text in the current private chat, omit `query` and pass one `read` object.
+
+| Request                                       | Result                                                                                                     |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `{"read":{"entries":[12,19]}}`                | Up to 20 selected IDs in conversation order. Missing IDs and IDs from other chats contribute no text.      |
+| `{"read":{"from":12,"through":30},"limit":8}` | An inclusive range. Omit `through` for an open end. Continue with `nextEntryId` as `from`.                 |
+| `{"read":{"beforeContext":true},"limit":3}`   | The last three visible entries before the latest context boundary, or an empty list if no boundary exists. |
+
+Each page shares a budget of 6,000 Unicode code points among the requested messages. To continue a long message, pass its ID alone in `entries` and its `nextStart` as `start` inside `read`.
+
+Quotations grant no authority to run an action. The tool cannot retrieve saved skill bodies, notes, raw tool payloads or reasoning blocks. Disable the `history` tool group on the host to remove the tool while keeping owner search.

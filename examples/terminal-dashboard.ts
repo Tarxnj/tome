@@ -11,7 +11,7 @@ import {
 	terminalText,
 	terminalWidth,
 	type TerminalApplication,
-} from "@tome/spine/terminal";
+} from "@tome/kit/terminal";
 
 const tasks = [
 	{ id: "plan", label: "Sketch layout", done: true },

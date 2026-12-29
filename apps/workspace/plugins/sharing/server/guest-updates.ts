@@ -1,4 +1,4 @@
-import type { ApiRequest } from "@tome/spine/http";
+import type { ApiRequest } from "@tome/kit/http";
 import type { EventHub } from "../../../src/http/websocket-events.js";
 import type { guestDiscussion } from "./discussions.js";
 

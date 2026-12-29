@@ -1,4 +1,4 @@
-import { useLabels } from "@/lib/language";
+import { useLabels, useLanguage } from "@/lib/language";
 import { RepositorySchema, type Repository } from "@tome/shared";
 import { Type } from "typebox";
 import { useQuery } from "@tanstack/react-query";
@@ -6,9 +6,11 @@ import { requestData } from "@/lib/http-client";
 
 export function useRepository(project: string, channel: string, busy: boolean, follow = true) {
 	const url = `/api/projects/${encodeURIComponent(project)}/git?channel=${encodeURIComponent(channel)}`;
-	const queryKey = ["repository", url, busy];
-	const query = useQuery({
+	const queryKey = ["repository", project, url, busy];
+	const query = useQuery<Repository | null>({
 		queryKey,
+		// Starting a turn refreshes Git. Keep open discussions and drafts mounted within the same chat.
+		placeholderData: (previous, from) => (from?.queryKey[2] === url ? previous : undefined),
 		queryFn: ({ signal }) => requestData(Type.Union([RepositorySchema, Type.Null()]), url, { signal }),
 		retry: false,
 		staleTime: 0,
@@ -17,7 +19,7 @@ export function useRepository(project: string, channel: string, busy: boolean, f
 	return { url, queryKey, query };
 }
 export function Verification({ repo }: { repo: Repository }) {
-	const t = useLabels();
+	const { t, locale } = useLanguage();
 
 	const { check } = repo;
 	return (
@@ -30,7 +32,7 @@ export function Verification({ repo }: { repo: Repository }) {
 			</span>
 			{check ? (
 				<span
-					title={new Date(check.at).toLocaleString()}
+					title={new Date(check.at).toLocaleString(locale)}
 					className={check.stale ? "text-warning" : check.exitCode === 0 ? "text-success" : "text-destructive"}
 				>
 					{check.label} ·{" "}

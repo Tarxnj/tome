@@ -1,5 +1,5 @@
 import { activityChildren, childLauncher } from "./child-runs.ts";
-import { cloneJson, copyJson, parseJson } from "@tome/spine/json";
+import { cloneJson, copyJson, parseJson } from "@tome/kit/json";
 import { postgresTransaction } from "./transactions.ts";
 import { applyRunMigration, InvalidWorkflowMigration } from "./run-migration.ts";
 
@@ -38,12 +38,12 @@ import {
 	type StepOptions,
 	type WorkflowContext,
 } from "@tome/core/engine";
-import { raceWithAbort } from "@tome/spine/platform";
+import { raceWithAbort } from "@tome/kit/platform";
 import { watchActivityDeadlines } from "@tome/core";
 import { writeOne, toNullableNumber, toNumber } from "./database.ts";
 import { decodePgJournalEntry, type PgJournalRow, type PgRunRow } from "./engine-records.ts";
 import { releaseClaim } from "./run-claim.ts";
-import { CancellationBatch, type ActiveExecution, type ExecutionHost } from "./run-host.ts";
+import { cancellationTransaction, type ActiveExecution, type ExecutionHost } from "./run-host.ts";
 
 class UnknownChildError extends Error {}
 
@@ -52,7 +52,7 @@ type SuspendReason = {
 	readonly missingActivity?: string;
 	readonly wakeAt?: number;
 	readonly waitingSignals?: readonly SignalSubscription[];
-	readonly waitingChildren?: readonly string[];
+	readonly waitingChildren?: { readonly stepKey: string; readonly runIds: readonly string[] };
 };
 
 function holdsLease(row: PgRunRow | undefined, workerId: string, epoch: number): row is PgRunRow {
@@ -235,10 +235,12 @@ export async function executeRun(host: ExecutionHost, row: PgRunRow, exec: Activ
 				}
 				await host.assertNoWaitCycleTx(tx, runId, runIds);
 				for (const id of runIds) {
-					await tx.query(
+					await writeOne(
+						tx,
+						"child wait",
 						`INSERT INTO ${host.prefix}waiters (target_run_id, waiter_run_id, step_key)
 						 VALUES ($1, $2, $3)
-						 ON CONFLICT DO NOTHING`,
+						 ON CONFLICT (target_run_id, waiter_run_id, step_key) DO UPDATE SET step_key = EXCLUDED.step_key`,
 						[id, runId, key],
 					);
 				}
@@ -708,11 +710,11 @@ export async function executeRun(host: ExecutionHost, row: PgRunRow, exec: Activ
 					assertActive();
 					const settledOutcome = (await registerChildWait<ChildResult>(key, [targetRunId]))?.outcome;
 					if (settledOutcome !== undefined) {
-						await writeJournal(key, "wait_child", null, "ok", settledOutcome);
-						return settledOutcome;
+						const saved = await writeJournal(key, "wait_child", null, "ok", settledOutcome);
+						return readChildOutcome<ChildResult>(parseJson(saved.value_json));
 					}
 					parked = true;
-					return parkOp({ waitingChildren: [targetRunId] }, endOp);
+					return parkOp({ waitingChildren: { stepKey: key, runIds: [targetRunId] } }, endOp);
 				} finally {
 					if (!parked) endOp();
 				}
@@ -738,7 +740,7 @@ export async function executeRun(host: ExecutionHost, row: PgRunRow, exec: Activ
 						return readChildSelection<ChildResult>(parseJson(saved.value_json), runIds);
 					}
 					parked = true;
-					return parkOp({ waitingChildren: [...runIds] }, endOp);
+					return parkOp({ waitingChildren: { stepKey: key, runIds } }, endOp);
 				} finally {
 					if (!parked) endOp();
 				}
@@ -772,13 +774,15 @@ export async function executeRun(host: ExecutionHost, row: PgRunRow, exec: Activ
 			);
 			const waitingSignals: SignalSubscription[] = [];
 			const waitingChildren = new Set<string>();
+			const childSteps: string[] = [];
 			for (const reason of pass.reasons) {
 				if (reason.wakeAt !== undefined) {
 					wakeAt = wakeAt === undefined ? reason.wakeAt : Math.min(wakeAt, reason.wakeAt);
 				}
 				if (reason.waitingSignals) waitingSignals.push(...reason.waitingSignals);
 				if (reason.waitingChildren) {
-					for (const cid of reason.waitingChildren) waitingChildren.add(cid);
+					childSteps.push(reason.waitingChildren.stepKey);
+					for (const cid of reason.waitingChildren.runIds) waitingChildren.add(cid);
 				}
 			}
 			const suspension = host.db.transaction(async (tx) => {
@@ -826,6 +830,15 @@ export async function executeRun(host: ExecutionHost, row: PgRunRow, exec: Activ
 						ids,
 					);
 					shouldRequeue = children.rows.some((row) => row.done);
+					// A child can settle and be requeued while a sibling activity still holds this pass open.
+					if (!shouldRequeue) {
+						const keys = childSteps.map((_, idx) => `$${idx + 2}`).join(", ");
+						const receipt = await tx.query(
+							`SELECT 1 FROM ${host.prefix}journal WHERE run_id = $1 AND step_key IN (${keys}) LIMIT 1`,
+							[runId, ...childSteps],
+						);
+						shouldRequeue = receipt.rows.length > 0;
+					}
 				}
 				if (shouldRequeue) {
 					await writeOne(
@@ -889,13 +902,11 @@ export async function executeRun(host: ExecutionHost, row: PgRunRow, exec: Activ
 
 async function settleRun(host: ExecutionHost, { runId, leaseEpoch }: ActiveExecution, finalOutcome: RunOutcome) {
 	const now = host.now();
-	let settledOutcome: RunOutcome = finalOutcome;
-	const effects = new CancellationBatch();
-	const settledNow = await host.db.transaction(async (tx): Promise<boolean> => {
+	const { result } = await cancellationTransaction(host, async (tx, effects) => {
 		const fresh = (await tx.query<PgRunRow>(`SELECT * FROM ${host.prefix}runs WHERE run_id = $1 FOR UPDATE`, [runId]))
 			.rows[0];
-		if (!holdsLease(fresh, host.workerId, leaseEpoch)) return false;
-		settledOutcome = decodeCancellationRequest(fresh) ?? settledOutcome;
+		if (!holdsLease(fresh, host.workerId, leaseEpoch)) return;
+		const settledOutcome = decodeCancellationRequest(fresh) ?? finalOutcome;
 		const ownedChildren = (
 			await tx.query<{ run_id: string }>(
 				`SELECT run_id FROM ${host.prefix}runs
@@ -918,14 +929,13 @@ async function settleRun(host: ExecutionHost, { runId, leaseEpoch }: ActiveExecu
                     lease_owner=NULL, lease_expires_at=NULL, updated_at=$2 WHERE run_id=$3`,
 				[JSON.stringify(settledOutcome), now, runId],
 			);
-			return false;
+			return;
 		}
 		await host.commitTerminalTx(tx, runId, settledOutcome, now);
-		return true;
+		return settledOutcome;
 	});
-	effects.publish(host);
-	if (settledNow) {
-		host.notifySettled(runId, settledOutcome);
+	if (result) {
+		host.notifySettled(runId, result);
 		await host.notifyChannelPeers("settled");
 	}
 }

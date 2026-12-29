@@ -1,7 +1,7 @@
 import { cancelStream } from "@tome/ai/utils/abort";
 import { readSchema, trySchema, type DirectoryApp } from "@tome/shared";
 import { Type } from "typebox";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 
 const registry = "io.modelcontextprotocol.registry/official";
 const listing = Type.Object({

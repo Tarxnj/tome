@@ -6,6 +6,7 @@ import { RemoteTransfer } from "../../execution/web/remote-transfer";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useContext } from "react";
 import { ActiveViews } from "@/extensions/conversation-views";
+import { GuideHint, useGuideFile } from "../../home/web/session-guide";
 import { FileEditor } from "./file-editor";
 import { api } from "@/lib/workspace-api";
 import { formatBytes } from "@/lib/display-format";
@@ -35,10 +36,12 @@ export function WorkspaceFilesPane({ agentId, channelId }: { agentId: string; ch
 		queryFn: selectedFile === null ? skipToken : () => api.readWorkspaceFile(agentId, selectedFile, channelId),
 	});
 
+	const saved = useGuideFile(channelId, Boolean(previewQuery.data?.version));
 	const crumbs = dirPath && dirPath !== "." ? dirPath.split("/").filter(Boolean) : [];
 
 	return (
 		<div className="flex h-full flex-col">
+			<GuideHint page="files" chat={channelId} />
 			<div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 gap-y-1 border-b border-border px-3 py-1.5 text-xs max-md:text-sm">
 				<div className="flex min-w-0 items-center gap-1 overflow-x-auto text-muted-foreground">
 					<button
@@ -115,13 +118,13 @@ export function WorkspaceFilesPane({ agentId, channelId }: { agentId: string; ch
 			{selectedFile ? (
 				<div className="flex min-h-0 flex-1 flex-col">
 					<div className="flex items-center justify-between gap-2 border-b border-border bg-secondary/35 px-3 py-1.5 text-xs max-md:text-sm">
-						<div className="mr-auto flex min-w-0 items-center gap-2">
+						<div className="me-auto flex min-w-0 items-center gap-2">
 							<button
 								className="inline-flex items-center max-md:min-h-11 gap-1 text-muted-foreground hover:text-foreground cursor-pointer"
 								onClick={() => files?.go({ folder: dirPath, page })}
 								type="button"
 							>
-								<HugeiconsIcon icon={ArrowLeft01Icon} size={13} />
+								<HugeiconsIcon icon={ArrowLeft01Icon} className="rtl:-scale-x-100" size={13} />
 								<span>{t("Back")}</span>
 							</button>
 							<span title={selectedFile} className="truncate font-mono text-foreground">
@@ -130,6 +133,7 @@ export function WorkspaceFilesPane({ agentId, channelId }: { agentId: string; ch
 						</div>
 						{previewQuery.data?.version && (
 							<FileEditor
+								onSaved={saved}
 								key={selectedFile}
 								agentId={agentId}
 								channelId={channelId}
@@ -216,7 +220,7 @@ export function WorkspaceFilesPane({ agentId, channelId }: { agentId: string; ch
 					) : (
 						filesQuery.data?.entries.map((entry) => (
 							<button
-								className="flex w-full max-md:min-h-11 max-md:text-sm items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-accent transition-colors cursor-pointer"
+								className="flex w-full max-md:min-h-11 max-md:text-sm items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-start text-xs hover:bg-accent transition-colors cursor-pointer"
 								key={entry.path}
 								onClick={() => {
 									if (entry.kind === "directory") {

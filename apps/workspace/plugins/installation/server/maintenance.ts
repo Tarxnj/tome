@@ -5,10 +5,10 @@ import { backgroundEnabled } from "./background.js";
 import { createInterface } from "node:readline/promises";
 import { MaintenanceSchema, maintenance, type MaintenanceAction } from "@tome/shared";
 import type { AppExtension } from "../../../src/extensions/app-registry.js";
-import { HttpError, parseSchema, readJsonBody, sendJson } from "@tome/spine/http";
+import { HttpError, parseSchema, readJsonBody, sendJson } from "@tome/kit/http";
 import { appRoot } from "../../../src/app-paths.js";
 import { acquireServerLock } from "../../../src/host-lock.js";
-import { checkData, installApp, installPaths, installedAt, removeInstall } from "./install.js";
+import { checkData, installApp, installPaths, installedAt, removeInstall, rollbackApp } from "./install.js";
 
 const paths = installPaths();
 
@@ -61,14 +61,18 @@ export async function manage(action: MaintenanceAction, stop?: () => Promise<voi
 	if (action === "restart") return "Restarting tome.";
 	const lock = acquireServerLock(paths.data, 0);
 	try {
-		if (action === "update") {
-			await installApp(paths, appRoot);
+		if (action === "update" || action === "rollback") {
+			if (action === "rollback") rollbackApp(paths, appRoot);
+			else await installApp(paths, appRoot);
 			return stop ? "Restarting tome." : "Start tome again with tome --open.";
 		}
 		const hasKey = existsSync(join(paths.data, "master.key"));
 		if (action === "backup" && hasKey) await setKeyStorage(paths.data, "file");
 		const forget = action === "erase" && hasKey ? await prepareKeychainErase(paths.data) : undefined;
-		const backup = removeInstall(paths, appRoot, action);
+		const backup =
+			paths.platform === "win32"
+				? removeInstall(paths, appRoot, action, lock.release)
+				: removeInstall(paths, appRoot, action);
 		await forget?.();
 		return backup ? `tome removed. Keep this folder private: ${backup}` : "tome removed.";
 	} finally {
@@ -87,10 +91,11 @@ export function installationApp(stop: () => Promise<void>, argv: readonly string
 					if (device) throw new HttpError(403, "Manage the app on the host.");
 					const { action } = parseSchema(MaintenanceSchema, await readJsonBody(req, 1024));
 					if (pending) throw new HttpError(409, "Finish the request in the host terminal.");
-					const restarting = action === "update" || action === "restart";
-					const execve = process.execve?.bind(process);
-					if (restarting && !execve)
-						throw new HttpError(409, "Restart requires a Node.js release with process.execve on Linux or macOS.");
+					const restarting = action === "update" || action === "restart" || action === "rollback";
+					const execve = paths.platform === "win32" ? undefined : process.execve?.bind(process);
+					const send = paths.platform === "win32" && process.connected ? process.send?.bind(process) : undefined;
+					if (restarting && !execve && !send)
+						throw new HttpError(409, "Restart requires the managed terminal launcher on this computer.");
 					let stopped = false;
 					pending = true;
 					// Closing the host drains active handlers, including this request.
@@ -121,13 +126,18 @@ export function installationApp(stop: () => Promise<void>, argv: readonly string
 						} finally {
 							pending = false;
 						}
-						if (restarting && stopped && execve) {
+						if (restarting && stopped) {
 							try {
-								execve(
-									process.execPath,
-									[process.execPath, paths.bin, ...restartArgs(argv, port())],
-									process.env,
-								);
+								const args = restartArgs(argv, port());
+								if (send) {
+									await new Promise<void>((resolve, reject) => {
+										send({ type: "tome-restart", args }, (error: Error | null) =>
+											error ? reject(error) : resolve(),
+										);
+									});
+								} else if (execve) {
+									execve(process.execPath, [process.execPath, paths.bin, ...args], process.env);
+								}
 							} catch (error) {
 								console.error(error);
 								process.exitCode = 1;

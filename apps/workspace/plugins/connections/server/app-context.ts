@@ -1,7 +1,7 @@
 import { privateAppChat, type AppGrants } from "./app-grants.js";
 import type { McpClient } from "@tome/mcp/client";
 import { AppCatalogSchema, canUseApp, readSchema, type AppContextRequest } from "@tome/shared";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 import type { TomeDb } from "../../../src/storage/database.js";
 
 export function appCatalog(client: McpClient) {

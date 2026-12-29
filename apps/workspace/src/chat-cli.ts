@@ -157,7 +157,7 @@ export async function chatCli(command: string, args: string[]) {
 		return result;
 	}
 	if (command === "tui") {
-		const { launchTerminal } = await import("@tome/spine/terminal");
+		const { launchTerminal } = await import("@tome/kit/terminal");
 		return launchTerminal(
 			chatTerminal({
 				initial: values.chat ?? "",
@@ -172,6 +172,11 @@ export async function chatCli(command: string, args: string[]) {
 					return (await submit(id, text, undefined, requestId, signal)).channel.id;
 				},
 			}),
+			{
+				mouse: process.env.TERM !== "dumb",
+				keyboard: process.env.TERM === "xterm-kitty" ? "kitty" : "standard",
+				capabilities: { color: !process.env.NO_COLOR && process.env.TERM !== "dumb" },
+			},
 		);
 	}
 	let channelId = send ? (values.chat ?? "") : id;

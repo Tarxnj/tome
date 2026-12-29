@@ -74,7 +74,7 @@ Private members are omitted. Public and protected declarations retain their Type
 | `cancel` | [Source](../../../../../packages/agent/src/subagents/subagent-lifecycle.ts#L113) |
 | `conversation` | [Source](../../../../../packages/agent/src/subagents/subagent-lifecycle.ts#L114) |
 
-Referenced declarations: [`Context`](../../spine/context/index.md#symbol-context), [`Conversation`](../runtime/agent-runtime.md#symbol-conversation), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`SubagentResult`](subagent-lifecycle.md#symbol-subagentresult), [`SubagentStatus`](subagent-lifecycle.md#symbol-subagentstatus), [`ToolRegistration`](../tools/tool-execution.md#symbol-toolregistration).
+Referenced declarations: [`Context`](../../kit/context/index.md#symbol-context), [`Conversation`](../runtime/agent-runtime.md#symbol-conversation), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`SubagentResult`](subagent-lifecycle.md#symbol-subagentresult), [`SubagentStatus`](subagent-lifecycle.md#symbol-subagentstatus), [`ToolRegistration`](../tools/tool-execution.md#symbol-toolregistration).
 
 ## Symbol `SubagentRecord`
 
@@ -157,7 +157,7 @@ export type SubagentSpec<T extends ToolRegistration = ToolRegistration> = {
 };
 ```
 
-Referenced declarations: [`AgentBlueprint`](../extensions/agent-definitions.md#symbol-agentblueprint), [`AgentChange`](../agents/agent-options.md#symbol-agentchange), [`Context`](../../spine/context/index.md#symbol-context), [`Conversation`](../runtime/agent-runtime.md#symbol-conversation), [`EntryId`](../conversations/record-ids.md#symbol-entryid), [`JsonObject`](../../spine/json.md#symbol-jsonobject), [`ToolRegistration`](../tools/tool-execution.md#symbol-toolregistration), [`UserInput`](../conversations/conversation-records.md#symbol-userinput).
+Referenced declarations: [`AgentBlueprint`](../extensions/agent-definitions.md#symbol-agentblueprint), [`AgentChange`](../agents/agent-options.md#symbol-agentchange), [`Context`](../../kit/context/index.md#symbol-context), [`Conversation`](../runtime/agent-runtime.md#symbol-conversation), [`EntryId`](../conversations/record-ids.md#symbol-entryid), [`JsonObject`](../../kit/json.md#symbol-jsonobject), [`ToolRegistration`](../tools/tool-execution.md#symbol-toolregistration), [`UserInput`](../conversations/conversation-records.md#symbol-userinput).
 
 ## Symbol `SubagentState`
 
@@ -196,7 +196,7 @@ Kind: function.
 export declare function cancelSubagents<T extends ToolRegistration = ToolRegistration>(runtime: AgentRuntime<T>, parentConversation: Conversation, reason?: string, context?: Context): Promise<number>;
 ```
 
-Referenced declarations: [`AgentRuntime`](../runtime/agent-runtime.md#symbol-agentruntime), [`Context`](../../spine/context/index.md#symbol-context), [`Conversation`](../runtime/agent-runtime.md#symbol-conversation), [`ToolRegistration`](../tools/tool-execution.md#symbol-toolregistration).
+Referenced declarations: [`AgentRuntime`](../runtime/agent-runtime.md#symbol-agentruntime), [`Context`](../../kit/context/index.md#symbol-context), [`Conversation`](../runtime/agent-runtime.md#symbol-conversation), [`ToolRegistration`](../tools/tool-execution.md#symbol-toolregistration).
 
 ## Symbol `extractAssistantText`
 
@@ -220,7 +220,7 @@ Kind: function.
 export declare function listSubagents<T extends ToolRegistration = ToolRegistration>(runtime: AgentRuntime<T>, parentConversation: Conversation, context?: Context): Promise<readonly SubagentRecord[]>;
 ```
 
-Referenced declarations: [`AgentRuntime`](../runtime/agent-runtime.md#symbol-agentruntime), [`Context`](../../spine/context/index.md#symbol-context), [`Conversation`](../runtime/agent-runtime.md#symbol-conversation), [`SubagentRecord`](subagent-lifecycle.md#symbol-subagentrecord), [`ToolRegistration`](../tools/tool-execution.md#symbol-toolregistration).
+Referenced declarations: [`AgentRuntime`](../runtime/agent-runtime.md#symbol-agentruntime), [`Context`](../../kit/context/index.md#symbol-context), [`Conversation`](../runtime/agent-runtime.md#symbol-conversation), [`SubagentRecord`](subagent-lifecycle.md#symbol-subagentrecord), [`ToolRegistration`](../tools/tool-execution.md#symbol-toolregistration).
 
 ## Symbol `spawnSubagent`
 

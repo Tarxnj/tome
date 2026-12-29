@@ -12,21 +12,22 @@ const app = path.join(root, "apps/workspace");
 const manifest = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
 const allowed = new Map([
 	["@tome/telemetry", []],
-	["@tome/spine", ["@tome/telemetry"]],
-	["@tome/core", ["@tome/spine"]],
+	["@tome/kit", ["@tome/telemetry"]],
+	["@tome/core", ["@tome/kit"]],
 	["@tome/ai", ["@tome/telemetry"]],
 	["@tome/codemode", []],
-	["@tome/environments", ["@tome/spine"]],
+	["@tome/environments", ["@tome/kit"]],
 	["@tome/tunnel", []],
 	["@tome/images", ["@tome/ai"]],
-	["@tome/agent", ["@tome/ai", "@tome/core", "@tome/environments", "@tome/telemetry", "@tome/spine"]],
-	["@tome/tables", ["@tome/agent", "@tome/core", "@tome/spine"]],
-	["@tome/engine-sqlite", ["@tome/core", "@tome/spine"]],
-	["@tome/engine-postgres", ["@tome/agent", "@tome/ai", "@tome/core", "@tome/spine"]],
-	["@tome/engine-cloudflare", ["@tome/core", "@tome/spine"]],
-	["@tome/browser", ["@tome/agent", "@tome/engine-sqlite", "@tome/ai", "@tome/spine"]],
-	["@tome/mcp", ["@tome/agent", "@tome/ai", "@tome/spine"]],
-	["@tome/tools", ["@tome/agent", "@tome/ai", "@tome/codemode", "@tome/environments", "@tome/images", "@tome/spine"]],
+	["@tome/agent", ["@tome/ai", "@tome/core", "@tome/environments", "@tome/telemetry", "@tome/kit"]],
+	["@tome/tables", ["@tome/agent", "@tome/core", "@tome/kit"]],
+	["@tome/engine-sqlite", ["@tome/core", "@tome/kit"]],
+	["@tome/engine-postgres", ["@tome/agent", "@tome/ai", "@tome/core", "@tome/kit"]],
+	["@tome/engine-cloudflare", ["@tome/core", "@tome/kit"]],
+	["@tome/browser", ["@tome/agent", "@tome/engine-sqlite", "@tome/ai", "@tome/kit"]],
+	["@tome/mcp", ["@tome/agent", "@tome/ai", "@tome/kit"]],
+	["@tome/tools", ["@tome/agent", "@tome/ai", "@tome/codemode", "@tome/environments", "@tome/images", "@tome/kit"]],
+	["@tome/evals", ["@tome/agent", "@tome/ai", "@tome/kit"]],
 ]);
 const packages = new Map();
 const workspaces = new Map();

@@ -10,7 +10,7 @@ Model providers, streaming, authentication, images, and classifiers.
 
 | Import | Named exports | Reference |
 | --- | --- | --- |
-| `@tome/ai` | 300 | [Reference](index.md) |
+| `@tome/ai` | 305 | [Reference](index.md) |
 | `@tome/ai/api/anthropic/messages` | 5 | [Reference](api/anthropic/messages.md) |
 | `@tome/ai/api/anthropic/messages.lazy` | 1 | [Reference](api/anthropic/messages.lazy.md) |
 | `@tome/ai/api/azure/config` | 4 | [Reference](api/azure/config.md) |
@@ -79,10 +79,10 @@ Model providers, streaming, authentication, images, and classifiers.
 | `@tome/ai/api/typesafe/system-one.lazy` | 1 | [Reference](api/typesafe/system-one.lazy.md) |
 | `@tome/ai/audio` | 2 | [Reference](audio.md) |
 | `@tome/ai/bedrock-provider` | 1 | [Reference](bedrock-provider.md) |
-| `@tome/ai/compat` | 369 | [Reference](compat.md) |
+| `@tome/ai/compat` | 374 | [Reference](compat.md) |
 | `@tome/ai/lazy-bedrock-provider` | 1 | [Reference](lazy-bedrock-provider.md) |
 | `@tome/ai/lazy-oauth` | 1 | [Reference](lazy-oauth.md) |
-| `@tome/ai/models` | 28 | [Reference](models.md) |
+| `@tome/ai/models` | 29 | [Reference](models.md) |
 | `@tome/ai/oauth` | 7 | [Reference](oauth.md) |
 | `@tome/ai/providers/all` | 12 | [Reference](providers/all.md) |
 | `@tome/ai/providers/amazon-bedrock` | 1 | [Reference](providers/amazon-bedrock.md) |

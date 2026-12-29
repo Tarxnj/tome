@@ -54,6 +54,65 @@ it("enables reports locally, previews before saving, and keeps results across di
 	}
 });
 
+it.each(["run", "edit"])("can %s a saved report after a clock correction", async (operation) => {
+	const { api } = await startServer();
+	await api("/api/optional-apps", toggle(true));
+	const now = Date.now;
+	const clock = vi.spyOn(Date, "now").mockImplementation(() => now() + 3_600_000);
+	const [saved, other] = await Promise.all([
+		api<ReportDetail>("/api/reports", post(report)),
+		api<ReportDetail>("/api/reports", post({ ...report, name: "Another" })),
+	]).finally(() => clock.mockRestore());
+	expect(saved.status).toBe(201);
+	expect(other.status).toBe(201);
+	const item = `/api/reports/${saved.data.id}`;
+	const response =
+		operation === "run"
+			? await api<ReportDetail>(`${item}/run`, post({ revision: 1 }))
+			: await api<ReportDetail>(item, {
+					method: "PUT",
+					body: JSON.stringify({ revision: 1, definition: { ...report, name: "Updated" } }),
+				});
+	expect(response.status).toBe(200);
+	expect(response.data.updated).toBeLessThan(saved.data.updated);
+	expect(response.data.history.map(({ at }) => at)).toEqual([response.data.updated, saved.data.updated]);
+	expect((await api(list)).data).toMatchObject([{ id: saved.data.id }, { id: other.data.id }]);
+});
+
+it.each(["success", "failure"])("ignores a delayed %s after a newer result at the same timestamp", async (outcome) => {
+	const { server, api } = await startServer();
+	await api("/api/optional-apps", toggle(true));
+	const code = outcome === "failure" ? `if (chats.length === 1) throw new Error("stale");${report.code}` : report.code;
+	const saved = await api<ReportDetail>("/api/reports", post({ ...report, code }));
+	const item = `/api/reports/${saved.data.id}`;
+	const run = () => api<ReportDetail>(`${item}/run`, post({ revision: 1 }));
+	await server.runtime.createChannel({ agentId: DEFAULT_AGENT_ID });
+	const release = Promise.withResolvers<void>();
+	const execute = CodemodeSandbox.prototype.execute;
+	const delayed = vi.spyOn(CodemodeSandbox.prototype, "execute").mockImplementationOnce(async function (
+		this: CodemodeSandbox,
+		...args
+	) {
+		await release.promise;
+		return execute.apply(this, args);
+	});
+	const clock = vi.spyOn(Date, "now").mockReturnValue(saved.data.updated);
+	const older = run();
+	try {
+		await expect.poll(() => delayed.mock.calls.length).toBe(1);
+		await server.runtime.createChannel({ agentId: DEFAULT_AGENT_ID });
+		expect((await run()).status).toBe(200);
+	} finally {
+		clock.mockRestore();
+		delayed.mockRestore();
+		release.resolve();
+	}
+	expect((await older).status).toBe(outcome === "failure" ? 400 : 409);
+	const result = (await api<ReportDetail>(item)).data;
+	expect(result.error).toBeNull();
+	expect(result.history.map(({ chats }) => chats)).toEqual([2, 0]);
+});
+
 it("keeps each result's filters and revision without inventing them for older results", async () => {
 	const { api, server } = await startServer();
 	await api("/api/optional-apps", toggle(true));

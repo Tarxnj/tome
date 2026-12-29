@@ -1,8 +1,14 @@
 import type { NestedToolExecutionResult } from "@tome/agent";
 import type { CodemodeHostCall, CodemodeOutcome } from "@tome/codemode";
-import type { JsonValue } from "@tome/spine/json";
-import { rankedDocuments } from "../search/rank-tools.ts";
-import { describeApi, namespaceNamed, type discoveryCatalog } from "./tool-catalog.ts";
+import type { JsonValue } from "@tome/kit/json";
+import { isRecord } from "@tome/kit/json";
+import {
+	describeApi,
+	namespaceNamed,
+	rankCatalog,
+	type discoveryCatalog,
+	type DiscoverySelector,
+} from "./tool-catalog.ts";
 import { MODEL_CALLS } from "./models.ts";
 
 export type Catalog = ReturnType<typeof discoveryCatalog>;
@@ -46,14 +52,22 @@ export function discover(catalog: Catalog, call: CodemodeHostCall): JsonValue | 
 	const tools = catalog.tools.filter((tool) => !tool.hidden);
 	const namespaces = catalog.namespaces;
 	if (call.name === "api") {
-		const selectors = args.map((arg) => {
+		const selectors = args.map((arg): DiscoverySelector => {
 			if (typeof arg === "string") return arg;
-			if (!arg || typeof arg !== "object" || !("query" in arg) || typeof arg.query !== "string")
-				throw new TypeError("api() expects tool names, namespace names, or { query, namespace? }");
-			const namespace = "namespace" in arg ? arg.namespace : undefined;
-			if (namespace !== undefined && typeof namespace !== "string")
-				throw new TypeError("api() namespace must be a string");
-			return namespace === undefined ? { query: arg.query } : { query: arg.query, namespace };
+			if (isRecord(arg)) {
+				const { query, namespace, limit } = arg;
+				if (namespace !== undefined && typeof namespace !== "string")
+					throw new TypeError("api() namespace must be a string");
+				if (query === undefined && namespace !== undefined && limit === undefined) return { namespace };
+				if (typeof query === "string") {
+					if (limit !== undefined && typeof limit !== "number")
+						throw new TypeError("api() limit must be a positive integer");
+					return { query, ...(namespace !== undefined && { namespace }), ...(limit !== undefined && { limit }) };
+				}
+			}
+			throw new TypeError(
+				"api() expects tool names, namespace names, { namespace } or { query, namespace?, limit? }",
+			);
 		});
 		return describeApi(catalog, ...selectors);
 	}
@@ -89,19 +103,8 @@ export function discover(catalog: Catalog, call: CodemodeHostCall): JsonValue | 
 	if (namespace !== undefined && namespace !== null && typeof namespace !== "string") {
 		throw new Error("searchTools() namespace must be a string");
 	}
-	const within = typeof namespace === "string" ? namespaceNamed(namespaces, namespace) : undefined;
-	if (typeof namespace === "string" && !within) return [];
-	const documents = tools.flatMap((tool) => {
-		const own = namespaces.find((ns) => ns.tools.includes(tool.name));
-		if (within && own !== within) return [];
-		return [
-			{
-				name: tool.name,
-				text: tool.description,
-				jsName: tool.jsName,
-				namespaceText: own === undefined ? "" : [own.name, own.description, own.instructions ?? ""].join(" "),
-			},
-		];
-	});
-	return rankedDocuments(query, documents, limit).map(({ jsName, text }) => ({ name: jsName, description: text }));
+	return rankCatalog(catalog, query, namespace ?? undefined, limit).map(({ jsName, text }) => ({
+		name: jsName,
+		description: text,
+	}));
 }

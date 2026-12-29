@@ -8,14 +8,14 @@ Source: [`packages/mcp/src/tool-output.ts`](../../../../packages/mcp/src/tool-ou
 
 Kind: function.
 
-[Source declaration](../../../../packages/mcp/src/tool-output.ts#L5).
+[Source declaration](../../../../packages/mcp/src/tool-output.ts#L16).
 
 ```ts
 export declare function mcpToolOutput(tool: McpToolDefinition, result: McpToolCallResult): {
 	output: (ImageContent | TextContent)[];
 	isError: boolean;
-	structuredOutput?: import("@tome/spine/json").JsonValue;
+	structuredOutput?: import("@tome/kit/json").JsonValue;
 };
 ```
 
-Referenced declarations: [`ImageContent`](../ai/model-types.md#symbol-imagecontent), [`JsonValue`](../spine/json.md#symbol-jsonvalue), [`McpToolCallResult`](mcp-messages.md#symbol-mcptoolcallresult), [`McpToolDefinition`](mcp-messages.md#symbol-mcptooldefinition), [`TextContent`](../ai/model-types.md#symbol-textcontent).
+Referenced declarations: [`ImageContent`](../ai/model-types.md#symbol-imagecontent), [`JsonValue`](../kit/json.md#symbol-jsonvalue), [`McpToolCallResult`](mcp-messages.md#symbol-mcptoolcallresult), [`McpToolDefinition`](mcp-messages.md#symbol-mcptooldefinition), [`TextContent`](../ai/model-types.md#symbol-textcontent).

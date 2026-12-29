@@ -1,5 +1,5 @@
 import { readMcpLines, messageLimit } from "./message-reader.ts";
-import { notifyObserver } from "@tome/spine/observer";
+import { notifyObserver } from "@tome/kit/observer";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { McpError, transportError, type McpTransport, type McpTransportMessage } from "./mcp-messages.ts";
 

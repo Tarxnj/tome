@@ -48,7 +48,7 @@ export declare function addToolsToAgent(store: ConversationStore, conversationId
 }, context?: Context): Promise<void>;
 ```
 
-Referenced declarations: [`Context`](../../spine/context/index.md#symbol-context), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`ConversationStore`](../store/conversation-store.md#symbol-conversationstore).
+Referenced declarations: [`Context`](../../kit/context/index.md#symbol-context), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`ConversationStore`](../store/conversation-store.md#symbol-conversationstore).
 
 ## Symbol `applyAgentChange`
 
@@ -66,7 +66,7 @@ Referenced declarations: [`AgentChange`](agent-options.md#symbol-agentchange), [
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/agents/resolve-agent.ts#L316).
+[Source declaration](../../../../../packages/agent/src/agents/resolve-agent.ts#L308).
 
 ```ts
 export declare function compactionPolicy(settings: ResolvedRuntimeSettings, model: ModelRef, conversation?: CompactionSettings): CompactionPolicy;
@@ -86,13 +86,13 @@ export declare function configureAgent(store: Pick<ConversationStore, "updateSta
 }, context?: Context): Promise<AgentState>;
 ```
 
-Referenced declarations: [`AgentChange`](agent-options.md#symbol-agentchange), [`AgentState`](agent-options.md#symbol-agentstate), [`Context`](../../spine/context/index.md#symbol-context), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`ConversationStore`](../store/conversation-store.md#symbol-conversationstore).
+Referenced declarations: [`AgentChange`](agent-options.md#symbol-agentchange), [`AgentState`](agent-options.md#symbol-agentstate), [`Context`](../../kit/context/index.md#symbol-context), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`ConversationStore`](../store/conversation-store.md#symbol-conversationstore).
 
 ## Symbol `resolveAgent`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/agents/resolve-agent.ts#L212).
+[Source declaration](../../../../../packages/agent/src/agents/resolve-agent.ts#L213).
 
 ```ts
 export declare function resolveAgent<T extends ToolRegistration = ToolRegistration>(state: AgentState, snapshot: RegistrySnapshot<T>, report?: (error: unknown, extension: string) => void): ResolvedAgent<T>;

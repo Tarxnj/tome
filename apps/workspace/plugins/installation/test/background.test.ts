@@ -12,6 +12,8 @@ it("passes only selected settings and keeps host paths literal", async () => {
 		TOME_RELAY_FILE: "/path with spaces/%u & $HOME",
 		TOME_SQLITE_SYNCHRONOUS: "FULL",
 		TOME_BACKUP_DIR: "/private/daily backups",
+		TOME_POLICY_FILE: "/etc/tome/team policy.json",
+		TOME_SHORTCUTS_FILE: "/etc/tome/keys.json",
 		TOME_MACHINE_GATEWAY: "https://machines.example",
 		SECRET: "do-not-store",
 	};
@@ -28,6 +30,10 @@ it("passes only selected settings and keeps host paths literal", async () => {
 		expect(definition).toContain("TOME_SQLITE_SYNCHRONOUS");
 		expect(definition).toContain("FULL");
 		expect(definition).toContain("/private/daily backups");
+		expect(definition).toContain("TOME_POLICY_FILE");
+		expect(definition).toContain("/etc/tome/team policy.json");
+		expect(definition).toContain("TOME_SHORTCUTS_FILE");
+		expect(definition).toContain("/etc/tome/keys.json");
 		expect(definition).toContain("https://machines.example");
 	}
 	for (const platform of ["darwin", "linux"] as const) {

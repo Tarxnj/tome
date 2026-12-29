@@ -10,7 +10,7 @@ Install the packages your agent needs:
 
 - `@tome/agent` for runtimes, agents, custom tools, extensions, stores, durable background workflows, and live streaming.
 - `@tome/ai` for built-in LLM providers (`builtinModels()`) and TypeBox tool schemas (`Type`).
-- `@tome/engine-sqlite` and `@tome/spine` for single-file SQLite crash recovery and durable timers or approvals. Import the Node database opener from `@tome/spine/sqlite/node`.
+- `@tome/engine-sqlite` and `@tome/kit` for single-file SQLite crash recovery and durable timers or approvals. Import the Node database opener from `@tome/kit/sqlite/node`.
 - `@tome/tools` and `@tome/environments` (optional) if your agent uses built-in `CodingTools`, deferred `tool_search`, QuickJS codemode, or `createFitImagesExtension`.
 - `@tome/images` (optional) if your agent detects or resizes images with Photon WASM (`createNodePhotonImages`, `createCloudflarePhotonImages`).
 - `@tome/codemode` (optional) if you construct custom QuickJS sandboxes directly.
@@ -97,7 +97,7 @@ Share one SQLite database between `SqliteConversationStore` and `SqliteDurableEn
 ```ts
 import { createRuntime, SqliteConversationStore } from "@tome/agent";
 import { builtinModels } from "@tome/ai/providers/all";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { SqliteDurableEngine } from "@tome/engine-sqlite";
 
 const db = await openNodeSqliteDatabase("./agent.sqlite", { synchronous: "FULL" });
@@ -123,7 +123,7 @@ Registering a tool with the host makes its implementation available for recovery
 
 Both `SqliteConversationStore.open(db)` and `SqliteDurableEngine.open(db)` default to `ownsDb: false`. Closing either leaves the shared database open until `await db.close()`. This example gives the runtime ownership of the engine and closes the store separately. If you add task-scoped documents, register `documentLifecycle(store)` in the supplied engine's terminal participants using this same database adapter. [Task document lifecycle](documents.md#native-task-ownership)
 
-Use a unique `workerId` for each live worker. Reuse it with `reclaimOwnLeasesOnOpen: true` only when the previous worker with that ID has stopped. A file-backed Node database advertises persistent start IDs. `:memory:` and temporary databases do not. For the alternative local JSONL backend, see its [single-writer and SQL limits](../packages/spine/docs/sqlite-jsonl.md).
+Use a unique `workerId` for each live worker. Reuse it with `reclaimOwnLeasesOnOpen: true` only when the previous worker with that ID has stopped. A file-backed Node database advertises persistent start IDs. `:memory:` and temporary databases do not. For the alternative local JSONL backend, see its [single-writer and SQL limits](../packages/kit/docs/sqlite-jsonl.md).
 
 ## 4. Connect your chat platform or HTTP handler
 

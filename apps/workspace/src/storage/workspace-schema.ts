@@ -1,6 +1,11 @@
+import { initializePromptHistory } from "../../plugins/chat/server/prompt-history.js";
+import { initializeSettingPreferences } from "../../plugins/workspace/server/managed-policy.js";
+import { initializePromptCache } from "../../plugins/providers/server/prompt-cache.js";
 import { initializeWidgets } from "../../plugins/attachments/server/widgets.js";
+import { initializeOwners } from "../../plugins/devices/server/owner-schema.js";
+import { initializeSharingManagement } from "../../plugins/sharing/server/management-schema.js";
 import { channelSearchText } from "../../plugins/workspace/server/search.js";
-import { pairingSchema } from "@tome/spine/auth/node";
+import { pairingSchema } from "@tome/kit/auth/node";
 import { initializeHelperApprovals } from "../../plugins/subagents/server/subagent-store.js";
 import { initializeMemory } from "../../plugins/agents/server/memory.js";
 import { initializeActionGrants, initializeResourcePolicy } from "../../plugins/sharing/server/resource-policy.js";
@@ -13,7 +18,7 @@ import {
 	initializeTemporaryMembers,
 } from "../../plugins/sharing/server/access-schema.js";
 import { initializeDocuments, initializeNoteGrants } from "../../plugins/notes/server/notes-schema.js";
-import type { SqliteExecutor } from "@tome/spine/sqlite";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
 
 export async function initializeWorkspaceSchema(tx: SqliteExecutor): Promise<void> {
 	await tx.exec(
@@ -64,7 +69,42 @@ const migrations = [
 	initializeChannelSearch,
 	initializeDeviceConfirmation,
 	initializeWidgets,
+	initializePromptCache,
+	initializeSettingPreferences,
+	initializePromptHistory,
+	initializeSharingManagement,
+	initializeOwners,
+	initializeDeviceAdministration,
+	initializeScriptLimits,
+	initializePluginPreferences,
 ];
+
+async function initializePluginPreferences(tx: SqliteExecutor) {
+	await tx.exec(`CREATE TABLE IF NOT EXISTS tome_app_plugin_preferences(
+		plugin TEXT NOT NULL, field TEXT NOT NULL, value TEXT NOT NULL CHECK(json_valid(value)),
+		PRIMARY KEY(plugin,field))`);
+	await tx.run("INSERT INTO tome_app_migrations VALUES(35,'plugin-preferences',?)", new Date().toISOString());
+}
+
+async function initializeScriptLimits(tx: SqliteExecutor) {
+	if (!(await tx.get("SELECT 1 FROM pragma_table_info('tome_app_settings') WHERE name='code_seconds'")))
+		await tx.exec(
+			"ALTER TABLE tome_app_settings ADD COLUMN code_seconds INTEGER NOT NULL DEFAULT 30 CHECK(code_seconds BETWEEN 1 AND 600)",
+		);
+	if (!(await tx.get("SELECT 1 FROM pragma_table_info('tome_app_settings') WHERE name='code_memory_mib'")))
+		await tx.exec(
+			"ALTER TABLE tome_app_settings ADD COLUMN code_memory_mib INTEGER NOT NULL DEFAULT 64 CHECK(code_memory_mib BETWEEN 8 AND 256)",
+		);
+	await tx.run("INSERT INTO tome_app_migrations VALUES(34,'script-limits',?)", new Date().toISOString());
+}
+
+async function initializeDeviceAdministration(tx: SqliteExecutor) {
+	if (!(await tx.get("SELECT 1 FROM pragma_table_info('tome_app_devices') WHERE name='administration'")))
+		await tx.exec(
+			"ALTER TABLE tome_app_devices ADD COLUMN administration INTEGER NOT NULL DEFAULT 0 CHECK(administration IN (0,1))",
+		);
+	await tx.run("INSERT INTO tome_app_migrations VALUES(33,'device-administration',?)", new Date().toISOString());
+}
 
 async function initializeDeviceConfirmation(tx: SqliteExecutor) {
 	if (!(await tx.get("SELECT 1 FROM pragma_table_info('tome_app_devices') WHERE name='pending_until'")))

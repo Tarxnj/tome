@@ -7,6 +7,7 @@ export function mistralProvider(): Provider<"mistral-conversations"> {
 	const auth = envApiKeyAuth("Mistral API key", ["MISTRAL_API_KEY"]);
 	return createProvider({
 		id: "mistral",
+		recommendedModel: "mistral-large-latest",
 		name: "Mistral",
 		baseUrl: "https://api.mistral.ai",
 		models: Object.values(MISTRAL_MODELS),

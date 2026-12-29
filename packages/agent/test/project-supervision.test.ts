@@ -1,5 +1,5 @@
 import { expectCapability } from "../../../test/expect-present.ts";
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
 import { Type } from "typebox";
 import { describe, it, expect, vi } from "vitest";
 import { InProcessEngine } from "../src/engine/in-process-engine.ts";

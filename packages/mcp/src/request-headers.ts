@@ -1,4 +1,4 @@
-import { isRecord } from "@tome/spine/json";
+import { isRecord } from "@tome/kit/json";
 import { McpError, type McpToolDefinition, type JsonRpcRequest, MCP_STATELESS_VERSION } from "./mcp-messages.ts";
 
 type ParameterHeader = {

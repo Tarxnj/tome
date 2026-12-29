@@ -1,6 +1,6 @@
 import { createRuntime, defineExtension, defineTool, ToolResultEntry } from "@tome/agent";
 import { createModels, fauxAssistantMessage, fauxProvider, fauxToolCall, Type } from "@tome/ai";
-import { BACKGROUND_CONTEXT as context } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as context } from "@tome/kit/context";
 import { describe, expect, it } from "vitest";
 import { scriptHost } from "./fixtures/script-host.ts";
 import { rankDocuments } from "../src/search/rank-tools.ts";

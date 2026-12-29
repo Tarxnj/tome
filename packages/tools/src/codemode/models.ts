@@ -1,7 +1,7 @@
-import { isRecord, isJsonValue, copyJson, type JsonValue } from "@tome/spine/json";
+import { isRecord, isJsonValue, copyJson, type JsonValue } from "@tome/kit/json";
 import { defineTool, type ToolRegistration } from "@tome/agent";
 import type { AnyModel, ClassifierContext, ImagesContext, Models, ModelType, ModelTypeMap, Usage } from "@tome/ai";
-import type { Context } from "@tome/spine/context";
+import type { Context } from "@tome/kit/context";
 import { Type } from "typebox";
 
 export const CODEMODE_INTERNAL_PREFIX = "tome.codemode.";

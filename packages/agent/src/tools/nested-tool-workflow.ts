@@ -6,7 +6,7 @@ import {
 	type AgentActivityMap,
 	type ToolWakePayload,
 } from "../execution/workflow-steps.ts";
-import type { JsonValue } from "@tome/spine/json";
+import type { JsonValue } from "@tome/kit/json";
 import { isEngineInterruption } from "../execution/interruption.ts";
 import type { EngineJsonValue, WorkflowDefinition } from "@tome/core/engine";
 import { waitForToolPark } from "../execution/parking.ts";

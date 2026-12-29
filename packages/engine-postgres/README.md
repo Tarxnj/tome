@@ -11,7 +11,7 @@ Call `await postgresEngineFactory.create({ db })` with an existing database adap
 - Driver-agnostic `PostgresDatabase` adapter with built-in helpers for `pg` (`fromPgPool`), `postgres.js` (`fromPostgresJs`), and `@electric-sql/pglite` (`fromPglite`).
 - Multi-host worker claiming via PostgreSQL `FOR UPDATE SKIP LOCKED` leases with epoch fencing and automatic lease renewal/reclamation.
 - Cross-host wakeups via PostgreSQL `LISTEN` / `NOTIFY` with polling fallback.
-- [Cron and interval schedules](../../docs/engines.md#native-cron-schedules-and-phase-checkpoint-tasks) with `skip`, `allow`, and `cancel_previous` overlap policies. Admission, predecessor cancellation and the run count commit together.
+- [Cron and interval schedules](../../docs/engines.md#native-cron-schedules-and-phase-checkpoint-tasks) with `skip`, `allow`, and `cancel_previous` overlap policies. Admission, predecessor cancellation and the run count commit together. Only the committed attempt can notify a waiting caller of cancellation. [Schedule tests](test/schedule-policies.test.ts)
 - Full `ConversationStore` implementation (`@tome/engine-postgres/store`) including durable batched streaming progress checkpoints.
 
 A worker allows five interruption recoveries per run by default. Set `maxReclaims` to a non-negative safe integer or `Infinity` for unlimited recovery. Invalid values fail at setup.
@@ -60,7 +60,7 @@ Use finite values for `leaseMs`, `pollIntervalMs` and `concurrency`. A worker ca
 
 When retrying `store.consumeSignal`, pass the same consumer key and targets. Concurrent retries return the same delivery and leave later signals available to other consumers. Signal and progress addresses, state namespaces and usage keys must be non-empty Unicode text without NUL. [Store boundary tests](test/transaction-boundaries.test.ts)
 
-`store.saveSignal` and `engine.sendSignal` return `"duplicate"` only when a matching signal receipt exists. If storage suppresses a new insertion without saving the receipt, the call rejects. Retry with the same run ID, signal name and key after storage recovers. A duplicate preserves the first payload, including after consumption. [Signal acceptance tests](test/signal-acceptance.test.ts)
+`store.saveSignal` and `engine.sendSignal` return `"duplicate"` only when a matching signal receipt exists. The engine commits the receipt and any required wakeup together. If either write fails, retry with the same run ID, signal name and key after storage recovers. A duplicate preserves the first payload, including after consumption. A default retry of a failed run preserves recorded signal timeouts. Use `requeueFailedRun(runId, { resetJournal: true })` for a full replay. [Signal acceptance tests](test/signal-acceptance.test.ts)
 
 Queued input decisions lock the matching rows in ID order. If one client aborts an input while another withdraws the queue, the second client waits for the first transaction and withdraws only inputs that remain queued.
 
@@ -74,7 +74,7 @@ With `concurrency: 1`, a blocked parent can lend its slot to a child for executi
 
 A workflow can catch an unknown child ID or a `WaitCycleError`. If PostgreSQL cannot register a child wait, the worker interrupts the attempt. Recovery retries the wait even if the workflow caught the database error and returned a fallback. [Recovery tests](test/child-admission.test.ts)
 
-Once `waitForAnyChild` has registered a wait, the first child to settle records its ID and outcome for replay. The same transaction removes the other candidates from that wait. They can continue running independently while the observer is offline. [Worker recovery tests](test/worker-recovery.test.ts)
+After `waitForChild` registers a wait, a child’s settlement saves its outcome for replay and wakes the waiting workflow in the same transaction. A retry of the child preserves that first outcome. With `waitForAnyChild`, the transaction also records the winning ID and removes the other candidates from that wait. They can continue running independently while the observer is offline. [Worker recovery tests](test/worker-recovery.test.ts)
 
 With a pool that allows idle connections to exit, a waiting caller keeps the polling timer alive. Close the engine and release your database resources when the last caller is done.
 
@@ -95,15 +95,21 @@ Open both components over the same adapter in each process. Register the workflo
 
 Inside a step, call `ctx.commit` and await `store.joinTransaction(step)` to get a bound conversation transaction. Returning from the commit records the value in the step journal. A lost lease or a thrown callback rolls back the writes. Keep these transactions short. Standalone writes and explicit transactions lock the store's sequence counter before other rows. Use `tx.store` for every store write inside the callback. A separate writer on the same store waits until the transaction ends. Retry the entire operation after a database deadlock using stable identifiers.
 
-Store schema version 4 adds document history and task lifecycle tables. Back up the database before upgrading. Configure the lifecycle participant on every process that starts, claims, requeues or settles tasks. Session and conversation documents work without that participant. A read transaction uses a repeatable read snapshot for the revision and its data. Observe changes from other processes by polling.
+Back up the database before upgrading. Store schema version 5 builds an index on document scope, collection name and key. Allow time for the index build on large collections. It leaves existing records intact. A page of active documents uses one repeatable read even when the reader must skip retired keys.
+
+Store schema version 4 adds document history and task lifecycle tables. Configure the lifecycle participant on every process that starts, claims, requeues or settles tasks. Session and conversation documents work without that participant. A read transaction uses a repeatable read snapshot for the revision and its data. Observe changes from other processes by polling.
+
+If your adapter retries the transaction callback, each attempt gets a new scope. The store runs rollback handlers for the discarded attempt before starting the next one. Only the committed attempt publishes its changes. Keep external effects outside the callback.
 
 [Transaction tests](test/transactions.test.ts) · [Shared workflow admission](../../docs/atomic-workflow-admission.md)
 
 ## Upgrade the engine schema
 
+Engine schema version 4 adds [run sessions](../../docs/engines.md#cancel-temporary-work-after-a-restart). A caller can replace its temporary jobs without cancelling other hosts’ work. Existing jobs keep their original lifetimes.
+
 Engine schema version 3 stores workflow versions, schedule versions, run counts and run limits as `BIGINT`. The engine returns JavaScript numbers. Use positive safe integers for `version` and `maxRuns`.
 
-Back up the database and stop older workers before upgrading. The first `PostgresDurableEngine.open()` rewrites the runs and schedules tables under exclusive locks. Allow time for this on large databases. Older engines cannot reopen the upgraded schema. [Upgrade and restart tests](test/engine-schema.test.ts)
+Back up the database and stop older workers before upgrading. When upgrading from before version 3, the first `PostgresDurableEngine.open()` rewrites the runs and schedules tables under exclusive locks. Allow time for this on large databases. Older engines cannot reopen the upgraded schema. [Upgrade and restart tests](test/engine-schema.test.ts)
 
 For a custom schema, give `applyPostgresMigrations` a list of strictly increasing positive versions up to 2,147,483,647. Gaps are allowed. The adapter captures the statements before waiting for a connection and uses the same lock for different capitalizations of an unquoted table name. It reads the version back after each step. A missing or altered version rolls back the transaction, including the schema changes.
 

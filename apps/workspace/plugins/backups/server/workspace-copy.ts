@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { randomUUID } from "node:crypto";
-import { isRecord, parseJson } from "@tome/spine/json";
+import { isRecord, parseJson } from "@tome/kit/json";
 import { recoveredApprovalsSchema } from "../../approvals/server/approval-store.js";
 import { fileApprovalField } from "../../approvals/server/policy.js";
 import { recoveryMarker, sha256Hex } from "../../../src/security.js";
@@ -103,10 +103,19 @@ function workspacePaths(
 	}
 	return [...requested].sort();
 }
-export function verifyPortablePaths(snapshot: string, root: string, mode: "verify" | "inspect" = "verify") {
+export function sourceFingerprint(db: DatabaseSync, runningFingerprint?: string) {
+	const fingerprint = db.prepare("SELECT fingerprint FROM tome_app_key_identity WHERE id=1").get()?.fingerprint;
+	if (typeof fingerprint !== "string") throw new Error("Missing workspace key identity in the backup.");
+	if (fingerprint === runningFingerprint)
+		throw new Error("This backup belongs to the running host. Stop it and use a new host for recovery.");
+	return fingerprint;
+}
+
+export function verifyPortablePaths(snapshot: string, root: string, review?: { runningFingerprint: string }) {
 	const db = new DatabaseSync(snapshot, { readOnly: true });
 	try {
-		return workspacePaths(db, root, root, mode, new Map());
+		if (review) sourceFingerprint(db, review.runningFingerprint);
+		return workspacePaths(db, root, root, review ? "inspect" : "verify", new Map());
 	} finally {
 		db.close();
 	}
@@ -153,6 +162,14 @@ function relocate(db: DatabaseSync, previous: string, target: string, projects?:
 		"tome_app_machine_access",
 		"tome_app_ssh_work",
 		"tome_app_terminal_folders",
+		"tome_app_sharing_group_members",
+		"tome_app_sharing_groups",
+		"tome_app_invitations",
+		"tome_app_invitation_tokens",
+		"tome_app_roles",
+		"tome_app_sharing_audit",
+		"tome_app_workspace_owners",
+		"tome_app_owner_epoch",
 	]) {
 		if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table))
 			db.exec(`DELETE FROM ${table}`);

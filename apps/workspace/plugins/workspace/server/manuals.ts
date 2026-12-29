@@ -27,8 +27,12 @@ function manual(guide: string, text: string) {
 			if (block?.startsWith(fence) && line[0].trim() === block) fence = "";
 		} else if (block) fence = block;
 		else {
-			const heading = /^#{1,6}\s+(.+)/.exec(line[0])?.[1];
-			if (heading) headings.push({ heading: heading.slice(0, 120), offset: line.index });
+			const heading = /^ {0,3}#{1,6}[ \t]+(.+)/
+				.exec(line[0])?.[1]
+				?.replace(/[ \t]+#+[ \t]*$/, "")
+				.trim();
+			if (heading)
+				headings.push({ heading: heading.slice(0, 120).replace(/[\uD800-\uDBFF]$/, ""), offset: line.index });
 		}
 	}
 	if (headings[0]?.offset !== 0) headings.unshift({ heading: guide, offset: 0 });
@@ -65,13 +69,22 @@ function search(manuals: readonly Manual[], query: string) {
 		.flatMap(({ guide, section, heading, text }) => {
 			const headingKey = heading.toLowerCase();
 			const body = text.toLowerCase();
-			if (!terms.every((term) => body.includes(term) || guide.toLowerCase().includes(term))) return [];
+			const guideKey = guide.toLowerCase();
+			if (!terms.every((term) => body.includes(term) || guideKey.includes(term))) return [];
 			const rank =
 				(headingKey.includes(phrase) ? 10 : 0) +
 				(body.includes(phrase) ? 2 : 0) +
 				terms.filter((term) => headingKey.includes(term)).length;
-			const pos = Math.max(0, (body.includes(phrase) ? body.indexOf(phrase) : body.indexOf(terms[0] ?? "")) - 64);
-			return [{ rank, hit: { guide, section, heading, excerpt: text.slice(pos, pos + 260) } }];
+			const match = body.includes(phrase)
+				? phrase
+				: (terms.find((term) => !guideKey.includes(term)) ?? terms.find((term) => body.includes(term)) ?? "");
+			const pos = Math.max(0, body.indexOf(match) - 64);
+			return [
+				{
+					rank,
+					hit: { guide, section, heading, excerpt: text.slice(pos, pos + 260).replace(/\p{Surrogate}/gu, "") },
+				},
+			];
 		});
 	return hits.sort((a, b) => b.rank - a.rank).map(({ hit }) => hit);
 }

@@ -25,7 +25,7 @@
 	},
 	"dependencies": {
 		"@tome/core": "0.0.1",
-		"@tome/spine": "0.0.1"
+		"@tome/kit": "0.0.1"
 	},
 	"engines": {
 		"node": ">=22.19.0 <26 || >=26.15.1"

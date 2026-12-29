@@ -1,6 +1,6 @@
 import { createRuntime, defineAgent } from "@tome/agent";
 import { contentText } from "@tome/ai";
-import { BACKGROUND_CONTEXT, withAbortSignal } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT, withAbortSignal } from "@tome/kit/context";
 import type { DiscordLink } from "@tome/shared";
 import type { AppContext } from "../../../src/extensions/v1.js";
 

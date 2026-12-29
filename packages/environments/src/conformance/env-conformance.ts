@@ -1,4 +1,4 @@
-import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@tome/kit/context";
 import {
 	type ExecutionEnv,
 	type FileInfo,
@@ -410,6 +410,26 @@ export function createEnvConformance(options: EnvConformanceOptions): readonly E
 		setTimeout(() => controller.abort(), 100);
 		a.strictEqual(code(await running), "aborted");
 	});
+	if (options.createFile)
+		add("createFile publishes one complete file without replacing the winner", async (env) => {
+			if (!env.createFile) throw new Error("The environment does not implement createFile");
+			const name = "new/data";
+			const left = Uint8Array.of(0, 1, 2, 255),
+				right = encode.encode("second writer");
+			a.strictEqual(code(await env.createFile(name, "cancelled", cancelled())), "aborted");
+			const [first, second] = await Promise.all([
+				env.createFile(name, left, context),
+				env.createFile(name, right, context),
+			]);
+			const won = getOrThrow(first);
+			a.strictEqual(getOrThrow(second), !won);
+			a.strictEqual(getOrThrow(await env.createFile(name, "overwritten", context)), false);
+			a.deepEqual(Array.from(getOrThrow(await env.readBinaryFile(name, context))), Array.from(won ? left : right));
+			a.deepEqual(
+				getOrThrow(await env.listDir("new", context)).map((entry) => entry.name),
+				["data"],
+			);
+		});
 	if (options.listFiles) {
 		add("listFiles lists files and directories depth first in name order", async (env) => {
 			await files(env, ["b.txt", "a/z.txt", "a/b/c.txt", ".hidden/x", "A.txt"]);

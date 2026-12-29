@@ -1,9 +1,9 @@
 import type { sendNotification } from "web-push";
-import type { SqliteDatabase } from "@tome/spine/sqlite";
+import type { SqliteDatabase } from "@tome/kit/sqlite";
 import { PushSubscriptionSchema, type DeviceSubscription } from "@tome/shared";
 import { createHash } from "node:crypto";
 import { Agent } from "node:https";
-import { HttpError, parseSchema } from "@tome/spine/http";
+import { HttpError, parseSchema } from "@tome/kit/http";
 import type { SecretBox } from "../../../src/security.js";
 
 interface NotificationDelivery {

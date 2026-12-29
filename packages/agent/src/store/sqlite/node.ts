@@ -1,4 +1,4 @@
-import { openNodeSqliteDatabase, type NodeSqliteDatabaseOptions } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase, type NodeSqliteDatabaseOptions } from "@tome/kit/sqlite/node";
 import { SqliteConversationStore, type SqliteStoreOptions } from "./conversation-store.ts";
 
 /** Open and own a standalone connection. Use SqliteConversationStore.open(db) to share one. */

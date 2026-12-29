@@ -1,6 +1,6 @@
 import { expectCapability, expectPresent } from "../../../../../test/expect-present.ts";
 import { once } from "node:events";
-import { NodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { NodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { TomeDb } from "../../../src/storage/database.js";
 
 const transaction = NodeSqliteDatabase.prototype.transaction;

@@ -6,9 +6,9 @@ import {
 	type SignalSubscription,
 	type TaskNode,
 } from "@tome/core/engine";
-import { cloneJson } from "@tome/spine/json";
-import { ListenerSet, notifyObserver } from "@tome/spine/observer";
-import type { SnapshotSource } from "@tome/spine/state";
+import { cloneJson } from "@tome/kit/json";
+import { ListenerSet, notifyObserver } from "@tome/kit/observer";
+import type { SnapshotSource } from "@tome/kit/state";
 import type { MemoryRun } from "./memory-runs.ts";
 
 function record(run: MemoryRun): RunRecord {

@@ -1,6 +1,5 @@
-import { isTokenCount, tokenCount, usageFromTokens } from "../../internal/usage.ts";
+import { calculateCost, isTokenCount, tokenCount, usageFromTokens } from "../../internal/usage.ts";
 import { isRecord } from "../../internal/is-record.ts";
-import { calculateCost } from "../../model-registry.ts";
 import type { ClassifierApi, ClassifierModel, ClassifierOptions, Usage } from "../../types.ts";
 import { requestProviderJson } from "../../internal/provider-json-request.ts";
 export interface ClassifierHttpError extends Error {

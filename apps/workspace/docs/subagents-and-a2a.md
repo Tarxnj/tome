@@ -62,7 +62,7 @@ Give `spawn_subagent` a `name` to reuse the same conversation. A name starts wit
 
 The tool checks required fields, drops extra fields and reports invalid JSON or a type mismatch as a tool error. Use up to 32 fields of type `string`, `number` or `boolean`. Structured answers require waiting. By default a helper receives the assignment. With `context: "recent"` the host also includes the last 12 user and assistant text messages, capped at 12,000 characters in total.
 
-The parent can call `message_subagent` with `{"action":"send","name":"editor","message":"Now check the conclusion."}`. The parent waits for a reply unless it sets `wait: false`. The parent can `list`, `stop`, `archive`, `restore` and `configure` helpers. Use `{"action":"answer","name":"editor"}` to read the stored status, summary and error without starting work. Siblings with messaging enabled can read an active team member’s answer too. Archive an idle helper to prevent new messages until restored. Configure can select a model or narrow the tool list. It cannot widen the assignment. The name directory belongs to one conversation. A fork starts a new directory.
+The parent can call `message_subagent` with `{"action":"send","name":"editor","message":"Now check the conclusion."}`. The parent waits for a reply unless it sets `wait: false`. The parent can `list`, `stop`, `archive`, `restore` and `configure` helpers. Use `{"action":"answer","name":"editor"}` to read the stored status, summary and error without starting work. Siblings with messaging enabled can read an active team member’s answer too. Archive an idle helper to pause team messages until the parent restores it. Archiving keeps the name reserved. Deleting the helper’s conversation removes it from the team and frees the name. Configure can select a model or narrow the tool list. It cannot widen the assignment. The name directory belongs to one conversation. A fork starts a new directory.
 
 To request a specific model, pass `modelId` when starting a helper or configuring a named one. If the provider does not offer that model, tome rejects the request and leaves existing settings unchanged. Omit the field to use the configured defaults.
 
@@ -162,7 +162,7 @@ A blocking send returns the answer to that message. Polling follows the latest p
 | `-32005` | Send plain text.                                                 |
 | `-32009` | Check the advertised protocol version.                           |
 
-This host supports polling. It does not offer remote task enumeration, push notifications or response streams. Older clients can use `/.well-known/agent.json` with `agents/list`, `tasks/send`, `message/send`, `tasks/get` and `tasks/cancel`.
+This host supports polling. It does not offer remote task enumeration, push notifications or response streams. Older clients can use `/.well-known/agent.json` with `agents/list`, `tasks/send`, `message/send`, `tasks/get` and `tasks/cancel`. Both versions reject follow-ups on finished tasks and tasks awaiting local approval. Start a new task for a new request.
 
 ## Send a task from the app
 

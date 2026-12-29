@@ -1,4 +1,6 @@
+import { checkOfflinePhone } from "../../plugins/devices/test/offline.browser.mjs";
 import { runSettingsCheck } from "./settings-browser.mjs";
+import { checkWidgetCollaboration } from "../../plugins/attachments/test/widget-drafts.browser.mjs";
 import { checkWidgets } from "../../plugins/attachments/test/widgets.browser.mjs";
 import { checkCommands } from "../../plugins/chat/test/commands.browser.mjs";
 import { checkFollowLatest } from "../../plugins/chat/test/follow-latest.browser.mjs";
@@ -9,7 +11,10 @@ import { checkReplyStream } from "../../plugins/chat/test/reply-stream.browser.m
 import { setTimeout as delay } from "node:timers/promises";
 import { Type } from "typebox";
 import { inviteHost, serveRelay } from "@tome/tunnel";
+import { checkDeviceAdministration } from "../../plugins/devices/test/device-administration.browser.mjs";
+import { checkWorkspaceOwners } from "../../plugins/devices/test/owners.browser.mjs";
 import { checkDocuments } from "../../plugins/notes/test/documents.browser.mjs";
+import { checkTeamInvitations } from "../../plugins/sharing/test/management.browser.mjs";
 import { checkSharing } from "../../plugins/sharing/test/sharing.browser.mjs";
 import { checkSettingsNavigation } from "../../plugins/workspace/test/settings-navigation.browser.mjs";
 import assert from "node:assert/strict";
@@ -175,6 +180,7 @@ try {
 		relay = await serveRelay({ dir, cert, key, passthrough: "localhost", port, control, bind: "127.0.0.1" });
 		await desktop.getByText("Tunnel connected", { exact: true }).waitFor({ timeout: 15000 });
 	}
+	await checkWorkspaceOwners(browser, desktop, origin);
 	const getCode = desktop.getByRole("button", { name: "Get pairing code" });
 	await getCode.click();
 	await desktop.getByRole("button", { name: "Cancel code" }).click({ timeout: 4000 });
@@ -273,14 +279,19 @@ try {
 		await index.waitFor({ state: "hidden" });
 	}
 	await chooseSection("Devices");
+	await checkDeviceAdministration(desktop, page);
 	const check = page.getByRole("button", { name: "Check connection" });
 	const connected = page.getByText("Connected to your host.", { exact: true });
 	await check.click();
 	await connected.waitFor({ timeout: 4000 });
-	await page.route("**/api/device-session", (route) => route.abort(), { times: 1 });
-	await check.click();
-	await page.getByText(/Couldn’t reach your host/).waitFor({ timeout: 4000 });
-	assert.equal(await connected.count(), 0);
+	await ctx.setOffline(true);
+	try {
+		await check.click();
+		await page.getByText(/Couldn’t reach your host/).waitFor({ timeout: 9000 });
+		assert.equal(await connected.count(), 0);
+	} finally {
+		await ctx.setOffline(false);
+	}
 	await check.click();
 	await connected.waitFor({ timeout: 4000 });
 	assert.equal(await page.getByRole("button", { name: "Connect Tailscale" }).count(), 0);
@@ -326,6 +337,16 @@ try {
 		await page.evaluate(() => {
 			window.Notification = window.phoneNotifications;
 			delete window.phoneNotifications;
+			navigator.serviceWorker.register = async () => {
+				throw new DOMException("Registration denied", "SecurityError");
+			};
+		});
+		await enablePush.click();
+		await page
+			.getByText("The phone service could not start. Check your connection and browser permissions.")
+			.waitFor();
+		await page.evaluate(() => {
+			delete navigator.serviceWorker.register;
 		});
 		const key = createECDH("prime256v1");
 		key.generateKeys();
@@ -370,20 +391,25 @@ try {
 	}
 	assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
 	// Hold the initial snapshot until a chat has requested approval on the host.
-	const snapshot = Promise.withResolvers();
-	const release = Promise.withResolvers();
-	await page.route(
-		"**/api/bootstrap",
-		async (route) => {
-			const response = await route.fetch();
-			snapshot.resolve();
-			await release.promise;
-			await route.fulfill({ response });
-		},
-		{ times: 1 },
-	);
-	await visitPage(page, origin);
-	await snapshot.promise;
+	const gate = await page.addInitScript(() => {
+		const request = window.fetch;
+		window.fetch = async (...args) => {
+			const response = await request(...args);
+			if (new URL(response.url).pathname === "/api/bootstrap") {
+				window.fetch = request;
+				await new Promise((resolve) => {
+					window.releaseSnapshot = resolve;
+				});
+			}
+			return response;
+		};
+	});
+	try {
+		await visitPage(page, origin);
+		await page.waitForFunction(() => typeof window.releaseSnapshot === "function");
+	} finally {
+		await gate.dispose();
+	}
 	const href = await page.locator('link[rel="manifest"]').getAttribute("href");
 	assert.equal(href, "/tome.webmanifest");
 	const manifest = await (await page.request.get(origin + href)).json();
@@ -421,7 +447,7 @@ try {
 			brief.id,
 		),
 	);
-	release.resolve();
+	await page.evaluate(() => window.releaseSnapshot());
 	const path = `/channel/${approval.channelId}`;
 	const waiting = page.getByRole("region", { name: "In progress" }).getByRole("button", { name: /Needs approval/ });
 	await waiting.waitFor({ timeout: 10000 });
@@ -558,6 +584,7 @@ try {
 	await visitPage(page);
 	await page.getByText("Your approved brief is ready.", { exact: true }).first().waitFor();
 	assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+	await checkOfflinePhone(page, true);
 	await clickToReload(page, desktop.getByRole("button", { name: "Revoke", exact: true }));
 	await desktop.getByText(profile, { exact: true }).waitFor({ state: "hidden" });
 	assert.equal((await ctx.request.get(`${origin}/api/bootstrap`)).status(), 401);
@@ -571,9 +598,12 @@ try {
 	await clickToReload(page, page.getByRole("button", { name: "Unpair this device" }));
 	await pairAgain.waitFor();
 	assert.equal((await ctx.request.get(`${origin}/api/bootstrap`)).status(), 401);
+	await checkOfflinePhone(page, false);
 	assert.deepEqual(errors, []);
 	await collectPage(page);
 	await checkSharing(browser, desktop, host, model);
+	await checkTeamInvitations(browser, host, model);
+	await checkWidgetCollaboration(browser, host, model);
 	await checkDocuments(browser, host, model);
 	await collectPage(desktop);
 	console.log(

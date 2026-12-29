@@ -1,7 +1,9 @@
 import { deferredDocumentCases } from "../../../test/deferred-document-cases.ts";
+import { retryTransaction } from "../../../test/retry-transaction.ts";
 import { createDocuments, defineDocument, openDeferredDocument, flushDeferredDocuments } from "@tome/agent/documents";
 import { Type } from "typebox";
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
+import { useApplicationTransactionScope } from "@tome/core/engine";
 import { expect, it } from "vitest";
 import { PostgresConversationStore, PostgresDurableEngine } from "../src/index.ts";
 import { boundDatabase, postgresTransaction } from "../src/transactions.ts";
@@ -28,6 +30,58 @@ it("returns the run ID captured by transactional admission", async () => {
 			expect(await engine.getRun("changed")).toBeUndefined();
 		} finally {
 			await engine.close();
+			await store.close();
+		}
+	});
+});
+
+it("refuses a late store write while the adapter is committing", async () => {
+	await withDatabase(async (db) => {
+		const store = await PostgresConversationStore.open(db);
+		try {
+			const { id } = await store.createConversation();
+			let late: (() => Promise<unknown>) | undefined;
+			const transaction = db.transaction.bind(db);
+			db.transaction = (callback) =>
+				transaction(async (tx) => {
+					db.transaction = transaction;
+					const result = await callback(tx);
+					if (!late) throw new Error("Missing transaction view");
+					await expect(late()).rejects.toThrow(/no longer active/);
+					return result;
+				});
+			await store.transaction(async (tx) => {
+				late = () => tx.store.putState(id, "amount", 2);
+				await tx.store.putState(id, "amount", 1);
+			});
+			expect(await store.getState(id, "amount")).toBe(1);
+		} finally {
+			await store.close();
+		}
+	});
+});
+
+it("retires a discarded transaction before the adapter retries the callback", async () => {
+	await withDatabase(async (db) => {
+		const store = await PostgresConversationStore.open(db);
+		const { id } = await store.createConversation();
+		retryTransaction(db);
+		let attempt = 0;
+		let previous: (() => void) | undefined;
+		const events: string[] = [];
+		try {
+			await store.transaction(async (tx) => {
+				if (previous) expect(previous).toThrow("no longer active");
+				const scope = useApplicationTransactionScope(tx.scope);
+				previous = scope.assertActive;
+				const current = ++attempt;
+				scope.onRollback(() => events.push(`discard ${current}`));
+				scope.afterCommit(() => events.push(`publish ${current}`));
+				await tx.store.putState(id, "attempt", current);
+			});
+			expect(events).toEqual(["discard 1", "publish 2"]);
+			expect(await store.getState(id, "attempt")).toBe(2);
+		} finally {
 			await store.close();
 		}
 	});

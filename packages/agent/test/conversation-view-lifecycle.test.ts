@@ -1,5 +1,5 @@
 import { createModels } from "@tome/ai";
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
 import { describe, expect, it } from "vitest";
 import { ConversationViewSource } from "../src/conversations/conversation-view.ts";
 import { createRuntime, MemoryConversationStore } from "../src/index.ts";

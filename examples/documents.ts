@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { createResourceView } from "@tome/spine/client";
-import { DocumentConflict, type DocumentEdit, openDocuments, openObservedSqliteDatabase } from "@tome/spine/sqlite";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { createResourceView } from "@tome/kit/client";
+import { DocumentConflict, type DocumentEdit, openDocuments, openObservedSqliteDatabase } from "@tome/kit/sqlite";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { Type } from "typebox";
 
 const db = await openObservedSqliteDatabase(await openNodeSqliteDatabase(":memory:"));

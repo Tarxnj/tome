@@ -1,7 +1,7 @@
 import { createRuntime, type AgentRuntime, type CreateRuntimeOptions, type ToolRegistration } from "@tome/agent";
 import { documentLifecycle } from "@tome/agent/documents";
 import { SqliteConversationStore } from "@tome/agent/store";
-import { openObservedSqliteDatabase } from "@tome/spine/sqlite";
+import { openObservedSqliteDatabase } from "@tome/kit/sqlite";
 import { SqliteDurableEngine, type SqliteEngineOptions } from "@tome/engine-sqlite";
 import type { Sqlite3Static } from "@sqlite.org/sqlite-wasm";
 import { openOpfsSqlite, openIndexedDbSqlite, type BrowserSqliteOptions } from "./sqlite.ts";

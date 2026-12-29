@@ -1,8 +1,8 @@
 import { assertPresent, expectPresent } from "../../../test/expect-present.ts";
 import { contentText, createModels, fauxAssistantMessage, fauxProvider, fauxToolCall, Type } from "@tome/ai";
-import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@tome/spine/context";
-import { truncateHeadOf } from "@tome/spine/output";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@tome/kit/context";
+import { truncateHeadOf } from "@tome/kit/output";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { describe, expect, it } from "vitest";
 import {
 	AssistantEntry,

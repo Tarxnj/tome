@@ -1,4 +1,21 @@
 export default {
+	"Some older terminal output is no longer available.":
+		"Une partie des anciennes sorties du terminal n’est plus disponible.",
+	Submit: "Envoyer",
+	Prepare: "Préparer",
+	Finish: "Terminer",
+	"Wait for model": "Attendre le modèle",
+	"Read queue": "Lire la file",
+	"Check signals": "Vérifier les signaux",
+	Yield: "Céder la main",
+	"Save result": "Enregistrer le résultat",
+	"After run": "Après l’exécution",
+	"After tools": "Après les outils",
+	"Choose context": "Choisir le contexte",
+	Summarize: "Résumer",
+	"Save summary": "Enregistrer le résumé",
+	"Summary cleanup": "Nettoyer le résumé",
+	"Agent step": "Étape de l’agent",
 	"A saved plugin could not be read.": "Impossible de lire une extension enregistrée.",
 	"A saved plugin is invalid.": "Une extension enregistrée est incorrecte.",
 	"Allow microphone access in your browser or use your keyboard’s dictation key.":

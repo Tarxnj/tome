@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { voiceCommand } from "./command.js";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 
 export function localSpeaker(command: string) {
 	let busy = false;

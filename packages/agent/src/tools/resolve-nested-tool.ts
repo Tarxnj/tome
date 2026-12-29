@@ -1,5 +1,5 @@
-import { raceWithAbort } from "@tome/spine/platform";
-import type { Context } from "@tome/spine/context";
+import { raceWithAbort } from "@tome/kit/platform";
+import type { Context } from "@tome/kit/context";
 import type { ActivityHost } from "../runtime/activity-host.ts";
 import type { ConversationId } from "../conversations/record-ids.ts";
 import type { NestedToolInput } from "../execution/workflow-steps.ts";

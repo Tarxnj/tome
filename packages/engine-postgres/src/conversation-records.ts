@@ -5,7 +5,7 @@ import {
 	readSubmission,
 	copyMetadata,
 } from "@tome/agent/store/records";
-import { parseJson } from "@tome/spine/json";
+import { parseJson } from "@tome/kit/json";
 import {
 	conversationId as parseConversationId,
 	entryId as parseEntryId,

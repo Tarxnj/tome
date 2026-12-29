@@ -189,3 +189,33 @@ it("opens a generated API symbol on demand without loading the reference into a 
 		read.mockRestore();
 	}
 });
+
+it("finds indented headings and quotes the search term when another word names the guide", async () => {
+	const guide = "plugin/publisher";
+	const documentation = [
+		"# Publishing",
+		"   ## Release notes ##",
+		"intro ".repeat(160),
+		"Record the signatory and destination.",
+		"   ~~~",
+		"   ## Example",
+		"   ~~~",
+		"## Archive",
+	].join("\n");
+	const host = await start({ extensions: [{ name: "publisher", documentation }] });
+	const chat = await host.live.runtime.createChannel({ agentId });
+	const lookup = async (args: Parameters<typeof toolTurn>[3]) => {
+		const reply = await toolTurn(host, chat.id, "lookup_docs", { ...args, guide });
+		expect(reply.isError, reply.text).toBe(false);
+		return JSON.parse(reply.text);
+	};
+	const result = await lookup({ action: "search", query: "publisher signatory" });
+	expect(result.items).toMatchObject([{ excerpt: expect.stringContaining("signatory"), heading: "Release notes" }]);
+	const outline = await lookup({ action: "outline" });
+	expect(outline.items).toMatchObject([
+		{ section: 1, heading: "Publishing" },
+		{ section: 2, heading: "Release notes" },
+		{ section: 3, heading: "Archive" },
+	]);
+	expect((await lookup({ action: "read", section: 2 })).text).toContain("Record the signatory");
+});

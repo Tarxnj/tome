@@ -1,6 +1,6 @@
 import { restrictTools } from "../../../src/agent-context.js";
 import { type Agent, projectApprovalDefault } from "@tome/shared";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 
 export function bindProfile(project: Agent, profile: Agent | undefined): Agent {
 	if (profile?.kind !== "profile" || project.kind !== "project")

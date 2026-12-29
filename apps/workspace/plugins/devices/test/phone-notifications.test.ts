@@ -160,7 +160,7 @@ it("recovers a queued phone notification, encrypts it and opens the associated c
 	}
 });
 
-it("checks phone configuration and disconnects sockets when the pairing cannot be validated", async () => {
+it.each(["revoked", "unavailable"])("disconnects an opening phone socket if the pairing is %s", async (state) => {
 	const { server, dataDir } = await startServer();
 	const db = server.db.sqlite;
 	const secrets = new SecretBox(dataDir);
@@ -171,7 +171,8 @@ it("checks phone configuration and disconnects sockets when the pairing cannot b
 	);
 	const phone = await PhoneAccess.open(db, secrets, { origin });
 	const { ws } = await openEventsWs(server);
-	const get = vi.spyOn(db, "get").mockRejectedValueOnce(new Error("read failed"));
+	const get = vi.spyOn(db, "get");
+	if (state === "unavailable") get.mockRejectedValueOnce(new Error("read failed"));
 	try {
 		const closed = new Promise<void>((resolve) => ws.once("close", () => resolve()));
 		phone.track(ws, "phone");

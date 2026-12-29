@@ -1,7 +1,8 @@
 import type { WorkflowContext } from "@tome/core/engine";
-import type { SqliteValue } from "@tome/spine/sqlite";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import type { SqliteValue } from "@tome/kit/sqlite";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { expect, it, vi } from "vitest";
+import { expectCapability } from "../../../test/expect-present.ts";
 import { SqliteDurableEngine } from "../src/sqlite-engine.ts";
 
 it("reclaims the run after its worker fails to read the replay journal", async () => {
@@ -181,6 +182,59 @@ it.each(["journal", "step_attempts"])("does not commit a fallback after a failed
 		spy.mockRestore();
 		await engine.close();
 		await db.close();
+	}
+});
+
+it.each(["one", "any"])("recovers a failed dependency read when waiting for %s child", async (choice) => {
+	const db = await openNodeSqliteDatabase(":memory:");
+	const errors: unknown[] = [];
+	const engine = await SqliteDurableEngine.open(db, {
+		hostTimers: false,
+		ownsDb: true,
+		pollIntervalMs: 10,
+		onError: (error) => errors.push(error),
+	});
+	const read = db.get.bind(db);
+	const failure = new Error("Dependency read interrupted");
+	const spy = vi.spyOn(db, "get").mockImplementation(async <T extends object>(sql: string, ...args: SqliteValue[]) => {
+		if (sql.includes("WITH RECURSIVE dependents")) {
+			spy.mockRestore();
+			throw failure;
+		}
+		return read<T>(sql, ...args);
+	});
+	try {
+		engine.register({
+			workflows: [
+				{ name: "child", run: (wf) => wf.waitForSignal("hold", [{ signal: "go", key: "k" }]) },
+				{
+					name: "watch",
+					async run(wf) {
+						try {
+							const outcome =
+								choice === "one"
+									? await wf.waitForChild("wait", "child")
+									: (await expectCapability(wf, "waitForAnyChild").waitForAnyChild("wait", ["child"])).outcome;
+							return outcome.status;
+						} catch {
+							return "fallback";
+						}
+					},
+				},
+			],
+			activities: {},
+		});
+		await engine.startRun({ runId: "child", workflow: "child", input: null });
+		await engine.startRun({ runId: "watch", workflow: "watch", input: null });
+		await engine.drive({ signal: AbortSignal.timeout(3000) });
+		expect((await engine.getRunRecord("watch"))?.status).toBe("suspended");
+		expect(errors).toContainEqual(expect.objectContaining({ cause: failure }));
+		await engine.sendSignal({ runId: "child", signal: "go", key: "k", payload: true });
+		await engine.drive();
+		expect(await engine.getRun("watch")).toEqual({ status: "completed", value: "completed" });
+	} finally {
+		spy.mockRestore();
+		await engine.close();
 	}
 });
 

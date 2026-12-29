@@ -53,7 +53,7 @@ Private members are omitted. Public and protected declarations retain their Type
 | `loadEarlier` | [Source](../../../../../packages/agent/src/conversations/transcript.ts#L108) |
 | `fillGap` | [Source](../../../../../packages/agent/src/conversations/transcript.ts#L121) |
 
-Referenced declarations: [`Context`](../../spine/context/index.md#symbol-context), [`ConversationSnapshot`](transcript.md#symbol-conversationsnapshot), [`ConversationTranscriptOptions`](transcript.md#symbol-conversationtranscriptoptions), [`EntryId`](record-ids.md#symbol-entryid), [`EntryLoader`](transcript.md#symbol-entryloader), [`TranscriptGap`](transcript.md#symbol-transcriptgap), [`TranscriptView`](transcript.md#symbol-transcriptview).
+Referenced declarations: [`Context`](../../kit/context/index.md#symbol-context), [`ConversationSnapshot`](transcript.md#symbol-conversationsnapshot), [`ConversationTranscriptOptions`](transcript.md#symbol-conversationtranscriptoptions), [`EntryId`](record-ids.md#symbol-entryid), [`EntryLoader`](transcript.md#symbol-entryloader), [`TranscriptGap`](transcript.md#symbol-transcriptgap), [`TranscriptView`](transcript.md#symbol-transcriptview).
 
 ## Symbol `ConversationTranscriptOptions`
 
@@ -77,7 +77,7 @@ Kind: type.
 export type EntryLoader = (query: Omit<EntryQuery, "conversationId">, limit: number, context: Context) => Promise<Page<EntryRecord, Cursor>>;
 ```
 
-Referenced declarations: [`Context`](../../spine/context/index.md#symbol-context), [`Cursor`](conversation-records.md#symbol-cursor), [`EntryQuery`](conversation-records.md#symbol-entryquery), [`EntryRecord`](conversation-records.md#symbol-entryrecord), [`Page`](conversation-records.md#symbol-page).
+Referenced declarations: [`Context`](../../kit/context/index.md#symbol-context), [`Cursor`](conversation-records.md#symbol-cursor), [`EntryQuery`](conversation-records.md#symbol-entryquery), [`EntryRecord`](conversation-records.md#symbol-entryrecord), [`Page`](conversation-records.md#symbol-page).
 
 ## Symbol `TranscriptGap`
 

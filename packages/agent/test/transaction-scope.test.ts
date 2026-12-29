@@ -1,7 +1,11 @@
-import { applySqliteMigrations } from "@tome/spine/sqlite";
+import { applySqliteMigrations } from "@tome/kit/sqlite";
 import { sqliteStoreMigrations } from "../src/store/sqlite/conversation-schema.ts";
-import { createApplicationTransactionScope, useApplicationTransactionScope } from "@tome/core/engine";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import {
+	createApplicationTransactionScope,
+	useApplicationTransactionScope,
+	type ApplicationTransactionScope,
+} from "@tome/core/engine";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { Type } from "typebox";
 import { expect, it } from "vitest";
 import {
@@ -11,6 +15,47 @@ import {
 	MemoryConversationStore,
 	SqliteConversationStore,
 } from "../src/index.ts";
+
+it.each(["commit", "rollback"])("expires a retried SQLite scope before the next attempt can %s", async (outcome) => {
+	const db = await openNodeSqliteDatabase(":memory:");
+	const store = await SqliteConversationStore.open(db, { ownsDb: true });
+	try {
+		const chat = await store.createConversation();
+		const transaction = db.transaction.bind(db);
+		const retry = new Error("retry before commit");
+		db.transaction = async (work) => {
+			await expect(
+				transaction(async (sql) => {
+					await work(sql);
+					throw retry;
+				}),
+			).rejects.toBe(retry);
+			return transaction(work);
+		};
+		const scopes: ApplicationTransactionScope[] = [];
+		const events: string[] = [];
+		const failure = new Error("declined");
+		const pending = store.transaction(async (tx) => {
+			const attempt = scopes.push(tx.scope);
+			const active = useApplicationTransactionScope(tx.scope);
+			events.push(`start ${attempt}`);
+			active.onRollback(() => events.push(`rollback ${attempt}`));
+			active.afterCommit(() => events.push(`commit ${attempt}`));
+			await tx.store.appendEntries(chat.id, [{ kind: `note-${attempt}` }]);
+			if (attempt === 2 && outcome === "rollback") throw failure;
+			return attempt;
+		});
+		if (outcome === "rollback") await expect(pending).rejects.toBe(failure);
+		else expect(await pending).toBe(2);
+		db.transaction = transaction;
+		expect(events).toEqual(["start 1", "rollback 1", "start 2", `${outcome} 2`]);
+		for (const scope of scopes) expect(() => useApplicationTransactionScope(scope)).toThrow(/no longer active/);
+		const entries = await store.scanEntries({ conversationId: chat.id }, 10);
+		expect(entries.items.map((row) => row.kind)).toEqual(outcome === "rollback" ? [] : ["note-2"]);
+	} finally {
+		await store.close();
+	}
+});
 
 it("rejects obsolete schema versions and prevents readers joining a write", async () => {
 	const db = await openNodeSqliteDatabase(":memory:");

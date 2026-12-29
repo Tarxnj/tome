@@ -1,9 +1,9 @@
 import * as observations from "../src/observations.ts";
 import { setImmediate } from "node:timers/promises";
 import { createModels } from "@tome/ai";
-import { BACKGROUND_CONTEXT, withCancel } from "@tome/spine/context";
-import { openObservedSqliteDatabase } from "@tome/spine/sqlite";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { BACKGROUND_CONTEXT, withCancel } from "@tome/kit/context";
+import { openObservedSqliteDatabase } from "@tome/kit/sqlite";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { expect, it, vi } from "vitest";
 import {
 	conversationId,

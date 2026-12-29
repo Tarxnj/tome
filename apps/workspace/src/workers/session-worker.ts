@@ -1,7 +1,8 @@
-import { objectInbox } from "@tome/spine/objects";
-import { serveProcessSamples } from "@tome/spine/workers";
-import { createCallClient } from "@tome/spine/calls";
+import { objectInbox } from "@tome/kit/objects";
+import { serveProcessSamples } from "@tome/kit/workers";
+import { createCallClient } from "@tome/kit/calls";
 import { stepTelemetry } from "../../plugins/workspace/server/step-timing.js";
+import { WorkspacePolicy, type WorkspacePolicyDocument } from "../../plugins/workspace/server/managed-policy.js";
 import { ModuleStore } from "../extensions/module-store.js";
 import type { ServerEvent } from "@tome/shared";
 import { A2aManager } from "../../plugins/a2a/server/agent-bridge.js";
@@ -45,10 +46,12 @@ async function loadModules(dataDir: string, paths: readonly string[], contract?:
 
 let timingEpoch = 0;
 let sending = 0;
+let policy: { document: WorkspacePolicyDocument } | undefined;
 async function start({ settings, id, sources, sessionKey }: Extract<SessionCommand, { kind: "start" }>) {
 	const { dataDir, files, disabledExtensions, maxSubagentDepth } = settings;
-	const db = await TomeDb.open(dataDir, settings.isolate, id);
+	const db = await TomeDb.open(dataDir, settings.isolate, id, new WorkspacePolicy(policy ?? settings.policyFile));
 	const secrets = new SecretBox(sessionKey);
+	db.ssh.unlock(secrets);
 	const credentials = sessionCredentials(new SqliteCredentialStore(db.sqlite, secrets), (provider, signal) =>
 		call({ method: "renew", provider }, signal),
 	);
@@ -57,6 +60,8 @@ async function start({ settings, id, sources, sessionKey }: Extract<SessionComma
 		db,
 		secrets,
 		credentials,
+		onIdleUntil: (deadline) => send({ kind: "idleUntil", deadline }),
+		allowIdleCache: (await db.getChannelByRuntimeId(id))?.startedBy !== "subagent",
 	});
 	await auth.init();
 	const remote: ConnectedApps = {
@@ -79,6 +84,7 @@ async function start({ settings, id, sources, sessionKey }: Extract<SessionComma
 			},
 		}),
 		...(settings.preview && { preview: (channelId, entry) => call({ method: "preview", channelId, entry }) }),
+		requestWidget: (request, signal) => call({ method: "widget", request }, signal),
 		disabledExtensions,
 		maxSubagentDepth,
 		a2a: new A2aManager({ db, secrets }),
@@ -134,12 +140,20 @@ let session: Awaited<ReturnType<typeof start>> | undefined;
 let control = Promise.resolve();
 process.once("disconnect", () => process.exit(1));
 process.on("message", (message: SessionCommand) => {
+	if (message.kind === "heartbeat") return send(message);
 	if (message.kind === "inspection") return inspection.receive(message.frame);
 	if (message.kind === "diagnostics") {
 		timingEpoch = message.epoch;
 		return;
 	}
-	if (message.kind === "start") timingEpoch = message.epoch;
+	if (message.kind === "policy") {
+		if (policy) policy.document = message.document;
+		return;
+	}
+	if (message.kind === "start") {
+		timingEpoch = message.epoch;
+		if (message.policy) policy = { document: message.policy };
+	}
 	if (message.kind === "result" || message.kind === "progress") {
 		calls.receive(message);
 		return;

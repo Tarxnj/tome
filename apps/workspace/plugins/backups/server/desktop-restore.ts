@@ -1,13 +1,20 @@
-import { readMasterKey, readWorkspaceKey } from "../../../src/storage/workspace-key.js";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { keyFingerprint, readMasterKey, readWorkspaceKey } from "../../../src/storage/workspace-key.js";
+import { mkdtemp, realpath, rm, mkdir } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
-import { listReplicaRevisions, restoreReplica } from "@tome/spine/backup/node";
-import { HttpError } from "@tome/spine/http";
-import type { RestoreRequest, RestoreReview } from "@tome/shared";
+import {
+	listReplicaRevisions,
+	restoreReplica,
+	listRemoteReplicaRevisions,
+	remoteReplicaKey,
+	downloadRemoteReplica,
+} from "@tome/kit/backup/node";
+import { HttpError } from "@tome/kit/http";
+import type { RestoreRequest, RestoreReview, RemoteRestoreRequest } from "@tome/shared";
 import { isPathInside, resolveCanonicalPath } from "../../../src/security.js";
 import type { TomeDb } from "../../../src/storage/database.js";
 import { systemErrorCode } from "../../../src/system-error.js";
-import { isWorkspaceDatabase, replicaFolder, restoreWorkspace } from "./restore.js";
+import { useBackupStore } from "./remote-destination.js";
+import { isWorkspaceDatabase, replicaFolder, installRevision } from "./restore.js";
 import { verifyPortablePaths } from "./workspace-copy.js";
 
 async function folder(path: string) {
@@ -15,20 +22,43 @@ async function folder(path: string) {
 	return realpath(path);
 }
 
-async function prepare(db: TomeDb, request: RestoreRequest, signal: AbortSignal) {
-	const root = await folder(request.directory);
-	const directory = join(root, replicaFolder);
-	if (request.action === "list") {
-		const revisions = await listReplicaRevisions(directory);
-		if (!revisions.length)
-			throw new Error("No saved revisions in this folder. Choose the folder containing tome-recovery.");
-		return { revisions };
+type Selection = Exclude<RestoreRequest | RemoteRestoreRequest, { action: "list" }>;
+function history(revisions: number[]) {
+	if (!revisions.length)
+		throw new Error("No saved revisions in this folder. Choose the folder containing tome-recovery.");
+	return { revisions };
+}
+async function prepare(db: TomeDb, request: RestoreRequest | RemoteRestoreRequest, signal: AbortSignal) {
+	if ("connection" in request) {
+		return useBackupStore(db, request.connection, signal, false, async (store) => {
+			if (request.action === "list") return history(await listRemoteReplicaRevisions(store, signal));
+			const key = await remoteReplicaKey(store, request.passphrase, { signal });
+			const root = await mkdtemp(join(db.backupsDir, ".download-"));
+			try {
+				const directory = join(root, replicaFolder);
+				await mkdir(directory, { mode: 0o700 });
+				await downloadRemoteReplica({ store, directory, key, revision: request.revision, signal });
+				return await recover(db, request, signal, root, key);
+			} finally {
+				await rm(root, { recursive: true, force: true });
+			}
+		});
 	}
-	const keyFile = join(await folder(request.keyDirectory), "master.key");
+	const root = await folder(request.directory);
+	if (request.action === "list") return history(await listReplicaRevisions(join(root, replicaFolder)));
+	const keyFile = await credentialFile(request.keyDirectory, root);
+	return recover(db, request, signal, root, readMasterKey(keyFile));
+}
+
+async function credentialFile(path: string, root: string) {
+	const keyFile = join(await folder(path), "master.key");
 	if (isPathInside(keyFile, root)) throw new Error("Use the original key from a separate private folder.");
-	const key = readMasterKey(keyFile);
-	if (key.equals(readWorkspaceKey(db.dataDir)))
-		throw new Error("This backup belongs to the running host. Stop it and use a new host for recovery.");
+	return keyFile;
+}
+
+async function recover(db: TomeDb, request: Selection, signal: AbortSignal, root: string, key: Buffer) {
+	const directory = join(root, replicaFolder);
+	const runningFingerprint = keyFingerprint(readWorkspaceKey(db.dataDir));
 	if (request.action === "review") {
 		const original = await mkdtemp(join(db.backupsDir, ".review-"));
 		try {
@@ -41,7 +71,7 @@ async function prepare(db: TomeDb, request: RestoreRequest, signal: AbortSignal)
 				signal,
 				filter: isWorkspaceDatabase,
 			});
-			const projectFolders = verifyPortablePaths(join(target, "tome.sqlite"), item.origin, "inspect");
+			const projectFolders = verifyPortablePaths(join(target, "tome.sqlite"), item.origin, { runningFingerprint });
 			return { createdAt: item.createdAt, projectFolders, receipt: item.manifestId } satisfies RestoreReview;
 		} finally {
 			await rm(original, { recursive: true, force: true });
@@ -54,13 +84,18 @@ async function prepare(db: TomeDb, request: RestoreRequest, signal: AbortSignal)
 		...(await db.listAgents(true)).map((agent) => agent.workspaceDir),
 	];
 	const protectedPaths = Array.from(new Set(paths), (path) => resolveCanonicalPath(path));
-	await restoreWorkspace({
+	const settings =
+		"credentials" in request ? request.credentials : { mode: "original", keyDirectory: request.keyDirectory };
+	const file = "keyDirectory" in settings ? await credentialFile(settings.keyDirectory, root) : null;
+	const credentials = file ? { file, key: readMasterKey(file) } : null;
+	await installRevision({
 		folder: root,
-		keyFile,
+		key,
+		credentials,
 		destination,
 		revision: request.revision,
 		projects: request.projects,
-		review: { receipt: request.receipt, protectedPaths, signal },
+		review: { receipt: request.receipt, protectedPaths, signal, runningFingerprint },
 	});
 	return { directory: destination };
 }
@@ -68,7 +103,7 @@ async function prepare(db: TomeDb, request: RestoreRequest, signal: AbortSignal)
 export function desktopRestore(db: TomeDb) {
 	let pending: { stop: AbortController; result: Promise<unknown> } | undefined;
 	return {
-		async run(request: RestoreRequest, signal: AbortSignal) {
+		async run(request: RestoreRequest | RemoteRestoreRequest, signal: AbortSignal) {
 			if (pending) throw new HttpError(409, "Another recovery is already in progress.");
 			const stop = new AbortController();
 			const result = prepare(db, request, AbortSignal.any([stop.signal, signal]));

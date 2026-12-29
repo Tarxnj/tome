@@ -1,5 +1,5 @@
-import type { Context } from "@tome/spine/context";
-import { copyJson, jsonEqual } from "@tome/spine/json";
+import type { Context } from "@tome/kit/context";
+import { copyJson, jsonEqual } from "@tome/kit/json";
 import type { DurableEngine, SendSignalOptions } from "@tome/core/engine";
 import type { ConversationStore } from "../store/conversation-store.ts";
 
@@ -10,7 +10,7 @@ export async function sendBufferedSignal(
 	{ runId, signal, key }: SendSignalOptions,
 	context: Context,
 	send: (buffer: NonNullable<SendSignalOptions["buffer"]>) => ReturnType<DurableEngine["sendSignal"]>,
-	ensureOpen?: () => void,
+	ensureOpen?: (context?: Context) => void,
 ): ReturnType<DurableEngine["sendSignal"]> {
 	const receipt = `signal-delivery:${JSON.stringify([runId, signal, key])}`;
 	let pending = deliveries.get(store);
@@ -23,12 +23,13 @@ export async function sendBufferedSignal(
 	pending.set(receipt, done.promise);
 	try {
 		if (previous) await previous;
-		ensureOpen?.();
+		ensureOpen?.(context);
 		let accepted = false;
 		const result = await send(async (payload) => {
-			ensureOpen?.();
+			ensureOpen?.(context);
 			const value = copyJson(payload);
 			const admit = async (bound: ConversationStore) => {
+				ensureOpen?.(context);
 				if ((await bound.saveSignal(runId, signal, key, value, context)) === "duplicate") {
 					return jsonEqual(await bound.getMemo(receipt, context), { value });
 				}

@@ -54,9 +54,9 @@ export function MachineAccess({ machine }: { machine: MachineStatus }) {
 			<summary className="cursor-pointer font-medium">{t("Access to this host")}</summary>
 			<fieldset disabled={save.isPending} className="mt-3 grid min-w-0 gap-2 text-sm">
 				<p className="[overflow-wrap:anywhere] text-xs text-muted-foreground">
-					{t("Choose what")} {machine.id}{" "}
 					{t(
-						"can do here. Tasks and replies can use the agent’s files and commands. The linked computer can read chats it starts or transfers while that permission is on.",
+						"Choose what {machine} can do here. Tasks and replies can use the agent’s files and commands. The linked computer can read chats it starts or transfers while that permission is on.",
+						{ machine: machine.id },
 					)}
 				</p>
 				<label>
@@ -78,7 +78,7 @@ export function MachineAccess({ machine }: { machine: MachineStatus }) {
 				{grant.chats !== "all" && open && (
 					<fieldset
 						aria-label={t("Select local chats")}
-						className="max-h-40 space-y-1 overflow-y-auto pl-4 text-xs"
+						className="max-h-40 space-y-1 overflow-y-auto ps-4 text-xs"
 					>
 						{channels.isError && <p role="alert">{t("Could not load local chats.")}</p>}
 						{channels.data

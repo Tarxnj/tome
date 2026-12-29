@@ -254,6 +254,34 @@ export async function checkMessageQueue(browser) {
 					}
 				}
 				if (helper) {
+					const upload = Promise.withResolvers();
+					const uploading = page.waitForRequest("**/api/attachments");
+					await page.route(
+						"**/api/attachments",
+						async (route) => {
+							await upload.promise;
+							await route.continue();
+						},
+						{ times: 1 },
+					);
+					try {
+						await page.locator('[data-slot="message-input"] input[type=file]').setInputFiles({
+							name: "itinerary.txt",
+							mimeType: "text/plain",
+							buffer: Buffer.from("Route notes"),
+						});
+						await uploading;
+						await back.click();
+						await helpers.getByRole("button", { name: /Researcher/ }).click();
+						await back.waitFor();
+						assert.ok(
+							await page.getByRole("button", { name: "Attach files", exact: true }).isDisabled(),
+							"The original upload still belongs to the helper after navigation.",
+						);
+					} finally {
+						upload.resolve();
+					}
+					await page.getByRole("button", { name: "Remove itinerary.txt", exact: true }).click();
 					const pending = Promise.withResolvers();
 					await failSend({ accepted: false, delay: pending.promise });
 					const failed = page.waitForResponse(path);

@@ -1,4 +1,6 @@
-import { chatWidget, canPreviewText, inlineImage } from "@tome/shared";
+import { chatWidget, maxAttachmentBytes, maxWidgetPacketBytes, canPreviewText, inlineImage } from "@tome/shared";
+import { syncWidget, widgetResources } from "./widget-collaboration.js";
+import { widgetActions } from "./widget-actions.js";
 import { matchesWidget, widgetObject } from "./widgets.js";
 import type { AppExtension } from "../../../src/extensions/app-registry.js";
 import { open } from "node:fs/promises";
@@ -10,7 +12,7 @@ import {
 	sendJson,
 	readJsonBody,
 	parseSchema,
-} from "@tome/spine/http";
+} from "@tome/kit/http";
 import { saveAttachment } from "./save-attachment.js";
 import { constants } from "node:fs";
 import { isUtf8 } from "node:buffer";
@@ -43,8 +45,8 @@ async function handleAttachmentRequest({ req, res, url, method }: ApiRequest, li
 			await readJsonBody(req),
 		);
 		const buffer = Buffer.from(body.dataBase64, "base64");
-		if (buffer.length > 20 * 1024 * 1024) {
-			throw new HttpError(413, "Attachment exceeds 20 MB limit.");
+		if (buffer.length > maxAttachmentBytes) {
+			throw new HttpError(413, `Attachment exceeds ${maxAttachmentBytes / (1024 * 1024)} MiB limit.`);
 		}
 		if (buffer.toString("base64") !== body.dataBase64) throw new HttpError(400, "Invalid attachment encoding.");
 		const att = await saveAttachment(
@@ -113,16 +115,34 @@ async function handleAttachmentRequest({ req, res, url, method }: ApiRequest, li
 
 export const attachmentsApp: AppExtension = {
 	name: "attachments",
-	toolGroups: ["models"],
-	start({ db, objects, events }) {
+	toolGroups: ["models", "widgets"],
+	start({ db, objects, events, options }) {
 		const widgets = widgetObject(db.sqlite, objects, events);
-		const widget = objectRoute(widgets, { limit: 128 * 1024 });
+		const widget = objectRoute(widgets, { limit: maxWidgetPacketBytes });
+		const actions = widgetActions(db);
+		const detach = events.observe((event) => {
+			if (event.type === "channel.deleted") actions.clear(event.channelId);
+		});
 		return {
 			objects: [widgets],
+			resources: widgetResources,
+			close() {
+				detach();
+				actions.clear();
+			},
 			async handle(request) {
-				const match = /^\/api\/attachments\/([^/]+)\/widget$/.exec(request.url.pathname);
+				const match = /^\/api\/attachments\/([^/]+)\/widget(\/live|\/actions)?$/.exec(request.url.pathname);
 				if (!match) return handleAttachmentRequest(request, db);
 				const key = safeDecodeParam(match[1]);
+				if (match[2] === "/actions") {
+					if (options.disabledExtensions?.includes("widgets")) return false;
+					await actions.handle(request, key, () => objects?.invalidate(chatWidget, key));
+					return true;
+				}
+				if (match[2]) {
+					await syncWidget(request, db.sqlite, request, key, db.attachmentsDir, objects);
+					return true;
+				}
 				await widget(request, request, key, request.device ?? "host");
 				if (request.method === "POST") objects?.invalidate(chatWidget, key);
 				return true;

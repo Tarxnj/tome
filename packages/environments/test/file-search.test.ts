@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@tome/kit/context";
 import { expect, it } from "vitest";
 import { getOrThrow } from "../src/execution-env.ts";
 import { NodeExecutionEnv } from "../src/node/index.ts";

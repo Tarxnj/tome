@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { AssistantEntry, UserEntry, conversationId } from "@tome/agent";
 import { fauxAssistantMessage, fauxProvider } from "@tome/ai";
 import { collectPage, createTestHost, visitPage, webDistDir } from "../../../test/browser/browser-host.mjs";
 
@@ -135,6 +137,36 @@ export async function checkReplyStream(browser) {
 				assert.match(await prompt.inputValue(), /You are tome,/);
 				assert.doesNotMatch(await prompt.inputValue(), /lighthouse/);
 				await dialog.getByText("Tool access", { exact: true }).waitFor();
+				const select = dialog.getByRole("combobox", { name: "Saved model request" });
+				await select.waitFor();
+				if (!home) {
+					assert.equal(await select.locator("option").count(), 2);
+					const [id] = await select.selectOption({ index: 1 });
+					await page.waitForFunction(
+						(expected) => document.querySelector('[aria-label="Saved model request"]')?.value === expected,
+						id,
+					);
+					const [download] = await Promise.all([
+						page.waitForEvent("download"),
+						dialog.getByRole("button", { name: "Export prompt details" }).click(),
+					]);
+					assert.equal(download.suggestedFilename(), `tome-prompt-${id}.json`);
+					const snapshot = JSON.parse(await readFile(await download.path(), "utf8"));
+					assert.equal(snapshot.request.id, Number(id));
+					assert.ok(snapshot.extensions.length);
+					assert.ok(snapshot.tools.some((tool) => tool.nested));
+					assert.ok(snapshot.sections.every((section) => Number.isInteger(section.bytes)));
+					const tool = snapshot.tools.find((tool) => tool.name === "read");
+					const schemas = dialog.getByRole("region", { name: "Active tool schemas" });
+					await schemas
+						.locator("summary")
+						.filter({ has: page.getByText("read", { exact: true }) })
+						.click();
+					assert.deepEqual(
+						JSON.parse(await schemas.getByLabel("read", { exact: true }).inputValue()),
+						JSON.parse(tool.declaration),
+					);
+				} else assert.ok(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth + 1));
 				await show.click();
 				await copy.waitFor({ state: "detached" });
 				const timings = dialog.getByText("Run timings", { exact: true });
@@ -154,8 +186,93 @@ export async function checkReplyStream(browser) {
 			}
 			await collectPage(page);
 		}
+		await checkPromptFilter(fixture, page, model);
 	} finally {
 		await page.close();
 		await fixture.dispose();
 	}
+}
+
+async function checkPromptFilter({ host, open }, page, model) {
+	const agentId = "agent-tome";
+	const { id, runtimeConversationId } = await host.runtime.createChannel({ agentId });
+	model.setResponses([
+		fauxAssistantMessage("First response."),
+		fauxAssistantMessage("Summary of previous drafts."),
+		fauxAssistantMessage("Second response."),
+	]);
+	const previous = await host.db.getAgent(agentId);
+	await host.db.updateAgent(agentId, {
+		enabledTools: ["read"],
+		instructions: "Check the draft. API_KEY=private-example-45212",
+	});
+	await open(page, `/channel/${id}`);
+	const input = page.getByLabel("Message", { exact: true });
+	await input.fill("Start with a file.");
+	await input.press("Enter");
+	await page.getByText("First response.", { exact: true }).waitFor();
+	await host.runtime.store.appendEntries(conversationId(runtimeConversationId), [
+		{ kind: UserEntry.kind, model: [{ role: "user", content: "Keep the draft.", timestamp: 1 }] },
+		{ kind: AssistantEntry.kind, model: [fauxAssistantMessage("project history ".repeat(8000))] },
+	]);
+	assert.equal((await host.runtime.compactChannel(id)).status, "compacted");
+	await host.db.updateAgent(agentId, { enabledTools: previous.enabledTools, instructions: previous.instructions });
+	await input.fill("Use the full tool list.");
+	await input.press("Enter");
+	await page.getByText("Second response.", { exact: true }).waitFor();
+	await page.getByRole("button", { name: "Conversation details", exact: true }).click();
+	const dialog = page.getByRole("dialog", { name: "Conversation details" });
+	await dialog.getByText("Agent instructions", { exact: true }).click();
+	const schemas = dialog.getByRole("region", { name: "Active tool schemas" });
+	const filter = schemas.getByLabel("Filter tool schemas");
+	await filter.fill("write");
+	const read = schemas.getByText("read", { exact: true });
+	assert.equal(await read.count(), 0);
+	const request = dialog.getByRole("combobox", { name: "Saved model request" });
+	const lastBeforePaging = Number(await request.inputValue());
+	await request.selectOption({ index: (await request.getByRole("option").count()) - 1 });
+	await dialog.getByText("Active tool schemas · 1", { exact: true }).waitFor();
+	assert.equal(await filter.count(), 0);
+	assert.equal(await read.count(), 1, "A hidden filter must not conceal the only schema.");
+	const [download] = await Promise.all([
+		page.waitForEvent("download"),
+		dialog.getByRole("button", { name: "Export prompt details" }).click(),
+	]);
+	const saved = await readFile(await download.path(), "utf8");
+	assert.match(saved, /Check the draft/);
+	assert.doesNotMatch(saved, /private-example-45212/);
+	const original = JSON.parse(saved);
+	assert.deepEqual(
+		original.tools.map((tool) => tool.name),
+		["read"],
+	);
+
+	// Let a full page arrive while the first request is selected.
+	await host.db.sqlite.run(
+		`WITH RECURSIVE copies(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM copies WHERE n<50)
+		INSERT INTO tome_app_prompt_requests(channel,digest,run,step,attempt,at,provider,model,thinking)
+		SELECT channel,digest,run||'-copy-'||n,step,attempt,at+n,provider,model,thinking FROM
+		(SELECT * FROM tome_app_prompt_requests WHERE channel=? ORDER BY id DESC LIMIT 1) CROSS JOIN copies`,
+		id,
+	);
+	const action = (name) => dialog.getByRole("button", { name, exact: true });
+	await action("Refresh").click();
+	await action("Earlier requests").waitFor();
+	assert.equal(await request.inputValue(), String(original.request.id));
+	await action("Earlier requests").click();
+	await action("Latest requests").waitFor();
+	await request.selectOption(String(original.request.id));
+	await dialog.getByText("Active tool schemas · 1", { exact: true }).waitFor();
+	await action("Latest requests").click();
+	await action("Earlier requests").waitFor();
+	assert.equal(await filter.inputValue(), "", "A filter from a previous page hid the tools in the latest request.");
+	await action("Earlier requests").click();
+	await action("Latest requests").waitFor();
+	await host.db.sqlite.run("DELETE FROM tome_app_prompt_requests WHERE channel=? AND id<=?", id, lastBeforePaging);
+	await action("Refresh").click();
+	await dialog.getByRole("alert").filter({ hasText: "Instructions unavailable." }).waitFor();
+	await action("Latest requests").click();
+	await filter.waitFor();
+	assert.ok(Number(await request.inputValue()) > original.request.id);
+	await collectPage(page);
 }

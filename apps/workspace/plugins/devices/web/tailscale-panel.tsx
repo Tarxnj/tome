@@ -82,7 +82,7 @@ export function TailscalePanel({
 					{command && !prompt && (
 						<div className="mt-3 space-y-1.5">
 							<p className="text-xs">{t("Run in Terminal on this computer")}</p>
-							<div className="flex w-fit max-w-full items-center gap-2 rounded-md bg-muted py-1 pl-3 pr-1">
+							<div className="flex w-fit max-w-full items-center gap-2 rounded-md bg-muted py-1 ps-3 pe-1">
 								<code className="min-w-0 text-xs">
 									{command[0]} <span className="whitespace-nowrap">{command[1]}</span>
 								</code>

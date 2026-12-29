@@ -1,7 +1,7 @@
-import { BACKGROUND_CONTEXT, withAbortSignal } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT, withAbortSignal } from "@tome/kit/context";
 import { compactionMode, readActiveCompactions, type CompactionProgress, type DurableEngine } from "@tome/agent";
 import type { ActiveWork, ChannelDetail, ChannelSummary } from "@tome/shared";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 import { type ChatStreamEvent, forwardTurnEvent, type LiveRunBuffer } from "./live-reply.js";
 import type { TomeDb } from "../../../src/storage/database.js";
 import type { EventHub } from "../../../src/http/websocket-events.js";

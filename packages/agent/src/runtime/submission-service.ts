@@ -1,14 +1,14 @@
 import type { ReportInfo } from "./runtime-options.ts";
 import type { CreateRuntimeOptions, SubmissionHandle } from "./agent-runtime.ts";
-import { cloneJson } from "@tome/spine/json";
-import { delay, raceWithAbort, randomUUID } from "@tome/spine/platform";
+import { cloneJson } from "@tome/kit/json";
+import { delay, raceWithAbort, randomUUID } from "@tome/kit/platform";
 import {
 	BACKGROUND_CONTEXT,
 	createContextKey,
 	withAbortSignal,
 	withoutAbortSignal,
 	type Context,
-} from "@tome/spine/context";
+} from "@tome/kit/context";
 import { createTypedSpanStarter } from "@tome/telemetry";
 import type { AgentStreamEvent } from "../stream/agent-stream-events.ts";
 import type { ConversationLiveProjection } from "../conversations/conversation-view.ts";
@@ -51,9 +51,10 @@ export function createSubmissionService(
 	options: Pick<CreateRuntimeOptions, "trace" | "engine" | "orphanGraceMs" | "pollIntervalMs">,
 	liveProjection: ConversationLiveProjection,
 	isClosed: () => boolean,
-	ensureOpen: () => void,
+	ensureOpen: (context: Context) => void,
 ) {
 	const { report, store, now, telemetry, stream } = host;
+	const shutdown = new AbortController();
 	const pollIntervalMs = Math.max(10, options.pollIntervalMs ?? 150);
 	const orphanGraceMs = Math.max(0, options.orphanGraceMs ?? (options.engine === undefined ? 0 : 2_000));
 	const startingRuns = new Map<
@@ -81,10 +82,7 @@ export function createSubmissionService(
 		context?: Context,
 	) => {
 		const owner = (await store.getConversation(id, context))?.ownerRunId;
-		if (context) {
-			ensureOpen();
-			context.abortSignal?.throwIfAborted();
-		}
+		if (context) ensureOpen(context);
 		if (owner === undefined) {
 			await engine.startRun(run);
 			return false;
@@ -245,9 +243,8 @@ export function createSubmissionService(
 		poll: (waiter: Waiter<V>) => Promise<void>,
 	): Promise<V> =>
 		new Promise((resolve, reject) => {
-			ensureOpen();
+			ensureOpen(context);
 			const signal = context.abortSignal;
-			signal?.throwIfAborted();
 			const group = waiters.get(key) ?? new Set<Waiter<V>>();
 			waiters.set(key, group);
 			let timer: ReturnType<typeof setTimeout> | undefined;
@@ -282,9 +279,10 @@ export function createSubmissionService(
 			void check();
 		});
 
-	const waitForSubmission = async (id: SubmissionId, context: Context): Promise<SettledSubmissionRecord> => {
+	const waitForSubmission = async (id: SubmissionId, parent: Context): Promise<SettledSubmissionRecord> => {
+		const context = withAbortSignal(shutdown.signal, parent);
 		context.abortSignal?.throwIfAborted();
-		const current = await store.getSubmission(id, context);
+		const current = await raceWithAbort(store.getSubmission(id, context), context.abortSignal);
 		context.abortSignal?.throwIfAborted();
 		if (!current) throw new Error(`Submission ${id} does not exist`);
 		if (isSettledSubmission(current)) return current;
@@ -309,7 +307,7 @@ export function createSubmissionService(
 		},
 		wait: (context = BACKGROUND_CONTEXT) => waitForSubmission(id, context),
 		async abort(context = BACKGROUND_CONTEXT) {
-			ensureOpen();
+			ensureOpen(context);
 			const result = await store.abortSubmission(id, undefined, context);
 			if (result === "aborted" || result === "settled") {
 				const rec = await store.getSubmission(id, withoutAbortSignal(context));
@@ -330,7 +328,7 @@ export function createSubmissionService(
 		context: Context,
 		update?: (store: SubmissionStateStore) => Promise<void>,
 	): Promise<SubmissionHandle> => {
-		ensureOpen();
+		ensureOpen(context);
 		const admitWithState = update && atomicAdmission(store);
 		const draft = cloneJson(input);
 		await reconcileOrphanedRun(id, context);
@@ -349,8 +347,7 @@ export function createSubmissionService(
 			};
 			try {
 				const admit = (target: ConversationStore) => {
-					ensureOpen();
-					context.abortSignal?.throwIfAborted();
+					ensureOpen(context);
 					if (!update) return target.admitSubmission(id, draft, admissionOptions, context);
 					const atomic = target === store && admitWithState ? admitWithState : atomicAdmission(target);
 					return atomic(id, draft, admissionOptions, update, context);
@@ -455,7 +452,6 @@ export function createSubmissionService(
 		});
 	};
 
-	const shutdown = new AbortController();
 	const recoverPendingDispatches = async () => {
 		if (!recoverableDispatch || !store.listPendingRunDispatches) return;
 		const listPending = store.listPendingRunDispatches.bind(store);
@@ -509,8 +505,7 @@ export function createSubmissionService(
 		return raceWithAbort(waitUntilIdle(id, context), context.abortSignal);
 	}
 	async function waitUntilIdle(id: ConversationId, context: Context) {
-		ensureOpen();
-		context.abortSignal?.throwIfAborted();
+		ensureOpen(context);
 		await reconcileOrphanedRun(id, context);
 		const active = await store.getActiveRun(id, context);
 		if (!active) return;
@@ -527,12 +522,7 @@ export function createSubmissionService(
 		});
 	}
 	function beginShutdown() {
-		const closedError = new RuntimeClosedError();
-		shutdown.abort(closedError);
-		for (const set of [...submissionWaiters.values()]) {
-			for (const waiter of [...set]) waiter.reject(closedError);
-		}
-		submissionWaiters.clear();
+		shutdown.abort(new RuntimeClosedError());
 	}
 	return {
 		submit,

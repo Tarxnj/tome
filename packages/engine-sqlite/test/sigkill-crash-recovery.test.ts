@@ -69,6 +69,43 @@ it("waits for complete worker markers across stdout chunks", async () => {
 });
 
 describe("Real OS SIGKILL crash recovery (SqliteDurableEngine + SqliteConversationStore)", () => {
+	it("drops queued work from the previous run session after a process exit and runs the durable job", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "tome-session-"));
+		const path = join(dir, "work.sqlite");
+		const worker = spawnWorker(["session-queue", path, "unused"]);
+		try {
+			await worker.waitExit();
+			assertWorkerCrash(worker.child.exitCode, worker.child.signalCode, worker.getStderr());
+			const engine = await openNodeSqliteEngine(path, { pollIntervalMs: 10 });
+			try {
+				await engine.openRunSession("screen");
+				const calls: unknown[] = [];
+				engine.register({
+					workflows: [
+						{
+							name: "work",
+							async run(_ctx, input) {
+								calls.push(input);
+								return input;
+							},
+						},
+					],
+					activities: {},
+				});
+				const deadline = AbortSignal.timeout(5000);
+				expect(await engine.waitForRun("preview", deadline)).toEqual({
+					status: "cancelled",
+					reason: "Run session replaced",
+				});
+				expect(await engine.waitForRun("publish", deadline)).toEqual({ status: "completed", value: "publish" });
+				expect(calls).toEqual(["publish"]);
+			} finally {
+				await engine.close();
+			}
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
 	it("dispatches an admitted input on restart and deduplicates redelivery across workers", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "tome-sigkill-dispatch-"));
 		const database = join(dir, "agent.sqlite");

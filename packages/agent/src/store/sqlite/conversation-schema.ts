@@ -1,8 +1,8 @@
 import { parseEntryMessages, parseEntryEdits, parseProgress } from "../history-validation.ts";
 import { readSubmission } from "../submission-validation.ts";
-import { parseJson } from "@tome/spine/json";
+import { parseJson } from "@tome/kit/json";
 import { copyMetadata } from "../record-validation.ts";
-import type { SqliteMigration } from "@tome/spine/sqlite";
+import type { SqliteMigration } from "@tome/kit/sqlite";
 import {
 	conversationId as parseConversationId,
 	entryId as parseEntryId,

@@ -1,4 +1,4 @@
-import { isJsonValue, isRecord } from "@tome/spine/json";
+import { isJsonValue, isRecord } from "@tome/kit/json";
 import {
 	McpError,
 	type McpInitializeResult,
@@ -113,7 +113,8 @@ function isContent(value: unknown): value is McpResourceContent {
 		typeof value.uri === "string" &&
 		optionalText(value.mimeType) &&
 		optionalText(value.text) &&
-		optionalText(value.blob)
+		optionalText(value.blob) &&
+		(value.text !== undefined || value.blob !== undefined)
 	);
 }
 

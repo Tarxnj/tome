@@ -72,7 +72,7 @@ Keep one layout and install controls from several files. For example, you can ke
 3. Draft a question and click **Cite sources**. Check the added sentence before sending. Open a text or Markdown file under **Files** to see its word count. For a truncated file the badge counts only the visible excerpt.
 4. Return to **Chat workspace** to disable the file or remove it. Opening an updated file with the same name keeps its installation type and enabled state. Select **Keep current assignments** to preserve its scope. To switch between a layout and controls, remove the old installation first. If another tab changes the file during review, open it again.
 
-A module in this mode can supply `parts`, `commands` or `AbovePrompt`. Layout components and direct control overrides belong to the primary workspace. For example, this file adds a button to the draft and a label after the selected model.
+A module in this mode can supply `parts`, `commands`, `AbovePrompt`, [`inputHandlers`](#suggest-text-and-prepare-files), `messages` or `translations`. Layout components and direct control overrides belong to the primary workspace. For example, this file adds a button to the draft and a label after the selected model.
 
 ```js
 export default function references({ React, ui }) {
@@ -80,14 +80,14 @@ export default function references({ React, ui }) {
 		parts: [
 			{
 				slot: "PromptActions",
-				render({ draft, disabled, replaceDraft }) {
+				render({ disabled, insertText }) {
 					return React.createElement(
 						ui.Button,
 						{
 							type: "button",
 							size: "sm",
 							disabled,
-							onClick: () => replaceDraft(draft + " Include references."),
+							onClick: () => insertText("Include references."),
 						},
 						"Ask for references",
 					);
@@ -101,23 +101,93 @@ export default function references({ React, ui }) {
 
 Each entry in `parts` has a case-sensitive `slot`, a React component called `render` and an optional finite number `order` (default 0). The [place definitions](../web/src/extensions/workspace-parts.tsx) include these locations for extra content.
 
-| Location                       | Values available to the component                                                          |
-| ------------------------------ | ------------------------------------------------------------------------------------------ |
-| `Sidebar`, `Home`              | `navigate(path)`                                                                           |
-| `ChatHeader`                   | `channelId` and `navigate(path)`                                                           |
-| `AbovePrompt`, `PromptActions` | `draft`, `disabled`, `busy`, `channelId` and `replaceDraft(text)`                          |
-| `PanelHeader`, `PanelActions`  | `channelId`, `active`, available `panels` and `show(id)`                                   |
-| `Steps`                        | `channelId`, `replyId` and `active`                                                        |
-| `Queue`                        | `channelId`, `message`, `delivery` (steer or followUp) and `status` (queued or unanswered) |
-| `Subagents`                    | `channelId`, child `runs` and `openThread(id)` when available                              |
-| `DeviceAccess`                 | Connection and pairing flags, device counts and guest access status                        |
-| `Share`                        | `channelId`, `memberCount` and `onlineCount`                                               |
+| Location                                       | Values available to the component                                                          |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `Sidebar`, `Home`                              | `navigate(path)`                                                                           |
+| `ChatHeader`                                   | `channelId` and `navigate(path)`                                                           |
+| `AbovePrompt`, `PromptActions`, `PromptFooter` | [Draft text, editing actions and file uploads](#edit-a-draft)                              |
+| `PanelHeader`, `PanelActions`                  | `channelId`, `active`, available `panels` and `show(id)`                                   |
+| `Steps`                                        | `channelId`, `replyId` and `active`                                                        |
+| `Queue`                                        | `channelId`, `message`, `delivery` (steer or followUp) and `status` (queued or unanswered) |
+| `Subagents`                                    | `channelId`, child `runs` and `openThread(id)` when available                              |
+| `DeviceAccess`                                 | Connection and pairing flags, device counts and guest access status                        |
+| `Share`                                        | `channelId`, `memberCount` and `onlineCount`                                               |
 
 The [individual controls](#replace-one-control), `Message`, `ToolCall` and `Spinner` also accept parts. Include `replace: true` to take the control's place. Render `children` to keep its original behavior. For example, Reading Tools wraps `FilePreview` and leaves the editor alone. Other parts follow that control and receive its data without its children. A custom layout can keep a location available by rendering its standard view or by calling `React.createElement(WorkspaceOutlet, { slot, value })` with the factory's `WorkspaceOutlet` and the values for that location.
 
 Lower order numbers come first. Ties use the primary workspace first, then filenames in alphabetical order, then file declaration order. Only the first replacement at a location runs. If it throws during rendering, tome tries the next replacement or restores the original control. A failed part leaves its siblings available. Open **Manage plugins** to disable a broken module. This recovery page skips the custom interface.
 
-Each file runs as trusted JavaScript. A project assignment selects where to load it. The file still has your signed-in access. Disabling controls removes their views and commands from open tabs. Reload to clear code that ran outside React. See [what trusted modules can access](security.md).
+Each file runs as trusted JavaScript. A project assignment selects where to load it. The file still has your signed-in access. Disabling controls removes their views, commands and input handlers from open tabs. Reload to clear code that ran outside React. See [what trusted modules can access](security.md).
+
+## Edit a draft
+
+Use `AbovePrompt` for content above the text field, `PromptActions` for a row of buttons below it, and `PromptFooter` for content below the toolbar. Each receives the same draft on Home and in chat. The extension can suggest text without sending it.
+
+- Read `draft`, `busy`, `disabled`, and `channelId`. On Home, `channelId` is null.
+- Call `insertText(text)` to replace the selection or insert at the caret. Use `replaceDraft(text)` to change the whole field. Both actions focus the editor. They ignore a disabled field or a draft that has changed since the control rendered.
+- Check for `attachFiles` before showing file controls. The function is absent when attachments are off. Pass a `FileList` or up to six `File` objects in an array. Wait for the upload to finish before adding more. The built-in input shows uploaded files and any errors. Disable the control while `disabled` or `uploading` is true.
+
+## Suggest text and prepare files
+
+A [workspace input handler](../web/src/extensions/workspace-input.ts) works on Home and in a chat. Try typing `#sum` or attaching a plain text `.note` file with this module enabled. You can edit the inserted text or remove the converted attachment before sending.
+
+```js
+export default function () {
+	return {
+		inputHandlers: [
+			{
+				kind: "suggest",
+				trigger: "#",
+				suggest({ query }) {
+					const actions = ["Summarize the notes", "Compare the drafts"];
+					return actions
+						.filter((title) => title.toLowerCase().startsWith(query.toLowerCase()))
+						.map((title) => ({ title, text: title + ". ", detail: "Notes" }));
+				},
+			},
+			{
+				kind: "file",
+				extensions: ["note"],
+				prepare({ file }) {
+					return new File([file], file.name + ".txt", { type: "text/plain" });
+				},
+			},
+		],
+	};
+}
+```
+
+Each handler receives `agentId`, `profileId`, `channelId` and an abort `signal`. On Home, `channelId` is null. Return a value or a promise. Pass the signal into asynchronous work so it stops when the scope changes.
+
+- Use one of `! # $ % & * + : = ? ^ ~` at the start of a word. Slash commands and `@` mentions keep their own menus. `query` contains the text after the trigger. Matching sources run independently. Up to 12 results appear as they arrive. Selecting one replaces the word with its exact `text`, even if it starts with `/`. It does not send the draft. Moving the caret or changing the query cancels previous results.
+- Use extensions without a dot. The first matching file handler prepares the upload, checking the primary workspace first and then enabled control files in name order. Matching ignores case. Return one `File`. If conversion fails, tome displays the error and skips that file. Switching drafts or disabling the handler cancels unfinished conversions. Files without a handler and uploads already in progress finish in their original draft. Trusted modules can see the contents of files they handle.
+
+## Translate a workspace control
+
+A workspace module can register a source catalog, additional translations or both. Its messages belong to a namespace. In this example two devices can show the same notice in different languages.
+
+```js
+export default function ({ React, defineMessages, useMessage }) {
+	const files = defineMessages("review.files", {
+		language: "en",
+		messages: { ready: "Review {file}" },
+	});
+	return {
+		messages: [files],
+		translations: [{ namespace: files.namespace, language: "fr", messages: { ready: "Vérifier {file}" } }],
+		AbovePrompt() {
+			const notice = files.reference("ready", { file: "README.md" });
+			return React.createElement("span", null, useMessage(notice));
+		},
+	};
+}
+```
+
+You can move the `translations` array to a separate control module. The workspace collects definitions before installing translations. Key names and placeholders must match the source. To replace an existing translation, supply `override: true`. When a module is disabled, its definitions and translations leave the workspace. A bad contribution shows the module name and leaves other controls available.
+
+Use `useMessage(notice)` for a registered catalog. For labels private to a control, request `useMessages` in the module factory and call `useMessages(catalog).text("ready", { file: "README.md" })` inside the component. Both follow the language on that device.
+
+`useLanguage()` returns the selected `language`, formatting `locale` and reading `direction`. Use `dir="auto"` for user text and `dir="ltr"` for code, paths and commands. The [message registry](../../../packages/kit/README.md#contribute-messages-from-another-module) can carry the same message references outside the workspace.
 
 ## Replace one control
 
@@ -192,7 +262,7 @@ A [workspace](../web/src/extensions/workspace-context.ts) can return these optio
 | `Message`     | `author` (user or assistant), `text`, `streaming`, `children`                                                                  |
 | `ToolCall`    | `tool`, its `steps` and `children` for each tool row, including a nested call                                                  |
 | `Spinner`     | `retrying` and `children` for the waiting indicator                                                                            |
-| `AbovePrompt` | `draft`, `busy`, `disabled`, `channelId` (null on Home) and `replaceDraft(text)` to edit without sending                       |
+| `AbovePrompt` | [Draft text, editing actions and file uploads](#edit-a-draft)                                                                  |
 | `Backdrop`    | `surface` (home or chat), optional `path`, `busy` and `replyId`. The layer is decorative. Honor reduced motion.                |
 | `commands`    | An array of `{ slug, title, run }`. The client calls `run({ args, channelId, busy, applyTheme })` locally, even during a turn. |
 
@@ -307,7 +377,24 @@ Use a UTF-8 HTML file with a [view header](#install-a-file-on-this-device) on th
 
 Open [the widget preview](chat-and-voice.md#use-a-widget-from-chat) to run it on demand. This option applies to eligible files the agent shares after the widget history migration. An uploaded file or a plain HTML document opens in the static viewer. If you install a copy on Home, that copy stores its data separately on the current device.
 
-The widget can call `await window.tome.save(value)`. Wait for `true` before you confirm the save. A conflict returns `false`. Stop editing until the user reloads the current value. The workspace stores one JSON value per save and offers the last 32 revisions per file. Put independent inputs in separate object fields so that two windows can save their edits together. A list is a single field. After a merge, choose **Reload** to see the other window’s changes. Each new file starts with empty state unless the owner copies earlier data. Check the shape of saved values before using them.
+The widget can call `await window.tome.save(value)`. Wait for `true` before you confirm the save. A conflict returns `false`. Stop editing until the user reloads the current value. Each chat widget can save up to 1 MiB of UTF-8 JSON. The workspace retains the last 32 revisions per file. A copy installed on this device uses a separate limit of 16,384 UTF-16 units. Put independent inputs in separate object fields so that two windows can save their edits together. A list is a single field. After a merge, choose **Reload** to see the other window’s changes. Each new file starts with empty state unless the owner copies earlier data. Check the shape of saved values before using them.
+
+### Live widget events
+
+[Work together](sharing.md#share-a-widget) adds `watch` and `setPresence` to the widget. The same file can run by itself. Check for the methods before using them.
+
+```js
+if (tome.watch) {
+	const stop = tome.watch(({ state, revision, people, self }) => {
+		document.querySelector("output").textContent = state.choice ?? "Choose a seat";
+		document.querySelector("button").disabled = self.access !== "edit";
+	});
+	tome.setPresence({ selection: "window", data: { row: 4 } });
+	addEventListener("pagehide", stop, { once: true });
+}
+```
+
+The callback receives the current value and updates when the value or the other participants change. Each person has an `id`, `name`, `access` and `presence`. Cursor coordinates are fractions of the frame width and height. Treat values from other people as untrusted. `selection` holds up to 128 characters. `data` must fit in 4 KiB of UTF-8 JSON. Pointer and presence updates keep the current state object until its revision changes. Use `tome.setPresence()` to clear the selection and data. Use `tome.save` for durable changes. A guest cannot offer a draft to the owner.
 
 ### Suggest a follow-up from a widget
 
@@ -320,6 +407,58 @@ document.querySelector("#suggest").addEventListener("click", () => {
 ```
 
 Use plain text of at most 2,000 UTF-16 code units. The workspace rejects blank suggestions, control characters and invisible formatting. It normalizes line breaks and expands tabs. It shows one suggestion at a time outside the widget and accepts at most one per second. Dismissing a suggestion silences the running widget. The widget receives no access to the draft and no indication of whether the owner accepted it. Installed Home widgets and static previews have no draft method.
+
+### Offer a download
+
+Call `tome.offerDownload(name, data)` from a running chat widget. The workspace asks the owner before it starts a local download. Guests and installed Home widgets do not have this method.
+
+Pass a JSON value with a `.json` name to let the owner read the entire export before saving. The serialized value can contain up to 16,384 UTF-16 units. Bidirectional overrides are rejected.
+
+```js
+const accepted = await tome.offerDownload?.("seats.json", { seats: tome.state.seats ?? 0 });
+```
+
+For a file, pass a `Blob` or `File`. The owner sees the requested name and size. The bytes stay on this device. The browser receives the file as `application/octet-stream`. The workspace ignores any name or media type inside the object.
+
+```js
+const seats = new Blob(["seat,position\n1,window\n"]);
+const accepted = await tome.offerDownload?.("seats.csv", seats);
+```
+
+Use a base name of up to 64 ASCII letters, digits, spaces, underscores or hyphens. Start with a letter or digit. Avoid device names such as `CON`. Use one lowercase extension. For files the [accepted extensions](../plugins/attachments/web/widget-download.ts) are `txt`, `csv`, `tsv`, `md`, `pdf`, `png`, `jpg`, `jpeg`, `webp`, `gif`, `docx`, `xlsx`, `pptx`, `ods`, `odt`, `zip`, `wav`, `mp3`, `mp4`, `webm` and `bin`.
+
+Only one download can be pending. Dismissing it silences download requests until the widget runs again. A `true` result means the owner requested a browser download. The browser controls where it goes and whether it finishes.
+
+### Register an action for the agent
+
+A running widget can offer a named operation. The handler stays in the isolated frame. The [owner chooses which widget to enable](chat-and-voice.md#use-a-widget-from-chat) and reviews each request outside it.
+
+```js
+const remove = tome.registerAction?.("set_seats", { input: "number", output: "boolean" }, async (seats) => {
+	if (!Number.isInteger(seats) || seats < 1 || seats > 20) return false;
+	return tome.save({ ...tome.state, seats });
+});
+if (remove) addEventListener("pagehide", remove, { once: true });
+```
+
+Register up to eight distinct names matching `[a-z][a-z0-9_]{0,47}`. Each input and output is a single `string`, `number`, `boolean` or `null`. Use finite numbers and strings of up to 2,048 UTF-16 units without NUL or bidirectional overrides. Validate the meaning of the input in your handler. Return the declared value or a promise for it. Changing the registered actions turns access off until the owner enables it again. Guests and installed Home widgets have neither method.
+
+The agent calls `widget_action({})` to get the enabled widgets in this conversation, with a temporary `widget` ID, filename and action definitions. It can then call `widget_action({ request: { widget, name: "set_seats", value: 3 } })`. Successful calls return `{ "name": "set_seats", "value": true }` or another declared result. The request expires after a minute. A failed or interrupted request can leave saved changes if the handler already ran. Check the current state before asking again.
+
+### Inspect or edit an enabled chat widget
+
+The same `widget_action` tool works even if the widget has no named handlers. The owner sees the exact request or proposed result outside the frame. Each approval applies to that request alone.
+
+| Request after listing widgets                                          | Result after approval                                                                              |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `{ widget, read: "source" }`                                           | A page of the original HTML, including scripts.                                                    |
+| `{ widget, read: "state" }`                                            | A page of saved JSON and the current `revision`.                                                   |
+| `{ widget, read: "display" }`                                          | Frame width, height, visibility and up to four recent error messages of up to 160 characters each. |
+| `{ widget, revision, edits: JSON.stringify([["set", ["seats"], 3]]) }` | The revision after applying the reviewed changes as one save.                                      |
+
+Source and state pages contain `offset` and `text` with at most 8,192 UTF-16 units. When a page includes `next`, pass that number as the next `offset` and repeat the returned `revision` for saved state. Join the text before parsing the JSON. Fetch the latest state again if the revision changes.
+
+Send one to 64 changes as a JSON string of at most 4,096 characters. Use `["set", path, value]`, `["remove", path]` for an object member or `["splice", path, start, count, replacement]` for text or an array. Use string keys and numeric array indexes in `path`. The result must fit within 1 MiB. A conflicting save, expired review or changed audience prevents the entire change. Treat widget text and errors as data from the widget.
 
 ## Arrange the workspace
 

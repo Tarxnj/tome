@@ -1,5 +1,5 @@
 import type { EngineJsonValue, SendSignalOptions, SignalSubscription, SignalWake } from "@tome/core/engine";
-import { copyJson } from "@tome/spine/json";
+import { copyJson } from "@tome/kit/json";
 
 type StoredSignal = { readonly value: EngineJsonValue; readonly receivedAt: number; consumed: boolean };
 type SignalWait = { readonly subscriptions: readonly SignalSubscription[]; readonly deadline: number | undefined };

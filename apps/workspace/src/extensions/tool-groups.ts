@@ -1,5 +1,5 @@
 import { managementExtension } from "../../plugins/extension-manager/server/management-tools.js";
-import { isRecord } from "@tome/spine/json";
+import { isRecord } from "@tome/kit/json";
 import { appAccess } from "../../plugins/connections/server/app-access.js";
 import { previewTool } from "../../plugins/preview/server/preview-tool.js";
 import { publishOutput } from "../../plugins/preview/server/output-watcher.js";
@@ -10,11 +10,13 @@ import { defineExtension, defineTool, type Extension, type ToolRegistration } fr
 import { codeMode } from "../../plugins/coding/server/code-mode.js";
 import { type Builtin, AppearanceProposalSchema, readSchema } from "@tome/shared";
 import { AgentContextState } from "../agent-context.js";
-import { hasTmux, terminalExtension } from "../../plugins/execution/server/terminals.js";
-import { machines, remoteExtension } from "../../plugins/execution/server/machines.js";
+import { hasNamedTerminals, terminalExtension } from "../../plugins/execution/server/terminals.js";
+import { remoteExtension } from "../../plugins/execution/server/machines.js";
 import { documentTools } from "../../plugins/notes/server/document-tools.js";
+import { widgetTools } from "../../plugins/attachments/server/widget-actions.js";
 import { modelTools } from "../../plugins/providers/server/model-tools.js";
 import { manualsExtension } from "../../plugins/workspace/server/manuals.js";
+import { gitReviewTool } from "../../plugins/git/server/agent-review.js";
 import { historyExtension } from "../../plugins/workspace/server/history-tool.js";
 import { createCoreExtension } from "../../plugins/chat/server/system-prompt.js";
 import { skillsExtension, toolBuilderExtension } from "../../plugins/authoring/server/saved-tool-definitions.js";
@@ -39,7 +41,7 @@ export function builtinExtensions(host: ExtensionHost, disabled: ReadonlySet<Bui
 		active.push(
 			defineExtension({
 				name: "tome-files",
-				tools: fileTools(host),
+				tools: [...fileTools(host), ...(host.git && !host.db.isolateWorkspaces ? [gitReviewTool(host)] : [])],
 				hooks: {
 					afterTool: async (call, result, api) => {
 						if (
@@ -71,7 +73,7 @@ export function builtinExtensions(host: ExtensionHost, disabled: ReadonlySet<Bui
 						}
 						const rules = await nestedInstructions(
 							host.db,
-							onMachine(agent, ctx.machine),
+							onMachine(host.db, agent, ctx.machine),
 							ctx.channelId,
 							call.arguments.path,
 							api.env,
@@ -89,18 +91,21 @@ export function builtinExtensions(host: ExtensionHost, disabled: ReadonlySet<Bui
 							if (!ctx.channelId || !input.agent.tools.some((t) => t.name === "read")) return;
 							const agent = await host.db.getAgent(ctx.agentId, ctx.channelId);
 							if (!agent) return;
-							return workspaceInstructions(host.db, onMachine(agent, ctx.machine), ctx.channelId, "", input.env);
+							return workspaceInstructions(
+								host.db,
+								onMachine(host.db, agent, ctx.machine),
+								ctx.channelId,
+								"",
+								input.env,
+							);
 						},
 					},
 				],
 			}),
 		);
 	if (!host.db.isolateWorkspaces) {
-		if (!disabled.has("terminals") && hasTmux()) active.push(terminalExtension(host));
-		if (!disabled.has("machines")) {
-			const targets = machines();
-			if (targets.size) active.push(remoteExtension(host, targets));
-		}
+		if (!disabled.has("terminals") && hasNamedTerminals()) active.push(terminalExtension(host));
+		if (!disabled.has("machines")) active.push(remoteExtension(host));
 	}
 	if (!disabled.has("browser"))
 		active.push(
@@ -114,6 +119,7 @@ export function builtinExtensions(host: ExtensionHost, disabled: ReadonlySet<Bui
 		);
 	if (!disabled.has("web")) active.push(defineExtension({ name: "tome-web", tools: [webFetchTool] }));
 	if (!disabled.has("documents")) active.push(documentTools(host.db));
+	if (!disabled.has("widgets") && host.requestWidget) active.push(widgetTools(host.requestWidget));
 	if (!disabled.has("models")) active.push(modelTools(host.db));
 	if (host.manage) active.push(managementExtension(host.manage));
 	if (!disabled.has("manuals")) active.push(manualsExtension());
@@ -159,6 +165,6 @@ export function builtinExtensions(host: ExtensionHost, disabled: ReadonlySet<Bui
 			}),
 		);
 	}
-	if (!disabled.has("codemode")) active.push(codeMode());
+	if (!disabled.has("codemode")) active.push(codeMode(host.db));
 	return active;
 }

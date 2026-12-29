@@ -43,6 +43,16 @@ it("accepts 128 edits together and rejects 129 before changing a pending draft",
 	expect(trySchema(DocumentSyncSchema, packet).success).toBe(true);
 });
 
+it("rejects a pasted NUL locally and leaves earlier changes ready to sync", () => {
+	const warn = vi.fn();
+	const draft = open("Page", warn).update({ changes: { from: 4, insert: " one" } }).state;
+	const refused = draft.update({ changes: { from: 0, insert: "Title\0\n" } }).state;
+	expect(refused.doc.toString()).toBe("Page one");
+	expect(pendingEdits(refused)).toEqual([[{ from: 4, to: 4, insert: " one" }]]);
+	expect(warn).toHaveBeenCalledWith(expect.stringContaining("null characters"));
+	expect(refused.update({ changes: { from: 0, insert: "Title\n" } }).state.doc.toString()).toBe("Title\nPage one");
+});
+
 it("declines the whole local change when one cut would split an emoji", () => {
 	const initial = open("😀ABCDE");
 	const state = initial.update({
@@ -71,4 +81,21 @@ it("sends and undoes a whole emoji when the browser replaces only its differing 
 	).toBe(true);
 	expect(state.doc.toString()).toBe("😀e\u0301");
 	expect(pendingEdits(state)[1]).toEqual([{ from: 0, to: 2, insert: "😀" }]);
+});
+
+it("retains an offline edit at the UTF-16 limit and rejects one extra unit without losing it", () => {
+	const limit = 2 * 1024 * 1024;
+	const warn = vi.fn();
+	const initial = open("界".repeat(limit - 2), warn);
+	const draft = initial.update({ changes: { from: limit - 2, insert: "😀" } }).state;
+	expect(pendingEdits(draft)).toEqual([[{ from: limit - 2, to: limit - 2, insert: "😀" }]]);
+	expect(warn).not.toHaveBeenCalled();
+	const refused = draft.update({ changes: { from: 20, insert: "é" } }).state;
+	expect(refused.doc).toBe(draft.doc);
+	expect(pendingEdits(refused)).toEqual(pendingEdits(draft));
+	expect(warn).toHaveBeenCalledWith(expect.stringContaining("2,097,152"));
+	const freed = refused.update({ changes: { from: limit - 2, to: limit, insert: "!" } }).state;
+	const next = freed.update({ changes: { from: 20, insert: "é" } }).state;
+	expect(next.doc.sliceString(20, 21)).toBe("é");
+	expect(pendingEdits(next)).toHaveLength(3);
 });

@@ -25,6 +25,7 @@ export type WorkspacePlaces = Controls & {
 	PanelHeader: PanelProps;
 	AbovePrompt: PromptProps;
 	PromptActions: PromptProps;
+	PromptFooter: PromptProps;
 	Steps: { channelId: string; replyId: string | null; active: boolean };
 	DeviceAccess: {
 		connected: boolean;
@@ -86,6 +87,7 @@ export const places = {
 	PanelHeader: true,
 	AbovePrompt: true,
 	PromptActions: true,
+	PromptFooter: true,
 	Steps: true,
 	DeviceAccess: true,
 	Share: true,

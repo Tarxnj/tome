@@ -38,6 +38,7 @@ export async function checkAccounts(page, server) {
 	let firstSignIn = true;
 	server.auth.models.setProvider({
 		...model.provider,
+		getModels: () => [{ ...model.getModel(), api: "anthropic-messages", promptCache: { short: 300, long: 3600 } }],
 		auth: {
 			apiKey: {
 				name: "Local test key",
@@ -217,6 +218,18 @@ export async function checkAccounts(page, server) {
 	await held.fulfill({ response: signIn });
 	assert.equal((await cancellation).status(), 200);
 	await dialog.waitFor({ state: "hidden" });
+	await page.getByText("Prompt cache", { exact: true }).click();
+	const cache = page.getByRole("combobox", { name: "Cache retention" });
+	const warm = page.getByRole("checkbox", { name: "Keep the cache warm" });
+	assert.equal(await warm.isChecked(), false);
+	const cacheSaved = () => page.waitForResponse((resp) => resp.url().endsWith("/api/ai/prompt-cache") && resp.ok());
+	await Promise.all([cacheSaved(), warm.click()]);
+	await page.locator('input[type="checkbox"]:checked').and(warm).waitFor();
+	await Promise.all([cacheSaved(), cache.selectOption("long")]);
+	await warm.waitFor({ state: "hidden" });
+	await Promise.all([cacheSaved(), cache.selectOption("short")]);
+	await warm.waitFor();
+	assert.equal(await warm.isChecked(), false);
 	const disconnect = page.getByRole("button", { name: /Disconnect Anthropic/ });
 	await expectActionFailure(page, disconnect, "**/api/ai/connections/anthropic", "Unable to disconnect");
 	await disconnect.click();

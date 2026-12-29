@@ -1,4 +1,4 @@
-import { useLabels } from "@/lib/language";
+import { useLanguage } from "@/lib/language";
 import { display } from "./format";
 import { useId } from "react";
 import type { Values } from "./expression";
@@ -13,7 +13,7 @@ export function AnswerPlot({
 	values: Values;
 	set: (id: string, value: number) => void;
 }) {
-	const t = useLabels();
+	const { t, locale } = useLanguage();
 
 	const id = useId();
 	const { x, label, format } = plot;
@@ -35,7 +35,7 @@ export function AnswerPlot({
 			</span>
 		);
 	const tick = (value: number, mode = format) => (
-		<span title={display(value, mode)}>{display(value, mode, true)}</span>
+		<span title={display(locale, value, mode)}>{display(locale, value, mode, true)}</span>
 	);
 	const height = (v: number) => (max === min ? 68 : 128 - 120 * ((v - min) / (max - min)));
 	const left = 480 * ((current - x.min) / span);
@@ -45,7 +45,7 @@ export function AnswerPlot({
 		<figure className="answer-plot" aria-label={label}>
 			<figcaption>
 				<span>{label}</span>
-				<strong>{display(value, format)}</strong>
+				<strong>{display(locale, value, format)}</strong>
 			</figcaption>
 			<div className="answer-graph">
 				<div aria-hidden="true" className="answer-scale">
@@ -99,8 +99,11 @@ export function AnswerPlot({
 						value={current}
 						step={x.step}
 						aria-label={label}
-						aria-valuetext={`${x.label} ${display(current, "input")}, ${display(value, format)}`}
-						aria-description={t("From {min} to {max}.", { min: display(min, format), max: display(max, format) })}
+						aria-valuetext={`${x.label} ${display(locale, current, "input")}, ${display(locale, value, format)}`}
+						aria-description={t("From {min} to {max}.", {
+							min: display(locale, min, format),
+							max: display(locale, max, format),
+						})}
 						onChange={(event) => set(x.id, event.currentTarget.valueAsNumber)}
 					/>
 				</div>

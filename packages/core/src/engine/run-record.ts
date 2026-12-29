@@ -1,4 +1,4 @@
-import { parseJson, cloneJson } from "@tome/spine/json";
+import { parseJson, cloneJson } from "@tome/kit/json";
 import type {
 	ChildRunOptions,
 	ChildRunSelection,
@@ -193,6 +193,7 @@ export type RunSummaryRow = {
 	parent_run_id: string | null;
 	parent_close_policy: string | null;
 	supervision: string | null;
+	session_name?: string | null;
 	completion_json: string | null;
 	output_json: string | null;
 	error_json: string | null;
@@ -210,6 +211,7 @@ export function decodeRunSummary(row: RunSummaryRow): RunRecord {
 		workflow: row.workflow,
 		...runStateOf(decodeRunOutcome(row) ?? row.status),
 		...(row.supervision === "drain" ? { supervision: "drain" } : {}),
+		...(row.session_name != null && { sessionName: row.session_name }),
 		...(row.completion_json === null ? {} : { candidateOutcome: decodeCandidateOutcome(row.completion_json) }),
 		...(row.parent_run_id === null ? {} : { parentRunId: row.parent_run_id }),
 		...(policy === null ? {} : { parentClosePolicy: policy }),

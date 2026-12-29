@@ -1,11 +1,11 @@
-import { createLivePublisher } from "@tome/spine/live";
-import { sqliteResource } from "@tome/spine/resources";
+import { createLivePublisher } from "@tome/kit/live";
+import { sqliteResource } from "@tome/kit/resources";
 import { setResourceGrant } from "../../sharing/server/resources.js";
 import { randomUUID } from "node:crypto";
-import type { SqliteDatabase, SqliteExecutor } from "@tome/spine/sqlite";
+import type { SqliteDatabase, SqliteExecutor } from "@tome/kit/sqlite";
 import { notesContract, type NoteGroup, type NoteChange, type Note } from "@tome/shared";
 import type { AppExtension } from "../../../src/extensions/app-registry.js";
-import { HttpError, serveResource, type ApiRequest } from "@tome/spine/http";
+import { HttpError, serveResource, type ApiRequest } from "@tome/kit/http";
 
 import { authorizeNotes, describeAudience, type NoteReader, type NoteScope } from "./note-access.js";
 import { manageDocument, newGroup, newDocument, withDocuments } from "./documents.js";

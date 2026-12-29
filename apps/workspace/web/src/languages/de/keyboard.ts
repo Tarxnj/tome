@@ -1,0 +1,52 @@
+export default {
+	"Export shortcuts": "Tastenkürzel exportieren",
+	"Import shortcuts": "Tastenkürzel importieren",
+	"Apply shortcuts": "Tastenkürzel anwenden",
+	"Shortcuts imported.": "Tastenkürzel importiert.",
+	"No shortcuts changed. Check the file for invalid, conflicting or managed bindings.":
+		"Keine Kürzel geändert. Prüfe die Datei auf ungültige, widersprüchliche oder zentral verwaltete Belegungen.",
+	"Replace personal shortcuts on this device? Omitted actions return to their defaults. Managed shortcuts stay in place.":
+		"Persönliche Tastenkürzel auf diesem Gerät ersetzen? Fehlende Aktionen werden zurückgesetzt. Zentral verwaltete Kürzel bleiben erhalten.",
+	"Blocked by {action}.": "Durch {action} blockiert.",
+	Change: "Ändern",
+	"Find a shortcut": "Tastenkürzel suchen",
+	"No matching shortcuts.": "Keine passenden Tastenkürzel.",
+	"Focus message input": "Nachrichtenfeld fokussieren",
+	"Send follow-up": "Folgenachricht senden",
+	"Send with {shortcut}.": "Mit {shortcut} senden.",
+	"Queue a follow-up with {shortcut}.": "Mit {shortcut} eine Folgenachricht einreihen.",
+	"Shortcuts apply on this device. Changes take effect when you save.":
+		"Tastenkürzel gelten auf diesem Gerät. Änderungen werden beim Speichern wirksam.",
+	"Change {action} shortcut": "Tastenkürzel für {action} ändern",
+	Add: "Hinzufügen",
+	"Add {action} shortcut": "Tastenkürzel für {action} hinzufügen",
+	"Remove {shortcut} from {action}": "{shortcut} für {action} entfernen",
+	"Add step": "Schritt hinzufügen",
+	"Remove step": "Schritt entfernen",
+	"Press the second step. Escape cancels.": "Drücke die zweite Tastenkombination. Esc bricht ab.",
+	"Reset {action} shortcut": "Tastenkürzel für {action} zurücksetzen",
+	"Disable {action} shortcut": "Tastenkürzel für {action} deaktivieren",
+	"Record shortcut": "Tastenkürzel aufzeichnen",
+	"Press shortcut keys": "Tastenkombination drücken",
+	"Press a shortcut. Escape cancels.": "Drücke die Tastenkombination. Esc bricht ab.",
+	"Save shortcut": "Tastenkürzel speichern",
+	"Shortcut saved.": "Tastenkürzel gespeichert.",
+	"Shortcut disabled.": "Tastenkürzel deaktiviert.",
+	"Shortcut reset.": "Tastenkürzel zurückgesetzt.",
+	"Shortcuts restored.": "Tastenkürzel wiederhergestellt.",
+	"Not assigned": "Nicht zugewiesen",
+	"Built in": "Integriert",
+	"Restore default shortcuts": "Standardkürzel wiederherstellen",
+	"Restore all default shortcuts on this device?": "Alle Tastenkürzel auf diesem Gerät zurücksetzen?",
+	"Restore shortcuts": "Tastenkürzel wiederherstellen",
+	"Choose a shortcut with Ctrl, Cmd or Alt.": "Wähle ein Kürzel mit Strg, Cmd oder Alt.",
+	"This key is reserved for text editing, your browser or system.":
+		"Diese Taste ist für Textbearbeitung, Browser oder System reserviert.",
+	"Already used by {action}. Change that shortcut first.": "Schon durch {action} belegt. Ändere dieses Kürzel zuerst.",
+	"Conflicting shortcuts stay inactive until you change or reset them.":
+		"Bei Konflikten bleiben Kürzel inaktiv, bis du sie änderst oder zurücksetzt.",
+	"Changes apply now, but this browser could not save them.":
+		"Änderungen gelten jetzt, konnten aber in diesem Browser nicht gespeichert werden.",
+	"Approval keys apply to the first pending request outside text fields. Keys 2 and 3 require expanded approval options.":
+		"Außerhalb von Textfeldern gelten die Freigabetasten für die erste offene Anfrage. Für 2 und 3 müssen die Freigabeoptionen aufgeklappt sein.",
+};

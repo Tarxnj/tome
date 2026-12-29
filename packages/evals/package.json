@@ -1,0 +1,40 @@
+{
+	"name": "@tome/evals",
+	"version": "0.0.1",
+	"type": "module",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"sideEffects": false,
+	"exports": {
+		".": {
+			"source": "./src/index.ts",
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"files": [
+		"dist",
+		"bin",
+		"README.md"
+	],
+	"scripts": {
+		"build": "tsc -p tsconfig.json"
+	},
+	"dependencies": {
+		"@tome/agent": "0.0.1",
+		"@tome/ai": "0.0.1",
+		"@tome/kit": "0.0.1",
+		"typebox": "1.4.9"
+	},
+	"engines": {
+		"node": ">=22.19.0 <26 || >=26.15.1"
+	},
+	"private": true,
+	"description": "Run graded trials across agent configurations and compare paired outcomes.",
+	"license": "MIT",
+	"bin": {
+		"tome-eval": "bin/tome-eval.mjs"
+	}
+}

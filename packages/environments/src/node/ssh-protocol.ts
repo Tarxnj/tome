@@ -1,6 +1,6 @@
-import { isRecord } from "@tome/spine/json";
+import { isRecord } from "@tome/kit/json";
 import { FileError, type FileChange, type ShellOutputInfo } from "../execution-env.ts";
-import { fileCode, isSshMethod, type SshMethod } from "./ssh-results.ts";
+import { fileCode, isCount, isSshMethod, type SshMethod } from "./ssh-results.ts";
 
 export type SshRequest =
 	{ id: number; op: "cancel" } | { id: number; op: SshMethod; cwd: string; handle?: number; args: unknown[] };
@@ -11,6 +11,9 @@ export type SshResponse =
 	| { id: number; kind: "error"; error: Error };
 
 function encodeValue(this: Record<string, unknown>, key: string, value: unknown) {
+	// JSON turns NaN and infinity into null, which some operations treat as an omitted limit.
+	if (typeof value === "number" && !Number.isFinite(value))
+		throw new FileError("invalid", "SSH messages require finite numbers.");
 	// Buffer.toJSON runs before the replacer. Check the source so ordinary data keeps its shape.
 	if (isRecord(value) && value.type === "Buffer") {
 		const source: unknown = Object.getOwnPropertyDescriptor(this, key)?.value;
@@ -26,15 +29,16 @@ export function encodeSshMessage(message: SshRequest | SshResponse) {
 }
 
 function isHandle(value: unknown): value is number {
-	return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+	return isCount(value) && value > 0;
 }
 
 function decodeFrame(line: string) {
-	const value: unknown = JSON.parse(line, (_, item: unknown) =>
-		isRecord(item) && typeof item.$bytes === "string" && Object.keys(item).length === 1
-			? Uint8Array.from(Buffer.from(item.$bytes, "base64"))
-			: item,
-	);
+	const value: unknown = JSON.parse(line, (_, item: unknown) => {
+		if (!isRecord(item) || typeof item.$bytes !== "string" || Object.keys(item).length !== 1) return item;
+		const bytes = Buffer.from(item.$bytes, "base64");
+		if (bytes.toString("base64") !== item.$bytes) throw new TypeError("Invalid SSH byte encoding");
+		return Uint8Array.from(bytes);
+	});
 	if (!isRecord(value) || !isHandle(value.id)) throw new TypeError("Invalid SSH message ID");
 	return { id: value.id, frame: value };
 }
@@ -60,8 +64,9 @@ function isOutputInfo(info: unknown): info is ShellOutputInfo {
 	return (
 		skip === undefined ||
 		(isRecord(skip) &&
-			Number.isSafeInteger(skip.bytes) &&
-			Number.isSafeInteger(skip.newlines) &&
+			isCount(skip.bytes) &&
+			isCount(skip.newlines) &&
+			skip.newlines <= skip.bytes &&
 			typeof skip.endsWithNewline === "boolean")
 	);
 }

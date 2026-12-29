@@ -1,7 +1,7 @@
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { expectPresent } from "../../../test/expect-present.ts";
 import { createModels, fauxAssistantMessage, fauxProvider, fauxToolCall, Type } from "@tome/ai";
-import { BACKGROUND_CONTEXT, withAbortSignal } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT, withAbortSignal } from "@tome/kit/context";
 import { describe, expect, it, vi } from "vitest";
 import {
 	AssistantEntry,

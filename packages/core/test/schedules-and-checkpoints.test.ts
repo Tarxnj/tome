@@ -52,6 +52,16 @@ describe("Cron expression parser and nextScheduleRun", () => {
 		).toThrow(RangeError);
 	});
 
+	it("keeps recurring slots in local order when the clock moves back", () => {
+		const spec = { kind: "cron", expression: "0,30 1 * * *", timezone: "America/New_York" } as const;
+		const first = Date.UTC(2026, 10, 1, 5);
+		const second = nextScheduleRun(spec, first);
+		expect(second).toBe(Date.UTC(2026, 10, 1, 5, 30));
+		const followingDay = Date.UTC(2026, 10, 2, 6);
+		expect(nextScheduleRun(spec, second)).toBe(followingDay);
+		expect(nextScheduleRun(spec, second + 120_000)).toBe(followingDay);
+	});
+
 	it("computes exact next run in UTC, half-hour offsets, and across leap-year and month skips", () => {
 		const base = Date.UTC(2026, 0, 15, 8, 30, 12);
 		expect(nextScheduleRun({ kind: "cron", expression: "0 9 * * *" }, base)).toBe(Date.UTC(2026, 0, 15, 9, 0, 0));

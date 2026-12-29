@@ -14,4 +14,4 @@ Kind: function.
 export declare function openNodeSqliteStore(path: string, options?: NodeSqliteDatabaseOptions & Omit<SqliteStoreOptions, "ownsDb">): Promise<SqliteConversationStore>;
 ```
 
-Referenced declarations: [`NodeSqliteDatabaseOptions`](../../../spine/sqlite/node.md#symbol-nodesqlitedatabaseoptions), [`SqliteConversationStore`](conversation-store.md#symbol-sqliteconversationstore), [`SqliteStoreOptions`](conversation-store.md#symbol-sqlitestoreoptions).
+Referenced declarations: [`NodeSqliteDatabaseOptions`](../../../kit/sqlite/node.md#symbol-nodesqlitedatabaseoptions), [`SqliteConversationStore`](conversation-store.md#symbol-sqliteconversationstore), [`SqliteStoreOptions`](conversation-store.md#symbol-sqlitestoreoptions).

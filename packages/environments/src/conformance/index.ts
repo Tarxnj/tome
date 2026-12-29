@@ -21,7 +21,7 @@ export function registerEnvConformance(
 	runner: ConformanceRunner,
 	name: string,
 	withEnv: EnvConformanceProvider,
-	options: Pick<EnvConformanceOptions, "shell" | "symlinks" | "listFiles"> = {},
+	options: Omit<EnvConformanceOptions, "assertions" | "withEnv"> = {},
 ): void {
 	const cases = createEnvConformance({ ...options, assertions: createExpectAssertions(runner.expect), withEnv });
 	runner.describe(name, () => {

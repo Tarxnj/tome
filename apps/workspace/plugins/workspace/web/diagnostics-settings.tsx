@@ -1,6 +1,6 @@
 import { WorkerActivityView } from "./worker-activity";
-import { useLabels } from "@/lib/language";
-import { useState } from "react";
+import { useLabels, useLanguage } from "@/lib/language";
+import { useMemo, useState } from "react";
 import { DiagnosticsSchema, TraceListSchema, TraceEntriesSchema, type StepTiming } from "@tome/shared";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, PageSection, Switch } from "@/components/ui/primitives";
@@ -8,15 +8,22 @@ import { requestData } from "@/lib/http-client";
 
 const path = "/api/diagnostics";
 const key = ["diagnostics"];
-const clock = new Intl.DateTimeFormat(undefined, {
-	hour: "2-digit",
-	minute: "2-digit",
-	second: "2-digit",
-	hourCycle: "h23",
-});
+function useClock(locale: string) {
+	return useMemo(
+		() =>
+			new Intl.DateTimeFormat(locale, {
+				hour: "2-digit",
+				minute: "2-digit",
+				second: "2-digit",
+				hourCycle: "h23",
+			}),
+		[locale],
+	);
+}
 
 function Timings({ entries, selected }: { entries: StepTiming[]; selected?: boolean }) {
-	const t = useLabels();
+	const { t, locale } = useLanguage();
+	const clock = useClock(locale);
 
 	const start = (item: StepTiming) => item.at - item.elapsedMs;
 	const rows = selected ? entries.toSorted((a, b) => start(a) - start(b)) : entries;
@@ -29,7 +36,7 @@ function Timings({ entries, selected }: { entries: StepTiming[]; selected?: bool
 		<>
 			{selected && first && (
 				<p className="text-xs text-muted-foreground tabular-nums">
-					{duration.toLocaleString()} {t("ms from first start to last finish")}
+					{duration.toLocaleString(locale)} {t("ms from first start to last finish")}
 				</p>
 			)}
 			<ol
@@ -44,18 +51,16 @@ function Timings({ entries, selected }: { entries: StepTiming[]; selected?: bool
 						className="col-span-full grid grid-cols-subgrid items-center gap-y-1 px-2 py-2 [overflow-wrap:anywhere]"
 					>
 						<time className="font-mono text-muted-foreground" dateTime={new Date(item.at).toISOString()}>
-							{selected ? `+${(start(item) - from).toLocaleString()} ms` : clock.format(item.at)}
+							{selected ? `+${(start(item) - from).toLocaleString(locale)} ms` : clock.format(item.at)}
 						</time>
 						<div className="flex flex-wrap items-center gap-x-2">
-							<span className="font-medium">{item.activity}</span>
+							<span className="font-medium">{t(item.activity)}</span>
 							{item.attempt > 1 && (
-								<span className="text-muted-foreground">
-									{t("Try")} {item.attempt}
-								</span>
+								<span className="text-muted-foreground">{t("Try {number}", { number: item.attempt })}</span>
 							)}
 							{item.outcome === "error" && <span className="text-destructive">{t("Failed")}</span>}
 						</div>
-						<span className="font-mono">{item.elapsedMs.toLocaleString()} ms</span>
+						<span className="font-mono">{item.elapsedMs.toLocaleString(locale)} ms</span>
 						{!grouped && (
 							<span className="text-muted-foreground font-mono" title={t("Run {run}", { run: item.run })}>
 								<span className="sr-only">{t("Run")} </span>#{item.run.slice(0, 6)}
@@ -81,7 +86,8 @@ function Timings({ entries, selected }: { entries: StepTiming[]; selected?: bool
 }
 
 export function TraceViewer({ channelId }: { channelId?: string }) {
-	const t = useLabels();
+	const { t, locale } = useLanguage();
+	const clock = useClock(locale);
 
 	const scope = channelId ? `channelId=${encodeURIComponent(channelId)}` : "";
 	const route = `${path}/traces${scope ? `?${scope}` : ""}`;
@@ -144,7 +150,7 @@ export function TraceViewer({ channelId }: { channelId?: string }) {
 			{picked && (
 				<>
 					<p className="text-sm text-muted-foreground">
-						{picked.elapsedMs.toLocaleString()} {t("ms across steps ·")}{" "}
+						{picked.elapsedMs.toLocaleString(locale)} {t("ms across steps ·")}{" "}
 						{picked.retries === 1 ? t("1 retry") : t("{count} retries", { count: picked.retries })} ·{" "}
 						{t("{count} failed", { count: picked.failures })}
 					</p>

@@ -4,7 +4,7 @@ import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
-import { BACKGROUND_CONTEXT, type Context, withAbortSignal } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT, type Context, withAbortSignal } from "@tome/kit/context";
 import { afterEach, expect, it, vi } from "vitest";
 import { type FileError, getOrThrow, ok, type Result } from "../src/execution-env.ts";
 import { NodeExecutionEnv } from "../src/node/index.ts";

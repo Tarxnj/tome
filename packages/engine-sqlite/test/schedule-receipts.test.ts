@@ -1,9 +1,10 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { expect, it } from "vitest";
 import { SqliteDurableEngine } from "../src/sqlite-engine.ts";
+import { checkRetriedSchedule } from "../../../test/retry-transaction.ts";
 
 const prefix = "receipts_";
 const request = {
@@ -28,6 +29,15 @@ async function open(path = ":memory:") {
 	engine.register({ workflows: [{ name: request.workflow, run: async () => "finished" }], activities: {} });
 	return { db, engine, errors, clock: (value: number) => (now = value) };
 }
+
+it("discards a rolled-back schedule cancellation before retry", async () => {
+	const { db, engine } = await open();
+	try {
+		await checkRetriedSchedule(db, engine);
+	} finally {
+		await engine.close();
+	}
+});
 
 it("rejects suppressed schedule creation without breaking existing retries", async () => {
 	const { db, engine } = await open();

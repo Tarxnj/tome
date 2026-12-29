@@ -2,7 +2,7 @@ import { createModels, fauxAssistantMessage, fauxToolCall, fauxProvider } from "
 import { onTestFinished, expect, it, vi } from "vitest";
 import { expectPresent } from "../../../test/expect-present.ts";
 import { createRuntime, SubagentContextState, cancelSubagents } from "../src/index.ts";
-import { withAbortSignal, BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { withAbortSignal, BACKGROUND_CONTEXT } from "@tome/kit/context";
 
 async function family() {
 	const models = createModels(),

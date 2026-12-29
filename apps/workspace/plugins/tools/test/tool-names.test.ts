@@ -1,4 +1,4 @@
-import { createLabels } from "@tome/spine/messages";
+import { createLabels } from "@tome/kit/messages";
 import { it, expect } from "vitest";
 import { approvalDetails, approvalPhrase, readToolName, summarizeToolSteps, toolDetailSummary } from "../tool-names.js";
 

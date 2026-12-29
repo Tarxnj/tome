@@ -28,7 +28,7 @@
 		"dev": "node --import tsx ../cli.ts"
 	},
 	"dependencies": {
-		"@tome/spine": "0.0.1",
+		"@tome/kit": "0.0.1",
 		"@tome/agent": "0.0.1",
 		"@tome/ai": "0.0.1",
 		"@tome/codemode": "0.0.1",

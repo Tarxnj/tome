@@ -25,7 +25,7 @@ export function ProfileChoices({ open }: { open?: () => void }) {
 		>
 			<AgentMark name={p.name} seed={p.avatarSeed} size={18} />
 			<span className="truncate">{p.name}</span>
-			{id === p.id && <HugeiconsIcon aria-hidden="true" className="ml-auto" icon={Tick02Icon} size={15} />}
+			{id === p.id && <HugeiconsIcon aria-hidden="true" className="ms-auto" icon={Tick02Icon} size={15} />}
 		</Menu.Item>
 	));
 }

@@ -8,7 +8,7 @@ On the host, open **Automations** in the sidebar and choose a chat to [schedule 
 
 | What you want                       | Where to start                                                                                                                      |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| A native desktop window             | [Install tome Desktop on Linux](desktop-and-cli.md#install-from-github), then open **tome** in your app menu.                       |
+| A native desktop window             | [Install tome Desktop](desktop-and-cli.md#install-from-github), then open **tome** in your app menu.                                |
 | A workspace without a native build  | [Install the local host](desktop-and-cli.md#install-from-github) and run `"$HOME/.local/bin/tome" --open`. This opens your browser. |
 | A phone connected to this workspace | [Pair your device](phone.md). The host computer needs to stay on.                                                                   |
 | A terminal session                  | [Use the CLI](desktop-and-cli.md#use-the-terminal) with the same host.                                                              |
@@ -19,17 +19,57 @@ On the host, open **Automations** in the sidebar and choose a chat to [schedule 
 
 To work with someone else, open **Settings → Devices** and choose [private invitations](sharing.md#enable-invitations) or [temporary guest links](sharing.md#invite-a-guest-without-a-vpn). In a chat, **Share** shows who has joined. Select a name to see their permissions.
 
+## Try a guided session
+
+On the welcome page, select **Guide me through a chat and file edit after connecting**. If you already connected a model, open **Settings → Guided session → Start guided session**.
+
+1. On Home, expand **Review setup** to see the model account, profile, project, work location, approval setting, configured file tools and skill commands. Changing the profile or project can change which tools are available. Check the folder, choose **Insert example** or enter your own request, then review it. Sending starts a real request to the selected provider.
+2. For local work with the write tool enabled, the example requests a new Markdown checklist. Review any tool approvals. Open **Files**, choose a local text file, then **Edit file**. When work stops, change a line and choose **Save file**. You can choose **Skip file step**. For SSH projects or profiles and projects without the write tool, the example asks for a checklist in chat instead. Review the reply and choose **Continue**.
+3. Select **Back to home**. Reopen the chat from the guide or history.
+4. Choose **Finish guide**. On the host, you can also choose **Pair a phone** to finish and open [device settings](phone.md). The conversation and saved files remain available.
+
+The guide remembers its step and chat on this device for the current profile. **End guide** removes that progress and leaves your chat, model, drafts and settings alone. A failed save leaves the guide on the editing step.
+
 ## Keyboard shortcuts
 
-In **Settings → Keyboard shortcuts**, choose **Change** beside an action. Press the keys you want, then choose **Save shortcut**. The new combination replaces all the defaults for that action. For example, if you change **Send message** to Ctrl+Enter, pressing Enter by itself inserts a line break. Escape cancels recording. If another action already uses the same keys, change or disable that action first. To put one shortcut back, choose **Reset**. To undo all changes, choose **Restore default shortcuts** and confirm.
+In **Settings → Keyboard shortcuts**, use **Find a shortcut** to filter by action or keys. Press Enter to edit the first matching action you can change. Escape clears the search.
 
-Changes apply immediately in this browser or desktop app. Open tabs on the same origin pick them up. Your paired phone keeps its own choices. If the browser cannot save a preference, the change lasts for the current page. Actions marked **Built in** always keep their keys, including Shift+Enter for a new line and the number keys for approval decisions.
+Choose **Change** to replace all the shortcuts for an action. Choose **Add** to keep the current keys and add another way to run the same action. Press the keys, then choose **Save shortcut**. Escape cancels recording.
+
+For a two-step shortcut, press the first combination, choose **Add step**, then press the second combination and save. For example, use Ctrl+Shift+G followed by H for **Go home** and the same first step followed by S for **Open settings**. Complete the second step within 1.5 seconds. Both actions can share the first step as long as no shortcut uses it on its own.
+
+In text fields, the terminal and the embedded browser, a plain letter or digit stays available for typing. Use a second combination with a modifier if you want to run a sequence while typing. For **Send message**, you can keep Enter and add a sequence, or choose **Change** and replace Enter so it inserts a line break. **Built in** actions keep their keys, including Shift+Enter for a new line and the approval numbers.
+
+Use **×** to remove one of several shortcuts. **Disable** turns off the action’s shortcuts. **Reset** restores the default for one action. To undo all personal changes, choose **Restore default shortcuts** and confirm. The sidebar shows the first active shortcut on hover or keyboard focus. A count such as +2 means there are two more choices.
+
+Changes apply immediately in this browser or desktop app. Open tabs on the same origin pick them up. Your paired phone keeps its own choices. If the browser cannot save a preference, the change lasts for the current page.
 
 With the default keys, press **?** outside a text field for the list. Press **Alt+N** for a new chat. If you filtered the sidebar to a project, the shortcut starts there. Clear the filter to start outside that project.
+
+### Share shortcut choices
+
+In **Settings → Keyboard shortcuts**, choose **Export shortcuts** to download `tome-shortcuts.json`. This file includes your editable overrides and disabled actions. On another device choose **Import shortcuts**, review the proposed bindings, then choose **Apply shortcuts**. Omitted actions return to their defaults. Invalid, reserved, conflicting or managed entries reject the whole import.
+
+Use a string for a single shortcut or a list for up to 16 alternatives. Separate two steps with one space. Use `null` to disable an action. `Mod` means Command on a Mac and Control elsewhere.
+
+```json
+{
+	"version": 1,
+	"bindings": {
+		"home": ["Alt+B", "Mod+Shift+G H"],
+		"settings": "Mod+Shift+G S",
+		"terminal": null
+	}
+}
+```
+
+Use the IDs in the [shortcut list](../plugins/workspace/shortcuts.ts). Imports check for duplicate keys and ambiguous first steps on both Mac and other platforms. Installation defaults and [managed defaults and locks](desktop-and-cli.md#manage-several-installations) accept the same values. A managed lock can block one of your choices. Other alternatives keep working, and the blocked key becomes available again when the conflict disappears.
 
 ## Find a setting
 
 Choose **Settings** in the sidebar. On a phone, open navigation first. Use **Find a setting** to search by project name, tool or topic. For example, type “run commands” and press Enter to review the coding tools. Press Escape to clear a search or dismiss an open dialog. Otherwise, Escape closes Settings on desktop and takes you back one level on a phone. You can also choose **Close settings** on desktop or **Done** on a phone. If you arrived from a chat, the draft and the open panel stay with it.
+
+Opening a settings link leaves keyboard focus at the top of the page. Press Tab to reach the details and Page Down to scroll them. Choosing a section from the list moves focus into its details.
 
 In **AI Providers** or during setup, use **Find a provider** to search by service or connection method. Try `anthropic api key` or `vLLM`. Press Enter in the search box to focus the first result. Select it to start connecting. Escape in the search box clears the query.
 
@@ -56,9 +96,13 @@ Choose a profile or project to filter live work and the 200 most recent matching
 
 ## Change the interface language
 
-In **Settings → Appearance → Interface language**, choose **English**, **Français** or **Use device language**. The last option follows the first English or French entry in your browser’s language list. If neither is available, tome uses English.
+Open **Settings → Appearance → Interface language** and choose English, Arabic, French, German, Japanese, Korean, Spanish, Simplified Chinese or Traditional Chinese. Select **Use device language** to follow your browser’s preferences. tome picks the first supported language, including the correct script for Chinese, and uses English as the fallback.
+
+Arabic places navigation on the right. The message field follows the direction of the text you type. Code, terminal output and addresses keep their left-to-right order. When using the device language, dates and numbers follow its region.
 
 The choice stays in this browser or desktop profile. Open tabs in the same profile update together. You can switch while a terminal, preview or approval is open. The provider list and its sign-in instructions follow the selected language. A provider’s own login window uses that service’s settings. Chat messages, code, file names, saved tool identifiers, raw error details and exported event data keep their original text. Ask for replies in your preferred language in the conversation or agent instructions.
+
+If a language fails to load, tome keeps the interface in English. Save any unsent changes before choosing **Reload tome** to retry. You can select **English** to stay in English.
 
 ## Choose a theme
 
@@ -110,7 +154,7 @@ Use **Search** to find a conversation by title anywhere in the current profile, 
 
 Choose a message or tool result to [open the matching part of a conversation](chat-and-voice.md#open-a-search-result). Compare timestamps when two results have the same text.
 
-In a private personal or local project chat, ask “Find where we discussed the invoice date in my other chats here.” Enable `search_history` in tool settings if needed. Recall stays within the same profile and project and skips active guest shares.
+In a private personal or local project chat, ask “Find where we discussed the invoice date in my other chats here.” To check an exact detail after compaction, ask “Quote my original instructions from this chat.” Enable [history search](model-context.md#history-search) in tool settings if needed. Recall stays within the same profile and project and skips active guest shares. Full quotations are limited to the current chat.
 
 ### Save personal preferences
 
@@ -165,7 +209,7 @@ Choose **Projects → New project → Choose folder** and open the folder you wa
 
 Quitting the desktop app stops the foreground host it launched. A host you started in a terminal or as a service keeps running. With the managed Linux installation, open **Settings → Workspace defaults** and enable **Keep running in background**. Confirm **Start background host** and wait for the window to reconnect. **Stop host** stops work now and keeps your login preference. Turn the switch off to stop automatic startup too. See [background controls and terminal commands](desktop-and-cli.md#run-the-host-in-the-background). A sleeping or powered-off computer cannot execute work. Read [what resumes after an interruption](desktop-and-cli.md#resume-work-after-a-power-outage) before relying on unattended work.
 
-[Update or remove the managed Linux desktop and host together](desktop-and-cli.md#restart-update-or-remove). For a local desktop build, rebuild the executable when you update the checkout. [Signed desktop updates](desktop-and-cli.md#signed-desktop-updates) require a distribution configured with a release feed and verification key.
+[Update, roll back or remove the managed desktop and host together](desktop-and-cli.md#restart-update-or-remove). For a local desktop build, rebuild the executable when you update the checkout. [Signed desktop updates](desktop-and-cli.md#signed-desktop-updates) require a distribution configured with a release feed and verification key.
 
 ## Back up your work
 
@@ -173,21 +217,25 @@ On the host, go to **Settings → Data & Backup → Automatic backups** and choo
 
 ## Live worker activity
 
-On the host computer, open **Settings → Data & Backup → Local diagnostics → Live worker activity**. With the backup plugin disabled, look in **Workspace defaults**.
+On the host or on a phone with [workspace administration](phone.md#grant-workspace-administration), open **Settings → Data & Backup → Local diagnostics → Live worker activity**. With the backup plugin disabled, look in **Workspace defaults**.
 
 Expand **Host process** or a session to see the process ID, memory use, total CPU time, and uptime. The list shows which sessions are queued, starting, running, idle, stopping, or recovering. A busy or starting process can appear before its measurements arrive.
 
 Under **Live chat tasks**, expand a task to see its status and what it’s waiting for. For example, **Needs approval** means you can use **Open chat** to review the request. Under **Waiting on tasks**, select a task to jump to its current status. Select **Parent task** to jump back to the task that started it. The **Last saved step** can be different from the step still waiting.
 
+The totals cover all current chat work, even when it spans multiple pages. Select **More tasks** to continue, **Inspect task** to follow a link to a different page or **See all linked tasks** for a long list of dependencies. For a task with more than eight wait reasons, select **More waits** to see the next eight. **Back** returns to the previous view. If a task finishes while you follow a link, it disappears from the live view.
+
+The database and write-ahead log figures show file sizes on disk. A running task may show **Lease expires**, the deadline for the worker to renew its claim. **Recoveries** counts claims reclaimed by the scheduler.
+
 The panel refreshes every two seconds while open. Collapse it to stop sampling. The host saves no measurement history here. You can inspect live work across profiles and private chat folders even when saved timings are off or unavailable. The list [has limits](http-api.md#live-worker-activity) and tells you when it omits data. A host that runs chats in the same process shows no separate worker pool.
 
 ## Local diagnostics
 
-1. Open **Settings → Data & Backup → Local diagnostics** on the host. If you disabled the backup extension, look in **Workspace defaults**.
+1. Open **Settings → Data & Backup → Local diagnostics** on the host or on a phone with workspace administration. If you disabled the backup extension, look in **Workspace defaults**.
 2. Turn on recording and repeat the slow operation. Reopen the panel. It refreshes every three seconds while recording is on and the panel is visible.
-3. For one conversation, open **Conversation details → Run timings** on the host. A chat with no recorded runs explains how to start recording. For all profiles, stay in **Local diagnostics**. Each bar in the recent list is relative to the slowest visible step. The short number after `#` identifies the run. A retry shows its attempt number. A failed step and a command that returned a nonzero exit code can look different. Check the command output in the chat.
+3. For one conversation, open **Conversation details → Run timings**. A chat with no recorded runs explains how to start recording. For all profiles, stay in **Local diagnostics**. Each bar in the recent list is relative to the slowest visible step. The short number after `#` identifies the run. A retry shows its attempt number. A failed step and a command that returned a nonzero exit code can look different. Check the command output in the chat.
 4. In **Local diagnostics**, choose **Inspect traces**. In either view, select a request by its time and short trace ID. Each bar starts when that step began, relative to the first recorded step. Gaps can include waits for approvals. You can see the time from the first start to the last finish alongside the sum of step durations, even across a host restart. Overlapping steps can make that sum longer than the time you waited.
 5. Choose **Recent timings** to compare the latest steps across requests.
 6. Choose **Clear timings** to start a fresh measurement. Turn the switch off to stop and erase the history. Neither action removes chats.
 
-This is off by default. The choice persists across restarts. The host saves timings for all profiles in `diagnostics.sqlite`, separate from the workspace database. The recent list shows the newest 50 entries. A selected trace shows every retained step for that trace. At most 1,000 entries are kept. Entries expire after 24 hours and are pruned on open, reads, writes and an hourly sweep while running. The recorder excludes prompts, replies, tool names and arguments, credentials and raw errors. There is no remote exporter. Paired phones and guests cannot open the report.
+This is off by default. The choice persists across restarts. The host saves timings for all profiles in `diagnostics.sqlite`, separate from the workspace database. The recent list shows the newest 50 entries. A selected trace shows every retained step for that trace. At most 1,000 entries are kept. Entries expire after 24 hours and are pruned on open, reads, writes and an hourly sweep while running. The recorder excludes prompts, replies, tool names and arguments, credentials and raw errors. There is no remote exporter. On a paired device the report needs [workspace administration](phone.md#grant-workspace-administration). Guests cannot open it.

@@ -16,7 +16,7 @@ import {
 	attachOwnedRun,
 	type MemoryParent,
 } from "./memory-admission.ts";
-import { closeOnce, notifyObserver } from "@tome/spine/observer";
+import { closeOnce, notifyObserver } from "@tome/kit/observer";
 import { type InProcessHost, type LiveRun, createInProcessContext } from "./in-process-context.ts";
 import {
 	compareRecordKeys,
@@ -55,9 +55,9 @@ import {
 	type UpdateScheduleOptions,
 	type WorkflowDefinition,
 } from "@tome/core/engine";
-import { createAsyncScope, randomUUID, scheduleDeadline } from "@tome/spine/platform";
-import { cloneJson } from "@tome/spine/json";
-import type { SnapshotSource } from "@tome/spine/state";
+import { createAsyncScope, randomUUID, scheduleDeadline } from "@tome/kit/platform";
+import { cloneJson } from "@tome/kit/json";
+import type { SnapshotSource } from "@tome/kit/state";
 
 /** Configure local workflow execution and step deadlines. */
 export type InProcessEngineOptions = {

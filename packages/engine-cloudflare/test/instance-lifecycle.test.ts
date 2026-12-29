@@ -62,6 +62,22 @@ describe("Cloudflare workflow instance lifecycle", () => {
 		expect(stop).not.toHaveBeenCalled();
 	});
 
+	it.each(["send", "cancel"])("handles disappearance while verifying a failed %s", async (operation) => {
+		const { instance, engine } = setup();
+		vi.spyOn(instance, "status")
+			.mockResolvedValueOnce({ status: "running" })
+			.mockRejectedValueOnce(new Error("Instance not found"));
+		instance.sendEvent = instance.terminate = async () => {
+			throw new Error("Instance not running");
+		};
+		try {
+			const result = operation === "send" ? engine.sendSignal(signal) : engine.cancelRun(signal.runId);
+			await expect(result).resolves.toBe("not_found");
+		} finally {
+			await engine.close();
+		}
+	});
+
 	it("reports disappearance or completion during delivery and propagates transient failures", async () => {
 		const { instance, engine } = setup();
 		for (const [message, sent, cancelled] of [
@@ -317,5 +333,30 @@ it("does not buffer rejected submission notifications", async () => {
 		expect(await runtime.store.consumeSignal(run.runId, [approved.key(signal.key)])).toBeUndefined();
 	} finally {
 		await runtime.close();
+	}
+});
+
+it("reports the remote status when cancellation itself is ambiguous", async () => {
+	for (const result of ["complete", "missing", "unavailable"]) {
+		const { engine, instance } = setup();
+		const transient = new Error("status temporarily unavailable");
+		let failed = false;
+		instance.terminate = async () => {
+			failed = true;
+			throw new Error("Cannot terminate");
+		};
+		instance.status = async () => {
+			if (!failed) return { status: "running" };
+			if (result === "complete") return { status: "complete", output: "finished" };
+			if (result === "missing") throw new Error("unknown instance");
+			throw transient;
+		};
+		try {
+			const cancellation = engine.cancelRun(signal.runId);
+			if (result === "unavailable") await expect(cancellation).rejects.toBe(transient);
+			else await expect(cancellation).resolves.toBe(result === "missing" ? "not_found" : "settled");
+		} finally {
+			await engine.close();
+		}
 	}
 });

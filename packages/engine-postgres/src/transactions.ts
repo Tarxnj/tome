@@ -14,6 +14,8 @@ export async function postgresTransaction<T>(
 	let callbackFailure: { error: unknown } | undefined;
 	try {
 		const result = await db.transaction(async (tx) => {
+			control?.rollback();
+			callbackFailure = undefined;
 			control = createApplicationTransactionScope({ kind: "postgres", owner: db, sql: tx });
 			try {
 				const value = await operation(control.scope, tx);

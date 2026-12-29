@@ -208,11 +208,11 @@ describe("interactive diagrams", () => {
 
 describe("displaying interactive answers", () => {
 	it.each(["number", "percent", "USD"])("preserves nonzero quantities in %s", (format) => {
-		expect(display(0.00003, format)).not.toEqual(display(0, format));
-		expect(display(-0.00003, format)).not.toEqual(display(-0, format));
-		expect(display(-0, format)).toEqual(display(0, format));
-		expect(display(1e100, format).length).toBeLessThan(24);
-		expect(display(1e-100, format)).not.toEqual(display(0, format));
+		expect(display("en-US", 0.00003, format)).not.toEqual(display("en-US", 0, format));
+		expect(display("en-US", -0.00003, format)).not.toEqual(display("en-US", -0, format));
+		expect(display("en-US", -0, format)).toEqual(display("en-US", 0, format));
+		expect(display("en-US", 1e100, format).length).toBeLessThan(24);
+		expect(display("en-US", 1e-100, format)).not.toEqual(display("en-US", 0, format));
 	});
 });
 
@@ -245,4 +245,11 @@ it("evicts and resets number drafts together with the values used for calculatio
 	expect(cache.getDraft("0", "people")).toBe("-");
 	expect(cache.get("0")?.get("people")).toBe(0);
 	expect(cache.get("2")).toBeUndefined();
+});
+
+it("uses the selected interface locale for numerical replies even after changing languages", () => {
+	expect(display("en-US", 12345.5)).toBe("12,345.5");
+	expect(display("de-DE", 12345.5)).toBe("12.345,5");
+	expect(display("fr-CA", 12345.5)).toBe(new Intl.NumberFormat("fr-CA").format(12345.5));
+	expect(display("en-US", 12345.5)).toBe("12,345.5");
 });

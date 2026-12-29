@@ -1,4 +1,4 @@
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 import {
 	sameAppEndpoint,
 	type A2aPeerConfig,
@@ -9,7 +9,7 @@ import {
 } from "@tome/shared";
 import { randomUUID } from "node:crypto";
 import { retireMcpAccess } from "../../approvals/server/mcp-approvals.js";
-import type { SqliteDatabase, SqliteExecutor } from "@tome/spine/sqlite";
+import type { SqliteDatabase, SqliteExecutor } from "@tome/kit/sqlite";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { parseJsonStringArray } from "../../../src/storage/database-records.js";

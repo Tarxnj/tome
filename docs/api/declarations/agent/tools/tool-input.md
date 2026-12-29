@@ -14,7 +14,7 @@ Kind: type.
 export type ToolWake = WakeData<JsonValue>;
 ```
 
-Referenced declarations: [`JsonValue`](../../spine/json.md#symbol-jsonvalue), [`WakeData`](tool-input.md#symbol-wakedata).
+Referenced declarations: [`JsonValue`](../../kit/json.md#symbol-jsonvalue), [`WakeData`](tool-input.md#symbol-wakedata).
 
 ## Symbol `WakeData`
 

@@ -1,6 +1,6 @@
 import { CodemodeSandbox, MAX_STORE_VALUE_CHARS } from "@tome/codemode";
 import { ReportTableSchema, trySchema, type ReportDefinition, type ReportSnapshot } from "@tome/shared";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 import type { AppContext } from "../../../src/extensions/app-registry.js";
 import { recordedCalls, usageKinds, usageTotals } from "../../chat/server/recorded-usage.js";
 import { historyMatch } from "../../workspace/server/search.js";

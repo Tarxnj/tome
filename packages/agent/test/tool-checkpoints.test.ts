@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { expectPresent } from "../../../test/expect-present.ts";
 import { fauxAssistantMessage, fauxToolCall, Type } from "@tome/ai";
-import { BACKGROUND_CONTEXT as context } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as context } from "@tome/kit/context";
 import { InProcessEngine, RuntimeClosedError, type AgentHooks, type ToolRegistration } from "../src/index.ts";
 import { AGENT_STATE_NS } from "../src/agents/resolve-agent.ts";
 import {

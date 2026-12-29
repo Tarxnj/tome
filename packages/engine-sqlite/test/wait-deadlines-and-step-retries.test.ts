@@ -1,5 +1,5 @@
 import { expectCapability } from "../../../test/expect-present.ts";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { describe, expect, it } from "vitest";
 import { SqliteDurableEngine } from "../src/sqlite-engine.ts";
 import { openNodeSqliteEngine } from "../src/node.ts";

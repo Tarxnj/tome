@@ -27,6 +27,35 @@ const schedule = {
 	spec: { kind: "interval" as const, everyMs: 1000 },
 };
 
+it("keeps the previous journal if storage skips the retry", async () => {
+	await withDatabase(async (db) => {
+		const worker = await PostgresDurableEngine.open(db);
+		try {
+			worker.register({
+				workflows: [
+					{
+						name: job.workflow,
+						async run(wf) {
+							await wf.now("start");
+							throw new Error("retry");
+						},
+					},
+				],
+				activities: {},
+			});
+			await worker.startRun(job);
+			expect(await worker.waitForRun(job.runId, AbortSignal.timeout(3000))).toMatchObject({ status: "failed" });
+			const allow = await suppressWrite(db, "tome_engine_runs", "UPDATE");
+			await expect(worker.requeueFailedRun(job.runId, { resetJournal: true })).rejects.toThrow(/requeue/i);
+			expect(await worker.getRunHistory(job.runId)).toHaveLength(1);
+			await allow();
+			expect(await worker.requeueFailedRun(job.runId, { resetJournal: true })).toBe(true);
+		} finally {
+			await worker.close();
+		}
+	});
+});
+
 it("refuses a skipped lifecycle write and keeps task document access consistent after retry", async () => {
 	await withDatabase(async (db) => {
 		const store = await PostgresConversationStore.open(db);
@@ -274,6 +303,24 @@ it("leaves the replacement owner's lease intact across a suspension, completion 
 			gate.resolve();
 			replacements.resolve();
 			await worker.close();
+		}
+	});
+});
+
+it("retains the run session after a skipped PostgreSQL handover", async () => {
+	await withDatabase(async (db) => {
+		const host = await PostgresDurableEngine.open(db, { worker: false, prefix: "first_" });
+		try {
+			host.register({ workflows: versions, activities: {} });
+			const prior = await host.openRunSession("viewer");
+			const enable = await suppressWrite(db, "first_run_sessions", "UPDATE");
+			await expect(host.openRunSession("viewer")).rejects.toThrow(/session/);
+			await enable();
+			expect(await prior.startRun(job)).toMatchObject({ created: true });
+			await prior.close();
+			expect(await host.getRun(job.runId)).toMatchObject({ status: "cancelled" });
+		} finally {
+			await host.close();
 		}
 	});
 });

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { AppContext } from "../../../src/extensions/app-registry.js";
 import { integrate, compareBranches, assertIdle } from "./integration.js";
 import type { WorktreeRequest, WorktreeReview } from "@tome/shared";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 import { checkoutInUse, discardRisk, validateCheckout } from "./checkout.js";
 import { closeChatTerminals } from "../../execution/server/terminals.js";
 import { patchOptions, commands } from "./revision.js";
@@ -50,6 +50,7 @@ export async function completedWork(
 			child.status(),
 			checkoutInUse(db, folder, run.childChannelId),
 		]);
+		if (action) await Promise.all([assertIdle(parent), assertIdle(child)]);
 		const snapshot = createHash("sha256").update(base.snapshot).update(tip.snapshot).digest("hex");
 		if (action && action.snapshot !== snapshot) throw new HttpError(409, "Files or commits changed. Inspect again.");
 		const comparison = await compareBranches(parent, base.head, tip.head);
@@ -88,7 +89,6 @@ export async function completedWork(
 				...(discardBlocked !== undefined && { discardBlocked }),
 			} satisfies WorktreeReview;
 		}
-		await Promise.all([assertIdle(parent), assertIdle(child)]);
 		if (action.kind === "resolve") {
 			if (!canResolve)
 				throw new HttpError(409, sharedReason ?? blocked ?? "This worktree cannot accept a resolution request.");

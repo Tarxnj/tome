@@ -1,4 +1,4 @@
-import type { SqliteExecutor } from "@tome/spine/sqlite";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
 
 export async function initializeResourcePolicy(tx: SqliteExecutor) {
 	await tx.exec(`

@@ -58,7 +58,7 @@ Kind: function.
 export declare function createToolSearchTool(): ToolRegistration<Type.TObject<{
 	query: Type.TString;
 	limit: Type.TOptional<Type.TNumber>;
-}>, import("@tome/spine/json").JsonValue, import("@tome/spine/json").JsonValue, Type.TSchema>;
+}>, import("@tome/kit/json").JsonValue, import("@tome/kit/json").JsonValue, Type.TSchema>;
 ```
 
-Referenced declarations: [`JsonValue`](../../spine/json.md#symbol-jsonvalue), [`ToolRegistration`](../../agent/tools/tool-execution.md#symbol-toolregistration).
+Referenced declarations: [`JsonValue`](../../kit/json.md#symbol-jsonvalue), [`ToolRegistration`](../../agent/tools/tool-execution.md#symbol-toolregistration).

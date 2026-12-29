@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { conversationId } from "@tome/agent";
-import { HttpError, parseSchema, readJsonBody, sendJson } from "@tome/spine/http";
+import { HttpError, parseSchema, readJsonBody, sendJson } from "@tome/kit/http";
 import {
 	type Builtin,
 	isCommandTool,
@@ -254,6 +254,8 @@ export class DeviceWork {
 			features,
 		);
 		this.#check(grant);
+		const concurrent = grant.changes.get(key);
+		if (concurrent) return JSON.stringify(concurrent.summary);
 		if ("state" in proposed) return JSON.stringify(proposed);
 		for (const { summary, target } of grant.changes.values()) {
 			if (samePlugin(target, proposed.target) && ["queued", "applying"].includes(summary.state))
@@ -299,9 +301,10 @@ export class DeviceWork {
 		const { context, modules, switchFeature } = this.#host;
 		if (!context.runtime.readyForPluginChange) return;
 		const { busy, waiting } = await context.runtime.getBusySets();
-		if (busy.size || waiting.size || !context.runtime.readyForPluginChange) return;
+		if (busy.size || waiting.size) return;
 		if (
 			!(await this.allowed(grant.channel)) ||
+			!context.runtime.readyForPluginChange ||
 			this.#grants.get(grant.channel) !== grant ||
 			change.summary.state !== "queued"
 		)

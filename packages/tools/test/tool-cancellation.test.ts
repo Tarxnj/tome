@@ -1,5 +1,5 @@
-import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@tome/spine/context";
-import { DEFAULT_MAX_LINES } from "@tome/spine/output";
+import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@tome/kit/context";
+import { DEFAULT_MAX_LINES } from "@tome/kit/output";
 import { NodeExecutionEnv, ExecutionError, FileError } from "@tome/environments";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { createPowerShellTool, createBashTool, createEditTool, createWriteTool } from "../src/index.ts";

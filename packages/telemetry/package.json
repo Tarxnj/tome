@@ -18,6 +18,11 @@
 			"types": "./dist/observer.d.ts",
 			"import": "./dist/observer.js"
 		},
+		"./sqlite": {
+			"source": "./src/sqlite.ts",
+			"types": "./dist/sqlite.d.ts",
+			"import": "./dist/sqlite.js"
+		},
 		"./render": {
 			"source": "./src/render.ts",
 			"types": "./dist/render.d.ts",

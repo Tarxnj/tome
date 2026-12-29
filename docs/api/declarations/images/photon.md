@@ -8,7 +8,7 @@ Source: [`packages/images/src/photon.ts`](../../../../packages/images/src/photon
 
 Kind: type.
 
-[Source declaration](../../../../packages/images/src/photon.ts#L102).
+[Source declaration](../../../../packages/images/src/photon.ts#L106).
 
 ```ts
 type CompiledWasmModule = typeof globalThis extends {
@@ -24,7 +24,7 @@ type CompiledWasmModule = typeof globalThis extends {
 
 Kind: function.
 
-[Source declaration](../../../../packages/images/src/photon.ts#L106).
+[Source declaration](../../../../packages/images/src/photon.ts#L110).
 
 ```ts
 export declare function createPhotonImages(wasm: ArrayBuffer | ArrayBufferView<ArrayBuffer> | CompiledWasmModule): ImageProcessor;

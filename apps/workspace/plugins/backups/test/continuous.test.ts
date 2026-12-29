@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { createTomeServer, type TomeServerInstance } from "../../../src/http/http-server.js";
-import { writeReplica } from "@tome/spine/backup/node";
+import { writeReplica } from "@tome/kit/backup/node";
 import { DEFAULT_AGENT_ID } from "../../../src/storage/database.js";
 import { fauxAssistantMessage, fauxToolCall, fauxProvider } from "@tome/ai";
 import { waitFor } from "../../../test/host/fixtures/test-server.js";
@@ -117,6 +117,17 @@ it("backs up live sessions incrementally and reopens on a second host with no in
 		"invitation",
 		Date.now() + 60000,
 	);
+	await host.db.sqlite.run(
+		"INSERT INTO tome_app_invitation_tokens(id,token_hash,expires,max_uses) VALUES('team','hash',?,3)",
+		Date.now() + 60000,
+	);
+	await host.db.sqlite.run(
+		"INSERT INTO tome_app_invitations(id,channel,name,role,resource,session_lifetime,created_by) VALUES('team',?,'Team','viewer','workspace',60000,'owner')",
+		channel.id,
+	);
+	await host.db.sqlite.run(
+		"INSERT INTO tome_app_roles(id,workspace,resource,subject_kind,subject,source,role) VALUES('r1','workspace','workspace','member','m1','manual','admin')",
+	);
 	const next = await request({ action: "save" });
 	expect(await next.json()).toMatchObject({ revision: 2 });
 	await stop();
@@ -133,7 +144,8 @@ it("backs up live sessions incrementally and reopens on a second host with no in
 	expect(await restored.host.db.sqlite.get("SELECT name FROM tome_app_channels WHERE id=?", channel.id)).toEqual({
 		name: "After edit",
 	});
-	expect(await restored.host.db.sqlite.all("SELECT * FROM tome_app_members")).toEqual([]);
+	for (const table of ["members", "invitations", "invitation_tokens", "roles"])
+		expect(await restored.host.db.sqlite.all(`SELECT * FROM tome_app_${table}`)).toEqual([]);
 	expect(await (await restored.request()).json()).toMatchObject({ enabled: false });
 	// Restoring includes the key. It must never include permission to overwrite the source writer's revisions.
 	await writeFile(join(target, "workspaces", "default", "draft.txt"), "different");
@@ -545,7 +557,9 @@ it("reviews the chosen backup on a new host, reconnects projects and restores wi
 	expect(await (await request({ action: "save" })).json()).toHaveProperty("revision", 2);
 	const location = { directory: volume, keyDirectory: host.db.dataDir, revision: 1 };
 	const review = { action: "review", ...location };
-	expect((await restoreOn(host, review)).status).toBe(400);
+	const sameHost = await restoreOn(host, review);
+	expect(sameHost.status).toBe(400);
+	expect(await sameHost.text()).toContain("running host");
 	const fresh = (await start("fresh")).host;
 	await rm(original, { recursive: true });
 	await writeFile(join(volume, "tome-recovery", "rev-2", "index"), "broken");

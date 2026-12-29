@@ -48,6 +48,7 @@ async function open() {
 	async function restart() {
 		await stop();
 		host = await start(config);
+		return host;
 	}
 	return { host, id, chat, notes, owner, document, invite, restart };
 }
@@ -135,6 +136,66 @@ it("pages a long document without truncating emoji or mixing versions in the mod
 	expect((await read({ start: 6000, version: page.version })).isError).toBe(true);
 	await json(await owner({ tab, version: 1, token: written.token, updates: [add(0, "2027")] }));
 	expect((await read(next)).isError).toBe(true);
+});
+
+it("applies related agent changes in order as one revision or leaves the live document intact", async () => {
+	const { host, chat, id, document, notes, owner } = await open();
+	await json(await notes({ action: "document-access", id, document, revision: 1, agent: "edit" }));
+	const tab = randomUUID();
+	const { token } = await json(await owner({ tab }));
+	const original = "Day 1\nNotes\nDay 2";
+	const before = await json(await owner({ tab, token, version: 0, updates: [add(0, original)] }));
+	const change = (additional: { find: string; replace: string }[], version = 1) =>
+		toolTurn(host, chat.id, "edit_document", { id: document, version, find: "Day 1", replace: "First", additional });
+	expect((await change([{ find: "First", replace: "Day 1" }])).isError).toBe(false);
+	expect((await change(Array.from({ length: 100 }, () => ({ find: "", replace: "!" })))).isError).toBe(true);
+	expect(await json(await owner({ tab }))).toMatchObject({ text: original, version: 1 });
+	for (const find of ["Missing", "Day 1", "t"]) {
+		expect((await change([{ find, replace: "New" }])).isError).toBe(true);
+		expect(await json(await owner({ tab }))).toMatchObject({ text: original, version: 1 });
+	}
+	const more = [
+		{ find: "First", replace: "Morning 🌄" },
+		{ find: "Day 2", replace: "Evening" },
+	];
+	expect((await change(more, 0)).isError).toBe(true);
+	expect((await change(more)).isError).toBe(false);
+	const reply = await json(await owner({ tab, version: 1, token: before.token }));
+	expect(reply).toMatchObject({
+		version: 2,
+		updates: [{ changes: [...add(0, "Morning 🌄", 5), ...add(12, "Evening", 17)] }],
+	});
+	expect((await json(await owner({ tab }))).text).toBe("Morning 🌄\nNotes\nEvening");
+	await json(await owner({ tab, version: 1, token: before.token, updates: [add(6, "Live ")] }));
+	expect(await json(await owner({ tab }))).toMatchObject({ text: "Morning 🌄\nLive Notes\nEvening", version: 3 });
+});
+
+it("applies 100 related replacements as one revision and rolls back if only the last fails", async () => {
+	const { host, chat, id, document, notes, owner } = await open();
+	await json(await notes({ action: "document-access", id, document, revision: 1, agent: "edit" }));
+	const tab = randomUUID();
+	const { token } = await json(await owner({ tab }));
+	const parts = Array.from({ length: 100 }, (_, i) => `[${i}]`);
+	const original = parts.join(" ");
+	await json(await owner({ tab, token, version: 0, updates: [add(0, original)] }));
+	const run = (last: string) =>
+		toolTurn(host, chat.id, "edit_document", {
+			id: document,
+			version: 1,
+			find: "[0]",
+			replace: "(0)",
+			additional: parts.slice(1).map((part, index) => ({
+				find: index === 98 ? last : part,
+				replace: `(${index + 1})`,
+			})),
+		});
+	expect((await run("missing")).isError).toBe(true);
+	expect(await json(await owner({ tab }))).toMatchObject({ text: original, version: 1 });
+	expect((await run("[99]")).isError).toBe(false);
+	expect(await json(await owner({ tab }))).toMatchObject({
+		text: original.replaceAll("[", "(").replaceAll("]", ")"),
+		version: 2,
+	});
 });
 
 it("gives the current agent access only by explicit grant and preserves unrelated human edits", async () => {
@@ -428,7 +489,7 @@ it("rejects invalid text and preserves the previous contents and revision even a
 	const first = await json(await owner({ tab }));
 	const post = (updates: ReturnType<typeof add>[]) => owner({ tab, version: 0, token: first.token, updates });
 	expect((await post([add(0, "🌒"), add(1, "A")])).status).toBe(400);
-	expect((await post([add(0, "a".repeat(65536)), add(0, "B")])).status).toBe(413);
+	expect((await post([add(0, "a".repeat(2 * 1024 * 1024)), add(0, "B")])).status).toBe(413);
 	expect((await post([add(0, "first"), add(4, "\r")])).status).toBe(400);
 	expect(await json(await owner({ tab }))).toMatchObject({ text: "", version: 0, token: first.token });
 });
@@ -487,4 +548,248 @@ it("keeps surrogate pairs intact even when the resulting text would be valid", a
 	expect(await json(await owner({ tab }))).toMatchObject({ text: "", version: 0, token });
 	await json(await write([...add(0, "", 2), ...add(5, "", 6)]));
 	expect(await json(await owner({ tab }))).toMatchObject({ text: "🦀e", version: 2 });
+});
+
+it("syncs a 2 MiB UTF-8 document through restart and concurrent editors with small catch-up packets", async () => {
+	const { id, notes, owner, invite, restart } = await open();
+	const editor = await invite("Reed");
+	await json(await notes({ action: "access", id, revision: 1, access: "edit" }));
+	const tab = randomUUID();
+	const first = await json(await owner({ tab }));
+	const limit = 2 * 1024 * 1024;
+	const text = `${"a".repeat(limit - 4)}😀`;
+	const seed = { tab, version: 0, token: first.token, updates: [add(0, text)] };
+	const saved = await json(await owner(seed));
+	expect(saved).toMatchObject({ version: 1 });
+	const peerTab = randomUUID();
+	const peer = await json(await editor.post({ tab: peerTab }));
+	expect(peer.text).toBe(text);
+	await restart();
+	expect((await json(await owner(seed))).version).toBe(1);
+	const changes = await Promise.all([
+		owner({ tab, version: 1, token: saved.token, updates: [add(12, "B", 13)] }),
+		editor.post({ tab: peerTab, version: 1, token: peer.token, updates: [add(48, "C", 49)] }),
+	]);
+	for (const response of changes) {
+		const frame = await json(response);
+		expect(frame).not.toHaveProperty("text");
+		expect(Buffer.byteLength(JSON.stringify(frame))).toBeLessThan(5000);
+	}
+	const latest = await json(await owner({ tab }));
+	expect(latest.version).toBe(3);
+	expect(latest.text).toBe(`${text.slice(0, 12)}B${text.slice(13, 48)}C${text.slice(49)}`);
+	expect(Buffer.byteLength(latest.text)).toBe(limit);
+	const idle = await json(await owner({ tab, version: latest.version, token: latest.token }));
+	expect(idle.updates).toEqual([]);
+	expect(idle).not.toHaveProperty("text");
+	expect(Buffer.byteLength(JSON.stringify(idle))).toBeLessThan(3000);
+});
+
+it("lets a guest sync 2,097,152 UTF-16 units across restart and keeps the agent write limit in UTF-8", async () => {
+	const { host, chat, id, document, notes, owner, invite, restart } = await open();
+	const guest = await invite("Sky");
+	await json(await notes({ action: "access", id, revision: 1, access: "edit" }));
+	await json(await notes({ action: "document-access", id, document, revision: 2, agent: "edit" }));
+	const tab = randomUUID();
+	const { token } = await json(await guest.post({ tab }));
+	const limit = 2 * 1024 * 1024;
+	const text = `${"界".repeat(limit - 2)}😀`;
+	const request = { tab, version: 0, token, updates: [add(0, text)] };
+	const confirmed = await json(await guest.post(request));
+	expect(confirmed.version).toBe(1);
+	const change = await toolTurn(host, chat.id, "edit_document", {
+		id: document,
+		version: 1,
+		find: "😀",
+		replace: "!",
+	});
+	expect(change.isError).toBe(true);
+	expect((await json(await owner({ tab }))).text === text).toBe(true);
+	const grow = { tab, version: 1, token: confirmed.token, updates: [add(limit, "x")] };
+	expect((await guest.post(grow)).status).toBe(413);
+	await restart();
+	expect((await json(await guest.post(request))).version).toBe(1);
+	const latest = await json(await guest.post({ tab }));
+	expect(latest.text === text).toBe(true);
+	expect(latest.version).toBe(1);
+});
+
+it("enforces the agent byte limit exactly on the resulting text", async () => {
+	const { host, chat, id, document, notes, owner } = await open();
+	await json(await notes({ action: "document-access", id, document, revision: 1, agent: "edit" }));
+	const tab = randomUUID();
+	const { token } = await json(await owner({ tab }));
+	const text = `${"é".repeat(1024 * 1024 - 1)}x`;
+	await json(await owner({ tab, token, version: 0, updates: [add(0, text)] }));
+	const edit = (replace: string) =>
+		toolTurn(host, chat.id, "edit_document", { id: document, version: 1, find: "x", replace });
+	expect((await edit("界")).isError).toBe(true);
+	expect((await edit("é")).isError).toBe(false);
+	const after = await json(await owner({ tab }));
+	expect(Buffer.byteLength(after.text)).toBe(2 * 1024 * 1024);
+	expect(after.version).toBe(2);
+});
+
+it("accepts JSON-escaped large text without committing oversized batches", async () => {
+	const { owner } = await open();
+	const tab = randomUUID();
+	const first = await json(await owner({ tab }));
+	const limit = 2 * 1024 * 1024;
+	const post = (updates: ReturnType<typeof add>[]) => owner({ tab, version: 0, token: first.token, updates });
+	expect((await post([add(0, `${"a".repeat(limit - 1)}😀`)])).status).toBe(413);
+	expect((await post([add(0, "😀".repeat(limit / 2)), add(limit, "x")])).status).toBe(413);
+	expect(await json(await owner({ tab }))).toMatchObject({ text: "", version: 0, token: first.token });
+	const text = "\u0001".repeat(limit);
+	const packet = { tab, version: 0, token: first.token, updates: [add(0, text)] };
+	await json(await owner(packet));
+	expect((await json(await owner(packet))).version).toBe(1);
+	expect((await json(await owner({ tab }))).text).toBe(text);
+});
+
+it("follows a selected passage across editors without substituting identical or retyped text", async () => {
+	const { host, chat, id, document, notes, owner } = await open();
+	await json(await notes({ action: "document-access", id, document, revision: 1, agent: "edit" }));
+	const tab = randomUUID();
+	const { token } = await json(await owner({ tab }));
+	const stored = await json(await owner({ tab, version: 0, token, updates: [add(0, "We go ✨. We go ✨.")] }));
+	const passage = { from: 9, to: 16 };
+	const ref = { id: document, version: 1, passage };
+	const read = async () => {
+		const outcome = await toolTurn(host, chat.id, "read_document", ref);
+		expect(outcome.isError, outcome.text).toBe(false);
+		return JSON.parse(outcome.text);
+	};
+	expect(await read()).toMatchObject({ passage, text: "We go ✨" });
+	await json(
+		await owner({ tab, version: 1, token: stored.token, updates: [add(9, "🛶 "), add(19, "!"), add(15, "all ")] }),
+	);
+	expect(await read()).toMatchObject({ version: 4, passage: { from: 12, to: 23 }, text: "We all go ✨" });
+	const edit = (version: number, from: number, to: number, find: string) =>
+		toolTurn(host, chat.id, "edit_document", { id: document, version, passage: { from, to }, find, replace: "Done" });
+	expect((await edit(1, 9, 16, "We go ✨")).isError).toBe(true);
+	expect((await edit(1, 9, 16, "We all go ✨")).isError).toBe(true);
+	expect((await edit(1, 0, 7, "We go ✨")).isError).toBe(false);
+	expect((await edit(4, 12, 23, "We all go ✨")).isError).toBe(false);
+	expect((await json(await owner({ tab }))).text).toBe("Done. 🛶 Done!.");
+	const result = await read();
+	expect(result.passage).toBeNull();
+	expect(result.text).toBeUndefined();
+	expect((await edit(4, 12, 23, "Done")).isError).toBe(true);
+});
+
+it("validates a selection against the original emoji boundaries and access at the time of use", async () => {
+	const { host, chat, id, document, notes, owner } = await open();
+	await json(await notes({ action: "document-access", id, document, revision: 1, agent: "read" }));
+	const tab = randomUUID();
+	const { token } = await json(await owner({ tab }));
+	const stored = await json(await owner({ tab, version: 0, token, updates: [add(0, "🛶hillside")] }));
+	const read = (from: number, to: number, version = 1) =>
+		toolTurn(host, chat.id, "read_document", { id: document, version, passage: { from, to } });
+	expect((await read(1, 7)).isError).toBe(true);
+	await json(await owner({ tab, token: stored.token, version: 1, updates: [add(0, "", 4), add(3, "", 6)] }));
+	expect(JSON.parse((await read(0, 9)).text)).toMatchObject({ passage: { from: 0, to: 3 }, text: "lls" });
+	for (const [from, to] of [
+		[1, 6],
+		[0, 1],
+		[0, 11],
+		[3, 3],
+		[4, 3],
+	] as const)
+		expect((await read(from, to)).isError).toBe(true);
+	await json(await notes({ action: "document-access", id, document, revision: 2, agent: "none" }));
+	expect((await read(0, 9)).isError).toBe(true);
+});
+
+it("attaches distinct passage pointers in a private chat without reading the note into the prompt", async () => {
+	const { host, chat, id, document, notes, owner, invite } = await open();
+	const tab = randomUUID();
+	const { token } = await json(await owner({ tab }));
+	await json(await owner({ tab, version: 0, token, updates: [add(0, "North. South.")] }));
+	const label = "Field guide (passage)";
+	const first = {
+		id: document,
+		kind: "Passage",
+		name: "Field guide",
+		version: 1,
+		passage: { from: 0, to: 5 },
+		start: 0,
+	};
+	const second = { ...first, start: label.length + 1, passage: { from: 7, to: 12 } };
+	const sendRef = () =>
+		host.call(`/api/channels/${chat.id}/messages`, send({ content: `${label} ${label}`, mentions: [first, second] }));
+	expect((await sendRef()).status).toBe(403);
+	await json(await notes({ action: "document-access", id, document, revision: 1, agent: "read" }));
+	const latest = await json(await owner({ tab }));
+	const moved = await json(await owner({ tab, version: 1, token: latest.token, updates: [add(0, "🛶 ")] }));
+	let seen = "";
+	host.faux.setResponses([
+		(context) => {
+			seen = JSON.stringify(context.messages.at(-1)).replaceAll('\\"', '"');
+			return fauxAssistantMessage("Reviewed.");
+		},
+	]);
+	expect((await sendRef()).ok).toBe(true);
+	await expect.poll(() => seen).toContain("read_document");
+	expect(seen).not.toMatch(/North|South/);
+	expect(seen).toContain(document);
+	expect(seen).toContain('"from":3');
+	expect(seen).toContain('"from":10');
+	await expect.poll(() => host.live.runtime.isChannelRunning(chat.id)).toBe(false);
+	await host.live.db.updateAgent(agentId, { enabledTools: ["read"] });
+	expect((await sendRef()).status).toBe(403);
+	await host.live.db.updateAgent(agentId, { enabledTools: ["read_document"] });
+	await json(await owner({ tab, version: 2, token: moved.token, updates: [add(3, "North", 8)] }));
+	expect((await sendRef()).status).toBe(409);
+	await invite("Kim");
+	expect((await sendRef()).status).toBe(403);
+});
+
+it("resumes a passage after restart, pages at whole characters and rejects a stale selection after log eviction", async () => {
+	const { chat, id, document, notes, owner, restart } = await open();
+	await json(await notes({ action: "document-access", id, document, revision: 1, agent: "edit" }));
+	const tab = randomUUID();
+	const { token } = await json(await owner({ tab }));
+	const original = `${"a".repeat(5999)}🌈`;
+	const { token: after } = await json(
+		await owner({ tab, version: 0, token, updates: [add(0, `_${original}_`), add(1, "X")] }),
+	);
+	const again = await restart();
+	const ref = { id: document, version: 1, passage: { from: 1, to: 1 + original.length } };
+	const read = (args: Parameters<typeof toolTurn>[3]) => toolTurn(again, chat.id, "read_document", args);
+	expect(JSON.parse((await read(ref)).text)).toMatchObject({
+		passage: { from: 2, to: 2 + original.length },
+		version: 2,
+		text: "a".repeat(5999),
+		nextStart: 6001,
+	});
+	for (const bad of [
+		{ ...ref, start: 0 },
+		{ id: document, passage: ref.passage },
+		{ passage: ref.passage, version: 1 },
+	])
+		expect((await read(bad)).isError).toBe(true);
+	expect(
+		(
+			await toolTurn(again, chat.id, "edit_document", {
+				...ref,
+				version: 2,
+				find: "x",
+				replace: "y",
+				additional: [{ find: "X", replace: "Y" }],
+			})
+		).isError,
+	).toBe(true);
+	let current = after;
+	for (let batch = 0; batch < 8; batch++) {
+		const saved = await json(
+			await owner({
+				tab,
+				token: current,
+				version: 2 + 32 * batch,
+				updates: Array.from({ length: 32 }, () => add(0, ".")),
+			}),
+		);
+		current = saved.token;
+	}
+	expect((await read(ref)).isError).toBe(true);
 });

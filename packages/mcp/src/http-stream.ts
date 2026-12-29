@@ -1,6 +1,6 @@
 import { cancelStream } from "@tome/ai/utils/abort";
 import { MessageReader } from "./message-reader.ts";
-import { delay } from "@tome/spine/platform";
+import { delay } from "@tome/kit/platform";
 import { isTransportMessage, McpError, type McpTransportMessage } from "./mcp-messages.ts";
 
 function decodeMessages(text: string, deliver: (message: McpTransportMessage) => void, atEnd = false) {

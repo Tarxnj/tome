@@ -244,6 +244,8 @@ export async function checkFollowSteps({ page, server, faux }) {
 			return new Promise((resolve) => {
 				frame.addEventListener("scroll", () => resolve(frame.scrollTop), { once: true });
 				frame.scrollTop = bottom ? frame.scrollHeight : 0;
+				// Streaming can grow a step before the browser dispatches this scroll.
+				if (bottom) list.style.paddingBottom = "120px";
 			});
 		}, bottom);
 	try {
@@ -261,6 +263,8 @@ export async function checkFollowSteps({ page, server, faux }) {
 		});
 		assert.equal(top, 0, "Reading earlier steps must hold position as the agent adds work");
 		await move(true);
+		await atEnd();
+		await events.evaluate((list) => list.style.removeProperty("padding-bottom"));
 		final.resolve(step("Third"));
 		await steps.getByText(/^Third\. Reviewing/).waitFor();
 		await atEnd();

@@ -4,7 +4,7 @@
 
 Source: [`packages/mcp/src/index.ts`](../../../packages/mcp/src/index.ts).
 
-55 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+56 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -29,6 +29,7 @@ Source: [`packages/mcp/src/index.ts`](../../../packages/mcp/src/index.ts).
 | [`McpError`](../declarations/mcp/mcp-messages.md#symbol-mcperror) | runtime, type | class | `McpError` |
 | [`McpGetPromptResult`](../declarations/mcp/mcp-messages.md#symbol-mcpgetpromptresult) | type | type | `McpGetPromptResult` |
 | [`McpInitializeResult`](../declarations/mcp/mcp-messages.md#symbol-mcpinitializeresult) | type | type | `McpInitializeResult` |
+| [`McpInputHandler`](../declarations/mcp/interactions.md#symbol-mcpinputhandler) | type | type | `McpInputHandler` |
 | [`McpInputHandlers`](../declarations/mcp/interactions.md#symbol-mcpinputhandlers) | type | type | `McpInputHandlers` |
 | [`McpInteractionOptions`](../declarations/mcp/interactions.md#symbol-mcpinteractionoptions) | type | type | `McpInteractionOptions` |
 | [`McpManagedServerStatus`](../declarations/mcp/server-manager.md#symbol-mcpmanagedserverstatus) | type | type | `McpManagedServerStatus` |

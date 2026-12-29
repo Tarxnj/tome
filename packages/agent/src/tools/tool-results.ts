@@ -1,16 +1,17 @@
 import type { ImageContent, TextContent, ToolCall, ToolResultMessage } from "@tome/ai";
-import type { Context } from "@tome/spine/context";
-import { copyJson, type JsonValue } from "@tome/spine/json";
+import type { Context } from "@tome/kit/context";
+import { copyJson, type JsonValue } from "@tome/kit/json";
 import {
 	boundOutput,
 	DEFAULT_MAX_BYTES,
 	DEFAULT_MAX_LINES,
 	type BoundedOutput,
 	type OutputLimits,
-} from "@tome/spine/output";
+} from "@tome/kit/output";
 import type { ExecutionEnv } from "@tome/environments";
 import { Compile } from "typebox/compile";
 import { toolExtension } from "../agents/resolve-agent.ts";
+import type { ResolvedAgent } from "../extensions/agent-extension.ts";
 import type { EntryRecord } from "../conversations/conversation-records.ts";
 import { readToolRecord, assertToolControl } from "./tool-receipts.ts";
 import type { ExecToolResult } from "../execution/workflow-steps.ts";
@@ -173,6 +174,7 @@ function formatToolResultContent(output: ToolContent | undefined, diagnostics: r
 
 export async function prepareToolResult(params: {
 	readonly host: ActivityHost;
+	readonly agent: ResolvedAgent;
 	readonly conversationId: ConversationId;
 	readonly runId: string;
 	readonly signal: AbortSignal;
@@ -250,7 +252,7 @@ export async function prepareToolResult(params: {
 				extras.push({ severity: "error", code: "invalid_structured_output", message: broken });
 			} else {
 				final = rest;
-				const extName = toolExtension(tool);
+				const extName = toolExtension(params.agent, tool.name);
 				host.report(
 					new Error(broken),
 					{ kind: "extension_error", ...(extName === undefined ? {} : { extension: extName }) },

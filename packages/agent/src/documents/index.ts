@@ -7,6 +7,7 @@ export type {
 	DocumentHandle,
 	DocumentHistory,
 	DocumentIdentity,
+	DocumentKeyPage,
 	DocumentQuery,
 	DocumentReader,
 	DocumentScope,

@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { closeSync, copyFileSync, mkdtempSync, openSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
+import { npmInvocation } from "./node-toolchain.ts";
 
 function progress(verbose: boolean) {
 	const out = process.stderr;
@@ -60,6 +61,7 @@ async function runStages(release: string, stages: Stage[], desktop?: Stage) {
 					cwd: release,
 					env,
 					detached: true,
+					windowsHide: true,
 					stdio: ["ignore", fd ?? "inherit", fd ?? "inherit"],
 				});
 			} catch (error) {
@@ -131,19 +133,23 @@ export async function buildWorkspace({
 			"--target-dir",
 			target,
 		],
+		{ ...process.env, TOME_UPDATE_FEED: undefined, TOME_UPDATE_PUBKEY: undefined },
 	];
 	try {
 		await runStages(
 			release,
 			[
-				["Installing dependencies", "npm", ["ci", "--include=dev", ...flags]],
-				["Building workspace", "npm", ["run", "build"]],
-				["Preparing runtime", "npm", ["prune", "--omit=dev", "--no-save", ...flags]],
+				["Installing dependencies", ...npmInvocation(["ci", "--include=dev", ...flags])],
+				["Building workspace", ...npmInvocation(["run", "build"])],
+				["Preparing runtime", ...npmInvocation(["prune", "--omit=dev", "--no-save", ...flags])],
 				["Checking startup", process.execPath, [entry, "--help"]],
 			],
 			desktop ? native : undefined,
 		);
-		if (desktop) copyFileSync(join(target, "launcher/tome-desktop"), join(release, "desktop-bin"));
+		if (desktop) {
+			const extension = process.platform === "win32" ? ".exe" : "";
+			copyFileSync(join(target, `launcher/tome-desktop${extension}`), join(release, `desktop-bin${extension}`));
+		}
 	} finally {
 		if (desktop && !cache) rmSync(target, { recursive: true, force: true });
 	}

@@ -8,7 +8,7 @@ Source: [`packages/images/src/processor.ts`](../../../../packages/images/src/pro
 
 Kind: value.
 
-[Source declaration](../../../../packages/images/src/processor.ts#L4).
+[Source declaration](../../../../packages/images/src/processor.ts#L9).
 
 ```ts
 declare const DEFAULT_IMAGE_LIMITS: ImageLimits;
@@ -20,7 +20,7 @@ Referenced declarations: [`ImageLimits`](processor.md#symbol-imagelimits).
 
 Kind: value.
 
-[Source declaration](../../../../packages/images/src/processor.ts#L45).
+[Source declaration](../../../../packages/images/src/processor.ts#L51).
 
 ```ts
 declare const INLINE_IMAGE_TYPES: ReadonlySet<string>;
@@ -37,6 +37,7 @@ export type ImageLimits = {
 	readonly maxWidth: number;
 	readonly maxHeight: number;
 	readonly maxBytes: number;
+	readonly jpegQuality?: number;
 };
 ```
 
@@ -44,7 +45,7 @@ export type ImageLimits = {
 
 Kind: type.
 
-[Source declaration](../../../../packages/images/src/processor.ts#L22).
+[Source declaration](../../../../packages/images/src/processor.ts#L28).
 
 ```ts
 export type ImageProcessor = {
@@ -58,7 +59,7 @@ Referenced declarations: [`ImageLimits`](processor.md#symbol-imagelimits), [`Pre
 
 Kind: type.
 
-[Source declaration](../../../../packages/images/src/processor.ts#L13).
+[Source declaration](../../../../packages/images/src/processor.ts#L19).
 
 ```ts
 export type PreparedImage = {
@@ -82,7 +83,7 @@ export type PreparedImage = {
 
 Kind: value.
 
-[Source declaration](../../../../packages/images/src/processor.ts#L46).
+[Source declaration](../../../../packages/images/src/processor.ts#L52).
 
 ```ts
 declare const base64Length: (size: number) => number;
@@ -92,7 +93,7 @@ declare const base64Length: (size: number) => number;
 
 Kind: function.
 
-[Source declaration](../../../../packages/images/src/processor.ts#L53).
+[Source declaration](../../../../packages/images/src/processor.ts#L59).
 
 ```ts
 export declare function fromBase64(data: string): Uint8Array;
@@ -102,7 +103,7 @@ export declare function fromBase64(data: string): Uint8Array;
 
 Kind: function.
 
-[Source declaration](../../../../packages/images/src/processor.ts#L5).
+[Source declaration](../../../../packages/images/src/processor.ts#L10).
 
 ```ts
 export declare function imageLimits(model: Model<Api> | undefined): ImageLimits;
@@ -114,7 +115,7 @@ Referenced declarations: [`Api`](../ai/model-types.md#symbol-api), [`ImageLimits
 
 Kind: function.
 
-[Source declaration](../../../../packages/images/src/processor.ts#L30).
+[Source declaration](../../../../packages/images/src/processor.ts#L36).
 
 ```ts
 export declare function preparedNotes(image: PreparedImage): string[];
@@ -126,7 +127,7 @@ Referenced declarations: [`PreparedImage`](processor.md#symbol-preparedimage).
 
 Kind: function.
 
-[Source declaration](../../../../packages/images/src/processor.ts#L47).
+[Source declaration](../../../../packages/images/src/processor.ts#L53).
 
 ```ts
 export declare function toBase64(bytes: Uint8Array): string;

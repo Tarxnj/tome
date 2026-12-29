@@ -137,7 +137,7 @@ export default function ConversationSettings({
 							onClick={() => navigate(`/agent/${encodeURIComponent(agent.id)}`)}
 						>
 							{agent.kind === "project" ? t("Project settings") : t("Agent settings")}
-							<HugeiconsIcon icon={ArrowRight01Icon} size={16} />
+							<HugeiconsIcon icon={ArrowRight01Icon} className="rtl:-scale-x-100" size={16} />
 						</Button>
 					)}
 				</section>

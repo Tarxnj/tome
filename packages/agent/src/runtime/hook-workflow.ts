@@ -1,7 +1,7 @@
-import { raceWithAbort } from "@tome/spine/platform";
+import { raceWithAbort } from "@tome/kit/platform";
 import type { ActivityHost } from "./activity-host.ts";
 import type { ActivityContext, ChildRunHandle, EngineJsonValue, RunOutcome } from "@tome/core/engine";
-import type { JsonValue } from "@tome/spine/json";
+import type { JsonValue } from "@tome/kit/json";
 import { errorMessage } from "../errors.ts";
 import { isEngineInterruption } from "../execution/interruption.ts";
 import { createWorkflowLauncher, type WorkflowRequest } from "./extension-workflows.ts";

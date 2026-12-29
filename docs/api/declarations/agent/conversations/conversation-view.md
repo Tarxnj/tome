@@ -8,7 +8,7 @@ Source: [`packages/agent/src/conversations/conversation-view.ts`](../../../../..
 
 Kind: class.
 
-[Source declaration](../../../../../packages/agent/src/conversations/conversation-view.ts#L164).
+[Source declaration](../../../../../packages/agent/src/conversations/conversation-view.ts#L181).
 
 ```ts
 export declare class ConversationLiveProjection {
@@ -24,9 +24,9 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `current` | [Source](../../../../../packages/agent/src/conversations/conversation-view.ts#L167) |
-| `accept` | [Source](../../../../../packages/agent/src/conversations/conversation-view.ts#L172) |
-| `clear` | [Source](../../../../../packages/agent/src/conversations/conversation-view.ts#L235) |
+| `current` | [Source](../../../../../packages/agent/src/conversations/conversation-view.ts#L184) |
+| `accept` | [Source](../../../../../packages/agent/src/conversations/conversation-view.ts#L189) |
+| `clear` | [Source](../../../../../packages/agent/src/conversations/conversation-view.ts#L252) |
 
 Referenced declarations: [`AgentStreamEvent`](../stream/agent-stream-events.md#symbol-agentstreamevent), [`ConversationId`](record-ids.md#symbol-conversationid), [`ConversationLiveState`](conversation-view.md#symbol-conversationlivestate).
 
@@ -34,7 +34,7 @@ Referenced declarations: [`AgentStreamEvent`](../stream/agent-stream-events.md#s
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/conversations/conversation-view.ts#L69).
+[Source declaration](../../../../../packages/agent/src/conversations/conversation-view.ts#L82).
 
 ```ts
 export type ConversationLiveState = {
@@ -64,7 +64,7 @@ Referenced declarations: [`AssistantMessage`](../../ai/message-types.md#symbol-a
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/conversations/conversation-view.ts#L86).
+[Source declaration](../../../../../packages/agent/src/conversations/conversation-view.ts#L99).
 
 ```ts
 export type ConversationView = ConversationStateSnapshot & {
@@ -74,17 +74,21 @@ export type ConversationView = ConversationStateSnapshot & {
 };
 ```
 
-Referenced declarations: [`ConversationLiveState`](conversation-view.md#symbol-conversationlivestate), [`ConversationStateSnapshot`](../runtime/agent-runtime.md#symbol-conversationstatesnapshot), [`JsonValue`](../../spine/json.md#symbol-jsonvalue).
+Referenced declarations: [`ConversationLiveState`](conversation-view.md#symbol-conversationlivestate), [`ConversationStateSnapshot`](../runtime/agent-runtime.md#symbol-conversationstatesnapshot), [`JsonValue`](../../kit/json.md#symbol-jsonvalue).
 
 ## Symbol `ConversationViewOptions`
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/conversations/conversation-view.ts#L155).
+[Source declaration](../../../../../packages/agent/src/conversations/conversation-view.ts#L168).
 
 ```ts
 export type ConversationViewOptions = {
+	/** Maximum number of entries in a view. Defaults to 50. */
 	readonly limit?: number;
+	/** Start a tail view at this size and trim back to it after overflow. Defaults to limit. */
+	readonly retain?: number;
+	/** Start after this entry ID. On overflow, deliver the first unread page before switching to the tail. */
 	readonly after?: EntryId;
 	readonly namespaces?: readonly string[];
 	/** Cross-process storage revision poll interval in milliseconds; set 0 to disable polling. */

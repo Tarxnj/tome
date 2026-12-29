@@ -20,13 +20,13 @@ type ApprovalRequest = {
 /** Inspect a proposed tool call. Return a decision or leave it to the next policy. */
 export type ApprovalPolicy = (request: ApprovalRequest) => Decision | undefined | Promise<Decision | undefined>;
 
-export function approvalExtension(host: ApprovalHost, extensions: readonly AgentExtension[]) {
+export function extensionPolicies(extensions: readonly AgentExtension[]): ApprovalPolicy {
 	const policies = extensions.flatMap(({ name, approvalPolicy }) => {
 		if (approvalPolicy === undefined) return [];
 		if (typeof approvalPolicy !== "function") throw new Error(`Invalid approval policy in ${name}`);
 		return [{ name, approvalPolicy }];
 	});
-	const review: ApprovalPolicy = async (request) => {
+	return async (request) => {
 		let prompt: Decision | undefined;
 		for (const { name, approvalPolicy } of policies) {
 			const result = await approvalPolicy(structuredClone(request));
@@ -38,6 +38,10 @@ export function approvalExtension(host: ApprovalHost, extensions: readonly Agent
 		}
 		return prompt;
 	};
+}
+
+export function approvalExtension(host: ApprovalHost, extensions: readonly AgentExtension[]) {
+	const review = extensionPolicies(extensions);
 	return defineExtension({
 		name: "tome-approvals",
 		hooks: { beforeTool: (call, api) => evaluateBeforeTool(host, call, api, review), afterTool: toolActivity(host) },

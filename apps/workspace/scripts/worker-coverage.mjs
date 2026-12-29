@@ -5,7 +5,7 @@ import { isMainThread } from "node:worker_threads";
 import { fileURLToPath } from "node:url";
 
 const root = new URL("../", import.meta.url).href;
-const worker = process.execArgv.includes("tsx");
+const worker = process.execArgv.includes("tsx") || process.execArgv.includes(import.meta.resolve("tsx"));
 const { createInstrumenter } = worker || !isMainThread ? await import("@vitest/istanbul-lib-instrument") : {};
 
 if (isMainThread && worker) {

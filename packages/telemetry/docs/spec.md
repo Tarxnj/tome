@@ -4,6 +4,8 @@
 
 `@tome/telemetry` exports runtime contracts, schemas, disabled adapters, and the memory adapter. `@tome/telemetry/conformance` exports adapter cases and fixture types. `@tome/telemetry/render` formats recorded traces. The root entry has no external dependencies.
 
+`@tome/telemetry/sqlite` exports the [SQLite adapter](#sqlite-adapter) for Node applications.
+
 `@tome/telemetry/opentelemetry` is a separate entry point. `createOpenTelemetry()` uses the host's tracer, meter and propagator through the optional `@opentelemetry/api` peer. The host configures export, flush and shutdown. If an SDK operation throws, the adapter skips the failed recording operation and preserves the application callback's result or error. Omitting `telemetry` in `createRuntime()` selects the disabled context and loads no OpenTelemetry adapter.
 
 ## Adapter failure handling
@@ -49,6 +51,8 @@ Contexts expose optional `metrics` and `propagation` capabilities. Child spans a
 `TelemetryPropagation` is an optional adapter capability. `inject(context)` returns a detached `TelemetryCarrier` or `undefined` for an unknown context. `extract(carrier)` returns a receiver-owned parent context. Missing or unknown carriers fall back to the receiver's root. Recognized identity fields are opaque strings.
 
 `TelemetryCarrier` is `Record<string, string>`. Its encoding belongs to the adapter. Transport code serializes carriers, not contexts or spans. Injection and extraction are synchronous. Transport owners enforce carrier size limits. Correlation data grants no identity, permissions, or ownership.
+
+An intermediary using `createSpanReporter()` can inject an extracted parent directly. The next process continues the trace under the same parent. Each injection returns a fresh carrier with only the recognized trace and parent identifiers.
 
 `SpanLink` contains a target `context` and optional `attributes`. Links append in order and copy their attributes. Known settled targets remain injectable and linkable. Unknown targets are ignored. A settled source accepts no additional links.
 
@@ -101,6 +105,20 @@ Roots have null parent fields. Remote children have a null `parentId` and non-nu
 Stored snapshots include wall-clock start and end times. Event times are relative to span start and use a monotonic clock. Normalized `getSpans()` results omit these timing fields. The memory adapter has no storage bound or flush operation. Applications own the recording scope's lifetime.
 
 `telemetryNow()` adds monotonic elapsed time to a wall-clock origin and rounds to microseconds. It keeps that origin while the result is within ten milliseconds of `Date.now()`. A larger difference resets the origin to follow the wall clock.
+
+## SQLite adapter
+
+`new SqliteTelemetryContext(path, options?)` opens a dedicated SQLite file or `:memory:` on Node. It shares the memory adapter's span lifecycle and carrier format. Use the [stored queries](#stored-queries) to read detached results. Recording a span or measurement queues data without accessing SQLite. A timer flushes every second and lets Node exit when no other work remains. Call `flush()` before handing off to another reader. Each query flushes local pending rows first.
+
+- `maxPending` defaults to 4,096. This allows up to 4,096 queued spans and a separate 4,096 combinations of metric series and interval. A full queue drops new spans or series. Existing series still accumulate measurements. `droppedSpans` and `droppedMeasurements` count losses from these limits since opening. Choose a positive safe integer and keep event counts and attribute sizes small.
+- `retentionMs` defaults to seven days. Choose a positive safe integer. Cleanup runs on open, on writes and at least once a minute while idle. It removes spans by end time and removes fully expired ten-second metric intervals. A trace can outlive some of its spans.
+- `onError` receives automatic flush failures. A failed transaction leaves the batch queued for retry. If SQLite has already rolled the transaction back, the recorder reports the original write error. Explicit flushes and queries surface database errors to the caller. Uncommitted rows can be lost if the process stops.
+
+`ingest({ spans, metrics })` accepts either or both arrays of trusted `StoredSpan` and `StoredMetric` records. It snapshots inputs before returning. The first retained span with each global ID wins. Metric imports are additive, so send each batch once. Measurements aggregate by ten-second interval, name, kind, unit and exact attributes, independent of attribute order. Partial flushes merge count, sum, minimum and maximum. The store omits histogram boundaries and exemplars.
+
+`close()` flushes and releases the connection even on failure. Call `flush()` before closing if you need to retry a failed write. Repeated closes have no effect. The adapter also supports `using`. After closing, queries and imports fail. Instrumented callbacks still run without writing data.
+
+The caller owns the file, access controls and input redaction. The store saves all supplied data in plain text, including error names and messages. Use a dedicated private directory and never record credentials or raw user inputs.
 
 ## Schemas
 

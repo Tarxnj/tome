@@ -1,6 +1,7 @@
 import { fauxAssistantMessage, fauxProvider, fauxToolCall, Type } from "@tome/ai";
 import { expect, it } from "vitest";
 import { createTestHost } from "../../../src/extensions/testing.js";
+import { defineRegistry } from "@tome/kit/registries";
 import { definePlugin, type AppExtension } from "../../../src/extensions/v1.js";
 
 it("publishes service, agent and views together, drains old work and discards an invalid candidate", async () => {
@@ -81,7 +82,7 @@ it("publishes service, agent and views together, drains old work and discards an
 		expect(retired).toEqual(["v1", "broken"]);
 		expect(await current()).toEqual({ service: "v2", tools: ["read_term"], html: "v2" });
 		await expect(
-			host.reloadApp({ name: "glossary", apiVersion: 1, version: "v3", reload: "live", start: () => ({}) }),
+			host.reloadApp({ name: "glossary", apiVersion: 1, version: "v3", reload: "restart", start: () => ({}) }),
 		).rejects.toThrow(/restart/);
 		const second = await run();
 		await expect.poll(() => host.runtime.isChannelRunning(second)).toBe(false);
@@ -95,4 +96,209 @@ it("publishes service, agent and views together, drains old work and discards an
 		await dispose();
 	}
 	expect(retired).toEqual(["v1", "broken", "v2"]);
+});
+
+it("keeps declarative plugin routes under the owner session and follows computed contributions across upgrades", async () => {
+	const menu = defineRegistry("launchers", {
+		version: 1,
+		parse(value: unknown) {
+			if (typeof value !== "string") throw new TypeError("Invalid launcher");
+			return value;
+		},
+	});
+	const service = (version: string): AppExtension =>
+		definePlugin({
+			name: "reader",
+			version,
+			reload: "live",
+			start({ objects }) {
+				if (!objects) throw Error("missing host");
+				const launchers = objects.registry(menu);
+				return {
+					registries: [menu.item("read", version)],
+					http: {
+						routes: [
+							{
+								id: "open",
+								path: "/open/:id",
+								method: "GET",
+								access: "authenticated",
+								handle: ({ params, principal }) =>
+									Response.json({
+										device: !!principal.device,
+										id: params.id,
+										versions: launchers.getSnapshot().map((item) => item.value),
+									}),
+							},
+							{ id: "status", path: "/", method: "GET", access: "public", handle: () => new Response(version) },
+						],
+					},
+				};
+			},
+		});
+	const { host, request, dispose } = await createTestHost({ appExtensions: [service("1")] });
+	try {
+		const route = "/api/plugins/reader";
+		expect((await fetch(host.url + route)).status).toBe(401);
+		expect(await (await request(route)).text()).toBe("1");
+		expect(await (await request(`${route}/open/foo`)).json()).toEqual({ device: false, id: "foo", versions: ["1"] });
+		expect((await request("/api/plugins/another/open/foo")).status).toBe(404);
+		await host.reloadApp(service("2"));
+		expect(await (await request(`${route}/open/foo`)).json()).toEqual({ device: false, id: "foo", versions: ["2"] });
+	} finally {
+		await dispose();
+	}
+});
+
+it("atomically adds, changes and removes agent contributions with the services that own them", async () => {
+	function plugin(name: string, version: string, view?: string): AppExtension {
+		return {
+			...definePlugin({
+				name,
+				version,
+				reload: "live",
+				start() {
+					return {
+						handle({ url, res }) {
+							if (url.pathname !== `/api/${name}`) return false;
+							res.end(version);
+							return true;
+						},
+					};
+				},
+				...(view && { agent: { ui: { id: view, name, views: ["panel"], html: version } } }),
+			}),
+			toolGroups: ["history"],
+		};
+	}
+	const { host, request, dispose } = await createTestHost({
+		appExtensions: [plugin("news", "1", "news"), plugin("draft", "1")],
+	});
+	try {
+		const read = async () => [
+			await (await request("/api/news")).text(),
+			await (await request("/api/draft")).text(),
+			host.runtime.views.ui.map((v) => v.id),
+		];
+		expect(await read()).toEqual(["1", "1", ["news"]]);
+		await expect(host.reloadApp([plugin("news", "2", "same"), plugin("draft", "2", "same")])).rejects.toThrow(
+			/duplicate/i,
+		);
+		expect(await read()).toEqual(["1", "1", ["news"]]);
+		await host.reloadApp([plugin("draft", "3", "draft"), plugin("news", "3")]);
+		expect(await read()).toEqual(["3", "3", ["draft"]]);
+		await host.reloadApp([plugin("draft", "4"), plugin("news", "4", "news")]);
+		expect(await read()).toEqual(["4", "4", ["news"]]);
+	} finally {
+		await dispose();
+	}
+});
+
+it("checks role inheritance across all proposed services before switching routes", async () => {
+	function service(name: string, version: string, role: string, inherits: string): AppExtension {
+		return definePlugin({
+			name,
+			version,
+			reload: "live",
+			roles: [{ id: role, label: role, inherits: [inherits] }],
+			start: () => ({
+				handle({ url, res }) {
+					if (url.pathname !== `/api/${name}`) return false;
+					res.end(version);
+					return true;
+				},
+			}),
+		});
+	}
+	const { host, request, dispose } = await createTestHost({
+		appExtensions: [service("reader", "1", "member", "viewer"), service("author", "1", "writer", "reader:member")],
+	});
+	const reader = service("reader", "2", "subscriber", "viewer");
+	const author = service("author", "2", "writer", "reader:subscriber");
+	const read = async () => (await request("/api/reader")).text();
+	try {
+		await expect(host.reloadApp(reader)).rejects.toThrow(/author:writer.*reader:member/);
+		expect(await read()).toBe("1");
+		await host.reloadApp([reader, author]);
+		expect(await read()).toBe("2");
+		await expect(host.reloadApp(service("reader", "3", "subscriber", "author:writer"))).rejects.toThrow(/cycle/);
+		expect(await read()).toBe("2");
+	} finally {
+		await dispose();
+	}
+});
+
+it("keeps plugin sockets and headers under local owner access and closes retired connections", async () => {
+	const { WebSocket } = await import("ws");
+	const { once } = await import("node:events");
+	const calls: string[] = [];
+	const stream = (version: string) =>
+		definePlugin({
+			name: "updates",
+			version,
+			reload: "live",
+			start: () => ({
+				http: {
+					authenticate: () => {
+						calls.push("unexpected");
+						return {};
+					},
+					responseHeaders: () => ({ "x-updates": version }),
+					routes: [
+						{
+							id: "info",
+							path: "/info",
+							method: "GET",
+							access: "authenticated",
+							handle: () => new Response(version),
+						},
+					],
+					sockets: [
+						{
+							id: "stream",
+							path: "/stream/:id",
+							authorize: ({ params, principal }) => !principal.device && params.id === "local",
+							open({ params, socket }) {
+								calls.push(version);
+								socket.send(`${params.id} ${version}`);
+								const echo = ({ data }: { data: unknown }) => socket.send(String(data));
+								socket.addEventListener("message", echo);
+								return () => socket.removeEventListener("message", echo);
+							},
+						},
+					],
+				},
+			}),
+		});
+	const { host, request, dispose } = await createTestHost({ appExtensions: [stream("one")] });
+	const base = `${host.url.replace("http://", "ws://")}/api/plugins/updates/stream`;
+	const protocol = [`tome-token.${host.token}`];
+	const timeout = () => ({ signal: AbortSignal.timeout(4000) });
+	const connect = async (version: string) => {
+		const socket = new WebSocket(`${base}/local`, protocol);
+		const [message] = await once(socket, "message", timeout());
+		expect(String(message)).toBe(`local ${version}`);
+		return socket;
+	};
+	try {
+		const denied = new WebSocket(`${base}/local`);
+		expect(String((await once(denied, "error", timeout()))[0])).toContain("401");
+		const privateFeed = new WebSocket(`${base}/private`, protocol);
+		expect(String((await once(privateFeed, "error", timeout()))[0])).toContain("403");
+		expect((await request("/api/plugins/updates/info")).headers.get("x-updates")).toBe("one");
+		const first = await connect("one");
+		const stopped = once(first, "close", timeout());
+		await host.reloadApp(stream("two"));
+		await stopped;
+		expect((await request("/api/plugins/updates/info")).headers.get("x-updates")).toBe("two");
+		const second = await connect("two");
+		const reply = once(second, "message", timeout());
+		second.send("ready");
+		expect(String((await reply)[0])).toBe("ready");
+		second.close();
+		await once(second, "close", timeout());
+		expect(calls).toEqual(["one", "two"]);
+	} finally {
+		await dispose();
+	}
 });

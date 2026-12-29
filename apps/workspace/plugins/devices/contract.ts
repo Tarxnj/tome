@@ -6,6 +6,7 @@ export const PairedDeviceSchema = Type.Object({
 	name: Type.String(),
 	createdAt: Type.String(),
 	notifications: Type.Boolean(),
+	administration: Type.Optional(Type.Boolean()),
 	pending: Type.Optional(Type.Boolean()),
 });
 export type PairedDevice = Static<typeof PairedDeviceSchema>;
@@ -133,3 +134,17 @@ export const PushSubscriptionSchema = Type.Object({
 	}),
 });
 export type DeviceSubscription = Static<typeof PushSubscriptionSchema>;
+
+export const OwnerSchema = Type.Object({
+	id: Type.String(),
+	name: Type.String(),
+	enabled: Type.Boolean(),
+	createdAt: Type.String(),
+	running: Type.Boolean(),
+});
+export const WorkspaceOwnersSchema = Type.Object({
+	owners: Type.Array(OwnerSchema),
+	origin: Type.Union([Type.String(), Type.Null()]),
+});
+export const OwnerKeySchema = Type.Object({ id: Type.String(), key: Type.String() });
+export type WorkspaceOwners = Static<typeof WorkspaceOwnersSchema>;

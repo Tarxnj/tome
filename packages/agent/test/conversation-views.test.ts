@@ -1,5 +1,5 @@
 import { createModels, fauxAssistantMessage, fauxProvider, fauxToolCall, Type } from "@tome/ai";
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
 import { describe, expect, it } from "vitest";
 import { createRuntime, defineExtension, defineTool, type ConversationView } from "../src/index.ts";
 import { openNodeSqliteStore } from "../src/store/sqlite/node.ts";

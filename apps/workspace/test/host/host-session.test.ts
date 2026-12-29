@@ -54,6 +54,21 @@ it("interrupts a partial response when a streaming route fails", async () => {
 	}
 });
 
+async function openingStatus(socket: WebSocket) {
+	try {
+		return await new Promise<number>((resolve, reject) => {
+			socket.once("error", reject);
+			socket.once("open", () => resolve(101));
+			socket.once("unexpected-response", (_request, response) => {
+				response.resume();
+				resolve(response.statusCode ?? 0);
+			});
+		});
+	} finally {
+		socket.terminate();
+	}
+}
+
 it("validates the development session origin and rejects unauthorized or missing socket endpoints", async () => {
 	const dataDir = await mkdtemp(join(tmpdir(), "tome-session-"));
 	const server = await createTomeServer({ dataDir, port: 0, devMode: true, webDistDir: null });
@@ -72,22 +87,52 @@ it("validates the development session origin and rejects unauthorized or missing
 			["computers/missing/screen", 404],
 		] as const) {
 			const socket = new WebSocket(root + path, status === 401 ? [] : [`tome-token.${server.token}`]);
-			try {
-				const code = await new Promise<number>((resolve, reject) => {
-					socket.once("error", reject);
-					socket.once("open", () => reject(new Error("Unexpected upgrade")));
-					socket.once("unexpected-response", (_req, res) => {
-						res.resume();
-						resolve(res.statusCode ?? 0);
-					});
-				});
-				expect(code).toBe(status);
-			} finally {
-				socket.terminate();
-			}
+			expect(await openingStatus(socket)).toBe(status);
 		}
 	} finally {
 		await server.close();
+		await rm(dataDir, { recursive: true, force: true });
+	}
+});
+
+it.each(["terminal", "screen"])("refuses a %s upgrade if the phone signs out during setup", async (path) => {
+	const dataDir = await mkdtemp(join(tmpdir(), "tome-upgrade-"));
+	const origin = "https://phone.example";
+	const host = await createTomeServer({ dataDir, port: 0, webDistDir: null, phone: { origin, port: 0 } });
+	const remote = `http://127.0.0.1:${host.phonePort}`;
+	try {
+		const issue = await fetch(`${host.url}/api/devices/pair`, {
+			method: "POST",
+			headers: { "x-tome-token": host.token },
+		});
+		const pair = await fetch(`${remote}/pair`, {
+			method: "POST",
+			redirect: "manual",
+			headers: { origin },
+			body: new URLSearchParams({ name: "Phone", code: (await issue.json()).code }),
+		});
+		const headers = { cookie: pair.headers.get("set-cookie")?.split(";")[0] ?? "", origin };
+		const session = `${remote}/api/device-session`;
+		expect((await fetch(session, { headers })).status).toBe(200);
+		const load = host.db.getAgent.bind(host.db);
+		let signedOut = false;
+		vi.spyOn(host.db, "getAgent").mockImplementationOnce(async (...args) => {
+			const agent = await load(...args);
+			signedOut = (await fetch(session, { method: "DELETE", headers })).ok;
+			return agent;
+		});
+		vi.spyOn(host.computer, "attachTerminalSocket").mockImplementation(() => {});
+		vi.spyOn(host.computer, "attachScreenSocket").mockResolvedValue();
+		const socket = new WebSocket(`${remote.replace("http:", "ws:")}/ws/computers/agent-tome/${path}`, {
+			headers,
+			handshakeTimeout: 3000,
+		});
+		const status = await openingStatus(socket);
+		expect(signedOut).toBe(true);
+		expect(status).toBe(401);
+	} finally {
+		vi.restoreAllMocks();
+		await host.close();
 		await rm(dataDir, { recursive: true, force: true });
 	}
 });
@@ -141,32 +186,35 @@ it("requires a host token before enabling tasks from a remote device", async () 
 	}
 });
 
-it.each([true, false])("refuses an unavailable named terminal with tmux present = %s", async (available) => {
-	const availability = vi.spyOn(terminals, "hasTmux").mockReturnValue(available);
-	onTestFinished(() => availability.mockRestore());
-	const app = await createTestHost();
-	const { host } = app;
-	const list = vi.spyOn(TerminalSessions.prototype, "list").mockResolvedValue([]);
-	try {
-		const { id } = await host.runtime.createChannel({ agentId: "agent-tome" });
-		const path = `computers/agent-tome/terminal?channelId=${id}&session=gone`;
-		await host.db.updateAgent("agent-tome", { enabledTools: [] });
-		await refused(host, path);
-		expect(list).not.toHaveBeenCalled();
-		await host.db.updateAgent("agent-tome", { enabledTools: ["terminal"] });
-		await refused(host, path);
-		expect(list).toHaveBeenCalledTimes(available ? 1 : 0);
-		if (available) {
-			list.mockRejectedValueOnce(new Error("Session list unavailable"));
+it.each([true, false])(
+	"refuses an unavailable named terminal with a local terminal backend = %s",
+	async (available) => {
+		const availability = vi.spyOn(terminals, "hasNamedTerminals").mockReturnValue(available);
+		onTestFinished(() => availability.mockRestore());
+		const app = await createTestHost();
+		const { host } = app;
+		const list = vi.spyOn(TerminalSessions.prototype, "list").mockResolvedValue([]);
+		try {
+			const { id } = await host.runtime.createChannel({ agentId: "agent-tome" });
+			const path = `computers/agent-tome/terminal?channelId=${id}&session=gone`;
+			await host.db.updateAgent("agent-tome", { enabledTools: [] });
 			await refused(host, path);
-			expect(list).toHaveBeenCalledTimes(2);
+			expect(list).not.toHaveBeenCalled();
+			await host.db.updateAgent("agent-tome", { enabledTools: ["terminal"] });
+			await refused(host, path);
+			expect(list).toHaveBeenCalledTimes(available ? 1 : 0);
+			if (available) {
+				list.mockRejectedValueOnce(new Error("Session list unavailable"));
+				await refused(host, path);
+				expect(list).toHaveBeenCalledTimes(2);
+			}
+			await refused(host, "events", "unknown");
+		} finally {
+			list.mockRestore();
+			await app.dispose();
 		}
-		await refused(host, "events", "unknown");
-	} finally {
-		list.mockRestore();
-		await app.dispose();
-	}
-});
+	},
+);
 
 it("rejects a computer socket when the computer feature is disabled", async () => {
 	const app = await createTestHost({ disabledApps: ["computer"] });

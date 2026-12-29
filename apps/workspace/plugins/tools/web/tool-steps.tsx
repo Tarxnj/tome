@@ -173,7 +173,7 @@ function DefaultToolRow({ tool, steps = [], defaultOpen, expand = "auto" }: RowP
 						type="button"
 						aria-expanded={expanded}
 						aria-description={detail || undefined}
-						className={cn("min-w-0 text-left after:absolute after:inset-0", expanded && reading && "shrink-0")}
+						className={cn("min-w-0 text-start after:absolute after:inset-0", expanded && reading && "shrink-0")}
 						onClick={() => setChosenOpen(!expanded)}
 					>
 						<span
@@ -216,7 +216,7 @@ function DefaultToolRow({ tool, steps = [], defaultOpen, expand = "auto" }: RowP
 							title={t("Open {file} in Files", { file: target.file })}
 							className={cn(
 								"relative min-h-6 min-w-0 cursor-pointer rounded-sm text-in-progress underline-offset-3 hover:underline focus-visible:underline",
-								expanded ? "text-left whitespace-pre-wrap [overflow-wrap:anywhere]" : "truncate",
+								expanded ? "text-start whitespace-pre-wrap [overflow-wrap:anywhere]" : "truncate",
 							)}
 							onClick={() => {
 								workspace.files.go(target);
@@ -251,7 +251,7 @@ function DefaultToolRow({ tool, steps = [], defaultOpen, expand = "auto" }: RowP
 						</span>
 					)}
 					{(tool.status === "preparing" || (running && meta.runningLabel === meta.label)) && (
-						<span className="ml-auto inline-flex shrink-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+						<span className="ms-auto inline-flex shrink-0 items-center gap-1.5 text-[11px] text-muted-foreground">
 							<span
 								aria-hidden="true"
 								className="size-1.5 rounded-full bg-in-progress motion-safe:animate-pulse"
@@ -269,7 +269,7 @@ function DefaultToolRow({ tool, steps = [], defaultOpen, expand = "auto" }: RowP
 							<Badge variant="destructive">{t("Error")}</Badge>
 						) : null)}
 					{expanded && tool.durationMs !== undefined && (
-						<span className="tool-elapsed ml-auto hidden shrink-0 tabular-nums text-xs text-muted-foreground sm:inline">
+						<span className="tool-elapsed ms-auto hidden shrink-0 tabular-nums text-xs text-muted-foreground sm:inline">
 							{tool.durationMs < 1000
 								? `${Math.round(tool.durationMs)} ms`
 								: `${(tool.durationMs / 1000).toFixed(1)} s`}
@@ -353,7 +353,7 @@ function DefaultToolRow({ tool, steps = [], defaultOpen, expand = "auto" }: RowP
 								</details>
 							)}
 						{steps.length > 0 && (
-							<fieldset aria-label={t("Script calls")} className="min-w-0 space-y-1 border-l border-border pl-2">
+							<fieldset aria-label={t("Script calls")} className="min-w-0 space-y-1 border-s border-border ps-2">
 								{steps.map((step) => (
 									<ToolRow key={step.id} tool={step} expand={expand} />
 								))}

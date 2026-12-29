@@ -1,12 +1,20 @@
+import { createHash } from "node:crypto";
 import type { ServerResponse } from "node:http";
 
-export function pairingPage(res: ServerResponse, state: "pair" | "retry" | "continue" = "pair"): void {
-	res.writeHead(state === "retry" ? 401 : 200, {
+// Refresh the public offline page even if unpairing left the worker registered.
+const installShell = `if ("serviceWorker" in navigator) navigator.serviceWorker.register("/phone-worker.js",{updateViaCache:"none"}).then(reg=>reg.active?.postMessage("check-shell")).catch(()=>console.warn("Offline startup unavailable."));`;
+const scriptHash = createHash("sha256").update(installShell).digest("base64");
+
+export function pairingPage(
+	res: ServerResponse,
+	state: "pair" | "retry" | "continue" | "owner-retry" = "pair",
+	offerLogin = false,
+): void {
+	res.writeHead(state === "retry" || state === "owner-retry" ? 401 : 200, {
 		"content-type": "text/html; charset=utf-8",
 		"cache-control": "no-store",
 		"referrer-policy": "same-origin",
-		"content-security-policy":
-			"default-src 'none'; manifest-src 'self'; img-src 'self'; form-action 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+		"content-security-policy": `default-src 'none'; manifest-src 'self'; img-src 'self'; form-action 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; script-src 'sha256-${scriptHash}'; worker-src 'self'`,
 	});
 	const form = `
 	<h1>Pair this phone</h1>
@@ -23,7 +31,23 @@ export function pairingPage(res: ServerResponse, state: "pair" | "retry" | "cont
 		<summary>Already entered a code?</summary>
 		<p>If your computer shows <b>Code accepted</b>, reopen tome in this browser. If this form returns, allow cookies for this site. On your computer, revoke the waiting device and get a new code.</p>
 	</details>
-	<small>Pair only your own phone. It can use your chats, edit files and run tools.</small>`;
+	<small>Pair only your own phone. It can use your chats, edit files and run tools.</small>
+	${
+		offerLogin
+			? `<details${state === "owner-retry" ? " open" : ""}>
+		<summary>Sign in with an owner key</summary>
+		<p>Open your own workspace on this host. Use a separate browser profile for each person.</p>
+		${state === "owner-retry" ? '<p role="alert">Check your owner key or ask the computer administrator for a new one.</p>' : ""}
+		<form method="post" action="/owner-login">
+			<label for="owner-key">Owner key</label>
+			<input id="owner-key" name="key" type="password" autocomplete="current-password" maxlength="43" required>
+			<label for="owner-device">Sign-in label</label>
+			<input id="owner-device" name="name" autocomplete="off" maxlength="60" required value="My browser">
+			<button>Open my workspace</button>
+		</form>
+	</details>`
+			: ""
+	}`;
 	res.end(`<!doctype html><html lang="en"><head>
 	<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 	<title>Connect to tome</title><link rel="manifest" href="/tome.webmanifest"><link rel="apple-touch-icon" href="/tome-icon.png">
@@ -44,5 +68,5 @@ export function pairingPage(res: ServerResponse, state: "pair" | "retry" | "cont
 	</style></head><body><main>
 	<header><img src="/tome-icon.png" width="38" height="38" alt="">tome</header>
 	${state === "continue" ? '<h1>Continue to tome</h1><p>Open your workspace or pair this phone with your computer.</p><a href="/">Open tome</a>' : form}
-	</main></body></html>`);
+	</main>${state === "pair" ? `<script>${installShell}</script>` : ""}</body></html>`);
 }

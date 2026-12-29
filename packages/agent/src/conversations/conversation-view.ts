@@ -1,18 +1,41 @@
-import { isTimerInterval, raceWithAbort } from "@tome/spine/platform";
+import { isTimerInterval, raceWithAbort } from "@tome/kit/platform";
 import type { AssistantMessage } from "@tome/ai";
-import { BACKGROUND_CONTEXT, type Context } from "@tome/spine/context";
-import type { JsonValue } from "@tome/spine/json";
-import type { ObservationPosition } from "@tome/spine/state";
-import { detachOnce, notifyObserver, type NativeObservation, type NativeObserver } from "@tome/spine/observer";
-import { NativeWatch, type NativeWatchHandle } from "@tome/spine/watch";
+import { BACKGROUND_CONTEXT, type Context } from "@tome/kit/context";
+import type { JsonValue } from "@tome/kit/json";
+import type { ObservationPosition } from "@tome/kit/state";
+import { detachOnce, notifyObserver, type NativeObservation, type NativeObserver } from "@tome/kit/observer";
+import { NativeWatch, type NativeWatchHandle } from "@tome/kit/watch";
 import type { Conversation, ConversationStateSnapshot } from "../runtime/agent-runtime.ts";
 import { entryId as parseEntryId, type ConversationId, type EntryId } from "./record-ids.ts";
 import type { AgentStreamEvent } from "../stream/agent-stream-events.ts";
 import { MAX_SNAPSHOT_ENTRIES } from "./transcript.ts";
-import type { StreamProgressRecord, ToolProgressPayload } from "./conversation-records.ts";
+import type {
+	Cursor,
+	EntryQuery,
+	EntryRecord,
+	StreamProgressRecord,
+	ToolProgressPayload,
+} from "./conversation-records.ts";
 
 import { compactionMode, type CompactionProgress } from "../observations.ts";
 import type { ConversationReadStore } from "../store/conversation-store.ts";
+
+const DEFAULT_VIEW_LIMIT = 50;
+
+async function readWindow(store: ConversationReadStore, query: EntryQuery, limit: number, context: Context) {
+	const entries: EntryRecord[] = [];
+	let cursor: Cursor | undefined;
+	do {
+		context.abortSignal?.throwIfAborted();
+		const page = await store.scanEntries(query, limit - entries.length, cursor, context);
+		if (page.next !== undefined && (page.items.length === 0 || page.next === cursor)) {
+			throw new Error("Conversation entry scan did not advance");
+		}
+		entries.push(...page.items);
+		cursor = page.next;
+	} while (cursor !== undefined && entries.length < limit);
+	return { entries, hasMore: cursor !== undefined };
+}
 
 export async function readConversationSnapshot(
 	store: ConversationReadStore,
@@ -20,7 +43,7 @@ export async function readConversationSnapshot(
 	snapOpts: { readonly limit?: number; readonly after?: EntryId } | undefined,
 	context: Context,
 ): Promise<ConversationStateSnapshot> {
-	const limit = snapOpts?.limit ?? 50;
+	const limit = snapOpts?.limit ?? DEFAULT_VIEW_LIMIT;
 	if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_SNAPSHOT_ENTRIES) {
 		throw new RangeError(`Snapshot limit must be an integer between 1 and ${MAX_SNAPSHOT_ENTRIES}, got ${limit}`);
 	}
@@ -30,36 +53,26 @@ export async function readConversationSnapshot(
 	) {
 		throw new RangeError(`Snapshot after cursor must be a positive safe integer, got ${snapOpts.after}`);
 	}
+	const after = snapOpts?.after;
 	const activeRun = await store.getActiveRun(id, context);
-	const [page, usage] = await Promise.all([
-		snapOpts?.after !== undefined
-			? store.scanEntries(
-					{ conversationId: id, minEntryId: parseEntryId(snapOpts.after + 1), order: "ascending" },
+	const [{ entries, hasMore }, usage] = await Promise.all([
+		after === undefined
+			? readWindow(store, { conversationId: id, order: "descending" }, limit + 1, context)
+			: readWindow(
+					store,
+					{ conversationId: id, minEntryId: parseEntryId(after + 1), order: "ascending" },
 					limit,
-					undefined,
 					context,
-				)
-			: store.scanEntries({ conversationId: id, order: "descending" }, limit + 1, undefined, context),
+				),
 		store.getUsage(id, context),
 	]);
-	if (snapOpts?.after !== undefined) {
-		return {
-			conversationId: id,
-			entries: page.items,
-			before: snapOpts.after,
-			hasMore: page.next !== undefined,
-			...(activeRun === undefined ? {} : { activeRun }),
-			usage,
-		};
-	}
-	const before = page.items[limit]?.id;
-	const hasEarlier = before !== undefined;
-	const entries = (hasEarlier ? page.items.slice(0, limit) : [...page.items]).reverse();
+	const before = after ?? (entries.length > limit ? entries.pop()?.id : undefined);
+	if (after === undefined) entries.reverse();
 	return {
 		conversationId: id,
 		entries,
 		...(before === undefined ? {} : { before }),
-		hasMore: false,
+		hasMore: after !== undefined && hasMore,
 		...(activeRun === undefined ? {} : { activeRun }),
 		usage,
 	};
@@ -153,7 +166,11 @@ function mergeConversationLiveState(
 }
 /** Select the history window, state namespaces and refresh interval for a view. */
 export type ConversationViewOptions = {
+	/** Maximum number of entries in a view. Defaults to 50. */
 	readonly limit?: number;
+	/** Start a tail view at this size and trim back to it after overflow. Defaults to limit. */
+	readonly retain?: number;
+	/** Start after this entry ID. On overflow, deliver the first unread page before switching to the tail. */
 	readonly after?: EntryId;
 	readonly namespaces?: readonly string[];
 	/** Cross-process storage revision poll interval in milliseconds; set 0 to disable polling. */
@@ -242,6 +259,15 @@ type ConversationViewReadResult = Omit<ConversationView, "live"> & {
 	readonly persistedProgress?: readonly StreamProgressRecord[];
 };
 
+function retainTail(window: Omit<ConversationView, "live">, retain: number, previousBoundary: number | undefined) {
+	const drop =
+		previousBoundary === undefined || (window.before ?? 0) > previousBoundary
+			? window.entries.length - retain
+			: window.entries.findLastIndex((entry) => entry.id <= previousBoundary) + 1;
+	const before = window.entries[drop - 1]?.id;
+	return before === undefined ? window : { ...window, before, entries: window.entries.slice(drop) };
+}
+
 /** Full-value views driven by local notifications and optional cross-process storage position checks. */
 export class ConversationViewSource {
 	readonly #conversation: Conversation;
@@ -280,13 +306,22 @@ export class ConversationViewSource {
 			if (this.#attachments.size === 0) this.#onEmpty();
 			throw new RangeError(`Invalid view pollIntervalMs: ${pollIntervalMs}`);
 		}
+		const retain = options.retain;
+		if (
+			retain !== undefined &&
+			(!Number.isSafeInteger(retain) || retain < 1 || retain > (options.limit ?? DEFAULT_VIEW_LIMIT))
+		) {
+			if (this.#attachments.size === 0) this.#onEmpty();
+			throw new RangeError("View retain must be a positive integer no greater than limit");
+		}
 		const snapshotOptions: ConversationViewOptions = {
 			...(options.limit === undefined ? {} : { limit: options.limit }),
 			...(options.after === undefined ? {} : { after: options.after }),
 			...(options.namespaces === undefined ? {} : { namespaces: [...options.namespaces] }),
 		};
 		const { after: reconnectAfter, ...tailOptions } = snapshotOptions;
-		let followTail = false;
+		let followTail = reconnectAfter === undefined;
+		let tailBoundary: number | undefined;
 
 		if (context.abortSignal?.aborted) {
 			if (this.#attachments.size === 0) this.#onEmpty();
@@ -313,8 +348,14 @@ export class ConversationViewSource {
 					notifyObserver(() => this.#onError(error));
 				}
 			}
-			const { persistedProgress, ...base } = await this.#read(followTail ? tailOptions : snapshotOptions, context);
-			if (!followTail && reconnectAfter !== undefined && base.hasMore) {
+			const { persistedProgress, ...snapshot } = await this.#read(
+				followTail ? tailOptions : snapshotOptions,
+				context,
+			);
+			const base = followTail && retain !== undefined ? retainTail(snapshot, retain, tailBoundary) : snapshot;
+			if (followTail) {
+				tailBoundary = base.before ?? 0;
+			} else if (base.hasMore) {
 				followTail = true;
 				dirty = true;
 			}

@@ -83,7 +83,7 @@ The model can include a `tome-ui` block in a reply. A complete example follows.
 
 ## Review steps for a reply
 
-Select **Steps** above the message box while the agent works, or type `/steps` in a conversation. **Latest reply** follows the current task. The current tool opens automatically in Steps. Select any tool to expand or collapse its input, progress and result. If the model supplies a reasoning summary, you can expand that too. **Review in chat** returns you to a pending decision without granting permission.
+Select **Steps** above the message box while the agent works, or type `/steps` in a conversation. **Latest reply** follows the current task. Scroll up to read an earlier step. New steps stay below your reading position until you scroll back to the bottom. The current tool opens automatically in Steps. Select any tool to expand or collapse its input, progress and result. If the model supplies a reasoning summary, you can expand that too. **Review in chat** returns you to a pending decision without granting permission.
 
 After the agent answers, choose **Steps for this reply** on a message with saved activity. You can also pick an earlier request from the list in Steps. Use **Load earlier steps** to reach older replies. You can keep reading an earlier reply while a new one runs. Select **Latest reply** to return to the live task.
 
@@ -161,12 +161,25 @@ The Git controls require the host workspace, Git on the host and a project with 
 
 Select **Mark reviewed** in **Git changes** to record the revision you checked. **Changes** lists checks from the current turn. The revision status in **Changes** and **Git changes** shows whether a check applies to the current project files. A new edit, stage or commit can invalidate the record. Choose **Refresh** after external edits. [Understand the check label](tasks.md#check-the-exact-revision)
 
+### Resolve a local merge conflict
+
+1. Open **Git changes**. Under **Conflicts**, select a path to compare your working file with the current commit.
+2. Use the file icon to open the working copy in **Files**. Choose **Edit file**, resolve the conflict and save. Use **Terminal** for a deletion, a binary file or a file too large for the editor.
+3. Return to **Git changes** and review the file again. Choose **Stage resolution**. If Git reports conflict markers or whitespace errors, run `git diff --check HEAD` in **Terminal** to locate them.
+4. Repeat for every conflict. Check the staged changes and choose **Commit locally** to finish the merge. If you kept every local version, **Merge in progress** still lets you commit the merge.
+
+If a rebase or cherry-pick stopped, continue that operation in **Terminal** after staging your resolutions. For conflicts between a subagent and its parent, [review the separate worktree](tasks.md#review-a-finished-worktree) before integrating.
+
 ### Compare revisions and comment on a line
 
 1. In the project conversation, open **Git actions → Git changes**. Choose a changed file to inspect your working copy or staged changes. To compare commits, expand **Compare revisions**. For example, set **Base revision** to `HEAD~1` and **Head revision** to `HEAD` and choose **Compare**.
-2. Select a line number in the diff, enter a comment and choose **Add comment**. An old line number refers to the original file and a new line number refers to the changed file. You can reply, resolve a thread or reopen it. This saves a local review on the host. It doesn’t change Git or send anything to a remote repository.
+2. Select the first line number in the diff. To include more lines, set **Through line** to the last visible line you want in that block. Use one side of the diff, either the old file or the new one. Enter a comment and choose **Add comment**. You can reply, resolve a thread or reopen it. This saves a local review on the host. It doesn’t change Git or send anything to a remote repository.
 3. Open **Previous reviews** to see the exact patch you commented on. **Refresh review** reloads its threads and checks the revision. **Out of date** means the working snapshot changed or the comparison’s head differs from the currently checked-out commit. Comments stay on the original lines.
 4. Choose **Compare** again to resolve moving branch names. **Clear comparison** returns to your current changes.
+
+In a private project chat, check the box next to each thread you want the agent to review. Choose **Send to agent**. This sends the full discussion and quoted lines from each selected thread to the model as one message. It can include comments from an old patch. The agent can reply, add a comment on the same patch, or mark a thread resolved. Check for the **Agent** label next to its replies. You can send a thread again after an agent reply. Adding a reply yourself makes that thread private again until you send it. Earlier messages remain in the chat.
+
+Start from an idle conversation on the host. Both **Read files** and **Git review** must be enabled for the project and its profile. You can send up to 32 threads from one file at a time. Try fewer if the selection exceeds 64 KiB.
 
 The host remembers selected commits and files on this device. A review belongs to one project, conversation and repository folder. **Mark reviewed** records a separate verification decision. Binary files, mode-only changes and patches too large for the structured diff have no line buttons. [Review requests and limits](http-api.md#file-reviews)
 
@@ -243,7 +256,7 @@ Token totals count processing across requests. A conversation can reuse the same
 
 ### Compact a conversation
 
-Use `/compact` to summarize older messages for the model. Your full transcript stays in the chat. To tell the model what to preserve, add up to 2,000 characters after the command. Try `/compact Keep launch dates and unresolved questions.`
+Use `/compact` to summarize older messages for the model. If the profile or project is paused, resume it first. Your full transcript stays in the chat. To tell the model what to preserve, add up to 2,000 characters after the command. Try `/compact Keep launch dates and unresolved questions.`
 
 While **Compacting context…** appears below the message box, you can draft your next message or open a local command such as `/help`. **Send** and `/compact` are disabled until the manual request finishes. Select **Cancel** to stop the summary. Your draft stays in the box until you send it. You can switch chats or reopen the conversation on another connected device to check progress.
 
@@ -258,15 +271,19 @@ While **Compacting context…** appears below the message box, you can draft you
 
 Open **⋯ → Conversation details → Agent instructions** in a chat or a subagent thread. The panel loads on demand. You can select text or choose **Copy instructions**. Review it before sharing. It can contain personal preferences, project guidance and local paths. Only the host owner and paired owner devices can open this panel.
 
-**System instructions** shows the active instructions saved with this conversation. A new chat can be empty until its first request. After you change a setting, send another message to see the refreshed instructions. Compaction can rebuild them. This view excludes the message history and tool results. A provider or extension may further adapt the request.
+Use **Saved model request** to compare requests before and after changing your settings or compacting a chat. Choose **Earlier requests** to go back 50 at a time. The host records up to 256 recent attempts per chat. It keeps up to 16 MiB of distinct instruction records and always retains the latest one when a write succeeds. Deleting the chat removes these records.
+
+**System instructions** shows the text after request hooks run. Expand a section to see its source, size in bytes and estimated token count. A new chat can be empty until its first request. If the host has no saved requests, it can reconstruct instructions from the chat context without the original request metadata. Providers can apply further formatting.
 
 **Tool access** lists the tools the model could call directly. When [Code Mode](connections-and-skills.md#code-mode) is enabled, **Script tools** lists the names it can call inside a script. The lists can overlap. Older saved requests may list all enabled tools together. The host still checks permissions for each action.
+
+Open a tool under **Active tool schemas** to inspect parameters. Longer lists include a name filter. The filter only applies while it is visible. **Nested** marks an enabled tool available to other tools but absent from that direct request. Under **Agent extensions**, open a name to see its sections, tools, hooks and wrappers. The last extension to wrap a tool or section owns its displayed definition. Earlier wrappers still appear under their own extension. **Export prompt details** saves JSON for the displayed request and timing metadata for its page. It omits the transcript and results. Common credentials are masked, but instructions and schemas can include arbitrary private text. Check the file before sharing it.
 
 ### Return to a draft
 
 On Home you can pick a project without losing your draft, even when the project uses a [different workspace](ui-extensions.md#choose-a-workspace-per-project). Switching profiles and back on the same visit restores the draft for each profile. Send or copy a Home draft before leaving the page or reloading.
 
-In an existing chat, switch conversations or reload the same tab to pick up your draft. Each subagent thread has its own draft. Text, uploaded file references, the selected skill and the send choice stay in [this tab](security.md#message-drafts). A missing skill triggers a warning. Check the message before sending it.
+In an existing chat, switch conversations or reload the same tab to pick up your draft. Each subagent thread has its own draft. You can switch chats during a file upload. The file returns to the original draft when the upload finishes. Wait for it to finish before reloading. Text, uploaded file references, attached context, the selected skill or template and the send choice stay in [this tab](security.md#message-drafts). A missing skill triggers a warning. Check the message before sending it.
 
 Only submitted messages follow you to other devices. tome never sends a restored draft automatically. If the browser blocks storage, drafts can survive switching chats but a reload can erase them. Copy important text before closing the tab. Home has a [separate first connection flow](desktop.md).
 
@@ -302,9 +319,15 @@ Automatic loading needs the read tool and a policy that permits reading without 
 
 ### Add a file by name
 
-Type `@` at the start of a word. Type part of a title or a category such as `@model` to narrow the list. Use the arrow keys and Tab or Enter to pick a suggestion. Escape leaves your text alone.
+Type `@` at the start of a word. Type part of a title or a category such as `@model` to narrow the list. Use the arrow keys and Tab or Enter to pick a suggestion. When two items share a name, check the short description or identifier beneath it. Escape leaves your text alone.
 
-Choose a name to insert plain text into the draft. You can refer to the current profile, available models and, in a chat, people who posted, helpers, tools and connected apps that offer context. Where workspaces are shared, you can also find project names and other chat titles for the current profile and workspace. Naming a chat adds only its title. Choosing a name never switches the model, calls a tool or changes who has access.
+When you select a chat, project, profile or helper in a workspace that allows context, look for a chip above the message. **Recent messages** includes up to six recent text turns from that chat. Both chats must be private, in the same profile and project, with history search available. A project or profile adds its description. A helper adds its task, status and summary. Selecting a name does not read saved account credentials, private instructions or project files. Check earlier messages, descriptions and task text for private details before attaching them. The selected text can remain in the new conversation after you send.
+
+In an existing private chat on this host, a [plugin](app-extensions.md#offer-context-in-chat) can offer **Text context** or **Text and image**. Check the plugin name on the chip. Its tool must be enabled and allowed to run without confirmation. The plugin can read the selected item when you send. The model receives its text and any image. They can remain in the conversation even if you later disable the plugin. For an image, choose a model with image input. When you attach plugin images, keep them and your uploaded model images within six images and 20 MiB combined.
+
+Attach up to six references. The host limits each chat excerpt or plugin text to 6,000 UTF-16 code units and all reference text and metadata together to 24 KiB of encoded data. To keep only the words, click the chip’s **Detach context** button or edit the name in the message. Typing a chat, profile, project, helper or plugin label yourself leaves it as plain text. The host checks access and names again when you send. If access changed or someone renamed a reference, remove its chip or select it again.
+
+People, models, tools and connected apps insert plain text. In isolated folders, all name suggestions are plain text. Choosing a name never switches models, calls a tool or changes access.
 
 Choose a folder to see what’s inside. Picking a file inserts its relative path. The menu shows file names and sizes before loading any content. With private chat folders, open the chat first.
 
@@ -360,9 +383,23 @@ Ask the agent to make a seat counter as a [tome widget](ui-extensions.md#send-a-
 
 If a widget suggests a message, read **Widget suggestion** below it. Scroll through long suggestions. Choose **Add to draft** to edit the text in this chat, or **Dismiss** to silence suggestions until you run the widget again. The widget cannot read your message box or send the message.
 
+For a [widget export](ui-extensions.md#offer-a-download), check the name and size under **Widget download**. If the widget offers JSON, read the contents and select **Download JSON**. For other files, choose **Download file** only if you trust the widget. The file stays on this device. **Dismiss download** silences further offers for this run.
+
+Some widgets [offer actions](ui-extensions.md#register-an-action-for-the-agent), such as setting the seat count. To let the agent request an action, open **Manage tools → Interactive widgets** and turn on **Request widget actions** for the profile and any project. In a writable local chat on the host, run the widget and choose **Enable widget actions**. The agent now sees its filename and any action names and types in this chat.
+
+Review each request within a minute. Read to the end, then choose an action or **Decline action**.
+
+- **Send to agent** shares the displayed part of the HTML, saved data or a report of the view size and recent errors. Check for private text.
+- **Save changes** applies the displayed edits to the saved data for everyone using the widget. Choose **Reload** to see them. If someone else saved first, ask the agent to read the latest version before trying again.
+- **Run action** invokes a named widget operation. This can change shared data and sends the result to the agent.
+
+Choose **Disable widget actions** or stop the widget to end access.
+
 If history becomes unavailable, the widget stops. Choose **Reload widget history** to reconnect, then **Run widget** to start it again. You can review the static file and cancel an installation while history loads.
 
 You can open the saved widget from a paired owner device. The connection count includes separate tabs on the live connection. Two tabs can change different fields at once. If you see **Changes merged**, choose **Reload** to see both edits. If both tabs changed the same field or someone restored a revision, reload before editing again. A guest with a file link receives the file alone. Running a widget here does not add it to Home.
+
+Choose **Work together** to [share a widget](sharing.md#share-a-widget) with other readers or editors. This starts a live session and shows your pointer inside the widget. Choose **Run widget** to work without broadcasting your cursor. Both actions use the file’s saved state.
 
 ## Live preview
 
@@ -391,7 +428,9 @@ On the host, open **Preview**. If an HTML draft is visible, select its filename 
 4. Click, type or scroll inside the app. In **Desktop**, drag the divider to resize the page beside chat or choose **Expand workspace** for more room. The page adapts to the host panel without reloading. After a quick drag, Preview requests a fresh picture at the new size. If the connection drops during a resize, tome tries again once. Choose **Retry resize** if the app still doesn’t fit. **Restore workspace** puts the panel back beside chat.
 5. Choose **Phone** to test a fixed 390 × 844 layout. Choose **Desktop** to fit the panel again. The host starts in Phone view in a narrow portrait window. Everyone sees the selected view. Joining from a phone or opening a guest link leaves the layout alone.
 
-On a paired phone, open **Files → Preview**. Swipe up or down on the running page to scroll. A preview started by the agent or host appears on the phone. The phone can interact with it and stop it. Tap a field in the running app, type in the box below the preview and choose **Insert**. If sending fails, the text stays in the box. **Stop** closes the viewer and any development process tome started. It leaves an independently started remote server running. On Linux and macOS, a development server launched by Preview also stops if the host quits unexpectedly. A program that detaches into a separate process group can keep running.
+On a paired phone, open **Files → Preview**. Swipe up or down on the running page to scroll. Tap a field in the app, type in the box below the preview and choose **Insert**. If sending fails, the text stays in the box. If the host switched layouts, wait for the new picture and tap the field again before choosing **Insert**.
+
+You can choose **Stop** on the host or a paired phone. It closes the viewer and any development process tome started. It leaves an independently started remote server running. On Linux and macOS, a development server launched by Preview also stops if the host quits unexpectedly. A program that detaches into a separate process group can keep running.
 
 Leave Preview open if the connection drops. If the host already started the app, tome rejoins it without starting another server. It also retries when the picture stops arriving. You may see **Loading preview…** while the page draws its first frame or changes size. If it stays blank, choose **Reload**. If someone stops the session, you’ll see the draft again when one is available.
 
@@ -405,13 +444,15 @@ Ask “Run this project's tests, fix any failures, then rerun them. Tell me whic
 
 ## Create and share documents
 
-To write together in a chat, open **Notes** and select **New document**. Ask tome to revise a passage or invite a collaborator to [edit the page with you](sharing.md#edit-a-document-together). For an illustration, ask a [connected image generator](providers-and-auth.md#generate-images-and-classify-information) to make one.
+To write together in a chat, open **Notes** and select **New document**. In a private local chat, you can [attach a passage](sharing.md#let-the-agent-help) to identify one occurrence of a repeated sentence. Ask tome to revise it or invite a collaborator to [edit the page with you](sharing.md#edit-a-document-together). For an illustration, ask a [connected image generator](providers-and-auth.md#generate-images-and-classify-information) to make one.
 
 To share a generated file, the agent reads a regular file of up to 20 MiB. If it changes during the read or has extra hard links, save a fresh copy and try again.
 
 Ask “Create a proposal and budget. Share both files here.” With file access and a suitable installed program or connected service, the agent can produce Word, Excel, PDF or PowerPoint files. Open the downloads in your usual editor. Each file can be up to 20 MiB.
 
 For a revision, attach the original `.docx` or `.xlsx` and say what to change. For example, “Change B2 to seven hours, preserve the formulas and share the revised workbook.” In a writable local chat the agent gets a working copy and can use its available tools to inspect or edit it. tome preserves the original download. Check the returned file in your usual editor.
+
+Choose up to six nonempty files at a time. Each upload is limited to 20 MiB. A trusted workspace can [suggest text or prepare files](ui-extensions.md#suggest-text-and-prepare-files) before you send. Check the resulting name and size in the draft.
 
 Chat includes up to 12,000 characters per text attachment. PNG, JPEG, GIF and WebP images can accompany the text. The browser can display AVIF and BMP images inline. The model receives only their file details. Other binary attachments supply metadata. For documents without a local reader, include the relevant text or page images.
 
@@ -432,7 +473,9 @@ If this device lacks a usable voice, install [eSpeak NG](https://github.com/espe
 TOME_ESPEAK_CLI=espeak-ng TOME_WHISPER_MODEL=/path/to/ggml-tiny.en.bin npm start
 ```
 
-In a voice call the host synthesizes up to the first 3,000 characters of a reply. The device plays the WAV audio and the microphone waits until playback ends. Interrupting a reply cancels playback. A failed player leaves the full text in chat. If you unplug the microphone, reconnect it and start a new call. See [local verification](local-verification.md) for a repeatable two-turn test.
+In a voice call, tome reads up to the first 3,000 characters of a reply. Some characters, including many emoji, count twice. If a character would cross the limit, playback ends before it. The full text stays in chat.
+
+With host speech enabled, the device plays the WAV audio and the microphone waits until playback ends. Interrupting a reply cancels playback. If you unplug the microphone, reconnect it and start a new call. See [local verification](local-verification.md) for a repeatable two-turn test.
 
 ### Use local transcription
 
@@ -482,11 +525,13 @@ Use `openVoiceCall()` from `@tome/browser/voice` to handle utterances, mute, rep
 
 On desktop, visual computer tools open **Screen** when they start. Successful commands fold into the transcript. Expand a row to inspect its output or open **Activity** to see the history. A pending approval leaves the pane closed. Close the pane or choose a tab to keep that choice for the current run.
 
+The agent can inspect up to 80 visible controls and headings at a time. Each result gives a point on the current screen. If the next control is below the visible area, ask the agent to scroll and inspect again.
+
 When the agent opens a page, **Activity** shows its title or the web address if the title is still loading. tome retries while Chromium starts. If startup fails, the host releases the browser process. On disconnect or browser shutdown, the host stops waiting for page loads and commands, even if the browser cannot acknowledge the close request. Check that the host account can run the selected browser, then choose **Retry browser** in **Computer → More panels → Screen**. To select a different browser, set `TOME_BROWSER_PATH` to the executable file and restart the host. A missing or non-executable override disables browser launch until you fix or unset it. With no override, tome checks common installation folders and absolute directories in `PATH`. The rest of the workspace remains available if the browser fails.
 
 On narrow screens, chat stays visible while tools run. Tap **Computer** to see the latest activity, files or browser. In **Screen**, **Take control** hands the browser to you. Tap to click or swipe vertically to scroll. Use **Return control** to let the agent continue. If you open the same screen on two paired devices, closing one keeps your control on the other. Closing the last screen releases the pause. If the browser connection breaks, the agent regains control and the screen reconnects. Check the page before continuing. The old tab and unsaved form entries may be gone.
 
-Open **Terminal** to run commands on the host. Connected owner devices see the same shell for an agent by default. A host with private chat folders shares a shell only across devices viewing the same chat. Reconnecting restores up to the last 128 KiB of output from the live shell. If the oldest character is cut off, the snapshot starts with the next complete character. **Reset** starts a fresh local or default SSH shell for everyone connected to that terminal. Save your work first. With [remote tmux](app-extensions.md#run-a-command-on-another-machine), **Reset** reconnects to the existing session and commands can keep running. Exit the remote shell to end it.
+Open **Terminal** to run commands on the host. Connected owner devices see the same shell for an agent by default. A host with private chat folders shares a shell only across devices viewing the same chat. When the connection returns, the panel picks up from the last byte it displayed. The host keeps up to 128 KiB of output from each live shell. A notice appears if the shell produced more than it could keep while you were away. If the oldest character is cut off, the snapshot starts with the next complete character. **Reset** starts a fresh local or default SSH shell for everyone connected to that terminal. Save your work first. With [remote tmux](app-extensions.md#run-a-command-on-another-machine), **Reset** reconnects to the existing session and commands can keep running. Exit the remote shell to end it.
 
 ## Read an attachment beside chat
 

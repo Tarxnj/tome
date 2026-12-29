@@ -1,5 +1,5 @@
 import { PGlite } from "@electric-sql/pglite";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { fromPglite, PostgresDurableEngine } from "@tome/engine-postgres";
 import { SqliteDurableEngine } from "@tome/engine-sqlite";
 import { expect, it } from "vitest";

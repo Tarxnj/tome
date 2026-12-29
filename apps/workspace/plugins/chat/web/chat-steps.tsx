@@ -2,7 +2,8 @@ import { WorkspaceOutlet } from "@/extensions/workspace-parts";
 import { useLabels } from "@/lib/language";
 import { Button } from "@/components/ui/primitives";
 import type { ChannelDetail } from "@tome/shared";
-import { useCallback, useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
+import { useFollowLatest } from "@/lib/use-follow-latest";
 import { ToolGroup } from "../../tools/web/tool-steps";
 import { lastTurnMessage } from "../latest-reply";
 import { useChatActivity } from "../../appearance/web/theme";
@@ -41,30 +42,10 @@ export default function ChatSteps({
 			reading.current = false;
 		};
 	}, [reading]);
-	const followSteps = useCallback(
-		(node: HTMLOListElement | null) => {
-			const frame = node?.parentElement;
-			if (!node || !frame || !current) return;
-			let following = true;
-			const align = () => {
-				if (following && !node.querySelector("details[open]:focus-within,button[aria-expanded=true]:focus"))
-					frame.scrollTop = frame.scrollHeight;
-			};
-			const scrolled = () => {
-				following = frame.scrollHeight - frame.scrollTop - frame.clientHeight < 2;
-			};
-			align();
-			frame.addEventListener("scroll", scrolled);
-			const observer = new ResizeObserver(align);
-			observer.observe(node);
-			observer.observe(frame);
-			return () => {
-				frame.removeEventListener("scroll", scrolled);
-				observer.disconnect();
-			};
-		},
-		[current],
-	);
+	const { contentRef: followSteps } = useFollowLatest({
+		active: current,
+		pause: "details[open]:focus-within,button[aria-expanded=true]:focus",
+	});
 	const earlier = async () => {
 		setError(false);
 		setLoading(true);
@@ -141,7 +122,7 @@ export default function ChatSteps({
 			>
 				<ol
 					ref={followSteps}
-					className="chat-steps mx-5 my-4 space-y-4 border-l border-border pl-4 text-sm [overflow-wrap:anywhere]"
+					className="chat-steps mx-5 my-4 space-y-4 border-s border-border ps-4 text-sm [overflow-wrap:anywhere]"
 				>
 					{events}
 					{live && (

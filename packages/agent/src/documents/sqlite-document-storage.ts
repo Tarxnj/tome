@@ -1,17 +1,25 @@
 import type { HistorySegment } from "../store/fork-history.ts";
 import { readForkDocuments } from "./fork-documents.ts";
 import { writeOne } from "../store/sqlite/write-one.ts";
-import { parseJson } from "@tome/spine/json";
-import type { SqliteExecutor } from "@tome/spine/sqlite";
+import { parseJson } from "@tome/kit/json";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
 import {
 	conversationId as parseConversationId,
 	type ConversationId,
 	validateStorageKey,
 } from "../conversations/record-ids.ts";
-import { checkedBody, checkedSequence, detachedIdentity, documentKey, documentScopeId } from "./document-records.ts";
+import {
+	captureDocumentPage,
+	checkedBody,
+	checkedSequence,
+	detachedIdentity,
+	documentKey,
+	documentScopeId,
+} from "./document-records.ts";
 import type {
 	DocumentBody,
 	DocumentIdentity,
+	DocumentKeyPage,
 	DocumentQuery,
 	DocumentScope,
 	DocumentStorage,
@@ -104,7 +112,10 @@ export class SqliteDocumentStorage implements DocumentStorage {
 	async #scan(
 		sql: SqliteExecutor,
 		query: DocumentQuery,
-		through = Number.MAX_SAFE_INTEGER,
+		{
+			through = Number.MAX_SAFE_INTEGER,
+			page,
+		}: { through?: number; page?: Pick<DocumentKeyPage, "after" | "limit"> } = {},
 	): Promise<readonly StoredDocument[]> {
 		const where: string[] = [];
 		const params: (string | number)[] = [];
@@ -120,13 +131,22 @@ export class SqliteDocumentStorage implements DocumentStorage {
 		if (query.includeRetired !== true) {
 			where.push("d.retired = 0");
 		}
+		if (page?.after !== undefined) {
+			where.push("d.doc_key > ?");
+			params.push(page.after);
+		}
+		params.push(through);
+		if (page) params.push(page.limit);
 		const filterSql = where.length > 0 ? `${where.join(" AND ")} AND ` : "";
 		const rows = await sql.all<DocumentRow>(
-			`SELECT d.* FROM ${this.#context.prefix}documents d WHERE ${filterSql}d.seq = (SELECT MAX(h.seq) FROM ${this.#context.prefix}documents h WHERE h.scope_kind = d.scope_kind AND h.scope_id = d.scope_id AND h.name = d.name AND h.doc_key = d.doc_key AND h.seq <= ?) ORDER BY d.scope_kind, d.scope_id, d.name, d.doc_key`,
+			`SELECT d.* FROM ${this.#context.prefix}documents d WHERE ${filterSql}d.seq = (SELECT MAX(h.seq) FROM ${this.#context.prefix}documents h WHERE h.scope_kind = d.scope_kind AND h.scope_id = d.scope_id AND h.name = d.name AND h.doc_key = d.doc_key AND h.seq <= ?) ORDER BY d.scope_kind, d.scope_id, d.name, d.doc_key${page ? " LIMIT ?" : ""}`,
 			...params,
-			through,
 		);
 		return rows.map(fromRow);
+	}
+	async scanPage(request: DocumentKeyPage) {
+		const { scope, name, ...page } = captureDocumentPage(request);
+		return this.#context.read((sql) => this.#scan(sql, { scope, name }, { page }));
 	}
 	scan(query: DocumentQuery = {}): Promise<readonly StoredDocument[]> {
 		const captured = { ...query, ...(query.scope && { scope: { ...query.scope } }) };
@@ -226,7 +246,7 @@ export class SqliteDocumentStorage implements DocumentStorage {
 		ancestry: readonly HistorySegment[],
 	): Promise<void> {
 		const copies = await readForkDocuments(ancestry, childId, atSequence, (conversationId, through) =>
-			this.#scan(sql, { scope: { kind: "conversation", conversationId }, includeRetired: true }, through),
+			this.#scan(sql, { scope: { kind: "conversation", conversationId }, includeRetired: true }, { through }),
 		);
 		for (const copy of copies) await this.#insert(sql, copy.identity, copy, copy.sequence);
 	}

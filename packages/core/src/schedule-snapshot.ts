@@ -1,5 +1,5 @@
 import { validateScheduleOptions, type CreateScheduleOptions, type UpdateScheduleOptions } from "./engine/schedules.ts";
-import { cloneJson } from "@tome/spine/json";
+import { cloneJson } from "@tome/kit/json";
 
 /**
  * Capture the definition or patch before waiting for a transaction. Use this same value

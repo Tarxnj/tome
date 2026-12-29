@@ -65,6 +65,12 @@ Each accepted message returns a numeric `submissionId`. Poll `GET /api/channels/
 
 Poll `GET /api/channels/:id` to recover the current transcript and live state after reconnecting. Subsequent messages use `POST /api/channels/:id/messages` with `content`, optional `attachmentIds`, `skillSlug`, `provider`, `modelId`, `thinkingLevel` and a `delivery` of `followUp`, `steer` or `reject`. The last returns HTTP 409 when the conversation is busy. The submission receipt identifies the run. A queued message can have a null run ID. If a sidebar refresh fails after acceptance, the receipt can contain the previous channel summary. Refresh the channel instead of sending the message again. Keep the server running for active work, then call `await app.close()` when the host shuts down.
 
+`GET /api/channels/:id/context` lists available [plugin resources](app-extensions.md#offer-context-in-chat) for an existing private local chat. Each [suggestion](../plugins/chat/context-mentions.ts) has `kind: "Extension"`, `source`, `id`, `name`, an opaque `revision` and `includesImage`. It contains no text or image payload. Insert the label returned by `mentionLabel` in `content`. For example, the item **Navigation colors** from **palette** inserts `Navigation colors (palette)`.
+
+On `POST /api/channels/:id/messages`, include the selected objects in `mentions`. Add `start`, the zero-based UTF-16 offset of each label in the trimmed message. Use up to six non-overlapping selections in order. The host checks access and identity before accepting a new send. Remove or reselect a reference after a 403 or 409. A mismatched range or unsupported image returns 400. An oversized selection returns 413. Typing the label alone sends plain text.
+
+For a [selection in Notes](sharing.md#let-the-agent-help), use `{kind: "Passage", id, name, version, passage: {from, to}, start}`. Use the current document ID, normalized title and version. The half-open offsets count UTF-16 units in the document. The label is `Field guide (passage)` for a document named Field guide. Only an owner on a private local chat with `read_document` can attach a passage. On send the host follows unrelated edits and rejects a changed passage. The model gets the document title and current `read_document` arguments. Reading the text requires a separate tool call.
+
 A message with `isToolAnswer: true` is the assistant entry that finished a request with a tool call. It is identified by its stored answer entry ID. This also applies when reading an earlier page or inherited history in a fork. Call IDs can recur in later requests.
 
 When a request reaches a model deadline without a final assistant entry, the channel detail can include `modelTimeout`, the original step error string. This works even when the request is on an earlier page. It is absent during active work and from transfers. Check each submission’s status before sending another request.
@@ -113,6 +119,8 @@ A failed stop blocks deletion of the chat or its agent. The host still attempts 
 
 ## Devices
 
+Each record in `GET /api/devices` includes `administration`, initially false. On the local listener, `PATCH /api/devices/:id` with `{"administration":true}` or `{"administration":false}` updates that confirmed phone. The response is `{"ok":true}`. A missing, expired or unconfirmed device returns `409`. A paired device cannot change the grant. `GET /api/bootstrap` on the phone includes the current flag. A change invalidates held object connections and refreshes workspace controls. [Workspace administration](phone.md#grant-workspace-administration) below means the local owner or a paired phone with this grant.
+
 A paired phone rechecks `GET /api/device-session` when reconnecting to live updates. An expired or revoked device receives `401` with `WWW-Authenticate: TomeDevice`. This sends the phone back to pairing. A network failure or a gateway login challenge keeps the workspace open for another attempt.
 
 The local desktop can call `GET /api/devices/programs` to check for the `tailscale` and `cloudflared` executables. The response has one boolean per program. It neither starts a connection nor verifies account status. The route is unavailable on the paired phone listener.
@@ -128,6 +136,21 @@ The local host accepts `POST /api/devices/tailscale` with exactly one boolean fi
 Send `{"requestOperator":true}` to the same endpoint only after the owner chooses **Allow and connect**. This action requires a loopback request, `status: "unavailable"`, `setup: "operator"` and `linuxSetup: "prompt"`. The host rejects other states with 409. It accepts no account, password, executable or extra fields. The system authenticates the owner. After approval the host retries Serve. If authorization is dismissed, show the returned setup guidance. Never send this action as an automatic retry.
 
 For a configured gateway, `GET /api/devices` also returns `tunnel.gateway`, `tunnel.status` (`invitation`, `connecting`, `connected` or `reconnecting`) and the host TLS `certificateExpiresAt` when available. On the local desktop, `POST /api/devices/tunnel` accepts `{"action":"enroll","invitation":"<private link>"}` or `{"action":"reconnect"}`. It returns the current tunnel settings. A request with a wrong origin or expired invitation fails with 400. Missing configuration, duplicate enrollment or another setup in progress returns 409. The host checks the grant file’s parent folder before redeeming an invitation. If that check returns 409, make sure the folder exists and is writable, then retry while the invitation is valid. The phone listener rejects management requests with 403. Never log invitation bodies.
+
+### Independent owners
+
+The local host administrator manages `/api/device-owners`. The API is unavailable in temporary phone mode. A paired phone and a separate owner session cannot manage owners.
+
+| Method and suffix              | Request and effect                                                                                                        |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `GET`                          | Returns `{origin, owners}`. Each owner has `id`, `name`, `createdAt`, `enabled` and `running`. No keys are listed.        |
+| `POST`                         | `{name, trusted: true}` creates a workspace identity and returns `{id, key}` once. Names are unique, up to 60 characters. |
+| `POST /:id/rotate`             | `{trusted: true}` invalidates existing sessions and returns a replacement key, restoring access if paused.                |
+| `DELETE /:id`                  | Invalidates the key and all sessions and stops this workspace. Data stays on disk.                                        |
+| `GET /:id/sessions`            | Returns `{devices}` with active and unconfirmed sessions.                                                                 |
+| `DELETE /:id/sessions/:device` | Ends the selected session, including its WebSockets.                                                                      |
+
+At the private HTTPS address, `POST /owner-login` accepts form fields `key` and `name` (device label). The origin must match. Success sets a Secure, HttpOnly, SameSite=Strict device cookie and redirects to `/`. Each sign-in uses the selected workspace’s paired-device API. `GET /api/device-session` includes `owner` for separate accounts. `DELETE /api/device-session` signs this browser out. See [workspace owners](phone.md#give-a-trusted-person-a-separate-workspace).
 
 ## Owner machines
 
@@ -154,6 +177,22 @@ The local channel and remote `browse` and `read` records use `movedTo` for the d
 For `access`, echo the latest `accessId` and `revision`. Start with revision zero for an unsaved rule. A stale edit or changed enrollment returns 409. Fetch again before retrying. Supply all four fields of `grants`, for example `{"chats":["chat-id"],"reply":false,"run":false,"imports":false}`. Use an empty list to clear selected chats, up to 256 distinct user chat IDs or `"all"` for every user chat. Task and import permissions include reading chats the peer created that way. Replies require a source of readable chats. The optional `grants.projects` field maps up to 256 agent or project IDs to `"allow"` or `"block"`. Include the whole map on each save. A parent grant can supply read access without a chat list. A block anywhere on the path overrides all sources of read and reply access. Project rules do not change `run` or `imports`. Clear the four permissions and omit the map to revoke access.
 
 The trusted gateway alone uses `POST /api/network/incoming` on the phone listener with proof of the calling enrollment. The receiving host looks up its permissions on each request. Browser origins, regular grants, job tokens and device cookies do not grant machine access. See [linking and transfer limits](machines.md).
+
+## Invitation management
+
+Use `/api/channels/:channel/sharing/management` as an owner. Delegated guests use `/api/share/:member/management` in their authenticated session. For another shared discussion insert `/in/:channel` before `/management`. Use the invitation’s HTTPS origin. Every operation checks current permissions for the target.
+
+- `GET` returns `SharingManagement`. Each role’s `allowed` contains indices into `targets`. The owner’s `invitations` can also include an item missing from `targets` while its link or guest sessions remain active. The owner can close or withdraw that invitation. Delegated guests see only their own actions. By default they see only their own links and no roster.
+- `POST /invitations` accepts `{"name":"Guests","role":"viewer","accessRole":"participant","target":{"scope":"conversation"},"expiresInMs":86400000,"sessionLifetimeMs":604800000,"maxUses":5}`. Lifetime values range from one minute to 30 days, uses from 1 to 1,000. The more specific `accessRole` takes priority. For group enrollment include `group` with the group ID. The response includes the secret just once in `url`. For reusable links the guest sends `{token,name}` to the regular join endpoint and opens the returned `path` in the same browser.
+- `DELETE /invitations/:id` accepts `{"removeAccess":false}` to stop new joins or `true` to withdraw grants from this link.
+- `POST /groups` accepts `{name,target,members}`. To edit, `PUT /groups/:id` with the current `expected` revision too. Expired guests are omitted from `members`. `DELETE /groups/:id` removes a group, closes its links and releases unclaimed invitations.
+- `PUT /roles` accepts `{subject:{kind:"member"|"group",id},target,role}`. Select a registered role, `blocked` or `remove`. The last option removes the manual assignment only.
+
+Only the owner can include `"delegation":{"groups":true,"links":false}` on a direct member assignment of `"role":"admin"`. Send both booleans. Omitting the object clears both permissions on that assignment. They apply to the exact target. The host rechecks the current scope, assignment and permission limits on every change.
+
+With `groups`, the response includes `groupTargets` indices into `targets`. Use joined `members` with the matching `target`. The guest can create or edit visible groups and assign or remove group roles within their own permissions. A group with an open invitation has `canDelete:false`. The owner retains control of individual roles, blocks and enrollment by link. With `links`, the guest can also close or withdraw other people’s invitations that grant only permissions they could share, including any group role.
+
+Use `{scope:"workspace"|"project"|"conversation"}` or `{scope:"resource",extension,id}` as the target. The [sharing guide](sharing.md#manage-invitations) explains inheritance.
 
 ## Discussion access
 
@@ -212,7 +251,7 @@ Both discussion `POST /messages` routes accept `{"nonce":"91add23d-203e-4b96-953
 
 Owner `GET /api/channels/:channelId/sharing` includes a local `previewId` while an app is running. The optional `lastGuestRequest` field identifies the most recent accepted guest input by `name` and `delivery`. Direct members have `joined`, `online`, `blocked`, `steer` and optional `preview` fields. The saved `role` stays separate from `effectiveRole`, which accounts for viewer rules and posting limits. A `blocked` member cannot participate. Use `effectiveRole` and the returned `effective` limits when displaying saved grants. The response lists inherited members separately as `inheritedMembers`. They cannot receive these session grants.
 
-Send one change per `PUT /api/channels/:channelId/sharing/members/:id/session`. Success returns `{"ok":true}`.
+Send one change per `PUT /api/channels/:channelId/sharing/members/:id/session`. Success returns `{"ok":true}`. Other methods on this path return 404 and leave the membership unchanged. To remove a member, send `DELETE /api/channels/:channelId/sharing/members/:id`.
 
 - `{"steer":true}` allows sending, steering and queueing. Use `false` to revoke. Granting requires a joined collaborator, history set to `answers` or `conversation`, and effective posting and history access. Changing the member to a viewer or clearing their history grant clears steering.
 - `{"previewId":"<current launch UUID>","preview":"read"}` allows watching. Use `edit` for interaction or `none` to revoke it. The history limit must allow sharing. Interaction also requires effective collaborator access. Changing the member’s saved role to `viewer` reduces `edit` to `read`. Grant `edit` again after restoring the role. A changed launch ID or unclaimed invitation returns 409. An ineligible grant returns 403.
@@ -276,31 +315,43 @@ Use `/api/channels/:id/preview/app` with the Preview and Computer services enabl
 - `GET` returns a frame with a title, error, dimensions, `viewport`, `viewportId` and `version`. Pass `?version=N` to omit unchanged JPEG data. Append `&wait=1` to wait for a change or a heartbeat. Keep the previous image if `image` is empty and the version, viewport ID and dimensions still match. Check `error` even if the version is unchanged. A failed automatic reload can leave the previous image on screen.
 - The host can resize the desktop page with `{"action":"fit","viewportId":1,"width":620,"height":820}`. Supply the current frame’s `viewportId`. Both sizes are integer CSS pixels, at least 120 each and at most 1920 × 1200. A resize discards pending snapshots from the previous size, even when you return to the same dimensions. Changing modes or starting another session replaces the ID. Late requests for another ID and requests in phone mode have no effect. Paired devices and guests cannot fit the host panel.
 - Use `click`, `scroll`, `text`, `key`, `phone`, `desktop`, `reload` and `stop` on an existing session. For `scroll` send a point (`x`, `y`), vertical pixels in `delta` and optional horizontal pixels in `deltaX`. Each delta ranges from −2000 to 2000. A stopped or expired session returns 404 on a frame read. Guests use a separate, permission-checked endpoint for the specific preview shared with them.
+- Include the visible frame’s `viewportId` in `click`, `scroll`, `text` and `key` requests. The host returns 409 if that view changed. Read the new frame before sending more input. Clients that omit this field target the current view.
 
 ## Projects and execution
 
 Use the host token. For project selection and prerequisites see [Work on a project](app-extensions.md#work-on-a-project).
 
-| Request                                        | Input and result                                                                                                                                                                                                                                                                 |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/projects`                           | Supply `name`, `base` (source agent ID) and an absolute `directory` or a configured `machine` alias. An optional `instructions` string replaces the source instructions. Set `inherit: true` for linked defaults. Returns the project with status 201. Private mode returns 409. |
-| `GET /api/terminals?agentId=...&channelId=...` | Lists named sessions in the chat’s current folder. An unavailable tool or mismatched agent returns an empty list.                                                                                                                                                                |
-| `GET /api/machines`                            | Host only. Returns SSH aliases in `machines`, aliases with roots in `workspaces`, saved rules in `work` keyed by alias, and `forwards` with local `port`, `machine`, remote port `remote` and `name` (empty when unnamed).                                                       |
-| `PUT /api/machines/work`                       | Host only. Send `{"machine":"studio","agents":["agent-id"],"revision":0}`. Returns `{"ok":true}`, 404 for an unknown alias or 409 for a stale revision.                                                                                                                          |
-| `POST /api/machines`                           | Host only. Send `{"machine":"studio","port":3000,"name":"Preview"}`. The name is optional. New listeners return 201 with `{port}`. The same machine and remote port return 200 with `{port, reused: true}` and keep the name. The first connection tests remote reachability.    |
-| `PATCH /api/machines?port=...`                 | Host only. Send `{"name":"Preview"}` for a label of up to 40 characters, or an empty string to clear it.                                                                                                                                                                         |
-| `DELETE /api/machines?port=...`                | Host only. Closes the forward and current connections on the local port.                                                                                                                                                                                                         |
-| `GET /api/host-modules`                        | Host only. [Inspect trusted offers](#host-module-updates). Checks TypeScript builds without activating them.                                                                                                                                                                     |
-| `POST /api/host-modules`                       | Host only. Apply a [module action](#host-module-updates) and return the refreshed list.                                                                                                                                                                                          |
-| `GET /api/host-modules/<id>/history`           | Host only. Read up to 50 changes for one offer, oldest first.                                                                                                                                                                                                                    |
+| Request                                        | Input and result                                                                                                                                                                                                                                                                                      |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/projects`                           | Supply `name`, `base` (source agent ID) and an absolute `directory` or a configured `machine` alias. An optional `instructions` string replaces the source instructions. Set `inherit: true` for linked defaults. Returns the project with status 201. Private mode returns 409.                      |
+| `GET /api/terminals?agentId=...&channelId=...` | Lists named sessions in the chat’s current folder. An unavailable tool or mismatched agent returns an empty list.                                                                                                                                                                                     |
+| `GET /api/machines`                            | Workspace administration required. Returns SSH aliases in `machines`, aliases with roots in `workspaces`, saved rules in `work` keyed by alias, and `forwards` with local `port`, `machine`, remote port `remote` and `name` (empty when unnamed).                                                    |
+| `POST /api/machines/fingerprint`               | Workspace administration required. Send `{hostname, port}`. Returns a SHA256 fingerprint, the address and a temporary `attempt`. Verify the fingerprint independently.                                                                                                                                |
+| `POST /api/machines/identity`                  | Send `{attempt}` to generate a key for this enrollment. Only the public key is returned. Repeating the request returns the same public key.                                                                                                                                                           |
+| `POST /api/machines/connect`                   | Send `{attempt, fingerprint, machine, user, folder, worker, authentication}`. Tests access to an existing folder and returns the saved machine summary with status 201.                                                                                                                               |
+| `POST /api/machines/connection`                | Send `{machine, id, action}` using the current connection ID. Choose `test`, `removeWorker` or `forget`. A stale ID returns 409.                                                                                                                                                                      |
+| `PUT /api/machines/work`                       | Workspace administration required. Send `{"machine":"studio","agents":["agent-id"],"revision":0}`. Returns `{"ok":true}`, 404 for an unknown alias or 409 for a stale revision.                                                                                                                       |
+| `POST /api/machines`                           | Workspace administration required. Send `{"machine":"studio","port":3000,"name":"Preview"}`. The name is optional. New listeners return 201 with `{port}`. The same machine and remote port return 200 with `{port, reused: true}` and keep the name. The first connection tests remote reachability. |
+| `PATCH /api/machines?port=...`                 | Workspace administration required. Send `{"name":"Preview"}` for a label of up to 40 characters, or an empty string to clear it.                                                                                                                                                                      |
+| `DELETE /api/machines?port=...`                | Workspace administration required. Closes the forward and current connections on the local port.                                                                                                                                                                                                      |
+| `POST /api/plugin-packages`                    | Host only. Stage a Git or npm plugin, review it and install it or discard the candidate.                                                                                                                                                                                                              |
+| `GET /api/host-modules`                        | Host only. [Inspect trusted offers](#host-module-updates). Checks TypeScript builds without activating them.                                                                                                                                                                                          |
+| `POST /api/host-modules`                       | Host only. Apply a [module action](#host-module-updates) and return the refreshed list.                                                                                                                                                                                                               |
+| `GET /api/host-modules/<id>/history`           | Host only. Read up to 50 changes for one offer, oldest first.                                                                                                                                                                                                                                         |
 
 For a local project, the host creates missing folders. A file at the requested path or in place of a parent folder returns 400.
+
+A host with SSH setup enabled includes `connections` in `GET /api/machines`. Each record has a connection `id`, alias `machine`, address, user, folder, worker choice, login method, fingerprint and an optional generated public key. Only the host can manage connections. Enrollment expires after ten minutes or one successful login. Choose worker `auto`, `node` or `native`. In `authentication` specify `kind` as `system` for existing keys, `generate` after requesting an identity, `password` with a `password` field, or `identity` with `privateKey` and optionally `passphrase`. Credentials stay out of responses. Newly enrolled machines start with `agents: []`.
 
 The `work` map contains `{agents, revision, projects?}` for each configured alias with a saved rule. Omitted aliases start at revision zero with `agents: "all"`. Submit `"all"` for all workspaces with the required tools, up to 256 distinct agent or project IDs for a selection, or `[]` for none. To include linked children, include the optional `projects` map on every write, for example `{"machine":"studio","agents":[],"projects":{"agent-tome":"allow","agent-private":"block"},"revision":1}`. Up to 256 IDs may be allowed or blocked. Blocks override direct and inherited selection. Omit `projects` to clear project rules. Read the latest revision before updating. This rule applies to built-in remote tools. Owner terminal and file access are independent.
 
 Each project records `projectMachine` as a machine alias or an empty string for a local folder. Profiles omit this field. The built-in profile cannot be deleted. Remove dependent project chats and inheritance links before deleting a custom profile. Use `PATCH /api/agents/:id` to change settings.
 
+### Named terminal sessions
+
 For an existing session, connect to `/ws/computers/:agentId/terminal?channelId=...&session=main` using the normal terminal socket credentials. Omit `session` for the owner's interactive shell. The host checks the chat, agent and permissions before attaching. After a folder change, earlier shells can keep running. New connections use the current folder.
+
+Add `stream=bytes` to enable a byte cursor. Before the first binary packet the server sends a `scrollback` message with the shell `id`, first byte `offset`, current output `end`, count of `skipped` bytes and terminal size (`cols` and `rows`). It sends any retained bytes, then `ready`. Count received binary bytes from `offset` and reconnect with `stream=bytes&instance=<id>&offset=<next-byte>`. Keep the same UTF-8 decoder across an uninterrupted replay. Reset it if the ID changes or the offset differs. A slow reader can receive close code 1013 and resume. The shell retains up to 128 KiB. When a cursor falls behind, the server resumes at the next retained character boundary.
 
 ## Agent memory
 
@@ -314,18 +365,20 @@ Append `?history=1` to the Git status URL for up to 20 recent commit IDs and sub
 
 For local and SSH folders, `GET /api/computers/:agentId/files?channelId=…&path=…&page=1` returns `path` and up to 300 `entries` with directories first. `page` defaults to 1. A positive integer past the end returns the last page. Larger listings and requests past the end include `page` and `pages` in the response. Treat missing page fields as a single page. SSH results also identify the `machine`.
 
-Git requests require the local host. Paired owners can browse files and edit local text files. Use [the Git contract](../plugins/git/contract.ts) for action types.
+Git requests require workspace administration. Paired owners can browse files and edit local text files. Use [the Git contract](../plugins/git/contract.ts) for action types.
 
-| Request                                                 | Behavior                                                                                                                                                                                                                                                                                                                                      |
-| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/projects/:id/git`                             | Local repository root, branch, HEAD, files and a snapshot, `reviewed` and an optional `check`. Returns `null` outside a repository.                                                                                                                                                                                                           |
-| `GET /api/projects/:id/git?file=…`                      | Change for one listed path. Append `&staged=1` to read the index diff.                                                                                                                                                                                                                                                                        |
-| `POST /api/projects/:id/git`                            | Send `snapshot` and `kind`. Supply `path` for `stage` or `unstage`, `message` for `commit` or `branch` for `worktree`. Use `review` with just the snapshot. A worktree returns a new project ID. A stale snapshot returns 409.                                                                                                                |
-| `GET /api/projects/:id/git?channel=…&worktree=…`        | Supply the parent conversation and subagent run IDs. Returns `snapshot`, `branch` (parent), `head` (child), tracked `patch`, dirty `files`, `integration` (`linear`, `diverged`, `conflict` or `included`), `canResolve` and optional `integrateBlocked` or `discardBlocked` reasons.                                                         |
-| `POST /api/projects/:id/git?channel=…&worktree=…`       | Host only. Send the combined `snapshot` and `kind` set to `integrate`, `resolve` or `discard`. Integration accepts `strategy` (`ff-only` by default, `merge`, `squash` or `rebase`). Resolve requests work in the child only. Success returns `{"ok":true}`. Reinspect after a 409. [Rules and recovery](tasks.md#review-a-finished-worktree) |
-| `PATCH /api/computers/:agentId/file?channelId=…&path=…` | Supply `version` from the file preview and a complete UTF-8 `content` string. Host and paired owners can save local text up to 256 KiB. A stale version returns 409. Refresh after saving.                                                                                                                                                    |
+| Request                                                 | Behavior                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/projects/:id/git`                             | Local repository root, branch, HEAD, files and a snapshot, `reviewed` and an optional `check`. Returns `null` outside a repository.                                                                                                                                                                                                                                   |
+| `GET /api/projects/:id/git?file=…`                      | Change for one listed path. Append `&staged=1` to read the index diff.                                                                                                                                                                                                                                                                                                |
+| `POST /api/projects/:id/git`                            | Send `snapshot` and `kind`. Supply `path` for `stage` or `unstage`, `message` for `commit` or `branch` for `worktree`. Use `review` with just the snapshot. A worktree returns a new project ID. A stale snapshot returns 409.                                                                                                                                        |
+| `GET /api/projects/:id/git?channel=…&worktree=…`        | Supply the parent conversation and subagent run IDs. Returns `snapshot`, `branch` (parent), `head` (child), tracked `patch`, dirty `files`, `integration` (`linear`, `diverged`, `conflict` or `included`), `canResolve` and optional `integrateBlocked` or `discardBlocked` reasons.                                                                                 |
+| `POST /api/projects/:id/git?channel=…&worktree=…`       | Workspace administration required. Send the combined `snapshot` and `kind` set to `integrate`, `resolve` or `discard`. Integration accepts `strategy` (`ff-only` by default, `merge`, `squash` or `rebase`). Resolve requests work in the child only. Success returns `{"ok":true}`. Reinspect after a 409. [Rules and recovery](tasks.md#review-a-finished-worktree) |
+| `PATCH /api/computers/:agentId/file?channelId=…&path=…` | Supply `version` from the file preview and a complete UTF-8 `content` string. Host and paired owners can save local text up to 256 KiB. A stale version returns 409. Refresh after saving.                                                                                                                                                                            |
 
-Append `channel=<chat-id>` to select a project conversation’s working folder. A channel owned by a different project returns 404. A file request accepts `snapshot` to reject a stale diff. Untracked text files appear as additions before staging. Binary files show a change marker. Viewing a diff leaves the index untouched. The status snapshot hashes the Git status, HEAD, index changes, dirty file bytes, link targets and untracked files. Ignored files are outside its scope. No lock prevents external edits. The optional `check` contains `label`, `at`, `exitCode` and `stale`. [Interpret a result](tasks.md#check-the-exact-revision)
+Append `channel=<chat-id>` to select a project conversation’s working folder. A channel owned by a different project returns 404. A file request accepts `snapshot` to reject a stale diff. Untracked text files appear as additions before staging. Binary files show a change marker. Viewing a diff leaves the index untouched. The status snapshot hashes the Git status, HEAD, all pending merge parents, index changes, dirty file bytes, link targets and untracked files. Ignored files are outside its scope. No lock prevents external edits. The optional `check` contains `label`, `at`, `exitCode` and `stale`. [Interpret a result](tasks.md#check-the-exact-revision)
+
+While a merge awaits a commit, `merging` is true. An unresolved file carries Git’s two-letter `conflict` code. Its `index` is `.` and `worktree` is `U` for a file on disk or `D` for a deletion. The working patch compares the file with HEAD. The host runs `git diff --check HEAD` for that path before staging a resolution. An unresolved path prevents a commit. After every resolution is staged, the pending merge can finish even when the resulting tree matches HEAD.
 
 Repository actions are unavailable for remote, paused, hidden or private per-chat projects. The file editor rejects stale content, linked paths and Git metadata. A host write replaces the file in its own directory.
 
@@ -345,9 +398,10 @@ The host route `/api/projects/:id/git/reviews?channel=:channel` requires a conve
 
 POST to the same route with a fresh `requestId` such as a UUID for each action. Reuse it for an identical retry. The host returns the current review without duplicating a post. Changing an accepted request under the same ID returns `409`.
 
-- `kind: "comment"` takes `selection` from the comparison or `{kind: "working", snapshot, staged}` for a working revision. Include `path`, `anchor` with `side` (`old` or `new`) and one-based `line`, and `body`. The host reads the quoted line from the patch.
+- `kind: "comment"` takes `selection` from the comparison or `{kind: "working", snapshot, staged}` for a working revision. Include `path`, `anchor` and `body`. Use `side` (`old` or `new`) and a one-based `line` in the anchor. Add `endLine` for an inclusive range. The host quotes consecutive visible lines from one side of a single hunk. An inverted range, a gap between hunks or a missing line returns 409.
 - `kind: "reply"` takes `review` and `thread` IDs and `body`.
 - `kind: "resolve"` takes the same IDs, the current thread `version` and a boolean `resolved`. Use `false` to reopen. Refresh after a version conflict.
+- `kind: "send"` takes `review` and `threads`, an array of 1–32 unique `{id, version}` selections from the same review. The host validates the current versions, limits the serialized selection to 64 KiB and admits one owner message to an idle private chat. The `git_review` tool can list selected posts, create threads on the same patch with `side`, `line` and optional `endLine`, reply, resolve and reopen. Agent posts include `author: "agent"`. A new private owner reply removes the thread from this tool until resubmission.
 
 Posts accept 1–8,000 characters after trimming. The viewer supports comments in single-file text patches of up to 524,288 UTF-16 code units and 6,000 hunk lines. The Git command output limit is 2 MiB. The first accepted comment saves that file’s patch. Later edits never move the original line anchor. The `outdated` flag compares the saved snapshot or comparison head with the current working state or checked-out commit.
 
@@ -377,6 +431,10 @@ Ineligible grants return HTTP 403. Granting access to a busy chat or cancelling 
 
 ### Host module updates
 
+`POST /api/plugin-packages` accepts a [package request](../plugins/extension-manager/contract.ts). Send `{"action":"stage","source":{"kind":"npm","name":"reading-list","version":"1.0.0"}}` to review an exact npm version. For Git, send the repository and exactly one of `commit` (full 40-character hash), `branch` or `tag`. Include `plugin` when selecting a member of a collection. For example, use `{"kind":"git","repository":"/path/to/repo","branch":"main","plugin":"reading"}` as the source.
+
+The host returns `review`, `code` and `lastChange`. For Git, `review.source.commit` identifies the fetched commit and `review.ref` records the branch or tag when supplied. Check the executable and pinned dependencies before sending `action: "install"` with `stage` and `revision` from the review and the original `lastChange`. A stale review returns 409. Send `action: "discard"` and `stage` to cancel. The host retains up to four pending reviews until it closes. Install and discard return `{"ok":true}`. See [Install from Git or npm](app-extensions.md#install-from-git-or-npm).
+
 The local owner manages files supplied through `offeredExtensions` or `--offer-extension` and plugins [created in chat](app-extensions.md#manage-plugins-in-a-chat). Paired devices get HTTP 403. The server takes an offer ID from the list. Clients cannot supply a filesystem path.
 
 `GET /api/host-modules` returns an array of [host offers](../plugins/extension-manager/contract.ts). Each has `id`, `name`, `installed`, `enabled`, `available` and `update`. Chat-created offers include `authored` with the plugin name. Available offers include `sourceRevision`, the lowercase SHA-256 digest of the executable ES module. A failed TypeScript build can provide `buildError`. Optional fields include the installed `version`, `previous` with `hash` and optional `version`, and `lastChange` with the latest change number.
@@ -397,7 +455,7 @@ For a prebuilt `.mjs` install or update, `sourceRevision` is optional. Send it t
 
 ### Optional host plugins
 
-Reports (`saved-reports`) and Discord (`discord`) start disabled. Enable each explicitly on this host through `POST /api/optional-apps`. Both sets of routes below return 404 while disabled. Local clients use the [host session](security.md#localhost-access-control) for all calls. Paired devices receive 403 and share links have no access. Disabling a plugin closes its connections and workers, and keeps its local records.
+Reports (`saved-reports`) and Discord (`discord`) start disabled. Enable each explicitly on this host through `POST /api/optional-apps`. Both sets of routes below return 404 while disabled. Local clients use the [host session](security.md#localhost-access-control) for all calls. Paired devices need workspace administration. Share links have no access. Disabling a plugin closes its connections and workers, and keeps its local records.
 
 ### Saved reports
 
@@ -450,6 +508,8 @@ A concurrent change, a channel already claimed by another bot, or an unavailable
 
 Authenticated `GET /api/extension-views` returns one snapshot of `ui`, `tools`, `bundles` and `revision`. Each active bundle has a `name` and `version`. The revision is the SHA-256 of the serialized snapshot contents. Use it for equality checks. Refresh after `ui.updated`, `tools.updated` and reconnection. Apply the complete response together.
 
+Routes declared through `http.routes` and WebSockets declared through `http.sockets` use `/api/plugins/<name>` plus the declared path. A socket upgrade checks the owner session before the plugin can approve the connection. Replacing the service disconnects its sockets. The root path `/` maps to the exact plugin prefix. Every request requires a local owner session. Caller credentials and guest links cannot turn one of these routes into an external webhook. See [trusted service routes](app-extensions.md#use-declarative-service-routes).
+
 A [versioned bundle](app-extensions.md#publish-a-versioned-bundle) can handle requests under `/api/extensions/<name>`. Each bundle defines its methods and response format. Host authentication is required. Paired devices can load the view list and cannot call these service routes. An absent handler returns HTTP 404.
 
 Authenticated `GET /api/ui-extensions` returns the host list of [UI definitions](ui-extensions.md#offer-a-panel-from-a-host). Each entry contains `id`, `name`, `views` and `html`. The server emits `ui.updated` after a successful replacement so clients can request the list again. Device installations, their Home widget data and wallpaper stay on the client. [Chat widgets](#widget-history) save on the host.
@@ -464,30 +524,35 @@ Use the filenames returned by `GET /api/backups`. Downloads and deletions requir
 
 Each chat assignment must refer to an archived conversation. Conversation creation times and entry timestamps must be valid JavaScript dates. Invalid dates, duplicate or unmatched assignments, missing owners and incompatible existing assignments stop the import with HTTP 400. Older project chats without a profile use the default profile.
 
-| Route                      | Methods            |
-| -------------------------- | ------------------ |
-| `/api/diagnostics`         | GET, PATCH, DELETE |
-| `/api/diagnostics/traces`  | GET                |
-| `/api/diagnostics/workers` | GET                |
-| `/api/diagnostics/tasks`   | GET                |
-| `/api/backup`              | POST               |
-| `/api/backups/key-storage` | GET, POST          |
-| `/api/backups/continuous`  | GET, POST          |
-| `/api/backups/restore`     | POST               |
-| `/api/backups`             | GET                |
-| `/api/backups/:filename`   | GET, DELETE        |
-| `/api/bootstrap`           | GET                |
-| `/api/appearance.css`      | GET                |
-| `/api/extension-views`     | GET                |
-| `/api/ui-extensions`       | GET                |
-| `/api/tool-views`          | GET                |
-| `/api/export`              | GET                |
-| `/api/health`              | GET                |
-| `/api/import`              | POST               |
-| `/api/search`              | GET                |
-| `/api/session`             | GET                |
-| `/api/settings`            | GET, PATCH         |
-| `/api/workspace-folders`   | GET                |
+| Route                         | Methods            |
+| ----------------------------- | ------------------ |
+| `/api/diagnostics`            | GET, PATCH, DELETE |
+| `/api/diagnostics/traces`     | GET                |
+| `/api/diagnostics/workers`    | GET                |
+| `/api/diagnostics/tasks`      | GET                |
+| `/api/backup`                 | POST               |
+| `/api/backups/key-storage`    | GET, POST          |
+| `/api/backups/continuous`     | GET, POST          |
+| `/api/backups/restore`        | POST               |
+| `/api/backups/remote`         | GET, POST          |
+| `/api/backups/restore/remote` | POST               |
+| `/api/backups`                | GET                |
+| `/api/backups/:filename`      | GET, DELETE        |
+| `/api/bootstrap`              | GET                |
+| `/api/appearance.css`         | GET                |
+| `/api/extension-views`        | GET                |
+| `/api/ui-extensions`          | GET                |
+| `/api/tool-views`             | GET                |
+| `/api/export`                 | GET                |
+| `/api/health`                 | GET                |
+| `/api/import`                 | POST               |
+| `/api/search`                 | GET                |
+| `/api/session`                | GET                |
+| `/api/settings`               | GET, PATCH         |
+| `/api/managed-policy`         | GET                |
+| `/api/managed-policy/reload`  | POST               |
+| `/api/plugin-settings/:name`  | PATCH              |
+| `/api/workspace-folders`      | GET                |
 
 ### Credential storage
 
@@ -495,7 +560,7 @@ Each chat assignment must refer to an archived conversation. Conversation creati
 
 ### Automatic recovery backups
 
-Only the authenticated host can use `/api/backups/continuous`. Paired devices receive `403`. Guests have no route here. The host needs an existing private directory outside the data directory and project folders.
+Workspace administration is required for `/api/backups/continuous` and `/api/backups/remote`. Guests have no route here. The host needs an existing private directory outside the data directory and project folders.
 
 | Request                                                       | Effect                                                                   |
 | ------------------------------------------------------------- | ------------------------------------------------------------------------ |
@@ -507,6 +572,14 @@ Only the authenticated host can use `/api/backups/continuous`. Paired devices re
 
 A successful request returns the [status](../plugins/backups/contract.ts) with `enabled` and `running`. When available, `directory` identifies the drive folder, `revision` identifies the saved snapshot, `createdAt` is its Unix time in milliseconds and `bytesSent` counts the input bytes written as new blocks. `projectFolders` lists external paths that require a separate copy. During verification, `running` and `checking` are true. `verifiedAt` records a successful check in Unix milliseconds for the current revision. A failed verification, a new revision or a host restart clears it. A scheduled save failure sets `error`. An invalid action, a stale revision, an unreadable backup or a failed manual save returns `400`. See [recovery on another computer](recovery.md).
 
+### Remote backup destinations
+
+Workspace administrators can manage remote backups. Only the local host can list, review or restore revisions through `/api/backups/restore/remote`. Use the [remote backup requests](../plugins/backups/contract.ts). Keep passwords and passphrases out of URLs, logs and status records.
+
+- `GET /api/backups/remote` returns schedule, destination, running state and the last result. `POST` takes one action. Use `enable` with `connection`, `passphrase` and `schedule`. Use `schedule` with `{intervalMinutes, keep}` under the `schedule` key to adjust retention. Use `save`, `verify` with `revision`, or `disable`.
+- A connection uses `{destination: {kind: "ssh", machine, directory}}` or `{destination: {kind: "webdav", url, username}, password}`. The SSH name must be configured locally. WebDAV requires HTTPS.
+- `POST /api/backups/restore/remote` uses `list` with `connection`. For `review` also send `revision` and `passphrase`. For `restore` add `receipt`, `parent`, `sourceStopped: true`, project mappings under `projects` and `credentials`. Choose `{mode: "original", keyDirectory}` or `{mode: "reset"}`. Reset [removes saved credentials](recovery.md#restore-a-remote-revision) in the copy. The same responses and single recovery limit apply as for local restore.
+
 ### Restore a workspace
 
 Only the local host can send [restore requests](../plugins/backups/contract.ts) to `POST /api/backups/restore`. Use absolute paths on the host. Never send key contents. A paired device receives `403`, a concurrent request receives `409` and an invalid selection receives `400`.
@@ -517,17 +590,21 @@ Only the local host can send [restore requests](../plugins/backups/contract.ts) 
 
 ### Live worker activity
 
-On the host, `GET /api/diagnostics/workers` returns a [worker report](../plugins/workspace/diagnostics.ts). The `workspace.workers` object uses the key `"local"` and the same read operation. Request a new sample for each refresh. There are no write methods. A paired device cannot read worker details.
+On the host, `GET /api/diagnostics/workers` returns a [worker report](../plugins/workspace/diagnostics.ts). The `workspace.workers` object uses the key `"local"` and the same read operation. Request a new sample for each refresh. There are no write methods. These reads require workspace administration.
 
-The response contains `at` in Unix milliseconds, a `host` sample, and `pool`. A null pool means the host runs sessions in process. Otherwise the pool reports `capacity`, `updating`, and `workers`. A row contains the session `id`, its `phase`, a `since` timestamp, and an optional `sample`. The [process schema](../../../packages/spine/src/transport/protocol.ts) gives `pid`, `rss` and `heap` in bytes, and `cpuMs` and `uptimeMs` in milliseconds. CPU time is cumulative.
+The response contains `at` in Unix milliseconds, a `host` sample, and `pool`. A null pool means the host runs sessions in process. Otherwise the pool reports `capacity`, `updating`, and `workers`. A row contains the session `id`, its `phase`, a `since` timestamp, and an optional `sample`. The [process schema](../../../packages/kit/src/transport/protocol.ts) gives `pid`, `rss` and `heap` in bytes, and `cpuMs` and `uptimeMs` in milliseconds. CPU time is cumulative.
 
-`GET /api/diagnostics/tasks` returns a [live chat task report](../plugins/workspace/pending-work.ts) with `at` in Unix milliseconds, `tasks` and `truncated`. The host returns at most 100 active tasks with known owners. Each has a status, profile, workspace and chat IDs, update time, optional parent, up to 20 children, up to 20 dependencies and up to eight wait reasons. A wait may include a step ID and time, such as the next retry or a signal deadline. `lastStep` identifies the latest saved step if available. Run and step IDs are opaque. A task can finish between refreshes. Check `truncated` before treating an empty list as complete.
+`GET /api/diagnostics/tasks` returns a [live chat task report](../plugins/workspace/pending-work.ts) with `at` in Unix milliseconds, `tasks` and `truncated`. The host returns up to 100 active tasks with known owners **per page**. The `summary` field gives counts by status across all active chats and file sizes `databaseBytes` and `walBytes` when available. Each task has a status, profile, workspace and chat IDs, update time, optional parent, up to 20 children, up to 20 dependencies and up to eight wait reasons per page. A wait may include a step ID and time, such as the next retry or a signal deadline. `lastStep` identifies the latest saved step if available. Run and step IDs are opaque. A task can finish between refreshes. Check `truncated` before treating an empty list as complete.
 
-Only the local host session can inspect tasks. Unauthenticated and guest requests receive `401`, paired devices receive `403`, and a host write receives `405`. This read starts no workers and requires no saved timings.
+Pass `nextAfter` as `?after=<id>` for the next page, even if a task has since completed. `?focus=<id>` looks up a single task. `?related=<id>` returns a paged union of children and dependencies for a task with `hasMoreLinks`. It also accepts `after`. An expired focus or parent returns an empty list. Use opaque IDs exactly as returned. If a task has `nextWait`, pass it as `?focus=<id>&waitFrom=<nextWait>` to see more wait reasons. The offset counts current waits. Return to the first page if the list changes. Invalid or repeated parameters, `waitFrom` without `focus` and combining `focus` with `after` or `related` return `400`.
+
+A task records `steps` and `reclaims`. Where known, `startedAt` and `leaseUntil` use Unix milliseconds and `lastActivity` names a category from the [timing schema](../plugins/workspace/diagnostics.ts). No raw activity name, workflow input or scheduler key is returned.
+
+Task inspection requires workspace administration. Unauthenticated and guest requests receive `401`, phones without the grant receive `403` and writes receive `405`. This read starts no workers and requires no saved timings.
 
 ### Local diagnostics
 
-The authenticated host session can use `/api/diagnostics`. Paired devices receive `403`. Guests have no route here. All three operations return the same [report](../plugins/workspace/diagnostics.ts).
+Workspace administration is required to use `/api/diagnostics`. Guests have no route here. All three operations return the same [report](../plugins/workspace/diagnostics.ts).
 
 | Method   | Result                                                                                                                                 |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------- |
@@ -539,7 +616,7 @@ Each entry contains `run` and `step` (16 hexadecimal characters each), `activity
 
 A timing may also include `trace`, `span` and `parent` identifiers. `GET /api/diagnostics/traces` groups retained entries by trace, falling back to the run identifier for older records. Each row includes the trace identifier, latest completion time `at`, total `steps`, `failures`, `retries` and `elapsedMs`. The duration sums individual timings, which can overlap. Retries count attempts after the first.
 
-To read the steps for a group, pass its 16 lowercase hexadecimal digits as `?trace=0123456789abcdef`. The response lists matching timings in reverse insertion order. Unknown or expired groups return an empty array. Malformed identifiers return `400`. Both reads use the host-only diagnostics permissions.
+To read the steps for a group, pass its 16 lowercase hexadecimal digits as `?trace=0123456789abcdef`. The response lists matching timings in reverse insertion order. Unknown or expired groups return an empty array. Malformed identifiers return `400`. Both reads require workspace administration.
 
 Add the optional `channelId` query parameter to either trace read to filter by conversation. The host checks the conversation before selecting timings for its latest 1,000 submissions with a run ID. An unknown conversation returns `404`. A trace from a different chat returns an empty list. The host matches the existing run identifiers at read time. No conversation name or channel ID is added to the diagnostic log.
 
@@ -551,13 +628,21 @@ A malformed setting returns `400`. Unavailable storage returns `503`. If clearin
 
 `GET /api/settings` and `PATCH /api/settings` return the same [public settings](../plugins/workspace/contract.ts) as `GET /api/bootstrap` under `settings`. Send only the fields you want to change. Omitted values stay as they were. If two devices change the same field, the last accepted write wins.
 
-The fields are `userName`, `defaultWorkspaceDir`, `askFirst`, `theme`, `conversationView` and `onboardingCompleted`. The host trims names and paths, rejects empty values and validates the workspace path before saving any part of the request. To change just the display name, send `{"userName":"Jamie"}`.
+The fields are `userName`, `defaultWorkspaceDir`, `askFirst`, `theme`, `conversationView`, `codeSeconds`, `codeMemoryMiB` and `onboardingCompleted`. The host trims names and paths, rejects empty values and validates the workspace path before saving any part of the request. To change just the display name, send `{"userName":"Jamie"}`.
 
-The `theme` setting on `/api/settings` selects the initial color mode (`dark`, `light` or `system`). A device can override it. The [built-in theme, wallpaper and motion](desktop-and-cli.md#customize-the-desktop-theme) live in device preferences. Do not send wallpaper names as a color mode. [Theme files and appearance proposals](../plugins/appearance/contract.ts) use `wallpaper` for `Plain`, `Nocturne` or `Gradient`.
+Only the host or a paired administrator may set `codeSeconds` (1–600, default 30) and `codeMemoryMiB` (8–256, default 64). Both accept integers. The built-in Code Mode tool reads them at the start of a new script. An unauthorized change rejects the entire patch with `403`.
+
+`GET /api/managed-policy` lists setting sources, locks, shortcut layers and reload status, without local configuration paths. When a file is configured or a host plugin declares settings, bootstrap includes the same `managedPolicy`. Its optional `plugins` object maps each plugin name to fields containing `definition`, effective `value`, `source` and `locked`. `POST /api/managed-policy/reload` requires workspace administration and rereads the administrator files on the host. See [managed settings](desktop-and-cli.md#manage-several-installations).
+
+`PATCH /api/plugin-settings/:name` requires workspace administration. Send one or more fields, for example `{"maxAuditRows":100}` to `/api/plugin-settings/approvals`. Use `null` to clear a personal preference. On success the response has the same shape as `GET /api/managed-policy`. An unknown plugin scope returns 404. Invalid values and unknown field names return 400. A conflicting lock returns 403 before any part is saved. Sending the effective locked value leaves personal preferences unchanged.
+
+The `theme` setting on `/api/settings` selects the initial color mode (`dark`, `light` or `system`). A device can override an unlocked theme. The [built-in theme, wallpaper and motion](desktop-and-cli.md#customize-the-desktop-theme) live in device preferences. Do not send wallpaper names as a color mode. [Theme files and appearance proposals](../plugins/appearance/contract.ts) use `wallpaper` for `Plain`, `Nocturne` or `Gradient`.
 
 The folder picker accepts `root=home` (default) or `root=workspaces` and an optional slash-separated relative `path`. It returns `directory` and the immediate visible child folder names in `folders`. Local owners and paired owners can browse. Guest links and hosts using private chat folders cannot. Selecting a folder changes the form only. Save the setting or create a project to apply it.
 
 ## Models and speech
+
+The model catalog and connection routes use the authenticated workspace owner's settings. Paired owner sessions can change these settings. A guest invitation grants no access to these routes.
 
 For a provider that accepts account keys, send `provider` and `apiKey` to `POST /api/ai/api-key`. For a custom server, send `id`, `name`, `baseUrl`, `defaultModel` and the optional `apiKey` and `models` to `POST /api/ai/endpoint`. Send the endpoint key with its server address each time you save it. Omitting the key clears the saved endpoint key. The account-key route returns HTTP 400 for a custom endpoint.
 
@@ -567,9 +652,11 @@ For setup, `models` can contain ID strings and full [model definitions](../plugi
 
 To change just one model, send `POST /api/ai/endpoint/model` with the connection `id`, its `endpointVersion` as `version` and one full `model`. Copy the version from the latest model catalog. A new model ID adds a model. An existing ID replaces just that definition. The response is the updated catalog. Removing the endpoint gives `404`. A stale version gives `409`. Reload the saved settings before retrying. This operation preserves the key and default model.
 
-An endpoint ID cannot replace a built-in provider. If a catalog update reserves an ID that an older endpoint used, the built-in provider keeps the ID. Configure the endpoint again with a unique ID.
+An endpoint ID that belongs to a built-in provider returns `400`. If a catalog update reserves an ID that an older endpoint used, the built-in provider keeps the ID. Configure the endpoint again with a unique ID.
 
 For a saved OpenRouter account, `POST /api/ai/connections/openrouter/models` checks the account's chat models and `DELETE` restores the bundled list. Both take no parameters and return the model catalog. The connection includes `accountModels: true` while the filter is active. A check leaves the previous selection in place on HTTP 403 (access unconfirmed), 409 (missing or changed connection, or a check in progress), 422 (no matching models) or 502 (upstream failure).
+
+For a connection with `promptCache`, send `provider`, `retention` (`none`, `short` or `long`) and `warm` (boolean) to `POST /api/ai/prompt-cache`. The response is the updated catalog. Choose `long` only when `promptCache.long` is true. Enabling `warm` authorizes [additional provider charges](providers-and-auth.md#control-prompt-cost) and requires both `short` and `promptCache.canWarm`. Unsupported combinations return `400`. An unavailable connection or one without cache controls returns `409`.
 
 | Route                                   | Methods      |
 | --------------------------------------- | ------------ |
@@ -585,6 +672,7 @@ For a saved OpenRouter account, `POST /api/ai/connections/openrouter/models` che
 | `/api/ai/oauth/:id/cancel`              | POST         |
 | `/api/ai/oauth/:id/submit`              | POST         |
 | `/api/ai/oauth/start`                   | POST         |
+| `/api/ai/prompt-cache`                  | POST         |
 | `/api/models/catalogue`                 | GET          |
 | `/api/voice`                            | GET          |
 | `/api/voice/transcribe`                 | POST         |
@@ -594,11 +682,11 @@ The authenticated `GET /api/voice` returns `{ service: string | null, hostPlayba
 
 When `hostPlayback` is true, send up to 3,000 characters and at most 12,000 bytes of UTF-8 text with `Content-Type: text/plain` to `POST /api/voice/speak`. The host returns non-cacheable `audio/wav`. An unconfigured host returns 409, a busy speaker returns 429 and a failed synthesizer returns 502. The authenticated endpoint handles one request at a time.
 
-Send `{ "provider": "<id>" }` to `POST /api/ai/oauth/start` for browser sign-in or `POST /api/ai/api-key/start` for a plugin with `interactiveKey: true`. Both return a session. Use the same `/api/ai/oauth/:id` routes to read, answer or cancel it. Built-in keys still use `POST /api/ai/api-key`.
+Send `{ "provider": "<id>" }` to `POST /api/ai/oauth/start` for browser sign-in or `POST /api/ai/api-key/start` for a plugin with `interactiveKey: true`. Both return a session. An unknown provider or unsupported sign-in method returns `400`. Use the same `/api/ai/oauth/:id` routes to read, answer or cancel it. Built-in keys still use `POST /api/ai/api-key`.
 
 A session moves from `starting` through any provider prompts (`waiting_browser`, `waiting_code` or `waiting_device`). While `saving`, hide the cancel action. Cancellation cannot undo a write once it starts. Conflicting sign-ins and disconnections return 409 until the write finishes. Read the terminal status (`completed`, `failed` or `cancelled`) before reporting the result. Finished attempts remain available for one minute.
 
-Model-provider sign-in states carry a numeric `revision`. Ignore older snapshots for the same attempt when combining HTTP and event updates. An active input question also has a `promptId`. Send that identifier with the answer as `{ "promptId": "…", "code": "…" }` to `POST /api/ai/oauth/:id/submit`. A missing identifier returns `400`; an identifier for an earlier question returns `409` without consuming the current question. Link updates can increase the revision while keeping the same question identifier.
+Model-provider sign-in states carry a numeric `revision`. Ignore older snapshots for the same attempt when combining HTTP and event updates. An active input question also has a `promptId`. Send that identifier with the answer as `{ "promptId": "…", "code": "…" }` to `POST /api/ai/oauth/:id/submit`. A missing identifier returns `400`. A previous or already answered question returns `409` without consuming the current question. An unknown or discarded attempt returns `404`. Link updates can increase the revision while keeping the same question identifier.
 
 An empty answer is accepted only for a text question with `promptOptional: true`. Text, secret and manual-code questions otherwise require a nonempty answer. Select questions require one of their listed option IDs. Older snapshots without question metadata default to `promptId: null` and `promptOptional: false`; refresh the sign-in state before submitting them.
 
@@ -618,6 +706,7 @@ An empty answer is accepted only for a text question with `promptOptional: true`
 | `/api/agents/:id/tools/:name`                 | DELETE             |
 | `/api/channels`                               | GET, POST          |
 | `/api/channels/:id`                           | GET, PATCH, DELETE |
+| `/api/channels/:id/context`                   | GET                |
 | `/api/channels/:id/instructions`              | GET                |
 | `/api/channels/:id/usage`                     | GET                |
 | `/api/channels/:id/handoff`                   | GET                |
@@ -631,7 +720,7 @@ An empty answer is accepted only for a text question with `promptOptional: true`
 
 The `GET /api/channels/:id` response includes conversation `usage`. Add `inputTokens`, `cacheReadTokens` and `cacheWriteTokens` to get all prompt tokens. The first field counts only uncached input. Each assistant message with usage reports `input`, `cacheRead`, `cacheWrite` and `output`. Both levels include `totalTokens` and `cost`. A provider may omit a cache breakdown or have no price in the model registry.
 
-`GET /api/channels/:id/instructions` returns [RecordedInstructions](../plugins/chat/contract.ts) for the host owner and paired owner devices. `prompt` is the active system text reconstructed from saved context. `toolMenu` is the recorded tool section. Both are strings, empty when absent. This endpoint sends `Cache-Control: no-store`. Guest access to the discussion or transcript does not grant access. See [Agent instructions](chat-and-voice.md#inspect-agent-instructions) before copying a response.
+`GET /api/channels/:id/instructions` returns [RecordedInstructions](../plugins/chat/contract.ts) for the host owner and paired owner devices. Select a saved request with `?request=<id>`. Use `?before=<next>` to page through up to 50 requests at a time. Both accept positive safe integers. The default selects the newest attempt on the page. Unknown, expired or cross-chat IDs return 404. `prompt` is the active system text and `toolMenu` the tool section. The response also lists the sections, masked declarations as JSON strings, nested flags and extension contributions. Bytes and token estimates describe the original text before masking. The host reconstructs the current prompt from context when no records are available, with `request: null`. This endpoint sends `Cache-Control: no-store`. Guest access to the discussion or transcript does not grant access. See [Agent instructions](chat-and-voice.md#inspect-agent-instructions) before copying a response.
 
 `GET /api/channels/:id/usage` returns [UsageReport](../plugins/chat/contract.ts). The `context` object contains estimated tokens used, the model window, background and blocking thresholds, and estimated parts. The thresholds apply the conversation's saved compaction settings and selected model's overrides. Unknown limits and unavailable thresholds are null. Disabled compaction makes both thresholds null; a zero background budget makes `background` null. The `workspace` array aggregates saved replies by UTC day, project, model, machine and scope (`chat`, `helper` or `other`). Each row includes tokens, estimated USD cost and the number of replies with unavailable prices. The response excludes prompt bodies.
 
@@ -647,22 +736,29 @@ When marking a reply read, send `POST /api/channels/:id/read?at=<lastMessageAt>`
 
 ## Skills and tools
 
-| Route                          | Methods            |
-| ------------------------------ | ------------------ |
-| `/api/tools`                   | GET                |
-| `/api/skills`                  | GET, POST          |
-| `/api/skills/:slug`            | GET, PATCH, DELETE |
-| `/api/skills/project/:agentId` | GET, PUT           |
+| Route                            | Methods            |
+| -------------------------------- | ------------------ |
+| `/api/tools`                     | GET                |
+| `/api/skills`                    | GET, POST          |
+| `/api/skills/:slug`              | GET, PATCH, DELETE |
+| `/api/skills/project/:agentId`   | GET, PUT           |
+| `/api/skills/templates/:agentId` | GET                |
 
 `POST /api/skills` creates a saved skill and returns 201. An existing `slug` returns 409 and leaves that skill unchanged. Use `PATCH /api/skills/:slug` to edit it.
 
 `GET /api/skills/project/:agentId` lists eligible local files with `slug`, `revision`, `summary`, `instructions` and `enabled`. PUT sends `slug`, `revision` and a boolean `enabled` and returns `{"ok":true}`. Repeat GET to refresh the list. When enabling, a stale revision or a saved skill with the same slug returns 409. [Project skills](connections-and-skills.md#project-skills)
+
+`GET /api/skills/templates/:agentId` lists readable [prompt templates](connections-and-skills.md#prompt-templates). Pass `profileId` when choosing a profile for a new project chat. For an existing chat, pass `channelId`. A mismatched conversation or profile returns 403. To use a template, send its `slug` as `skillSlug` and its `template.revision` as `templateRevision` with the message. An outdated revision returns 409.
+
+The two project lists return empty arrays for absent or excluded directories. A directory read failure returns 503 with a retry message.
 
 Skill creation and updates accept independent optional booleans `discoverable` and `shareWithPeers`. New skills default to `false` for both. PATCH preserves omitted fields. An empty `agentIds` list targets all workspaces. Discovery offers the slug and summary or title to eligible user chats with `load_skill` enabled. Only `shareWithPeers` permits listing a skill on an exposed agent's public card or requesting it through A2A. [Skill visibility](connections-and-skills.md#choose-who-can-use-a-skill)
 
 ## Approvals and audit
 
 `GET /api/approvals?status=pending` lists up to 200 requests. Add `channelId` for all pending requests in one chat. Use the request’s `id` for `POST /api/approvals/:id/decide`. A later response in the same run can reuse `toolCallId`. Retrying an earlier decision leaves the later request pending. After a workspace copy or recovery, fetch pending requests again. A relocated file request gets a new ID.
+
+A request that requires individual confirmation accepts only `allow_once` or `deny`. This includes an action awaiting review when an administrator locks `askFirst` to true. A broader decision returns 409, leaves the request pending and saves no rule.
 
 `POST /api/approval-rules` accepts `toolName`, a `decision` of `allow`, `ask` or `deny`, and optional `agentId` and `scopePattern`. Both optional fields default to `*`. An explicit blank pattern returns 400. For local `bash` rules, the host also rejects uppercase letters, embedded whitespace, slashes and [program names that require the exact command](../plugins/approvals/command-scope.ts). For `git status`, use the request’s `scope` as the pattern. `git*` can match `git-lfs` but misses the command digest.
 
@@ -674,7 +770,7 @@ A `running` row can include `runningTools`, the number of calls the host sees ex
 
 `steering` and `followUps` count pending messages for this chat alone. A `timer` row may include `wakeAt`, the earliest known wake time in Unix milliseconds. Use `?agentId=ID` to select a project or profile. A parent outside the result appears as `null`. The response omits prompts, workflow inputs, tool arguments and signal payloads. Settled work leaves this list.
 
-`GET /api/audit` lists recent events, newest first. It accepts an optional `agentId` and numeric `limit`. The filter matches the event’s recorded agent or the profile used by its project chat. After chat deletion, only the recorded agent ID can match. The host defaults to 200 rows, rounds finite limits down and clamps them to 1–1,000. An empty or nonnumeric limit uses the default. `GET /api/audit/export.csv` returns up to 1,000 recent events across all workspaces, independently of the filters in the app.
+`GET /api/audit` lists recent events, newest first. Events with the same timestamp appear in reverse insertion order, including in CSV exports. It accepts an optional `agentId` and numeric `limit`. The filter matches the event’s recorded agent or the profile used by its project chat. After chat deletion, only the recorded agent ID can match. The host defaults to 200 rows, rounds finite limits down and clamps them to 1–1,000. An empty or nonnumeric limit uses the default. `GET /api/audit/export.csv` returns up to 1,000 recent events across all workspaces, independently of the filters in the app. The `approvals` plugin’s effective `maxAuditRows` caps both responses. When `allowAuditExport` is false the CSV endpoint returns 403.
 
 | Route                       | Methods                                                                                                                                       |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -747,7 +843,7 @@ Read `isolateWorkspaces` from `GET /api/bootstrap`. When true, include `channelI
 
 | Endpoint                          | Use                                                                                                                                                                                                                                                                                                      |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/ws/objects`                     | Live host and paired-device objects. Each session has separate handles. Use the [object client](../../../packages/spine/docs/live-application.md#connect-a-second-process) after authentication.                                                                                                         |
+| `/ws/objects`                     | Live host and paired-device objects. Each session has separate handles. Use the [object client](../../../packages/kit/docs/live-application.md#connect-a-second-process) after authentication.                                                                                                           |
 | `/ws/events`                      | Live text, approvals, model sign-in, tool registration, conversations and computer activity. The browser validates each frame against the [shared event schema](../src/contracts/workspace-events.ts) before updating chat. Unknown event types and incomplete frames are ignored.                       |
 | `/ws/events?sequence=1`           | Same authorization and events, wrapped as `{ "sequence": 1, "event": … }`. Numbers restart at 1 on each connection. Ignore duplicates and refresh the current view on a gap or reconnect. Slow clients with at least 4 MiB queued are disconnected. Never retry a write to repair a missed notification. |
 | `/ws/computers/:agentId/terminal` | Interactive shell input, terminal output, resize and reset.                                                                                                                                                                                                                                              |
@@ -823,14 +919,36 @@ The A2A endpoint accepts `SendMessage`, `GetTask` and `CancelTask` over JSON-RPC
 
 ## Widget history
 
-An eligible HTML preview adds `widget: true` to the text response. Use the [`chat.widget` contract](../plugins/attachments/contract.ts) with an attachment ID on `/ws/objects`. The HTTP fallback uses `/api/attachments/:id/widget`. Host sessions and paired owners may access the file. Guest grants never include widget state.
+An eligible HTML preview adds `widget: true` to the text response. Use the [`chat.widget` contract](../plugins/attachments/contract.ts) with an attachment ID on `/ws/objects`. The HTTP fallback uses `/api/attachments/:id/widget`. Host sessions and paired owners may access the file. These history and restore operations require owner access. A separate widget grant enables [live widget sync](#live-widget-sync).
 
 - `GET` returns the file `version`, connection count `viewers`, up to 30 `files`, current `json`, state `revision`, and `history` metadata. For a file without saved data, `copyFrom` identifies the closest older version with data in the same chat and widget. Otherwise it is `null`. A new file starts at revision zero with `"{}"`. The initial file page contains the newest versions in the same chat and widget ID.
-- `POST` takes `{ "method": "save", "input": { "expected": 0, "json": "{\"count\":1}" } }`. Send the last observed state revision in `expected`. The host accepts a JSON string up to 16,384 characters. Success returns the new revision.
+- `POST` takes `{ "method": "save", "input": { "expected": 0, "json": "{\"count\":1}" } }`. Send the last observed state revision in `expected`. The host accepts up to 1 MiB of UTF-8 JSON for each saved value. Success returns the new revision. Allow 4 MiB plus 64 KiB for the request envelope with two escaped values, metadata and presence. Use the same limit on the object socket.
 - A plain `save` requires the current revision. To reconcile changes from another window, include `previous`, the JSON string the frame last loaded or successfully submitted. The host applies changes to independent object fields in the current state. Lists count as one field. Overlapping edits, a gap of 32 or more revisions, an intervening restore or an oversized merge return HTTP 409. Read the latest value after a merge.
 - `restore` takes `{ expected, from }`. It appends the value at `from` to the current file. Both restore and plain save refuse a stale revision with HTTP 409.
 - `copyState` takes the `{ id, version, revision }` from `copyFrom` after an owner chooses to copy. The host checks the source again and appends revision 1 only if the destination still has no state. A mismatch returns HTTP 409. The two files stay independent.
 - `earlier` takes `{ before }` and returns up to 30 older files. Use the smallest file version on the current page.
+
+### Live widget sync
+
+Use `/api/attachments/:id/widget/live` as an owner or append `/resources/attachments/:id/widget` to the authorized guest discussion route. A `GET` returns the checked HTML and filename. The `attachments` resource grant covers a single widget. Use the [packet schemas](../plugins/attachments/contract.ts) for `POST`.
+
+1. Open with `{tab}` using a fresh UUID v4. The host replies with `self`, `people`, `token`, `revision` and current `json`.
+2. Send `{tab, token, revision}` to refresh. The host returns `json` when the revision changes. Attach `presence` with an optional normalized `cursor`, `selection` and `json` value. The serialized presence value can use up to 4 KiB of UTF-8 JSON. Each live room accepts 32 participants. Presence expires after six seconds without a refresh. Send `leave: true` when leaving.
+3. Editors may include `save: {expected, previous, json}` with the base revision, last known serialized value and proposed replacement. The host merges independent changes. Use the returned revision and value for the next edit.
+
+An exact retry can confirm a change already in the current state. If another editor changed the same field and returned it to the earlier value, the host rejects a stale save. HTTP 409 means the audience or data changed. Stop and review the new state before writing again.
+
+### Widget action requests
+
+Use `POST /api/attachments/:id/widget/actions` from the host browser only. Paired devices and guests cannot serve action requests. A [packet](../plugins/attachments/contract.ts) holds at most 16 KiB. The browser keeps a private UUID v4 in `session` for this run. The agent sees a separate temporary handle. Keep the private ID outside the frame.
+
+1. After the owner enables actions, send `{session, action: "enable", actions}`. Send an empty `actions` array to allow reviewed inspection and edits only. Each entry in `actions` has a unique `name`, `input` type and `output` type. One tab can serve each file with at most 32 enabled files per host.
+2. Send `{session, action: "poll"}` every second. A reply is `{}` or includes a `request`. Named actions have `{id, name, value, running}`. For `{id, review, text, running}` follow the review flow below. A file can have one outstanding request. It expires after 60 seconds.
+3. Show the action and input to the owner. Send `{session, action: "run", id}` or `{session, action: "decline", id}` for that decision. Dispatch to the [registered handler](ui-extensions.md#register-an-action-for-the-agent) only after a successful run reply with a matching ID and `running: true`. A poll cannot authorize dispatch.
+4. Send `{session, action: "result", id, value}` or `{session, action: "failed", id}`. If access changes, the request expires or a reply is lost, stop and check the widget before starting a new request. Replaying a decision or result returns HTTP 409.
+5. Send `{session, action: "stop"}` when closing, changing handlers or disabling actions. The session also expires after ten seconds of inactivity. Download offers stay in the browser.
+
+For [inspection and edits](ui-extensions.md#inspect-or-edit-an-enabled-chat-widget), present the exact `text` outside the frame. For `review` values `source`, `state` and `changes`, the owner’s `run` approves that text or applies the edit against its original revision. No handler or result packet is involved. For `display`, request a report from the frame and freeze its JSON before showing it. If approved, send `{session, action: "display", id, text}` with that exact JSON string. It contains integer `width` and `height`, boolean `visible` and the `errors` list. A `decline` ends any unapproved request.
 
 ## Attachment previews
 
@@ -842,7 +960,7 @@ The owner uses `/api/channels/:channelId/notes` on a user-started chat. The gues
 
 The server checks access on each request inside the database transaction. A group operation accepts a `POST` body of up to 65,536 bytes. Malformed UTF-8, invalid JSON, nonfinite numbers and invalid operations return 400. Oversized bodies return 413. If a concurrent edit wins, the server returns 409. Reload the group before revising your change.
 
-Add `?live=` to GET for a snapshot with `kind`, `token` and `value`. Send `?live=TOKEN` to request a delta. Include `&textEdits=1` if your client can apply string splices using UTF-16 offsets. Omitting it keeps whole-string replacements. A delta includes `kind`, `base`, `token` and `edits`. Apply the [JSON edits](../../../packages/spine/README.md#connect-a-live-view) only when `base` matches your last token. Otherwise request a snapshot. Access checks apply even to empty updates.
+Add `?live=` to GET for a snapshot with `kind`, `token` and `value`. Send `?live=TOKEN` to request a delta. Include `&textEdits=1` if your client can apply string splices using UTF-16 offsets. Omitting it keeps whole-string replacements. A delta includes `kind`, `base`, `token` and `edits`. Apply the [JSON edits](../../../packages/kit/README.md#connect-a-live-view) only when `base` matches your last token. Otherwise request a snapshot. Access checks apply even to empty updates.
 
 Owner reads include an `audience` string. For an owner `add` or `edit`, send that string with the revision to reject a change in effective sharing with HTTP 409. The browser sends it when it syncs offline drafts. An owner `add` can include a lowercase UUID v4 in `localId`. Duplicate IDs return 409. Guests cannot set either field.
 
@@ -871,7 +989,7 @@ On a non-private group only the owner sees `members` with each invitation's `id`
 
 ### Live document sync
 
-Send `POST` to the [Notes route](#notes) with `?document=ID`. Use the same authentication and origin as for the group. The [wire schema](../plugins/notes/document-contract.ts) accepts up to 512 KiB per request. Use one outstanding request per editor.
+Send `POST` to the [Notes route](#notes) with `?document=ID`. Use the same authentication and origin as for the group. The [wire schema](../plugins/notes/document-contract.ts) accepts up to 12 MiB plus 64 KiB per request to accommodate JSON escaping. Each intermediate and final document must fit within 2,097,152 UTF-16 units, including after rebasing. Use one outstanding request per editor.
 
 1. Open with `{"tab":"<lowercase UUID v4>"}`. Generate a fresh ID per editor. The reply includes `text`, `id`, `title`, `version`, `token`, `clientID`, `agent`, `access`, `author` and `people`.
 2. Poll with `{tab, version, token}` from the last confirmation. Optionally include `cursor: {anchor, head}`. Positions count UTF-16 units in text with LF line breaks. The response replaces `text` with ordered `updates` since that version. An update contains `clientID` and `changes`.
@@ -888,4 +1006,4 @@ See the [client session](../plugins/notes/web/live-session.ts), [host protocol](
 
 On a managed Linux desktop, local bootstrap includes `backgroundHost` with the value `desktop` or `service`. Only the local owner can send `POST /api/installation/background` with one field, `action`. Use `enable` from the desktop to start the login service, `disable` from the service to stop it and cancel automatic startup, or `stop` from either to stop without changing the preference. A 202 response acknowledges the request before shutdown. If `restarting` is true, wait for reconnection and check bootstrap again. A paired device gets 403. A conflicting change gets 409.
 
-When the host advertises `managedInstallation` in bootstrap, `POST /api/installation` accepts an `action` of `restart`, `update`, `remove`, `backup` or `erase`. Only the interactive local host can approve in the terminal. A competing request receives 409. Cancellation returns 200 and approval returns 202 before shutdown. The response includes `restarting: true` for a restart or update. It acknowledges the request before the result is known. Wait for the event socket to reconnect before reloading the page. Check the host terminal for the final result. No caller can specify a filesystem path or update URL.
+When the host advertises `managedInstallation` in bootstrap, `POST /api/installation` accepts an `action` of `restart`, `update`, `rollback`, `remove`, `backup` or `erase`. Only the interactive local host can approve in the terminal. A competing request receives 409. Cancellation returns 200 and approval returns 202 before shutdown. The response includes `restarting: true` for a restart, update or rollback. It acknowledges the request before the result is known. Wait for the event socket to reconnect before reloading the page. Check the host terminal for the final result. No caller can specify a filesystem path or update URL.

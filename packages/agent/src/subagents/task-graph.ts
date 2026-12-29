@@ -1,14 +1,14 @@
 import { errorMessage } from "../errors.ts";
-import { notifyObserver } from "@tome/spine/observer";
+import { notifyObserver } from "@tome/kit/observer";
 import type { AssistantMessage } from "@tome/ai";
-import { BACKGROUND_CONTEXT, type Context, withoutAbortSignal } from "@tome/spine/context";
-import { randomUUID, raceWithAbort } from "@tome/spine/platform";
+import { BACKGROUND_CONTEXT, type Context, withoutAbortSignal } from "@tome/kit/context";
+import { randomUUID, raceWithAbort } from "@tome/kit/platform";
 import { defineState } from "../conversations/state.ts";
 import type { AgentBlueprint } from "../extensions/agent-definitions.ts";
 import type { AgentRuntime, Conversation } from "../runtime/agent-runtime.ts";
 import type { AgentChange } from "../agents/agent-options.ts";
 import type { ConversationId } from "../conversations/record-ids.ts";
-import type { JsonObject } from "@tome/spine/json";
+import type { JsonObject } from "@tome/kit/json";
 import type { ToolRegistration } from "../tools/tool-execution.ts";
 import type { UserInput } from "../conversations/conversation-records.ts";
 import { snapshotAgent, listSubagents, spawnSubagent, type SubagentHandle } from "./subagent-lifecycle.ts";

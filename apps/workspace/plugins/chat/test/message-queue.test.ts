@@ -1,5 +1,6 @@
 import { contentText, fauxAssistantMessage, fauxToolCall } from "@tome/ai";
 import { expect, it } from "vitest";
+import { requestHash } from "../server/message-receipts.js";
 import { startServer, waitFor } from "../../../test/host/fixtures/test-server.js";
 
 it("lists admitted inputs once, without expanding private context or treating them as delivered", async () => {
@@ -303,4 +304,69 @@ it("lets the sender take back only waiting inputs, even after a lost receipt", a
 		{ submissionId: kept.submissionId, status: "unanswered", fromOwner: true },
 	]);
 	expect((await retract(kept.submissionId)).status).toBe(409);
+});
+
+it("returns unsent work when Stop interrupts a hook after the answer", async () => {
+	const {
+		server: { runtime, db },
+		faux,
+	} = await startServer();
+	let finishing = false;
+	const release = Promise.withResolvers<void>();
+	runtime.reloadExtensions([
+		{
+			name: "wait-after-answer",
+			hooks: {
+				async afterRun(_summary, api) {
+					finishing = true;
+					api.signal.addEventListener("abort", () => release.resolve(), { once: true });
+					await release.promise;
+					api.signal.throwIfAborted();
+				},
+			},
+		},
+	]);
+	const chat = await runtime.createChannel({ agentId: "agent-tome", approvalMode: "ask_always" });
+	faux.setResponses([
+		fauxAssistantMessage([fauxToolCall("write", { path: "poster.html", content: "poster" }, { id: "poster" })]),
+		fauxAssistantMessage("Printed the poster."),
+		fauxAssistantMessage("Started over."),
+	]);
+	try {
+		await runtime.sendMessage(chat.id, { content: "Make a poster." });
+		const approval = await waitFor(
+			async () => (await db.approvals.list({ channelId: chat.id, status: "pending" }))[0],
+		);
+		await runtime.sendMessage(chat.id, { content: "Then draft a note.", delivery: "followUp" });
+		await runtime.sendMessage(chat.id, { content: "Print it now.", delivery: "steer" });
+		await runtime.decideApproval(approval.id, "allow_once");
+		await waitFor(async () => finishing || undefined);
+		await runtime.sendMessage(chat.id, { content: "Send the note.", delivery: "followUp" });
+		await runtime.stopChannel(chat.id);
+	} finally {
+		release.resolve();
+	}
+	await waitFor(async () => !(await runtime.isChannelRunning(chat.id)) || undefined);
+	const stopped = await runtime.getChannelDetail(chat.id);
+	expect(stopped?.messages.at(-1)?.content).toBe("Printed the poster.");
+	expect(stopped?.messageQueue).toMatchObject([
+		{ content: "Then draft a note.", status: "unanswered" },
+		{ content: "Send the note.", status: "unanswered" },
+	]);
+	await runtime.sendMessage(chat.id, { content: "Start again." });
+	await waitFor(async () => !(await runtime.isChannelRunning(chat.id)) || undefined);
+	expect(await runtime.getChannelDetail(chat.id)).not.toHaveProperty("messageQueue");
+});
+
+it("recognizes saved message receipts despite key order and omitted draft fields", () => {
+	const label = "é";
+	const draft = {
+		tools: ["b", "a"],
+		body: { [label]: "é", 10: "b", ["__proto__"]: "text", 2: "a" },
+		machine: undefined,
+	};
+	const receipt = requestHash(draft);
+	expect(receipt).toBe("0fcbb4437351a6160c961525d262959ea0632e1ac304637ac8f67ffa5bd51291");
+	expect(requestHash({ body: { ...draft.body }, tools: draft.tools })).toBe(receipt);
+	expect(requestHash({ ...draft, tools: ["a", "b"] })).not.toBe(receipt);
 });

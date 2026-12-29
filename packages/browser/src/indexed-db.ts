@@ -1,5 +1,5 @@
 import type { Database, Sqlite3Static } from "@sqlite.org/sqlite-wasm";
-import type { SqliteDatabase } from "@tome/spine/sqlite";
+import type { SqliteDatabase } from "@tome/kit/sqlite";
 import { acquireDatabase, queuedDatabase, type BrowserSqliteOptions } from "./sqlite-connection.ts";
 
 const chunkSize = 64 * 1024;

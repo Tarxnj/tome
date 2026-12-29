@@ -1,9 +1,9 @@
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
-import { definePlugin, PluginHost } from "@tome/spine";
-import { defineObject, sqliteObject, openObject } from "@tome/spine/objects";
-import { openJobs } from "@tome/spine/jobs";
-import { openChangeFeed, openMirror } from "@tome/spine/sqlite";
-import { createFetchHandler, fetchObject } from "@tome/spine/http/fetch";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
+import { definePlugin, PluginHost } from "@tome/kit";
+import { defineObject, sqliteObject, openObject } from "@tome/kit/objects";
+import { openJobs } from "@tome/kit/jobs";
+import { openChangeFeed, openMirror } from "@tome/kit/sqlite";
+import { createFetchHandler, fetchObject } from "@tome/kit/http/fetch";
 import { defineTable } from "@tome/tables";
 import { openBrowserRuntime, openIndexedDbSqlite, openOpfsSqlite } from "@tome/browser";
 import {

@@ -1,4 +1,4 @@
-import { clampThinkingLevel } from "../../model-registry.ts";
+import { clampThinkingLevel } from "../../internal/thinking.ts";
 import type {
 	Api,
 	Model,

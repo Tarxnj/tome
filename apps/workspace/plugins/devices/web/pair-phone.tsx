@@ -21,7 +21,7 @@ function Countdown({ code }: { code: PairingCode }) {
 				<strong className="font-mono text-2xl tracking-widest">{code.code}</strong>
 			</div>
 			<p className="text-xs tabular-nums text-muted-foreground">
-				{t("Expires in")} {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}
+				{t("Expires in {time}", { time: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` })}
 			</p>
 		</div>
 	);

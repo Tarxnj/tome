@@ -4,7 +4,7 @@
 
 Source: [`packages/ai/src/compat.ts`](../../../packages/ai/src/compat.ts).
 
-369 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+374 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -184,6 +184,9 @@ Source: [`packages/ai/src/compat.ts`](../../../packages/ai/src/compat.ts).
 | [`OpenAIResponsesCompat`](../declarations/ai/providers/compat-schema.md#symbol-openairesponsescompat) | type | interface | `OpenAIResponsesCompat` |
 | [`OpenAIResponsesOptions`](../declarations/ai/api/shared/options.md#symbol-openairesponsesoptions) | type | interface | `OpenAIResponsesOptions` |
 | [`OpenRouterRouting`](../declarations/ai/providers/compat-schema.md#symbol-openrouterrouting) | type | interface | `OpenRouterRouting` |
+| [`PromptCacheWarmRequest`](../declarations/ai/prompt-cache-warmer.md#symbol-promptcachewarmrequest) | type | interface | `PromptCacheWarmRequest` |
+| [`PromptCacheWarmer`](../declarations/ai/prompt-cache-warmer.md#symbol-promptcachewarmer) | runtime, type | class | `PromptCacheWarmer` |
+| [`PromptCacheWarmerOptions`](../declarations/ai/prompt-cache-warmer.md#symbol-promptcachewarmeroptions) | type | interface | `PromptCacheWarmerOptions` |
 | [`Provider`](../declarations/ai/model-registry.md#symbol-provider) | type | interface | `Provider` |
 | [`ProviderAuth`](../declarations/ai/auth/auth-provider.md#symbol-providerauth) | type | interface | `ProviderAuth` |
 | [`ProviderAuthInteraction`](../declarations/ai/auth/auth-provider.md#symbol-providerauthinteraction) | type | type | `ProviderAuthInteraction` |
@@ -193,6 +196,7 @@ Source: [`packages/ai/src/compat.ts`](../../../packages/ai/src/compat.ts).
 | [`ProviderId`](../declarations/ai/model-types.md#symbol-providerid) | type | type | `ProviderId` |
 | [`ProviderImages`](../declarations/ai/provider-options.md#symbol-providerimages) | type | interface | `ProviderImages` |
 | [`ProviderImagesOptions`](../declarations/ai/provider-options.md#symbol-providerimagesoptions) | type | type | `ProviderImagesOptions` |
+| [`ProviderMetadata`](../declarations/ai/model-registry.md#symbol-providermetadata) | type | interface | `ProviderMetadata` |
 | [`ProviderRequestOptions`](../declarations/ai/provider-options.md#symbol-providerrequestoptions) | type | interface | `ProviderRequestOptions` |
 | [`ProviderResponse`](../declarations/ai/provider-options.md#symbol-providerresponse) | type | interface | `ProviderResponse` |
 | [`ProviderStreamOptions`](../declarations/ai/provider-options.md#symbol-providerstreamoptions) | type | type | `ProviderStreamOptions` |
@@ -255,8 +259,8 @@ Source: [`packages/ai/src/compat.ts`](../../../packages/ai/src/compat.ts).
 | [`appendAssistantMessageDiagnostic`](../declarations/ai/utils/diagnostics.md#symbol-appendassistantmessagediagnostic) | runtime | function | `appendAssistantMessageDiagnostic` |
 | [`azureOpenAIResponsesApi`](../declarations/ai/api/azure/responses.lazy.md#symbol-azureopenairesponsesapi) | runtime | value | `azureOpenAIResponsesApi` |
 | [`bedrockConverseStreamApi`](../declarations/ai/api/bedrock/converse-stream.lazy.md#symbol-bedrockconversestreamapi) | runtime | value | `bedrockConverseStreamApi` |
-| [`calculateCost`](../declarations/ai/model-registry.md#symbol-calculatecost) | runtime | function | `calculateCost` |
-| [`clampThinkingLevel`](../declarations/ai/model-registry.md#symbol-clampthinkinglevel) | runtime | function | `clampThinkingLevel` |
+| [`calculateCost`](../declarations/ai/internal/usage.md#symbol-calculatecost) | runtime | function | `calculateCost` |
+| [`clampThinkingLevel`](../declarations/ai/internal/thinking.md#symbol-clampthinkinglevel) | runtime | function | `clampThinkingLevel` |
 | [`cleanupSessionResources`](../declarations/ai/session-resources.md#symbol-cleanupsessionresources) | runtime | function | `cleanupSessionResources` |
 | [`collapseSystemMessages`](../declarations/ai/utils/transcript.md#symbol-collapsesystemmessages) | runtime | function | `collapseSystemMessages` |
 | [`complete`](../declarations/ai/compat.md#symbol-complete) | runtime | function | `complete` |
@@ -308,7 +312,7 @@ Source: [`packages/ai/src/compat.ts`](../../../packages/ai/src/compat.ts).
 | [`getOverflowPatterns`](../declarations/ai/utils/overflow.md#symbol-getoverflowpatterns) | runtime | function | `getOverflowPatterns` |
 | [`getPromptCacheTtlMs`](../declarations/ai/cache-warming.md#symbol-getpromptcachettlms) | runtime | function | `getPromptCacheTtlMs` |
 | [`getProviders`](../declarations/ai/compat.md#symbol-getproviders) | runtime | value | `getProviders` |
-| [`getSupportedThinkingLevels`](../declarations/ai/model-registry.md#symbol-getsupportedthinkinglevels) | runtime | function | `getSupportedThinkingLevels` |
+| [`getSupportedThinkingLevels`](../declarations/ai/internal/thinking.md#symbol-getsupportedthinkinglevels) | runtime | function | `getSupportedThinkingLevels` |
 | [`getSystemMessageText`](../declarations/ai/utils/text.md#symbol-getsystemmessagetext) | runtime | function | `getSystemMessageText` |
 | [`getToolStateChanges`](../declarations/ai/utils/transcript.md#symbol-gettoolstatechanges) | runtime | function | `getToolStateChanges` |
 | [`googleGenerativeAIApi`](../declarations/ai/api/google/generative-ai.lazy.md#symbol-googlegenerativeaiapi) | runtime | value | `googleGenerativeAIApi` |
@@ -369,6 +373,7 @@ Source: [`packages/ai/src/compat.ts`](../../../packages/ai/src/compat.ts).
 | [`streamSimpleOpenAICodexResponses`](../declarations/ai/provider-streams.md#symbol-streamsimpleopenaicodexresponses) | runtime | value | `streamSimpleOpenAICodexResponses` |
 | [`streamSimpleOpenAICompletions`](../declarations/ai/provider-streams.md#symbol-streamsimpleopenaicompletions) | runtime | value | `streamSimpleOpenAICompletions` |
 | [`streamSimpleOpenAIResponses`](../declarations/ai/provider-streams.md#symbol-streamsimpleopenairesponses) | runtime | value | `streamSimpleOpenAIResponses` |
+| [`supportsPromptCacheWarming`](../declarations/ai/prompt-cache-warmer.md#symbol-supportspromptcachewarming) | runtime | function | `supportsPromptCacheWarming` |
 | [`toToolDeclaration`](../declarations/ai/utils/transcript.md#symbol-totooldeclaration) | runtime | function | `toToolDeclaration` |
 | [`tomeMessagesApi`](../declarations/ai/api/tome/messages.lazy.md#symbol-tomemessagesapi) | runtime | value | `tomeMessagesApi` |
 | [`unregisterApiProviders`](../declarations/ai/compat.md#symbol-unregisterapiproviders) | runtime | function | `unregisterApiProviders` |

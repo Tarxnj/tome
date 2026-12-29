@@ -1,12 +1,7 @@
-import { BACKGROUND_CONTEXT, type Context } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT, type Context } from "@tome/kit/context";
 import type { DurableEngine, TaskTree, TaskGraph, TaskNode } from "@tome/core/engine";
-import {
-	watchSnapshots,
-	type ObservationFrame,
-	type SnapshotWatchOptions,
-	type SnapshotSource,
-} from "@tome/spine/state";
-import type { NativeWatchHandle } from "@tome/spine/watch";
+import { watchSnapshots, type ObservationFrame, type SnapshotWatchOptions, type SnapshotSource } from "@tome/kit/state";
+import type { NativeWatchHandle } from "@tome/kit/watch";
 import type { DocumentIdentity, DocumentQuery } from "./documents/document-contracts.ts";
 import { documentKey, matchesDocument } from "./documents/document-records.ts";
 import { withPending, includePending, type ObservedDocument } from "./documents/pending-writes.ts";
@@ -208,5 +203,5 @@ export {
 	type ObservationCursor,
 	type ObservationFrame,
 	type SnapshotWatchOptions,
-} from "@tome/spine/state";
+} from "@tome/kit/state";
 export type { TaskTree, TaskNode, TaskBlockedReason } from "@tome/core/engine";

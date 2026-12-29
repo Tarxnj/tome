@@ -276,7 +276,8 @@ it("keeps guest access scoped to authorized discussions through retries, role ch
 			return { response };
 		};
 		const feed = await initialFeed.json();
-		expect(Object.keys(feed).sort()).toEqual(["name", "posts", "role"]);
+		expect(Object.keys(feed).sort()).toEqual(["name", "posts", "resources", "role"]);
+		expect(feed.resources).toEqual([]);
 		expect(feed.posts).toMatchObject([
 			{ author: "Maya", body: "Can you check?", owner: false },
 			{ author: "Owner", body: "Approved text", owner: true },

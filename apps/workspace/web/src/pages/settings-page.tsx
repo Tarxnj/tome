@@ -1,3 +1,5 @@
+import { ManagedSettingsNotice } from "../../../plugins/workspace/web/managed-settings";
+import { PluginSettings } from "../../../plugins/workspace/web/plugin-settings";
 import { workspaceControl } from "@/extensions/workspace-context";
 import { useLabels } from "@/lib/language";
 import { ArrowLeft01Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
@@ -35,14 +37,17 @@ function StandardSettingsSection({ data, navigate, tab }: SettingsSectionProps) 
 			return (
 				<>
 					<h1>{t("Preferences")}</h1>
+					<ManagedSettingsNotice />
 					<EditableDefault settings={data.settings} field="userName" />
 					<CompactSpacing settings={data.settings} />
+					<PluginSettings />
 				</>
 			);
 		case "shortcuts":
 			return (
 				<>
 					<h1>{t("Keyboard shortcuts")}</h1>
+					<ManagedSettingsNotice />
 					<ShortcutList />
 				</>
 			);
@@ -68,7 +73,7 @@ function StandardSettingsSection({ data, navigate, tab }: SettingsSectionProps) 
 			return (
 				<>
 					<DataSettings />
-					{!isPairedDevice() && <DiagnosticsSettings />}
+					{(!isPairedDevice() || data.administration) && <DiagnosticsSettings />}
 				</>
 			);
 		case "extensions":
@@ -111,6 +116,7 @@ export function SettingsPage({
 	const index = useRef<HTMLDivElement>(null);
 	const pane = useRef<HTMLElement>(null);
 	const lastSelection = useRef<HTMLButtonElement | null>(null);
+	const previousTab = useRef(tab);
 	useLayoutEffect(() => {
 		if (detail && pane.current) pane.current.scrollTop = 0;
 		if (tab === "overview") {
@@ -119,9 +125,10 @@ export function SettingsPage({
 				? index.current?.querySelector<HTMLInputElement>('input[type="search"]')
 				: null;
 			(selected?.isConnected ? selected : (search ?? index.current))?.focus();
-		} else if (tab !== "tools") {
+		} else if (tab !== "tools" && previousTab.current !== tab) {
 			pane.current?.focus({ preventScroll: true });
 		}
+		previousTab.current = tab;
 	}, [detail, tab]);
 
 	return (
@@ -141,7 +148,7 @@ export function SettingsPage({
 							onClick={onOverview}
 							aria-label={t("Back to settings")}
 						>
-							<HugeiconsIcon icon={ArrowLeft01Icon} size={17} /> {t("Settings")}
+							<HugeiconsIcon icon={ArrowLeft01Icon} className="rtl:-scale-x-100" size={17} /> {t("Settings")}
 						</button>
 					) : (
 						<h1 className="font-semibold">{t("Settings")}</h1>

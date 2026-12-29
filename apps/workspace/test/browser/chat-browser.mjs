@@ -22,12 +22,20 @@ import { checkBranches } from "../../plugins/chat/test/chat-branches.browser.mjs
 import { checkFileDiff } from "../../plugins/coding/test/file-diff.browser.mjs";
 import { checkScriptSteps } from "../../plugins/tools/test/script-steps.browser.mjs";
 import { checkToolProgressAndCode } from "../../plugins/tools/test/tool-progress-and-code.browser.mjs";
-import { collectPage, chromiumOptions, createTomeServer, visitPage, webDistDir } from "./browser-host.mjs";
+import {
+	useSshFixture,
+	collectPage,
+	chromiumOptions,
+	createTomeServer,
+	visitPage,
+	webDistDir,
+} from "./browser-host.mjs";
 
 const dir = await mkdtemp(join(tmpdir(), "tome-browser-"));
 let server;
 let browser;
 let closing;
+const restoreMachines = useSshFixture("studio");
 const cleanup = () => (closing ??= closeTest());
 process.once("SIGINT", () => void cleanup().finally(() => process.exit(130)));
 process.once("SIGTERM", () => void cleanup().finally(() => process.exit(143)));
@@ -55,7 +63,6 @@ try {
 	let transcriptions = 0;
 	const offered = join(dir, "word-count.ts");
 	await copyFile(new URL("../../examples/word-count.mjs", import.meta.url), offered);
-	process.env.TOME_MACHINES = "studio";
 	server = await createTomeServer({
 		offeredExtensions: [offered],
 		port: 0,
@@ -421,6 +428,7 @@ try {
 }
 
 async function closeTest() {
+	restoreMachines();
 	try {
 		await browser?.close();
 	} finally {

@@ -6,7 +6,7 @@ import { InlineCodemodeSandbox, loadQuickJSWasm } from "@tome/codemode";
 import { NodeExecutionEnv } from "@tome/environments";
 import { NestedCallConflict } from "@tome/agent";
 import { Type } from "@tome/ai";
-import { BACKGROUND_CONTEXT as context } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as context } from "@tome/kit/context";
 import { expect, it, vi } from "vitest";
 import { assertWorkerCrash } from "../../../test/fixtures/worker-crash.ts";
 import { formatResult } from "../src/codemode/output.ts";
@@ -528,4 +528,77 @@ it("cancels outstanding calls and closes an owned sandbox when startup throws", 
 	await expect(tool.execute({ code: "return 42" }, scriptHost().makeApi(), context)).rejects.toBe(failure);
 	expect(cancel).toHaveBeenCalledOnce();
 	expect(close).toHaveBeenCalledOnce();
+});
+
+it("samples host limits once for each new script and recovers the original memory cap and deadline", async () => {
+	const first = scriptHost();
+	const limits = vi.fn(async () => ({ timeoutMs: 120_000, memoryLimitBytes: 16 * 1024 * 1024 }));
+	const tool = createCodemodeTool({ models: false, getLimits: limits });
+	const input = { code: "return await tools.ping()" };
+	const api = first.makeApi(true);
+	await expect(tool.execute(input, api, context)).rejects.toThrow("transient storage outage");
+	expect(first.memos.get("codemode.start")).toMatchObject({
+		deadline: api.now() + 120_000,
+		memoryLimitBytes: 16777216,
+	});
+	limits.mockResolvedValue({ timeoutMs: 250, memoryLimitBytes: 8 * 1024 * 1024 });
+	await tool.execute(input, first.makeApi(), context);
+	expect(limits).toHaveBeenCalledTimes(1);
+	const second = scriptHost();
+	const next = second.makeApi();
+	await tool.execute({ code: "return 'ok'" }, next, context);
+	expect(second.memos.get("codemode.start")).toMatchObject({ deadline: next.now() + 250, memoryLimitBytes: 8388608 });
+	expect(limits).toHaveBeenCalledTimes(2);
+});
+
+it("holds runtime host limits below explicit ceilings and rejects invalid overrides before starting", async () => {
+	const script = scriptHost();
+	const api = script.makeApi();
+	const bad = createCodemodeTool({ getLimits: async () => ({ timeoutMs: 0, memoryLimitBytes: NaN }) });
+	await expect(bad.execute({ code: "return 1" }, api, context)).rejects.toThrow("Invalid Code Mode limits");
+	expect(script.memos.has("codemode.start")).toBe(false);
+	const tool = createCodemodeTool({
+		timeoutMs: 5_000,
+		memoryLimitBytes: 16777216,
+		getLimits: async () => ({ timeoutMs: 300_000, memoryLimitBytes: 67108864 }),
+	});
+	await tool.execute({ code: "return 2" }, api, context);
+	expect(script.memos.get("codemode.start")).toMatchObject({ deadline: api.now() + 5000, memoryLimitBytes: 16777216 });
+});
+
+it("retains a static heap limit across a restart with a larger default", async () => {
+	const { makeApi } = scriptHost();
+	const first = createCodemodeTool({ models: false, memoryLimitBytes: 16 * 1024 * 1024 });
+	const input = { code: "return await tools.ping()" };
+	await expect(first.execute(input, makeApi(true), context)).rejects.toThrow("transient storage outage");
+	const restarted = createCodemodeTool({ models: false, memoryLimitBytes: 32 * 1024 * 1024 });
+	const result = await restarted.execute(input, makeApi(), context);
+	expect(result).toMatchObject({
+		isError: false,
+		output: [
+			{ type: "text", text: expect.stringContaining("Script completed") },
+			{ type: "text", text: "pong" },
+		],
+	});
+});
+
+it("refuses to replay a script when its saved heap exceeds the new ceiling", async () => {
+	const { makeApi } = scriptHost();
+	const first = createCodemodeTool({ models: false, memoryLimitBytes: 32 * 1024 * 1024 });
+	const input = { code: "return await tools.ping()" };
+	await expect(first.execute(input, makeApi(true), context)).rejects.toThrow("transient storage outage");
+	const restarted = createCodemodeTool({ models: false, memoryLimitBytes: 16 * 1024 * 1024 });
+	const api = makeApi();
+	const call = vi.spyOn(api, "executeTool");
+	const result = await restarted.execute(input, api, context);
+	expect(result).toMatchObject({
+		isError: true,
+		output: [{ type: "text", text: expect.stringContaining("sandbox changed") }],
+	});
+	expect(call).not.toHaveBeenCalled();
+});
+
+it("refuses invalid static budgets before writing a start record", () => {
+	expect(() => createCodemodeTool({ timeoutMs: NaN })).toThrow(/timeoutMs/);
+	expect(() => createCodemodeTool({ memoryLimitBytes: 0 })).toThrow(/memoryLimitBytes/);
 });

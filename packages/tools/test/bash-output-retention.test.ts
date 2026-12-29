@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createRuntime, defineExtension, ToolResultEntry } from "@tome/agent";
 import { fauxAssistantMessage, fauxToolCall } from "@tome/ai";
-import { BACKGROUND_CONTEXT as context } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as context } from "@tome/kit/context";
 import { err, FileError, getOrThrow, NodeExecutionEnv } from "@tome/environments";
 import { expect, test } from "vitest";
 import { CodingTools, createBashTool, createPowerShellTool } from "../src/index.ts";

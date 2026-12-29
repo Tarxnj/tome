@@ -1,5 +1,5 @@
-import { useLabels } from "@/lib/language";
-import { useMessageLog } from "./message-log";
+import { useLanguage } from "@/lib/language";
+import { useFollowLatest } from "@/lib/use-follow-latest";
 import type { DiscussionPost, DiscussionReader } from "@tome/shared";
 import { useEffect, useRef, useState } from "react";
 
@@ -22,7 +22,7 @@ export function Discussion({
 	addToChat?: (text: string) => void;
 	answer?: string;
 }) {
-	const t = useLabels();
+	const { t, locale } = useLanguage();
 
 	const [draft, setText] = useState(saved?.text ?? "");
 	function setDraft(value: string) {
@@ -36,7 +36,7 @@ export function Discussion({
 	const [error, setError] = useState("");
 	const pending = useRef<{ body: string; nonce: string } | null>(null);
 	const latest = posts.at(-1)?.id;
-	const { log, followLatest } = useMessageLog(latest);
+	const { contentRef, followLatest } = useFollowLatest({ resume: 50 });
 	const bottom = useRef<HTMLDivElement>(null);
 	const reportRef = useRef(report);
 	reportRef.current = report;
@@ -97,73 +97,79 @@ export function Discussion({
 		<>
 			{here.length > 0 && (
 				<p className="truncate px-5 pt-2 text-xs text-muted-foreground" title={here.join(", ")}>
-					<span aria-hidden className="mr-1 inline-block size-1.5 rounded-full bg-emerald-500" />
+					<span aria-hidden className="me-1 inline-block size-1.5 rounded-full bg-emerald-500" />
 					{t("Here now ·")} {here.join(", ")}
 				</p>
 			)}
-			<div role="log" aria-label={t("Shared messages")} className="min-h-24 flex-1 overflow-auto px-5 py-4" {...log}>
-				{posts.length === 0 && (
-					<div className="mx-auto max-w-xs py-8 text-center text-sm text-muted-foreground">
-						<h3 className="mb-1 font-semibold text-foreground">{t("A separate space to talk")}</h3>
-						{t("Posts here go to everyone invited. They do not send instructions to the agent.")}
-					</div>
-				)}
-				{posts.map((post) => (
-					<article key={post.id} className="mb-5 flex items-start gap-3">
-						<span
-							aria-hidden
-							className={
-								"grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold " +
-								(post.owner
-									? "bg-violet-500/15 text-violet-600 dark:text-violet-300"
-									: "bg-teal-500/15 text-teal-700 dark:text-teal-300")
-							}
-						>
-							{[...post.author][0]?.toUpperCase()}
-						</span>
-						<div className="min-w-0 flex-1">
-							<div className="flex items-baseline gap-2 text-xs">
-								<b className="truncate">{post.author}</b>
-								<time
-									className="shrink-0 text-muted-foreground"
-									dateTime={post.createdAt}
-									title={new Date(post.createdAt).toLocaleString()}
-								>
-									{new Date(post.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
-								</time>
-							</div>
-							<p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed wrap-anywhere" dir="auto">
-								{post.body}
-							</p>
-							{readers.some((r) => r.through === post.id) && (
-								<p className="mt-1 text-xs text-muted-foreground break-words">
-									{t("Seen by")}{" "}
-									{readers
-										.filter((r) => r.through === post.id)
-										.map((r) => r.name)
-										.join(", ")}
-								</p>
-							)}
-							{addToChat && !post.owner && (
-								<button
-									className="mt-1 py-1 text-xs font-semibold text-muted-foreground hover:text-foreground"
-									type="button"
-									onClick={() =>
-										addToChat(
-											`${t("Guest suggestion from {author} · shared message #{id}", { author: post.author, id: String(post.id) })}\n${post.body}`.replace(
-												/^/gm,
-												"> ",
-											),
-										)
-									}
-								>
-									{t("Add to private draft")}
-								</button>
-							)}
+			<div
+				role="log"
+				aria-label={t("Shared messages")}
+				className="[overflow-anchor:none] min-h-24 flex-1 overflow-auto px-5 py-4"
+			>
+				<div ref={contentRef}>
+					{posts.length === 0 && (
+						<div className="mx-auto max-w-xs py-8 text-center text-sm text-muted-foreground">
+							<h3 className="mb-1 font-semibold text-foreground">{t("A separate space to talk")}</h3>
+							{t("Posts here go to everyone invited. They do not send instructions to the agent.")}
 						</div>
-					</article>
-				))}
-				<div ref={bottom} aria-hidden className="h-px" />
+					)}
+					{posts.map((post) => (
+						<article key={post.id} className="mb-5 flex items-start gap-3">
+							<span
+								aria-hidden
+								className={
+									"grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold " +
+									(post.owner
+										? "bg-violet-500/15 text-violet-600 dark:text-violet-300"
+										: "bg-teal-500/15 text-teal-700 dark:text-teal-300")
+								}
+							>
+								{[...post.author][0]?.toUpperCase()}
+							</span>
+							<div className="min-w-0 flex-1">
+								<div className="flex items-baseline gap-2 text-xs">
+									<b className="truncate">{post.author}</b>
+									<time
+										className="shrink-0 text-muted-foreground"
+										dateTime={post.createdAt}
+										title={new Date(post.createdAt).toLocaleString(locale)}
+									>
+										{new Date(post.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+									</time>
+								</div>
+								<p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed wrap-anywhere" dir="auto">
+									{post.body}
+								</p>
+								{readers.some((r) => r.through === post.id) && (
+									<p className="mt-1 text-xs text-muted-foreground break-words">
+										{t("Seen by")}{" "}
+										{readers
+											.filter((r) => r.through === post.id)
+											.map((r) => r.name)
+											.join(", ")}
+									</p>
+								)}
+								{addToChat && !post.owner && (
+									<button
+										className="mt-1 py-1 text-xs font-semibold text-muted-foreground hover:text-foreground"
+										type="button"
+										onClick={() =>
+											addToChat(
+												`${t("Guest suggestion from {author} · shared message #{id}", { author: post.author, id: String(post.id) })}\n${post.body}`.replace(
+													/^/gm,
+													"> ",
+												),
+											)
+										}
+									>
+										{t("Add to private draft")}
+									</button>
+								)}
+							</div>
+						</article>
+					))}
+					<div ref={bottom} aria-hidden className="h-px" />
+				</div>
 			</div>
 			{send ? (
 				<form
@@ -192,7 +198,7 @@ export function Discussion({
 						{answer && !draft ? (
 							<button
 								type="button"
-								className="text-left text-xs font-medium text-muted-foreground hover:text-foreground"
+								className="text-start text-xs font-medium text-muted-foreground hover:text-foreground"
 								onClick={() => setDraft(answer)}
 							>
 								{t("Draft from last reply")}

@@ -3,7 +3,7 @@ import { Type, type TSchema } from "typebox";
 import { WebSocket } from "ws";
 import { type DiscordPlace, DiscordIdSchema, DiscordPlaceSchema, trySchema } from "@tome/shared";
 import { appVersion } from "../../../src/app-paths.js";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 
 export const network = {
 	request: (url: string, options: RequestInit) => fetch(url, options),

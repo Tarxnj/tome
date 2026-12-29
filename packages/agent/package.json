@@ -79,6 +79,12 @@
 			"default": "./dist/extensions/watch-node.js"
 		},
 		"./package.json": "./package.json",
+		"./prompts": {
+			"source": "./src/prompts.ts",
+			"types": "./dist/prompts.d.ts",
+			"import": "./dist/prompts.js",
+			"default": "./dist/prompts.js"
+		},
 		"./cli": {
 			"source": "./src/cli.ts",
 			"types": "./dist/cli.d.ts",
@@ -104,7 +110,7 @@
 		"@tome/environments": "0.0.1",
 		"@tome/telemetry": "0.0.1",
 		"typebox": "1.4.9",
-		"@tome/spine": "0.0.1"
+		"@tome/kit": "0.0.1"
 	},
 	"engines": {
 		"node": ">=22.19.0 <26 || >=26.15.1"

@@ -1,5 +1,6 @@
+import { backupOperation } from "./ssh-backup.ts";
 import { createInterface } from "node:readline";
-import { BACKGROUND_CONTEXT, withAbortSignal } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT, withAbortSignal } from "@tome/kit/context";
 import {
 	type FileChange,
 	type FileWatcher,
@@ -37,6 +38,11 @@ async function serve(request: SshRequest) {
 	const controller = new AbortController();
 	active.set(id, controller);
 	try {
+		if (op === "backup") {
+			if (handle !== undefined) throw new Error("Unexpected backup handle.");
+			send({ kind: "return", id, value: { ok: true, value: await backupOperation(cwd, args, controller.signal) } });
+			return;
+		}
 		const target = handle === undefined ? env : resources.get(handle);
 		if (!target) {
 			send({

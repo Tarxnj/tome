@@ -8,7 +8,7 @@ Source: [`packages/tools/src/coding/read.ts`](../../../../../packages/tools/src/
 
 Kind: type.
 
-[Source declaration](../../../../../packages/tools/src/coding/read.ts#L37).
+[Source declaration](../../../../../packages/tools/src/coding/read.ts#L32).
 
 ```ts
 export type ReadToolDetails = {
@@ -18,13 +18,13 @@ export type ReadToolDetails = {
 };
 ```
 
-Referenced declarations: [`TruncationResult`](../../spine/output.md#symbol-truncationresult).
+Referenced declarations: [`TruncationResult`](../../kit/output.md#symbol-truncationresult).
 
 ## Symbol `ReadToolInput`
 
 Kind: type.
 
-[Source declaration](../../../../../packages/tools/src/coding/read.ts#L36).
+[Source declaration](../../../../../packages/tools/src/coding/read.ts#L31).
 
 ```ts
 export type ReadToolInput = Static<typeof parameters>;
@@ -36,21 +36,21 @@ Referenced declarations: [`parameters`](read.md#symbol-parameters).
 
 Kind: type.
 
-[Source declaration](../../../../../packages/tools/src/coding/read.ts#L42).
+[Source declaration](../../../../../packages/tools/src/coding/read.ts#L37).
 
 ```ts
-export type ReadToolOptions = {
+export type ReadToolOptions = FileToolOptions & TruncationOptions & {
 	readonly images?: ImageProcessor;
 };
 ```
 
-Referenced declarations: [`ImageProcessor`](../../images/processor.md#symbol-imageprocessor).
+Referenced declarations: [`FileToolOptions`](tool-paths.md#symbol-filetooloptions), [`ImageProcessor`](../../images/processor.md#symbol-imageprocessor), [`TruncationOptions`](../../kit/output.md#symbol-truncationoptions).
 
 ## Symbol `createReadTool`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/tools/src/coding/read.ts#L192).
+[Source declaration](../../../../../packages/tools/src/coding/read.ts#L188).
 
 ```ts
 export declare function createReadTool(options?: ReadToolOptions): import("@tome/agent").ToolRegistration<Type.TObject<{
@@ -70,7 +70,7 @@ Referenced declarations: [`ReadToolDetails`](read.md#symbol-readtooldetails), [`
 
 Kind: value.
 
-[Source declaration](../../../../../packages/tools/src/coding/read.ts#L26).
+[Source declaration](../../../../../packages/tools/src/coding/read.ts#L21).
 
 ```ts
 declare const parameters: Type.TObject<{

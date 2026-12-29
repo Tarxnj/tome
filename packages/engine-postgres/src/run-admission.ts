@@ -1,4 +1,4 @@
-import { cloneJson } from "@tome/spine/json";
+import { cloneJson } from "@tome/kit/json";
 import {
 	decodeSignalSubscriptions,
 	useApplicationTransactionScope,
@@ -19,7 +19,7 @@ import {
 } from "@tome/core/engine";
 import type { PostgresEngineHost } from "./run-host.ts";
 import { applyRunMigration } from "./run-migration.ts";
-import { toNumber, type PostgresExecutor } from "./database.ts";
+import { toNumber, writeOne, type PostgresExecutor } from "./database.ts";
 import { type PgRunRow, isSettledStatus } from "./engine-records.ts";
 
 export async function migrateRun(
@@ -58,6 +58,7 @@ export async function admitRunTx<I extends EngineJsonValue>(
 		readonly inheritedSupervision?: "drain";
 		readonly cancelReason?: string;
 	},
+	sessionName?: string,
 ): Promise<boolean> {
 	const def = host.resolveWorkflow(options.workflow, options.version);
 	if (!def) {
@@ -81,8 +82,8 @@ export async function admitRunTx<I extends EngineJsonValue>(
 		`INSERT INTO ${host.prefix}runs (
 				run_id, workflow, version, concurrency_key, concurrency_acquired, input_json,
 				trace_json, parent_run_id, parent_close_policy, supervision, signal_schemas_json,
-				definition_revision, cancel_requested, created_at, updated_at, cancel_reason, status, completion_json
-			) VALUES ($1, $2, $3, $4, 0, $5, $6, $7, $8, $9, $10, $12, $13, $11, $11, $14, $15, $16)
+				definition_revision, cancel_requested, created_at, updated_at, cancel_reason, status, completion_json, session_name
+			) VALUES ($1, $2, $3, $4, 0, $5, $6, $7, $8, $9, $10, $12, $13, $11, $11, $14, $15, $16, $17)
 			ON CONFLICT (run_id) DO NOTHING
 			RETURNING run_id`,
 		[
@@ -102,6 +103,7 @@ export async function admitRunTx<I extends EngineJsonValue>(
 			reason ?? null,
 			reason === undefined ? "queued" : "completing",
 			reason === undefined ? null : JSON.stringify({ status: "cancelled", reason }),
+			sessionName ?? null,
 		],
 	);
 	if (!res.rows.length) {
@@ -298,7 +300,9 @@ export async function sendSignal<T extends EngineJsonValue>(
 		if (row.status === "suspended") {
 			const waiting = row.waiting_signals_json ? decodeSignalSubscriptions(row.waiting_signals_json) : [];
 			if (waiting.some((w) => w.signal === options.signal && w.key === options.key)) {
-				await tx.query(
+				await writeOne(
+					tx,
+					"signal wake",
 					`UPDATE ${host.prefix}runs
 						 SET status = 'queued', wake_at = NULL, waiting_signals_json = NULL, updated_at = $1
 						 WHERE run_id = $2 AND status = 'suspended'`,
@@ -336,6 +340,7 @@ export async function requeueFailedRun(
 		});
 		if (resetJournal) {
 			await tx.query(`DELETE FROM ${host.prefix}journal WHERE run_id = $1`, [runId]);
+			await tx.query(`DELETE FROM ${host.prefix}signal_waits WHERE run_id = $1`, [runId]);
 			await tx.query(`UPDATE ${host.prefix}signals SET consumed = 0, consumed_by = NULL WHERE run_id = $1`, [runId]);
 		} else {
 			await tx.query(
@@ -344,10 +349,11 @@ export async function requeueFailedRun(
 			);
 		}
 		await tx.query(`DELETE FROM ${host.prefix}step_attempts WHERE run_id = $1`, [runId]);
-		await tx.query(`DELETE FROM ${host.prefix}signal_waits WHERE run_id = $1`, [runId]);
-		await tx.query(
+		await writeOne(
+			tx,
+			"requeued run",
 			`UPDATE ${host.prefix}runs
-				 SET status = 'queued', output_json = NULL, error_json = NULL, completion_json = NULL,
+				 SET status = 'queued', output_json = NULL, error_json = NULL, completion_json = NULL, session_name = NULL,
 				     cancel_requested = 0, cancel_reason = NULL, reclaim_count = 0,
 				     lease_owner = NULL, lease_expires_at = NULL, wake_at = NULL,
 				     waiting_signals_json = NULL, settled_at = NULL, updated_at = $1

@@ -1,5 +1,5 @@
-import { withoutAbortSignal, type Context } from "@tome/spine/context";
-import { copyJson } from "@tome/spine/json";
+import { withoutAbortSignal, type Context } from "@tome/kit/context";
+import { copyJson } from "@tome/kit/json";
 import { isEngineInterruption } from "../execution/interruption.ts";
 import {
 	SUBMISSION_SETTLED_SIGNAL,

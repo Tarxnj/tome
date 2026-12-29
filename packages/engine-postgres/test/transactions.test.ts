@@ -1,6 +1,6 @@
 import { assertPresent, expectCapability, expectPresent } from "../../../test/expect-present.ts";
 import { createDocuments, defineDocument, documentLifecycle, type ConversationTransaction } from "@tome/agent";
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
 import { PGlite } from "@electric-sql/pglite";
 import { Type } from "typebox";
 import { expect, it } from "vitest";

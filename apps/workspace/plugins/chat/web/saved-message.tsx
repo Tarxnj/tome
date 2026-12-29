@@ -139,10 +139,24 @@ export const SavedMessage = memo(function SavedMessage({
 						)}
 					</div>
 				)}
+				{msg.mentions?.length ? (
+					<p className="max-w-[82%] truncate text-xs text-muted-foreground">
+						{t("Attached context")} · {msg.mentions.map((ref) => ref.name).join(", ")}
+					</p>
+				) : null}
+				{msg.renderedPrompt && (
+					<details className="max-w-full text-xs text-muted-foreground">
+						<summary className="cursor-pointer">{t("Sent prompt")}</summary>
+						<pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted p-3 text-foreground">
+							{msg.renderedPrompt}
+						</pre>
+					</details>
+				)}
 				{msg.content && (
 					<WorkspaceView slot="Message" value={{ author: "user", text: msg.content, streaming: false }}>
 						<div
 							data-chat-message="user"
+							dir="auto"
 							className="max-w-[82%] rounded-2xl bg-accent px-4 py-2.5 text-conversation leading-relaxed text-foreground whitespace-pre-wrap break-words"
 						>
 							{msg.guest && (

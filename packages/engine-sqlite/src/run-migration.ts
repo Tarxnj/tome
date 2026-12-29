@@ -6,7 +6,7 @@ import {
 	type MigrateRunOptions,
 	type WorkflowDefinition,
 } from "@tome/core/engine";
-import type { SqliteExecutor } from "@tome/spine/sqlite";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
 import type { JournalRow, RunRow } from "./engine-records.ts";
 
 export class InvalidWorkflowMigration extends Error {}

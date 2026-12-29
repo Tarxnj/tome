@@ -183,6 +183,9 @@ function StandardSettingsMenu({ data, tab, navigate }: SettingsMenuProps) {
 					)}
 					{link("layout", "Layout", DashboardSquare01Icon, "sidebar navigation panels")}
 					{link("shortcuts", "Keyboard shortcuts", KeyboardIcon, "keys")}
+					{matches(`getting started welcome tour ${t("Guided session")}`) && (
+						<SettingsRow icon={SparklesIcon} label={t("Guided session")} open={() => navigate("/onboarding")} />
+					)}
 				</SettingsGroup>
 				<SettingsGroup label={t("Workspace")}>
 					{link(

@@ -1,6 +1,6 @@
 # Choose and build extensions
 
-Open **Settings → Plugins** to manage the workspace. Use `defineExtension` for agent behavior alone. Use `definePlugin` from `@tome/server/v1` for a service that can also give the agent tools and views. The workspace binds its types to the [reusable host](../../../packages/spine/README.md).
+Open **Settings → Plugins** to manage the workspace. Use `defineExtension` for agent behavior alone. Use `definePlugin` from `@tome/server/v1` for a service that can also give the agent tools and views. The workspace binds its types to the [reusable host](../../../packages/kit/README.md).
 
 Each conversation uses one [profile](desktop.md#switch-profiles) and, optionally, a project. The host runs the agent and stores its conversations. An extension contributes a feature to the host, the agent or one device. Start with the narrowest option that does the job.
 
@@ -13,6 +13,7 @@ Each conversation uses one [profile](desktop.md#switch-profiles) and, optionally
 | Require a one-time decision or block a tool                    | Install an [approval policy](#add-an-approval-policy) on the host                   |
 | Ask tome to create or change a plugin                          | [Manage plugins in a chat](#manage-plugins-in-a-chat)                               |
 | Supply a model or a sign-in option                             | [Add a model provider](#add-a-model-provider) to the plugin’s agent contribution    |
+| Install a plugin with dependencies                             | [Review a Git or npm package](#install-from-git-or-npm)                             |
 | Run trusted JavaScript on the host                             | Offer a standalone module in **Settings → Plugins**                                 |
 | Serve a new API, start a service or replace a built-in feature | Register an `AppExtension` when starting the server                                 |
 
@@ -71,11 +72,52 @@ A draft accepts up to 65,536 characters and 512 KiB of compiled JavaScript. Keep
 
 Import `definePlugin` from [`@tome/server/v1`](../src/extensions/v1.ts). Supply `start` for a service, `agent` for tools and hooks, or both. For a standalone agent, register [extensions](../../../docs/layout.md#choose-an-extension-point) directly with `@tome/agent`. The runtime owner chooses the execution engine at startup.
 
-The [workspace registry](../src/extensions/app-registry.ts) selects features. The [plugin host](../../../packages/spine/src/host/index.ts) checks names, versions and dependencies before starting services. Declare dependencies in `requires`. A missing dependency or a cycle prevents startup. Once all services start, the host publishes their status and shared resources together. If startup fails, it closes the services that started in reverse order.
+The [workspace registry](../src/extensions/app-registry.ts) selects features. The [plugin host](../../../packages/kit/src/host/index.ts) checks names, versions and dependencies before starting services. Declare dependencies in `requires`. A missing dependency or a cycle prevents startup. Once all services start, the host publishes their status and shared resources together. If startup fails, it closes the services that started in reverse order.
 
-For a service that supports live replacement, the [current revision](../../../packages/spine/src/host/plugin-service.ts) keeps handling requests until its replacement is ready. A failed start or save leaves the previous selection active. A successful change sends new requests to the replacement while existing requests and tracked reads finish on the old revision. The [session pool](../../../packages/spine/src/host/workers.ts) stages coordinated changes on active workers before saving the selection. If the save fails, workers roll back. A worker that fails to activate after the save retires so its replacement can load the saved selection.
+For a service that supports live replacement, the [current revision](../../../packages/kit/src/host/plugin-service.ts) keeps handling requests until its replacement is ready. A failed start or save leaves the previous selection active. A successful change sends new requests to the replacement while existing requests and tracked reads finish on the old revision. The [session pool](../../../packages/kit/src/host/workers.ts) stages coordinated changes on active workers before saving the selection. If the save fails, workers roll back. A worker that fails to activate after the save retires so its replacement can load the saved selection.
 
 Run `node apps/workspace/examples/plugin-host.ts` from a built checkout to [try both paths](../examples/plugin-host.ts) with a temporary workspace and a scripted model.
+
+## Install from Git or npm
+
+On the host, open **Settings → Plugins → Install from Git or npm**. For **npm**, enter a package name and exact version. For **Git**, enter an HTTPS repository URL or an absolute path to a trusted local repository. Choose a full 40-character commit hash, a branch or a tag. If the package contains several plugins, enter the name from `tome.plugins` in **Plugin in collection (optional)**.
+
+Use a host with Git and npm installed. On Windows, add the Node.js installation folder containing `npm.cmd` to PATH and restart the host. The desktop's bundled Node.js can run the app by itself, but package review needs npm.
+
+1. Choose **Review package**. tome prepares a private copy using Git and npm on this computer. Repository hooks and package lifecycle scripts stay off.
+2. Check the source, selected plugin, pinned dependencies, skipped scripts and exact executable. Under **Review dependencies**, expand a package to see its installation path and integrity hash. A Git review shows the full commit. If a branch or tag moves, the review still refers to that commit. Choose **Discard** to remove the staged copy and start again.
+3. Choose **Trust and install** only for a package you trust to run with your account’s privileges. An import can have effects even if validation later fails. The plugin appears under **Trusted host plugins**. Choose tools separately for each agent or project.
+
+To update, review the same repository or package and plugin name again while the plugin is enabled. Use **Restore** to return to the previous executable. **Remove** deletes both saved executables and withdraws the package offer. It keeps the change history. Removing a locally offered file leaves the original file intact.
+
+If the copy kept for package review is damaged, the host still checks the separately installed executable. A verified installation keeps working. Stage and review the package again to update it. An invalid catalog identity or a changed active executable stops startup.
+
+For a distributable package, set the following fields in `package.json` and export a [versioned plugin](#publish-a-versioned-bundle) from the indicated file.
+
+```json
+{
+	"name": "reading-list",
+	"version": "1.0.0",
+	"tome": { "apiVersion": 1, "entry": "./plugin.ts" }
+}
+```
+
+For a collection, put a manifest like that one in each plugin directory. Declare the directories by name in the root `package.json`. For example, selecting `reading` uses `plugins/reading/package.json` and resolves its entry inside `plugins/reading`. Review and install each plugin separately.
+
+```json
+{
+	"name": "library-tools",
+	"version": "2.0.0",
+	"tome": {
+		"apiVersion": 1,
+		"plugins": { "reading": "plugins/reading", "notes": "plugins/notes" }
+	}
+}
+```
+
+Declare dependencies at the package root. Git packages must include a version 2 or 3 `package-lock.json` there. Use separate directories for collection members. npm workspaces and committed `node_modules` directories are unsupported. Each entry must bundle to a single ES module. Packages that require a native install step or reads of adjacent assets at runtime need a separate host integration. See [the test package](../plugins/extension-manager/test/package-repository.ts).
+
+Use static imports such as `import { definePlugin } from "@tome/server/v1"`. The host supplies `@tome/server/v1` and `@tome/ai` when the approved module loads. These exact imports stay visible in the executable you review. Leave both out of the package’s runtime dependencies. Other dependencies must be Node built-ins or registry packages with integrity hashes.
 
 ## Try a host tool
 
@@ -94,6 +136,48 @@ npm exec --no -- tome --port 4195 --data-dir "$(mktemp -d)" \
 Offers are a local catalog. Each offer accepts a self-contained `.mjs` file or a TypeScript entry point ending in `.ts`, `.mts` or `.tsx`. Use the same file path and data directory on subsequent launches. The host looks up its installed copy by source path, then checks its content hash. It can use the installed copy while the source is unavailable. The host account must control who can change an offered file. A module executes as that account, including during import. Registry rollback cannot undo effects from module code. Only offer files you trust. Paired phones cannot manage these modules. Live changes are unavailable with private chat folders.
 
 Use [configured modules](desktop-and-cli.md#load-a-trusted-module) if edits should take effect automatically without a review in Settings. A managed offer and a configured module must use separate entry files. Installing a [device panel](ui-extensions.md) never loads host code.
+
+## Offer context in chat
+
+Add a [`ContextSource`](../src/extensions/agent-extension.ts) to a plugin that owns a tool for reading the same data. This example offers one public design note.
+
+```ts
+import { definePlugin, Type, type ContextSource } from "@tome/server/v1";
+
+const note = { id: "nav", name: "Navigation colors", revision: "1", includesImage: false } as const;
+const text = "Use teal for navigation and white for the page background.";
+const contextSource: ContextSource = {
+	tool: "read_palette",
+	list: () => [note],
+	read: (_scope, item) => (item.id === note.id ? { ...note, text } : undefined),
+};
+
+export default definePlugin({
+	name: "palette",
+	version: "1",
+	agent: {
+		contextSource,
+		tools: [
+			{
+				name: contextSource.tool,
+				description: "Read the public design note.",
+				parameters: Type.Object({}),
+				async execute() {
+					return { output: [{ type: "text", text }] };
+				},
+			},
+		],
+	},
+});
+```
+
+Save the example as `palette.mts` and [offer the versioned plugin](#publish-a-versioned-bundle) with `--offer-extension`. After reviewing and installing it, enable `read_palette` for the profile or project. In an existing private chat where that tool can run without a prompt, type `@navigation` and choose **Navigation colors**. The chip identifies the plugin and the kind of content. The host calls the source directly. It leaves the tool available for ordinary model calls.
+
+Both callbacks receive `channelId`, `profileId`, `agentId` and an abort signal. Check any additional grants in both callbacks. Keep them read-only and safe to repeat. The host allows five seconds for discovery and a separate five seconds for all selected sources at send. It can call `list` more than once to verify access and identity.
+
+- Return up to 32 entries from `list`. Each needs a unique stable `id` and a `revision` of up to 128 characters each, a `name` of up to 512 characters and an `includesImage` boolean. Use public IDs and labels. A device can see up to 128 choices across all plugins. It filters the names locally.
+- Change `revision` whenever the text, image or identity changes. In `read`, look up the selected ID again. Return the current entry with nonempty `text`, or `undefined` when unavailable. For an image, set `includesImage` to `true` in both responses and include `image: { mimeType, data }` in the read result. Supply the original PNG, JPEG, GIF or WebP bytes as a `Uint8Array` within 64 megapixels. See [limits in chat](chat-and-voice.md#add-a-file-by-name).
+- An [approval policy](#add-an-approval-policy) sees the tool name and `{ context: "list" }` or `{ context: "read", id }`. A denial or a request for confirmation hides that choice. A changed grant, item or loaded source invalidates a pending selection. After restarting the host or replacing the plugin, select the item again.
 
 ## Give your extension a guide
 
@@ -171,7 +255,7 @@ When you disable or replace an installed module, the host rejects calls that sel
 
 ## Publish a versioned bundle
 
-Use `definePlugin` from [`@tome/server/v1`](../src/extensions/v1.ts) to ship a tool, its views and a host route together. The [plugin definition](../../../packages/spine/src/host/plugins.ts) describes the service and its optional agent contribution. Put tools, hooks, instructions and views in `agent`. The plugin gives that contribution its name. An embedded app can pass the result in `appExtensions` at startup. Use one offered TypeScript file when the owner needs to update it while workers are running.
+Use `definePlugin` from [`@tome/server/v1`](../src/extensions/v1.ts) to ship a tool, its views and a host route together. The [plugin definition](../../../packages/kit/src/host/plugins.ts) describes the service and its optional agent contribution. Put tools, hooks, instructions and views in `agent`. The plugin gives that contribution its name. An embedded app can pass the result in `appExtensions` at startup. Use one offered TypeScript file when the owner needs to update it while workers are running.
 
 Plain tool modules and existing `bundle` exports continue to load. For a versioned file, `definePlugin` sets `apiVersion: 1`. Supply a `version` and put agent contributions under `agent`. The host rejects incomplete version headers, mismatched names and misplaced top-level tools. To change a bundle’s name, remove its installed copy first. A managed file cannot change startup dependencies, the session launcher or the host's built-in tool groups. Choose these when embedding the server.
 
@@ -246,7 +330,7 @@ export default definePlugin({
 });
 ```
 
-For a live model, supply a [provider](../../../packages/ai/README.md) with its own streams, catalog and authentication. The host bundles imports from `@tome/ai` and `@tome/server/v1` when it builds the file. Use `plugin.<plugin-name>` for one provider or `plugin.<plugin-name>.<suffix>` for several. Each suffix follows the plugin naming rules. Give every model its provider’s exact ID and use stable model and API identifiers in every process.
+For a live model, supply a [provider](../../../packages/ai/README.md) with its own streams, catalog and authentication. The host bundles imports from `@tome/ai` and `@tome/server/v1` when it builds an offered TypeScript file. For an [installed package](#install-from-git-or-npm), the host provides those imports when the module loads. Use `plugin.<plugin-name>` for one provider or `plugin.<plugin-name>.<suffix>` for several. Each suffix follows the plugin naming rules. Give every model its provider’s exact ID and use stable model and API identifiers in every process.
 
 The host derives the API key and OAuth choices from `provider.auth`. The API key form appears when `auth.apiKey.login` exists. Use `envApiKeyAuth` to read an owner-supplied key. For a custom login, call `interaction.prompt` for each choice, text field or secret in sequence. Return the credential only after collecting the required answers. The host stores the credential and runs the provider’s access check before choosing a chat default. Keep keys out of the plugin source, model names and descriptions. A provider that needs no login can return an empty `auth` object from its API key resolver. Review the [account lifecycle](providers-and-auth.md#plugin-providers) before changing a provider ID.
 
@@ -294,15 +378,17 @@ A successful restore swaps the two saved revisions. You can switch back again. T
 
 ### What happens during an update
 
-The host checks the selected file and starts the optional service. Each active chat worker compares its bundle declarations with the host, including the version, provider and model identifiers, sign-in methods, tools, views, prompt sections, workflows and presence of callbacks such as approval policies. This checks which callbacks exist. Their implementation and captured values stay local to each process. tome pauses new worker launches during these checks. If a check or the save fails, the previous selection stays active. Settings sends the last change number with each action. The host returns HTTP 409 for a stale selection, a revision mismatch or an input change it detects during a rebuild. A file that no longer compiles returns HTTP 400. Refresh the list and review the current version before trying again. If the host cannot record a failed update, it reports that separately in the host log. The original failure still reaches the caller.
+The host checks the selected file and starts the optional service. When the selection includes a versioned bundle, a provider or a context source, each active chat worker compares declarations for all loaded modules with the host. This covers versions, provider and model identifiers, sign-in methods, tools, required context tools, views, prompt sections, workflows and the presence of callbacks such as approval policies. Callback implementations and captured values stay local to each process. tome pauses new worker launches during these checks. If a check or the save fails, the previous selection stays active.
+
+Settings sends the last change number with each action. The host returns HTTP 409 for a stale selection, a revision mismatch or an input change it detects during a rebuild. A file that no longer compiles returns HTTP 400. Refresh the list and review the current version before trying again. If the host cannot record a failed update, it reports that separately in the host log. The original failure still reaches the caller.
 
 After the host saves the selection, each worker switches to the new registrations. If a worker cannot apply the saved change, tome stops that worker. A later launch reads the selected files. Clients refresh [one view list](http-api.md#extension-views) on change or reconnect. A disconnected client can display an older view until it reconnects.
 
 Only the host calls `start(context)` on a managed plugin. Return a service with `handle(request)`, `resources` or both. Supply `close()` to release resources. Keep the import and startup safe to repeat. Release partially acquired resources yourself if startup throws. Return a promise for the full duration of each request or tool. tome waits for active host calls before it calls `close()`. A worker tool runs in a separate process and must manage its own resources.
 
-[App services](#version-and-test-a-host-service) and bundles can replace shared resources live. Restart the host to change service dependencies, the worker launcher or the list of offers. Private chat folders have fixed mounts and require a restart for module changes. Native window changes require a desktop build.
+[App services](#version-and-test-a-host-service) and bundles can replace shared resources live. Update service dependencies in one [coordinated reload](#reload-a-service). Replace a worker launcher while its session workers are idle. Restart the host when changing the list of local file offers or turning session workers on or off. Private chat folders have fixed mounts and require a restart for module changes. Native window changes require a desktop build.
 
-A custom worker needs `changeModules` for live changes. For versioned bundles, wrap [the local launcher](#choose-how-session-workers-start) or implement its [worker protocol](../src/workers/session-workers.ts). Set `supportsBundles: true` only if the worker checks the contract during `stage`, keeps old tools available until `activate` and discards an unpublished candidate on `rollback`.
+A custom worker needs `changeModules` for live changes. For bundles, providers and context sources, wrap [the local launcher](#choose-how-session-workers-start) or implement its [worker protocol](../src/workers/session-workers.ts). Set `supportsBundles: true` only if the worker checks the contract during `stage`, keeps old tools available until `activate` and discards an unpublished candidate on `rollback`.
 
 ## Add an app in TypeScript
 
@@ -354,13 +440,43 @@ A feature can provide `agent` with tools, hooks or views, and `start` with reque
 
 Use a unique lowercase name. In an embedded host a matching built-in name replaces its service. Repeating a name in the supplied list fails startup. `start` gets the host services. Return `false` for requests you do not handle, and `true` after writing a response. A `device` identifier means a paired phone made the request. Reject those requests for host-only operations. The host closes started services in reverse order, including after a later startup failure. See the [contract](../src/extensions/app-registry.ts) and [tests](../test/host/extensions/app-extensions.test.ts).
 
+### Declare managed settings
+
+An active host plugin registered through `appExtensions` can declare public fields at startup. The host builds the controls in **Settings → Preferences → Plugin settings**. Read the effective values when the operation runs so a [policy change](desktop-and-cli.md#manage-several-installations) takes effect without restarting.
+
+```ts
+import { definePlugin, sendJson } from "@tome/server/v1";
+
+export default definePlugin({
+	name: "proofing",
+	version: "1",
+	managedSettings: {
+		format: { type: "choice", label: "Review format", options: ["short", "full"], default: "short" },
+	},
+	start: ({ db }) => ({
+		async handle({ url, res, method }) {
+			if (method !== "GET" || url.pathname !== "/api/proofing") return false;
+			const { format } = await db.pluginSettings("proofing");
+			sendJson(res, 200, { format });
+			return true;
+		},
+	}),
+});
+```
+
+For this example the policy scope is `plugin:proofing`. Declare up to 64 fields with labels and defaults. Use `boolean`, `integer` with inclusive `minimum` and `maximum`, or `choice` with up to 64 distinct string `options`. Labels and choices accept up to 96 characters. Field names use up to 64 characters, start with a lowercase letter and can contain letters, digits, underscores and hyphens. Keep credentials, file paths and private data out of these fields. The authenticated bootstrap includes definitions and effective values.
+
+The host accepts only declared fields of enabled plugins. Restart the host to change a declaration. Only host services use these fields. Agent-only files and separate workers do not receive plugin policy.
+
 ## Turn host features on or off
 
 On the computer running tome, open **Settings → Plugins → Host plugins**. Choose Git controls, Notes, Live preview, Skills, Voice, [Reports](reports.md) or [Discord](discord.md). Reports and Discord start off. Choose **Open reports** or **Open Discord** after enabling the plugin. A successful switch changes the running host and saves the choice for future starts. Your chats and files stay in place.
 
 Git controls, Live preview and Skills change the tools available to agents. Finish active tasks and resolve pending decisions first. If a session worker is still running, give it time to exit and try again. A rejected switch leaves the previous choice in effect.
 
-Default-on features use a `disabled-app-<name>` marker in the data directory. The two opt-in plugins use `enabled-app-saved-reports` and `enabled-app-discord`. If you require one from another service, enable it first. A dependency cannot opt the owner in. The host hides switches for command-line exclusions, replacements and dependencies of enabled services. A disabled service leaves its dependencies configurable. **Application services** describes the running host. To limit what an agent can run, use **/tools**. Turning off Git controls, for example, leaves shell permissions unchanged.
+Default-on features use a `disabled-app-<name>` marker in the data directory. The two opt-in plugins use `enabled-app-saved-reports` and `enabled-app-discord`. If you require one from another service, enable it first. A dependency cannot opt the owner in.
+
+The host hides switches for command-line exclusions, replacements and dependencies of enabled services. A successful [reload](#reload-a-service) updates the switches. For example, if the last service that requires Voice drops that dependency, you can turn Voice off. **Application services** describes the running host. To limit what an agent can run, use **/tools**. Turning off Git controls, for example, leaves shell permissions unchanged.
 
 On a paired phone, use [device settings](ui-extensions.md) to change panels. To update trusted tools without a restart, see [updating a running host](#updating-a-running-host).
 
@@ -402,11 +518,23 @@ For a file plugin, pass `offeredExtensions: [path]` to `createTestHost` and [ins
 
 For a browser check, pass the absolute path to the built `apps/workspace/web/dist` in `webDistDir`. Call `await fixture.open(page, "/settings/extensions")` with a browser page and close the page before disposing the fixture. [Working example](../test/browser/chat-browser.mjs)
 
-Live replacement applies to trusted v1 services with the same name and dependencies, including services that only publish shared resources. The host starts the candidate before sending it new requests. If startup fails, the previous service remains active. A successful swap waits for the old handlers’ promises before cleanup. Handlers must return a promise covering their work.
+Live replacement applies to trusted v1 services with the same name, including services that only publish shared resources. The host starts the candidate before sending it new requests. If startup fails, the previous service remains active. A successful swap waits for the old handlers’ promises before cleanup. Handlers must return a promise covering their work.
 
-A trusted in-process plugin can replace its agent contribution with the service. Use `definePlugin({ name, version, reload: "live", start, agent })` for both revisions and pass the new definition to `host.reloadApp`. The plugin name, dependency list and presence of an agent contribution must stay the same. tome validates the new tools and views before publishing them alongside the routes. An open **Settings → Plugins → Application services** panel shows the new revision when it takes over. A failed validation closes the candidate. The previous tools, views and service keep working. An active tool can finish on the older revision before the service closes. The [integration test](../test/host/extensions/live-services.test.ts) switches during a running tool, then tries a rejected replacement.
+### Use declarative service routes
 
-Use a [managed file plugin](#updating-a-running-host) to distribute agent code across separate worker processes. Changes to worker launchers, tool groups and service dependency lists still require a restart.
+Return `http: { routes: [...] }` from `start` to serve Web Requests. In a plugin named `reader`, a route with `id: "open"`, `path: "/open/:id"`, `method: "GET"` and `access: "authenticated"` receives `params.id` at `/api/plugins/reader/open/book`. Its `handle` callback returns a Web Response. The workspace checks the local owner session first, including for routes marked public. A separate listener is required for public webhooks. Use `handle` for existing Node request integrations.
+
+Add `http.responseHeaders(call, status)` for headers on your service's HTTP replies. Declare WebSockets on the same prefix in `http.sockets`. Each socket supplies an `id`, a `path` and `open({ socket, params, principal, signal })`. The workspace checks local owner credentials itself and does not delegate authentication to plugins. Use `authorize` to restrict a socket further before upgrade. Return a cleanup function from `open` to release resources when the client disconnects or the service is replaced. See [the listener test](../test/host/extensions/live-services.test.ts).
+
+A trusted service can also return `registries` and `archive`. Read a live contribution list with `context.objects?.registry(registry)` or use `context.objects?.pluginData(name, principal, scope)` for an authorized archive. Check permissions in the data transaction. See the [kit guide](../../../packages/kit/README.md#publish-live-plugin-contributions) and [service test](../test/host/extensions/live-services.test.ts).
+
+### Reload a service
+
+A trusted in-process plugin can replace its agent contribution with the service. Use `definePlugin({ name, version, reload: "live", start, agent })` for both revisions and pass the new definition to `host.reloadApp`. Keep the plugin name. Pass an array to `host.reloadApp([reader, editor])` to change several services together. Every dependency and inherited sharing role must exist in the resulting selection. A cycle in either set rejects the update.
+
+You can add or remove an agent contribution and change the declared tool groups in this switch. tome validates the new tools and views before publishing them alongside the routes. An open **Settings → Plugins → Application services** panel shows the new revision when it takes over. A failed validation closes the candidate. The previous tools, views and service keep working. An active tool can finish on the older revision before the service closes. The [integration test](../test/host/extensions/live-services.test.ts) switches during a running tool, then tries a rejected replacement.
+
+Use a [managed file plugin](#updating-a-running-host) to distribute agent code across separate worker processes. A custom session launcher can switch to another custom launcher when the pool is idle. A busy pool keeps its current launcher. Starting or stopping the separate worker transport requires a host restart.
 
 Implement `list` and `read` on `resources`. Supply `write` only for editable items. The host validates the new service before switching. Each discussion request uses the same service instances until it finishes. After a replacement or restart, a stale edit returns 409 even when the text is identical. Reload the item before retrying. Grants follow the extension name and item ID. Use a new ID if an item changes meaning.
 
@@ -438,11 +566,15 @@ In **Projects → New project**, choose a folder or enter its full path. tome su
 
 Leave **Follow model and tool restrictions** selected to link the project to its base. The link also follows instructions when the base is a project. Clear the checkbox to keep a one-time copy of the starting settings. On the project page, expand **Project defaults** to inspect or restore inherited values. In **Project settings**, edit the project name and instructions. **Profile details** and **Delegation and sharing** hold the less common options. You can use another project as the base. The nearest local change to instructions or model settings wins. New chats use the resolved model. An existing chat keeps its selected model. A parent can restrict its descendants’ tools. Enabling another tool on the parent does not add it to an existing project. The folder, machine, approval mode and external access stay local to each project. Keep the parent while linked projects use it.
 
-For a long-running build, install tmux on the host and enable `terminal` in **Tool access**. Ask the agent to open a named terminal, run the build and read the output. In that chat select **Computer → Terminal** and choose its name. **Your shell** is separate. The named process continues across an app restart while its tmux server lives. Changing the folder leaves the original shell running. The terminal list and new connections use only the selected folder. Ask the agent to close the old shell before switching if you want the build to stop. Deleting the chat asks the host to close named shells in its recorded folders. A reboot ends the process. Check the build outputs before rerunning a command.
+For a long-running local build, enable `terminal` in **Tool access**. Ask the agent to open a named terminal, run the build and read the output. In that chat select **Computer → Terminal** and choose its name. **Your shell** is separate. The named process continues across app restarts while its local terminal service runs. Hosts running Unix need Python 3 for named terminals. tome selects tmux when available. The built-in service uses a Python PTY on Unix or the system command shell on Windows. Once selected, this service keeps handling named terminals for that data directory. It stops after the last shell closes. Changing the folder leaves the original shell running. The terminal list and new connections use only the selected folder. Ask the agent to close the old shell before switching if you want the build to stop. Deleting the chat asks the host to close named shells in its recorded folders. A reboot ends the process. Check the build outputs before rerunning a command.
+
+The `terminal` tool keeps a read position for each named shell in the chat. Use `open` or `send` with a `command` to submit a line, or supply `text` and an optional `key` for interactive input. Use `read` to collect new text. `capture` takes a snapshot of the visible tmux pane without advancing the read position. The built-in service returns recent text instead. A scroll or redraw can replace tmux history. The tool reports when it has to show retained text again.
+
+Use `wait` to wait for output, or add a condition to `open`, `send` or `read`. Choose a literal `pattern`, `waitFor: "output"` or `waitFor: "shell"`. The default wait is five seconds. Set `timeoutMs` from 1 through 30000 to change it. A timeout or cancellation ends the wait and leaves the command running. Check `status` for the foreground process and use `interrupt` to send Ctrl+C on a Unix terminal. A shell can remain in the foreground while running a built-in command. Windows line input cannot report the foreground process. Use `bash` for a single command when you need the exit code.
 
 ## Run a command on another machine
 
-Configure a trusted OpenSSH alias with key authentication and a verified host key. From a terminal that can already reach it, launch the host with the aliases you want to offer.
+For an interactive setup, [add an SSH machine](machines.md#add-an-ssh-machine) in Settings. To use your existing client configuration instead, configure a trusted OpenSSH alias with key authentication and a verified host key. From a terminal that can already reach it, launch the host with the aliases you want to offer.
 
 ```sh
 TOME_MACHINES=studio,buildbox npm exec --no -- tome
@@ -450,7 +582,7 @@ TOME_MACHINES=studio,buildbox npm exec --no -- tome
 
 Set `TOME_SSH_CONFIG` to an absolute client configuration path to use a separate file. Choose **Projects → New project → Machine** on the host. The project selects one alias. With only an alias, the project can run `remote_command`. File tools, local shells and named terminals stay off. A local project cannot call `remote_command`. A regular agent with this tool enabled may use any configured alias. The browser runs on the host. Its status checks and actions always use the local project folder, even with an SSH folder configured.
 
-To run the coding tools in a remote folder, create that folder first. Install a [supported Node.js version](../../../docs/install.md#nodejs-versions) on the trusted POSIX machine. Confirm `node` works from a noninteractive SSH session. Map each alias to an absolute path on the remote machine. Use a POSIX path such as `/srv/project` even if the host runs on Windows.
+To run the coding tools in a remote folder, create that folder first. Map each alias to an absolute path on the remote machine, for example `/srv/project` or `C:/work/project`. Use a build with [native workers](../../../packages/environments/README.md) for Windows or when the remote POSIX account has no [supported Node.js version](../../../docs/install.md#nodejs-versions).
 
 ```sh
 TOME_MACHINES=studio TOME_MACHINE_ROOTS='{"studio":"/srv/project"}' npm exec --no -- tome
@@ -458,9 +590,11 @@ TOME_MACHINES=studio TOME_MACHINE_ROOTS='{"studio":"/srv/project"}' npm exec --n
 
 Create a project on **studio**. Ask the assistant to list the files and print the working directory. tome can use its approved `read`, `write`, `edit`, `ls`, `find`, `grep` and `bash` tools in that folder. [Helpers can use a machine](subagents-and-a2a.md#give-a-helper-a-machine) too. No separate tome installation is needed there.
 
-Open **Computer → Files** to browse or preview that folder. Check the remote alias above the files before uploading. A fork retains the assigned machine and tool restrictions. The browser screen stays on the host. **Terminal** connects to the same machine and starts in that folder. By default, Reset opens a new remote shell. To reconnect after a host restart or dropped link, install tmux on the remote host and start tome with `TOME_REMOTE_TMUX=1`. tome gives each remote chat and folder its own tmux server. Reopen Terminal in the same chat. Reset then reconnects to that chat’s session. Exit the remote shell to end it. Remote reboot ends its processes. If the machine or folder is unavailable, the panels cannot switch to host files or a local shell. The interactive terminal is for the owner. The agent’s named terminal tool remains local.
+Open **Computer → Files** to browse or preview that folder. Check the remote alias above the files before uploading. A fork retains the assigned machine and tool restrictions. The browser screen stays on the host. **Terminal** connects to the same machine and starts in that folder. By default, Reset opens a new remote shell. To reconnect after a host restart or dropped link, install tmux on the remote host and start tome with `TOME_REMOTE_TMUX=1`. tome gives each remote chat and folder its own tmux server. Reopen Terminal in the same chat. Reset then reconnects to that chat’s session. Exit the remote shell to end it. Remote reboot ends its processes. If the machine or folder is unavailable, the panels cannot switch to host files or a local shell.
 
-Each agent command starts a new shell. The remote account defines its privileges. A workspace sets the starting folder. A shell can reach other locations available to that account. File tools reject paths outside the configured folder and symbolic links in the requested path. The host keeps the agent, browser, connected apps and credentials. When reads are permitted, project instructions and file mentions come from the assigned machine. They never fall back to a matching local path.
+For a project with a Unix SSH folder and `TOME_REMOTE_TMUX=1`, you can also grant `terminal` and `remote_command` to both the project and the active profile. New remote projects start with named terminals disabled. The agent controls its own named tmux shells through the project’s SSH connection. The interactive Terminal panel stays separate. Ask the agent to list or close its shells before removing access or changing the folder. If the connection is unavailable or access has been revoked, deleting a chat can leave remote jobs running.
+
+Each `bash` or `remote_command` call starts a new shell. The remote account defines its privileges. A workspace sets the starting folder. A shell can reach other locations available to that account. File tools reject paths outside the configured folder and symbolic links in the requested path. The host keeps the agent, browser, connected apps and credentials. When reads are permitted, project instructions and file mentions come from the assigned machine. They never fall back to a matching local path.
 
 Use **Upload** in a remote folder or **Download** on a remote preview to transfer one file up to 8 MiB. The Files panel confirms a successful upload with the file and machine names. Upload requires a new name in an existing directory and filesystem support for hard links. To move a file between projects, download it from the source and upload it to the destination. A lost connection can leave a command’s outcome unknown. Check before retrying.
 

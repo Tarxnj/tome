@@ -135,7 +135,7 @@ function InstalledExtension({ entry, navigate }: { entry: DisplayExtension; navi
 					</Button>
 				)}
 				{entry.source === "device" && !confirm && (
-					<Button className="ml-auto" variant="ghost" size="sm" onClick={() => setConfirm(true)}>
+					<Button className="ms-auto" variant="ghost" size="sm" onClick={() => setConfirm(true)}>
 						{t("Remove")}
 					</Button>
 				)}

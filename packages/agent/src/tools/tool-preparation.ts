@@ -3,9 +3,9 @@ import { readToolSleep } from "../agents/tool-suspension.ts";
 import { runtimeToolError } from "./tool-results.ts";
 import type { ToolCall } from "@tome/ai";
 import { validateToolArguments } from "@tome/ai/utils/tool-validation";
-import { withoutAbortSignal, type Context } from "@tome/spine/context";
-import { copyJson, isRecord, jsonEqual, type JsonValue, type JsonObject } from "@tome/spine/json";
-import type { BoundedOutput } from "@tome/spine/output";
+import { withoutAbortSignal, type Context } from "@tome/kit/context";
+import { copyJson, isRecord, jsonEqual, type JsonValue, type JsonObject } from "@tome/kit/json";
+import type { BoundedOutput } from "@tome/kit/output";
 import type { ExecutionEnv } from "@tome/environments";
 import { AssistantEntry } from "../conversations/entries.ts";
 import { errorMessage } from "../errors.ts";
@@ -152,6 +152,18 @@ export async function clearPendingGates(
 	);
 }
 
+export function toolLifetime(callId: string) {
+	let settled = false;
+	return {
+		ensureOpen() {
+			if (settled) throw new Error(`Tool call ${callId} has settled`);
+		},
+		settle() {
+			settled = true;
+		},
+	};
+}
+
 export async function runToolCancel(params: {
 	readonly host: ActivityHost;
 	readonly conversationId: ConversationId;
@@ -176,6 +188,7 @@ export async function runToolCancel(params: {
 	const refuse = async (): Promise<never> => {
 		throw new Error("Cannot invoke nested tools inside cancel()");
 	};
+	const lifetime = toolLifetime(call.id);
 	const cancelApi: ToolExecutionApi = {
 		conversationId,
 		runId,
@@ -188,7 +201,7 @@ export async function runToolCancel(params: {
 		...(checkpoint === undefined ? {} : { checkpoint: copyJson(checkpoint) }),
 		agent: (c?: Context) => host.resolveAgent(conversationId, c ?? context),
 		now: () => host.now(),
-		...conversationAccess(host.store, conversationId, context),
+		...conversationAccess(host.store, conversationId, context, lifetime.ensureOpen),
 		output() {},
 		retainedOutput: () => ({ text: "", truncated: false, droppedBytes: 0, droppedLines: 0 }),
 		diagnostic() {},
@@ -207,6 +220,8 @@ export async function runToolCancel(params: {
 	} catch (error) {
 		if (signal.aborted || isEngineInterruption(error)) throw error;
 		host.report(error, { kind: "run_error", runId, conversationId }, context);
+	} finally {
+		lifetime.settle();
 	}
 	await host.store.putMemo(key, true, { ifAbsent: true }, context);
 }

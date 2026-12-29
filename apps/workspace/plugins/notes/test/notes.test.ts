@@ -1,6 +1,6 @@
 import type { NoteGroup } from "@tome/shared";
-import type { LiveFrame } from "@tome/spine/live";
-import { applyDelta } from "@tome/spine/delta";
+import type { LiveFrame } from "@tome/kit/live";
+import { applyDelta } from "@tome/kit/delta";
 import { startServer } from "../../../test/host/fixtures/test-server.js";
 import { expectPresent } from "../../../../../test/expect-present.ts";
 import { it, expect } from "vitest";

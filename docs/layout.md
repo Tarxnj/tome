@@ -4,6 +4,20 @@ Start in `@tome/agent` when building an agent. Its public `defineAgent` describe
 
 [The workspace application](../apps/workspace/docs/source-layout.md) lives under `apps/workspace/`. Framework code lives under `packages/`. Both use the root lockfile and build. Application services can depend on the framework. Framework imports and the standalone installation kit stay independent of the application.
 
+## Choose the pieces for your application
+
+Run `npm run build` in a prepared checkout. Each row is an independent starting point.
+
+| Goal                            | What the application owns                                                                                                                                                             | Try it from the repository root          |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| A regular agent                 | Choose a model and tools. `@tome/agent` runs the conversation in memory.                                                                                                              | `node examples/read-only-agent.ts`       |
+| An agent that survives restarts | Give the same runtime a persistent engine and store. The engine follows the contracts in `@tome/core`.                                                                                | `node examples/durable-sqlite-agent.ts`  |
+| Your own engine                 | Implement the [engine contract](../packages/core/src/engine/durable-engine.ts) and expose its constructor through an [engine factory](../packages/core/src/engine/engine-factory.ts). | `node examples/custom-engine-factory.ts` |
+| A service and a client          | `@tome/kit` hosts plugins, serves authorized data and delivers changes to clients. A model is optional.                                                                               | `node examples/plugin-application.ts`    |
+| A client and background worker  | Use `@tome/kit/jobs` for the work queue and a subscription for the result.                                                                                                            | `node examples/live-application.ts`      |
+
+The [workspace](../apps/workspace/docs/source-layout.md) combines these building blocks. A tool belongs to an agent extension. A plugin can provide that extension together with a service and views. The app chooses which plugins to load and which requests each user may make. Use [`@tome/tables`](../packages/tables/README.md) when a typed row must commit with a conversation.
+
 ## Start with the API you need
 
 | I want to…                                          | Use                                                                                    | Follow the implementation                                                                                                      |
@@ -15,7 +29,7 @@ Start in `@tome/agent` when building an agent. Its public `defineAgent` describe
 | Coordinate agents with dependencies                 | `runTaskGraph()` from `@tome/agent/subagents`                                          | [Task graph](../packages/agent/src/subagents/task-graph.ts)                                                                    |
 | Run a job that survives a restart                   | `defineCheckpointTask()` and a persistent engine                                       | [Draft review](../examples/checkpoint-task.ts)                                                                                 |
 | Control replay directly                             | `defineWorkflow()` and `wf.step()`                                                     | [Background workflow](../examples/background-workflow.ts)                                                                      |
-| Add a plugin to your own app                        | `definePlugin()` and `PluginHost` from `@tome/spine`                                   | [Standalone host](../examples/plugin-application.ts)                                                                           |
+| Add a plugin to your own app                        | `definePlugin()` and `PluginHost` from `@tome/kit`                                     | [Standalone host](../examples/plugin-application.ts)                                                                           |
 | Start a child job from a workflow                   | `wf.startChild()`                                                                      | [Supervised workflow](../examples/supervised-workflow.ts)                                                                      |
 | Store typed rows beside a supervised conversation   | `defineTable()` from `@tome/tables` and `createOwnedConversation()` from `@tome/agent` | [Table implementation](../packages/tables/src/index.ts) · [Ownership](../packages/agent/src/runtime/conversation-ownership.ts) |
 | Implement a model or read messages                  | `import type { Model, AssistantMessage, ToolCall } from "@tome/ai/types"`              | [Models](../packages/ai/src/model-types.ts) · [Messages](../packages/ai/src/message-types.ts)                                  |
@@ -31,7 +45,7 @@ The workspace consumes these packages as a client. Its [storage adapters and tra
 
 Imagine adding ticket lookup. In the [working example](../apps/workspace/examples/plugin-host.ts), one `support` plugin answers requests from the app and gives the agent a `lookup_ticket` tool. Each part has one job.
 
-1. The [plugin host](../packages/spine/src/host/index.ts) calls `start()` to start the service. Its `extensions()` method collects the optional `agent` field from each plugin.
+1. The [plugin host](../packages/kit/src/host/index.ts) calls `start()` to start the service. Its `extensions()` method collects the optional `agent` field from each plugin.
 2. The [agent registry](../packages/agent/src/extensions/extension-registry.ts) makes those tools and hooks available to the runtime. A standalone agent can receive extensions directly and skip the host.
 3. The [runtime](../packages/agent/src/runtime/create-runtime.ts) uses one engine to execute the work and a store to remember the conversation. The example starts a temporary [workspace](../apps/workspace/src/workspace-runtime.ts) with its own SQLite database. A standalone runtime defaults to memory.
 
@@ -40,32 +54,32 @@ The application calls [`EngineFactory.create()`](../packages/core/src/engine/eng
 | When the app needs…                           | Define                                                                   | Where it runs                                                                                                                                                              |
 | --------------------------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A new tool or a hook for a conversation       | `defineExtension` from `@tome/agent`                                     | Register it with the runtime and allow it on the [agent blueprint](building-an-agent.md#choose-a-model-for-one-request).                                                   |
-| A reusable application service                | `definePlugin` from `@tome/spine/plugins`                                | Start it with `PluginHost` from `@tome/spine/host`.                                                                                                                        |
+| A reusable application service                | `definePlugin` from `@tome/kit/plugins`                                  | Start it with `PluginHost` from `@tome/kit/host`.                                                                                                                          |
 | A workspace service with optional agent tools | `definePlugin` from `@tome/server/v1`                                    | Pass the plugin to `appExtensions` when starting the workspace. The [ticket example](../apps/workspace/examples/plugin-host.ts) uses one definition for both.              |
 | An execution backend                          | A `DurableEngine` instance or a factory built with `defineEngineFactory` | Call the factory once and pass the instance to `createRuntime({ models, engine, store })`. The [engine example](../examples/custom-engine-factory.ts) also runs in memory. |
 
-Use `@tome/server/v1` in a built workspace checkout. The [workspace entry point](../apps/workspace/src/extensions/v1.ts) binds `definePlugin` to its request, database and session types. The [framework bundle](install.md#install-a-private-release-bundle) excludes the workspace packages. For your own application, use [spine](../packages/spine/README.md) to host services. Bind your own request and context types. For agent tools alone, use the agent registry directly. A developer who already has an engine implementing the [engine contract](../packages/core/src/engine/durable-engine.ts) can supply it directly. The plugin host does not load engines.
+Use `@tome/server/v1` in a built workspace checkout. The [workspace entry point](../apps/workspace/src/extensions/v1.ts) binds `definePlugin` to its request, database and session types. The [framework bundle](install.md#install-a-private-release-bundle) excludes the workspace packages. For your own application, use [kit](../packages/kit/README.md) to host services. Bind your own request and context types. For agent tools alone, use the agent registry directly. A developer who already has an engine implementing the [engine contract](../packages/core/src/engine/durable-engine.ts) can supply it directly. The plugin host does not load engines.
 
-## Inside spine
+## Inside kit
 
-Import public entry points such as `@tome/spine/client`. The directories below organize the source inside one package.
+Import public entry points such as `@tome/kit/client`. The directories below organize the source inside one package.
 
-| Change                                                                       | Where it belongs                                            |
-| ---------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Define an object, open a view, forward it or revoke a connection             | [objects](../packages/spine/src/objects/)                   |
-| Submit work, claim a lease, report progress or recover after a worker exit   | [jobs](../packages/spine/src/jobs/)                         |
-| Start, replace or stop a service, manage worker lifetimes or validate grants | [host](../packages/spine/src/host/)                         |
-| Bind React, run a terminal, subscribe to a view or queue edits               | [client](../packages/spine/src/client/)                     |
-| Track revisions, apply JSON edits or publish immutable values                | [state](../packages/spine/src/state/)                       |
-| Validate shared values, deliver events and send live resource updates        | [transport](../packages/spine/src/transport/)               |
-| Serve pages, handle Web Requests or run a Node listener                      | [http](../packages/spine/src/http/)                         |
-| Manage transactions, documents, change feeds and adapters                    | [sqlite](../packages/spine/src/sqlite/)                     |
-| Carry a deadline or cancellation through an operation                        | [context](../packages/spine/src/context/)                   |
-| Check host tokens, pair devices and redeem invitations                       | [auth](../packages/spine/src/auth/node.ts)                  |
-| Back up a file set and recover a revision                                    | [backup](../packages/spine/src/backup/node.ts)              |
-| Publish per-connection references and invalidate client views                | [references](../packages/spine/src/transport/references.ts) |
-| Choose message translations, format plurals and interpolate values           | [messages](../packages/spine/src/client/messages.ts)        |
-| Bound and store opt-in diagnostic events                                     | [diagnostics](../packages/spine/src/diagnostics/)           |
+| Change                                                                       | Where it belongs                                          |
+| ---------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Define an object, open a view, forward it or revoke a connection             | [objects](../packages/kit/src/objects/)                   |
+| Submit work, claim a lease, report progress or recover after a worker exit   | [jobs](../packages/kit/src/jobs/)                         |
+| Start, replace or stop a service, manage worker lifetimes or validate grants | [host](../packages/kit/src/host/)                         |
+| Bind React, run a terminal, subscribe to a view or queue edits               | [client](../packages/kit/src/client/)                     |
+| Track revisions, apply JSON edits or publish immutable values                | [state](../packages/kit/src/state/)                       |
+| Validate shared values, deliver events and send live resource updates        | [transport](../packages/kit/src/transport/)               |
+| Serve pages, handle Web Requests or run a Node listener                      | [http](../packages/kit/src/http/)                         |
+| Manage transactions, documents, change feeds and adapters                    | [sqlite](../packages/kit/src/sqlite/)                     |
+| Carry a deadline or cancellation through an operation                        | [context](../packages/kit/src/context/)                   |
+| Check host tokens, pair devices and redeem invitations                       | [auth](../packages/kit/src/auth/node.ts)                  |
+| Back up a file set and recover a revision                                    | [backup](../packages/kit/src/backup/node.ts)              |
+| Publish per-connection references and invalidate client views                | [references](../packages/kit/src/transport/references.ts) |
+| Choose message translations, format plurals and interpolate values           | [messages](../packages/kit/src/client/messages.ts)        |
+| Bound and store opt-in diagnostic events                                     | [diagnostics](../packages/kit/src/diagnostics/)           |
 
 The workspace still owns sign-in, grants, endpoint paths, database migrations for its own tables and every screen. The engine factory belongs to [core](../packages/core/src/engine/engine-factory.ts).
 
@@ -193,7 +207,7 @@ The activity host supplies the store, models, hooks and environment to host step
 | ------------------------- | --------------------------------------------------------------------------------------- |
 | `@tome/agent`             | Agents, conversations, workflows, activities, store contracts and the in-process engine |
 | `@tome/ai`                | Model providers, streaming, model catalogs and provider authentication                  |
-| `@tome/spine`             | Shared state, storage, clients, plugin services, resource grants and workers            |
+| `@tome/kit`               | Shared state, storage, clients, plugin services, resource grants and workers            |
 | `@tome/tables`            | Typed rows backed by a conversation store’s document operations                         |
 | `@tome/engine-sqlite`     | SQLite-backed runs, leases, timers and schedules                                        |
 | `@tome/engine-postgres`   | PostgreSQL worker, durable jobs, notifications and conversation storage                 |
@@ -201,6 +215,7 @@ The activity host supplies the store, models, hooks and environment to host step
 | `@tome/mcp`               | MCP client, browser sign-in, transports and extension registration                      |
 | `@tome/browser`           | Browser voice calls on the main thread, worker-owned SQLite/WASM on OPFS or IndexedDB   |
 | `@tome/tools`             | Model-facing tools such as read, edit, write and shell                                  |
+| `@tome/evals`             | Repeatable agent trials, grading and paired comparisons                                 |
 | `@tome/environments`      | The execution environment contract and its Node file, shell and watch implementations   |
 | `@tome/tunnel`            | Optional gateway, host connection and enrollment for self-hosted remote access          |
 | `@tome/codemode`          | The QuickJS sandbox used by the code-execution tool                                     |
@@ -220,7 +235,7 @@ Application code imports from the package or its documented subpath. These sourc
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `@tome/agent`             | [Runtime and conversation handles](../packages/agent/src/runtime/agent-runtime.ts), [settings](../packages/agent/src/agents/agent-options.ts), [tools and parked calls](../packages/agent/src/tools/tool-execution.ts), [hooks](../packages/agent/src/extensions/hooks.ts), [extensions and registries](../packages/agent/src/extensions/agent-extension.ts), [conversation records](../packages/agent/src/conversations/conversation-records.ts), [document contracts](../packages/agent/src/documents/document-contracts.ts) |
 | `@tome/ai`                | [Model contracts](../packages/ai/src/model-types.ts), [messages](../packages/ai/src/message-types.ts), [JSON values](../packages/ai/src/json-types.ts), [request options](../packages/ai/src/provider-options.ts), [sign-in methods](../packages/ai/src/auth/auth-provider.ts) and [OAuth callbacks](../packages/ai/src/oauth.ts)                                                                                                                                                                                              |
-| `@tome/spine`             | [State](../packages/spine/src/state/index.ts), [change feeds](../packages/spine/src/sqlite/change-feed.ts), [plugin definitions](../packages/spine/src/host/plugins.ts), [host](../packages/spine/src/host/index.ts), [client](../packages/spine/src/client/index.ts), [wire schemas](../packages/spine/src/transport/protocol.ts) and [worker contracts](../packages/spine/src/host/workers.ts)                                                                                                                               |
+| `@tome/kit`               | [State](../packages/kit/src/state/index.ts), [change feeds](../packages/kit/src/sqlite/change-feed.ts), [plugin definitions](../packages/kit/src/host/plugins.ts), [host](../packages/kit/src/host/index.ts), [client](../packages/kit/src/client/index.ts), [wire schemas](../packages/kit/src/transport/protocol.ts) and [worker contracts](../packages/kit/src/host/workers.ts)                                                                                                                                             |
 | `@tome/tables`            | [Table rows, schemas and store operations](../packages/tables/src/index.ts)                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `@tome/core`              | [Engine and workflow interfaces](../packages/core/src/engine/durable-engine.ts), [persisted run records](../packages/core/src/engine/run-record.ts) and [workflow migrations](../packages/core/src/engine/workflow-migration.ts)                                                                                                                                                                                                                                                                                               |
 | `@tome/engine-sqlite`     | [Caller options and query results](../packages/engine-sqlite/src/engine-api.ts), [database row decoding](../packages/engine-sqlite/src/engine-records.ts) and [run migration](../packages/engine-sqlite/src/run-migration.ts)                                                                                                                                                                                                                                                                                                  |
@@ -234,6 +249,7 @@ Application code imports from the package or its documented subpath. These sourc
 | `@tome/mcp`               | [Protocol messages](../packages/mcp/src/mcp-messages.ts), [OAuth](../packages/mcp/src/oauth.ts) and [transport contracts](../packages/mcp/src/transports.ts)                                                                                                                                                                                                                                                                                                                                                                   |
 | `@tome/telemetry`         | [Trace and metric contracts](../packages/telemetry/src/index.ts) and [adapter test fixtures](../packages/telemetry/src/conformance/adapter-fixture.ts)                                                                                                                                                                                                                                                                                                                                                                         |
 | `@tome/tools`             | Each tool keeps its input schema and inferred input type together. See [read](../packages/tools/src/coding/read.ts) and [shell](../packages/tools/src/coding/shell.ts).                                                                                                                                                                                                                                                                                                                                                        |
+| `@tome/evals`             | [Evaluation plans](../packages/evals/src/plan.ts) define inputs and budgets. [Reports](../packages/evals/src/index.ts) hold trial outcomes and paired grades.                                                                                                                                                                                                                                                                                                                                                                  |
 
 A workflow without explicit generics receives JSON input and returns JSON output. A bare `ToolExecutionApi` exposes an unknown checkpoint. Give the tool a checkpoint type when its implementation needs to read specific fields. [Typed checkpoint example](../examples/parallel-subagents.ts)
 
@@ -262,4 +278,4 @@ For a tool whose result was lost or truncated, follow [result preparation and co
 
 The [PostgreSQL transaction adapter](../packages/engine-postgres/src/transactions.ts) binds the conversation store to a worker commit. [Document records](../packages/engine-postgres/src/documents.ts) handle scope, history and forks. [Managed workflow ownership](../packages/engine-cloudflare/src/conversation-ownership.ts) records reserved children.
 
-The [module watcher](../packages/spine/src/host/watch-modules.ts) tracks trusted local entry points and their relative imports. The [agent adapter](../packages/agent/src/extensions/watch-node.ts) reads extensions from those modules. The [registry reloader](../packages/agent/src/extensions/hot-reload.ts) checks which installed objects it may replace.
+The [module watcher](../packages/kit/src/host/watch-modules.ts) tracks trusted local entry points and their relative imports. The [agent adapter](../packages/agent/src/extensions/watch-node.ts) reads extensions from those modules. The [registry reloader](../packages/agent/src/extensions/hot-reload.ts) checks which installed objects it may replace.

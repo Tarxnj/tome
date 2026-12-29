@@ -1,6 +1,6 @@
 import { readSchema } from "@tome/shared";
 import { parseMcpToolResult, type McpRequestOptions, type McpClient, type McpToolDefinition } from "@tome/mcp/client";
-import { isRecord } from "@tome/spine/json";
+import { isRecord } from "@tome/kit/json";
 import { Type, type Static } from "typebox";
 
 const formRequest = Type.Object({

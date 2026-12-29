@@ -1,5 +1,5 @@
-import { definePlugin as plugin } from "@tome/spine/plugins";
-import type { SqliteExecutor } from "@tome/spine/sqlite";
+import { definePlugin as plugin } from "@tome/kit/plugins";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
 import type { AppContext, HostRequest, HostSession } from "./app-registry.js";
 import type { AgentExtension } from "./agent-extension.js";
 
@@ -21,10 +21,20 @@ export type {
 	SharedItem,
 	SharedResources,
 } from "./app-registry.js";
-export type { AgentExtension, ExtensionBundle } from "./agent-extension.js";
+export type {
+	AgentExtension,
+	ExtensionBundle,
+	ContextScope,
+	ContextResource,
+	ContextContent,
+	ContextSource,
+} from "./agent-extension.js";
 export type { SessionHost, SessionLauncher, SessionProcess } from "../workers/session-workers.js";
-export type { ApiRequest } from "@tome/spine/http";
-export { sendJson, readJsonBody } from "@tome/spine/http";
+export type { ApiRequest } from "@tome/kit/http";
+export { sendJson, readJsonBody } from "@tome/kit/http";
 export { Type } from "typebox";
-export { defineCatalog } from "@tome/spine/plugins";
-export { defineObject, provideObject, sqliteObject } from "@tome/spine/objects";
+export { defineCatalog } from "@tome/kit/plugins";
+export { defineObject, provideObject, sqliteObject } from "@tome/kit/objects";
+export { defineRegistry } from "@tome/kit/registries";
+export { defineHttpRoute } from "@tome/kit/http/plugins";
+export { pluginScope, openPluginArchive } from "@tome/kit/sqlite";

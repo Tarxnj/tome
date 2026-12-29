@@ -1,4 +1,4 @@
-import { createLabels } from "@tome/spine/messages";
+import { createLabels } from "@tome/kit/messages";
 
 export interface HumanToolName {
 	label: string;
@@ -37,6 +37,11 @@ const KNOWN_TOOLS = {
 	read_document: { running: "Reading documents", done: "Read documents", attempt: "read live documents" },
 	create_document: { running: "Creating document", done: "Created document", attempt: "create a live document" },
 	edit_document: { running: "Editing document", done: "Edited document", attempt: "edit a live document" },
+	widget_action: {
+		running: "Requesting a widget action",
+		done: "Requested a widget action",
+		attempt: "request widget actions",
+	},
 	list_models: {
 		running: "Checking specialist models",
 		done: "Checked specialist models",
@@ -45,6 +50,7 @@ const KNOWN_TOOLS = {
 	generate_image: { running: "Generating image", done: "Generated image", attempt: "generate an image" },
 	classify: { running: "Classifying", done: "Classified", attempt: "classify information" },
 	lookup_docs: { running: "Checking tome guides", done: "Checked tome guides", attempt: "read tome guides" },
+	git_review: { running: "Reviewing changes", done: "Reviewed changes", attempt: "handle Git feedback" },
 	search_history: { running: "Searching chat history", done: "Searched chat history", attempt: "search chat history" },
 	load_skill: { running: "Reading skill", done: "Read skill", attempt: "read a skill" },
 	save_skill: { running: "Saving skill", done: "Saved skill", attempt: "save a skill" },

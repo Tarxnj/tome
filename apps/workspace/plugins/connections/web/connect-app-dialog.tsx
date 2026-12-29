@@ -176,7 +176,7 @@ export function ConnectAppDialog({
 									type="button"
 									key={custom ? item : item.name}
 									className={cn(
-										"group flex min-h-16 sm:min-h-20 items-center gap-3 rounded-lg border border-border px-3 py-2 sm:py-3 text-left hover:border-ring/60 hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring",
+										"group flex min-h-16 sm:min-h-20 items-center gap-3 rounded-lg border border-border px-3 py-2 sm:py-3 text-start hover:border-ring/60 hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring",
 										custom && "sm:col-span-2 sm:min-h-16",
 									)}
 									onClick={() => {
@@ -198,7 +198,7 @@ export function ConnectAppDialog({
 										</span>
 									</span>
 									<HugeiconsIcon
-										className="shrink-0 text-muted-foreground"
+										className="shrink-0 text-muted-foreground rtl:-scale-x-100"
 										icon={ArrowRight01Icon}
 										size={13}
 									/>
@@ -253,7 +253,8 @@ export function ConnectAppDialog({
 								setError("");
 							}}
 						>
-							<HugeiconsIcon icon={ArrowLeft01Icon} size={14} /> {t("Choose another app")}
+							<HugeiconsIcon icon={ArrowLeft01Icon} className="rtl:-scale-x-100" size={14} />{" "}
+							{t("Choose another app")}
 						</Button>
 					)}
 					{preset && <p className="break-all text-xs text-muted-foreground">{preset.url}</p>}
@@ -316,7 +317,9 @@ export function ConnectAppDialog({
 									{!changed ? null : importedEnv ? (
 										<div className="space-y-1 text-xs">
 											<p className="wrap-anywhere">
-												{t("Uses")} {Object.keys(importedEnv).join(", ")} {t("from this file.")}
+												{t("Uses {variables} from this file.", {
+													variables: Object.keys(importedEnv).join(", "),
+												})}
 											</p>
 											<button
 												type="button"

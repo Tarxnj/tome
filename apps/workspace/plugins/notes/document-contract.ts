@@ -1,6 +1,8 @@
 import { Type, type Static } from "typebox";
 
-export const documentLimit = 65536;
+export const documentLimit = 2_097_152;
+// Each UTF-16 unit can require a six-byte JSON escape.
+export const documentRequestLimit = 6 * documentLimit + 64 * 1024;
 export const documentBatch = 32;
 export const documentSpliceLimit = 128;
 const strict = { additionalProperties: false };
@@ -14,7 +16,12 @@ export const DocumentSummarySchema = Type.Object({ id: tab, title: documentTitle
 export const DocumentLinkSchema = Type.Object({ id: tab, title: documentTitle, version });
 export type DocumentSummary = Static<typeof DocumentSummarySchema>;
 
-const splice = Type.Object({ from: offset, to: offset, insert: Type.String({ maxLength: documentLimit }) }, strict);
+export const DocumentPassageSchema = Type.Object({ from: offset, to: offset }, strict);
+export type DocumentPassage = Static<typeof DocumentPassageSchema>;
+const splice = Type.Object(
+	{ ...DocumentPassageSchema.properties, insert: Type.String({ maxLength: documentLimit }) },
+	strict,
+);
 // Rebasing a deletion around concurrent insertions can split a single incoming splice many times.
 const changes = Type.Array(splice);
 export type TextChanges = Static<typeof changes>;

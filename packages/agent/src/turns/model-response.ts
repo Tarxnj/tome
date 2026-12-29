@@ -1,7 +1,7 @@
 import type { AssistantMessage, DeferredHandle, ModelThinkingLevel, ToolCall } from "@tome/ai";
 import { isContextOverflow } from "@tome/ai/utils/overflow";
 import { isRetryableAssistantError, retryDelayMs } from "@tome/ai/utils/retry";
-import { copyJson, isRecord, type JsonObject, type JsonValue } from "@tome/spine/json";
+import { copyJson, isRecord, type JsonObject, type JsonValue } from "@tome/kit/json";
 import type { EntryRecord } from "../conversations/conversation-records.ts";
 import { AssistantEntry } from "../conversations/entries.ts";
 import type { ConversationId, EntryId } from "../conversations/record-ids.ts";

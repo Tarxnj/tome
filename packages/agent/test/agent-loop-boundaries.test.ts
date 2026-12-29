@@ -1,4 +1,4 @@
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
 import { expect, it, onTestFinished } from "vitest";
 import { InProcessEngine } from "../src/index.ts";
 import { GATE_RECHECK_SIGNAL } from "../src/execution/workflow-steps.ts";

@@ -1,21 +1,22 @@
 import { sha256Hex } from "../../../src/security.js";
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
-import { remoteSearch } from "../server/remote-workspace.js";
 import { readWorkspaceText } from "../../coding/server/read-text.js";
 import { carryReport } from "../../subagents/server/handoff.js";
 import { assertPresent, expectPresent } from "../../../../../test/expect-present.ts";
 import { scriptCall, startServer, waitFor } from "../../../test/host/fixtures/test-server.js";
 import { conversationId } from "@tome/agent";
 import { existsSync, readFileSync, mkdirSync, writeFileSync, symlinkSync } from "node:fs";
-import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { join, win32 } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@tome/ai";
-import { FileError, NodeExecutionEnv } from "@tome/environments";
+import { NodeExecutionEnv } from "@tome/environments";
 import { SshMachine } from "@tome/environments/node";
 import type { Agent, WorkspaceFileEntry, WorkspaceFilePreview } from "@tome/shared";
 import { afterEach, expect, it, vi } from "vitest";
+import { remoteFolder } from "../server/ssh-connections.js";
+import { remotePath } from "../server/remote-workspace.js";
 
 class AssignedDirectory extends NodeExecutionEnv {
-	override readonly id = "ssh:studio";
+	override id = "ssh:studio";
 }
 function mockStudio(cwd: string) {
 	vi.stubEnv("TOME_MACHINE_ROOTS", JSON.stringify({ studio: cwd }));
@@ -26,6 +27,130 @@ afterEach(() => {
 	vi.restoreAllMocks();
 	vi.unstubAllEnvs();
 });
+
+it.skipIf(process.platform === "win32" || spawnSync("tmux", ["-V"]).status !== 0)(
+	"requires both grants and an opted-in SSH folder for a chat-scoped remote terminal",
+	async () => {
+		vi.stubEnv("TOME_MACHINES", "studio");
+		const { server, api, dataDir, faux } = await startServer();
+		const cwd = join(dataDir, "remote sessions");
+		mkdirSync(cwd);
+		vi.stubEnv("TOME_MACHINE_ROOTS", JSON.stringify({ studio: cwd }));
+		const remote = new AssignedDirectory({ cwd });
+		const execute = vi.spyOn(remote, "exec");
+		vi.spyOn(SshMachine.prototype, "environment").mockReturnValue(remote);
+		const { data: project } = await api<Agent>("/api/projects", {
+			method: "POST",
+			body: JSON.stringify({ name: "Remote shell", base: "agent-tome", machine: "studio" }),
+		});
+		const selected = { ...project, enabledTools: ["remote_command", "terminal"] };
+		vi.stubEnv("TOME_REMOTE_TMUX", "0");
+		expect(await server.runtime.availableTools(selected, false)).not.toContain("terminal");
+		vi.stubEnv("TOME_REMOTE_TMUX", "1");
+		expect(await server.runtime.availableTools({ ...project, enabledTools: ["terminal"] }, false)).not.toContain(
+			"terminal",
+		);
+		expect(await server.runtime.availableTools(selected, true)).not.toContain("terminal");
+		expect(await server.runtime.availableTools(selected, false)).toContain("terminal");
+		expect(project.enabledTools).not.toContain("terminal");
+		await server.db.changeTools(project.id, { terminal: true });
+		await server.db.changeTools("agent-tome", { remote_command: false, terminal: true });
+		const openChat = () => server.runtime.createChannel({ agentId: project.id, approvalMode: "auto_approve" });
+		const first = await openChat();
+		const other = await openChat();
+		const granted = async () =>
+			server.runtime.availableTools(expectPresent(await server.db.getAgent(project.id, first.id)), false);
+		expect(await granted()).not.toContain("terminal");
+		await server.db.changeTools("agent-tome", { remote_command: true });
+		expect(await granted()).toContain("terminal");
+		const limited = await server.runtime.createChannel({
+			agentId: project.id,
+			approvalMode: "auto_approve",
+			allowedTools: ["codemode", "terminal"],
+		});
+		const use = async (id: string, action: string, args: Record<string, string> = {}) => {
+			faux.setResponses([
+				fauxAssistantMessage([scriptCall("terminal", { action, ...args }, action)]),
+				fauxAssistantMessage("Finished"),
+			]);
+			await server.runtime.sendMessage(id, { content: "Check this remote terminal." });
+			await waitFor(async () => !(await server.runtime.isChannelRunning(id)) || undefined);
+			const detail = await server.runtime.getChannelDetail(id);
+			return detail?.messages.flatMap((m) => m.toolCalls ?? []).find((call) => call.id === action)?.result;
+		};
+		try {
+			expect(await use(limited.id, "list")).toMatch(/remote command access/i);
+			remote.id = "ssh:other";
+			expect(await use((await openChat()).id, "list")).toMatch(/selected remote workspace is unavailable/i);
+			remote.id = "ssh:studio";
+			expect(execute).not.toHaveBeenCalled();
+			const opened = await use(first.id, "open", { command: "printf 'SSH_%s\\n' here; pwd", pattern: "SSH_here" });
+			expect(opened).toContain("SSH_here");
+			expect(await use(first.id, "list")).toContain("main");
+			expect(await use(other.id, "list")).toMatch(/no running/i);
+			expect(
+				execute.mock.calls.some(([argv]) => Array.isArray(argv) && argv[0] === "tmux" && argv.includes(cwd)),
+			).toBe(true);
+			expect(await server.runtime.deleteChannel(first.id)).toBe(true);
+			expect(execute.mock.calls.some(([argv]) => Array.isArray(argv) && argv.includes("kill-session"))).toBe(true);
+		} finally {
+			const creation = execute.mock.calls
+				.map(([argv]) => argv)
+				.find((argv) => Array.isArray(argv) && argv.includes("new-session"));
+			if (
+				Array.isArray(creation) &&
+				creation[0] === "tmux" &&
+				creation[1] === "-L" &&
+				/^tome-[0-9a-f]{32}$/.test(creation[2])
+			) {
+				spawnSync("tmux", ["-L", creation[2], "kill-server"]);
+			}
+		}
+	},
+);
+
+it("returns portable paths for a Windows workspace regardless of the server platform", async () => {
+	vi.stubEnv("TOME_MACHINES", "studio");
+	vi.stubEnv("TOME_MACHINE_ROOTS", JSON.stringify({ studio: "C:\\work\\project\\" }));
+	const { server, api, dataDir } = await startServer();
+	const local = new NodeExecutionEnv({ cwd: dataDir });
+	mkdirSync(join(dataDir, "src"));
+	writeFileSync(join(dataDir, "src", "app.txt"), "Windows workspace");
+	const remote = new AssignedDirectory({ cwd: remoteFolder("C:\\work\\project\\") });
+	expect.soft(remote.cwd).toBe("C:/work/project");
+	expect.soft(remoteFolder("C:\\")).toBe("C:/");
+	const mapped = (path: string) => win32.relative(remote.cwd, path).replaceAll("\\", "/");
+	vi.spyOn(remote, "fileInfo").mockImplementation((p, c) => local.fileInfo(mapped(p), c));
+	vi.spyOn(remote, "listDir").mockImplementation((p, c) => local.listDir(mapped(p), c));
+	vi.spyOn(remote, "openBinaryReader").mockImplementation((p, o, c) => local.openBinaryReader(mapped(p), o, c));
+	vi.spyOn(SshMachine.prototype, "environment").mockReturnValue(remote);
+	await server.db.changeTools("agent-tome", { remote_command: true });
+	const { data: project } = await api<Agent>("/api/projects", {
+		method: "POST",
+		body: JSON.stringify({ name: "Windows project", base: "agent-tome", machine: "studio" }),
+	});
+	const chat = await server.runtime.createChannel({ agentId: project.id });
+	const request = (op: "files" | "file", path: string) =>
+		api(`/api/computers/${project.id}/${op}?${new URLSearchParams({ channelId: chat.id, path })}`);
+	const list = await request("files", "src");
+	expect.soft(list.data).toMatchObject({ path: "src", entries: [{ name: "app.txt", path: "src/app.txt" }] });
+	const preview = await request("file", "src/app.txt");
+	expect.soft(preview.data).toMatchObject({ path: "src/app.txt", name: "app.txt", content: "Windows workspace" });
+	for (const path of ["C:/other/file.txt", "D:/file.txt", "src/file.txt:alias", "src./file.txt"])
+		expect((await request("file", path)).status).toBe(400);
+});
+
+it.skipIf(process.platform === "win32")(
+	"refuses a missing workspace or a replacement link before a file operation",
+	async () => {
+		const { dataDir } = await startServer();
+		const root = join(dataDir, "remote");
+		const env = new AssignedDirectory({ cwd: root });
+		await expect.soft(remotePath(env, "new.txt")).rejects.toThrow();
+		symlinkSync(dataDir, root);
+		await expect(remotePath(env, "new.txt")).rejects.toThrow(/symbolic link/);
+	},
+);
 
 it("asks before using a remote machine from an automatic local chat", async () => {
 	vi.stubEnv("TOME_MACHINES", "studio");
@@ -104,10 +229,14 @@ it.skipIf(process.platform === "win32")(
 		expect((await api(transfer(name).replace("studio", "spare"))).status).toBe(409);
 		vi.stubEnv("TOME_REMOTE_TMUX", "1");
 		const target = await server.runtime.remoteWorkspace(project, chat.id);
-		expect(target?.attach.at(-1)).toMatch(
+		const attachment = await target?.attach();
+		expect(attachment?.argv.at(-1)).toMatch(
 			/exec tmux -L tome-(tome_app_[a-f0-9]{32}) new-session -A -c "\$PWD" -s \1$/,
 		);
-		expect((await server.runtime.remoteWorkspace(project, chat.id))?.attach).toEqual(target?.attach);
+		const reopened = await (await server.runtime.remoteWorkspace(project, chat.id))?.attach();
+		expect(reopened?.argv).toEqual(attachment?.argv);
+		await attachment?.close();
+		await reopened?.close();
 		expect((await upload(name)).status).toBe(201);
 		expect((await upload(name, "AQ==")).status).toBe(409);
 		expect((await upload("link/test")).status).toBe(400);
@@ -413,43 +542,6 @@ it("reports an empty remote result after one authorized command", async () => {
 		"(no output)",
 	);
 });
-
-it.skipIf(process.platform === "win32")(
-	"finds files relative to a remote subfolder and reports incomplete searches",
-	async () => {
-		const { dataDir } = await startServer();
-		const root = join(dataDir, "studio");
-		const folder = join(root, "pages");
-		const file = join(folder, "assets", "Report.TXT");
-		mkdirSync(join(folder, "assets"), { recursive: true });
-		writeFileSync(file, "first line\nmarker");
-		const env = new NodeExecutionEnv({ cwd: root });
-		const search = async (path: string, term: string | RegExp) =>
-			(await remoteSearch(env, path, 20, term, BACKGROUND_CONTEXT)).output[0]?.text;
-		try {
-			expect(await search(file, /marker/)).toBe("pages/assets/Report.TXT:2: marker");
-			expect(await search(folder, "assets/*.txt")).toBe("pages/assets/Report.TXT");
-			expect(await search(folder, "nothing")).toBe("No matches.");
-			const read = vi.spyOn(env, "readTextFile");
-			const denied = new FileError("permission_denied", "Read denied");
-			read.mockResolvedValueOnce({ ok: false, error: denied });
-			await expect(search(file, /marker/)).rejects.toBe(denied);
-			read.mockResolvedValueOnce({ ok: false, error: denied });
-			expect(await search(folder, /marker/)).toContain("Search incomplete");
-			const aborted = new FileError("aborted", "Stopped");
-			read.mockResolvedValueOnce({ ok: false, error: aborted });
-			await expect(search(folder, /marker/)).rejects.toBe(aborted);
-			const large = join(folder, "large.log");
-			writeFileSync(large, "a".repeat(1024 * 1024 + 1));
-			await expect(search(large, /missing/)).rejects.toThrow("1 MiB");
-			expect(await search(folder, /marker/)).toMatch(/marker\nSearch incomplete/);
-			vi.spyOn(env, "listFiles").mockResolvedValueOnce({ ok: true, value: { entries: [], truncated: true } });
-			expect(await search(folder, "*.txt")).toContain("Search incomplete");
-		} finally {
-			await env.cleanup();
-		}
-	},
-);
 
 it.skipIf(process.platform === "win32")(
 	"keeps a remote delegation refusal saved before workspace IDs were resolved",

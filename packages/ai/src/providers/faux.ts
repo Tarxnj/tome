@@ -1,6 +1,7 @@
 import { emptyUsage } from "../internal/assistant-message.ts";
 import { waitForObserver } from "../internal/stream-cleanup.ts";
-import { calculateCost, createProvider, type Provider } from "../model-registry.ts";
+import { calculateCost } from "../internal/usage.ts";
+import { createProvider, type Provider } from "../model-registry.ts";
 import type {
 	AssistantMessage,
 	AssistantMessageEventStream,

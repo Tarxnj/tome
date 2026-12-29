@@ -14,7 +14,7 @@ import {
 	type UpdateScheduleOptions,
 } from "@tome/core/engine";
 import { writeOne, toNumber, type PostgresExecutor, type PostgresValue } from "./database.ts";
-import { CancellationBatch, type PostgresEngineHost } from "./run-host.ts";
+import { cancellationTransaction, type CancellationBatch, type PostgresEngineHost } from "./run-host.ts";
 import { isSettledStatus } from "./engine-records.ts";
 import { cascadeCancelTx } from "./run-settlement.ts";
 import { workerFilter } from "./run-claim.ts";
@@ -117,9 +117,7 @@ export async function triggerSchedule(host: PostgresEngineHost, scheduleId: stri
 	if (host.isClosing()) throw new Error("Engine is closed");
 	assertScheduleId(scheduleId);
 	const now = host.now();
-	const effects = new CancellationBatch();
-
-	const result = await host.db.transaction(async (tx): Promise<ScheduleTriggerResult> => {
+	const { result } = await cancellationTransaction<ScheduleTriggerResult>(host, async (tx, effects) => {
 		const row = (
 			await tx.query<ScheduleRow<string | number>>(
 				`SELECT * FROM ${host.prefix}schedules WHERE schedule_id = $1 FOR UPDATE`,
@@ -142,7 +140,6 @@ export async function triggerSchedule(host: PostgresEngineHost, scheduleId: stri
 		return { scheduleId, scheduledFor: now, action: "started", runId };
 	});
 
-	effects.publish(host);
 	if (result.action === "started") {
 		host.poke();
 		await host.notifyChannelPeers("schedule");
@@ -153,9 +150,7 @@ export async function triggerSchedule(host: PostgresEngineHost, scheduleId: stri
 export async function fireDueSchedules(host: PostgresEngineHost): Promise<void> {
 	if (!host.worker || host.isClosing() || host.workflows.size === 0) return;
 	const now = host.now();
-	const effects = new CancellationBatch();
-
-	await host.db.transaction(async (tx) => {
+	await cancellationTransaction(host, async (tx, effects) => {
 		const params: PostgresValue[] = [now];
 		const dueRows = (
 			await tx.query<ScheduleRow<string | number> & { next_run_at: number | string }>(
@@ -193,6 +188,4 @@ export async function fireDueSchedules(host: PostgresEngineHost): Promise<void> 
 			}
 		}
 	});
-
-	effects.publish(host);
 }

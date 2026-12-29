@@ -1,4 +1,4 @@
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { expect, it, vi } from "vitest";
 import { SqliteDurableEngine } from "../src/sqlite-engine.ts";
 const options = { hostTimers: false };

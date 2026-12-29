@@ -38,7 +38,7 @@ Private members are omitted. Public and protected declarations retain their Type
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/environments/src/conformance/contract.ts#L19).
+[Source declaration](../../../../../packages/environments/src/conformance/contract.ts#L20).
 
 ```ts
 export interface EnvConformanceCase {
@@ -54,9 +54,9 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `name` | [Source](../../../../../packages/environments/src/conformance/contract.ts#L20) |
-| `timeoutMs` | [Source](../../../../../packages/environments/src/conformance/contract.ts#L21) |
-| `run` | [Source](../../../../../packages/environments/src/conformance/contract.ts#L22) |
+| `name` | [Source](../../../../../packages/environments/src/conformance/contract.ts#L21) |
+| `timeoutMs` | [Source](../../../../../packages/environments/src/conformance/contract.ts#L22) |
+| `run` | [Source](../../../../../packages/environments/src/conformance/contract.ts#L23) |
 
 ## Symbol `EnvConformanceOptions`
 
@@ -71,6 +71,7 @@ export interface EnvConformanceOptions {
 	readonly shell?: readonly string[];
 	readonly symlinks?: boolean;
 	readonly listFiles?: boolean;
+	readonly createFile?: boolean;
 }
 ```
 
@@ -85,6 +86,7 @@ Private members are omitted. Public and protected declarations retain their Type
 | `shell` | [Source](../../../../../packages/environments/src/conformance/contract.ts#L15) |
 | `symlinks` | [Source](../../../../../packages/environments/src/conformance/contract.ts#L16) |
 | `listFiles` | [Source](../../../../../packages/environments/src/conformance/contract.ts#L17) |
+| `createFile` | [Source](../../../../../packages/environments/src/conformance/contract.ts#L18) |
 
 Referenced declarations: [`EnvConformanceAssertions`](contract.md#symbol-envconformanceassertions), [`EnvConformanceProvider`](contract.md#symbol-envconformanceprovider).
 

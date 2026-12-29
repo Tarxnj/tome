@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RuntimeClosedError } from "@tome/agent";
 import type { WorkflowDefinition } from "@tome/agent/engine";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { describe, expect, it } from "vitest";
 import { SqliteDurableEngine } from "../src/sqlite-engine.ts";
 import { openNodeSqliteEngine } from "../src/node.ts";

@@ -1,4 +1,4 @@
-import { isRecord } from "@tome/spine/json";
+import { isRecord } from "@tome/kit/json";
 import type { JsonRpcNotification, McpServerCapabilities } from "./mcp-messages.ts";
 
 const filters = {

@@ -1,6 +1,6 @@
-import { isRecord } from "@tome/spine/json";
+import { isRecord } from "@tome/kit/json";
 import { Type } from "typebox";
-import type { SqliteExecutor } from "@tome/spine/sqlite";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
 import { SkillStore } from "../../skills/server/skill-store.js";
 import {
 	insertAgent,
@@ -46,7 +46,7 @@ import {
 	parseStoreArchiveJsonl,
 	type SqliteConversationStore,
 } from "@tome/agent";
-import { backupNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { backupNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { type TomeDb, DEFAULT_AGENT_ID, DEFAULT_AGENT_TOOLS } from "../../../src/storage/database.js";
 import { insertSavedTool, listSavedTools } from "../../authoring/server/saved-tools.js";
 

@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NodeExecutionEnv } from "@tome/environments";
-import { BACKGROUND_CONTEXT as context } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as context } from "@tome/kit/context";
 import { expect, test, vi } from "vitest";
 import { generateDiffString, generateUnifiedPatch } from "../src/coding/edit-diff.ts";
 import { createEditTool } from "../src/coding/edit.ts";

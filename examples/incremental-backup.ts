@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pruneReplicas, readReplica, restoreReplica, verifyReplica, writeReplica } from "@tome/spine/backup/node";
+import { pruneReplicas, readReplica, restoreReplica, verifyReplica, writeReplica } from "@tome/kit/backup/node";
 
 const scratch = await mkdtemp(join(tmpdir(), "tome-revisions-"));
 try {

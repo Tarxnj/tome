@@ -55,7 +55,7 @@ export type AgentHooks = {
 };
 ```
 
-Referenced declarations: [`AfterToolsDecision`](hooks.md#symbol-aftertoolsdecision), [`Api`](../../ai/model-types.md#symbol-api), [`AssistantMessage`](../../ai/message-types.md#symbol-assistantmessage), [`BeforeToolDecision`](hooks.md#symbol-beforetooldecision), [`CompactionHookDecision`](hooks.md#symbol-compactionhookdecision), [`CompactionHookInput`](hooks.md#symbol-compactionhookinput), [`Context`](../../spine/context/index.md#symbol-context), [`HookApi`](hooks.md#symbol-hookapi), [`HookResult`](hooks.md#symbol-hookresult), [`Message`](../../ai/message-types.md#symbol-message), [`Model`](../../ai/model-types.md#symbol-model), [`ModelRef`](../agents/agent-options.md#symbol-modelref), [`NestedToolExecutionResult`](../tools/tool-execution.md#symbol-nestedtoolexecutionresult), [`RunSummary`](hooks.md#symbol-runsummary), [`ToolExecutionResult`](../tools/tool-execution.md#symbol-toolexecutionresult), [`ToolHookCall`](../tools/tool-execution.md#symbol-toolhookcall), [`ToolReference`](../../ai/message-types.md#symbol-toolreference), [`YieldDecision`](hooks.md#symbol-yielddecision).
+Referenced declarations: [`AfterToolsDecision`](hooks.md#symbol-aftertoolsdecision), [`Api`](../../ai/model-types.md#symbol-api), [`AssistantMessage`](../../ai/message-types.md#symbol-assistantmessage), [`BeforeToolDecision`](hooks.md#symbol-beforetooldecision), [`CompactionHookDecision`](hooks.md#symbol-compactionhookdecision), [`CompactionHookInput`](hooks.md#symbol-compactionhookinput), [`Context`](../../kit/context/index.md#symbol-context), [`HookApi`](hooks.md#symbol-hookapi), [`HookResult`](hooks.md#symbol-hookresult), [`Message`](../../ai/message-types.md#symbol-message), [`Model`](../../ai/model-types.md#symbol-model), [`ModelRef`](../agents/agent-options.md#symbol-modelref), [`NestedToolExecutionResult`](../tools/tool-execution.md#symbol-nestedtoolexecutionresult), [`RunSummary`](hooks.md#symbol-runsummary), [`ToolExecutionResult`](../tools/tool-execution.md#symbol-toolexecutionresult), [`ToolHookCall`](../tools/tool-execution.md#symbol-toolhookcall), [`ToolReference`](../../ai/message-types.md#symbol-toolreference), [`YieldDecision`](hooks.md#symbol-yielddecision).
 
 ## Symbol `BeforeToolDecision`
 
@@ -137,7 +137,7 @@ export type HookApi = ConversationAccess & {
 };
 ```
 
-Referenced declarations: [`ChildRunOptions`](../../core/engine/durable-engine.md#symbol-childrunoptions), [`Context`](../../spine/context/index.md#symbol-context), [`ConversationAccess`](../conversations/state.md#symbol-conversationaccess), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`EngineJsonValue`](../../core/engine/durable-engine.md#symbol-enginejsonvalue), [`ExecutionEnv`](../../environments/execution-env.md#symbol-executionenv), [`Models`](../../ai/model-registry.md#symbol-models), [`RegistrySnapshot`](agent-extension.md#symbol-registrysnapshot), [`ResolvedAgent`](agent-extension.md#symbol-resolvedagent), [`RunOutcome`](../../core/engine/durable-engine.md#symbol-runoutcome), [`ToolWake`](../tools/tool-input.md#symbol-toolwake).
+Referenced declarations: [`ChildRunOptions`](../../core/engine/durable-engine.md#symbol-childrunoptions), [`Context`](../../kit/context/index.md#symbol-context), [`ConversationAccess`](../conversations/state.md#symbol-conversationaccess), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`EngineJsonValue`](../../core/engine/durable-engine.md#symbol-enginejsonvalue), [`ExecutionEnv`](../../environments/execution-env.md#symbol-executionenv), [`Models`](../../ai/model-registry.md#symbol-models), [`RegistrySnapshot`](agent-extension.md#symbol-registrysnapshot), [`ResolvedAgent`](agent-extension.md#symbol-resolvedagent), [`RunOutcome`](../../core/engine/durable-engine.md#symbol-runoutcome), [`ToolWake`](../tools/tool-input.md#symbol-toolwake).
 
 ## Symbol `HookResult`
 
@@ -166,7 +166,7 @@ export type PromptInput<T extends ToolRegistration = ToolRegistration> = {
 };
 ```
 
-Referenced declarations: [`Context`](../../spine/context/index.md#symbol-context), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`ExecutionEnv`](../../environments/execution-env.md#symbol-executionenv), [`JsonValue`](../../spine/json.md#symbol-jsonvalue), [`ResolvedAgent`](agent-extension.md#symbol-resolvedagent), [`StateDefinition`](../conversations/conversation-records.md#symbol-statedefinition), [`ToolRegistration`](../tools/tool-execution.md#symbol-toolregistration).
+Referenced declarations: [`Context`](../../kit/context/index.md#symbol-context), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`ExecutionEnv`](../../environments/execution-env.md#symbol-executionenv), [`JsonValue`](../../kit/json.md#symbol-jsonvalue), [`ResolvedAgent`](agent-extension.md#symbol-resolvedagent), [`StateDefinition`](../conversations/conversation-records.md#symbol-statedefinition), [`ToolRegistration`](../tools/tool-execution.md#symbol-toolregistration).
 
 ## Symbol `PromptSection`
 
@@ -182,7 +182,7 @@ export type PromptSection<T extends ToolRegistration = ToolRegistration> = {
 };
 ```
 
-Referenced declarations: [`Context`](../../spine/context/index.md#symbol-context), [`PromptInput`](hooks.md#symbol-promptinput), [`ToolRegistration`](../tools/tool-execution.md#symbol-toolregistration).
+Referenced declarations: [`Context`](../../kit/context/index.md#symbol-context), [`PromptInput`](hooks.md#symbol-promptinput), [`ToolRegistration`](../tools/tool-execution.md#symbol-toolregistration).
 
 ## Symbol `RunSummary`
 

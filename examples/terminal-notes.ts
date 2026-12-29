@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { fork } from "node:child_process";
 import { once } from "node:events";
 import { CodemodeSandbox } from "@tome/codemode";
-import { createCallClient, createCallHandler } from "@tome/spine/calls";
-import { connectReference, createReferenceHost, type ReferenceRequest } from "@tome/spine/references";
-import { launchTerminalExtension } from "@tome/spine/terminal";
+import { createCallClient, createCallHandler } from "@tome/kit/calls";
+import { connectReference, createReferenceHost, type ReferenceRequest } from "@tome/kit/references";
+import { launchTerminalExtension } from "@tome/kit/terminal";
 import { Type } from "typebox";
 
 const line = Type.String({ minLength: 1, maxLength: 240 });

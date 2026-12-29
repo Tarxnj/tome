@@ -79,7 +79,7 @@ export function AgentMemoryDialog({ agentId, close }: { agentId: string; close: 
 						</p>
 					)}
 					<div className="flex flex-wrap items-center gap-2">
-						<Button className="mr-auto" variant="ghost" disabled={saving || !value} onClick={() => edit("")}>
+						<Button className="me-auto" variant="ghost" disabled={saving || !value} onClick={() => edit("")}>
 							{t("Clear text")}
 						</Button>
 						<Button variant="outline" disabled={saving} onClick={close}>

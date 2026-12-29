@@ -1,5 +1,5 @@
 import { expectCapability, expectPresent } from "../../../../test/expect-present.ts";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { SqliteDurableEngine } from "../../src/sqlite-engine.ts";
 import { crashWorker } from "../../../../test/fixtures/worker-crash.ts";
 

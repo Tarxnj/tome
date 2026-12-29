@@ -1,5 +1,5 @@
 import { retryLimit } from "@tome/ai/utils/retry";
-import type { Context } from "@tome/spine/context";
+import type { Context } from "@tome/kit/context";
 import type { ConversationStore } from "../store/conversation-store.ts";
 import type {
 	AgentChange,
@@ -177,15 +177,16 @@ export async function addToolsToAgent(
 	);
 }
 
-const sectionOwners = new WeakMap<PromptSection, string>();
-const toolOwners = new WeakMap<ToolRegistration, string>();
+type Owners = ReadonlyMap<string, { readonly owner: string }>;
+const owners = new WeakMap<ResolvedAgent, { sections: Owners; tools: Owners }>();
 
-export function sectionExtension(section: PromptSection): string | undefined {
-	return sectionOwners.get(section);
+export function sectionExtension(agent: ResolvedAgent, key: string): string | undefined {
+	if (key === INSTRUCTIONS_KEY && agent.instructions !== undefined) return "agent";
+	return owners.get(agent)?.sections.get(key)?.owner;
 }
 
-export function toolExtension(tool: ToolRegistration): string | undefined {
-	return toolOwners.get(tool);
+export function toolExtension(agent: ResolvedAgent, name: string): string | undefined {
+	return owners.get(agent)?.tools.get(name)?.owner;
 }
 
 function applyWrap<V>(
@@ -256,26 +257,15 @@ export function resolveAgent<T extends ToolRegistration = ToolRegistration>(
 		}
 	}
 
-	const allTools: T[] = [];
-	for (const { item: tool, owner } of toolMap.values()) {
-		toolOwners.set(tool, owner);
-		allTools.push(tool);
-	}
-
 	const sections: PromptSection<T>[] = [];
 	if (state.instructions !== undefined) {
-		const instrSection: PromptSection<T> = {
+		sections.push({
 			key: INSTRUCTIONS_KEY,
 			tag: false,
 			render: () => state.instructions,
-		};
-		sectionOwners.set(instrSection, "agent");
-		sections.push(instrSection);
+		});
 	}
-	for (const { item: sec, owner } of sectionMap.values()) {
-		sectionOwners.set(sec, owner);
-		sections.push(sec);
-	}
+	for (const { item } of sectionMap.values()) sections.push(item);
 
 	const activeFilter = state.activeTools ? new Set(state.activeTools) : undefined;
 	const addedSet = new Set(state.addedTools ?? []);
@@ -284,7 +274,7 @@ export function resolveAgent<T extends ToolRegistration = ToolRegistration>(
 	const modelTools: T[] = [];
 	const deferred: T[] = [];
 
-	for (const tool of allTools) {
+	for (const { item: tool } of toolMap.values()) {
 		const callers = tool.callers ?? ["model", "tools"];
 		const modelExposed = callers.includes("model");
 		const allowedByActive = !activeFilter || activeFilter.has(tool.name) || addedSet.has(tool.name);
@@ -301,7 +291,7 @@ export function resolveAgent<T extends ToolRegistration = ToolRegistration>(
 		}
 	}
 
-	return {
+	const agent: ResolvedAgent<T> = {
 		...state,
 		thinkingLevel: state.thinkingLevel ?? "off",
 		extensions,
@@ -310,6 +300,8 @@ export function resolveAgent<T extends ToolRegistration = ToolRegistration>(
 		deferred,
 		sections,
 	};
+	owners.set(agent, { tools: toolMap, sections: sectionMap });
+	return agent;
 }
 
 /** Resolve the summary budget after applying conversation and model overrides. */

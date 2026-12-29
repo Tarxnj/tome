@@ -1,4 +1,4 @@
-import { useLabels } from "@/lib/language";
+import { useLabels, useLanguage } from "@/lib/language";
 import { AnswerDiagram } from "./diagram";
 import { createContext, useCallback, useContext, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Block, type BlockProps, type CustomRendererProps, StreamdownContext } from "streamdown";
@@ -63,7 +63,7 @@ function NumberField({ item, values, set }: FieldProps & { item: Extract<Item, {
 }
 
 function ComparisonField({ item, values }: { item: Extract<Item, { kind: "table" }>; values: Values }) {
-	const t = useLabels();
+	const { t, locale } = useLanguage();
 	const scroll = useRef<HTMLElement>(null);
 	const [wide, resize] = useState(false);
 	useLayoutEffect(() => {
@@ -96,7 +96,7 @@ function ComparisonField({ item, values }: { item: Extract<Item, { kind: "table"
 							<tr key={row.label}>
 								<th scope="row">{row.label}</th>
 								{row.cells.map((cell, index) => (
-									<td key={item.columns[index]}>{display(cell.value(values), cell.format)}</td>
+									<td key={item.columns[index]}>{display(locale, cell.value(values), cell.format)}</td>
 								))}
 							</tr>
 						))}
@@ -132,6 +132,7 @@ function Items({ items, ...fields }: FieldProps & { items: Item[] }) {
 }
 
 function Field({ item, values, set }: FieldProps & { item: Item }) {
+	const { locale } = useLanguage();
 	switch (item.kind) {
 		case "row":
 		case "box":
@@ -170,7 +171,7 @@ function Field({ item, values, set }: FieldProps & { item: Item }) {
 			return (
 				<label className="answer-range">
 					<span>{item.label}</span>
-					<strong>{display(current, "input")}</strong>
+					<strong>{display(locale, current, "input")}</strong>
 					<input
 						type="range"
 						aria-label={item.label}
@@ -201,7 +202,7 @@ function Field({ item, values, set }: FieldProps & { item: Item }) {
 			return (
 				<div className="answer-stat">
 					<span>{item.label}</span>
-					<strong>{display(item.value(values), item.format)}</strong>
+					<strong>{display(locale, item.value(values), item.format)}</strong>
 				</div>
 			);
 		case "bar": {
@@ -209,7 +210,7 @@ function Field({ item, values, set }: FieldProps & { item: Item }) {
 			return (
 				<div className="answer-bar">
 					<span>{item.label}</span>
-					<strong>{display(value, item.format)}</strong>
+					<strong>{display(locale, value, item.format)}</strong>
 					{Number.isFinite(value) && (
 						<meter
 							min={0}
@@ -229,7 +230,7 @@ function Field({ item, values, set }: FieldProps & { item: Item }) {
 }
 
 function Panel({ panel, storageKey }: { panel: AnswerPanel; storageKey: string }) {
-	const t = useLabels();
+	const { t, locale } = useLanguage();
 
 	const memory = useContext(AnswerMemory);
 	const append = useContext(AnswerDraft);
@@ -282,7 +283,7 @@ function Panel({ panel, storageKey }: { panel: AnswerPanel; storageKey: string }
 				? item.options.find((option) => option.value === current)?.label
 				: item.kind === "toggle"
 					? t(current ? "On" : "Off")
-					: display(current, "input");
+					: display(locale, current, "input");
 		const label = readable(item.label);
 		return label && value && readable(value) ? [`${label}: ${readable(value)}`] : [];
 	});

@@ -1,8 +1,11 @@
+import { useManagedPolicy } from "@/lib/use-managed-policy";
+import { ManagedSetting } from "../../../plugins/workspace/web/managed-settings";
 import { WorkspaceSetting } from "@/extensions/workspace-context";
 import { useLabels } from "@/lib/language";
 import type { BootstrapData, UpdateSettingsInput, UserSettings } from "@tome/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useId, useState } from "react";
+import { ScriptLimits } from "../../../plugins/coding/web/script-limits";
 import { PermissionRules } from "../../../plugins/approvals/web/permission-rules";
 import { BackgroundSettings } from "../../../plugins/installation/web/background-settings";
 import { type ModelChoice, ModelPicker } from "../../../plugins/providers/web/model-picker";
@@ -27,6 +30,7 @@ function SettingSwitch({
 	patch: (enabled: boolean) => UpdateSettingsInput;
 }) {
 	const descriptionId = useId();
+	const locked = useManagedPolicy().policy?.workspace[field]?.locked;
 	const query = useQueryClient();
 	const save = useMutation({
 		mutationFn: (next: boolean) => api.updateSettings(patch(next)),
@@ -34,31 +38,33 @@ function SettingSwitch({
 	});
 	return (
 		<>
-			<WorkspaceSetting
-				field={field}
-				label={label}
-				value={checked}
-				saving={save.isPending}
-				onChange={(value) => {
-					if (!save.isPending && typeof value === "boolean" && value !== checked) save.mutate(value);
-				}}
-			>
-				<div className="flex items-center justify-between gap-4 p-4">
-					<div className="min-w-0">
-						<div className="text-sm font-medium">{label}</div>
-						<p id={descriptionId} className="text-xs text-muted-foreground">
-							{description}
-						</p>
+			<ManagedSetting field={field}>
+				<WorkspaceSetting
+					field={field}
+					label={label}
+					value={checked}
+					saving={save.isPending}
+					onChange={(value) => {
+						if (!locked && !save.isPending && typeof value === "boolean" && value !== checked) save.mutate(value);
+					}}
+				>
+					<div className="flex items-center justify-between gap-4 p-4">
+						<div className="min-w-0">
+							<div className="text-sm font-medium">{label}</div>
+							<p id={descriptionId} className="text-xs text-muted-foreground">
+								{description}
+							</p>
+						</div>
+						<Switch
+							ariaLabel={label}
+							ariaDescribedBy={descriptionId}
+							checked={checked}
+							disabled={save.isPending || !!locked}
+							onCheckedChange={(value) => save.mutate(value)}
+						/>
 					</div>
-					<Switch
-						ariaLabel={label}
-						ariaDescribedBy={descriptionId}
-						checked={checked}
-						disabled={save.isPending}
-						onCheckedChange={(value) => save.mutate(value)}
-					/>
-				</div>
-			</WorkspaceSetting>
+				</WorkspaceSetting>
+			</ManagedSetting>
 			{save.error && (
 				<p role="alert" className="p-3 wrap-anywhere text-xs text-destructive">
 					{save.error.message}
@@ -84,7 +90,8 @@ export function EditableDefault({
 	const [draft, setDraft] = useState<string>();
 	const current = settings[field];
 	const name = field === "userName";
-	const value = draft ?? current;
+	const locked = useManagedPolicy().policy?.workspace[field]?.locked;
+	const value = locked ? current : (draft ?? current);
 	const save = useMutation({
 		mutationFn: (submitted: string) => api.updateSettings({ [field]: submitted.trim() }),
 		onSuccess: async (_, submitted) => {
@@ -95,42 +102,44 @@ export function EditableDefault({
 	const label = name ? t("Your name") : t("Default workspace directory");
 	const changed = (next: string) => next.trim() !== "" && next.trim() !== current;
 	const apply = (next: string) => {
-		if (typeof next === "string" && changed(next) && !save.isPending) save.mutate(next);
+		if (!locked && typeof next === "string" && changed(next) && !save.isPending) save.mutate(next);
 	};
 	return (
 		<>
-			<WorkspaceSetting field={field} label={label} value={current} saving={save.isPending} onChange={apply}>
-				<form
-					className="space-y-3"
-					onSubmit={(event) => {
-						event.preventDefault();
-						apply(value);
-					}}
-				>
-					<div>
-						<label className="text-sm font-medium" htmlFor={id}>
-							{label}
-						</label>
-						<p className="text-[13px] text-muted-foreground">
-							{children ?? t("How tome addresses you in chats.")}
-						</p>
-					</div>
-					{name ? (
-						<Input id={id} maxLength={80} onChange={(event) => setDraft(event.target.value)} value={value} />
-					) : (
-						<FolderInput id={id} onChange={setDraft} value={value} />
-					)}
-					<div className="flex items-center justify-end gap-3">
-						<Button type="submit" aria-live="polite" disabled={save.isPending || !changed(value)}>
-							{save.isPending
-								? t("Saving…")
-								: save.isSuccess && draft === undefined
-									? t("Saved")
-									: t("Save changes")}
-						</Button>
-					</div>
-				</form>
-			</WorkspaceSetting>
+			<ManagedSetting field={field}>
+				<WorkspaceSetting field={field} label={label} value={current} saving={save.isPending} onChange={apply}>
+					<form
+						className="space-y-3"
+						onSubmit={(event) => {
+							event.preventDefault();
+							apply(value);
+						}}
+					>
+						<div>
+							<label className="text-sm font-medium" htmlFor={id}>
+								{label}
+							</label>
+							<p className="text-[13px] text-muted-foreground">
+								{children ?? t("How tome addresses you in chats.")}
+							</p>
+						</div>
+						{name ? (
+							<Input id={id} maxLength={80} onChange={(event) => setDraft(event.target.value)} value={value} />
+						) : (
+							<FolderInput id={id} onChange={setDraft} value={value} />
+						)}
+						<div className="flex items-center justify-end gap-3">
+							<Button type="submit" aria-live="polite" disabled={save.isPending || !changed(value)}>
+								{save.isPending
+									? t("Saving…")
+									: save.isSuccess && draft === undefined
+										? t("Saved")
+										: t("Save changes")}
+							</Button>
+						</div>
+					</form>
+				</WorkspaceSetting>
+			</ManagedSetting>
 			{save.error && (
 				<p role="alert" className="min-w-0 wrap-anywhere text-xs text-destructive">
 					{save.error.message}
@@ -221,7 +230,7 @@ export function SessionDefaults({ data, navigate }: { data: BootstrapData; navig
 				</p>
 			</PageSection>
 			{!paired && data.backgroundHost && <BackgroundSettings mode={data.backgroundHost} />}
-			{!paired && data.disabledApps?.includes("backups") && <DiagnosticsSettings />}
+			{(!paired || data.administration) && data.disabledApps?.includes("backups") && <DiagnosticsSettings />}
 		</>
 	);
 }
@@ -243,6 +252,9 @@ export function Permissions({ data }: { data: BootstrapData }) {
 					patch={(askFirst) => ({ askFirst })}
 				/>
 			</PageRows>
+			{(!isPairedDevice() || data.administration) && !data.disabledExtensions.includes("codemode") && (
+				<ScriptLimits settings={data.settings} />
+			)}
 			{!data.disabledApps?.includes("approvals") && <PermissionRules agents={data.agents} />}
 		</>
 	);

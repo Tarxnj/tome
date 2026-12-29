@@ -33,7 +33,7 @@ Private members are omitted. Public and protected declarations retain their Type
 | `scanLines` | [Source](../../../../packages/environments/src/filesystem.ts#L51) |
 | `close` | [Source](../../../../packages/environments/src/filesystem.ts#L52) |
 
-Referenced declarations: [`Context`](../spine/context/index.md#symbol-context), [`FileError`](filesystem.md#symbol-fileerror), [`FileInfo`](filesystem.md#symbol-fileinfo), [`LineScan`](filesystem.md#symbol-linescan), [`Result`](result.md#symbol-result).
+Referenced declarations: [`Context`](../kit/context/index.md#symbol-context), [`FileError`](filesystem.md#symbol-fileerror), [`FileInfo`](filesystem.md#symbol-fileinfo), [`LineScan`](filesystem.md#symbol-linescan), [`Result`](result.md#symbol-result).
 
 ## Symbol `DirReader`
 
@@ -60,7 +60,7 @@ Private members are omitted. Public and protected declarations retain their Type
 | `next` | [Source](../../../../packages/environments/src/filesystem.ts#L55) |
 | `close` | [Source](../../../../packages/environments/src/filesystem.ts#L56) |
 
-Referenced declarations: [`Context`](../spine/context/index.md#symbol-context), [`FileError`](filesystem.md#symbol-fileerror), [`FileInfo`](filesystem.md#symbol-fileinfo), [`Result`](result.md#symbol-result).
+Referenced declarations: [`Context`](../kit/context/index.md#symbol-context), [`FileError`](filesystem.md#symbol-fileerror), [`FileInfo`](filesystem.md#symbol-fileinfo), [`Result`](result.md#symbol-result).
 
 ## Symbol `FileChange`
 
@@ -230,7 +230,7 @@ Private members are omitted. Public and protected declarations retain their Type
 | `query` | [Source](../../../../packages/environments/src/filesystem.ts#L108) |
 | `close` | [Source](../../../../packages/environments/src/filesystem.ts#L113) |
 
-Referenced declarations: [`Context`](../spine/context/index.md#symbol-context), [`FileError`](filesystem.md#symbol-fileerror), [`FileSearchResult`](filesystem.md#symbol-filesearchresult), [`Result`](result.md#symbol-result).
+Referenced declarations: [`Context`](../kit/context/index.md#symbol-context), [`FileError`](filesystem.md#symbol-fileerror), [`FileSearchResult`](filesystem.md#symbol-filesearchresult), [`Result`](result.md#symbol-result).
 
 ## Symbol `FileSearchMatch`
 
@@ -333,6 +333,8 @@ export interface FileSystem {
 	openBinaryReader(path: string, options: {
 		noFollow?: boolean;
 	} | undefined, context: Context): Promise<Result<BinaryReader, FileError>>;
+	/** Publish the complete contents only if the path does not exist. Return false on collision. */
+	createFile?(path: string, content: string | Uint8Array, context: Context): Promise<Result<boolean, FileError>>;
 	writeFile(path: string, content: string | Uint8Array, context: Context): Promise<Result<void, FileError>>;
 	appendFile(path: string, content: string | Uint8Array, context: Context): Promise<Result<void, FileError>>;
 	truncateFile(path: string, size: number, context: Context): Promise<Result<void, FileError>>;
@@ -380,27 +382,28 @@ Private members are omitted. Public and protected declarations retain their Type
 | `readTextLines` | [Source](../../../../packages/environments/src/filesystem.ts#L125) |
 | `readBinaryFile` | [Source](../../../../packages/environments/src/filesystem.ts#L130) |
 | `openBinaryReader` | [Source](../../../../packages/environments/src/filesystem.ts#L131) |
-| `writeFile` | [Source](../../../../packages/environments/src/filesystem.ts#L136) |
-| `appendFile` | [Source](../../../../packages/environments/src/filesystem.ts#L137) |
-| `truncateFile` | [Source](../../../../packages/environments/src/filesystem.ts#L138) |
-| `flushFile` | [Source](../../../../packages/environments/src/filesystem.ts#L139) |
-| `flushDir` | [Source](../../../../packages/environments/src/filesystem.ts#L141) |
-| `renameFile` | [Source](../../../../packages/environments/src/filesystem.ts#L142) |
-| `fileInfo` | [Source](../../../../packages/environments/src/filesystem.ts#L143) |
-| `listDir` | [Source](../../../../packages/environments/src/filesystem.ts#L144) |
-| `openFileSearch` | [Source](../../../../packages/environments/src/filesystem.ts#L145) |
-| `listFiles` | [Source](../../../../packages/environments/src/filesystem.ts#L150) |
-| `openDirReader` | [Source](../../../../packages/environments/src/filesystem.ts#L155) |
-| `watch` | [Source](../../../../packages/environments/src/filesystem.ts#L156) |
-| `canonicalPath` | [Source](../../../../packages/environments/src/filesystem.ts#L161) |
-| `exists` | [Source](../../../../packages/environments/src/filesystem.ts#L162) |
-| `createDir` | [Source](../../../../packages/environments/src/filesystem.ts#L163) |
-| `remove` | [Source](../../../../packages/environments/src/filesystem.ts#L168) |
-| `createTempDir` | [Source](../../../../packages/environments/src/filesystem.ts#L173) |
-| `createTempFile` | [Source](../../../../packages/environments/src/filesystem.ts#L174) |
-| `cleanup` | [Source](../../../../packages/environments/src/filesystem.ts#L178) |
+| `createFile` | [Source](../../../../packages/environments/src/filesystem.ts#L137) |
+| `writeFile` | [Source](../../../../packages/environments/src/filesystem.ts#L138) |
+| `appendFile` | [Source](../../../../packages/environments/src/filesystem.ts#L139) |
+| `truncateFile` | [Source](../../../../packages/environments/src/filesystem.ts#L140) |
+| `flushFile` | [Source](../../../../packages/environments/src/filesystem.ts#L141) |
+| `flushDir` | [Source](../../../../packages/environments/src/filesystem.ts#L143) |
+| `renameFile` | [Source](../../../../packages/environments/src/filesystem.ts#L144) |
+| `fileInfo` | [Source](../../../../packages/environments/src/filesystem.ts#L145) |
+| `listDir` | [Source](../../../../packages/environments/src/filesystem.ts#L146) |
+| `openFileSearch` | [Source](../../../../packages/environments/src/filesystem.ts#L147) |
+| `listFiles` | [Source](../../../../packages/environments/src/filesystem.ts#L152) |
+| `openDirReader` | [Source](../../../../packages/environments/src/filesystem.ts#L157) |
+| `watch` | [Source](../../../../packages/environments/src/filesystem.ts#L158) |
+| `canonicalPath` | [Source](../../../../packages/environments/src/filesystem.ts#L163) |
+| `exists` | [Source](../../../../packages/environments/src/filesystem.ts#L164) |
+| `createDir` | [Source](../../../../packages/environments/src/filesystem.ts#L165) |
+| `remove` | [Source](../../../../packages/environments/src/filesystem.ts#L170) |
+| `createTempDir` | [Source](../../../../packages/environments/src/filesystem.ts#L175) |
+| `createTempFile` | [Source](../../../../packages/environments/src/filesystem.ts#L176) |
+| `cleanup` | [Source](../../../../packages/environments/src/filesystem.ts#L180) |
 
-Referenced declarations: [`BinaryReader`](filesystem.md#symbol-binaryreader), [`Context`](../spine/context/index.md#symbol-context), [`DirReader`](filesystem.md#symbol-dirreader), [`FileChange`](filesystem.md#symbol-filechange), [`FileError`](filesystem.md#symbol-fileerror), [`FileInfo`](filesystem.md#symbol-fileinfo), [`FileListing`](filesystem.md#symbol-filelisting), [`FileSearch`](filesystem.md#symbol-filesearch), [`FileSearchOptions`](filesystem.md#symbol-filesearchoptions), [`FileWatcher`](filesystem.md#symbol-filewatcher), [`ListFilesOptions`](filesystem.md#symbol-listfilesoptions), [`Result`](result.md#symbol-result), [`TextLineReader`](filesystem.md#symbol-textlinereader), [`WatchTarget`](filesystem.md#symbol-watchtarget).
+Referenced declarations: [`BinaryReader`](filesystem.md#symbol-binaryreader), [`Context`](../kit/context/index.md#symbol-context), [`DirReader`](filesystem.md#symbol-dirreader), [`FileChange`](filesystem.md#symbol-filechange), [`FileError`](filesystem.md#symbol-fileerror), [`FileInfo`](filesystem.md#symbol-fileinfo), [`FileListing`](filesystem.md#symbol-filelisting), [`FileSearch`](filesystem.md#symbol-filesearch), [`FileSearchOptions`](filesystem.md#symbol-filesearchoptions), [`FileWatcher`](filesystem.md#symbol-filewatcher), [`ListFilesOptions`](filesystem.md#symbol-listfilesoptions), [`Result`](result.md#symbol-result), [`TextLineReader`](filesystem.md#symbol-textlinereader), [`WatchTarget`](filesystem.md#symbol-watchtarget).
 
 ## Symbol `FileWatcher`
 
@@ -424,7 +427,7 @@ Private members are omitted. Public and protected declarations retain their Type
 | `mode` | [Source](../../../../packages/environments/src/filesystem.ts#L68) |
 | `stop` | [Source](../../../../packages/environments/src/filesystem.ts#L69) |
 
-Referenced declarations: [`Context`](../spine/context/index.md#symbol-context).
+Referenced declarations: [`Context`](../kit/context/index.md#symbol-context).
 
 ## Symbol `LineScan`
 
@@ -532,7 +535,7 @@ Private members are omitted. Public and protected declarations retain their Type
 | `readLine` | [Source](../../../../packages/environments/src/filesystem.ts#L36) |
 | `close` | [Source](../../../../packages/environments/src/filesystem.ts#L37) |
 
-Referenced declarations: [`Context`](../spine/context/index.md#symbol-context), [`FileError`](filesystem.md#symbol-fileerror), [`Result`](result.md#symbol-result), [`TextLine`](filesystem.md#symbol-textline).
+Referenced declarations: [`Context`](../kit/context/index.md#symbol-context), [`FileError`](filesystem.md#symbol-fileerror), [`Result`](result.md#symbol-result), [`TextLine`](filesystem.md#symbol-textline).
 
 ## Symbol `WatchTarget`
 

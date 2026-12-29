@@ -1,4 +1,16 @@
 export default {
+	"Started {count} of {total} thread": "Fil démarré : {count} sur {total}",
+	"Started {count} of {total} threads": "Fils démarrés : {count} sur {total}",
+	"Choose up to 32 threads.": "Sélectionnez jusqu’à 32 discussions.",
+	"The agent receives all posts and quoted lines in the selected threads.":
+		"L’agent reçoit tous les messages et lignes cités dans les discussions sélectionnées.",
+	"Select threads to share with this chat’s agent.": "Choisissez les discussions à transmettre à l’agent de ce chat.",
+	"Send to agent ({count})": "Envoyer à l’agent ({count})",
+	"Sent to this chat.": "Envoyé à ce chat.",
+	"Git review": "Relecture Git",
+	"Reviewing changes": "Relecture des changements",
+	"Reviewed changes": "Changements relus",
+	"handle Git feedback": "traiter les commentaires Git",
 	"Add comment": "Ajouter un commentaire",
 	"Add reply": "Ajouter une réponse",
 	"Base revision": "Révision de base",
@@ -14,6 +26,11 @@ export default {
 	"Compared files": "Fichiers comparés",
 	"File review": "Revue du fichier",
 	"Head revision": "Révision cible",
+	"Through line": "Jusqu’à la ligne",
+	"Thread on old lines {line}–{endLine}": "Discussion sur les anciennes lignes {line} à {endLine}",
+	"Thread on new lines {line}–{endLine}": "Discussion sur les nouvelles lignes {line} à {endLine}",
+	"Old lines {line}–{endLine}": "Anciennes lignes {line} à {endLine}",
+	"New lines {line}–{endLine}": "Nouvelles lignes {line} à {endLine}",
 	"New line {line}": "Nouvelle ligne {line}",
 	"New review thread": "Nouvelle discussion de revue",
 	"No changed files between these commits.": "Aucun fichier modifié entre ces commits.",
@@ -71,6 +88,11 @@ export default {
 	"Commit locally": "Créer un commit local",
 	"Commit message": "Message de commit",
 	"Commit staged files": "Créer un commit des fichiers indexés",
+	Conflicts: "Conflits",
+	"Merge in progress": "Fusion en cours",
+	"Resolve each file in Files or Terminal, then stage the resolution.":
+		"Résolvez chaque conflit dans Fichiers ou Terminal, puis indexez le fichier.",
+	"Stage resolution": "Indexer la résolution",
 	"Confirm discard": "Confirmer la suppression",
 	"Connect to a remote service from this computer. Closing the host ends the connection.":
 		"Connectez-vous à un service distant depuis cet ordinateur. La connexion prend fin à l’arrêt de l’hôte.",
@@ -94,7 +116,6 @@ export default {
 	denied: "refusé",
 	Desktop: "Bureau",
 	"Discard worktree": "Supprimer l’arbre de travail",
-	Dismiss: "Fermer",
 	"Dismiss transfer error": "Masquer l’erreur de transfert",
 	"Each model gets the same prompt in a new chat and a separate branch from the latest commit. Each run uses its own tokens.":
 		"Chaque modèle reçoit la même consigne dans une nouvelle discussion et sur sa propre branche issue du dernier commit. Chaque exécution utilise ses propres jetons.",
@@ -203,7 +224,6 @@ export default {
 	"Start a new chat on a new branch from the latest local commit. Uncommitted edits stay in this folder.":
 		"Commencez une discussion sur une nouvelle branche issue du dernier commit local. Les modifications sans commit resteront dans ce dossier.",
 	"Start preview": "Démarrer l’aperçu",
-	Started: "Lancé",
 	"Starting…": "Démarrage…",
 	"Stop interaction": "Arrêter l’interaction",
 	"Take control": "Prendre le contrôle",

@@ -3,7 +3,7 @@ import { sdkFetch } from "../../internal/stream-cleanup.ts";
 import OpenAI from "openai";
 import { clientKey } from "../../internal/openai-client-key.ts";
 import type { ResponseCreateParamsStreaming } from "openai/resources/responses/responses.js";
-import { clampThinkingLevel } from "../../model-registry.ts";
+import { clampThinkingLevel } from "../../internal/thinking.ts";
 import type {
 	Model,
 	OpenAIResponsesCompat,

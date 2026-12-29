@@ -1,5 +1,5 @@
-import { objectInbox } from "@tome/spine/objects";
-import { connectProcessSamples } from "@tome/spine/workers";
+import { objectInbox } from "@tome/kit/objects";
+import { connectProcessSamples } from "@tome/kit/workers";
 import { fork } from "node:child_process";
 import { on, once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -93,6 +93,8 @@ it("keeps the last valid connections after a rejected source reload", async () =
 		command({ kind: "modules", seq: 1, change: { phase: "stage", files: [] } });
 		expect((await replies.next()).value?.[0], errors).toEqual({ kind: "ready" });
 		expect((await replies.next()).value?.[0], errors).toEqual({ kind: "modules", seq: 1 });
+		command({ kind: "heartbeat" });
+		expect((await replies.next()).value?.[0], errors).toEqual({ kind: "heartbeat" });
 		const input = objectInbox((frame) => command({ kind: "inspection", frame }));
 		const samples = connectProcessSamples(input);
 		child.on("message", (message: SessionEvent) => {

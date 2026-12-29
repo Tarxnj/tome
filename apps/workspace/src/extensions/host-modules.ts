@@ -1,30 +1,31 @@
 import { AuthoredPlugins } from "../../plugins/extension-manager/server/plugin-drafts.js";
-import { type HostModule, type HostModuleChange, HostModuleChangeSchema } from "@tome/shared";
-import { fileURLToPath } from "node:url";
+import { type HostModule, type HostModuleChange, HostModuleChangeSchema, PluginInstallRequest } from "@tome/shared";
 import { basename } from "node:path";
 import { readFileSync } from "node:fs";
 import { createRegistry } from "@tome/agent";
 import { loadExtensionModule, watchExtensionModules, type ExtensionWatcher } from "@tome/agent/hot-reload/node";
 import { resolveCanonicalPath, sha256Hex } from "../security.js";
-import { HttpError, parseSchema, readJsonBody, sendJson } from "@tome/spine/http";
+import { HttpError, parseSchema, readJsonBody, sendJson } from "@tome/kit/http";
 import type { AgentExtension } from "./agent-extension.js";
 import type { CreateServerOptions } from "../http/http-server.js";
 import type { AppContext, AppExtension, AppExtensions } from "./app-registry.js";
 import { bundleContract, ExtensionBundleService, fileExtension, trackedAgent } from "./extension-bundle.js";
 import {
 	ModuleSource,
+	type PluginPackageReview,
 	ModuleSourceChanged,
 	applyModule,
 	restoreModule,
 	type ModuleSelection,
-} from "@tome/spine/plugins/node";
-import { ModuleStore } from "./module-store.js";
+} from "@tome/kit/plugins/node";
+import { ModuleStore, pluginImports } from "./module-store.js";
 
 type ModuleEntry = ModuleSelection & {
 	id: string;
 	name: string;
 	source: ModuleSource;
 	authored?: string;
+	package?: { pin: string | null };
 	extensions: readonly AgentExtension[];
 	service?: ExtensionBundleService;
 };
@@ -35,6 +36,8 @@ export class HostModules {
 	readonly #items = new Map<string, ModuleEntry>();
 	readonly #store: ModuleStore;
 	readonly #authored: AuthoredPlugins;
+	readonly #pending = new Map<string, PluginPackageReview>();
+	#staging = false;
 	#watcher?: ExtensionWatcher;
 	#configured: readonly AgentExtension[] = [];
 	#changing = false;
@@ -70,16 +73,80 @@ export class HostModules {
 		this.#items.set(id, {
 			name: basename(path),
 			id,
-			source: new ModuleSource(path, {
-				imports: {
-					"@tome/server/v1": fileURLToPath(import.meta.resolve("@tome/server/v1")),
-					"@tome/ai": fileURLToPath(import.meta.resolve("@tome/ai")),
-				},
-			}),
+			source: new ModuleSource(path, { imports: pluginImports }),
 			...(authored && { authored }),
 			enabled: false,
 			extensions: [],
 		});
+	}
+
+	#packageOffer({ path, review }: { path: string; review: PluginPackageReview }) {
+		const current = this.#items.get(review.id);
+		if (current && !current.package) throw new Error("Package identity belongs to another host module.");
+		const offer = { name: review.name, source: new ModuleSource(path), package: { pin: review.moduleRevision } };
+		if (current) Object.assign(current, offer);
+		else
+			this.#items.set(review.id, {
+				...offer,
+				id: review.id,
+				extensions: [],
+				...(this.#store.read(review.id) ?? { enabled: false }),
+			});
+	}
+
+	#packageChange(id: string) {
+		return (this.#items.get(id) ?? this.#store.read(id))?.history?.at(-1)?.number ?? 0;
+	}
+	async #installPackage(context: AppContext, body: unknown, signal: AbortSignal) {
+		if (this.#closed || context.db.isolateWorkspaces)
+			throw new HttpError(409, "Live module changes are unavailable on this host.");
+		const command = parseSchema(PluginInstallRequest, body);
+		try {
+			if (command.action === "stage") {
+				if (this.#staging) throw new HttpError(409, "Another plugin is staging.");
+				this.#staging = true;
+				try {
+					const review = await this.#store.packages.stage(command.source, { signal });
+					const first = this.#pending.keys().next().value;
+					if (first && this.#pending.size >= 4) {
+						this.#store.packages.discard(first);
+						this.#pending.delete(first);
+					}
+					this.#pending.set(review.stage, review);
+					const lastChange = this.#packageChange(review.id);
+					return { review, code: this.#store.packages.read(review.stage, review.revision), lastChange };
+				} finally {
+					this.#staging = false;
+				}
+			}
+			const { stage } = command;
+			if (command.action === "discard") {
+				if (this.#pending.delete(stage)) this.#store.packages.discard(stage);
+				return { ok: true };
+			}
+			const review = this.#pending.get(stage);
+			if (!review || review.revision !== command.revision || this.#changing)
+				throw new HttpError(409, "Stage this plugin again and review the current version.");
+			const current = this.#items.get(review.id);
+			if (this.#packageChange(review.id) !== command.lastChange)
+				throw new HttpError(409, "This plugin changed. Stage it again.");
+			if (current?.hash && !current.enabled)
+				throw new HttpError(409, "Enable the installed plugin before updating.");
+			signal.throwIfAborted();
+			this.#packageOffer(this.#store.packages.accept(stage, command.revision));
+			this.#pending.delete(stage);
+			await this.change(context, {
+				action: current?.hash ? "update" : "install",
+				id: review.id,
+				lastChange: command.lastChange,
+				sourceRevision: review.moduleRevision,
+			});
+			return { ok: true };
+		} catch (error) {
+			if (error instanceof HttpError) throw error;
+			if (error instanceof ModuleSourceChanged) throw new HttpError(409, error.message);
+			throw new HttpError(400, error instanceof Error ? error.message : "Could not prepare this package.");
+		}
 	}
 
 	draftId(name: string) {
@@ -143,11 +210,27 @@ export class HostModules {
 	async init(context: AppContext, useOffers: boolean, host: Pick<AppExtensions, "mount">) {
 		this.#host = host;
 		if (!useOffers) this.#items.clear();
-		else
+		else {
+			if (context.options.useLock !== false) this.#store.packages.clearPending();
+			const packages = this.#store.packages.list((id, name) => {
+				process.emitWarning(`Plugin package ${id} is unavailable. Stage it again before updating.`);
+				const installed = this.#store.read(id);
+				if (!installed?.hash) return;
+				this.#items.set(id, {
+					id,
+					name,
+					source: new ModuleSource(this.#store.file(id, installed.hash)),
+					package: { pin: null },
+					enabled: false,
+					extensions: [],
+				});
+			});
+			for (const offer of packages) this.#packageOffer(offer);
 			for (const path of this.#authored.list()) {
 				if (!this.#items.has(sha256Hex(path)) && !this.#fixed.includes(path))
 					this.#offer(path, basename(path, ".mjs"));
 			}
+		}
 		const { runtime, options } = context;
 		for (const item of this.#items.values()) {
 			Object.assign(item, restoreModule(this.#store, item.id, item.source));
@@ -189,10 +272,14 @@ export class HostModules {
 		}
 		for (const item of this.#items.values()) await item.service?.start(context);
 	}
-	replaceAgent(context: AppContext, next: AgentExtension, publish: () => void) {
+	replaceAgents(
+		context: AppContext,
+		apply: (agents: readonly AgentExtension[]) => AgentExtension[],
+		publish: () => void,
+	) {
 		return this.#queue(async () => {
 			if (this.#closed) throw new Error("Host closed.");
-			const configured = this.#configured.map((agent) => (agent.name === next.name ? next : agent));
+			const configured = apply(this.#configured);
 			const managed = [...this.#items.values()].flatMap((item) => item.extensions);
 			await context.runtime.changeModules([...configured, ...managed], this.files, () => {
 				publish();
@@ -205,14 +292,18 @@ export class HostModules {
 		this.#closed = true;
 		this.#watcher?.close();
 		await this.#updates;
+		for (const stage of this.#pending.keys()) this.#store.packages.discard(stage);
+		this.#pending.clear();
 		for (const item of this.#items.values()) await item.service?.close();
 	}
 	async list(): Promise<HostModule[]> {
 		return Promise.all(
 			Array.from(this.#items.values(), async ({ id, name, source }) => {
-				const offer = await source.inspect();
+				let offer = await source.inspect();
 				const item = this.#items.get(id);
 				if (!item) throw new Error("Unknown host module.");
+				if (item.package && offer.sourceRevision !== item.package.pin)
+					offer = { buildError: "The offered package changed. Stage it again." };
 				const last = item.history?.at(-1);
 				return {
 					id,
@@ -236,6 +327,13 @@ export class HostModules {
 		start: (context) => ({
 			handle: async (request) => {
 				const { url, device, req, res, method } = request;
+				if (url.pathname === "/api/plugin-packages" && method === "POST") {
+					if (device !== undefined) throw new HttpError(403, "Install packages on the host.");
+					const abort = new AbortController();
+					res.once("close", () => abort.abort());
+					sendJson(res, 200, await this.#installPackage(context, await readJsonBody(req, 8192), abort.signal));
+					return true;
+				}
 				const history = /^\/api\/host-modules\/([a-f0-9]{64})\/history$/.exec(url.pathname);
 				if (!history && url.pathname !== "/api/host-modules") return false;
 				if (device) throw new HttpError(403, "Manage modules on the host.");
@@ -263,6 +361,12 @@ export class HostModules {
 		if (!old) throw new HttpError(404, "Unknown host module.");
 		if (this.#closed || this.#changing || context.db.isolateWorkspaces)
 			throw new HttpError(409, "Live module changes are unavailable on this host.");
+		if (
+			old.package &&
+			(change.action === "install" || change.action === "update") &&
+			change.sourceRevision !== old.package.pin
+		)
+			throw new HttpError(409, "Review the current package revision.");
 		this.#changing = true;
 		try {
 			await this.#queue(async () => {
@@ -278,6 +382,10 @@ export class HostModules {
 					},
 					activate: (candidate, publish) => this.#replace(context, old, candidate, publish),
 				});
+				if (change.action === "remove" && old.package) {
+					this.#store.packages.forget(old.id);
+					this.#items.delete(old.id);
+				}
 			});
 		} catch (error) {
 			if (error instanceof HttpError) throw error;

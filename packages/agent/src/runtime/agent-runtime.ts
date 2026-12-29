@@ -1,9 +1,9 @@
 import type { AssistantMessage, Message } from "@tome/ai";
-import type { Context } from "@tome/spine/context";
-import type { JsonValue, JsonObject } from "@tome/spine/json";
-import type { NativeObservation, NativeObserver } from "@tome/spine/observer";
-import type { ObservationFrame, SnapshotWatchOptions } from "@tome/spine/state";
-import type { NativeWatchHandle } from "@tome/spine/watch";
+import type { Context } from "@tome/kit/context";
+import type { JsonValue, JsonObject } from "@tome/kit/json";
+import type { NativeObservation, NativeObserver } from "@tome/kit/observer";
+import type { ObservationFrame, SnapshotWatchOptions } from "@tome/kit/state";
+import type { NativeWatchHandle } from "@tome/kit/watch";
 import type { DocumentIdentity, DocumentQuery } from "../documents/document-contracts.ts";
 import type { DocumentWatchOptions, ObservedDocument, TaskTreeView, TaskGraphView } from "../observations.ts";
 import type { TelemetryCarrier } from "@tome/telemetry";

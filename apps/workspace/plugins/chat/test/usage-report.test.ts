@@ -171,21 +171,47 @@ describe("conversation instructions", () => {
 		const url = `/api/channels/${chat.id}/instructions`;
 		expect((await host.call("/api/channels/missing/instructions")).status).toBe(404);
 		expect((await fetch(host.live.url + url)).ok).toBe(false);
-		expect(await (await host.call(url)).json()).toEqual({ prompt: "", toolMenu: "" });
+		expect(await (await host.call(url)).json()).toEqual({
+			prompt: "",
+			bytes: 0,
+			tokens: 0,
+			redacted: false,
+			toolMenu: "",
+			sections: [],
+			tools: [],
+			extensions: [],
+			request: null,
+			requests: [],
+			next: null,
+		});
 		const first = await currentCapabilities(host, chat.id);
 		expect(first.prompt).toContain("Read the first chapter.");
 		expect(first.tools).toEqual(["read"]);
 		await db.updateAgent(agentId, { enabledTools: [], instructions: "Review the conclusion." });
 		const saved = await host.call(url);
 		expect(saved.headers.get("cache-control")).toContain("no-store");
-		expect(await saved.json()).toEqual({ prompt: first.prompt, toolMenu: "Available tools: read." });
+		const firstPage = await saved.json();
+		expect(firstPage).toMatchObject({
+			prompt: first.prompt,
+			toolMenu: "Available tools: read.",
+			tools: [{ name: "read", nested: false }],
+			request: { modelId: "studio" },
+		});
+		expect(firstPage.requests).toHaveLength(1);
 		const second = await currentCapabilities(host, chat.id);
 		expect(second.prompt).toContain("Review the conclusion.");
 		expect(second.prompt).not.toContain("Read the first chapter.");
 		expect(second.tools).toEqual([]);
-		expect(await (await host.call(url)).json()).toEqual({
+		const latest = await (await host.call(url)).json();
+		expect(latest.requests).toHaveLength(2);
+		expect(latest).toMatchObject({
 			prompt: second.prompt,
+			tools: [],
 			toolMenu: "This chat has no action tools enabled.",
+		});
+		expect(await (await host.call(`${url}?request=${firstPage.request.id}`)).json()).toMatchObject({
+			prompt: first.prompt,
+			request: firstPage.request,
 		});
 	});
 });

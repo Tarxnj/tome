@@ -78,6 +78,7 @@ export {
 	type RunId,
 	type RunOutcome,
 	type RunRecord,
+	type RunSession,
 	type RunState,
 	type RunStartTransition,
 	type RunTerminalParticipant,
@@ -133,6 +134,12 @@ export {
 } from "./agents/model-context.ts";
 export { planSystemEntries, renderSections, replaySections } from "./agents/prompt-builder.ts";
 export {
+	describePrompt,
+	redactPromptSecrets,
+	type PromptComposition,
+	type PromptObservation,
+} from "./agents/prompt-inspection.ts";
+export {
 	addToolsToAgent,
 	AGENT_STATE_NS,
 	applyAgentChange,
@@ -156,13 +163,14 @@ export {
 } from "./errors.ts";
 
 export * from "./conversations/record-ids.ts";
+export { parsePromptArguments, PromptTemplateError, renderPromptTemplate, type PromptArguments } from "./prompts.ts";
 export * from "./conversations/conversation-records.ts";
 export * from "./agents/agent-options.ts";
 export * from "./tools/tool-execution.ts";
 export * from "./extensions/hooks.ts";
 export * from "./extensions/agent-extension.ts";
 export * from "./runtime/runtime-options.ts";
-export type { JsonObject } from "@tome/spine/json";
+export type { JsonObject } from "@tome/kit/json";
 export type { AgentStreamEvent } from "./stream/agent-stream-events.ts";
 
 export {

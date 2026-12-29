@@ -9,7 +9,7 @@ import {
 	MemoryConversationStore,
 	SqliteConversationStore,
 } from "@tome/agent";
-import { backupNodeSqliteDatabase, openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { backupNodeSqliteDatabase, openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { SqliteDurableEngine } from "@tome/engine-sqlite";
 import { Type } from "typebox";
 import { describe, expect, it } from "vitest";
@@ -228,6 +228,12 @@ it.each(["memory", "sqlite"] as const)(
 				},
 			};
 			expect((await labels.list(custom)).map((row) => row.key)).toEqual(expected);
+			const first = await labels.query().page(custom, { limit: 2 });
+			expect(first.items.map((row) => row.key)).toEqual(expected.slice(0, 2));
+			if (!first.next) throw Error("Missing continuation");
+			expect(
+				(await labels.query().page(custom, { limit: 2, after: first.next })).items.map((row) => row.key),
+			).toEqual(expected.slice(2));
 		} finally {
 			await close();
 		}

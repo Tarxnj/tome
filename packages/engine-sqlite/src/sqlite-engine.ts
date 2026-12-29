@@ -1,4 +1,4 @@
-import { closeOnce, notifyObserver } from "@tome/spine/observer";
+import { closeOnce, notifyObserver } from "@tome/kit/observer";
 import type { Claims } from "./run-claims.ts";
 import type { ActiveExecution, ScopedSignal, CancelRequestResult, SqliteEngineHost, LocalWaiter } from "./run-host.ts";
 import { executeRun } from "./execute-run.ts";
@@ -8,7 +8,7 @@ import { isSettledStatus, type RunRow } from "./engine-records.ts";
 import { SqliteScheduleStore } from "./schedule-store.ts";
 import { claimableWorkflows, workerPartition } from "./run-eligibility.ts";
 import type { BorrowedSlot } from "./worker-capacity.ts";
-import { delay, raceWithAbort, createAsyncScope, randomUUID, scheduleDeadline } from "@tome/spine/platform";
+import { delay, raceWithAbort, createAsyncScope, randomUUID, scheduleDeadline } from "@tome/kit/platform";
 import {
 	EngineShutdownError,
 	assertRunId,
@@ -35,7 +35,7 @@ import {
 	type TaskGraph,
 	type TaskTree,
 } from "@tome/core/engine";
-import type { SnapshotSource } from "@tome/spine/state";
+import type { SnapshotSource } from "@tome/kit/state";
 import {
 	applySqliteMigrations,
 	type ObservedSqliteDatabase,
@@ -44,7 +44,7 @@ import {
 	type SqliteExecutor,
 	sqliteDatabaseIdentity,
 	validateSqliteSchemaPrefix,
-} from "@tome/spine/sqlite";
+} from "@tome/kit/sqlite";
 import { engineMigrations } from "./engine-schema.ts";
 import { isDatabaseClosedError } from "./suspension-reason.ts";
 import type {
@@ -57,6 +57,7 @@ import type {
 	SqliteEngineOptions,
 } from "./engine-api.ts";
 import { settleRun, suspendRun, applyCancellations, drainCompletingRuns } from "./finish-run.ts";
+import { openRunSession } from "./run-session.ts";
 import {
 	migrateRun,
 	canOwnConversation,
@@ -314,6 +315,11 @@ export class SqliteDurableEngine implements DurableEngine {
 		options: StartRunOptions<I>,
 	): Promise<boolean> {
 		return startRunForOwnerInTransaction<I>(this.#runHost, token, ownerRunId, options);
+	}
+
+	/** Replace previous temporary work for this caller before registering workers. */
+	openRunSession(name: string) {
+		return openRunSession(this.#runHost, name);
 	}
 
 	startRun<I extends EngineJsonValue>(

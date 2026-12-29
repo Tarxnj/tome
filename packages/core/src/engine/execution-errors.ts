@@ -1,4 +1,4 @@
-import { isRecord } from "@tome/spine/json";
+import { isRecord } from "@tome/kit/json";
 /** The engine is stopping and work must be released for recovery. */
 export class EngineShutdownError extends Error {
 	constructor() {

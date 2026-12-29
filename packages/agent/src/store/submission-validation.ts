@@ -1,4 +1,4 @@
-import { parseJson } from "@tome/spine/json";
+import { parseJson } from "@tome/kit/json";
 import { Type, type Static } from "typebox";
 import { Check } from "typebox/value";
 import type { SubmissionRecord } from "../conversations/conversation-records.ts";

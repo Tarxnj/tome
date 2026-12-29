@@ -1,5 +1,5 @@
 import { AssistantEntry, ToolResultEntry, UserEntry } from "@tome/agent";
-import type { SqliteDatabase } from "@tome/spine/sqlite";
+import type { SqliteDatabase } from "@tome/kit/sqlite";
 
 const messages = `WITH entries AS (
  SELECT id,conversation_id,timestamp,kind,

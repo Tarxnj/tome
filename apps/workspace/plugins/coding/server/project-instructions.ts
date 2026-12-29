@@ -34,17 +34,16 @@ export async function nestedInstructions(
 ) {
 	const parts = relative(agent.workspaceDir, dirname(resolve(agent.workspaceDir, path))).split(sep);
 	if (!parts[0] || parts[0] === ".." || parts.length > 16) return;
-	const rules: string[] = [];
-	let folder = "";
-	for (const component of parts) {
-		folder = join(folder, component);
+	let rules = "";
+	for (let depth = parts.length; depth > 0; depth--) {
+		const folder = parts.slice(0, depth).join(sep);
 		const guidance = await workspaceInstructions(db, agent, channelId, folder, env);
-		if (guidance) rules.push(guidance);
+		if (!guidance) continue;
+		const next = rules ? `${guidance}\n${rules}` : guidance;
+		if (next.length > 16_384) break;
+		rules = next;
 	}
-	return rules
-		.join("\n")
-		.slice(-16_384)
-		.replace(/^[\uDC00-\uDFFF]/, "");
+	return rules;
 }
 
 export async function mentionedFiles(db: TomeDb, agent: Agent, channelId: string, text: string, env?: ExecutionEnv) {

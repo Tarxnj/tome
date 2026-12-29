@@ -15,6 +15,7 @@ import { Input, PageCard, Switch } from "@/components/ui/primitives";
 
 const codingTools = [
 	["read", "Read files"],
+	["git_review", "Git review"],
 	["write", "Write files"],
 	["edit", "Edit files"],
 	["bash", "Run commands"],
@@ -40,6 +41,7 @@ const groupLabels = {
 	history: ["Chat history", Search01Icon],
 	manuals: ["tome guides", Search01Icon],
 	documents: ["Live documents", Folder01Icon],
+	widgets: ["Interactive widgets", Plug01Icon],
 	models: ["Specialist models", RoboticIcon],
 	skills: ["Skill tools", Plug01Icon],
 	tools: ["Tool builder", Plug01Icon],
@@ -125,14 +127,14 @@ export function ToolPermissions({
 					<HugeiconsIcon
 						icon={Search01Icon}
 						size={15}
-						className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+						className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground"
 					/>
 					<Input
 						aria-label={t("Find a tool")}
 						placeholder={t("Find a tool…")}
 						value={query}
 						onChange={(event) => setQuery(event.target.value)}
-						className="w-full pl-9"
+						className="w-full ps-9"
 					/>
 				</div>
 				<select
@@ -143,12 +145,12 @@ export function ToolPermissions({
 				>
 					<option value="all">{t("All tools")}</option>
 					<option value="enabled">
-						{t("Enabled only (")}
-						{groups.reduce(
-							(count, group) => count + group.tools.filter((name) => enabled.includes(name)).length,
-							0,
-						)}
-						)
+						{t("Enabled only ({count})", {
+							count: groups.reduce(
+								(count, group) => count + group.tools.filter((name) => enabled.includes(name)).length,
+								0,
+							),
+						})}
 					</option>
 				</select>
 			</div>
@@ -167,7 +169,7 @@ export function ToolPermissions({
 						<summary className="cursor-pointer py-3 text-sm font-medium">
 							<HugeiconsIcon icon={group.icon} size={15} className="mx-2 inline text-muted-foreground" />
 							{t(group.group)}{" "}
-							<span className="ml-1 text-xs font-normal tabular-nums text-muted-foreground">
+							<span className="ms-1 text-xs font-normal tabular-nums text-muted-foreground">
 								{group.tools.filter((name) => enabled.includes(name)).length}/{group.tools.length}
 							</span>
 						</summary>
@@ -190,7 +192,7 @@ export function ToolPermissions({
 											<span className="min-w-0 wrap-anywhere py-1 text-sm text-foreground" title={tool}>
 												{label}
 												{locked && (
-													<span className="ml-2 text-xs text-muted-foreground">{t("Restricted")}</span>
+													<span className="ms-2 text-xs text-muted-foreground">{t("Restricted")}</span>
 												)}
 											</span>
 											<Switch

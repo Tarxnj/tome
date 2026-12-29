@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { BACKGROUND_CONTEXT as context } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as context } from "@tome/kit/context";
 import { expectPresent } from "../../../test/expect-present.ts";
 import { InProcessEngine, RuntimeClosedError, type ActivityHost } from "../src/index.ts";
 import { createNestedToolActivities } from "../src/tools/nested-tool-activities.ts";

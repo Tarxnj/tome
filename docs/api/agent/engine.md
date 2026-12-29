@@ -4,7 +4,7 @@
 
 Source: [`packages/agent/src/engine/index.ts`](../../../packages/agent/src/engine/index.ts).
 
-64 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+65 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -37,6 +37,7 @@ Source: [`packages/agent/src/engine/index.ts`](../../../packages/agent/src/engin
 | [`RunId`](../declarations/core/engine/durable-engine.md#symbol-runid) | type | type | `RunId` |
 | [`RunOutcome`](../declarations/core/engine/durable-engine.md#symbol-runoutcome) | type | type | `RunOutcome` |
 | [`RunRecord`](../declarations/core/engine/durable-engine.md#symbol-runrecord) | type | type | `RunRecord` |
+| [`RunSession`](../declarations/core/engine/durable-engine.md#symbol-runsession) | type | interface | `RunSession` |
 | [`RunStartTransition`](../declarations/core/engine/durable-engine.md#symbol-runstarttransition) | type | type | `RunStartTransition` |
 | [`RunState`](../declarations/core/engine/durable-engine.md#symbol-runstate) | type | type | `RunState` |
 | [`RunTerminalParticipant`](../declarations/core/engine/durable-engine.md#symbol-runterminalparticipant) | type | interface | `RunTerminalParticipant` |

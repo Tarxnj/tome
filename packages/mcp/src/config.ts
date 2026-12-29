@@ -1,8 +1,8 @@
 import { mcpEndpointProblem } from "./http-endpoint.ts";
 export { mcpEndpointProblem, isMcpLoopback, mcpSignInCode } from "./http-endpoint.ts";
 import { Type, type Static } from "typebox";
-import { isRecord } from "@tome/spine/json";
-import { trySchema } from "@tome/spine/schema";
+import { isRecord } from "@tome/kit/json";
+import { trySchema } from "@tome/kit/schema";
 
 const accessToken = Type.String({ trim: true, minLength: 1, maxLength: 8192, pattern: "^[!-~]+$" });
 /** An opaque identifier issued to an OAuth client. */

@@ -1,7 +1,7 @@
 import { compareRecordKeys } from "@tome/core/engine";
 import { requireStored } from "./require-stored.ts";
 import type { Usage } from "@tome/ai";
-import { copyJson, type JsonValue } from "@tome/spine/json";
+import { copyJson, type JsonValue } from "@tome/kit/json";
 import { EntryNotVisible } from "../errors.ts";
 import type { ConversationId, EntryId } from "../conversations/record-ids.ts";
 import type { ForkStatePolicy, UsageState } from "../conversations/conversation-records.ts";

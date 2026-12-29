@@ -1,7 +1,7 @@
 import type { Usage } from "@tome/ai";
-import type { Context } from "@tome/spine/context";
-import type { JsonValue, JsonObject } from "@tome/spine/json";
-import type { SnapshotSource } from "@tome/spine/state";
+import type { Context } from "@tome/kit/context";
+import type { JsonValue, JsonObject } from "@tome/kit/json";
+import type { SnapshotSource } from "@tome/kit/state";
 import type { ApplicationTransactionScope, StepCommitTransaction } from "@tome/core/engine";
 import type { Documents } from "../documents/document-service.ts";
 import type { DocumentReader, DocumentStorage } from "../documents/document-contracts.ts";

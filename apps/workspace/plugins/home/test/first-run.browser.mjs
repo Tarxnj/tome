@@ -15,6 +15,9 @@ export async function checkFirstRun(page, server) {
 	try {
 		await visitPage(page, `${server.url}/onboarding`);
 		assert.equal(await page.title(), "tome");
+		const guide = page.getByRole("checkbox", { name: "Guide me through a chat and file edit after connecting" });
+		assert.equal(await guide.isChecked(), false);
+		await guide.check();
 		const search = page.getByRole("searchbox", { name: "Find a provider" });
 		await search.fill("ollama", { timeout: 4000 });
 		const ollama = page.getByRole("button", { name: /^Ollama/ });
@@ -46,6 +49,7 @@ export async function checkFirstRun(page, server) {
 			.filter({ hasText: /could not save/i })
 			.waitFor({ timeout: 3500 });
 		assert.equal((await server.db.getSettings()).onboardingCompleted, false);
+		assert.ok(await guide.isChecked(), "A failed setup must preserve the guide choice.");
 		await visitPage(page, server.url);
 		await button("Connect AI").waitFor();
 		assert.equal(await page.getByRole("button", { name: /^Connect AI/ }).count(), 1);

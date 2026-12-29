@@ -1,3 +1,4 @@
+import { isPluginName } from "@tome/kit/plugins";
 import type { Provider } from "@tome/ai";
 import type { Extension, ToolRegistration } from "@tome/agent";
 import { readToolViews, readUiExtensions, type ToolView, type UiExtension } from "@tome/shared";
@@ -12,6 +13,39 @@ export type ExtensionBundle = {
 	start?(context: AppContext): AppHandlers | Promise<AppHandlers>;
 };
 
+/** An extension receives the host-selected conversation identity, never the draft or search query. */
+export interface ContextScope {
+	readonly channelId: string;
+	readonly profileId: string;
+	readonly agentId: string;
+	readonly signal: AbortSignal;
+}
+
+/** The source owns the stable id and changes revision when the selected subject changes. */
+export interface ContextResource {
+	readonly id: string;
+	readonly name: string;
+	readonly revision: string;
+	readonly includesImage: boolean;
+}
+
+/** Return the current resource and its excerpt. An advertised image must accompany the text. */
+export type ContextContent = ContextResource & { readonly text: string } & (
+		| { readonly includesImage: false; readonly image?: never }
+		| { readonly includesImage: true; readonly image: { readonly mimeType: string; readonly data: Uint8Array } }
+	);
+
+/** Read-only context for private chats, guarded by the extension's own enabled tool. */
+export interface ContextSource {
+	readonly tool: string;
+	list(scope: ContextScope): readonly ContextResource[] | Promise<readonly ContextResource[]>;
+	/** Check the current grant and return the resource's actual identity, or undefined if unavailable. */
+	read(
+		scope: ContextScope,
+		resource: ContextResource,
+	): ContextContent | undefined | Promise<ContextContent | undefined>;
+}
+
 /** Agent contributions the workspace can render, including optional panels, tool views and approval policy. */
 export type AgentExtension = Extension & {
 	readonly bundle?: ExtensionBundle;
@@ -20,6 +54,7 @@ export type AgentExtension = Extension & {
 	/** Public Markdown offered through lookup_docs while the extension is available. */
 	readonly documentation?: string;
 	readonly approvalPolicy?: ApprovalPolicy;
+	readonly contextSource?: ContextSource;
 	readonly ui?: UiExtension;
 	readonly toolView?: ToolView;
 };
@@ -63,10 +98,24 @@ export function toolRegistration(tool: ToolRegistration): ToolRegistration {
 	};
 }
 
+export function extensionContextSource({ name, tools, contextSource: source }: AgentExtension) {
+	if (source === undefined) return;
+	if (
+		!isPluginName(name) ||
+		typeof source?.list !== "function" ||
+		typeof source.read !== "function" ||
+		!tools?.some((tool) => tool.name === source.tool)
+	)
+		throw new Error("A context source needs a plugin name, list and read callbacks and its own tool.");
+	return source;
+}
+
 export function extensionViews(extensions: readonly AgentExtension[], standalone: readonly UiExtension[]) {
 	const panels = [...standalone];
 	const tools: ToolView[] = [];
-	for (const { name, ui, toolView, tools: owned, documentation } of extensions) {
+	for (const extension of extensions) {
+		const { name, ui, toolView, tools: owned, documentation } = extension;
+		extensionContextSource(extension);
 		if (
 			documentation !== undefined &&
 			(typeof documentation !== "string" ||

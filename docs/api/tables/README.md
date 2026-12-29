@@ -10,7 +10,7 @@ Typed application tables that share tome conversation and task transactions.
 
 | Import | Named exports | Reference |
 | --- | --- | --- |
-| `@tome/tables` | 3 | [Reference](index.md) |
+| `@tome/tables` | 12 | [Reference](index.md) |
 | `@tome/tables/package.json` | Package metadata | [Reference](package.json.md) |
 
 ## Export conditions

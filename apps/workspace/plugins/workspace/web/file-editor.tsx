@@ -1,4 +1,4 @@
-import { shortcutDefinition } from "@/lib/keyboard-shortcuts";
+import { shortcutDefinition } from "@tome/shared";
 import { useShortcuts } from "@/lib/use-shortcuts";
 import { useLabels } from "@/lib/language";
 import { useState } from "react";
@@ -13,12 +13,14 @@ interface FileEdit {
 }
 
 export function FileEditor({
+	onSaved,
 	agentId,
 	channelId,
 	path,
 	version,
 	content,
 }: {
+	onSaved: () => void;
 	agentId: string;
 	channelId: string;
 	path: string;
@@ -36,6 +38,7 @@ export function FileEditor({
 			return api.saveWorkspaceFile(agentId, path, channelId, version, crlf ? text.replace(/\r?\n/g, "\r\n") : text);
 		},
 		onSuccess: async () => {
+			onSaved();
 			await Promise.all(
 				["workspace-file", "workspace-files", "repository"].map((key) =>
 					cache.invalidateQueries({
@@ -94,7 +97,7 @@ export function FileEditor({
 							</p>
 						)}
 						<div className="mt-3 flex items-center justify-end gap-2">
-							<span className="mr-auto text-xs text-muted-foreground">
+							<span className="me-auto text-xs text-muted-foreground">
 								UTF-8 · {draft.text.split("\n").length} {t("lines")}
 							</span>
 							<Button variant="ghost" onClick={close}>

@@ -1,12 +1,23 @@
 import { expectPresent } from "../../../test/expect-present.ts";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { InMemoryTelemetryContext, type TelemetryStore } from "../src/index.ts";
+import { SqliteTelemetryContext } from "../src/sqlite.ts";
 
 afterEach(() => vi.restoreAllMocks());
 
-describe("in-memory telemetry store", () => {
+describe.each(["memory", "sqlite"])("%s telemetry store", (backend) => {
+	const opened: SqliteTelemetryContext[] = [];
+	function createRecorder() {
+		if (backend === "memory") return new InMemoryTelemetryContext();
+		const store = new SqliteTelemetryContext(":memory:");
+		opened.push(store);
+		return store;
+	}
+	afterEach(() => {
+		for (const store of opened.splice(0)) store.close();
+	});
 	test("queries expose a finished child while its parent is still running", async () => {
-		const recorder = new InMemoryTelemetryContext();
+		const recorder = createRecorder();
 		const childFinished = Promise.withResolvers<void>(),
 			releaseParent = Promise.withResolvers<void>();
 		const running = recorder.startSpan({ name: "parent" }, async (parent) => {
@@ -33,7 +44,7 @@ describe("in-memory telemetry store", () => {
 	test("trace pages retain whole traces with tied timestamps and detached snapshots", async () => {
 		const now = vi.spyOn(Date, "now").mockReturnValue(10000);
 		const clock = vi.spyOn(performance, "now").mockReturnValue(0);
-		const recorder = new InMemoryTelemetryContext();
+		const recorder = createRecorder();
 		for (let i = 0; i < 7; i++) {
 			now.mockReturnValue(10000);
 			clock.mockReturnValue(0);
@@ -71,7 +82,7 @@ describe("in-memory telemetry store", () => {
 		const now = vi.spyOn(Date, "now").mockReturnValue(10000);
 		let tick = 0;
 		vi.spyOn(performance, "now").mockImplementation(() => ++tick / 1000);
-		const recorder = new InMemoryTelemetryContext();
+		const recorder = createRecorder();
 		const gate = Promise.withResolvers<void>();
 		const active = recorder.startSpan({ name: "pending" }, () => gate.promise);
 		try {
@@ -101,8 +112,8 @@ describe("in-memory telemetry store", () => {
 	});
 
 	test("propagation continues across recorders without turning links into parents", async () => {
-		const sender = new InMemoryTelemetryContext();
-		const receiver = new InMemoryTelemetryContext();
+		const sender = createRecorder();
+		const receiver = createRecorder();
 		const remote = await sender.startSpan({ name: "sender" }, (span) =>
 			receiver.extract(JSON.parse(JSON.stringify(sender.inject(span)))),
 		);

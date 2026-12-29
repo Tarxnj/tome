@@ -57,8 +57,8 @@
   }
 
   .typeset-reply blockquote {
-    border-left: 2px solid var(--border);
-    padding-left: 0.9em;
+    border-inline-start: 2px solid var(--border);
+    padding-inline-start: 0.9em;
     margin-top: 0.75em;
     color: var(--muted-foreground);
   }
@@ -123,7 +123,7 @@
 }
 [data-streamdown="code-block"] > :has(> [data-streamdown="code-block-actions"]) {
   position: static;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 [data-reply-prose] [data-streamdown="code-block-body"] { width: 100%; }
 
@@ -192,6 +192,10 @@
 
 details.tool-line:not([open]) > :not(summary) {
   display: none;
+}
+
+:dir(rtl).tool-line-chevron {
+  transform: scaleX(-1);
 }
 
 .tool-line:is([open], [data-expanded="true"]) > :is(summary, .tool-header) .tool-line-chevron {
@@ -348,7 +352,7 @@ details.tool-line:not([open]) > :not(summary) {
   overflow:auto;
 }
 @media (max-width: 1151px) {
-  .thread-sidebar {position:absolute; top:3.2rem; right:.5rem; z-index:15; padding:.25rem;
+  .thread-sidebar {position:absolute; top:3.2rem; inset-inline-end:.5rem; z-index:15; padding:.25rem;
     max-height:calc(100% - 4rem); width:min(270px,91%);filter:drop-shadow(0 12px 16px #0004);}
 }
 .prompt-stack {
@@ -529,4 +533,17 @@ details.tool-line:not([open]) > :not(summary) {
   .workspace-tabs details > div {top:100%;}
   .workspace-tabs button[aria-pressed] {font-size:14px;}
   [data-message-actions] button {min-width:2.5rem;min-height:2.5rem;}
+}
+
+textarea[dir="auto"]:placeholder-shown {
+  direction: inherit;
+}
+
+/* Keep code, paths and terminal coordinates stable inside a mirrored conversation. */
+:where(pre, code, kbd, .file-preview, .xterm, input[type=url], input[type=email]) {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+:where([data-reply-prose], .typeset-reply) :is(p, blockquote, li, h1, h2, h3, h4, h5, h6) {
+  unicode-bidi: plaintext;
 }

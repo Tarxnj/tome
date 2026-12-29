@@ -1,7 +1,7 @@
 import { invalidBashScope } from "../command-scope.js";
 import { activeWork } from "./active-work.js";
 import type { AppExtension } from "../../../src/extensions/app-registry.js";
-import { type ApiRequest, safeDecodeParam, HttpError, sendJson, readJsonBody, parseSchema } from "@tome/spine/http";
+import { type ApiRequest, safeDecodeParam, HttpError, sendJson, readJsonBody, parseSchema } from "@tome/kit/http";
 import { csvCell, APPROVAL_DECISIONS, CreateApprovalRuleSchema } from "@tome/shared";
 import { Type } from "typebox";
 import type { TomeDb } from "../../../src/storage/database.js";
@@ -60,16 +60,16 @@ async function handleApprovalRequest(
 		const agentId = url.searchParams.get("agentId") || undefined;
 		const rawLimit = url.searchParams.get("limit");
 		const parsedLimit = rawLimit ? Number(rawLimit) : 200;
-		sendJson(
-			res,
-			200,
-			await liveDb.listAuditEvents({ ...(agentId !== undefined && { agentId }), limit: parsedLimit }),
-		);
+		const { maxAuditRows } = await liveDb.pluginSettings("approvals");
+		const limit = Math.min(Number.isFinite(parsedLimit) ? parsedLimit : 200, Number(maxAuditRows));
+		sendJson(res, 200, await liveDb.listAuditEvents({ ...(agentId !== undefined && { agentId }), limit }));
 		return true;
 	}
 
 	if (method === "GET" && path === "/api/audit/export.csv") {
-		const rows = await liveDb.listAuditEvents({ limit: 1000 });
+		const { allowAuditExport, maxAuditRows } = await liveDb.pluginSettings("approvals");
+		if (allowAuditExport !== true) throw new HttpError(403, "Activity export is disabled.");
+		const rows = await liveDb.listAuditEvents({ limit: Number(maxAuditRows) });
 		const header = ["Time", "Agent", "Started By", "Action", "Tool", "Subject", "Outcome", "Decision"].join(",");
 		const lines = rows.map((r) =>
 			[
@@ -97,5 +97,9 @@ async function handleApprovalRequest(
 
 export const approvalsApp: AppExtension = {
 	name: "approvals",
+	managedSettings: {
+		allowAuditExport: { type: "boolean", label: "Allow activity export", default: true },
+		maxAuditRows: { type: "integer", label: "Maximum activity rows", minimum: 1, maximum: 1000, default: 1000 },
+	},
 	start: ({ db, runtime }) => ({ handle: (request) => handleApprovalRequest(request, db, runtime) }),
 };

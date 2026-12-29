@@ -2,7 +2,7 @@ import { Type } from "typebox";
 import { trySchema, type ChatHandoff } from "@tome/shared";
 import type { WorkspaceRuntime } from "../../../src/workspace-runtime.js";
 import type { TomeDb } from "../../../src/storage/database.js";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 import { sha256Hex } from "../../../src/security.js";
 
 const CopySchema = Type.Object(

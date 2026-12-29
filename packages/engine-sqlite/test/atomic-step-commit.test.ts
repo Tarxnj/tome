@@ -1,5 +1,6 @@
 import { useApplicationTransactionScope, type WorkflowDefinition } from "@tome/core/engine";
 import { expectCapability, expectPresent } from "../../../test/expect-present.ts";
+import { retryTransaction } from "../../../test/retry-transaction.ts";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,7 +15,7 @@ import {
 } from "@tome/agent";
 import { SqliteConversationStore } from "@tome/agent/store";
 import { Type } from "@tome/ai";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { describe, expect, it } from "vitest";
 import { SqliteDurableEngine } from "../src/sqlite-engine.ts";
 import { assertWorkerCrash } from "../../../test/fixtures/worker-crash.ts";
@@ -564,7 +565,7 @@ describe("Atomic application writes with workflow step commits", () => {
 	});
 });
 
-it.each(["retry", "ignored"])("makes an application write visible only with its journal entry (%s)", async (mode) => {
+it.each(["retry", "ignored", "staged"])("commits application writes with the journal (%s)", async (mode) => {
 	const db = await openNodeSqliteDatabase(":memory:");
 	const worker = await SqliteDurableEngine.open(db, { ownsDb: true });
 	const effects: string[] = [];
@@ -578,28 +579,14 @@ it.each(["retry", "ignored"])("makes an application write visible only with its 
 			workflows: [{ name: "save", run: (wf) => wf.step("insert", "insert", null) }],
 			activities: {
 				async insert(_, ctx) {
-					if (mode === "retry") {
-						const transaction = db.transaction.bind(db);
-						db.transaction = async (callback) => {
-							db.transaction = transaction;
-							const conflict = new Error("serialization conflict");
-							try {
-								await transaction(async (tx) => {
-									await callback(tx);
-									throw conflict;
-								});
-							} catch (error) {
-								if (error !== conflict) throw error;
-							}
-							return transaction(callback);
-						};
-					}
+					if (mode === "retry") retryTransaction(db);
 					return expectCapability(ctx, "commit").commit(async (tx) => {
 						if (tx.kind !== "sqlite") throw new Error("Expected SQLite");
 						const scope = useApplicationTransactionScope(tx.scope);
 						const n = ++invocations;
 						scope.afterCommit(() => effects.push(`publish ${n}`));
 						scope.onRollback(() => effects.push(`discard ${n}`));
+						if (mode === "staged") scope.stage(() => scope.fail(new Error("staged write failed")));
 						await tx.sql.run("INSERT INTO entries VALUES (?)", n);
 						return n;
 					});
@@ -615,7 +602,7 @@ it.each(["retry", "ignored"])("makes an application write visible only with its 
 		} else {
 			expect(result).toMatchObject({
 				status: "failed",
-				error: { message: expect.stringContaining("journal entry") },
+				error: { message: expect.stringContaining(mode === "ignored" ? "journal entry" : "staged write failed") },
 			});
 			expect(effects).toEqual(["discard 1"]);
 			expect(await db.all("SELECT n FROM entries")).toEqual([]);

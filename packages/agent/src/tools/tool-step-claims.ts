@@ -1,6 +1,6 @@
-import type { Context } from "@tome/spine/context";
+import type { Context } from "@tome/kit/context";
 import type { ActivityContext } from "@tome/core/engine";
-import { randomUUID } from "@tome/spine/platform";
+import { randomUUID } from "@tome/kit/platform";
 import type { ConversationStore } from "../store/conversation-store.ts";
 import type { ToolRegistration } from "./tool-execution.ts";
 

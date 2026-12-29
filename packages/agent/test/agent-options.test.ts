@@ -1,6 +1,6 @@
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { readToolSleep } from "../src/agents/tool-suspension.ts";
-import { BACKGROUND_CONTEXT, withCancel } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT, withCancel } from "@tome/kit/context";
 import { Type } from "typebox";
 import { expect, it, vi } from "vitest";
 import {

@@ -8,7 +8,7 @@ import { importedPackage, moduleDependencies, workspaceRuntimeViolation } from "
 test("dependency checks read package names from imports and skip bundled and platform modules", () => {
 	expect(importedPackage("web-push")).toBe("web-push");
 	expect(importedPackage("react-dom/client")).toBe("react-dom");
-	expect(importedPackage("@tome/spine/http")).toBe("@tome/spine");
+	expect(importedPackage("@tome/kit/http")).toBe("@tome/kit");
 	expect(importedPackage("@codemirror/state")).toBe("@codemirror/state");
 	for (const specifier of ["../app.js", "@/ui/menu", "node:fs/promises", "path", "cloudflare:workers"])
 		expect(importedPackage(specifier)).toBeUndefined();
@@ -69,7 +69,7 @@ test("the workspace keeps browser and server code on their own sides of the shar
 		[server, "../../files/server/read.ts"],
 		[server, "node:fs"],
 		[contract, "../../src/contracts/index.ts"],
-		[contract, "@tome/spine/protocol"],
+		[contract, "@tome/kit/protocol"],
 	] as const) {
 		expect(workspaceRuntimeViolation(file, target), target).toBeUndefined();
 	}

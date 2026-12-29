@@ -346,3 +346,44 @@ it.each([
 	expect(menus).toEqual([allowed]);
 	expect(await server.db.listSubagents(chat.id)).toHaveLength(1);
 });
+
+it("drops deleted helpers from the team and frees their names for a new assignment", async () => {
+	const { server, faux } = await startServer();
+	await server.db.updateSettings({ askFirst: false });
+	const chat = await server.runtime.createChannel({ agentId: "agent-tome", approvalMode: "auto_approve" });
+	const assign = (id: string) =>
+		fauxAssistantMessage([
+			fauxToolCall(
+				"spawn_subagent",
+				{
+					name: "editor",
+					role: "Editor",
+					task: "Read the draft",
+					tools: ["read"],
+				},
+				{ id },
+			),
+		]);
+	const send = async (content: string) => {
+		await server.runtime.sendMessage(chat.id, { content });
+		await waitFor(async () => !(await server.runtime.isChannelRunning(chat.id)) || undefined);
+	};
+	faux.setResponses([assign("first"), fauxAssistantMessage("First answer."), fauxAssistantMessage("Done.")]);
+	await send("Read this.");
+	const [first] = await server.db.listSubagents(chat.id);
+	assert(first);
+	expect(await server.runtime.deleteChannel(first.childChannelId)).toBe(true);
+	faux.setResponses([
+		fauxAssistantMessage([scriptCall("message_subagent", { action: "list" }, "team")]),
+		assign("second"),
+		fauxAssistantMessage("Second answer."),
+		fauxAssistantMessage("Done again."),
+	]);
+	await send("List the team and read it again.");
+	const calls = (await server.runtime.getChannelDetail(chat.id))?.messages.flatMap((m) => m.toolCalls ?? []) ?? [];
+	expect(calls.find((c) => c.id === "team")?.result).not.toContain(first.id);
+	expect(calls.find((c) => c.id === "second")?.isError).toBeFalsy();
+	const remaining = await server.db.listSubagents(chat.id);
+	expect(remaining).toHaveLength(1);
+	expect(remaining[0]?.id).not.toBe(first.id);
+});

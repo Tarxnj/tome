@@ -1,6 +1,8 @@
-import { useLabels } from "@/lib/language";
+import { useLanguage } from "@/lib/language";
+import { useLayout } from "../../workspace/web/layout";
 import { isPairedDevice } from "@/lib/session-token";
 import { CredentialStorage } from "./credential-storage";
+import { RemoteBackups } from "./remote-backups";
 import { AutomaticBackups } from "./automatic-backups";
 import { InstallationSettings } from "../../installation/web/installation-settings";
 import type { BootstrapData } from "@tome/shared";
@@ -12,7 +14,8 @@ import { formatBytes } from "@/lib/display-format";
 import { Button, Modal, PageRows, PageSection } from "@/components/ui/primitives";
 
 export function DataSettings() {
-	const t = useLabels();
+	const { administration } = useLayout();
+	const { t, locale } = useLanguage();
 
 	const cache = useQueryClient();
 	const list = useQuery({ queryKey: ["backups"], queryFn: api.listBackups });
@@ -68,10 +71,11 @@ export function DataSettings() {
 					{action.data}
 				</p>
 			)}
-			{!isPairedDevice() && (
+			{!isPairedDevice() && <CredentialStorage />}
+			{administration && (
 				<>
-					<CredentialStorage />
 					<AutomaticBackups />
+					<RemoteBackups />
 				</>
 			)}
 			<PageSection
@@ -94,7 +98,7 @@ export function DataSettings() {
 						{list.data.map((item) => (
 							<div key={item.filename} className="flex flex-wrap items-center justify-between gap-2 p-4">
 								<div className="text-sm" title={item.filename}>
-									{new Date(item.createdAt).toLocaleString()}
+									{new Date(item.createdAt).toLocaleString(locale)}
 									<p className="text-xs text-muted-foreground">{formatBytes(item.bytes)}</p>
 								</div>
 								<div className="flex gap-2">
@@ -148,7 +152,7 @@ export function DataSettings() {
 						ref={picker}
 						type="file"
 						accept=".json,application/json"
-						className="w-full min-w-0 text-sm file:mr-2 file:cursor-pointer file:rounded-md file:bg-secondary file:p-2"
+						className="w-full min-w-0 text-sm file:me-2 file:cursor-pointer file:rounded-md file:bg-secondary file:p-2"
 						disabled={action.isPending}
 						onChange={(event) => {
 							setFile(event.target.files?.[0]);
@@ -157,7 +161,7 @@ export function DataSettings() {
 					/>
 					{file && (
 						<p className="break-all text-sm text-muted-foreground">
-							{t("Merge")} {file.name} {t("into this workspace, including saved tools and skills.")}
+							{t("Merge {file} into this workspace, including saved tools and skills.", { file: file.name })}
 						</p>
 					)}
 					<Button

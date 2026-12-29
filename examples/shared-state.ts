@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { replicaSource } from "@tome/spine/client";
-import { openChangeFeed, openMirror } from "@tome/spine/sqlite";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
-import { openState } from "@tome/spine/state";
+import { replicaSource } from "@tome/kit/client";
+import { openChangeFeed, openMirror } from "@tome/kit/sqlite";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
+import { openState } from "@tome/kit/state";
 import { Type } from "typebox";
 
 const db = await openNodeSqliteDatabase(":memory:");

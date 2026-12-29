@@ -8,7 +8,7 @@ Source: [`packages/mcp/src/result-validation.ts`](../../../../packages/mcp/src/r
 
 Kind: function.
 
-[Source declaration](../../../../packages/mcp/src/result-validation.ts#L147).
+[Source declaration](../../../../packages/mcp/src/result-validation.ts#L148).
 
 ```ts
 export declare function readToolResult(value: unknown): McpToolCallResult;

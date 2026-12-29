@@ -1,9 +1,12 @@
+import { defineMessages, MessageRegistry } from "@tome/kit/messages";
+import { useLanguage, useMessage, useMessages } from "@/lib/language";
 import { WorkspaceOutlet, places, controls } from "./workspace-parts";
 import { WorkspaceLayers } from "./workspace-layers";
 import { assignWorkspace, unlinkProjectViews } from "../../../plugins/workspace/web/project-view";
 import { indexWorkspaces, installedName, moduleName, installedPrefix, layoutPrefix as prefix } from "./workspace-files";
 import { useQuery, queryOptions } from "@tanstack/react-query";
 import { readPreference } from "@/lib/device-preferences";
+import { isInputHandlerList } from "./workspace-input";
 import { isWorkspaceCommandList } from "./workspace-commands";
 import { Badge, Button, Input, Textarea, Switch, Modal, PageCard } from "../components/ui/primitives";
 import { StartConversation } from "../../../plugins/home/web/home-page";
@@ -94,6 +97,10 @@ export function removeWorkspace(id: string) {
 
 const workspaceApi = {
 	version: 1 as const,
+	defineMessages,
+	useLanguage,
+	useMessage,
+	useMessages,
 	useDeviceTheme,
 	useWorkspaceInfo,
 	WorkspaceOutlet,
@@ -116,11 +123,42 @@ const optionalViews = {
 	...controls,
 	AbovePrompt: true,
 	Backdrop: true,
-} satisfies Record<Exclude<keyof Workspace, keyof typeof standard | "commands" | "parts">, true>;
+} satisfies Record<
+	Exclude<
+		keyof Workspace,
+		keyof typeof standard | "commands" | "inputHandlers" | "parts" | "messages" | "translations"
+	>,
+	true
+>;
 
 function isWorkspaceExtension(value: unknown): value is WorkspaceExtension {
 	if (!value || typeof value !== "object" || !Object.keys(value).length) return false;
 	return Object.entries(value).every(([key, component]) => {
+		if (key === "messages") {
+			if (!Array.isArray(component)) return false;
+			try {
+				const registry = new MessageRegistry();
+				for (const definition of component) registry.register(definition);
+				return true;
+			} catch {
+				return false;
+			}
+		}
+		if (key === "translations")
+			return (
+				Array.isArray(component) &&
+				component.every(
+					(item) =>
+						item &&
+						typeof item.namespace === "string" &&
+						typeof item.language === "string" &&
+						item.messages &&
+						typeof item.messages === "object" &&
+						!Array.isArray(item.messages) &&
+						(item.override === undefined || typeof item.override === "boolean"),
+				)
+			);
+		if (key === "inputHandlers") return isInputHandlerList(component);
 		if (key === "commands") return isWorkspaceCommandList(component);
 		if (key === "parts")
 			return (
@@ -153,7 +191,7 @@ async function loadModule(source: string | null, signal?: AbortSignal): Promise<
 		if (typeof module.default !== "function") throw new Error("Export a default function from the workspace module.");
 		const parts: unknown = module.default({ ...workspaceApi, ui: { ...workspaceApi.ui } });
 		if (!isWorkspaceExtension(parts))
-			throw new Error("Expected supported workspace components or valid named commands.");
+			throw new Error("Expected valid workspace controls, messages, input handlers or commands.");
 		return parts;
 	} finally {
 		signal?.removeEventListener("abort", revoke);

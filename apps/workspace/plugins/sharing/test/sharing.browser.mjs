@@ -9,6 +9,7 @@ import { fauxAssistantMessage } from "@tome/ai";
 
 export async function checkSharing(browser, owner, host, model) {
 	const chat = await host.runtime.createChannel({ agentId: "agent-tome" });
+	const other = await host.runtime.createChannel({ agentId: "agent-tome", opening: "Separate discussion" });
 	const diskPath = join(host.db.attachmentsDir, "share-test.txt");
 	await writeFile(diskPath, "Shared attachment");
 	await host.db.createAttachment({
@@ -215,7 +216,7 @@ export async function checkSharing(browser, owner, host, model) {
 		await failure.waitFor({ state: "detached" });
 		const discussions = guest.getByRole("combobox", { name: "Shared discussion" });
 		await discussions.waitFor();
-		const next = await discussions.locator('option:not([value=""])').first().getAttribute("value");
+		const next = other.id;
 		await actAndReload(guest, () => discussions.selectOption(next));
 		await discussions.waitFor();
 		assert.equal(await discussions.inputValue(), next);
@@ -339,11 +340,17 @@ export async function checkSharing(browser, owner, host, model) {
 		await record.fill('{"count":false}');
 		await button(guest, "Save changes").click();
 		await guest.getByText("Check the JSON and field types before saving.").waitFor();
-		await record.fill('{"count":4}');
+		const exactTotal = '{"count":9007199254740993}';
+		await record.fill(exactTotal);
 		await button(guest, "Save changes").click();
 		await button(guest, "Close Totals").click();
 		await button(guest, "Open Totals").click();
-		assert.deepEqual(JSON.parse(await record.inputValue()), { count: 4 });
+		assert.equal(await record.inputValue(), exactTotal, "Reopening the shared record changed its integer.");
+		const savedAgain = guest.waitForResponse(
+			(response) => response.url().endsWith("/totals") && response.request().method() === "PUT",
+		);
+		await button(guest, "Save changes").click();
+		assert.equal((await (await savedAgain).json()).text, exactTotal);
 		await totals.selectOption("none");
 		await record.waitFor({ state: "detached" });
 		const stage = owner.getByLabel("Milestone for Maya");

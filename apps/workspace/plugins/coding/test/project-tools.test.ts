@@ -189,13 +189,15 @@ it("reports partial searches and rejects oversized artifacts without dropping sm
 	const chat = await server.runtime.createChannel({ agentId: agent.id, approvalMode: "auto_approve" });
 	const root = agent.workspaceDir;
 	mkdirSync(join(root, "deep/".repeat(12)), { recursive: true });
-	writeFileSync(join(root, "data.txt"), "item [1]");
+	writeFileSync(join(root, "data.txt"), "orders\r\nitem [1]\r\nend");
+	writeFileSync(join(root, "notes.md"), "item [1] for internal review");
 	writeFileSync(join(root, "large.log"), "");
 	truncateSync(join(root, "large.log"), 21 * 1024 * 1024);
 	faux.setResponses([
 		fauxAssistantMessage(
 			[
 				fauxToolCall("grep", { pattern: "[1" }, { id: "literal" }),
+				fauxToolCall("grep", { pattern: "[1]", literal: true, contextLines: 1, glob: "*.txt" }, { id: "nearby" }),
 				fauxToolCall("grep", { pattern: "X", path: "large.log" }, { id: "large" }),
 				fauxToolCall("find", { query: "*.txt" }, { id: "paths" }),
 				fauxToolCall("send_file", { path: "large.log" }, { id: "share" }),
@@ -209,6 +211,8 @@ it("reports partial searches and rejects oversized artifacts without dropping sm
 	const calls = (await server.runtime.getChannelDetail(chat.id))?.messages.flatMap((m) => m.toolCalls ?? []);
 	const result = (id: string) => calls?.find((c) => c.id === id)?.result;
 	expect(result("literal")).toContain("item [1]");
+	expect(result("nearby")).toContain("data.txt-1- orders\ndata.txt:2: item [1]\ndata.txt-3- end");
+	expect(result("nearby")).not.toContain("notes.md");
 	expect(result("large")).toContain("1 MiB");
 	expect(result("paths")).toContain("data.txt");
 	for (const id of ["literal", "paths"]) expect(result(id)).toContain("Search incomplete");

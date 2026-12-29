@@ -6,6 +6,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { type Ref, useId, useCallback, useEffect, useRef, useState } from "react";
 import { EndpointSetup, EditModels } from "./endpoint-form";
+import { PromptCache } from "./prompt-cache";
 import { ProviderMark } from "./brand-marks";
 import { Badge, Button, Input, Modal, PageRows, PageSection } from "@/components/ui/primitives";
 import { api } from "@/lib/workspace-api";
@@ -326,7 +327,7 @@ export function ProvidersView({
 		const connected = catalogue.connections.some((c) => c.id === entry.id && c.ready);
 		return (
 			<button
-				className="flex items-start gap-3 rounded-xl border border-border bg-card p-4 text-left transition-colors hover:border-ring/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring cursor-pointer"
+				className="flex items-start gap-3 rounded-xl border border-border bg-card p-4 text-start transition-colors hover:border-ring/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring cursor-pointer"
 				key={entry.id}
 				onClick={() => openProviderModal(entry, mode)}
 				type="button"
@@ -434,6 +435,12 @@ export function ProvidersView({
 												</p>
 											)}
 										</div>
+										{conn.ready && conn.promptCache && (
+											<PromptCache
+												value={conn.promptCache}
+												save={(options) => changeProvider(() => api.setPromptCache(conn.id, options))}
+											/>
+										)}
 										{conn.id === "openrouter" && conn.ready && conn.login !== "env" && (
 											<div className="mt-1 flex flex-wrap items-center gap-x-4">
 												<Button
@@ -565,7 +572,7 @@ export function ProvidersView({
 							<div className="rounded-xl border border-success/30 bg-success/10 p-4 text-center space-y-2">
 								<HugeiconsIcon className="mx-auto text-success" icon={CheckmarkCircle01Icon} size={28} />
 								<div className="text-sm font-medium text-foreground">
-									{t("Signed in to")} {selectedEntry.name}
+									{t("Signed in to {name}", { name: selectedEntry.name })}
 								</div>
 								<p className="text-xs text-muted-foreground">
 									{selectedMode === "api-key"
@@ -610,7 +617,7 @@ export function ProvidersView({
 
 								{isSafeHttpUrl(oauthSession?.authUrl) ? (
 									<div className="space-y-2.5">
-										<ol className="list-decimal pl-5 space-y-1.5 text-xs text-muted-foreground">
+										<ol className="list-decimal ps-5 space-y-1.5 text-xs text-muted-foreground">
 											<li>{t("Open the sign-in page and follow your provider’s instructions.")}</li>
 											<li>
 												{oauthSession.userCode
@@ -627,9 +634,7 @@ export function ProvidersView({
 											target="_blank"
 										>
 											<HugeiconsIcon icon={Link01Icon} size={15} />
-											<span>
-												{t("Open")} {selectedEntry.name} {t("sign-in")}
-											</span>
+											<span>{t("Open {name} sign-in", { name: selectedEntry.name })}</span>
 										</a>
 									</div>
 								) : !retrySignIn && (!oauthSession || oauthSession.status === "starting") ? (
@@ -649,7 +654,7 @@ export function ProvidersView({
 											<div className="space-y-2">
 												{oauthSession.promptOptions.map((opt) => (
 													<button
-														className="flex w-full flex-col rounded-xl border border-border bg-card px-3.5 py-2.5 text-left transition-colors hover:border-ring/60 hover:bg-accent/50 disabled:opacity-50 cursor-pointer"
+														className="flex w-full flex-col rounded-xl border border-border bg-card px-3.5 py-2.5 text-start transition-colors hover:border-ring/60 hover:bg-accent/50 disabled:opacity-50 cursor-pointer"
 														disabled={saving || !oauthSession.promptId}
 														key={opt.id}
 														onClick={() => void handleSubmitOAuthCode(opt.id)}
@@ -770,9 +775,7 @@ export function ProvidersView({
 									target="_blank"
 								>
 									<HugeiconsIcon icon={Key01Icon} size={12} />
-									<span>
-										{t("Get an API key from")} {selectedEntry.name}
-									</span>
+									<span>{t("Get an API key from {name}", { name: selectedEntry.name })}</span>
 								</a>
 							)}
 						</div>

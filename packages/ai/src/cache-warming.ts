@@ -1,4 +1,4 @@
-import { calculateCost } from "./model-registry.ts";
+import { calculateCost } from "./internal/usage.ts";
 import type { Api, Model, SimpleStreamOptions, Usage } from "./types.ts";
 import { getProviderEnvValue } from "./utils/provider-env.ts";
 

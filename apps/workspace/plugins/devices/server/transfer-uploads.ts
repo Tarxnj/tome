@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { type Static, Type } from "typebox";
 import { inlineImage, type AttachmentSummary } from "@tome/shared";
 import type { TomeDb, StoredAttachment } from "../../../src/storage/database.js";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 import { sha256Hex } from "../../../src/security.js";
 
 export const Upload = Type.Object(

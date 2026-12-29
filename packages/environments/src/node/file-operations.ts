@@ -1,7 +1,8 @@
 import { constants, type Dir, type Stats } from "node:fs";
-import { lstat, mkdir, open, opendir, type FileHandle } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { lstat, link, mkdir, open, opendir, rm, type FileHandle } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import type { Context } from "@tome/spine/context";
+import type { Context } from "@tome/kit/context";
 import { StreamDecoder } from "../text-decoder.ts";
 import {
 	err,
@@ -60,6 +61,30 @@ export async function fileOperation<T>(
 		return ok(await run());
 	} catch (error) {
 		return err(fileError(error, path));
+	}
+}
+
+export async function publishFile(path: string, data: string | Uint8Array, signal?: AbortSignal) {
+	signal?.throwIfAborted();
+	const temp = join(dirname(path), `.upload-${randomUUID()}`);
+	const handle = await open(temp, "wx", 0o600);
+	try {
+		try {
+			await handle.writeFile(data, signal ? { signal } : {});
+			await handle.sync();
+		} finally {
+			await handle.close();
+		}
+		signal?.throwIfAborted();
+		try {
+			await link(temp, path);
+		} catch (error) {
+			if (error instanceof Error && "code" in error && error.code === "EEXIST") return false;
+			throw error;
+		}
+		return true;
+	} finally {
+		await rm(temp, { force: true });
 	}
 }
 

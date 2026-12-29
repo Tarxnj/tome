@@ -1,6 +1,6 @@
 # Keep tome running on a dedicated computer
 
-For a small host, [choose services at startup](app-extensions.md#select-features-at-startup). Persist the host data directory and the configured offer paths across deployments. A named shell requires tmux on that host. After a machine restart, inspect files and remote work before restarting commands.
+For a small host, [choose services at startup](app-extensions.md#select-features-at-startup). Persist the host data directory and the configured offer paths across deployments. Local named shells need Python 3 on Unix or the Windows command shell. A service manager or container that stops all child processes also ends the sessions. After a machine restart, inspect files and remote work before restarting commands.
 
 A spare PC and a private cloud VM use the same host. That machine stays online when you close a browser or turn off a phone. A phone runs the web app and reconnects to that host. A task that needs approval waits for its owner. A second host can accept an [explicit remote request](subagents-and-a2a.md#send-a-task-from-the-app).
 

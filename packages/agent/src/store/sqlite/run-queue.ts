@@ -2,7 +2,7 @@ import { writeOne } from "./write-one.ts";
 import { parseDrainResult } from "../submission-validation.ts";
 import { parseActiveRun } from "../record-validation.ts";
 import { requireStored } from "../require-stored.ts";
-import type { SqliteExecutor } from "@tome/spine/sqlite";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
 import type { DrainBoundaryOptions, DrainBoundaryResult, SettleRunResult } from "../conversation-store.ts";
 import { ResetEntry } from "../../conversations/entries.ts";
 import {

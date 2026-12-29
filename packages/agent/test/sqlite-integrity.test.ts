@@ -1,5 +1,5 @@
 import { fauxAssistantMessage } from "@tome/ai";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { expect, it, onTestFinished } from "vitest";
 import { SqliteConversationStore, conversationId, entryId, submissionId } from "../src/index.ts";
 

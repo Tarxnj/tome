@@ -14,7 +14,7 @@ Kind: type.
 export type NodeSqliteEngineOptions = NodeSqliteDatabaseOptions & Omit<SqliteEngineOptions, "ownsDb">;
 ```
 
-Referenced declarations: [`NodeSqliteDatabaseOptions`](../spine/sqlite/node.md#symbol-nodesqlitedatabaseoptions), [`SqliteEngineOptions`](engine-api.md#symbol-sqliteengineoptions).
+Referenced declarations: [`NodeSqliteDatabaseOptions`](../kit/sqlite/node.md#symbol-nodesqlitedatabaseoptions), [`SqliteEngineOptions`](engine-api.md#symbol-sqliteengineoptions).
 
 ## Symbol `SqliteEngineFactoryOptions`
 
@@ -32,7 +32,7 @@ export type SqliteEngineFactoryOptions = ({
 } & Omit<SqliteEngineOptions, "ownsDb">);
 ```
 
-Referenced declarations: [`NodeSqliteEngineOptions`](node.md#symbol-nodesqliteengineoptions), [`SqliteDatabase`](../spine/sqlite/database.md#symbol-sqlitedatabase), [`SqliteEngineOptions`](engine-api.md#symbol-sqliteengineoptions).
+Referenced declarations: [`NodeSqliteEngineOptions`](node.md#symbol-nodesqliteengineoptions), [`SqliteDatabase`](../kit/sqlite/database.md#symbol-sqlitedatabase), [`SqliteEngineOptions`](engine-api.md#symbol-sqliteengineoptions).
 
 ## Symbol `openNodeSqliteEngine`
 

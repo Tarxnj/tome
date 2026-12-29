@@ -1,4 +1,4 @@
-import type { SqliteExecutor } from "@tome/spine/sqlite";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
 import type { Skill, CreateSkillInput, UpdateSkillInput } from "@tome/shared";
 import { decodeSkill } from "../../../src/storage/database-records.js";
 export class SkillStore {

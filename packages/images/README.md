@@ -2,7 +2,7 @@
 
 `@tome/images` detects image MIME types, reads image dimensions and EXIF orientation, and resizes images to model input limits with Photon WebAssembly on Node.js or Cloudflare Workers. It has no dependency on `@tome/agent`.
 
-For a file or remote reader, pass its size and a range reader to `detectSupportedImageMimeTypeOf()`. A short read can return part of a header. tome requests the remaining bytes until the header is complete or the reader returns an empty array. The scan skips animated PNGs. For JPEG and WebP images, `exifOrientation()` returns 1 (no rotation) when the orientation tag is missing or malformed.
+For a file or remote reader, pass its size and a range reader to `detectSupportedImageMimeTypeOf()`. A short read can return part of a header. tome requests the remaining bytes within the stated file size until the header is complete or the reader returns an empty array. The scan skips animated PNGs. `imageDimensions()` reads PNG, JPEG, GIF, WebP and BMP headers. For JPEG and WebP images, `exifOrientation()` returns 1 (no rotation) when the orientation tag is missing or malformed.
 
 The image entry points use `@tome/ai/types` so Workers projects can compile them with their native globals.
 
@@ -38,7 +38,9 @@ To resize tool output images inside an `@tome/agent` runtime automatically, pair
 
 ## Limits and processor lifetime
 
-`imageLimits(model)` uses the model's resize limits, falling back to 2,000 by 2,000 pixels and 4.5 MiB. `fitImage()` returns a `kind: "omitted"` note when preparation fails or the processor cannot produce an acceptable image. `fitImages()` returns `kind: "unchanged"` when all content can be reused, or `kind: "fitted"` with replacement content and notes. Handle those variants before reading an image or content field. If a custom processor rejects with an unreadable error, `fitImages()` omits the failed image and keeps the surrounding content.
+`imageLimits(model)` uses the model's resize limits, falling back to 2,000 by 2,000 pixels and 4.5 MiB after base64 encoding. When Photon needs to encode a JPEG, it starts at `jpegQuality` (1 to 100, default 80) and can reduce quality to meet the byte limit. A supported image that already fits and needs no rotation keeps its original bytes.
+
+`fitImage()` returns a `kind: "omitted"` note when preparation fails or the processor cannot produce an acceptable image. `fitImages()` returns `kind: "unchanged"` when all content can be reused, or `kind: "fitted"` with replacement content and notes. Handle those variants before reading an image or content field. If a custom processor rejects with an unreadable error, `fitImages()` omits the failed image and keeps the surrounding content.
 
 The Node factory uses worker threads by default and shuts an idle worker down after `idleMs`, which defaults to 30,000 milliseconds. It creates a new worker for later work and falls back to inline processing if worker startup is unavailable. `worker: false` processes inline and can block the calling thread. `ImageProcessor` has no `close()` method.
 

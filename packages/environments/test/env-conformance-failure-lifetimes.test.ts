@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BACKGROUND_CONTEXT as context } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as context } from "@tome/kit/context";
 import { expect, test } from "vitest";
 import { NodeExecutionEnv } from "../src/node/index.ts";
 import type { ExecutionEnv, FileChange } from "../src/execution-env.ts";
@@ -60,25 +60,29 @@ test.each([false, true])("environment conformance releases a watcher after deliv
 	}
 });
 
-test("enabling listing checks on an environment without listing reports the missing capability", async () => {
+test("reports missing optional filesystem operations when their checks are enabled", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "tome-list-check-")),
 		env = new NodeExecutionEnv({ cwd: directory });
-	const withoutListing: ExecutionEnv = new Proxy(env, {
+	const limited: ExecutionEnv = new Proxy(env, {
 		get(target, name) {
-			if (name === "listFiles") return undefined;
+			if (name === "listFiles" || name === "createFile") return undefined;
 			const value: unknown = Reflect.get(target, name);
 			return typeof value === "function" ? value.bind(target) : value;
 		},
 	});
 	try {
-		const selected = createEnvConformance({
+		const checks = createEnvConformance({
 			assertions: createExpectAssertions(expect),
-			withEnv: (use) => use(withoutListing),
+			withEnv: (use) => use(limited),
+			createFile: true,
 			listFiles: true,
 			symlinks: false,
-		}).find((check) => check.name === "listFiles lists files and directories depth first in name order");
-		if (!selected) throw new Error("Missing optional listing case");
-		await expect(selected.run()).rejects.toThrow("The environment does not implement listFiles");
+		});
+		for (const method of ["listFiles", "createFile"]) {
+			const selected = checks.find((check) => check.name.startsWith(method));
+			if (!selected) throw new Error(`Missing optional ${method} case`);
+			await expect(selected.run()).rejects.toThrow(`The environment does not implement ${method}`);
+		}
 		expect(await env.exists("a/b/c.txt", context)).toEqual({ ok: true, value: true });
 	} finally {
 		await env.cleanup(context);

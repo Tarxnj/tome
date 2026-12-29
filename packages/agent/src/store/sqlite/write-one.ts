@@ -1,4 +1,4 @@
-import type { SqliteExecutor, SqliteValue } from "@tome/spine/sqlite";
+import type { SqliteExecutor, SqliteValue } from "@tome/kit/sqlite";
 
 /** A skipped statement must roll back its transaction before the store can acknowledge the write. */
 export async function writeOne(

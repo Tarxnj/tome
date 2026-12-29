@@ -58,7 +58,7 @@ export function AppDirectory({ choose }: { choose: (app: DirectoryApp) => void }
 						<button
 							key={app.url}
 							type="button"
-							className="block w-full break-words px-3 py-2 text-left text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+							className="block w-full break-words px-3 py-2 text-start text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
 							onClick={() => choose(app)}
 						>
 							<span className="block font-medium [overflow-wrap:anywhere]">{app.name}</span>

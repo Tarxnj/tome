@@ -1,3 +1,4 @@
+import { createClient } from "@tome/kit/client";
 import { useLabels } from "@/lib/language";
 import { TomeMark } from "@/components/tome-mark";
 import { GuestAgent, SharedMessages } from "./guest-agent";
@@ -6,6 +7,9 @@ import type { GuestDiscussion } from "@tome/shared";
 import { lazy, Suspense, useCallback, useEffect, useState, useRef } from "react";
 import { Discussion } from "./discussion";
 
+const SharingManagementPanel = lazy(() => import("./sharing-management"));
+const guestClient = createClient();
+const team = new URLSearchParams(location.search).get("team") === "1";
 const guestWait = "wait=3";
 const GuestPreview = lazy(() => import("./guest-preview"));
 const Notes = lazy(() => import("../../notes/web/notes"));
@@ -23,6 +27,8 @@ export function Guest() {
 	const [error, setError] = useState<"" | "Reconnecting…" | "Could not connect. Try again.">("");
 	const [ended, setEnded] = useState(false);
 	const [joining, setJoining] = useState(false);
+	const [name, setName] = useState("");
+	const [nameError, setNameError] = useState(false);
 	const refresh = useRef<() => void>(() => {});
 	const leaveDiscussion = useCallback(() => {
 		setFeed(undefined);
@@ -88,13 +94,31 @@ export function Guest() {
 	async function join() {
 		setJoining(true);
 		try {
-			const response = await fetch(`${path}/join`, { method: "POST", body: JSON.stringify({ token }) });
+			const response = await fetch(`${path}/join`, {
+				method: "POST",
+				body: JSON.stringify({ token, ...(team && { name: name.trim() }) }),
+			});
+			if (team && (response.status === 409 || response.status === 400)) {
+				setNameError(true);
+				return;
+			}
 			if (response.status === 401) {
 				setEnded(true);
 				return;
 			}
 			if (!response.ok) throw new Error();
+			const joined: unknown = await response.json();
 			token = "";
+			if (
+				joined &&
+				typeof joined === "object" &&
+				"path" in joined &&
+				typeof joined.path === "string" &&
+				/^\/share\/[a-f0-9-]{36}$/.test(joined.path)
+			) {
+				location.replace(joined.path);
+				return;
+			}
 			setError("");
 			setInvited(false);
 		} catch {
@@ -115,11 +139,11 @@ export function Guest() {
 
 	const stopRunId = feed?.work?.active && feed.work.canStop ? feed.work.runId : undefined;
 	return (
-		<main className="mx-auto flex h-dvh max-w-2xl flex-col overflow-y-auto bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-foreground sm:border-x sm:border-border">
+		<main className="mx-auto flex h-dvh max-w-2xl flex-col overflow-y-auto bg-background pt-[env(safe-area-inset-top)] pe-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] ps-[env(safe-area-inset-left)] text-foreground sm:border-x sm:border-border">
 			<header className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
 				<h1 className="flex shrink-0 items-center gap-2 text-sm font-semibold">
 					<TomeMark size={19} />
-					{feed && !ended ? t("Shared discussion") : "tome"}
+					{feed && !ended ? t(feed.resourceOnly ? "Shared item" : "Shared discussion") : "tome"}
 				</h1>
 				{feed && !ended && (
 					<span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
@@ -142,15 +166,34 @@ export function Guest() {
 				<section className="m-auto w-full max-w-sm px-7 py-8">
 					<h2 className="text-2xl font-semibold tracking-tight">{t("Join this discussion?")}</h2>
 					<p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-						{t("This link works once. Access lasts up to seven days in this browser.")}
+						{t(
+							team
+								? "Choose a name for your session on this device."
+								: "This invitation can be used once in this browser.",
+						)}
 					</p>
 					<p className="mt-3 mb-6 text-sm leading-relaxed text-muted-foreground">
 						{t("Others can see when you’re here and which shared posts you’ve read.")}
 					</p>
+					{team && (
+						<label className="mb-4 grid gap-1 text-sm">
+							{t("Your name")}
+							<input
+								maxLength={48}
+								className="rounded-xl border border-border bg-background px-3 py-2"
+								value={name}
+								onChange={(e) => {
+									setName(e.target.value);
+									setNameError(false);
+								}}
+							/>
+							{nameError && <span role="alert">{t("Choose another name and try again.")}</span>}
+						</label>
+					)}
 					<button
 						className="min-h-11 w-full rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
 						type="button"
-						disabled={joining}
+						disabled={joining || (team && !name.trim())}
 						onClick={() => void join()}
 					>
 						{t("Join discussion")}
@@ -158,6 +201,17 @@ export function Guest() {
 				</section>
 			) : feed ? (
 				<>
+					{feed.canManage && (
+						<Suspense fallback={null}>
+							<div className="px-4 border-b border-border max-h-[60vh] overflow-y-auto shrink-0">
+								<SharingManagementPanel
+									path={path}
+									request={guestClient.requestJson}
+									refresh={() => refresh.current()}
+								/>
+							</div>
+						</Suspense>
+					)}
 					{feed.discussions && (
 						<select
 							aria-label={t("Shared discussion")}
@@ -235,7 +289,7 @@ export function Guest() {
 										href={`${path}/files/${file.id}`}
 										download={file.filename}
 									>
-										{t("Download")} {file.filename}
+										{t("Download {file}", { file: file.filename })}
 									</a>
 								))}
 							</section>
@@ -256,19 +310,23 @@ export function Guest() {
 								<SharedMessages messages={feed.messages} />
 							</details>
 						)}
-						<Discussion
-							report={async (through, signal) => {
-								const response = await fetch(`${path}/presence`, {
-									method: "POST",
-									body: JSON.stringify({ through }),
-									signal,
-								});
-								if (!response.ok) throw new Error(t("Discussion unavailable"));
-								return response.json();
-							}}
-							posts={feed.posts}
-							{...(feed.role === "collaborator" && { send: (body, nonce) => send("messages", { body, nonce }) })}
-						/>
+						{!feed.resourceOnly && (
+							<Discussion
+								report={async (through, signal) => {
+									const response = await fetch(`${path}/presence`, {
+										method: "POST",
+										body: JSON.stringify({ through }),
+										signal,
+									});
+									if (!response.ok) throw new Error(t("Discussion unavailable"));
+									return response.json();
+								}}
+								posts={feed.posts}
+								{...(feed.role === "collaborator" && {
+									send: (body, nonce) => send("messages", { body, nonce }),
+								})}
+							/>
+						)}
 					</div>
 				</>
 			) : null}

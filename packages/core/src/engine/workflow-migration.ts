@@ -1,4 +1,4 @@
-import { cloneJson, parseJson } from "@tome/spine/json";
+import { cloneJson, parseJson } from "@tome/kit/json";
 import { assertRunId, isEngineKey } from "./run-record.ts";
 import {
 	decodeJournalEntry,

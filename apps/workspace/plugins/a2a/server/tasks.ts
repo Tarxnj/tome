@@ -1,6 +1,6 @@
 import { submissionId } from "@tome/agent";
 import { taskReply } from "./local-task.js";
-import { isRecord } from "@tome/spine/json";
+import { isRecord } from "@tome/kit/json";
 import { sha256Hex } from "../../../src/security.js";
 import { acceptCopy } from "./thread-copy.js";
 import type { Agent, ChannelDetail } from "@tome/shared";
@@ -185,9 +185,8 @@ export async function handleTask(
 		}
 		if (v1 && message.contextId && message.contextId !== existing.contextId)
 			return error(-32602, "Task and context do not match.");
-		if (v1 && !active) return error(-32004, "A finished task cannot receive more messages.");
-		if (v1 && task.state === "input-required")
-			return error(-32004, "The owner must decide the pending approval locally.");
+		if (!active) return error(-32004, "A finished task cannot receive more messages.");
+		if (task.state === "input-required") return error(-32004, "The owner must decide the pending approval locally.");
 	} else if (taskId && (!send || v1 || message.taskId)) {
 		return error(-32001, "Task not found.");
 	}

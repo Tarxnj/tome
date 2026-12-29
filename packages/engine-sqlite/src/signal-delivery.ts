@@ -10,8 +10,8 @@ import {
 	type SignalSubscription,
 	type SignalWake,
 } from "@tome/core/engine";
-import { parseJson, cloneJson } from "@tome/spine/json";
-import type { SqliteExecutor } from "@tome/spine/sqlite";
+import { parseJson, cloneJson } from "@tome/kit/json";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
 import { isSettledStatus, type JournalRow } from "./engine-records.ts";
 
 export async function deliverSignal<T extends EngineJsonValue>(
@@ -67,13 +67,14 @@ export async function deliverSignal<T extends EngineJsonValue>(
 	if (row.status === "suspended" && row.waiting_signals_json !== null) {
 		const subs = decodeSignalSubscriptions(row.waiting_signals_json);
 		if (subs.some((s) => s.signal === options.signal && s.key === options.key)) {
-			await tx.run(
+			const queued = await tx.runCounted(
 				`UPDATE ${prefix}runs
 				 SET status = 'queued', wake_at = NULL, waiting_signals_json = NULL, updated_at = ?
 				 WHERE run_id = ? AND status = 'suspended'`,
 				now,
 				options.runId,
 			);
+			if (!queued) throw new Error("Could not wake the run for this signal");
 		}
 	}
 	return "delivered" as const;
@@ -109,7 +110,7 @@ export async function takeSignal<T extends EngineJsonValue>(
 			value_json: JSON.stringify(wake),
 			created_at: now,
 		};
-		await tx.run(
+		const recorded = await tx.runCounted(
 			`INSERT OR IGNORE INTO ${prefix}journal (run_id, step_key, kind, status, value_json, created_at)
 		 VALUES (?, ?, 'signal', 'ok', ?, ?)`,
 			runId,
@@ -117,6 +118,7 @@ export async function takeSignal<T extends EngineJsonValue>(
 			entry.value_json,
 			now,
 		);
+		if (!recorded) throw new Error("Could not save the signal checkpoint");
 
 		if (wake.kind === "signal") {
 			await tx.run(`DELETE FROM ${prefix}signal_waits WHERE run_id = ? AND step_key = ?`, runId, stepKey);
@@ -170,7 +172,7 @@ export async function takeSignal<T extends EngineJsonValue>(
 	if (available) {
 		const { sub, payload_json, validated } = available;
 		const value = decodeSignalValue(sub, payload_json, validated);
-		await tx.run(
+		const claimed = await tx.runCounted(
 			`UPDATE ${prefix}signals SET consumed = 1, consumed_by = ?
 			 WHERE run_id = ? AND signal = ? AND key = ?`,
 			stepKey,
@@ -178,20 +180,21 @@ export async function takeSignal<T extends EngineJsonValue>(
 			sub.signal,
 			sub.key,
 		);
+		if (!claimed) throw new Error("Could not consume the signal");
 		return recordWake({ kind: "signal", ...sub, value });
 	}
 	if (deadlineMs === undefined && consumed === subscriptions.length) return "consumed";
 	for (const sub of subscriptions) {
-		await tx.run(
+		const saved = await tx.runCounted(
 			`INSERT INTO ${prefix}signal_waits (run_id, signal, key, step_key, deadline_ms) VALUES (?, ?, ?, ?, ?)
-		 ON CONFLICT(run_id, signal, key, step_key) DO UPDATE SET deadline_ms = excluded.deadline_ms
-		 WHERE deadline_ms IS NOT excluded.deadline_ms`,
+		 ON CONFLICT(run_id, signal, key, step_key) DO UPDATE SET deadline_ms = excluded.deadline_ms`,
 			runId,
 			sub.signal,
 			sub.key,
 			stepKey,
 			deadlineMs ?? null,
 		);
+		if (!saved) throw new Error("Could not save the signal wait");
 	}
 	if (deadlineMs !== undefined && deadlineMs <= now) {
 		return recordWake({ kind: "timeout" });

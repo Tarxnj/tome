@@ -27,7 +27,9 @@ export async function assignedMachines(db: TomeDb, agentId: string, names: strin
 		: undefined;
 	return names.filter((name) => {
 		const rule = Object.hasOwn(rules, name) ? rules[name] : undefined;
-		return !rule || projectAccess(rule.projects, path, rule.agents === "all" || rule.agents.includes(agentId));
+		return rule
+			? projectAccess(rule.projects, path, rule.agents === "all" || rule.agents.includes(agentId))
+			: !db.ssh.managed(name);
 	});
 }
 

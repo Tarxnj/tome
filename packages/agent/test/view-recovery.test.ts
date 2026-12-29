@@ -1,6 +1,6 @@
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
 import { createModels } from "@tome/ai";
-import type { ObservationPosition } from "@tome/spine/state";
+import type { ObservationPosition } from "@tome/kit/state";
 import { expect, it, vi } from "vitest";
 import { ConversationViewSource } from "../src/conversations/conversation-view.ts";
 import { entryId } from "../src/conversations/record-ids.ts";
@@ -192,10 +192,11 @@ it.each(["stream", "store"])("releases subscriptions returned after the %s close
 		await runtime.close();
 	}
 });
-it("keeps the attached observer after a second viewer supplies an invalid interval or cancels", async () => {
+it("keeps the attached observer when a second viewer supplies invalid options or cancels", async () => {
 	await using f = await view(async () => position(1));
 	const watch = await f.source.watch();
 	await expect(f.source.watch({ pollIntervalMs: -1 })).rejects.toThrow(/interval/i);
+	await expect(f.source.watch({ retain: 3, limit: 2 })).rejects.toThrow(/retain/);
 	await expect(f.source.watch({}, { ...BACKGROUND_CONTEXT, abortSignal: AbortSignal.abort() })).rejects.toThrow();
 	expect(f.empty).not.toHaveBeenCalled();
 	await watch.stop();

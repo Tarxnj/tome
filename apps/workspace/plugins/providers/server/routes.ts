@@ -1,8 +1,9 @@
 import type { AppExtension } from "../../../src/extensions/app-registry.js";
 import { Type } from "typebox";
-import { safeDecodeParam, HttpError, sendJson, readJsonBody, parseSchema } from "@tome/spine/http";
+import { safeDecodeParam, HttpError, sendJson, readJsonBody, parseSchema } from "@tome/kit/http";
 import {
 	EndpointApiSchema,
+	PromptCachePreferenceSchema,
 	EndpointEditSchema,
 	EndpointModelsSchema,
 	OAuthSubmissionSchema,
@@ -74,6 +75,18 @@ export const providersApp: AppExtension = {
 					return true;
 				}
 
+				if (method === "POST" && path === "/api/ai/prompt-cache") {
+					const { provider, ...preference } = parseSchema(
+						Type.Object({
+							provider: Type.String({ minLength: 1, maxLength: 200 }),
+							...PromptCachePreferenceSchema.properties,
+						}),
+						await readJsonBody(req),
+					);
+					sendJson(res, 200, await auth.setPromptCache(provider, preference));
+					events.emit({ type: "settings.updated" });
+					return true;
+				}
 				if (method === "POST" && path === "/api/ai/default") {
 					const body = parseSchema(
 						Type.Object({

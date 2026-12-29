@@ -1,4 +1,4 @@
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { expect, it } from "vitest";
 import { SqliteDurableEngine } from "../src/sqlite-engine.ts";
 import { SqliteRunSettlement } from "../src/run-settlement.ts";

@@ -1,5 +1,6 @@
 import { buildCustomProvider, discoverModels, endpointModels, endpointUrl } from "./endpoint.js";
-import { HttpError } from "@tome/spine/http";
+import { ProviderCache } from "./prompt-cache.js";
+import { HttpError } from "@tome/kit/http";
 import {
 	type Api,
 	type Credential,
@@ -13,6 +14,7 @@ import { builtinModels } from "@tome/ai/providers/all";
 import { anthropicProvider } from "@tome/ai/providers/anthropic";
 import {
 	type CatalogueConnection,
+	type PromptCachePreference,
 	type ModelCatalogue,
 	type ModelOption,
 	type OAuthSessionState,
@@ -103,6 +105,7 @@ function defaultModelId(models: ModelOption[], preferred: string | undefined): s
 /** Manages provider accounts and credentials for the workspace. */
 export class AuthManager {
 	readonly models: MutableModels;
+	readonly cache: ProviderCache;
 	readonly #db: TomeDb;
 	readonly #credentials: CredentialStore;
 	readonly #secrets: SecretBox;
@@ -118,6 +121,8 @@ export class AuthManager {
 		secrets: SecretBox;
 		onOAuthUpdate?: (session: OAuthSessionState) => void;
 		onEndpointChanged?: () => void;
+		onIdleUntil?: (deadline: number) => void;
+		allowIdleCache?: boolean;
 	}) {
 		this.#db = options.db;
 		this.#credentials = options.credentials;
@@ -125,6 +130,7 @@ export class AuthManager {
 		this.#signIns = new ProviderSignIns(options.onOAuthUpdate);
 		this.#onEndpointChanged = options.onEndpointChanged;
 		this.models = builtinModels({ credentials: this.#credentials });
+		this.cache = new ProviderCache(this.#db.sqlite, this.models, options.onIdleUntil, options.allowIdleCache);
 		this.#accountModels = new AccountModels(this.#db.sqlite, this.#secrets, this.models, this.#credentials);
 		this.models.setProvider(anthropicProvider({ claudeCodeToolNames: false }));
 		for (const p of this.models.getProviders()) {
@@ -150,6 +156,7 @@ export class AuthManager {
 		const changed = this.#plugins().filter((current) => next.get(current.id) !== current);
 		for (const { id } of changed) this.#signIns.ensureEditable(id);
 		return () => {
+			if (changed.length) this.cache.cancel();
 			for (const current of changed) {
 				this.cancelOAuthForProvider(current.id);
 				if (!next.has(current.id)) this.models.deleteProvider(current.id);
@@ -168,6 +175,7 @@ export class AuthManager {
 	}
 
 	async init(): Promise<void> {
+		await this.cache.load();
 		await this.#accountModels.load();
 		const custom = await this.#endpoints();
 		for (const { id } of this.models.getProviders()) {
@@ -216,7 +224,11 @@ export class AuthManager {
 	}
 
 	async #catalogue(settings: ModelDefaults, only?: string | null): Promise<ModelCatalogue> {
-		const [storedCreds, customMap] = await Promise.all([this.#credentials.list(), this.#endpoints()]);
+		const [storedCreds, customMap, cacheUsage] = await Promise.all([
+			this.#credentials.list(),
+			this.#endpoints(),
+			this.cache.usage(),
+		]);
 		const credMap = new Map(storedCreds.map((c) => [c.providerId, c.type]));
 
 		const providers = this.models.getProviders().filter(({ id }) => !only || id === only);
@@ -229,6 +241,8 @@ export class AuthManager {
 			const storedType = credMap.get(provider.id);
 			let connectionError = await signIns.get(provider.id);
 			let models: ModelOption[] = [];
+			let promptCache: CatalogueConnection["promptCache"];
+			let recommended: string | undefined;
 			const specialists = { image: 0, classifier: 0 };
 			let toolsOnly = false;
 			if (!connectionError) {
@@ -240,9 +254,11 @@ export class AuthManager {
 							if (supportsSpecialist(provider, model)) specialists[model.type]++;
 						} else chat.push(model);
 					}
-					models = chatOptions(chat, customRecord);
+					recommended = provider.getMetadata?.().recommendedModel ?? undefined;
+					promptCache = this.cache.describe(provider, new Set(chat.map((m) => m.id)), cacheUsage.get(provider.id));
 					// Losing access to a selected chat account must not silently switch providers.
 					toolsOnly = specialists.image + specialists.classifier > 0 && !provider.getModels().length;
+					models = chatOptions(chat, customRecord);
 				} catch {
 					// One broken catalog cannot block the other providers or the Settings screen.
 					connectionError = "Could not check model access. Reconnect this account.";
@@ -272,6 +288,7 @@ export class AuthManager {
 							: "env";
 
 			connections.push({
+				...(promptCache && { promptCache }),
 				...(this.#accountModels.uses(provider.id) && { accountModels: true }),
 				id: provider.id,
 				provider: provider.id,
@@ -282,7 +299,10 @@ export class AuthManager {
 				...(connectionError ? { error: connectionError } : {}),
 				isDefault: settings.defaultProvider === provider.id && !toolsOnly,
 				...(hasSpecialists && { specialists }),
-				defaultModel: defaultModelId(models, customRecord?.defaultModel ?? catalogMeta?.defaultModel),
+				defaultModel: defaultModelId(
+					models,
+					customRecord?.defaultModel ?? catalogMeta?.defaultModel ?? recommended,
+				),
 				...(customRecord ? { baseUrl: customRecord.baseUrl, endpointVersion: customRecord.updatedAt } : {}),
 				models,
 			});
@@ -346,7 +366,7 @@ export class AuthManager {
 	}
 
 	async #recordConnection(providerId: string, providerName: string, method: "api_key" | "oauth") {
-		this.#forgetAccountModels(providerId);
+		await this.#resetConnection(providerId);
 		const oauth = method === "oauth";
 		const settings = await this.#db.getSettings();
 		const catalogMeta = providerCatalogEntry(providerId);
@@ -355,7 +375,12 @@ export class AuthManager {
 			if (models.length)
 				await this.#db.updateSettings({
 					defaultProvider: providerId,
-					defaultModel: defaultModelId(chatOptions(models), catalogMeta?.defaultModel),
+					defaultModel: defaultModelId(
+						chatOptions(models),
+						catalogMeta?.defaultModel ??
+							this.models.getProvider(providerId)?.getMetadata?.().recommendedModel ??
+							undefined,
+					),
 					onboardingCompleted: true,
 				});
 		}
@@ -405,9 +430,10 @@ export class AuthManager {
 		models?: EndpointModels;
 		api?: EndpointApi;
 	}): Promise<ModelCatalogue> {
-		if (isPluginProvider(input.id)) throw new Error("This ID is reserved for plugin providers.");
+		if (isPluginProvider(input.id)) throw new HttpError(400, "This ID is reserved for plugin providers.");
 		if (this.#builtinProviderIds.has(input.id)) {
-			throw new Error(
+			throw new HttpError(
+				400,
 				`Provider ID "${input.id}" is reserved for a built-in provider. Choose a different endpoint name.`,
 			);
 		}
@@ -467,9 +493,18 @@ export class AuthManager {
 		return this.getCatalogue();
 	}
 
-	#forgetAccountModels(providerId: string) {
-		if (providerId !== "openrouter") return;
-		this.#accountModels.clear();
+	async setPromptCache(provider: string, preference: PromptCachePreference) {
+		const catalogue = await this.#catalogue(await this.#db.getSettings(), provider);
+		const connection = catalogue.connections.find((c) => c.id === provider);
+		if (!connection?.ready) throw new HttpError(409, "Connect this provider before changing its prompt cache.");
+		await this.cache.save(provider, preference, connection.promptCache);
+		this.#onEndpointChanged?.();
+		return this.getCatalogue();
+	}
+
+	async #resetConnection(providerId: string) {
+		await this.cache.reset(providerId);
+		if (providerId === "openrouter") this.#accountModels.clear();
 		this.#onEndpointChanged?.();
 	}
 
@@ -483,7 +518,7 @@ export class AuthManager {
 		this.#signIns.ensureEditable(providerId);
 		this.cancelOAuthForProvider(providerId);
 		await this.#credentials.delete(providerId);
-		this.#forgetAccountModels(providerId);
+		await this.#resetConnection(providerId);
 		const deletedCustom = await this.#db.customProviders.delete(providerId);
 		if (deletedCustom && !this.#builtinProviderIds.has(providerId)) {
 			this.models.deleteProvider(providerId);
@@ -529,7 +564,8 @@ export class AuthManager {
 
 	startOAuth(providerId: string): OAuthSessionState {
 		const provider = this.models.getProvider(providerId);
-		if (!provider?.auth.oauth) throw new Error(`Provider "${providerId}" does not support browser OAuth sign-in.`);
+		if (!provider?.auth.oauth)
+			throw new HttpError(400, `Provider "${providerId}" does not support browser OAuth sign-in.`);
 		return this.#login(provider, "oauth");
 	}
 
@@ -560,8 +596,8 @@ export class AuthManager {
 	cancelOAuthForProvider(providerId: string) {
 		this.#signIns.cancelOAuthForProvider(providerId);
 	}
-	close() {
+	async close() {
 		this.#accountModels.cancel();
-		return this.#signIns.close();
+		await Promise.all([this.cache.close(), this.#signIns.close()]);
 	}
 }

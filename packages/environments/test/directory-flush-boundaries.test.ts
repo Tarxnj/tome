@@ -2,7 +2,7 @@ import * as files from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
-import { BACKGROUND_CONTEXT as context } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as context } from "@tome/kit/context";
 import { NodeExecutionEnv } from "../src/node/index.ts";
 
 vi.mock("node:fs/promises", async (load) => ({ ...(await load<typeof files>()), open: vi.fn() }));

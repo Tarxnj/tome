@@ -2,7 +2,7 @@ import { contentText, type AssistantMessage, type Message, type SimpleStreamOpti
 import { sanitizeSurrogates } from "@tome/ai/utils/sanitize-unicode";
 import { calculateContextTokens, estimateMessageTokens } from "@tome/ai/utils/token-estimates";
 import { isRetryableAssistantError, retryDelayMs } from "@tome/ai/utils/retry";
-import type { Context } from "@tome/spine/context";
+import type { Context } from "@tome/kit/context";
 import { orderToolResults, readContext } from "../agents/model-context.ts";
 import { requireStored } from "../store/require-stored.ts";
 import { compactionPolicy } from "../agents/resolve-agent.ts";

@@ -1,5 +1,5 @@
 import { NodeExecutionEnv } from "@tome/environments";
-import { BACKGROUND_CONTEXT, withCancel } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT, withCancel } from "@tome/kit/context";
 import { fileTools } from "../../server/file-tools.ts";
 
 const [root, mode, action] = process.argv.slice(2);

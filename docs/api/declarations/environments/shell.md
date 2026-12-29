@@ -63,7 +63,7 @@ Private members are omitted. Public and protected declarations retain their Type
 | `exec` | [Source](../../../../packages/environments/src/shell.ts#L50) |
 | `cleanup` | [Source](../../../../packages/environments/src/shell.ts#L56) |
 
-Referenced declarations: [`Context`](../spine/context/index.md#symbol-context), [`ExecutionError`](shell.md#symbol-executionerror), [`Result`](result.md#symbol-result), [`ShellExecOptions`](shell.md#symbol-shellexecoptions), [`ShellExecResult`](shell.md#symbol-shellexecresult).
+Referenced declarations: [`Context`](../kit/context/index.md#symbol-context), [`ExecutionError`](shell.md#symbol-executionerror), [`Result`](result.md#symbol-result), [`ShellExecOptions`](shell.md#symbol-shellexecoptions), [`ShellExecResult`](shell.md#symbol-shellexecresult).
 
 ## Symbol `ShellExecOptions`
 
@@ -97,7 +97,7 @@ Private members are omitted. Public and protected declarations retain their Type
 | `spill` | [Source](../../../../packages/environments/src/shell.ts#L46) |
 | `window` | [Source](../../../../packages/environments/src/shell.ts#L47) |
 
-Referenced declarations: [`Context`](../spine/context/index.md#symbol-context), [`ShellOutputInfo`](shell.md#symbol-shelloutputinfo), [`ShellOutputWindow`](shell.md#symbol-shelloutputwindow), [`ShellSpillOptions`](shell.md#symbol-shellspilloptions).
+Referenced declarations: [`Context`](../kit/context/index.md#symbol-context), [`ShellOutputInfo`](shell.md#symbol-shelloutputinfo), [`ShellOutputWindow`](shell.md#symbol-shelloutputwindow), [`ShellSpillOptions`](shell.md#symbol-shellspilloptions).
 
 ## Symbol `ShellExecResult`
 

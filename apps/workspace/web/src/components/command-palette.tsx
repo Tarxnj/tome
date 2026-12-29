@@ -1,6 +1,6 @@
 import { useShortcuts } from "@/lib/use-shortcuts";
-import { shortcutDefinition } from "@/lib/keyboard-shortcuts";
-import { useLabels } from "@/lib/language";
+import { shortcutDefinition } from "@tome/shared";
+import { useLanguage } from "@/lib/language";
 import { type Navigate, channelPath, channelIdFromPath, channelSettingsPath } from "../lib/workspace-routes";
 import { useLayout } from "../../../plugins/workspace/web/layout";
 import { foldSearchText, type Agent, type ChannelSummary, type GlobalSearchResult } from "@tome/shared";
@@ -24,8 +24,6 @@ import { useUiExtensions } from "../../../plugins/extension-manager/web/ui-exten
 import { useTheme } from "../../../plugins/appearance/web/theme";
 import { cn } from "../lib/class-names";
 import { AgentMark } from "../../../plugins/agents/web/agent-mark";
-
-const resultTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 interface PaletteItem {
 	id: string;
@@ -76,7 +74,11 @@ export function CommandPalette({
 	onNewChat: (agentId?: string) => void;
 	onOpenShortcuts?: () => void;
 }) {
-	const t = useLabels();
+	const { t, locale } = useLanguage();
+	const resultTime = useMemo(
+		() => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }),
+		[locale],
+	);
 	const shortcuts = useShortcuts();
 
 	const { panels } = useUiExtensions();
@@ -290,6 +292,7 @@ export function CommandPalette({
 		return [...localMatches, ...remoteItems];
 	}, [
 		t,
+		resultTime,
 		pathname,
 		pages,
 		disabled,
@@ -373,7 +376,7 @@ export function CommandPalette({
 						/>
 						<Dialog.Close
 							aria-label={t("Close search")}
-							className="-mr-2 grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground md:pointer-fine:mr-0 md:pointer-fine:size-auto"
+							className="-mr-2 grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground md:pointer-fine:me-0 md:pointer-fine:size-auto"
 						>
 							<HugeiconsIcon icon={Cancel01Icon} size={17} className="md:pointer-fine:hidden" />
 							<kbd className="hidden rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[10px] md:pointer-fine:block">
@@ -402,7 +405,7 @@ export function CommandPalette({
 							<button
 								aria-selected={idx === safeIndex}
 								className={cn(
-									"flex w-full items-center gap-3 rounded-xl px-3 py-2 max-md:min-h-12 text-left transition-colors cursor-pointer",
+									"flex w-full items-center gap-3 rounded-xl px-3 py-2 max-md:min-h-12 text-start transition-colors cursor-pointer",
 									idx === safeIndex ? "bg-accent text-foreground" : "text-foreground hover:bg-accent/60",
 								)}
 								id={`${listboxId}-${item.id}`}

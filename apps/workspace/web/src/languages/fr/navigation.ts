@@ -1,4 +1,5 @@
 export default {
+	"{count} of {total}": "{count} sur {total}",
 	"Actions for {name}": "Actions pour {name}",
 	"All projects": "Tous les projets",
 	Apply: "Appliquer",
@@ -134,7 +135,6 @@ export default {
 	"Refresh file preview": "Actualiser l’aperçu du fichier",
 	"Refresh workspace files": "Actualiser les fichiers",
 	"Remove workspace": "Supprimer l’espace",
-	Replace: "Remplacer",
 	"Replace layout": "Remplacer la disposition",
 	replied: "a répondu",
 	"Reset layout": "Rétablir la disposition",
@@ -183,7 +183,6 @@ export default {
 	Threads: "Discussions",
 	"Tool activity": "Activité des outils",
 	"Trust and install": "Faire confiance et installer",
-	Try: "Tentative",
 	Unpin: "Désépingler",
 	"Unpin {name}": "Désépingler {name}",
 	"Unpin conversation": "Désépingler la discussion",

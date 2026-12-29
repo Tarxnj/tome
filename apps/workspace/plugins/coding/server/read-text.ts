@@ -1,5 +1,5 @@
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
-import { BACKGROUND_CONTEXT as ctx } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as ctx } from "@tome/kit/context";
 import type { ExecutionEnv } from "@tome/environments";
 import { remotePath } from "../../execution/server/remote-workspace.js";
 import type { Agent } from "@tome/shared";

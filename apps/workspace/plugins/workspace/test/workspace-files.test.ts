@@ -1,4 +1,4 @@
-import { createLabels } from "@tome/spine/messages";
+import { createLabels } from "@tome/kit/messages";
 import type { Phrase } from "../../../web/src/languages/labels.ts";
 import { expect, it, vi } from "vitest";
 import { indexWorkspaces, workspaceLabel, workspaceFileName } from "../../../web/src/extensions/workspace-files.ts";

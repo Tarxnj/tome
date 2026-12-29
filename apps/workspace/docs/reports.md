@@ -1,6 +1,6 @@
 # Saved reports
 
-Use **Reports** to answer questions across the conversations in one profile, such as which project used the most tokens this week or which chats still need a decision. Reports run locally while the host is available. They are off by default and available only on the host.
+Use **Reports** to answer questions across the conversations in one profile, such as which project used the most tokens this week or which chats still need a decision. Reports run locally while the host is available. They are off by default. You can manage reports from the host or a paired phone with [workspace administration](phone.md#grant-workspace-administration).
 
 ## Make a report
 
@@ -52,5 +52,7 @@ Scripts run inside a fresh sandbox without direct access to tools, files, networ
 Turn on **Refresh automatically** to refresh after relevant chat changes, at startup and on an hourly check. If a script fails, the last successful result stays available. Changes in an unrelated profile won’t retry a failed script on the same input. Choose **Run now** to retry immediately, edit the report, or wait for the selected data or UTC date to change. Interactive runs can return a busy response when three scripts are already running.
 
 The host keeps up to 32 report definitions and the latest 12 successful results per report in the workspace database. Names must be unique within a profile. **Delete report** removes the definition and its stored results. Turning the plugin off stops refreshes and keeps saved work. Previous results can retain a chat title or usage after the source changes. Delete the report and any exports to remove those copies.
+
+Results appear in the order the host saved them, newest first, even after a clock correction. If another run saves a result while yours is still running, refresh the report before trying again. A delayed failure cannot replace the newer result.
 
 See the [host API](http-api.md#saved-reports) for creating, running and editing reports from a local client.

@@ -94,7 +94,7 @@ export async function checkWidgets({ page, server, faux }, screenshot) {
 		await second.getByRole("button", { name: "Run widget" }).click();
 		await page.getByText("Open in 2 connections").waitFor();
 		await second.frameLocator('iframe[title="Seats widget"]').getByRole("button", { name: "Add seat" }).click();
-		await page.getByText("Another window saved changes.").waitFor();
+		await page.getByText("New changes saved. Reload to see them.").waitFor();
 		const editor = frame.locator("body");
 		assert.deepEqual(
 			await editor.evaluate(() =>

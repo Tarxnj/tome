@@ -18,6 +18,14 @@ function run(command, args, cwd, label, env = process.env) {
 const npm = process.env.npm_execpath;
 if (!npm) throw new Error("Run with npm run test:browser");
 run(process.execPath, [npm, "run", "build"], root, "build");
+run(process.execPath, [npm, "run", "test:framework"], root, "browser-bindings", {
+	...process.env,
+	TOME_TEST_BROWSER: "1",
+	TOME_BROWSER_PATH:
+		process.env.TOME_BROWSER_PATH ||
+		spawnSync("which", ["chromium", "chromium-browser"], { encoding: "utf8" }).stdout?.trim().split("\n")[0] ||
+		"",
+});
 // Compare the installed browser worker with the cases registered by this checkout.
 const { registerEngineConformance, registerStoreConformance } = await import("@tome/agent/conformance");
 const expectedCases = [];
@@ -34,11 +42,11 @@ const fixture = path.join(root, "packages", "browser", "test", "fixtures");
 const unshimmedPublicBuilds = [];
 for (const [entry, symbol] of [
 	["@tome/browser", "openBrowserRuntime"],
-	["@tome/spine", "PluginHost"],
-	["@tome/spine/sync", "EventHub"],
-	["@tome/spine/http/fetch", "createFetchHandler"],
-	["@tome/spine/objects", "ObjectHost"],
-	["@tome/spine/jobs", "openJobs"],
+	["@tome/kit", "PluginHost"],
+	["@tome/kit/sync", "EventHub"],
+	["@tome/kit/http/fetch", "createFetchHandler"],
+	["@tome/kit/objects", "ObjectHost"],
+	["@tome/kit/jobs", "openJobs"],
 	["@tome/agent", "createRuntime"],
 	["@tome/engine-sqlite", "SqliteDurableEngine"],
 ]) {

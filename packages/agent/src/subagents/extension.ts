@@ -1,5 +1,5 @@
 import { Type } from "@tome/ai";
-import type { Context } from "@tome/spine/context";
+import type { Context } from "@tome/kit/context";
 import { CALL_IDENTITY, needsCallIdentity } from "../tools/tool-input.ts";
 import { defineExtension, defineTool, section, type AgentBlueprint } from "../extensions/agent-definitions.ts";
 import type { AgentRuntime } from "../runtime/agent-runtime.ts";

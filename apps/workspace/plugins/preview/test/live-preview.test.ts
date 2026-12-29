@@ -2,7 +2,7 @@ import { expectPresent } from "../../../../../test/expect-present.ts";
 import { ChromiumDevTools } from "../../computer/server/chromium-devtools.js";
 import { writeFileSync } from "node:fs";
 import { EventHub } from "../../../src/http/websocket-events.js";
-import { BACKGROUND_CONTEXT, withAbortSignal } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT, withAbortSignal } from "@tome/kit/context";
 import type { ExecutionEnv } from "@tome/environments";
 import { followCommand, previewWrites } from "../server/output-watcher.js";
 import { mkdir, readFile, symlink, unlink, writeFile } from "node:fs/promises";

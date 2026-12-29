@@ -1,4 +1,4 @@
-import { createClient } from "@tome/spine/client";
+import { createClient } from "@tome/kit/client";
 
 const guestClient = createClient();
 export async function notesClient(guest: boolean) {

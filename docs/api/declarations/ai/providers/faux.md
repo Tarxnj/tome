@@ -8,7 +8,7 @@ Source: [`packages/ai/src/providers/faux.ts`](../../../../../packages/ai/src/pro
 
 Kind: type.
 
-[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L42).
+[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L43).
 
 ```ts
 export type FauxContentBlock = TextContent | ThinkingContent | ToolCall;
@@ -20,7 +20,7 @@ Referenced declarations: [`TextContent`](../model-types.md#symbol-textcontent), 
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L96).
+[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L97).
 
 ```ts
 interface FauxControls {
@@ -41,14 +41,14 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `api` | [Source](../../../../../packages/ai/src/providers/faux.ts#L97) |
-| `models` | [Source](../../../../../packages/ai/src/providers/faux.ts#L98) |
-| `getModel` | [Source](../../../../../packages/ai/src/providers/faux.ts#L99) |
+| `api` | [Source](../../../../../packages/ai/src/providers/faux.ts#L98) |
+| `models` | [Source](../../../../../packages/ai/src/providers/faux.ts#L99) |
 | `getModel` | [Source](../../../../../packages/ai/src/providers/faux.ts#L100) |
-| `state` | [Source](../../../../../packages/ai/src/providers/faux.ts#L101) |
-| `setResponses` | [Source](../../../../../packages/ai/src/providers/faux.ts#L102) |
-| `appendResponses` | [Source](../../../../../packages/ai/src/providers/faux.ts#L103) |
-| `getPendingResponseCount` | [Source](../../../../../packages/ai/src/providers/faux.ts#L104) |
+| `getModel` | [Source](../../../../../packages/ai/src/providers/faux.ts#L101) |
+| `state` | [Source](../../../../../packages/ai/src/providers/faux.ts#L102) |
+| `setResponses` | [Source](../../../../../packages/ai/src/providers/faux.ts#L103) |
+| `appendResponses` | [Source](../../../../../packages/ai/src/providers/faux.ts#L104) |
+| `getPendingResponseCount` | [Source](../../../../../packages/ai/src/providers/faux.ts#L105) |
 
 Referenced declarations: [`FauxProviderState`](faux.md#symbol-fauxproviderstate), [`FauxResponseStep`](faux.md#symbol-fauxresponsestep), [`Model`](../model-types.md#symbol-model).
 
@@ -56,7 +56,7 @@ Referenced declarations: [`FauxProviderState`](faux.md#symbol-fauxproviderstate)
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L30).
+[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L31).
 
 ```ts
 export interface FauxModelDefinition {
@@ -84,16 +84,16 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `rank` | [Source](../../../../../packages/ai/src/providers/faux.ts#L31) |
-| `label` | [Source](../../../../../packages/ai/src/providers/faux.ts#L32) |
-| `id` | [Source](../../../../../packages/ai/src/providers/faux.ts#L33) |
-| `name` | [Source](../../../../../packages/ai/src/providers/faux.ts#L34) |
-| `reasoning` | [Source](../../../../../packages/ai/src/providers/faux.ts#L35) |
-| `input` | [Source](../../../../../packages/ai/src/providers/faux.ts#L36) |
-| `inputLimits` | [Source](../../../../../packages/ai/src/providers/faux.ts#L37) |
-| `cost` | [Source](../../../../../packages/ai/src/providers/faux.ts#L38) |
-| `contextWindow` | [Source](../../../../../packages/ai/src/providers/faux.ts#L39) |
-| `maxTokens` | [Source](../../../../../packages/ai/src/providers/faux.ts#L40) |
+| `rank` | [Source](../../../../../packages/ai/src/providers/faux.ts#L32) |
+| `label` | [Source](../../../../../packages/ai/src/providers/faux.ts#L33) |
+| `id` | [Source](../../../../../packages/ai/src/providers/faux.ts#L34) |
+| `name` | [Source](../../../../../packages/ai/src/providers/faux.ts#L35) |
+| `reasoning` | [Source](../../../../../packages/ai/src/providers/faux.ts#L36) |
+| `input` | [Source](../../../../../packages/ai/src/providers/faux.ts#L37) |
+| `inputLimits` | [Source](../../../../../packages/ai/src/providers/faux.ts#L38) |
+| `cost` | [Source](../../../../../packages/ai/src/providers/faux.ts#L39) |
+| `contextWindow` | [Source](../../../../../packages/ai/src/providers/faux.ts#L40) |
+| `maxTokens` | [Source](../../../../../packages/ai/src/providers/faux.ts#L41) |
 
 Referenced declarations: [`Model`](../model-types.md#symbol-model).
 
@@ -101,7 +101,7 @@ Referenced declarations: [`Model`](../model-types.md#symbol-model).
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L109).
+[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L110).
 
 ```ts
 export interface FauxProviderHandle extends FauxControls {
@@ -115,7 +115,7 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `provider` | [Source](../../../../../packages/ai/src/providers/faux.ts#L110) |
+| `provider` | [Source](../../../../../packages/ai/src/providers/faux.ts#L111) |
 
 Referenced declarations: [`FauxControls`](faux.md#symbol-fauxcontrols), [`Provider`](../model-registry.md#symbol-provider).
 
@@ -123,7 +123,7 @@ Referenced declarations: [`FauxControls`](faux.md#symbol-fauxcontrols), [`Provid
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L106).
+[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L107).
 
 ```ts
 export interface FauxProviderRegistration extends FauxControls {
@@ -137,7 +137,7 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `unregister` | [Source](../../../../../packages/ai/src/providers/faux.ts#L107) |
+| `unregister` | [Source](../../../../../packages/ai/src/providers/faux.ts#L108) |
 
 Referenced declarations: [`FauxControls`](faux.md#symbol-fauxcontrols).
 
@@ -145,7 +145,7 @@ Referenced declarations: [`FauxControls`](faux.md#symbol-fauxcontrols).
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L76).
+[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L77).
 
 ```ts
 export interface FauxProviderState {
@@ -161,9 +161,9 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `callCount` | [Source](../../../../../packages/ai/src/providers/faux.ts#L77) |
-| `deferredFetchCount` | [Source](../../../../../packages/ai/src/providers/faux.ts#L78) |
-| `cancelledDeferred` | [Source](../../../../../packages/ai/src/providers/faux.ts#L79) |
+| `callCount` | [Source](../../../../../packages/ai/src/providers/faux.ts#L78) |
+| `deferredFetchCount` | [Source](../../../../../packages/ai/src/providers/faux.ts#L79) |
+| `cancelledDeferred` | [Source](../../../../../packages/ai/src/providers/faux.ts#L80) |
 
 Referenced declarations: [`DeferredHandle`](../message-types.md#symbol-deferredhandle).
 
@@ -171,7 +171,7 @@ Referenced declarations: [`DeferredHandle`](../message-types.md#symbol-deferredh
 
 Kind: type.
 
-[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L81).
+[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L82).
 
 ```ts
 export type FauxResponseFactory = (context: TranscriptContext, options: SimpleStreamOptions | undefined, state: FauxProviderState, model: Model<string>) => AssistantMessage | Promise<AssistantMessage>;
@@ -183,7 +183,7 @@ Referenced declarations: [`AssistantMessage`](../message-types.md#symbol-assista
 
 Kind: type.
 
-[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L87).
+[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L88).
 
 ```ts
 export type FauxResponseStep = AssistantMessage | FauxResponseFactory;
@@ -195,7 +195,7 @@ Referenced declarations: [`AssistantMessage`](../message-types.md#symbol-assista
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L88).
+[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L89).
 
 ```ts
 export interface RegisterFauxProviderOptions {
@@ -220,12 +220,12 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `api` | [Source](../../../../../packages/ai/src/providers/faux.ts#L89) |
-| `provider` | [Source](../../../../../packages/ai/src/providers/faux.ts#L90) |
-| `models` | [Source](../../../../../packages/ai/src/providers/faux.ts#L91) |
-| `deferred` | [Source](../../../../../packages/ai/src/providers/faux.ts#L92) |
-| `tokensPerSecond` | [Source](../../../../../packages/ai/src/providers/faux.ts#L93) |
-| `tokenSize` | [Source](../../../../../packages/ai/src/providers/faux.ts#L94) |
+| `api` | [Source](../../../../../packages/ai/src/providers/faux.ts#L90) |
+| `provider` | [Source](../../../../../packages/ai/src/providers/faux.ts#L91) |
+| `models` | [Source](../../../../../packages/ai/src/providers/faux.ts#L92) |
+| `deferred` | [Source](../../../../../packages/ai/src/providers/faux.ts#L93) |
+| `tokensPerSecond` | [Source](../../../../../packages/ai/src/providers/faux.ts#L94) |
+| `tokenSize` | [Source](../../../../../packages/ai/src/providers/faux.ts#L95) |
 
 Referenced declarations: [`FauxModelDefinition`](faux.md#symbol-fauxmodeldefinition).
 
@@ -233,7 +233,7 @@ Referenced declarations: [`FauxModelDefinition`](faux.md#symbol-fauxmodeldefinit
 
 Kind: function.
 
-[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L283).
+[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L284).
 
 ```ts
 export declare function createFauxCore(options: RegisterFauxProviderOptions): {
@@ -261,7 +261,7 @@ Referenced declarations: [`AssistantMessageEventStream`](../utils/event-stream.m
 
 Kind: function.
 
-[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L52).
+[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L53).
 
 ```ts
 export declare function fauxAssistantMessage(content: string | FauxContentBlock | FauxContentBlock[], options?: {
@@ -279,7 +279,7 @@ Referenced declarations: [`AssistantMessage`](../message-types.md#symbol-assista
 
 Kind: function.
 
-[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L539).
+[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L540).
 
 ```ts
 export declare function fauxProvider(options?: RegisterFauxProviderOptions): FauxProviderHandle;
@@ -291,7 +291,7 @@ Referenced declarations: [`FauxProviderHandle`](faux.md#symbol-fauxproviderhandl
 
 Kind: function.
 
-[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L43).
+[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L44).
 
 ```ts
 export declare function fauxText(text: string): TextContent;
@@ -303,7 +303,7 @@ Referenced declarations: [`TextContent`](../model-types.md#symbol-textcontent).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L46).
+[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L47).
 
 ```ts
 export declare function fauxThinking(thinking: string): ThinkingContent;
@@ -315,7 +315,7 @@ Referenced declarations: [`ThinkingContent`](../model-types.md#symbol-thinkingco
 
 Kind: function.
 
-[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L49).
+[Source declaration](../../../../../packages/ai/src/providers/faux.ts#L50).
 
 ```ts
 export declare function fauxToolCall(name: string, arguments_: ToolCall["arguments"], options?: {

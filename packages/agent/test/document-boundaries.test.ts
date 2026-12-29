@@ -1,4 +1,4 @@
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { Type } from "typebox";
 import { describe, expect, it, vi } from "vitest";
 import {

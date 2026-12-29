@@ -54,6 +54,34 @@ it("round trips portable exports, refuses to replace files, and verifies backups
 		await rm(dir, { recursive: true, force: true });
 	}
 });
+it("uses the built-in preference schemas for an archive under a managed installation", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "tome-managed-export-"));
+	const policy = join(dir, "policy.json");
+	const file = join(dir, "workspace.json");
+	vi.stubEnv("TOME_POLICY_FILE", policy);
+	const write = (rows: number) =>
+		writeFile(
+			policy,
+			JSON.stringify({ version: 1, scopes: { "plugin:approvals": { defaults: { maxAuditRows: rows } } } }),
+		);
+	const command = ["export", "--out", file, "--data-dir", join(dir, "data")];
+	try {
+		await write(-1);
+		await expect(runCli(command)).rejects.toThrow(/maxAuditRows/);
+		await write(100);
+		const entry = fileURLToPath(new URL("../../cli.ts", import.meta.url));
+		const result = spawnSync(process.execPath, ["--import", "tsx", entry, ...command], {
+			encoding: "utf8",
+			timeout: 30_000,
+		});
+		expect(result.status, result.stderr).toBe(0);
+		expect(await readFile(file, "utf8")).toContain("tome-export-v1");
+	} finally {
+		vi.unstubAllEnvs();
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
 it("keeps the workspace key and owner lock intact even with backup --overwrite", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "tome-cli-preserve-"));
 	try {

@@ -1,4 +1,4 @@
-export { cloneJson } from "@tome/spine/json";
+export { cloneJson } from "@tome/kit/json";
 export { readForkDocuments } from "../documents/fork-documents.ts";
 export { readForkHistory, type ForkLink, type HistorySegment } from "./fork-history.ts";
 export { readRecordCursor, recordPage, recordPageSize } from "./record-page.ts";
@@ -22,6 +22,7 @@ export {
 export { validateStorageKey };
 import { ConversationBusy, ConversationIdle } from "../errors.ts";
 export {
+	captureDocumentPage,
 	checkedBody,
 	checkedSequence,
 	documentKey,
@@ -31,8 +32,8 @@ export {
 } from "../documents/document-records.ts";
 import type { Usage } from "@tome/ai";
 import { checkSubmissionDraft } from "./submission-validation.ts";
-import { checkedUsage } from "./record-validation.ts";
-import { cloneJson, copyJson } from "@tome/spine/json";
+import { captureAppendOptions, checkedUsage } from "./record-validation.ts";
+import { cloneJson, copyJson } from "@tome/kit/json";
 import { ResetEntry, UserEntry } from "../conversations/entries.ts";
 import type {
 	ActiveRunRecord,
@@ -81,14 +82,11 @@ export function snapshotAppend(
 	drafts: readonly EntryDraft[],
 	options?: AppendEntriesOptions,
 ): { drafts: EntryDraft[]; options: AppendEntriesOptions | undefined } {
-	const saved = drafts.map((draft) => ({ ...draft, ...copyEntryContent(draft) }));
-	if (!options) return { drafts: saved, options: undefined };
-	const { memo, usage, ...fields } = options;
-	if (usage) validateStorageKey(usage.key, "Usage key");
-	return {
-		drafts: saved,
-		options: { ...fields, ...(usage && { usage: cloneJson(usage) }), ...(memo && { memo: { ...memo } }) },
-	};
+	const saved = drafts.map((draft) => {
+		const fields = { ...draft };
+		return { ...fields, ...copyEntryContent(fields) };
+	});
+	return { drafts: saved, options: captureAppendOptions(options) };
 }
 
 /** Epoch milliseconds must round-trip through all conversation stores. */

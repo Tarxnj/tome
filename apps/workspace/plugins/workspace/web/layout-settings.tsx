@@ -98,7 +98,7 @@ export function LayoutSettings() {
 								aria-pressed={selected}
 								aria-label={side === "left" ? t("Panel on left") : t("Panel on right")}
 								onClick={() => update({ panelSide: side })}
-								className="group flex flex-col gap-2 rounded-xl border border-border p-2.5 text-left text-sm font-medium hover:bg-muted/60 focus-visible:outline-ring aria-pressed:border-primary aria-pressed:bg-primary/5"
+								className="group flex flex-col gap-2 rounded-xl border border-border p-2.5 text-start text-sm font-medium hover:bg-muted/60 focus-visible:outline-ring aria-pressed:border-primary aria-pressed:bg-primary/5"
 							>
 								<span
 									aria-hidden="true"
@@ -198,7 +198,7 @@ export function LayoutSettings() {
 				</form>
 				{saved.map((slot) => (
 					<div key={slot.name} className="flex items-center gap-2 rounded-xl border border-border bg-card p-2">
-						<span className="min-w-0 flex-1 truncate pl-2 text-sm font-semibold">{slot.name}</span>
+						<span className="min-w-0 flex-1 truncate ps-2 text-sm font-semibold">{slot.name}</span>
 						<Button
 							size="sm"
 							variant="secondary"

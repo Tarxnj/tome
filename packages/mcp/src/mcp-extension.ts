@@ -1,4 +1,4 @@
-import { isRecord } from "@tome/spine/json";
+import { isRecord } from "@tome/kit/json";
 import { boundedMcpName, mcpToolBindings } from "./tool-bindings.ts";
 import {
 	defineExtension,
@@ -10,10 +10,11 @@ import {
 } from "@tome/agent";
 import { Type } from "@tome/ai";
 import { mcpProgressWriter } from "./progress.ts";
-import { mcpToolOutput } from "./tool-output.ts";
+import { Check } from "typebox/value";
+import { mcpToolOutput, publicContent } from "./tool-output.ts";
 import type { McpClient } from "./client.ts";
 import { optionalCatalog } from "./catalog.ts";
-import type { McpPrompt, McpResource, McpToolDefinition } from "./mcp-messages.ts";
+import type { McpPrompt, McpResource, McpToolCallResult, McpToolDefinition } from "./mcp-messages.ts";
 
 export type CreateMcpExtensionOptions = {
 	/** Extension name in tome's Registry (defaults to `mcp:<sanitized-server-name>`). */
@@ -26,6 +27,8 @@ export type CreateMcpExtensionOptions = {
 	readonly callers?: readonly ("model" | "tools")[];
 	/** Replay policy for remote MCP tools (defaults to `"unsafe"` unless `annotations.readOnlyHint` is true). */
 	readonly replay?: "safe" | "unsafe" | "auto";
+	/** Set "protocol" to pass public content blocks, structured content and error status to nested callers. */
+	readonly nestedResults?: "auto" | "protocol";
 	readonly includeTools?: readonly string[];
 	readonly excludeTools?: readonly string[];
 	/** Expose `list_resources` / `read_resource` tools when server advertises resources capability (default true). */
@@ -35,6 +38,22 @@ export type CreateMcpExtensionOptions = {
 	/** Include a prompt section when server instructions or prompts are present (default true). */
 	readonly includeSection?: boolean;
 };
+
+const protocolSchema = Type.Object({
+	content: Type.Array(Type.Object({ type: Type.String() }, { additionalProperties: true })),
+	structuredContent: Type.Optional(Type.Unknown()),
+	isError: Type.Optional(Type.Boolean()),
+});
+
+function protocolOutput(tool: McpToolDefinition, result: McpToolCallResult) {
+	const { structuredContent } = result;
+	if (
+		tool.outputSchema &&
+		(structuredContent === undefined ? !result.isError : !Check(tool.outputSchema, structuredContent))
+	)
+		throw new Error(`MCP tool "${tool.name}" returned a value outside its output schema`);
+	return { ...result, content: result.content.map(publicContent) };
+}
 
 function sanitizeSlug(raw: string): string {
 	return (
@@ -78,6 +97,7 @@ export async function createMcpExtension(
 		...(options.deferred ? { deferred: true as const } : {}),
 		...(options.callers ? { callers: options.callers } : {}),
 	};
+	const protocol = options.nestedResults === "protocol";
 	const registrations: ToolRegistration[] = [];
 	for (const { tool: remoteTool, ...binding } of await mcpToolBindings(prefix, discoveredTools, options.replay)) {
 		if (includeSet && !includeSet.has(remoteTool.name)) continue;
@@ -85,6 +105,7 @@ export async function createMcpExtension(
 		registrations.push(
 			defineTool({
 				...binding,
+				...(protocol && { structuredOutputSchema: protocolSchema }),
 				description: remoteTool.description || `Call MCP tool "${remoteTool.name}" on ${serverName}`,
 				...visibility,
 				async execute(args, api) {
@@ -95,6 +116,7 @@ export async function createMcpExtension(
 					});
 					return {
 						...mcpToolOutput(remoteTool, result),
+						...(protocol && { structuredOutput: protocolOutput(remoteTool, result) }),
 						details: { server: serverName, mcpTool: remoteTool.name },
 					};
 				},
@@ -158,7 +180,10 @@ export async function createMcpExtension(
 				async execute(args, api) {
 					const rendered = await client.getPrompt(args.name, args.arguments, { signal: api.signal });
 					const text = rendered.messages
-						.map((m) => `[${m.role}] ${m.content.type === "text" ? m.content.text : JSON.stringify(m.content)}`)
+						.map(
+							(m) =>
+								`[${m.role}] ${m.content.type === "text" ? m.content.text : JSON.stringify(publicContent(m.content))}`,
+						)
 						.join("\n\n");
 					return {
 						output: [{ type: "text", text: text || "(empty prompt)" }],

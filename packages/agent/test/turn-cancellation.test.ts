@@ -51,6 +51,54 @@ it.each(["memory", "sqlite"])(
 	},
 );
 
+it("never starts the tool callback when cancellation arrives during environment setup", async () => {
+	const models = createModels();
+	const provider = fauxProvider();
+	const model = provider.getModel();
+	models.setProvider(provider.provider);
+	provider.setResponses([fauxAssistantMessage([fauxToolCall("write", {})], { stopReason: "toolUse" })]);
+	const preparing = Promise.withResolvers<void>();
+	const writes: string[] = [];
+	const tool = defineTool({
+		name: "write",
+		description: "Save a note",
+		parameters: Type.Object({}),
+		async execute() {
+			writes.push("saved");
+			return {};
+		},
+	});
+	let opening = false;
+	const runtime = createRuntime({
+		models,
+		extensions: [defineExtension({ name: "notes", tools: [tool] })],
+		async env(_, context) {
+			if (!opening) return;
+			opening = false;
+			preparing.resolve();
+			await new Promise<void>((resolve) =>
+				context.abortSignal?.addEventListener("abort", () => resolve(), { once: true }),
+			);
+			return undefined;
+		},
+	});
+	try {
+		const chat = await runtime.createConversation({
+			agent: { model: { provider: model.provider, modelId: model.id } },
+		});
+		chat.subscribe((event) => {
+			if (event.type === "tool_start") opening = true;
+		});
+		const pending = await chat.submit({ type: "input", content: "Write" });
+		await preparing.promise;
+		await chat.abort();
+		expect((await pending.wait()).settlement).toMatchObject({ status: "unanswered", reason: "aborted" });
+		expect(writes).toEqual([]);
+	} finally {
+		await runtime.close();
+	}
+});
+
 it.each(["direct", "nested"])("cancels a %s tool with its last checkpoint during a wake", async (mode) => {
 	const models = createModels();
 	const provider = fauxProvider();
@@ -58,6 +106,7 @@ it.each(["direct", "nested"])("cancels a %s tool with its last checkpoint during
 	models.setProvider(provider.provider);
 	const entered = Promise.withResolvers<void>();
 	const cleanups: unknown[] = [];
+	const lateWrites: Array<() => Promise<void>> = [];
 	const worker = defineTool({
 		name: "worker",
 		description: "Wait for a local job",
@@ -72,6 +121,8 @@ it.each(["direct", "nested"])("cancels a %s tool with its last checkpoint during
 			return {};
 		},
 		async cancel(_, api) {
+			await api.putState("job", "cancelled");
+			lateWrites.push(() => api.putState("job", "reopened"));
 			cleanups.push(api.checkpoint);
 		},
 	});
@@ -99,6 +150,8 @@ it.each(["direct", "nested"])("cancels a %s tool with its last checkpoint during
 		await chat.abort();
 		expect((await pending.wait()).settlement).toMatchObject({ status: "unanswered", reason: "aborted" });
 		expect(cleanups).toEqual([{ job: "ready" }]);
+		for (const write of lateWrites) await expect(write()).rejects.toThrow(/settled/);
+		expect(await chat.getState("job")).toBe("cancelled");
 		expect(await chat.liveProgress()).toEqual([]);
 		const results = (await chat.entries()).items.filter(ToolResultEntry.is);
 		expect(results).toHaveLength(1);

@@ -10,16 +10,15 @@ import type {
 	CloudflareWorkflowHandlerOptions,
 	CloudflareWorkflowRunOverrides,
 } from "./workflow-bindings.ts";
+import { createSignalWaiter, encodeCloudflareEventType } from "./workflow-signals.ts";
 import { workflowGraph } from "./task-graph.ts";
 import type { CloudflareOwnership } from "./conversation-ownership.ts";
 import {
 	extractErrorMeta,
 	readChildOutcome,
 	readChildSelection,
-	readSignalWake,
 	recordStepKey,
 	resolveWakeAt,
-	snapshotSignalWait,
 	drainsOwnedChildren,
 	resolveActivity,
 	resolveStepOptions,
@@ -46,42 +45,15 @@ import {
 	type RunId,
 	type RunOutcome,
 	type SendSignalOptions,
-	type SignalSubscription,
 	type SignalValidator,
-	type SignalWake,
 	type StartRunOptions,
 	type StepOptions,
 	type WorkflowContext,
 	type WorkflowDefinition,
 } from "@tome/core/engine";
-import { delay, raceWithAbort, randomUUID } from "@tome/spine/platform";
+import { delay, raceWithAbort, randomUUID } from "@tome/kit/platform";
 import { watchActivityDeadlines } from "@tome/core";
-import { cloneJson, copyJson, isRecord, parseJson } from "@tome/spine/json";
-
-function fnv1aHex(input: string): string {
-	let hash = 2166136261;
-	for (let i = 0; i < input.length; i++) {
-		hash ^= input.charCodeAt(i);
-		hash = Math.imul(hash, 16777619);
-	}
-	return (hash >>> 0).toString(16).padStart(8, "0");
-}
-
-function sanitizeSlug(input: string, maxLength: number): string {
-	const cleaned = input.replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "");
-	return (cleaned || "s").slice(0, maxLength);
-}
-
-/**
- * Deterministically maps a tome `(signal, key)` pair to a Cloudflare Workflows event `type`
- * matching `^[a-zA-Z0-9_][a-zA-Z0-9_-]*$` with a stable suffix.
- */
-export function encodeCloudflareEventType(signal: string, key: string): string {
-	const sigSlug = sanitizeSlug(signal, 28);
-	const keySlug = sanitizeSlug(key, 28);
-	const digest = fnv1aHex(`${signal.length}:${signal}|${key.length}:${key}`);
-	return `tome_${sigSlug}_${keySlug}_${digest}`;
-}
+import { cloneJson, copyJson, isRecord, parseJson } from "@tome/kit/json";
 
 function mapCloudflareStatus<R extends EngineJsonValue = EngineJsonValue>(
 	status: CloudflareInstanceStatus,
@@ -123,11 +95,22 @@ async function isSettled(instance: CloudflareWorkflowInstance): Promise<boolean>
 	return status === "complete" || status === "terminated" || status === "errored";
 }
 
-async function isAlreadySettledError(error: unknown, instance?: CloudflareWorkflowInstance): Promise<boolean> {
+async function resolveInstanceFailure(
+	error: unknown,
+	instance?: CloudflareWorkflowInstance,
+): Promise<"settled" | "not_found"> {
+	if (isNotFoundError(error)) return "not_found";
 	const message = extractErrorMeta(error).message;
-	if (/already.*(complete|terminated|errored)/i.test(message)) return true;
-	if (!instance || !/cannot terminate|not running/i.test(message)) return false;
-	return isSettled(instance);
+	if (/already.*(complete|terminated|errored)/i.test(message)) return "settled";
+	if (instance && /cannot terminate|not running/i.test(message)) {
+		try {
+			if (await isSettled(instance)) return "settled";
+		} catch (statusError) {
+			if (isNotFoundError(statusError)) return "not_found";
+			throw statusError;
+		}
+	}
+	throw error;
 }
 
 class UnverifiedActivityChildError extends Error {}
@@ -203,9 +186,7 @@ async function terminate(
 		}
 		if (outcome === "cancelled") await instance.terminate();
 	} catch (error) {
-		if (await isAlreadySettledError(error, instance)) outcome = "settled";
-		else if (isNotFoundError(error)) outcome = "not_found";
-		else throw error;
+		outcome = await resolveInstanceFailure(error, instance);
 	}
 	await ownership?.seal(runId);
 	return outcome;
@@ -221,50 +202,11 @@ async function paused(binding: CloudflareWorkflowBinding, runId: string): Promis
 	}
 }
 
-function isTimeoutError(error: unknown): boolean {
-	const message = extractErrorMeta(error).message;
-	const name = error instanceof Error ? error.name : "";
-	return /timed?\s*out|timeout/i.test(message) || /timeout/i.test(name);
-}
-
 function hasOwnershipMethod<K extends keyof CloudflareOwnership>(
 	ownership: CloudflareOwnership | undefined,
 	key: K,
 ): ownership is CloudflareOwnership & Required<Pick<CloudflareOwnership, K>> {
 	return typeof ownership?.[key] === "function";
-}
-
-function decodeEventPayload(raw: unknown): EngineJsonValue {
-	if (typeof raw === "string") {
-		try {
-			return parseJson(raw);
-		} catch {
-			return raw;
-		}
-	}
-	if (raw === undefined) return null;
-	return copyJson(raw, { omitUndefinedProperties: true });
-}
-
-type Delivery = { wake: SignalWake; next: Promise<Delivery> };
-
-/** Read each named wait independently. Only a recorded winner advances the queue for this signal and key. */
-class SignalDeliveries {
-	#tail = Promise.withResolvers<Delivery>();
-	#head = this.#tail.promise;
-
-	wait(event: Promise<SignalWake>, consumed: Promise<boolean>): Promise<SignalWake> {
-		const head = this.#head;
-		const candidate = Promise.withResolvers<SignalWake>();
-		head.then(({ wake }) => candidate.resolve(wake));
-		this.#head = consumed.then(async (used) => (used ? (await head).next : head));
-		event.then((wake) => {
-			const next = Promise.withResolvers<Delivery>();
-			this.#tail.resolve({ wake, next: next.promise });
-			this.#tail = next;
-		}, candidate.reject);
-		return candidate.promise;
-	}
 }
 
 /**
@@ -316,10 +258,7 @@ export function createCloudflareWorkflowHandler(
 		const runController = new AbortController();
 		const seen = new Set<string>();
 		const legacyJournal = payload.journalVersion === undefined;
-		const legacyEvents = legacyJournal ? new Set<string>() : undefined;
-		const deliveries = new Map<string, SignalDeliveries>();
 		const versions = new Map<string, Promise<EngineJsonValue>>();
-		const address = (sub: SignalSubscription) => JSON.stringify([sub.signal, sub.key]);
 		const operationKey = (key: string) => {
 			recordStepKey(seen, runId, key);
 			return key;
@@ -344,6 +283,11 @@ export function createCloudflareWorkflowHandler(
 			const raw = await step.do(operationKey(name), async () => JSON.stringify(now()));
 			return parseJson(raw, "number");
 		};
+		const waitForSignal = createSignalWaiter(step, {
+			legacyJournal,
+			operationKey,
+			readSignalTime: (key) => readTime(`${adapterPrefix}now:signal_now:${key}`),
+		});
 		const waitForChild = async <ChildResult extends EngineJsonValue = EngineJsonValue>(
 			stepKey: string,
 			targetRunId: string,
@@ -609,90 +553,7 @@ export function createCloudflareWorkflowHandler(
 					const wakeAt = resolveWakeAt(stepKey, timestampMs);
 					await step.sleepUntil(operationKey(`sleep:${stepKey}`), wakeAt);
 				},
-				waitForSignal: async <T extends EngineJsonValue = EngineJsonValue>(
-					stepKey: string,
-					targets: readonly SignalSubscription[],
-					waitOpts?: { readonly deadlineMs?: number },
-				): Promise<SignalWake<T>> => {
-					const { subscriptions, deadlineMs } = snapshotSignalWait(stepKey, targets, waitOpts);
-					const signalKey = operationKey(`signal:${stepKey}`);
-					if (subscriptions.length === 0 && deadlineMs !== undefined) {
-						await step.sleepUntil(`signal_timeout:${stepKey}`, deadlineMs);
-						return { kind: "timeout" };
-					}
-					let timeoutMs: number | undefined;
-					if (deadlineMs !== undefined) {
-						const current = await readTime(`${adapterPrefix}now:signal_now:${stepKey}`);
-						const remaining = deadlineMs - current;
-						if (remaining <= 0) return { kind: "timeout" };
-						timeoutMs = remaining;
-					}
-					const single = subscriptions.length === 1;
-					const waits = new Map<string, Promise<SignalWake>>();
-					const decision = Promise.withResolvers<string | undefined>();
-					let reused = false;
-					for (const [index, sub] of subscriptions.entries()) {
-						const id = address(sub);
-						if (waits.has(id)) continue;
-						const original = single ? signalKey : `${signalKey}:${index}`;
-						const indexed = legacyEvents ? legacyEvents.has(original) : !single;
-						const name = indexed ? `signal_event:${index}:${stepKey}` : original;
-						legacyEvents?.add(name);
-						const receive = async (): Promise<SignalWake> => {
-							const type = encodeCloudflareEventType(sub.signal, sub.key);
-							const event = await step.waitForEvent(name, {
-								type,
-								...(timeoutMs === undefined ? {} : { timeout: timeoutMs }),
-							});
-							if (event.type !== type) throw new TypeError("Invalid stored signal event type");
-							return { kind: "signal", ...sub, value: decodeEventPayload(event.payload) };
-						};
-						let queue = deliveries.get(id);
-						if (queue) reused = true;
-						else {
-							queue = new SignalDeliveries();
-							deliveries.set(id, queue);
-						}
-						const consumed = decision.promise.then((selected) => selected === id);
-						waits.set(id, queue.wait(receive(), consumed));
-					}
-					const [first] = waits.values();
-					let consumed: string | undefined;
-					try {
-						const selected = single && first ? first : Promise.any(waits.values());
-						const pending =
-							reused && deadlineMs !== undefined
-								? Promise.race([
-										selected,
-										step
-											.sleepUntil(`signal_timeout:${stepKey}`, deadlineMs)
-											.then(() => ({ kind: "timeout" })),
-									])
-								: selected;
-						const candidate = await pending.catch((error: unknown) => {
-							if (
-								timeoutMs !== undefined &&
-								(single
-									? isTimeoutError(error)
-									: error instanceof AggregateError && error.errors.every(isTimeoutError))
-							)
-								return { kind: "timeout" };
-							throw error;
-						});
-						let locked: EngineJsonValue = candidate;
-						if (!single || reused) {
-							const raw = await step.do(`signal_winner:${stepKey}`, async () =>
-								JSON.stringify(cloneJson(candidate)),
-							);
-							locked = parseJson(raw);
-						}
-						const winner = readSignalWake<T>(locked, subscriptions);
-						if (winner.kind === "signal") consumed = address(winner);
-						return winner;
-					} finally {
-						decision.resolve(consumed);
-					}
-				},
+				waitForSignal,
 				withCleanup: async <T>(fn: (scope: WorkflowContext) => Promise<T>): Promise<T> => fn(makeContext()),
 				nonCancellable: async <T>(fn: () => Promise<T>): Promise<T> => fn(),
 				startChild: async <ChildInput extends EngineJsonValue, ChildResult extends EngineJsonValue>(
@@ -933,11 +794,9 @@ export class CloudflareWorkflowsEngine implements DurableEngine {
 			});
 			return "delivered";
 		} catch (error) {
-			if (isNotFoundError(error) || (await isAlreadySettledError(error, instance))) {
-				this.#runWorkflowMeta.delete(options.runId);
-				return isNotFoundError(error) ? "not_found" : "closed";
-			}
-			throw error;
+			const outcome = await resolveInstanceFailure(error, instance);
+			this.#runWorkflowMeta.delete(options.runId);
+			return outcome === "not_found" ? outcome : "closed";
 		}
 	}
 

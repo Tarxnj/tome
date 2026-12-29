@@ -3,7 +3,7 @@ import { mkdtemp, rm, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it, expect, vi } from "vitest";
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
 import { IsolatedEnvironment, privateWorker, requireIsolation } from "../../src/workers/workspace-isolation.js";
 
 const unavailable = vi.hoisted(() => ({ mount: false, program: false }));

@@ -13,7 +13,7 @@ import {
 	type ToolPark,
 } from "@tome/agent";
 import {
-	DEFAULT_CODEMODE_TIMEOUT_MS,
+	codemodeLimits,
 	InlineCodemodeSandbox,
 	loadQuickJSWasm,
 	type CodemodeHostCall,
@@ -24,10 +24,10 @@ import {
 } from "@tome/codemode";
 import { toCodemodeIdentifier } from "@tome/codemode/declarations";
 import { CODEMODE_SOURCE_GRAMMAR, parseCodemodeSource } from "@tome/codemode/source";
-import { withAbortSignal, type Context } from "@tome/spine/context";
-import { copyJson, isJsonValue, isRecord, jsonEqual, type JsonValue } from "@tome/spine/json";
-import { ownedSlice } from "@tome/spine/output";
-import { notifyObserver } from "@tome/spine/observer";
+import { withAbortSignal, type Context } from "@tome/kit/context";
+import { copyJson, isJsonValue, isRecord, jsonEqual, type JsonValue } from "@tome/kit/json";
+import { ownedSlice } from "@tome/kit/output";
+import { notifyObserver } from "@tome/kit/observer";
 import { type Static, Type } from "typebox";
 import {
 	codemodeDescription,
@@ -80,6 +80,8 @@ export type CodemodeToolOptions = {
 	readonly sandbox?: CodemodeSandboxBase | (() => CodemodeSandboxBase);
 	readonly timeoutMs?: number;
 	readonly memoryLimitBytes?: number;
+	/** Sample the built-in sandbox limits once per new script. Explicit static limits remain upper bounds. */
+	readonly getLimits?: (context: Context) => Promise<{ timeoutMs: number; memoryLimitBytes: number }>;
 	readonly maxOutputTokens?: number;
 	readonly inlineBudget?: number;
 	readonly includeDetails?: readonly string[];
@@ -88,6 +90,21 @@ export type CodemodeToolOptions = {
 	readonly models?: boolean;
 	readonly globals?: readonly CodemodeGlobal[];
 };
+
+async function scriptLimits(options: CodemodeToolOptions, context: Context) {
+	const selected = await options.getLimits?.(context);
+	if (
+		selected &&
+		![selected.timeoutMs, selected.memoryLimitBytes].every((value) => Number.isSafeInteger(value) && value > 0)
+	)
+		throw new RangeError("Invalid Code Mode limits");
+	if (selected)
+		return codemodeLimits({
+			timeoutMs: Math.min(selected.timeoutMs, options.timeoutMs ?? Infinity),
+			memoryLimitBytes: Math.min(selected.memoryLimitBytes, options.memoryLimitBytes ?? Infinity),
+		});
+	return codemodeLimits(options);
+}
 
 const limits = { maxBytes: 4 * 1024 * 1024, maxLines: 100_000 };
 const truncateText = (text: string, count: number): string =>
@@ -199,16 +216,10 @@ class ScriptCall {
 					: [...CATALOG_GLOBALS, ...Object.keys(MODEL_CALLS)].map((name) => ({ name, spread: true }))),
 				...(options.globals ?? []).map((global) => ({ name: global.name, spread: global.spread === true })),
 			];
+			const { timeoutMs, memoryLimitBytes } = await scriptLimits(options, context);
 			const now = api.now();
 			const seed = new DataView(crypto.getRandomValues(new Uint8Array(4)).buffer).getUint32(0);
-			const operatorTimeout =
-				options.timeoutMs === Infinity ? undefined : (options.timeoutMs ?? DEFAULT_CODEMODE_TIMEOUT_MS);
-			const effectiveTimeout =
-				parsed.options.timeoutMs === undefined
-					? operatorTimeout
-					: operatorTimeout === undefined
-						? parsed.options.timeoutMs
-						: Math.min(parsed.options.timeoutMs, operatorTimeout);
+			const effectiveTimeout = Math.min(timeoutMs, parsed.options.timeoutMs ?? Infinity);
 			const operatorMaxTokens = options.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS;
 			const maxOutputTokens =
 				parsed.options.maxOutputTokens === undefined
@@ -219,7 +230,8 @@ class ScriptCall {
 				version: CODEMODE_MODULE_VERSION,
 				startedAt: now,
 				seed,
-				...(effectiveTimeout === undefined ? {} : { deadline: now + effectiveTimeout }),
+				...(effectiveTimeout !== Infinity && { deadline: now + effectiveTimeout }),
+				...(!options.sandbox && memoryLimitBytes !== Infinity && { memoryLimitBytes }),
 				tools,
 				namespaces,
 				globals,
@@ -247,6 +259,10 @@ class ScriptCall {
 			return this.decide(failed("Script timed out: its deadline passed while it was interrupted."));
 		}
 
+		const memoryLimitBytes =
+			this.start.memoryLimitBytes === undefined
+				? options.memoryLimitBytes
+				: Math.min(this.start.memoryLimitBytes, options.memoryLimitBytes ?? Infinity);
 		const supplied = options.sandbox;
 		const sandbox =
 			typeof supplied === "function"
@@ -254,7 +270,7 @@ class ScriptCall {
 				: (supplied ??
 					new InlineCodemodeSandbox({
 						wasm: loadQuickJSWasm(),
-						...(options.memoryLimitBytes !== undefined && { memoryLimitBytes: options.memoryLimitBytes }),
+						...(memoryLimitBytes !== undefined && { memoryLimitBytes }),
 					}));
 
 		const abort = () => this.controller.abort(context.abortSignal?.reason);
@@ -841,6 +857,8 @@ class ScriptCall {
 }
 
 export function createCodemodeTool(options: CodemodeToolOptions = {}) {
+	codemodeLimits(options);
+	if (options.getLimits && options.sandbox) throw new TypeError("Code Mode limits require the built-in sandbox.");
 	const includeModels = options.models !== false;
 	return defineTool<typeof parameters, CodemodeToolDetails>({
 		name: CODEMODE_TOOL_NAME,

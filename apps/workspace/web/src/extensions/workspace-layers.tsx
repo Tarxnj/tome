@@ -1,4 +1,5 @@
-import { useLabels } from "@/lib/language";
+import { MessageRegistry, type TranslationContribution } from "@tome/kit/messages";
+import { MessageScope, useLabels } from "@/lib/language";
 import { useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
 import { useInstalledAdditions, type WorkspaceAddition } from "./workspace-additions";
 import { Selection, type Workspace, type WorkspaceInfo } from "./workspace-context";
@@ -6,12 +7,25 @@ import { workspaceFileName } from "./workspace-files";
 import { Additions, indexParts, type WorkspacePart } from "./workspace-parts";
 
 type Load = (source: string, signal: AbortSignal) => Promise<Partial<Workspace>>;
-type Ready = { parts: WorkspacePart[]; commands: Workspace["commands"] };
+type Ready = {
+	parts: WorkspacePart[];
+	commands: Workspace["commands"];
+	inputHandlers: Workspace["inputHandlers"];
+	messages: Workspace["messages"];
+	translations: Workspace["translations"];
+};
 
 async function additions(item: WorkspaceAddition, load: Load, signal: AbortSignal): Promise<Ready> {
-	const { AbovePrompt, commands, parts = [] } = await load(item.source, signal);
-	if (!AbovePrompt && !commands && !parts.length) throw new Error("No additional controls.");
-	return { commands, parts: AbovePrompt ? [{ slot: "AbovePrompt", render: AbovePrompt }, ...parts] : parts };
+	const { AbovePrompt, commands, inputHandlers, messages, translations, parts = [] } = await load(item.source, signal);
+	if (!AbovePrompt && !commands && !inputHandlers && !messages?.length && !translations?.length && !parts.length)
+		throw new Error("No additional controls.");
+	return {
+		commands,
+		inputHandlers,
+		messages,
+		translations,
+		parts: AbovePrompt ? [{ slot: "AbovePrompt", render: AbovePrompt }, ...parts] : parts,
+	};
 }
 
 type Receipt = { item: WorkspaceAddition; result?: Ready | null };
@@ -60,14 +74,28 @@ export function WorkspaceLayers({ manager, info, base, load, children }: Props) 
 	);
 	const [loaded, publish] = useReducer(receive, new Map());
 	const [errors, setErrors] = useState(new Set<WorkspacePart>());
-	const { slots, value, failures, active } = useMemo(() => {
+	const { slots, value, failures, active, registry } = useMemo(() => {
 		const active = new Set<WorkspacePart>();
 		function fail(part: WorkspacePart) {
 			setErrors((prior) => (prior.has(part) ? prior : new Set(prior).add(part)));
 		}
 		const sources: { name: string; parts: (WorkspacePart | null)[] }[] = [];
 		const commands = [...(base.commands ?? [])];
+		const inputHandlers = [...(base.inputHandlers ?? [])];
+		const registry = new MessageRegistry();
+		const contributions: { name: string; contribution: TranslationContribution }[] = [];
 		const failures: string[] = [];
+		function registerMessages(name: string, source: Pick<Workspace, "messages" | "translations">) {
+			for (const definition of source.messages ?? []) {
+				try {
+					registry.register(definition);
+				} catch {
+					failures.push(name);
+				}
+			}
+			for (const contribution of source.translations ?? []) contributions.push({ name, contribution });
+		}
+		registerMessages(workspaceFileName(info.workspaceId), base);
 		function register(name: string, parts: WorkspacePart[]) {
 			const visible = parts.map((part) => {
 				if (!errors.has(part)) return part;
@@ -84,12 +112,25 @@ export function WorkspaceLayers({ manager, info, base, load, children }: Props) 
 			if (ready === null) failures.push(name);
 			else if (ready) {
 				register(name, ready.parts);
+				registerMessages(name, ready);
 				if (ready.commands) commands.push(...ready.commands);
+				if (ready.inputHandlers) inputHandlers.push(...ready.inputHandlers);
+			}
+		}
+		for (const { name, contribution } of contributions) {
+			try {
+				registry.addTranslations(contribution);
+			} catch {
+				failures.push(name);
 			}
 		}
 		return {
+			registry,
 			slots: indexParts(sources, fail),
-			value: commands.length ? { ...base, commands } : base,
+			value:
+				commands.length || inputHandlers.length
+					? { ...base, ...(commands.length && { commands }), ...(inputHandlers.length && { inputHandlers }) }
+					: base,
 			failures,
 			active,
 		};
@@ -97,15 +138,17 @@ export function WorkspaceLayers({ manager, info, base, load, children }: Props) 
 	// Release failed renderers when the module is disabled, removed or replaced.
 	if (active.size < errors.size) setErrors(active);
 	return (
-		<Selection.Provider value={value}>
-			<Additions.Provider value={slots}>
-				{items.map((item) => (
-					<LoadControls key={item.name} item={item} load={load} publish={publish} />
-				))}
-				{children}
-				{failures.length > 0 && <ControlWarning key={failures.join("/")} names={failures} />}
-			</Additions.Provider>
-		</Selection.Provider>
+		<MessageScope registry={registry}>
+			<Selection.Provider value={value}>
+				<Additions.Provider value={slots}>
+					{items.map((item) => (
+						<LoadControls key={item.name} item={item} load={load} publish={publish} />
+					))}
+					{children}
+					{failures.length > 0 && <ControlWarning key={failures.join("/")} names={failures} />}
+				</Additions.Provider>
+			</Selection.Provider>
+		</MessageScope>
 	);
 }
 

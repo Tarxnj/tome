@@ -57,7 +57,7 @@ Start with the observable error or run record. Keep the database and pending IDs
 | Some intermediate view changes are absent                            | Watches coalesce full values for slow listeners. They are not a lossless patch or replication log.                                                                                                                                 |
 | Token or tool progress disappeared after restart                     | Reopen the same persistent store and acquire the conversation view. It restores the last committed progress batch. Check `onReport` for a `store.putProgress` failure. An in-flight request may need a new attempt.                |
 | Another process's data is not arriving in `conversation.watchView()` | Check that `pollIntervalMs` is not `0` (default is 200 ms on persistent SQLite) and that both processes open the same persistent database file. The active process can show newer tokens until the pending progress batch commits. |
-| JSONL open is busy or rejects a record                               | Respect its one-owner lock and integrity checks. Do not remove the lock or skip complete invalid records. Follow the [JSONL contract](../packages/spine/docs/sqlite-jsonl.md).                                                     |
+| JSONL open is busy or rejects a record                               | Respect its one-owner lock and integrity checks. Do not remove the lock or skip complete invalid records. Follow the [JSONL contract](../packages/kit/docs/sqlite-jsonl.md).                                                       |
 
 ## Host resources
 

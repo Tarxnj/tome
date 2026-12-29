@@ -1,6 +1,6 @@
-import { BACKGROUND_CONTEXT, type Context } from "@tome/spine/context";
-import { ListenerSet, notifyObserver } from "@tome/spine/observer";
-import { NativeWatch, type NativeWatchHandle } from "@tome/spine/watch";
+import { BACKGROUND_CONTEXT, type Context } from "@tome/kit/context";
+import { ListenerSet, notifyObserver } from "@tome/kit/observer";
+import { NativeWatch, type NativeWatchHandle } from "@tome/kit/watch";
 import type { AgentStreamEvent } from "./agent-stream-events.ts";
 import type { ConversationId } from "../conversations/record-ids.ts";
 
@@ -13,7 +13,7 @@ export interface LiveStreamSink {
 	close(): void;
 }
 
-/** Route live events to subscribers in this process. */
+/** Route a detached copy of each live event to every subscriber in this process. */
 export class LiveStreamHub implements LiveStreamSink {
 	readonly #byConversation = new Map<ConversationId, ListenerSet<[AgentStreamEvent]>>();
 	readonly #global = new ListenerSet<[AgentStreamEvent]>();
@@ -31,11 +31,11 @@ export class LiveStreamHub implements LiveStreamSink {
 		const global = this.#global.snapshot();
 		if (scoped) {
 			for (const listener of scoped.snapshot()) {
-				notifyObserver(() => listener(event), this.#onError);
+				notifyObserver(() => listener(structuredClone(event)), this.#onError);
 			}
 		}
 		for (const listener of global) {
-			notifyObserver(() => listener(event), this.#onError);
+			notifyObserver(() => listener(structuredClone(event)), this.#onError);
 		}
 	}
 

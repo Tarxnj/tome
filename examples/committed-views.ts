@@ -14,8 +14,8 @@ import {
 	type WorkflowDefinition,
 } from "@tome/agent";
 import { openNodeSqliteStore } from "@tome/agent/store/sqlite/node";
-import type { NativeWatchHandle } from "@tome/spine/watch";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import type { NativeWatchHandle } from "@tome/kit/watch";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { SqliteDurableEngine } from "@tome/engine-sqlite";
 import { openNodeSqliteEngine } from "@tome/engine-sqlite/node";
 import { Type } from "typebox";

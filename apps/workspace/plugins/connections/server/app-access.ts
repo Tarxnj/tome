@@ -1,6 +1,6 @@
 import { defineExtension, defineTool } from "@tome/agent";
 import { randomUUID } from "node:crypto";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 import {
 	canUseApp,
 	type Agent,
@@ -10,7 +10,7 @@ import {
 	APP_PRESETS,
 } from "@tome/shared";
 import { Type } from "typebox";
-import type { SqliteExecutor } from "@tome/spine/sqlite";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
 import type { TomeDb } from "../../../src/storage/database.js";
 import type { ExtensionHost } from "../../../src/extensions/host-context.js";
 import { getMcpServer } from "./connection-store.js";

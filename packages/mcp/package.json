@@ -51,7 +51,7 @@
 	"dependencies": {
 		"@tome/agent": "0.0.1",
 		"@tome/ai": "0.0.1",
-		"@tome/spine": "0.0.1",
+		"@tome/kit": "0.0.1",
 		"oauth4webapi": "3.8.9",
 		"typebox": "1.4.9"
 	},

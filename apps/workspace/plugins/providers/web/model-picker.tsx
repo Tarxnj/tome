@@ -163,14 +163,14 @@ function StandardModelPicker({
 							className="w-[460px] max-w-[calc(100vw-2rem)] max-h-[min(70dvh,var(--available-height))] overflow-y-auto overflow-x-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-xl outline-none"
 						>
 							<div className="grid min-w-0 grid-cols-1 sm:grid-cols-[minmax(98px,32%)_minmax(0,1fr)]">
-								<div className="flex min-w-0 items-center border-b border-border bg-secondary/40 p-1.5 sm:items-stretch sm:border-b-0 sm:border-r sm:flex-col">
+								<div className="flex min-w-0 items-center border-b border-border bg-secondary/40 p-1.5 sm:items-stretch sm:border-b-0 sm:border-e sm:flex-col">
 									<div className="min-w-0 flex-1 max-sm:flex max-sm:gap-1 max-sm:overflow-x-auto sm:space-y-0.5 sm:overflow-y-auto sm:max-h-[280px]">
 										{connections.map((conn) => {
 											const isSelected = conn.id === railConnection?.id;
 											return (
 												<button
 													className={cn(
-														"flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left max-sm:min-h-10 max-sm:w-auto max-sm:shrink-0 max-sm:max-w-full text-xs font-medium transition-colors cursor-pointer",
+														"flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-start max-sm:min-h-10 max-sm:w-auto max-sm:shrink-0 max-sm:max-w-full text-xs font-medium transition-colors cursor-pointer",
 														isSelected
 															? "bg-card text-foreground shadow-2xs"
 															: "text-muted-foreground hover:bg-card/60 hover:text-foreground",
@@ -189,7 +189,7 @@ function StandardModelPicker({
 											);
 										})}
 									</div>
-									<div className="shrink-0 border-border max-sm:border-l max-sm:pl-1 sm:mt-1 sm:border-t sm:pt-1">
+									<div className="shrink-0 border-border max-sm:border-s max-sm:ps-1 sm:mt-1 sm:border-t sm:pt-1">
 										<button
 											aria-label={t("Manage providers")}
 											className="flex w-full items-center gap-1.5 rounded-lg max-sm:min-h-10 px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-card hover:text-foreground transition-colors cursor-pointer"
@@ -245,7 +245,7 @@ function StandardModelPicker({
 												return (
 													<button
 														className={cn(
-															"flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+															"flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-start transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
 															isCurrent
 																? "bg-accent text-foreground"
 																: "hover:bg-accent/60 text-foreground",

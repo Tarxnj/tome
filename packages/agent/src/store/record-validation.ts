@@ -1,11 +1,24 @@
 import { UsageSchema } from "@tome/ai/providers/model-schema";
 import type { Usage } from "@tome/ai";
 import type { SignalSubscription } from "@tome/core/engine";
-import { copyJson, type JsonObject } from "@tome/spine/json";
+import type { AppendEntriesOptions } from "./conversation-store.ts";
+import { cloneJson, copyJson, type JsonObject } from "@tome/kit/json";
 import { Type } from "typebox";
 import { Check } from "typebox/value";
 import type { ActiveRunRecord, ForkStatePolicy } from "../conversations/conversation-records.ts";
 import { entryId, submissionId, validateStorageKey } from "../conversations/record-ids.ts";
+
+/** Save the exact retry, accounting and memo keys used for the write. */
+export function captureAppendOptions(options?: AppendEntriesOptions): AppendEntriesOptions | undefined {
+	if (!options) return undefined;
+	const { usage, memo, ...fields } = options;
+	const meter = usage && cloneJson(usage);
+	const receipt = memo && { ...memo };
+	if (fields.idempotencyKey !== undefined) validateStorageKey(fields.idempotencyKey, "Idempotency key");
+	if (meter) validateStorageKey(meter.key, "Usage key");
+	if (receipt) validateStorageKey(receipt.scopeKey, "Memo scope key");
+	return { ...fields, ...(meter && { usage: meter }), ...(receipt && { memo: receipt }) };
+}
 
 /** Check a signal address before it reaches a storage driver. */
 export function validateSignalAddress(runId: string, signal: string, key: string): void {

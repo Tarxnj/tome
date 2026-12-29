@@ -1,6 +1,6 @@
 import { assertPresent, expectPresent } from "../../../../../test/expect-present.ts";
 import { canGrant } from "../server/resources.js";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { legacyGrants } from "../../../test/support/legacy-sharing.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";

@@ -15,13 +15,15 @@ import { buildTranscript, forkBoundary } from "./transcript.js";
 import { type AgentRuntime, type Conversation, conversationId, type ToolRegistration } from "@tome/agent";
 import type { AuthManager } from "../../providers/server/auth-manager.js";
 import { bindProfile } from "../../agents/server/profile.js";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 import { DEFAULT_AGENT_ID, type TomeDb, type StoredAttachment } from "../../../src/storage/database.js";
 import type { EventHub } from "../../../src/http/websocket-events.js";
+import type { AgentExtension } from "../../../src/extensions/agent-extension.js";
 import type { WorkspaceRuntime } from "../../../src/workspace-runtime.js";
 import type { ChannelStreams } from "./channel-streams.js";
 
 export type ChannelHost = {
+	readonly extensions: () => readonly AgentExtension[];
 	readonly db: TomeDb;
 	readonly runtime: AgentRuntime<ToolRegistration>;
 	readonly auth: AuthManager;
@@ -29,6 +31,11 @@ export type ChannelHost = {
 	readonly streams: Pick<ChannelStreams, "remember" | "compaction">;
 	readonly workspace: Pick<WorkspaceRuntime, "store" | "availableTools" | "getChannelSummary">;
 };
+
+function requireActiveAgent(agent: Agent) {
+	if (agent.paused || agent.hidden) throw new HttpError(409, "Choose an active profile or project.");
+}
+
 export function unavailableModel() {
 	return new HttpError(
 		400,
@@ -103,7 +110,7 @@ export async function createChannel(host: ChannelHost, input: CreateChannelOptio
 	}
 	if (input.profileId && input.profileId !== (agent.profileId ?? agent.id))
 		throw new HttpError(400, "Choose a valid profile.");
-	if (agent.paused || agent.hidden) throw new HttpError(409, "Choose an active profile or project.");
+	requireActiveAgent(agent);
 
 	const resolved = await host.auth.resolveModelRef({
 		provider: input.provider ?? agent.provider,
@@ -120,7 +127,7 @@ export async function createChannel(host: ChannelHost, input: CreateChannelOptio
 		if (!retry) throw unavailableModel();
 	}
 
-	const assigned = onMachine(agent, input.machine);
+	const assigned = onMachine(host.db, agent, input.machine);
 	const conv = await host.runtime.createConversation({
 		...opening,
 		...(input.history ? { idempotencyKey: input.history.key } : {}),
@@ -250,7 +257,7 @@ export async function syncChannelConfig(host: ChannelHost, channelId: string): P
 	if (!resolved) return;
 	const { machine } = await conv.readState(AgentContextState);
 	await conv.configure({
-		cwd: onMachine(agent, machine).workspaceDir,
+		cwd: onMachine(host.db, agent, machine).workspaceDir,
 		model: { provider: resolved.provider, modelId: resolved.modelId },
 		thinkingLevel: resolved.thinkingLevel,
 	});
@@ -279,13 +286,13 @@ export async function forkChannel(
 	if (!source) throw new Error("Conversation not found.");
 	const agent = await host.db.getAgent(source.agentId, source.id);
 	if (!agent) throw new Error("Agent not found.");
-	if (agent.paused || agent.hidden) throw new HttpError(409, "Choose an active profile or project.");
+	requireActiveAgent(agent);
 	const conv = await host.runtime.openConversation(conversationId(source.runtimeConversationId));
 	if (!conv) throw new Error("Underlying conversation record not found.");
 
 	const context = await conv.readState(AgentContextState);
 	const { readOnly, allowedTools, machine } = context;
-	const assigned = onMachine(agent, machine);
+	const assigned = onMachine(host.db, agent, machine);
 	let targetId = atEntryNumber === 0 ? undefined : await forkBoundary(conv, atEntryNumber);
 	const activeTools = restrictTools(await host.workspace.availableTools(assigned, readOnly, true), allowedTools);
 	const key = request && `workspace:fork:${request.id}`;
@@ -408,6 +415,7 @@ export async function compactChannel(
 	if (channel.movedTo) throw new Error(`Conversation transfer to ${channel.movedTo}. Open Devices to check delivery.`);
 	const agent = await host.db.getAgent(channel.agentId, channel.id);
 	if (!agent) throw new Error("Agent not found.");
+	requireActiveAgent(agent);
 	const conv = await host.runtime.openConversation(conversationId(channel.runtimeConversationId));
 	if (!conv) throw new Error("Underlying conversation record not found.");
 	const resolved = await host.auth.resolveModelRef({
@@ -418,7 +426,7 @@ export async function compactChannel(
 	if (!resolved) throw unavailableModel();
 	const { machine } = await conv.readState(AgentContextState);
 	await conv.configure({
-		cwd: onMachine(agent, machine).workspaceDir,
+		cwd: onMachine(host.db, agent, machine).workspaceDir,
 		model: { provider: resolved.provider, modelId: resolved.modelId },
 		thinkingLevel: resolved.thinkingLevel,
 	});

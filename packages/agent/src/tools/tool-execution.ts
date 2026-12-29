@@ -1,9 +1,9 @@
 import type { ToolWake } from "./tool-input.ts";
 export type { ToolWake } from "./tool-input.ts";
 import type { Models, Tool, ToolCall, ToolResultMessage, Usage } from "@tome/ai";
-import type { Context } from "@tome/spine/context";
+import type { Context } from "@tome/kit/context";
 import type { ChildRunOptions, EngineJsonValue, RunOutcome, SignalSubscription } from "@tome/core/engine";
-import type { JsonObject, JsonValue } from "@tome/spine/json";
+import type { JsonObject, JsonValue } from "@tome/kit/json";
 import type { ExecutionEnv, ShellOutputSkip, ShellOutputWindow } from "@tome/environments";
 import type { Static, TSchema } from "typebox";
 import type { ForkStatePolicy } from "../conversations/conversation-records.ts";

@@ -1,5 +1,5 @@
-import type { JsonValue } from "@tome/spine/json";
-import type { Context } from "@tome/spine/context";
+import type { JsonValue } from "@tome/kit/json";
+import type { Context } from "@tome/kit/context";
 import { cloneJson, readForkPolicy } from "../store/submission-admission.ts";
 import type { ConversationStore } from "../store/conversation-store.ts";
 import { type ConversationId, type EntryId, validateStorageKey } from "./record-ids.ts";

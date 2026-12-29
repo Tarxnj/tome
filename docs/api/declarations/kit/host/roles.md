@@ -1,0 +1,181 @@
+# packages/kit/src/host/roles.ts
+
+[API index](../../../README.md)
+
+Source: [`packages/kit/src/host/roles.ts`](../../../../../packages/kit/src/host/roles.ts).
+
+## Symbol `RoleAssignment`
+
+Kind: type.
+
+[Source declaration](../../../../../packages/kit/src/host/roles.ts#L77).
+
+```ts
+export type RoleAssignment = {
+	readonly id: string;
+	readonly workspace: string;
+	readonly resource: string;
+	readonly subject: RoleSubject;
+	/** Track the invitation, policy or manual operation that introduced this assignment. */
+	readonly source: string;
+} & ({
+	readonly kind: "role";
+	readonly role: string;
+} | {
+	readonly kind: "block";
+});
+```
+
+Referenced declarations: [`RoleSubject`](roles.md#symbol-rolesubject).
+
+## Symbol `RoleDefinition`
+
+Kind: interface.
+
+[Source declaration](../../../../../packages/kit/src/host/roles.ts#L6).
+
+```ts
+export interface RoleDefinition {
+	readonly id: string;
+	readonly label: string;
+	readonly inherits?: readonly string[];
+	readonly permissions?: readonly string[];
+}
+```
+
+### Members
+
+Private members are omitted. Public and protected declarations retain their TypeScript modifiers.
+
+| Member | Declaration |
+| --- | --- |
+| `id` | [Source](../../../../../packages/kit/src/host/roles.ts#L7) |
+| `label` | [Source](../../../../../packages/kit/src/host/roles.ts#L8) |
+| `inherits` | [Source](../../../../../packages/kit/src/host/roles.ts#L9) |
+| `permissions` | [Source](../../../../../packages/kit/src/host/roles.ts#L10) |
+
+## Symbol `RolePolicy`
+
+Kind: type.
+
+[Source declaration](../../../../../packages/kit/src/host/roles.ts#L53).
+
+```ts
+export type RolePolicy = ReturnType<typeof rolePolicy>;
+```
+
+Referenced declarations: [`rolePolicy`](roles.md#symbol-rolepolicy-1).
+
+## Symbol `RoleResource`
+
+Kind: interface.
+
+[Source declaration](../../../../../packages/kit/src/host/roles.ts#L70).
+
+```ts
+export interface RoleResource {
+	readonly workspace: string;
+	readonly id: string;
+	readonly parent?: string;
+	readonly private?: boolean;
+}
+```
+
+### Members
+
+Private members are omitted. Public and protected declarations retain their TypeScript modifiers.
+
+| Member | Declaration |
+| --- | --- |
+| `workspace` | [Source](../../../../../packages/kit/src/host/roles.ts#L71) |
+| `id` | [Source](../../../../../packages/kit/src/host/roles.ts#L72) |
+| `parent` | [Source](../../../../../packages/kit/src/host/roles.ts#L73) |
+| `private` | [Source](../../../../../packages/kit/src/host/roles.ts#L74) |
+
+## Symbol `RoleSubject`
+
+Kind: type.
+
+[Source declaration](../../../../../packages/kit/src/host/roles.ts#L76).
+
+```ts
+export type RoleSubject = {
+	readonly kind: "member" | "group";
+	readonly id: string;
+};
+```
+
+## Symbol `pluginRoles`
+
+Kind: function.
+
+[Source declaration](../../../../../packages/kit/src/host/roles.ts#L56).
+
+```ts
+export declare function pluginRoles(plugins: readonly {
+	readonly name: string;
+	readonly roles?: readonly RoleDefinition[];
+}[]): RoleDefinition[];
+```
+
+Referenced declarations: [`RoleDefinition`](roles.md#symbol-roledefinition).
+
+## Symbol `resolveRoles`
+
+Kind: function.
+
+[Source declaration](../../../../../packages/kit/src/host/roles.ts#L87).
+
+```ts
+export declare function resolveRoles(options: {
+	readonly policy: RolePolicy;
+	readonly workspace: string;
+	readonly member: string;
+	readonly groups?: readonly string[];
+	readonly resource: string;
+	readonly resources: readonly RoleResource[];
+	readonly assignments: readonly RoleAssignment[];
+}): {
+	roles: string[];
+	permissions: string[];
+	sources: string[];
+	blocked: boolean;
+};
+```
+
+Referenced declarations: [`RoleAssignment`](roles.md#symbol-roleassignment), [`RolePolicy`](roles.md#symbol-rolepolicy), [`RoleResource`](roles.md#symbol-roleresource).
+
+## Symbol `roleAssignments`
+
+Kind: function.
+
+[Source declaration](../../../../../packages/kit/src/host/roles.ts#L136).
+
+```ts
+export declare function roleAssignments(prefix: string): {
+	schema: string;
+	set(tx: SqliteExecutor, assignment: RoleAssignment): Promise<void>;
+	list(tx: SqliteExecutor, workspace: string, subjects?: readonly RoleSubject[]): Promise<RoleAssignment[]>;
+	remove(tx: SqliteExecutor, workspace: string, id: string): Promise<void>;
+	revokeSource(tx: SqliteExecutor, workspace: string, source: string): Promise<void>;
+};
+```
+
+Referenced declarations: [`RoleAssignment`](roles.md#symbol-roleassignment), [`RoleSubject`](roles.md#symbol-rolesubject), [`SqliteExecutor`](../sqlite/database.md#symbol-sqliteexecutor).
+
+## Symbol `rolePolicy`
+
+Kind: function.
+
+[Source declaration](../../../../../packages/kit/src/host/roles.ts#L25).
+
+```ts
+export declare function rolePolicy(definitions: readonly RoleDefinition[]): {
+	has: (id: string) => boolean;
+	allows: (id: string, permission: string) => boolean;
+	permissions: (id: string) => readonly string[];
+	definitions: () => readonly RoleDefinition[];
+};
+```
+
+Referenced declarations: [`RoleDefinition`](roles.md#symbol-roledefinition).

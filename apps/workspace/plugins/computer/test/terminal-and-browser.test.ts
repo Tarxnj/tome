@@ -562,7 +562,7 @@ it("reconnects after a large terminal burst without a broken first character", a
 	output.emit("data", Buffer.alloc(limit * 2, 65));
 	const chunks = Array.from({ length: 5 }, (_, i) => Buffer.alloc(32000, 66 + i));
 	for (const chunk of chunks) output.emit("data", chunk);
-	expect(session.scrollback.equals(Buffer.concat(chunks).subarray(-limit))).toBe(true);
+	expect(session.output.read().bytes.equals(Buffer.concat(chunks).subarray(-limit))).toBe(true);
 	const text = "x".repeat(limit - 2);
 	output.emit("data", Buffer.from(`🪐${text}`));
 	const ws = new WebSocket(`${server.url.replace("http:", "ws:")}/ws/computers/${id}/terminal`, [
@@ -629,6 +629,31 @@ it("prepares the actual workspace after early activity and retries a failed chan
 	computer.setControl(agentId, next, "agent");
 	await expect(other).resolves.toBeUndefined();
 	expect(computer.getActivity(agentId)).toHaveLength(1);
+});
+
+it("finds visible controls after scrolling and returns clickable points inside the viewport", async () => {
+	const { server } = await startServer();
+	const { computer } = server;
+	if (computer.browserStatus === "missing") return;
+	const { id, workspaceDir } = expectPresent(await server.db.getAgent("agent-tome"));
+	const { cdp } = await computer.ensureBrowser(id, workspaceDir);
+	await cdp.send("Runtime.evaluate", {
+		expression: `document.body.innerHTML = '<button>Top</button>'.repeat(90) +
+			'<div style="height:1200px"></div><button style="visibility:hidden">Hidden</button>' +
+			'<div style="opacity:0"><button>Transparent</button></div>' +
+			'<div style="position:relative"><button>Covered</button><span style="position:absolute;inset:0"></span></div>' +
+			'<span id="remove">Remove</span><span id="item">item</span><button aria-labelledby="remove item">–</button>' +
+			'<label for="code">Product code</label><input id="code"><button id="add">Add item</button>';
+			document.querySelector('#add').onclick = () => document.title = "Added";
+			scrollTo(0, document.body.scrollHeight);`,
+	});
+	const snapshot = await computer.snapshotPage(id, workspaceDir);
+	expect(snapshot).toContain("Product code");
+	expect(snapshot).toContain("Remove item");
+	expect(snapshot).not.toMatch(/Top|Hidden|Covered|Transparent/);
+	const point = expectPresent(/"Add item" @\((\d+),(\d+)\)/.exec(snapshot));
+	await computer.click(id, workspaceDir, { x: Number(point[1]), y: Number(point[2]) });
+	expect(await cdp.evaluate(Type.String(), "document.title")).toBe("Added");
 });
 
 it("edits a field with the keyboard, tabs to the next control and submits with Enter", async () => {

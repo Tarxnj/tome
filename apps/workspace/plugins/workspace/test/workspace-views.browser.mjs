@@ -13,6 +13,23 @@ export async function checkWorkspaceViews({ page, server }) {
 	const { install, enable, example } = workspaceModules(page);
 	await visit("/settings/extensions");
 	await install(
+		"insert",
+		`export default ({React:{createElement:h}})=>({parts:[
+ {slot:"PromptActions",render({insertText,disabled}) {
+  return h("button",{type:"button",disabled,onClick:()=>{
+   insertText("the notes");
+   insertText("late change");
+  }},"Insert notes");
+ }},
+ {slot:"PromptFooter",render({draft,attachFiles,uploading}) {
+  return h("button",{type:"button",disabled:!attachFiles||uploading,onClick:()=>{
+   attachFiles([new File([draft],"draft.txt",{type:"text/plain"})]);
+   attachFiles([new File([draft],"duplicate.txt",{type:"text/plain"})]);
+  }},"Attach draft");
+ }},
+]})`,
+	);
+	await install(
 		"outline",
 		`export default ({React:{createElement:h}})=>({parts:[
  {slot:"FilePreview", replace:true,render({content,path,truncated}) {
@@ -41,6 +58,22 @@ export async function checkWorkspaceViews({ page, server }) {
 	await field.fill("Read this");
 	await button("Append outline").click();
 	assert.equal(await field.inputValue(), "Read this · Outline");
+	await field.evaluate((input) => input.setSelectionRange(5, 9));
+	await button("Insert notes").click();
+	assert.equal(await field.inputValue(), "Read the notes · Outline");
+	assert.equal(
+		await field.evaluate(
+			(input) => document.activeElement === input && input.selectionStart === 14 && input.selectionEnd === 14,
+		),
+		true,
+	);
+	await page.keyboard.type("!");
+	assert.equal(await field.inputValue(), "Read the notes! · Outline");
+	await button("Attach draft").click();
+	await page.getByText("Wait for the current upload to finish.", { exact: true }).waitFor({ timeout: 3000 });
+	await button("Remove draft.txt").click();
+	assert.equal(await button("Remove duplicate.txt").count(), 0);
+	assert.equal(await field.inputValue(), "Read the notes! · Outline");
 	await page.locator('[data-custom="model"] button').first().waitFor();
 	assert.equal(await page.getByText("Other model", { exact: true }).count(), 0);
 	await page.locator(`[data-title="${chat.id}"]`).waitFor();
@@ -61,6 +94,12 @@ export async function checkWorkspaceViews({ page, server }) {
 	);
 	await visit("/");
 	await button("Append outline").waitFor();
+	await button("Attach draft").waitFor();
+	await field.fill("⭐  work");
+	await field.evaluate((input) => input.setSelectionRange(2, 2));
+	await button("Insert notes").click();
+	assert.equal(await field.inputValue(), "⭐ the notes work");
+	await field.fill("");
 	assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
 	await button("Open navigation").click();
 	await page.getByRole("button", { name: /Back to chat \([1-9]/ }).click();

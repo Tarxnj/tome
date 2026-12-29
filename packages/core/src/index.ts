@@ -1,4 +1,4 @@
-import { scheduleDeadline } from "@tome/spine/platform";
+import { scheduleDeadline } from "@tome/kit/platform";
 export { snapshotScheduleOptions } from "./schedule-snapshot.ts";
 
 /** Track one activity attempt. A deadline stops both the activity and an optional

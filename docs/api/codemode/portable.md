@@ -4,7 +4,7 @@
 
 Source: [`packages/codemode/src/portable.ts`](../../../packages/codemode/src/portable.ts).
 
-43 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+44 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -49,5 +49,6 @@ Source: [`packages/codemode/src/portable.ts`](../../../packages/codemode/src/por
 | [`RemoteCodemodeSandboxOptions`](../declarations/codemode/executors/remote.md#symbol-remotecodemodesandboxoptions) | type | interface | `RemoteCodemodeSandboxOptions` |
 | [`VmStartData`](../declarations/codemode/worker-messages.md#symbol-vmstartdata) | type | interface | `VmStartData` |
 | [`WorkerToHostMessage`](../declarations/codemode/worker-messages.md#symbol-workertohostmessage) | type | type | `WorkerToHostMessage` |
+| [`codemodeLimits`](../declarations/codemode/vm-execution.md#symbol-codemodelimits) | runtime | function | `codemodeLimits` |
 | [`serveCodemodeRemote`](../declarations/codemode/executors/remote.md#symbol-servecodemoderemote) | runtime | function | `serveCodemodeRemote` |
 | [`toCodemodeIdentifier`](../declarations/codemode/identifier.md#symbol-tocodemodeidentifier) | runtime | function | `toCodemodeIdentifier` |

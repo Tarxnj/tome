@@ -1,15 +1,20 @@
 import { providerContract } from "../../plugins/providers/server/plugin-providers.js";
-import { isPluginName } from "@tome/spine/plugins";
+import { isPluginName } from "@tome/kit/plugins";
 import type { ToolRegistration } from "@tome/agent";
 import { Type } from "typebox";
 import { readSchema } from "@tome/shared";
 import { sha256Hex } from "../security.js";
-import { HttpError } from "@tome/spine/http";
-import { ObjectUnavailable } from "@tome/spine/objects";
-import { PluginService } from "@tome/spine";
-import type { SqliteExecutor } from "@tome/spine/sqlite";
+import { HttpError } from "@tome/kit/http";
+import { ObjectUnavailable, type ObjectService } from "@tome/kit/objects";
+import { PluginService } from "@tome/kit";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
 import type { AppContext, AppExtension, HostRequest, HostSession } from "./app-registry.js";
-import { toolRegistration, type AgentExtension, type ExtensionBundle } from "./agent-extension.js";
+import {
+	extensionContextSource,
+	toolRegistration,
+	type AgentExtension,
+	type ExtensionBundle,
+} from "./agent-extension.js";
 
 const Manifest = Type.Object(
 	{
@@ -50,17 +55,15 @@ export function bundleContract(extensions: readonly AgentExtension[]) {
 	for (const extension of extensions) {
 		const { name, bundle, tools } = extension;
 		const providers = providerContract(extension);
-		if (bundle === undefined) {
-			if (providers?.length) entries.push({ name, providers });
-			continue;
+		if (bundle !== undefined) {
+			readSchema(Manifest, bundle);
+			if (!isPluginName(name) || (bundle.start !== undefined && typeof bundle.start !== "function"))
+				throw new Error("Invalid extension bundle name or service.");
 		}
-		readSchema(Manifest, bundle);
-		if (!isPluginName(name) || (bundle.start !== undefined && typeof bundle.start !== "function"))
-			throw new Error("Invalid extension bundle name or service.");
 		entries.push({
 			name,
-			version: bundle.version,
-			service: !!bundle.start,
+			version: bundle?.version,
+			service: !!bundle?.start,
 			providers,
 			tools: tools?.map(toolRegistration),
 			namespace: extension.namespace,
@@ -72,12 +75,16 @@ export function bundleContract(extensions: readonly AgentExtension[]) {
 			activities: extension.activities,
 			documentation: extension.documentation,
 			approvalPolicy: extension.approvalPolicy,
+			contextSource: extensionContextSource(extension)?.tool,
 			ui: extension.ui,
 			toolView: extension.toolView,
 		});
 	}
 	// JSON normally drops callbacks, which could hide a missing worker policy.
-	return entries.length
+	return entries.some(
+		({ version, providers, contextSource }) =>
+			version !== undefined || providers?.length || contextSource !== undefined,
+	)
 		? sha256Hex(
 				JSON.stringify(entries, (_key, value: unknown) => (typeof value === "function" ? "[callback]" : value)),
 			)
@@ -99,7 +106,17 @@ export function trackedAgent(
 			...(cancel && { cancel: (...args) => track(() => cancel(...args)) }),
 		};
 	});
-	return { ...extension, tools };
+	const source = extensionContextSource(extension);
+	if (!source) return { ...extension, tools };
+	return {
+		...extension,
+		tools,
+		contextSource: {
+			tool: source.tool,
+			list: (scope) => track(async () => source.list(scope)),
+			read: (scope, item) => track(async () => source.read(scope, item)),
+		},
+	};
 }
 
 export class ExtensionBundleService extends PluginService<HostRequest, SqliteExecutor, HostSession> {
@@ -123,29 +140,45 @@ export class ExtensionBundleService extends PluginService<HostRequest, SqliteExe
 		if (this.app.resources && context.options.appExtensions?.some((app) => app.name === this.name))
 			throw new Error("This resource name belongs to a host service.");
 		if (
-			(!this.app.resources && !this.app.handle && !this.app.objects?.length && !this.app.contributions?.length) ||
+			(!this.app.resources &&
+				!this.app.handle &&
+				!this.app.objects?.length &&
+				!this.app.contributions?.length &&
+				!this.app.registries?.length &&
+				!this.app.http?.routes.length &&
+				!this.app.archive) ||
 			(this.app.handle !== undefined && typeof this.app.handle !== "function") ||
 			(this.app.close !== undefined && typeof this.app.close !== "function")
 		) {
-			throw new Error("A bundle service needs a route, shared resource, live object or catalog entry.");
+			throw new Error("A bundle service needs a route, shared resource, live object, data archive or contribution.");
 		}
 		if (this.app.objects) {
 			this.app = {
 				...this.app,
-				objects: this.app.objects.map((service) => {
-					if (typeof service.canRead !== "function" || typeof service.bind !== "function")
-						throw new Error("Invalid object service.");
-					return {
-						contract: service.contract,
-						canRead: (principal, key, signal) =>
-							principal.device ? Promise.resolve(false) : service.canRead(principal, key, signal),
-						bind(principal, ...args) {
-							if (principal.device) throw new ObjectUnavailable();
-							return service.bind(principal, ...args);
-						},
-					};
-				}),
+				objects: this.app.objects.map((service) => ({
+					...hostOnly(service),
+					...(service.versions && { versions: service.versions.map(hostOnly) }),
+				})),
 			};
 		}
 	}
+}
+function hostOnly(service: ObjectService<HostSession>): ObjectService<HostSession> {
+	if (typeof service.canRead !== "function" || typeof service.bind !== "function")
+		throw new Error("Invalid object service.");
+	const member = service.canMember?.bind(service);
+	return {
+		contract: service.contract,
+		...(service.identify && { identify: service.identify.bind(service) }),
+		...(member && {
+			canMember: (principal, key, selection, signal) =>
+				principal.device ? Promise.resolve(false) : member(principal, key, selection, signal),
+		}),
+		canRead: (principal, key, signal) =>
+			principal.device ? Promise.resolve(false) : service.canRead(principal, key, signal),
+		bind(principal, ...args) {
+			if (principal.device) throw new ObjectUnavailable();
+			return service.bind(principal, ...args);
+		},
+	};
 }

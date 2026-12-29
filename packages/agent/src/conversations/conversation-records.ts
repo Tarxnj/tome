@@ -1,5 +1,5 @@
 import type { UserMessage, AssistantMessage, Message, Usage } from "@tome/ai";
-import type { JsonValue, JsonObject } from "@tome/spine/json";
+import type { JsonValue, JsonObject } from "@tome/kit/json";
 import type { ToolDiagnostic } from "../tools/tool-execution.ts";
 import type { ConversationId, EntryId, SubmissionId } from "./record-ids.ts";
 

@@ -21,10 +21,10 @@ Source: [`packages/engine-cloudflare/src/index.ts`](../../../packages/engine-clo
 | [`CloudflareWorkflowsEngine`](../declarations/engine-cloudflare/cloudflare-workflows.md#symbol-cloudflareworkflowsengine) | runtime, type | class | `CloudflareWorkflowsEngine` |
 | [`CloudflareWorkflowsEngineOptions`](../declarations/engine-cloudflare/workflow-bindings.md#symbol-cloudflareworkflowsengineoptions) | type | type | `CloudflareWorkflowsEngineOptions` |
 | [`CoordinatedTask`](../declarations/engine-cloudflare/conversation-ownership.md#symbol-coordinatedtask) | type | interface | `CoordinatedTask` |
-| [`DurableObjectSqliteDatabase`](../declarations/spine/sqlite/cloudflare.md#symbol-durableobjectsqlitedatabase) | runtime, type | class | `DurableObjectSqliteDatabase` |
-| [`DurableObjectSqliteStorage`](../declarations/spine/sqlite/cloudflare.md#symbol-durableobjectsqlitestorage) | type | type | `DurableObjectSqliteStorage` |
+| [`DurableObjectSqliteDatabase`](../declarations/kit/sqlite/cloudflare.md#symbol-durableobjectsqlitedatabase) | runtime, type | class | `DurableObjectSqliteDatabase` |
+| [`DurableObjectSqliteStorage`](../declarations/kit/sqlite/cloudflare.md#symbol-durableobjectsqlitestorage) | type | type | `DurableObjectSqliteStorage` |
 | [`cloudflareWorkflowsEngineFactory`](../declarations/engine-cloudflare/cloudflare-workflows.md#symbol-cloudflareworkflowsenginefactory) | runtime | value | `cloudflareWorkflowsEngineFactory` |
 | [`createCloudflareWorkflowHandler`](../declarations/engine-cloudflare/cloudflare-workflows.md#symbol-createcloudflareworkflowhandler) | runtime | function | `createCloudflareWorkflowHandler` |
-| [`createDurableObjectAlarmScheduler`](../declarations/spine/sqlite/cloudflare.md#symbol-createdurableobjectalarmscheduler) | runtime | function | `createDurableObjectAlarmScheduler` |
-| [`encodeCloudflareEventType`](../declarations/engine-cloudflare/cloudflare-workflows.md#symbol-encodecloudflareeventtype) | runtime | function | `encodeCloudflareEventType` |
+| [`createDurableObjectAlarmScheduler`](../declarations/kit/sqlite/cloudflare.md#symbol-createdurableobjectalarmscheduler) | runtime | function | `createDurableObjectAlarmScheduler` |
+| [`encodeCloudflareEventType`](../declarations/engine-cloudflare/workflow-signals.md#symbol-encodecloudflareeventtype) | runtime | function | `encodeCloudflareEventType` |
 | [`openCloudflareOwnership`](../declarations/engine-cloudflare/conversation-ownership.md#symbol-opencloudflareownership) | runtime | function | `openCloudflareOwnership` |

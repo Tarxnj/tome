@@ -1,8 +1,8 @@
 import { watchTaskTree } from "@tome/agent";
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
 import { PostgresDurableEngine } from "@tome/engine-postgres";
 import { SqliteDurableEngine } from "@tome/engine-sqlite";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import type { DurableEngine, TaskTree, WorkflowDefinition } from "@tome/core/engine";
 import { withDatabase } from "../packages/engine-postgres/test/database-fixture.ts";
 import { expect, it } from "vitest";

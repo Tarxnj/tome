@@ -58,7 +58,17 @@ export const TerminalInputSchema = Type.Union([
 		rows: Type.Integer({ minimum: 0 }),
 	}),
 ]);
+const bytePosition = Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
 export const TerminalUpdateSchema = Type.Union([
+	Type.Object({
+		type: Type.Literal("scrollback"),
+		id: Type.String({ maxLength: 36 }),
+		offset: bytePosition,
+		end: bytePosition,
+		skipped: bytePosition,
+		cols: Type.Integer(),
+		rows: Type.Integer(),
+	}),
 	Type.Object({ type: Type.Enum(["ready", "reset"]) }),
 	Type.Object({ type: Type.Literal("snapshot"), data: Type.String() }),
 ]);

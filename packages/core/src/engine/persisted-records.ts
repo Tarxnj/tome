@@ -1,5 +1,5 @@
 import { readSubscriptions } from "./signal-validation.ts";
-import { parseJson } from "@tome/spine/json";
+import { parseJson } from "@tome/kit/json";
 import { decodeRunSummary, type RunSummaryRow, type PersistedRunRecord } from "./run-record.ts";
 import type { EngineJsonValue, RunOutcome, SignalSubscription } from "./durable-engine.ts";
 

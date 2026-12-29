@@ -1,14 +1,16 @@
 import { assertPresent } from "../../../../../test/expect-present.ts";
 import { execFileSync, spawnSync } from "node:child_process";
-import { lstat, mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import * as build from "../server/build.js";
 import { afterEach, it, expect, vi } from "vitest";
-import { installApp, installPaths, removeInstall, installedAt, gitHubSource } from "../server/install.js";
+import { DatabaseSync } from "node:sqlite";
+import { rollbackApp, installApp, installPaths, removeInstall, installedAt, gitHubSource } from "../server/install.js";
 import { restartArgs } from "../server/maintenance.js";
+import { selectedRelease } from "../server/platform.ts";
 
 const homes: string[] = [];
 afterEach(async () => {
@@ -191,6 +193,16 @@ it.skipIf(process.platform === "win32").each(process.platform === "linux" ? ["de
 			git("-c", "user.name=Test", "-c", "user.email=test@localhost", "commit", "-qm", "Test build");
 		};
 		await commit('console.log("one")');
+		if (!desktop) {
+			await expect(installApp(installPaths(home, "freebsd"), undefined, source)).rejects.toThrow(/supports Linux/);
+			const windows = installPaths(home, "win32");
+			await installApp(windows, undefined, source);
+			const installed = join(selectedRelease(windows), "apps/workspace");
+			expect(installedAt(windows, installed)).toBe(true);
+			expect(await readFile(windows.bin, "utf8")).toContain("tome.mjs");
+			removeInstall(windows, installed, "erase");
+			expect(existsSync(windows.bin)).toBe(false);
+		}
 		if (desktop) {
 			const tools = join(home, "tools");
 			await mkdir(tools);
@@ -237,6 +249,11 @@ chmod +x "$CARGO_TARGET_DIR/launcher/tome-desktop"
 		}
 		const app = join(await realpath(paths.current), "apps/workspace");
 		await writeFile(join(paths.data, "work.txt"), "mine");
+		const connection = () => new DatabaseSync(join(paths.data, "tome.sqlite"));
+		let db = connection();
+		db.exec("CREATE TABLE messages (body TEXT); CREATE TABLE tome_app_migrations(id INTEGER,name TEXT);");
+		db.close();
+		expect(() => rollbackApp(paths, app)).toThrow(/No previous/);
 		await installApp(paths, app);
 		await commit('throw new Error("Startup failed")');
 		await expect(installApp(paths, app)).rejects.toThrow();
@@ -265,13 +282,74 @@ chmod +x "$CARGO_TARGET_DIR/launcher/tome-desktop"
 		expect(await installedLockfile()).toBe(lockfile);
 		expect(await readFile(paths.bin, "utf8")).toContain("two");
 		expect(await readFile(join(paths.data, "work.txt"), "utf8")).toBe("mine");
-		expect(existsSync(app)).toBe(false);
+		const newer = join(await realpath(paths.current), "apps/workspace");
+		expect(existsSync(app)).toBe(true);
+		const oldEntry = join(app, "bin/tome.mjs");
+		const original = await readFile(oldEntry);
+		await writeFile(oldEntry, 'throw new Error("unreviewed")');
+		expect(() => rollbackApp(paths, newer)).toThrow(/has changed/);
+		expect(installedAt(paths, newer)).toBe(true);
+		await writeFile(oldEntry, original);
+		db = connection();
+		db.exec("INSERT INTO messages VALUES('saved'); INSERT INTO tome_app_migrations VALUES (1,'moved');");
+		db.close();
+		expect(() => rollbackApp(paths, newer)).toThrow(/schema changed/);
+		expect(installedAt(paths, newer)).toBe(true);
+		db = connection();
+		db.exec("DELETE FROM tome_app_migrations");
+		db.close();
+		rollbackApp(paths, newer);
+		expect(installedAt(paths, app)).toBe(true);
+		expect(await readFile(paths.bin, "utf8")).toContain("one");
+		db = connection();
+		expect(db.prepare("SELECT * FROM messages").get()).toEqual({ body: "saved" });
+		db.close();
+		// Launch a separate runtime so the reverse switch relies only on state saved on disk.
+		execFileSync(
+			process.execPath,
+			[
+				"--import",
+				"tsx",
+				"--input-type=module",
+				"-e",
+				'import { installPaths, rollbackApp } from "./plugins/installation/server/install.ts"; rollbackApp(installPaths(), process.argv[1]);',
+				app,
+			],
+			{
+				cwd: fileURLToPath(new URL("../../../", import.meta.url)),
+				env: { ...process.env, HOME: home, USERPROFILE: home },
+				timeout: 30000,
+			},
+		);
+		expect(installedAt(paths, newer)).toBe(true);
+		expect(await readFile(paths.bin, "utf8")).toContain("two");
+		await commit('console.log("three")');
+		if (!desktop && process.getuid?.() !== 0) {
+			const locked = join(app, "bin");
+			const output = vi.spyOn(process.stderr, "write");
+			await chmod(locked, 0o555);
+			try {
+				await installApp(paths, newer);
+				expect(output.mock.calls.some(([message]) => String(message).includes("remove the unused release"))).toBe(
+					true,
+				);
+				expect(existsSync(app)).toBe(true);
+			} finally {
+				output.mockRestore();
+				if (existsSync(locked)) await chmod(locked, 0o755);
+			}
+		} else {
+			await installApp(paths, newer);
+			expect(existsSync(app)).toBe(false);
+		}
+		expect(await readFile(paths.bin, "utf8")).toContain("three");
 		if (desktop)
 			expect(execFileSync(launcher, [], { encoding: "utf8" }).trim()).toBe(join(paths.data, "desktop-webview"));
 		removeInstall(paths, join(await realpath(paths.current), "apps/workspace"), "remove");
+		expect(existsSync(newer)).toBe(false);
 		for (const file of [launcher, menu]) await expect(lstat(file)).rejects.toMatchObject({ code: "ENOENT" });
 	},
-	35000,
+	60000,
 );
 
 it.skipIf(process.platform !== "linux")("rolls back a failed login service and manages only its own unit", async () => {
@@ -294,7 +372,7 @@ it.skipIf(process.platform !== "linux")("rolls back a failed login service and m
 		expect(await readFile(log, "utf8")).toContain("--user disable run.tome.host.service");
 		vi.stubEnv("FAIL_COMMAND", "");
 		await writeFile(log, "");
-		run(["enable", "--port", "4678"], true);
+		run(["enable", "--port", "4678"], process.env);
 		expect((await lstat(file)).mode & 0o777).toEqual(0o600);
 		expect(await readFile(file, "utf8")).toContain("--port 4678");
 		expect(() => run(["enable"])).toThrow(/current service/);

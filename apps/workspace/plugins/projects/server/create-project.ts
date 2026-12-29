@@ -1,10 +1,9 @@
-import { remoteRoot } from "../../execution/server/remote-workspace.js";
+import { canAdministerWorkspace } from "../../../src/extensions/app-registry.js";
 import { Type } from "typebox";
 import { builtins } from "@tome/shared";
 import type { AppExtension } from "../../../src/extensions/app-registry.js";
-import { parseSchema, readJsonBody, sendJson, HttpError } from "@tome/spine/http";
+import { parseSchema, readJsonBody, sendJson, HttpError } from "@tome/kit/http";
 import { assertSafeWorkspaceDir } from "../../../src/security.js";
-import { machines } from "../../execution/server/machines.js";
 import { DEFAULT_AGENT_ID } from "../../../src/storage/database.js";
 import { systemErrorCode } from "../../../src/system-error.js";
 import { isAbsolute } from "node:path";
@@ -26,7 +25,8 @@ export const projectsApp: AppExtension = {
 	name: "projects",
 	start({ db, options, events }) {
 		return {
-			async handle({ method, req, res, url, device }) {
+			async handle(request) {
+				const { req, res, url, method } = request;
 				if (url.pathname !== "/api/projects" || method !== "POST") return false;
 				if (db.isolateWorkspaces) throw new HttpError(409, "Private chat folders cannot share a project.");
 				const { inherit, base, name, directory, machine, instructions, profileId } = parseSchema(
@@ -40,10 +40,10 @@ export const projectsApp: AppExtension = {
 				let workspaceDir: string | undefined;
 				if (machine) {
 					if (
-						device ||
+						!canAdministerWorkspace(request) ||
 						options.disabledApps?.includes("execution") ||
 						options.disabledExtensions?.includes("machines") ||
-						!machines().has(machine)
+						!db.ssh.targets().has(machine)
 					)
 						throw new HttpError(403, "Choose a configured machine on the host.");
 				} else {
@@ -60,7 +60,7 @@ export const projectsApp: AppExtension = {
 					}
 				}
 				const local = new Set<string>([
-					...(remoteRoot(machine) ? ["send_file", "powershell"] : [...builtins.files, ...builtins.shell]),
+					...(db.ssh.root(machine) ? ["send_file", "powershell"] : [...builtins.files, ...builtins.shell]),
 					...builtins.terminals,
 					...builtins.machines,
 				]);

@@ -1,5 +1,5 @@
 import { InProcessEngine, ReplayTestEngine } from "@tome/agent/engine";
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
 import { expect, it, vi } from "vitest";
 
 for (const kind of ["in-process", "replay-test"] as const)

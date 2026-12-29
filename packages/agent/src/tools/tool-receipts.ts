@@ -1,6 +1,6 @@
 import { NestedCallConflict } from "../errors.ts";
 import { UsageSchema } from "@tome/ai/providers/model-schema";
-import { copyJson, jsonEqual, isRecord, type JsonValue, type JsonObject } from "@tome/spine/json";
+import { copyJson, jsonEqual, isRecord, type JsonValue, type JsonObject } from "@tome/kit/json";
 import { Type } from "typebox";
 import { Check } from "typebox/value";
 import { historySchemas } from "../store/history-validation.ts";

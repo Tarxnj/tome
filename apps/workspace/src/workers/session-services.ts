@@ -1,5 +1,6 @@
 import type { Management, ManagementCall } from "../../plugins/extension-manager/server/management-tools.js";
 import type { OpenPreview } from "../../plugins/preview/server/output-watcher.js";
+import type { RequestWidget, WidgetCall } from "../../plugins/attachments/server/widget-actions.js";
 import type { CredentialStore } from "@tome/ai";
 import type { ComputerManager } from "../../plugins/computer/server/browser-sessions.js";
 import type { ConnectedApps, ConnectedCall } from "../../plugins/connections/server/mcp-connections.js";
@@ -30,6 +31,7 @@ export type HostCall =
 	| { method: "management"; call: ManagementCall }
 	| { method: "canManage"; channel: string; conversation: number }
 	| { method: "preview"; channelId: string; entry: string }
+	| { method: "widget"; request: WidgetCall }
 	| { method: "app"; request: ConnectedCall }
 	| { method: "renew"; provider: string }
 	| { method: "status"; agentId: string; dir: string }
@@ -39,6 +41,7 @@ type HostResults = {
 	management: string;
 	canManage: boolean;
 	preview: string;
+	widget: string;
 	renew: Awaited<ReturnType<RenewAccount>>;
 	app: Awaited<ReturnType<ConnectedApps["invoke"]>>;
 	status: BrowserStatus;
@@ -76,10 +79,12 @@ export async function runHostCall(
 		apps,
 		renew,
 		openPreview,
+		requestWidget,
 		management,
 	}: {
 		management?: Management;
 		openPreview?: OpenPreview;
+		requestWidget?: RequestWidget;
 		computer: ToolComputer;
 		apps: ConnectedApps;
 		renew: RenewAccount;
@@ -97,6 +102,9 @@ export async function runHostCall(
 		case "preview":
 			if (!openPreview) throw new Error("Live preview is disabled.");
 			return openPreview(call.channelId, call.entry);
+		case "widget":
+			if (!requestWidget) throw new Error("Widget actions are disabled.");
+			return requestWidget(call.request, signal);
 		case "renew":
 			return renew(call.provider, signal);
 		case "app":

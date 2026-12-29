@@ -1,6 +1,7 @@
-import { BOUND_LIMIT, type SqliteExecutor } from "@tome/spine/sqlite";
+import { BOUND_LIMIT, type SqliteExecutor } from "@tome/kit/sqlite";
 import { foldSearchText, type ChannelSummary, type GlobalSearchResult } from "@tome/shared";
 import { Guard } from "typebox/guard";
+import { guestChannels } from "../../sharing/server/inherited-access.js";
 
 export const maxSearchCharacters = 512;
 
@@ -49,6 +50,11 @@ export function historyMatch(text: string) {
 	return { from, where, term };
 }
 
+// A transferred entry can contain many turns, so it has no single target.
+export const historyEntrySource = `h.source='tome_entries'
+   AND CASE WHEN e.kind='workspace.user' AND json_valid(e.data_json) THEN
+     coalesce(json_array_length(e.data_json,'$.turns'),0)=0 ELSE 1 END`;
+
 export async function searchWorkspace(
 	db: SqliteExecutor,
 	query: string,
@@ -68,12 +74,11 @@ export async function searchWorkspace(
  JOIN tome_app_channels target ON target.agent_id=current.agent_id AND target.profile_id=current.profile_id
  WHERE current.id=? AND current.started_by='user' AND target.started_by='user'
  AND (? OR target.id=current.id)
- AND NOT EXISTS(SELECT 1 FROM tome_app_guest_access g WHERE g.channel_id IN (current.id,target.id) AND g.expires>?))`
+ AND NOT EXISTS(SELECT 1 FROM ${guestChannels} g WHERE g.channel_id IN (current.id,target.id) AND g.expires>?))`
 		: profile
 			? " AND c.profile_id=?"
 			: "";
 	// Apply access and the page limit before reading bodies and link targets.
-	// A transferred entry can contain many turns, so it has no single target.
 	const hits = await db.all<MessageHit>(
 		`WITH matches AS (
  SELECT h.id, CASE WHEN h.role='note' THEN coalesce(unixepoch(c.updated_at)*1000,0) ELSE h.stamp END AS stamp
@@ -85,9 +90,7 @@ SELECT c.id AS channelId,coalesce(nullif(c.summary,''),nullif(c.opening,''),null
  FROM matches m JOIN tome_app_history h ON h.id=m.id
  JOIN tome_app_channels c ON c.runtime_conversation_id=h.conversation
  JOIN tome_app_agents a ON a.id=c.agent_id
- LEFT JOIN tome_entries e ON h.source='tome_entries' AND e.id=h.ref
-   AND CASE WHEN e.kind='workspace.user' AND json_valid(e.data_json) THEN
-     coalesce(json_array_length(e.data_json,'$.turns'),0)=0 ELSE 1 END
+ LEFT JOIN tome_entries e ON e.id=h.ref AND ${historyEntrySource}
  ORDER BY m.stamp DESC,m.id DESC`,
 		term,
 		...(agent ? [agent.channel, Number(agent.workspace), Date.now()] : profile ? [profile] : []),
@@ -95,7 +98,7 @@ SELECT c.id AS channelId,coalesce(nullif(c.summary,''),nullif(c.opening,''),null
 	);
 	result.messages = hits.map(({ body, stamp, entryId, ...hit }) => ({
 		...hit,
-		...(!agent && entryId !== null && { entryId }),
+		...(!agent?.workspace && entryId !== null && { entryId }),
 		snippet: excerpt(body, text),
 		createdAt: new Date(stamp).toISOString(),
 	}));

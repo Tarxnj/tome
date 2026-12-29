@@ -1,6 +1,7 @@
+import { requireStored } from "./require-stored.ts";
 import { checkedUsage, copyMetadata } from "./record-validation.ts";
 import { isArchivedConversation } from "./history-validation.ts";
-import { cloneJson, copyJson, isRecord, type JsonValue } from "@tome/spine/json";
+import { cloneJson, copyJson, isRecord, type JsonValue } from "@tome/kit/json";
 import { AGENT_STATE_NS, PROVIDER_STATE_NS } from "../agents/resolve-agent.ts";
 import {
 	conversationId as parseConversationId,
@@ -286,7 +287,7 @@ function checkArchiveReferences(ordered: readonly ArchivedConversation[]) {
 	}
 }
 
-function validatedImportOrder(conversations: readonly ArchivedConversation[]): ArchivedConversation[] {
+export function validatedImportOrder(conversations: readonly ArchivedConversation[]): ArchivedConversation[] {
 	const byId = new Map<ConversationId, ArchivedConversation>();
 
 	for (const item of conversations) {
@@ -349,6 +350,11 @@ export async function importConversationStore(
 	const ordered = validatedImportOrder(archive.conversations);
 	const convIdMap = new Map<ConversationId, ConversationId>();
 	const entryIdMap = new Map<EntryId, EntryId>();
+	async function restoredConversation(value: number) {
+		const id = parseConversationId(value);
+		requireStored(await store.getConversation(id), "restored conversation");
+		return id;
+	}
 	function mappedEntry(entry: EntryId): EntryId {
 		const id = entryIdMap.get(entry);
 		if (id === undefined) throw new Error(`Missing restored archive entry ${entry}`);
@@ -367,7 +373,7 @@ export async function importConversationStore(
 		}>(memoKey);
 
 		if (existingMapped) {
-			const destConvId = parseConversationId(existingMapped.conversationId);
+			const destConvId = await restoredConversation(existingMapped.conversationId);
 			convIdMap.set(orig.id, destConvId);
 			for (const [oldEntryId, newEntryId] of existingMapped.entryIds) {
 				entryIdMap.set(parseEntryId(oldEntryId), parseEntryId(newEntryId));
@@ -380,7 +386,7 @@ export async function importConversationStore(
 		const existingCreated = await store.getMemo<{ readonly conversationId: number }>(createdMemoKey);
 		let destConvId: ConversationId;
 		if (existingCreated) {
-			destConvId = parseConversationId(existingCreated.conversationId);
+			destConvId = await restoredConversation(existingCreated.conversationId);
 		} else {
 			const parent = orig.parentId === undefined ? undefined : convIdMap.get(orig.parentId);
 			const fork = orig.forkAtEntryId === undefined ? undefined : mappedEntry(orig.forkAtEntryId);

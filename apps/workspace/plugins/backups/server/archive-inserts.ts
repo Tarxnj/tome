@@ -1,6 +1,6 @@
 import { channelSearchText } from "../../workspace/server/search.js";
 import { randomUUID } from "node:crypto";
-import type { SqliteExecutor } from "@tome/spine/sqlite";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
 import { type Agent, ChannelSummarySchema } from "@tome/shared";
 import { Type, type Static } from "typebox";
 

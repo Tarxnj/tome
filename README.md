@@ -15,7 +15,7 @@ _A scripted model wrote this concert page, then added the price and door time. T
 - **Explore an answer.** Ask for an [interactive estimate or chart](apps/workspace/docs/chat-and-voice.md#interactive-answers). Adjust a slider, enter a number or compare options in a table without another model call. Choose **Add to draft** to use those values in a follow-up.
 - **Try two approaches in parallel.** In a local Git project, use **Run in parallel** to send the same prompt to two or more connected models. Each gets its own branch and chat. [Background subagents](apps/workspace/docs/tasks.md#work-in-a-separate-folder) with write access can also work in separate Git worktrees. Inspect the results and choose what to merge.
 - **Come back to work in progress.** The host saves conversations, decisions and completed steps in SQLite. After a restart the runtime uses those records to [recover interrupted work](docs/durable-workflows.md). If an external service acted before tome saved the result, a retry can repeat that action. For actions that must happen only once, use a service that deduplicates requests with the same ID.
-- **Recover on another computer.** Turn on [automatic backups](apps/workspace/docs/recovery.md) to save encrypted revisions on a separate drive. [Check a saved revision](apps/workspace/docs/recovery.md#check-the-saved-copy) before you need it. Keep the original key and external projects separately. Stop the old host before you [restore from the desktop](apps/workspace/docs/recovery.md#from-the-desktop).
+- **Recover on another computer.** Turn on [automatic backups](apps/workspace/docs/recovery.md) to save encrypted revisions on a separate drive, [SSH machine or WebDAV account](apps/workspace/docs/recovery.md#back-up-to-a-remote-folder). [Check a saved revision](apps/workspace/docs/recovery.md#check-the-saved-copy) before you need it. Keep the original key and external projects separately. Stop the old host before you [restore from the desktop](apps/workspace/docs/recovery.md#from-the-desktop).
 - **Review a change.** [Compare two Git revisions](apps/workspace/docs/chat-and-voice.md#compare-revisions-and-comment-on-a-line) or inspect the working tree. Leave a comment on a line and reopen the original patch after more edits.
 - **Continue from a terminal.** Open [`tome tui`](apps/workspace/docs/desktop-and-cli.md#use-the-terminal) to find a conversation with `/chats` or review active work with `/tasks`. Exit without interrupting the agent.
 - **Choose where work runs.** Pair your phone with your own host, run a project over SSH or [link computers](apps/workspace/docs/machines.md) to delegate tasks and transfer an idle Git conversation. Each host keeps its own files.
@@ -25,22 +25,26 @@ _A scripted model wrote this concert page, then added the price and door time. T
 - **Connect an app.** Add a [remote MCP service](apps/workspace/docs/connections-and-skills.md#connect-an-app) or [review a server from an existing configuration](apps/workspace/docs/connections-and-skills.md#use-an-existing-mcpjson-file). Choose which chats can use it. Sign in with your browser when the service supports it. Set up a [GitHub or Google client](apps/workspace/docs/providers-and-auth.md#connect-github) in Settings. A private chat can [suggest a new app or ask you to sign in](apps/workspace/docs/connections-and-skills.md#sign-in-during-a-chat). Review the server address and who gets access before you connect. Use [`/context`](apps/workspace/docs/connections-and-skills.md#add-from-an-app) to preview a prompt or resource before adding it to your draft.
 - **Ask how tome works.** Ask "How do I share one document with a reviewer? Check the guide first." The agent can [search the installed manuals](apps/workspace/docs/model-context.md#ask-tome-to-look-up-a-guide), API reference and enabled extension guides.
 
-Change the [interface language](apps/workspace/docs/desktop.md#change-the-interface-language) in **Settings → Appearance**. Each device can use English or French and [choose how much activity to show](apps/workspace/docs/chat-and-voice.md#choose-how-much-activity-to-show) in the same chat.
+Change the [interface language](apps/workspace/docs/desktop.md#change-the-interface-language) in **Settings → Appearance**. Each device can use one of nine interface languages and [choose how much activity to show](apps/workspace/docs/chat-and-voice.md#choose-how-much-activity-to-show) in the same chat.
 
 ## Install the workspace
 
-Use a regular Linux or macOS account with Git, curl, npm and [Node.js 22.19 or later](docs/install.md#nodejs-versions). **Node 26 requires 26.15.1 or later.** For the Linux desktop, install the [Rust, GTK and WebKitGTK prerequisites](apps/workspace/docs/desktop-and-cli.md#prerequisites-linux) first. The [installer](scripts/install.sh) downloads the current `main` branch and builds it locally. The first native build can take several minutes.
+Use Git, npm and [Node.js 22.19 or later](docs/install.md#nodejs-versions). **Node 26 requires 26.15.1 or later.** The [desktop installer](apps/workspace/docs/desktop-and-cli.md#install-from-github) builds the latest `main` locally. Install Rust and the [native prerequisites](apps/workspace/docs/desktop-and-cli.md#prerequisites-linux) first, or choose a browser-only installation.
+
+On Linux or macOS, run this as your normal user.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Tarxnj/tome/main/scripts/install.sh | sh
 ```
 
-| Platform                | Launch                                                                                                                                                                         |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Linux desktop           | Open **tome** in the app menu or run `~/.local/bin/tome-desktop`.                                                                                                              |
-| Linux browser or server | Use the [`--web` installer](apps/workspace/docs/desktop-and-cli.md#install-from-github) to skip the native build. Run `~/.local/bin/tome --open` on a computer with a browser. |
-| macOS                   | Run `~/.local/bin/tome --open` for the browser workspace.                                                                                                                      |
-| Windows                 | [Run this checkout](#run-this-checkout) and open the local workspace in a browser.                                                                                             |
+On Windows, use [the PowerShell installer](apps/workspace/docs/desktop-and-cli.md#install-on-windows).
+
+| Platform     | Launch                                                                                                                                                                    |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Linux        | Open **tome** in the app menu or run `~/.local/bin/tome-desktop`.                                                                                                         |
+| macOS        | Open **tome** in your user Applications folder or run `~/.local/bin/tome-desktop`.                                                                                        |
+| Windows      | Open **tome** from Start or run `%LOCALAPPDATA%\tome\bin\tome-desktop.cmd`.                                                                                               |
+| Browser only | Choose [`--web` or `-Web`](apps/workspace/docs/desktop-and-cli.md#install-from-github) to skip the native build. Run `tome --open` from your installed command directory. |
 
 [Update or uninstall](apps/workspace/docs/desktop-and-cli.md#restart-update-or-remove) · [Back up your data](apps/workspace/docs/desktop-and-cli.md#data-and-backup) · [Use the CLI](apps/workspace/docs/desktop-and-cli.md#use-the-terminal)
 
@@ -105,21 +109,21 @@ Open [the local workspace](http://127.0.0.1:4188). To check the checkout, run `n
 
 ## tome framework
 
-The [desktop app](apps/workspace/README.md) in [apps/workspace](apps/workspace) uses the same TypeScript packages you can use to build your own agent, service or interface. The [workspace host](apps/workspace/docs/architecture.md#application-boundaries) runs inside the app. The [shared state, plugin host and client](packages/spine/README.md) can run in another app. A standalone agent needs no running host. [Share a view](examples/shared-state.ts) or [run a checkpoint task](examples/checkpoint-task.ts) without starting an agent.
+The [desktop app](apps/workspace/README.md) in [apps/workspace](apps/workspace) uses the same TypeScript packages you can use to build your own agent, service or interface. The [workspace host](apps/workspace/docs/architecture.md#application-boundaries) runs inside the app. The [shared state, plugin host and client](packages/kit/README.md) can run in another app. A standalone agent needs no running host. [Share a view](examples/shared-state.ts) or [run a checkpoint task](examples/checkpoint-task.ts) without starting an agent.
 
 ```mermaid
 flowchart LR
-    desktop["Desktop, browser or paired phone"] --> client["@tome/spine/client"]
+    desktop["Desktop, browser or paired phone"] --> client["@tome/kit/client"]
     client --> host["Workspace host"]
     desktop --> objects["Live objects over WebSocket or HTTP"]
     objects --> host
-    host --> plugins["@tome/spine plugin host"]
+    host --> plugins["@tome/kit plugin host"]
     plugins --> registry["Agent extensions"]
     registry --> agent
     host --> agent["Agent runtime"]
     host --> data["Workspace data and credentials"]
     agent --> engine["Execution engine via @tome/core/engine"]
-    engine --> store["SQLite via @tome/spine/sqlite"]
+    engine --> store["SQLite via @tome/kit/sqlite"]
     agent --> models["Local or cloud model"]
     agent --> tools["Allowed tools"]
     tools --> project["Files, terminals and connected apps"]
@@ -127,7 +131,7 @@ flowchart LR
 
 ### Build a service without an agent
 
-Run [`node examples/live-application.ts`](examples/live-application.ts) after the build. It submits a chapter, queues a word count, and sends the result to a read-only client. The [application guide](packages/spine/docs/live-application.md) shows how to connect a browser, terminal, or another process. You can use the same host with your own application and database.
+Run [`node examples/live-application.ts`](examples/live-application.ts) after the build. It submits a chapter, queues a word count, and sends the result to a read-only client. The [application guide](packages/kit/docs/live-application.md) shows how to connect a browser, terminal, or another process. You can use the same host with your own application and database.
 
 ### Run an agent without an API key
 
@@ -163,26 +167,27 @@ For a custom job, start with [named checkpoints](docs/durable-workflows.md). Run
 
 ### Packages
 
-The repository links these packages locally. To use them elsewhere, [install selected packages](docs/install.md#use-packages-in-another-application) from the packed archives. See the [package guide](docs/framework.md#packages) and [runnable examples](examples/README.md).
+The repository links these packages locally. To use them elsewhere, [install selected packages](docs/install.md#use-packages-in-another-application) from the packed archives. [Choose packages by task](docs/layout.md#choose-the-pieces-for-your-application) or open the [package guide](docs/framework.md#packages) and [runnable examples](examples/README.md).
 
-| Package                                                           | Responsibility                                                                                                                         |
-| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| [`@tome/agent`](packages/agent/README.md)                         | Agent loop, conversations, context compaction, tools, subagents and CLI.                                                               |
-| [`@tome/ai`](packages/ai/README.md)                               | Model registry, authentication, streaming, audio and image APIs.                                                                       |
-| [`@tome/core`](packages/core/README.md)                           | Engine factories, workflows, checkpoints and schedules.                                                                                |
-| [`@tome/engine-sqlite`](packages/engine-sqlite/README.md)         | Local durable tasks, signals, timers, leases and recovery.                                                                             |
-| [`@tome/engine-postgres`](packages/engine-postgres/README.md)     | PostgreSQL storage, work claims and notifications across hosts.                                                                        |
-| [`@tome/engine-cloudflare`](packages/engine-cloudflare/README.md) | Cloudflare Workflows adapter and Durable Object storage helpers.                                                                       |
-| [`@tome/browser`](packages/browser/README.md)                     | Worker SQLite with OPFS or IndexedDB and browser voice calls.                                                                          |
-| [`@tome/tools`](packages/tools/README.md)                         | File and shell tools, tool search and Code Mode integration.                                                                           |
-| [`@tome/codemode`](packages/codemode/README.md)                   | QuickJS sandbox with registered host functions.                                                                                        |
-| [`@tome/images`](packages/images/README.md)                       | Image inspection and resizing for model limits.                                                                                        |
-| [`@tome/environments`](packages/environments/README.md)           | Local and SSH file operations, commands and terminal sessions.                                                                         |
-| [`@tome/mcp`](packages/mcp/README.md)                             | MCP client over standard I/O or streaming HTTP.                                                                                        |
-| [`@tome/spine`](packages/spine/README.md)                         | Live objects, jobs, SQLite, backups, permissions, plugins, and [terminal controls](packages/spine/README.md#run-a-terminal-interface). |
-| [`@tome/tables`](packages/tables/README.md)                       | [Typed rows that commit with a conversation](docs/framework.md#save-a-ticket-and-open-a-chat).                                         |
-| [`@tome/tunnel`](packages/tunnel/README.md)                       | Optional self-hosted gateway and outbound client.                                                                                      |
-| [`@tome/telemetry`](packages/telemetry/README.md)                 | Opt-in spans, metrics and trace propagation.                                                                                           |
+| Package                                                           | Responsibility                                                                                                                       |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| [`@tome/agent`](packages/agent/README.md)                         | Agent loop, conversations, context compaction, tools, subagents and CLI.                                                             |
+| [`@tome/ai`](packages/ai/README.md)                               | Model registry, authentication, streaming, audio and image APIs.                                                                     |
+| [`@tome/core`](packages/core/README.md)                           | Engine factories, workflows, checkpoints and schedules.                                                                              |
+| [`@tome/engine-sqlite`](packages/engine-sqlite/README.md)         | Local durable tasks, signals, timers, leases and recovery.                                                                           |
+| [`@tome/engine-postgres`](packages/engine-postgres/README.md)     | PostgreSQL storage, work claims and notifications across hosts.                                                                      |
+| [`@tome/engine-cloudflare`](packages/engine-cloudflare/README.md) | Cloudflare Workflows adapter and Durable Object storage helpers.                                                                     |
+| [`@tome/browser`](packages/browser/README.md)                     | Worker SQLite with OPFS or IndexedDB and browser voice calls.                                                                        |
+| [`@tome/tools`](packages/tools/README.md)                         | File and shell tools, tool search and Code Mode integration.                                                                         |
+| [`@tome/evals`](packages/evals/README.md)                         | Graded agent trials, provider comparisons and opt-in live evaluations.                                                               |
+| [`@tome/codemode`](packages/codemode/README.md)                   | QuickJS sandbox with registered host functions.                                                                                      |
+| [`@tome/images`](packages/images/README.md)                       | Image inspection and resizing for model limits.                                                                                      |
+| [`@tome/environments`](packages/environments/README.md)           | Local and SSH file operations, commands and terminal sessions.                                                                       |
+| [`@tome/mcp`](packages/mcp/README.md)                             | MCP client over standard I/O or streaming HTTP.                                                                                      |
+| [`@tome/kit`](packages/kit/README.md)                             | Live objects, jobs, SQLite, backups, permissions, plugins, and [terminal controls](packages/kit/README.md#run-a-terminal-interface). |
+| [`@tome/tables`](packages/tables/README.md)                       | [Typed rows that commit with a conversation](docs/framework.md#save-a-ticket-and-open-a-chat).                                       |
+| [`@tome/tunnel`](packages/tunnel/README.md)                       | Optional self-hosted gateway and outbound client.                                                                                    |
+| [`@tome/telemetry`](packages/telemetry/README.md)                 | Opt-in spans, metrics and trace propagation.                                                                                         |
 
 ## Documentation
 

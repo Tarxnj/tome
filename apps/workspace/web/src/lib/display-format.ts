@@ -1,10 +1,15 @@
 import type { DisplayLanguage } from "../languages/labels.js";
 import type { ChannelSummary } from "@tome/shared";
 
-const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 6 });
+let currency: { locale: string; usd: Intl.NumberFormat } | undefined;
 
-export function formatCost(cost: number): string {
-	return cost > 0 && cost < 0.000001 ? "<$0.000001" : usd.format(cost);
+export function formatCost(cost: number, locale: string): string {
+	if (currency?.locale !== locale)
+		currency = {
+			locale,
+			usd: new Intl.NumberFormat(locale, { style: "currency", currency: "USD", maximumFractionDigits: 6 }),
+		};
+	return cost > 0 && cost < 0.000001 ? `<${currency.usd.format(0.000001)}` : currency.usd.format(cost);
 }
 
 export function hasUsage({ totalTokens, cost }: { totalTokens: number; cost: number }): boolean {
@@ -52,9 +57,9 @@ export function formatBytes(bytes: number): string {
 	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function formatClockTime(iso: string | null | undefined): string {
+export function formatClockTime(iso: string | null | undefined, locale?: string): string {
 	if (!iso) return "";
 	const d = new Date(iso);
 	if (Number.isNaN(d.getTime())) return "";
-	return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+	return d.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
 }

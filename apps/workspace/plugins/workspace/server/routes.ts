@@ -1,16 +1,19 @@
+import { canAdministerWorkspace } from "../../../src/extensions/app-registry.js";
+import { PolicyLocked } from "@tome/kit/policy";
 import { workspaceFolders } from "./folders.js";
 import { pendingWork } from "./pending-work.js";
 import { Guard } from "typebox/guard";
 import { maxSearchCharacters } from "./search.js";
-import { provideObject } from "@tome/spine/objects";
-import { sampleProcess } from "@tome/spine/workers";
+import { provideObject } from "@tome/kit/objects";
+import { sampleProcess } from "@tome/kit/workers";
 import type { AppExtension, HostSession } from "../../../src/extensions/app-registry.js";
-import { HttpError, objectRoute, sendJson, readJsonBody, parseSchema } from "@tome/spine/http";
+import { HttpError, objectRoute, sendJson, readJsonBody, parseSchema } from "@tome/kit/http";
 import { assertSafeWorkspaceDir } from "../../../src/security.js";
 import { sendAppearance } from "../../../src/http/web-assets.js";
 import {
 	workerActivity,
 	DiagnosticsChangeSchema,
+	TaskPageSchema,
 	readSchema,
 	UpdateSettingsSchema,
 	UserSettingsSchema,
@@ -20,7 +23,7 @@ export const workspaceApp: AppExtension = {
 	toolGroups: ["history", "manuals"],
 	start({ db, runtime, events }) {
 		const activity = provideObject<typeof workerActivity, HostSession>(workerActivity, {
-			allow: ({ principal }) => !principal.device,
+			allow: ({ principal }) => canAdministerWorkspace(principal),
 			open: () => ({
 				read: async (signal) => ({
 					pool: await runtime.inspectWorkers(signal),
@@ -34,12 +37,19 @@ export const workspaceApp: AppExtension = {
 		return {
 			objects: [activity],
 			async handle(request) {
-				const { req, res, url, method, device } = request;
+				const { req, res, url, method } = request;
 				const path = url.pathname;
 				if (path === "/api/diagnostics/tasks") {
-					if (device) throw new HttpError(403, "Inspect tasks on the host.");
+					if (!canAdministerWorkspace(request)) throw new HttpError(403, "Inspect tasks on the host.");
 					if (method !== "GET") throw new HttpError(405, "Task inspection is read-only.");
-					sendJson(res, 200, await pendingWork(db, await runtime.taskGraph()));
+					const page = parseSchema(TaskPageSchema, Object.fromEntries(url.searchParams));
+					if (
+						(page.focus && (page.after || page.related)) ||
+						(page.waitFrom && !page.focus) ||
+						new Set(url.searchParams.keys()).size !== url.searchParams.size
+					)
+						throw new HttpError(400, "Choose a single task filter.");
+					sendJson(res, 200, await pendingWork(db, await runtime.taskGraph(), page));
 					return true;
 				}
 				if (path === "/api/diagnostics/workers") {
@@ -48,7 +58,7 @@ export const workspaceApp: AppExtension = {
 					return true;
 				}
 				if (path === "/api/diagnostics" || path === "/api/diagnostics/traces") {
-					if (device) throw new HttpError(403, "Manage diagnostics on the host.");
+					if (!canAdministerWorkspace(request)) throw new HttpError(403, "Manage diagnostics on the host.");
 					const recorder = runtime.diagnostics;
 					if (!recorder) throw new HttpError(503, "Local diagnostics unavailable.");
 					if (path === "/api/diagnostics/traces") {
@@ -96,6 +106,34 @@ export const workspaceApp: AppExtension = {
 					return true;
 				}
 
+				if (path === "/api/managed-policy" || path === "/api/managed-policy/reload") {
+					if (path.endsWith("/reload")) {
+						if (!canAdministerWorkspace(request))
+							throw new HttpError(403, "Reload managed settings on the host.");
+						if (method !== "POST") throw new HttpError(405, "Use POST to reload managed settings.");
+						db.policy.reload();
+						events.emit({ type: "settings.updated" });
+					} else if (method !== "GET") throw new HttpError(405, "Managed settings are read-only.");
+					sendJson(res, 200, await db.managedPolicy());
+					return true;
+				}
+
+				const pluginSettings = /^\/api\/plugin-settings\/([a-z][a-z0-9-]{0,63})$/.exec(path);
+				if (pluginSettings?.[1]) {
+					if (method !== "PATCH") throw new HttpError(405, "Use PATCH to update plugin preferences.");
+					if (!canAdministerWorkspace(request))
+						throw new HttpError(403, "Change plugin settings on the host or an authorized device.");
+					try {
+						await db.updatePluginSettings(pluginSettings[1], await readJsonBody(req, 32768));
+					} catch (error) {
+						if (error instanceof PolicyLocked) throw new HttpError(403, error.message);
+						throw error;
+					}
+					events.emit({ type: "settings.updated" });
+					sendJson(res, 200, await db.managedPolicy());
+					return true;
+				}
+
 				if (method === "GET" && path === "/api/settings") {
 					sendJson(res, 200, readSchema(UserSettingsSchema, await db.getSettings()));
 					return true;
@@ -103,6 +141,11 @@ export const workspaceApp: AppExtension = {
 
 				if (method === "PATCH" && path === "/api/settings") {
 					const patch = parseSchema(UpdateSettingsSchema, await readJsonBody(req));
+					if (
+						(patch.codeSeconds !== undefined || patch.codeMemoryMiB !== undefined) &&
+						!canAdministerWorkspace(request)
+					)
+						throw new HttpError(403, "Change Code Mode limits on the host or an authorized device.");
 					if (patch.defaultWorkspaceDir !== undefined) {
 						try {
 							patch.defaultWorkspaceDir = assertSafeWorkspaceDir(
@@ -115,7 +158,13 @@ export const workspaceApp: AppExtension = {
 							throw new HttpError(400, error instanceof Error ? error.message : "Invalid workspace directory.");
 						}
 					}
-					const saved = await db.updateSettings(patch);
+					let saved: Awaited<ReturnType<typeof db.updateSettings>>;
+					try {
+						saved = await db.updateSettings(patch);
+					} catch (error) {
+						if (error instanceof PolicyLocked) throw new HttpError(403, error.message);
+						throw error;
+					}
 					events.emit({ type: patch.defaultWorkspaceDir ? "agents.updated" : "settings.updated" });
 					sendJson(res, 200, readSchema(UserSettingsSchema, saved));
 					return true;

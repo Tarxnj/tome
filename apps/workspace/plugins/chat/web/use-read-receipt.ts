@@ -1,5 +1,5 @@
 import { api } from "@/lib/workspace-api";
-import { ResponseError } from "@tome/spine/client";
+import { ResponseError } from "@tome/kit/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 

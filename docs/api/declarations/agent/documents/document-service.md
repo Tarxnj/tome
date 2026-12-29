@@ -49,7 +49,7 @@ Private members are omitted. Public and protected declarations retain their Type
 | `retire` | [Source](../../../../../packages/agent/src/documents/document-service.ts#L279) |
 | `copy` | [Source](../../../../../packages/agent/src/documents/document-service.ts#L285) |
 
-Referenced declarations: [`ConversationStore`](../store/conversation-store.md#symbol-conversationstore), [`DocumentAddress`](document-contracts.md#symbol-documentaddress), [`DocumentDefinition`](document-contracts.md#symbol-documentdefinition), [`DocumentHandle`](document-contracts.md#symbol-documenthandle), [`DocumentIdentity`](document-contracts.md#symbol-documentidentity), [`DocumentScope`](document-contracts.md#symbol-documentscope), [`DocumentSnapshot`](document-contracts.md#symbol-documentsnapshot), [`DocumentValue`](document-contracts.md#symbol-documentvalue), [`JsonValue`](../../spine/json.md#symbol-jsonvalue), [`StoredDocument`](document-contracts.md#symbol-storeddocument).
+Referenced declarations: [`ConversationStore`](../store/conversation-store.md#symbol-conversationstore), [`DocumentAddress`](document-contracts.md#symbol-documentaddress), [`DocumentDefinition`](document-contracts.md#symbol-documentdefinition), [`DocumentHandle`](document-contracts.md#symbol-documenthandle), [`DocumentIdentity`](document-contracts.md#symbol-documentidentity), [`DocumentScope`](document-contracts.md#symbol-documentscope), [`DocumentSnapshot`](document-contracts.md#symbol-documentsnapshot), [`DocumentValue`](document-contracts.md#symbol-documentvalue), [`JsonValue`](../../kit/json.md#symbol-jsonvalue), [`StoredDocument`](document-contracts.md#symbol-storeddocument).
 
 ## Symbol `createDocuments`
 
@@ -83,7 +83,7 @@ export declare function defineDocument<Schema extends TSchema, Scope extends Doc
 }): DocumentDefinition<Schema, Scope, History, Keyed>;
 ```
 
-Referenced declarations: [`DocumentDefinition`](document-contracts.md#symbol-documentdefinition), [`DocumentForkPolicy`](document-contracts.md#symbol-documentforkpolicy), [`DocumentHistory`](document-contracts.md#symbol-documenthistory), [`DocumentScope`](document-contracts.md#symbol-documentscope), [`JsonValue`](../../spine/json.md#symbol-jsonvalue).
+Referenced declarations: [`DocumentDefinition`](document-contracts.md#symbol-documentdefinition), [`DocumentForkPolicy`](document-contracts.md#symbol-documentforkpolicy), [`DocumentHistory`](document-contracts.md#symbol-documenthistory), [`DocumentScope`](document-contracts.md#symbol-documentscope), [`JsonValue`](../../kit/json.md#symbol-jsonvalue).
 
 ## Symbol `documentLifecycle`
 

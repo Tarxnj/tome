@@ -8,7 +8,7 @@ Source: [`packages/ai/src/model-registry.ts`](../../../../packages/ai/src/model-
 
 Kind: interface.
 
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L211).
+[Source declaration](../../../../packages/ai/src/model-registry.ts#L220).
 
 ```ts
 export interface CreateModelsOptions {
@@ -25,10 +25,10 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `identity` | [Source](../../../../packages/ai/src/model-registry.ts#L212) |
-| `credentials` | [Source](../../../../packages/ai/src/model-registry.ts#L213) |
-| `modelsStore` | [Source](../../../../packages/ai/src/model-registry.ts#L214) |
-| `authContext` | [Source](../../../../packages/ai/src/model-registry.ts#L215) |
+| `identity` | [Source](../../../../packages/ai/src/model-registry.ts#L221) |
+| `credentials` | [Source](../../../../packages/ai/src/model-registry.ts#L222) |
+| `modelsStore` | [Source](../../../../packages/ai/src/model-registry.ts#L223) |
+| `authContext` | [Source](../../../../packages/ai/src/model-registry.ts#L224) |
 
 Referenced declarations: [`AuthContext`](auth/auth-provider.md#symbol-authcontext), [`ClientIdentity`](utils/client-identity.md#symbol-clientidentity), [`CredentialStore`](auth/auth-provider.md#symbol-credentialstore), [`ModelsStore`](model-store.md#symbol-modelsstore).
 
@@ -36,7 +36,7 @@ Referenced declarations: [`AuthContext`](auth/auth-provider.md#symbol-authcontex
 
 Kind: interface.
 
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L767).
+[Source declaration](../../../../packages/ai/src/model-registry.ts#L776).
 
 ```ts
 export interface CreateProviderOptions<A extends Api = Api> {
@@ -46,6 +46,10 @@ export interface CreateProviderOptions<A extends Api = Api> {
 	headers?: ProviderHeaders;
 	auth: ProviderAuth;
 	models: readonly ProviderModel<A>[];
+	/** A suggestion for hosts. Refreshing the catalog never changes this value or selects a model. */
+	recommendedModel?: string;
+	/** APIs implemented by a shared chat adapter when its initial catalog is empty. Adapter maps use their keys. */
+	chatApis?: readonly A[];
 	fetchModels?: (context: RefreshModelsContext) => Promise<readonly ProviderModel<A>[]>;
 	filterModels?: (models: readonly Model<A>[], credential: Credential | undefined) => readonly Model<A>[];
 	filterAllModels?: (models: readonly ProviderModel<A>[], credential: Credential | undefined) => readonly ProviderModel<A>[];
@@ -61,18 +65,20 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `id` | [Source](../../../../packages/ai/src/model-registry.ts#L768) |
-| `name` | [Source](../../../../packages/ai/src/model-registry.ts#L769) |
-| `baseUrl` | [Source](../../../../packages/ai/src/model-registry.ts#L770) |
-| `headers` | [Source](../../../../packages/ai/src/model-registry.ts#L771) |
-| `auth` | [Source](../../../../packages/ai/src/model-registry.ts#L772) |
-| `models` | [Source](../../../../packages/ai/src/model-registry.ts#L773) |
-| `fetchModels` | [Source](../../../../packages/ai/src/model-registry.ts#L774) |
-| `filterModels` | [Source](../../../../packages/ai/src/model-registry.ts#L775) |
-| `filterAllModels` | [Source](../../../../packages/ai/src/model-registry.ts#L776) |
-| `api` | [Source](../../../../packages/ai/src/model-registry.ts#L780) |
-| `images` | [Source](../../../../packages/ai/src/model-registry.ts#L781) |
-| `classifiers` | [Source](../../../../packages/ai/src/model-registry.ts#L782) |
+| `id` | [Source](../../../../packages/ai/src/model-registry.ts#L777) |
+| `name` | [Source](../../../../packages/ai/src/model-registry.ts#L778) |
+| `baseUrl` | [Source](../../../../packages/ai/src/model-registry.ts#L779) |
+| `headers` | [Source](../../../../packages/ai/src/model-registry.ts#L780) |
+| `auth` | [Source](../../../../packages/ai/src/model-registry.ts#L781) |
+| `models` | [Source](../../../../packages/ai/src/model-registry.ts#L782) |
+| `recommendedModel` | [Source](../../../../packages/ai/src/model-registry.ts#L784) |
+| `chatApis` | [Source](../../../../packages/ai/src/model-registry.ts#L786) |
+| `fetchModels` | [Source](../../../../packages/ai/src/model-registry.ts#L787) |
+| `filterModels` | [Source](../../../../packages/ai/src/model-registry.ts#L788) |
+| `filterAllModels` | [Source](../../../../packages/ai/src/model-registry.ts#L789) |
+| `api` | [Source](../../../../packages/ai/src/model-registry.ts#L793) |
+| `images` | [Source](../../../../packages/ai/src/model-registry.ts#L794) |
+| `classifiers` | [Source](../../../../packages/ai/src/model-registry.ts#L795) |
 
 Referenced declarations: [`Api`](model-types.md#symbol-api), [`ClassifierApi`](model-types.md#symbol-classifierapi), [`Credential`](auth/auth-provider.md#symbol-credential), [`ImageApi`](model-types.md#symbol-imageapi), [`Model`](model-types.md#symbol-model), [`ProviderAuth`](auth/auth-provider.md#symbol-providerauth), [`ProviderClassifier`](provider-options.md#symbol-providerclassifier), [`ProviderHeaders`](provider-options.md#symbol-providerheaders), [`ProviderImages`](provider-options.md#symbol-providerimages), [`ProviderModel`](model-registry.md#symbol-providermodel), [`ProviderStreams`](provider-options.md#symbol-providerstreams), [`RefreshModelsContext`](model-registry.md#symbol-refreshmodelscontext).
 
@@ -80,7 +86,7 @@ Referenced declarations: [`Api`](model-types.md#symbol-api), [`ClassifierApi`](m
 
 Kind: interface.
 
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L151).
+[Source declaration](../../../../packages/ai/src/model-registry.ts#L160).
 
 ```ts
 export interface Models {
@@ -118,31 +124,31 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `getProviders` | [Source](../../../../packages/ai/src/model-registry.ts#L152) |
-| `getProvider` | [Source](../../../../packages/ai/src/model-registry.ts#L153) |
-| `getModels` | [Source](../../../../packages/ai/src/model-registry.ts#L154) |
-| `getModel` | [Source](../../../../packages/ai/src/model-registry.ts#L155) |
-| `getModelsOfType` | [Source](../../../../packages/ai/src/model-registry.ts#L156) |
-| `getModelOfType` | [Source](../../../../packages/ai/src/model-registry.ts#L157) |
-| `getAllModels` | [Source](../../../../packages/ai/src/model-registry.ts#L158) |
-| `refresh` | [Source](../../../../packages/ai/src/model-registry.ts#L159) |
-| `checkAuth` | [Source](../../../../packages/ai/src/model-registry.ts#L160) |
-| `getAvailable` | [Source](../../../../packages/ai/src/model-registry.ts#L161) |
-| `getAvailableOfType` | [Source](../../../../packages/ai/src/model-registry.ts#L162) |
-| `getAllAvailable` | [Source](../../../../packages/ai/src/model-registry.ts#L167) |
-| `getAuth` | [Source](../../../../packages/ai/src/model-registry.ts#L168) |
-| `getAuth` | [Source](../../../../packages/ai/src/model-registry.ts#L169) |
-| `login` | [Source](../../../../packages/ai/src/model-registry.ts#L170) |
-| `logout` | [Source](../../../../packages/ai/src/model-registry.ts#L171) |
-| `stream` | [Source](../../../../packages/ai/src/model-registry.ts#L172) |
-| `complete` | [Source](../../../../packages/ai/src/model-registry.ts#L177) |
-| `streamSimple` | [Source](../../../../packages/ai/src/model-registry.ts#L182) |
-| `completeSimple` | [Source](../../../../packages/ai/src/model-registry.ts#L183) |
-| `streamDeferred` | [Source](../../../../packages/ai/src/model-registry.ts#L184) |
-| `fetchDeferred` | [Source](../../../../packages/ai/src/model-registry.ts#L189) |
-| `cancelDeferred` | [Source](../../../../packages/ai/src/model-registry.ts#L194) |
-| `generateImages` | [Source](../../../../packages/ai/src/model-registry.ts#L195) |
-| `classify` | [Source](../../../../packages/ai/src/model-registry.ts#L200) |
+| `getProviders` | [Source](../../../../packages/ai/src/model-registry.ts#L161) |
+| `getProvider` | [Source](../../../../packages/ai/src/model-registry.ts#L162) |
+| `getModels` | [Source](../../../../packages/ai/src/model-registry.ts#L163) |
+| `getModel` | [Source](../../../../packages/ai/src/model-registry.ts#L164) |
+| `getModelsOfType` | [Source](../../../../packages/ai/src/model-registry.ts#L165) |
+| `getModelOfType` | [Source](../../../../packages/ai/src/model-registry.ts#L166) |
+| `getAllModels` | [Source](../../../../packages/ai/src/model-registry.ts#L167) |
+| `refresh` | [Source](../../../../packages/ai/src/model-registry.ts#L168) |
+| `checkAuth` | [Source](../../../../packages/ai/src/model-registry.ts#L169) |
+| `getAvailable` | [Source](../../../../packages/ai/src/model-registry.ts#L170) |
+| `getAvailableOfType` | [Source](../../../../packages/ai/src/model-registry.ts#L171) |
+| `getAllAvailable` | [Source](../../../../packages/ai/src/model-registry.ts#L176) |
+| `getAuth` | [Source](../../../../packages/ai/src/model-registry.ts#L177) |
+| `getAuth` | [Source](../../../../packages/ai/src/model-registry.ts#L178) |
+| `login` | [Source](../../../../packages/ai/src/model-registry.ts#L179) |
+| `logout` | [Source](../../../../packages/ai/src/model-registry.ts#L180) |
+| `stream` | [Source](../../../../packages/ai/src/model-registry.ts#L181) |
+| `complete` | [Source](../../../../packages/ai/src/model-registry.ts#L186) |
+| `streamSimple` | [Source](../../../../packages/ai/src/model-registry.ts#L191) |
+| `completeSimple` | [Source](../../../../packages/ai/src/model-registry.ts#L192) |
+| `streamDeferred` | [Source](../../../../packages/ai/src/model-registry.ts#L193) |
+| `fetchDeferred` | [Source](../../../../packages/ai/src/model-registry.ts#L198) |
+| `cancelDeferred` | [Source](../../../../packages/ai/src/model-registry.ts#L203) |
+| `generateImages` | [Source](../../../../packages/ai/src/model-registry.ts#L204) |
+| `classify` | [Source](../../../../packages/ai/src/model-registry.ts#L209) |
 
 Referenced declarations: [`AnyModel`](model-types.md#symbol-anymodel), [`Api`](model-types.md#symbol-api), [`AssistantImages`](message-types.md#symbol-assistantimages), [`AssistantMessage`](message-types.md#symbol-assistantmessage), [`AssistantMessageEventStream`](utils/event-stream.md#symbol-assistantmessageeventstream), [`AuthCheck`](auth/auth-provider.md#symbol-authcheck), [`AuthInteraction`](auth/auth-provider.md#symbol-authinteraction), [`AuthOperationOptions`](auth/auth-provider.md#symbol-authoperationoptions), [`AuthResolutionOverrides`](auth/resolve.md#symbol-authresolutionoverrides), [`AuthResult`](auth/auth-provider.md#symbol-authresult), [`AuthType`](auth/auth-provider.md#symbol-authtype), [`ClassifierApi`](model-types.md#symbol-classifierapi), [`ClassifierContext`](message-types.md#symbol-classifiercontext), [`ClassifierModel`](model-types.md#symbol-classifiermodel), [`ClassifierResult`](message-types.md#symbol-classifierresult), [`Context`](message-types.md#symbol-context), [`Credential`](auth/auth-provider.md#symbol-credential), [`DeferredHandle`](message-types.md#symbol-deferredhandle), [`ImageApi`](model-types.md#symbol-imageapi), [`ImageModel`](model-types.md#symbol-imagemodel), [`ImagesContext`](message-types.md#symbol-imagescontext), [`LoginOptions`](auth/auth-provider.md#symbol-loginoptions), [`Model`](model-types.md#symbol-model), [`ModelType`](model-types.md#symbol-modeltype), [`ModelTypeMap`](model-types.md#symbol-modeltypemap), [`ModelsApiStreamOptions`](model-registry.md#symbol-modelsapistreamoptions), [`ModelsClassifierOptions`](model-registry.md#symbol-modelsclassifieroptions), [`ModelsDeferredCancelOptions`](model-registry.md#symbol-modelsdeferredcanceloptions), [`ModelsDeferredFetchOptions`](model-registry.md#symbol-modelsdeferredfetchoptions), [`ModelsImagesOptions`](model-registry.md#symbol-modelsimagesoptions), [`ModelsRefreshOptions`](model-registry.md#symbol-modelsrefreshoptions), [`ModelsRefreshResult`](model-registry.md#symbol-modelsrefreshresult), [`ModelsSimpleStreamOptions`](model-registry.md#symbol-modelssimplestreamoptions), [`Provider`](model-registry.md#symbol-provider).
 
@@ -150,7 +156,7 @@ Referenced declarations: [`AnyModel`](model-types.md#symbol-anymodel), [`Api`](m
 
 Kind: type.
 
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L105).
+[Source declaration](../../../../packages/ai/src/model-registry.ts#L103).
 
 ```ts
 export type ModelsApiStreamOptions<A extends Api> = ApiStreamOptions<A> & ModelsRequestTransforms;
@@ -162,7 +168,7 @@ Referenced declarations: [`Api`](model-types.md#symbol-api), [`ApiStreamOptions`
 
 Kind: type.
 
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L110).
+[Source declaration](../../../../packages/ai/src/model-registry.ts#L108).
 
 ```ts
 export type ModelsClassifierOptions = ClassifierOptions & ModelsRequestTransforms;
@@ -174,7 +180,7 @@ Referenced declarations: [`ClassifierOptions`](provider-options.md#symbol-classi
 
 Kind: type.
 
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L108).
+[Source declaration](../../../../packages/ai/src/model-registry.ts#L106).
 
 ```ts
 export type ModelsDeferredCancelOptions = DeferredCancelOptions & ModelsRequestTransforms;
@@ -186,7 +192,7 @@ Referenced declarations: [`DeferredCancelOptions`](provider-options.md#symbol-de
 
 Kind: type.
 
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L107).
+[Source declaration](../../../../packages/ai/src/model-registry.ts#L105).
 
 ```ts
 export type ModelsDeferredFetchOptions = DeferredFetchOptions & ModelsRequestTransforms;
@@ -198,7 +204,7 @@ Referenced declarations: [`DeferredFetchOptions`](provider-options.md#symbol-def
 
 Kind: type.
 
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L109).
+[Source declaration](../../../../packages/ai/src/model-registry.ts#L107).
 
 ```ts
 export type ModelsImagesOptions = ImagesOptions & ModelsRequestTransforms;
@@ -210,7 +216,7 @@ Referenced declarations: [`ImagesOptions`](provider-options.md#symbol-imagesopti
 
 Kind: interface.
 
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L79).
+[Source declaration](../../../../packages/ai/src/model-registry.ts#L77).
 
 ```ts
 export interface ModelsPublication {
@@ -225,8 +231,8 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `persist` | [Source](../../../../packages/ai/src/model-registry.ts#L80) |
-| `update` | [Source](../../../../packages/ai/src/model-registry.ts#L81) |
+| `persist` | [Source](../../../../packages/ai/src/model-registry.ts#L78) |
+| `update` | [Source](../../../../packages/ai/src/model-registry.ts#L79) |
 
 Referenced declarations: [`ModelsStoreEntry`](model-store.md#symbol-modelsstoreentry).
 
@@ -234,7 +240,7 @@ Referenced declarations: [`ModelsStoreEntry`](model-store.md#symbol-modelsstoree
 
 Kind: interface.
 
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L92).
+[Source declaration](../../../../packages/ai/src/model-registry.ts#L90).
 
 ```ts
 export interface ModelsRefreshOptions {
@@ -251,16 +257,16 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `allowNetwork` | [Source](../../../../packages/ai/src/model-registry.ts#L93) |
-| `providers` | [Source](../../../../packages/ai/src/model-registry.ts#L94) |
-| `force` | [Source](../../../../packages/ai/src/model-registry.ts#L95) |
-| `signal` | [Source](../../../../packages/ai/src/model-registry.ts#L96) |
+| `allowNetwork` | [Source](../../../../packages/ai/src/model-registry.ts#L91) |
+| `providers` | [Source](../../../../packages/ai/src/model-registry.ts#L92) |
+| `force` | [Source](../../../../packages/ai/src/model-registry.ts#L93) |
+| `signal` | [Source](../../../../packages/ai/src/model-registry.ts#L94) |
 
 ## Symbol `ModelsRefreshResult`
 
 Kind: interface.
 
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L98).
+[Source declaration](../../../../packages/ai/src/model-registry.ts#L96).
 
 ```ts
 export interface ModelsRefreshResult {
@@ -275,14 +281,14 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `aborted` | [Source](../../../../packages/ai/src/model-registry.ts#L99) |
-| `errors` | [Source](../../../../packages/ai/src/model-registry.ts#L100) |
+| `aborted` | [Source](../../../../packages/ai/src/model-registry.ts#L97) |
+| `errors` | [Source](../../../../packages/ai/src/model-registry.ts#L98) |
 
 ## Symbol `ModelsRequestTransforms`
 
 Kind: interface.
 
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L102).
+[Source declaration](../../../../packages/ai/src/model-registry.ts#L100).
 
 ```ts
 export interface ModelsRequestTransforms {
@@ -296,7 +302,7 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `transformHeaders` | [Source](../../../../packages/ai/src/model-registry.ts#L103) |
+| `transformHeaders` | [Source](../../../../packages/ai/src/model-registry.ts#L101) |
 
 Referenced declarations: [`ProviderHeaders`](provider-options.md#symbol-providerheaders).
 
@@ -304,7 +310,7 @@ Referenced declarations: [`ProviderHeaders`](provider-options.md#symbol-provider
 
 Kind: type.
 
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L106).
+[Source declaration](../../../../packages/ai/src/model-registry.ts#L104).
 
 ```ts
 export type ModelsSimpleStreamOptions = SimpleStreamOptions & ModelsRequestTransforms;
@@ -316,7 +322,7 @@ Referenced declarations: [`ModelsRequestTransforms`](model-registry.md#symbol-mo
 
 Kind: interface.
 
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L206).
+[Source declaration](../../../../packages/ai/src/model-registry.ts#L215).
 
 ```ts
 export interface MutableModels extends Models {
@@ -332,9 +338,9 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `setProvider` | [Source](../../../../packages/ai/src/model-registry.ts#L207) |
-| `deleteProvider` | [Source](../../../../packages/ai/src/model-registry.ts#L208) |
-| `clearProviders` | [Source](../../../../packages/ai/src/model-registry.ts#L209) |
+| `setProvider` | [Source](../../../../packages/ai/src/model-registry.ts#L216) |
+| `deleteProvider` | [Source](../../../../packages/ai/src/model-registry.ts#L217) |
+| `clearProviders` | [Source](../../../../packages/ai/src/model-registry.ts#L218) |
 
 Referenced declarations: [`Models`](model-registry.md#symbol-models), [`Provider`](model-registry.md#symbol-provider).
 
@@ -342,7 +348,7 @@ Referenced declarations: [`Models`](model-registry.md#symbol-models), [`Provider
 
 Kind: interface.
 
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L112).
+[Source declaration](../../../../packages/ai/src/model-registry.ts#L119).
 
 ```ts
 export interface Provider<A extends Api = Api> {
@@ -351,6 +357,8 @@ export interface Provider<A extends Api = Api> {
 	readonly baseUrl?: string;
 	readonly headers?: ProviderHeaders;
 	readonly auth: ProviderAuth;
+	/** Optional for hand-authored providers. createProvider always supplies this snapshot. */
+	getMetadata?(): ProviderMetadata<A>;
 	getModels(): readonly Model<A>[];
 	getAllModels?(): readonly ProviderModel<A>[];
 	refreshModels?(context: RefreshModelsContext): Promise<void>;
@@ -373,31 +381,60 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `id` | [Source](../../../../packages/ai/src/model-registry.ts#L113) |
-| `name` | [Source](../../../../packages/ai/src/model-registry.ts#L114) |
-| `baseUrl` | [Source](../../../../packages/ai/src/model-registry.ts#L115) |
-| `headers` | [Source](../../../../packages/ai/src/model-registry.ts#L116) |
-| `auth` | [Source](../../../../packages/ai/src/model-registry.ts#L117) |
-| `getModels` | [Source](../../../../packages/ai/src/model-registry.ts#L118) |
-| `getAllModels` | [Source](../../../../packages/ai/src/model-registry.ts#L119) |
-| `refreshModels` | [Source](../../../../packages/ai/src/model-registry.ts#L120) |
-| `refreshModelsAuth` | [Source](../../../../packages/ai/src/model-registry.ts#L122) |
-| `filterModels` | [Source](../../../../packages/ai/src/model-registry.ts#L123) |
-| `filterAllModels` | [Source](../../../../packages/ai/src/model-registry.ts#L124) |
-| `stream` | [Source](../../../../packages/ai/src/model-registry.ts#L128) |
-| `streamSimple` | [Source](../../../../packages/ai/src/model-registry.ts#L133) |
-| `fetchDeferred` | [Source](../../../../packages/ai/src/model-registry.ts#L138) |
-| `cancelDeferred` | [Source](../../../../packages/ai/src/model-registry.ts#L139) |
-| `generateImages` | [Source](../../../../packages/ai/src/model-registry.ts#L140) |
-| `classify` | [Source](../../../../packages/ai/src/model-registry.ts#L145) |
+| `id` | [Source](../../../../packages/ai/src/model-registry.ts#L120) |
+| `name` | [Source](../../../../packages/ai/src/model-registry.ts#L121) |
+| `baseUrl` | [Source](../../../../packages/ai/src/model-registry.ts#L122) |
+| `headers` | [Source](../../../../packages/ai/src/model-registry.ts#L123) |
+| `auth` | [Source](../../../../packages/ai/src/model-registry.ts#L124) |
+| `getMetadata` | [Source](../../../../packages/ai/src/model-registry.ts#L126) |
+| `getModels` | [Source](../../../../packages/ai/src/model-registry.ts#L127) |
+| `getAllModels` | [Source](../../../../packages/ai/src/model-registry.ts#L128) |
+| `refreshModels` | [Source](../../../../packages/ai/src/model-registry.ts#L129) |
+| `refreshModelsAuth` | [Source](../../../../packages/ai/src/model-registry.ts#L131) |
+| `filterModels` | [Source](../../../../packages/ai/src/model-registry.ts#L132) |
+| `filterAllModels` | [Source](../../../../packages/ai/src/model-registry.ts#L133) |
+| `stream` | [Source](../../../../packages/ai/src/model-registry.ts#L137) |
+| `streamSimple` | [Source](../../../../packages/ai/src/model-registry.ts#L142) |
+| `fetchDeferred` | [Source](../../../../packages/ai/src/model-registry.ts#L147) |
+| `cancelDeferred` | [Source](../../../../packages/ai/src/model-registry.ts#L148) |
+| `generateImages` | [Source](../../../../packages/ai/src/model-registry.ts#L149) |
+| `classify` | [Source](../../../../packages/ai/src/model-registry.ts#L154) |
 
-Referenced declarations: [`Api`](model-types.md#symbol-api), [`ApiStreamOptions`](provider-options.md#symbol-apistreamoptions), [`AssistantImages`](message-types.md#symbol-assistantimages), [`AssistantMessageEventStream`](utils/event-stream.md#symbol-assistantmessageeventstream), [`ClassifierApi`](model-types.md#symbol-classifierapi), [`ClassifierContext`](message-types.md#symbol-classifiercontext), [`ClassifierModel`](model-types.md#symbol-classifiermodel), [`ClassifierOptions`](provider-options.md#symbol-classifieroptions), [`ClassifierResult`](message-types.md#symbol-classifierresult), [`Credential`](auth/auth-provider.md#symbol-credential), [`DeferredCancelOptions`](provider-options.md#symbol-deferredcanceloptions), [`DeferredFetchOptions`](provider-options.md#symbol-deferredfetchoptions), [`DeferredHandle`](message-types.md#symbol-deferredhandle), [`ImageApi`](model-types.md#symbol-imageapi), [`ImageModel`](model-types.md#symbol-imagemodel), [`ImagesContext`](message-types.md#symbol-imagescontext), [`ImagesOptions`](provider-options.md#symbol-imagesoptions), [`Model`](model-types.md#symbol-model), [`ProviderAuth`](auth/auth-provider.md#symbol-providerauth), [`ProviderHeaders`](provider-options.md#symbol-providerheaders), [`ProviderModel`](model-registry.md#symbol-providermodel), [`RefreshModelsContext`](model-registry.md#symbol-refreshmodelscontext), [`SimpleStreamOptions`](provider-options.md#symbol-simplestreamoptions), [`TranscriptContext`](message-types.md#symbol-transcriptcontext).
+Referenced declarations: [`Api`](model-types.md#symbol-api), [`ApiStreamOptions`](provider-options.md#symbol-apistreamoptions), [`AssistantImages`](message-types.md#symbol-assistantimages), [`AssistantMessageEventStream`](utils/event-stream.md#symbol-assistantmessageeventstream), [`ClassifierApi`](model-types.md#symbol-classifierapi), [`ClassifierContext`](message-types.md#symbol-classifiercontext), [`ClassifierModel`](model-types.md#symbol-classifiermodel), [`ClassifierOptions`](provider-options.md#symbol-classifieroptions), [`ClassifierResult`](message-types.md#symbol-classifierresult), [`Credential`](auth/auth-provider.md#symbol-credential), [`DeferredCancelOptions`](provider-options.md#symbol-deferredcanceloptions), [`DeferredFetchOptions`](provider-options.md#symbol-deferredfetchoptions), [`DeferredHandle`](message-types.md#symbol-deferredhandle), [`ImageApi`](model-types.md#symbol-imageapi), [`ImageModel`](model-types.md#symbol-imagemodel), [`ImagesContext`](message-types.md#symbol-imagescontext), [`ImagesOptions`](provider-options.md#symbol-imagesoptions), [`Model`](model-types.md#symbol-model), [`ProviderAuth`](auth/auth-provider.md#symbol-providerauth), [`ProviderHeaders`](provider-options.md#symbol-providerheaders), [`ProviderMetadata`](model-registry.md#symbol-providermetadata), [`ProviderModel`](model-registry.md#symbol-providermodel), [`RefreshModelsContext`](model-registry.md#symbol-refreshmodelscontext), [`SimpleStreamOptions`](provider-options.md#symbol-simplestreamoptions), [`TranscriptContext`](message-types.md#symbol-transcriptcontext).
+
+## Symbol `ProviderMetadata`
+
+Kind: interface.
+
+[Source declaration](../../../../packages/ai/src/model-registry.ts#L111).
+
+```ts
+export interface ProviderMetadata<A extends Api = Api> {
+	readonly recommendedModel: string | null;
+	readonly apis: {
+		readonly chat: readonly A[];
+		readonly image: readonly ImageApi[];
+		readonly classifier: readonly ClassifierApi[];
+	};
+}
+```
+
+### Members
+
+Private members are omitted. Public and protected declarations retain their TypeScript modifiers.
+
+| Member | Declaration |
+| --- | --- |
+| `recommendedModel` | [Source](../../../../packages/ai/src/model-registry.ts#L112) |
+| `apis` | [Source](../../../../packages/ai/src/model-registry.ts#L113) |
+
+Referenced declarations: [`Api`](model-types.md#symbol-api), [`ClassifierApi`](model-types.md#symbol-classifierapi), [`ImageApi`](model-types.md#symbol-imageapi).
 
 ## Symbol `ProviderModel`
 
 Kind: type.
 
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L111).
+[Source declaration](../../../../packages/ai/src/model-registry.ts#L109).
 
 ```ts
 type ProviderModel<A extends Api> = Model<A> | ImageModel<ImageApi> | ClassifierModel<ClassifierApi>;
@@ -409,7 +446,7 @@ Referenced declarations: [`Api`](model-types.md#symbol-api), [`ClassifierApi`](m
 
 Kind: interface.
 
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L83).
+[Source declaration](../../../../packages/ai/src/model-registry.ts#L81).
 
 ```ts
 export interface RefreshModelsContext {
@@ -429,45 +466,21 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `credential` | [Source](../../../../packages/ai/src/model-registry.ts#L84) |
-| `stored` | [Source](../../../../packages/ai/src/model-registry.ts#L85) |
-| `publish` | [Source](../../../../packages/ai/src/model-registry.ts#L86) |
-| `allowNetwork` | [Source](../../../../packages/ai/src/model-registry.ts#L87) |
-| `force` | [Source](../../../../packages/ai/src/model-registry.ts#L88) |
-| `signal` | [Source](../../../../packages/ai/src/model-registry.ts#L89) |
-| `baseUrl` | [Source](../../../../packages/ai/src/model-registry.ts#L90) |
+| `credential` | [Source](../../../../packages/ai/src/model-registry.ts#L82) |
+| `stored` | [Source](../../../../packages/ai/src/model-registry.ts#L83) |
+| `publish` | [Source](../../../../packages/ai/src/model-registry.ts#L84) |
+| `allowNetwork` | [Source](../../../../packages/ai/src/model-registry.ts#L85) |
+| `force` | [Source](../../../../packages/ai/src/model-registry.ts#L86) |
+| `signal` | [Source](../../../../packages/ai/src/model-registry.ts#L87) |
+| `baseUrl` | [Source](../../../../packages/ai/src/model-registry.ts#L88) |
 
 Referenced declarations: [`Credential`](auth/auth-provider.md#symbol-credential), [`ModelsPublication`](model-registry.md#symbol-modelspublication), [`ModelsStoreEntry`](model-store.md#symbol-modelsstoreentry).
-
-## Symbol `calculateCost`
-
-Kind: function.
-
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L936).
-
-```ts
-export declare function calculateCost(model: AnyModel, usage: Usage): Usage["cost"];
-```
-
-Referenced declarations: [`AnyModel`](model-types.md#symbol-anymodel), [`Usage`](message-types.md#symbol-usage).
-
-## Symbol `clampThinkingLevel`
-
-Kind: function.
-
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L965).
-
-```ts
-export declare function clampThinkingLevel<A extends Api>(model: Model<A>, level: ModelThinkingLevel): ModelThinkingLevel;
-```
-
-Referenced declarations: [`Api`](model-types.md#symbol-api), [`Model`](model-types.md#symbol-model), [`ModelThinkingLevel`](providers/model-schema.md#symbol-modelthinkinglevel).
 
 ## Symbol `createModels`
 
 Kind: function.
 
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L764).
+[Source declaration](../../../../packages/ai/src/model-registry.ts#L773).
 
 ```ts
 export declare function createModels(options?: CreateModelsOptions): MutableModels;
@@ -479,7 +492,7 @@ Referenced declarations: [`CreateModelsOptions`](model-registry.md#symbol-create
 
 Kind: function.
 
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L790).
+[Source declaration](../../../../packages/ai/src/model-registry.ts#L803).
 
 ```ts
 export declare function createProvider<A extends Api = Api>(input: CreateProviderOptions<A>): Provider<A>;
@@ -487,23 +500,11 @@ export declare function createProvider<A extends Api = Api>(input: CreateProvide
 
 Referenced declarations: [`Api`](model-types.md#symbol-api), [`CreateProviderOptions`](model-registry.md#symbol-createprovideroptions), [`Provider`](model-registry.md#symbol-provider).
 
-## Symbol `getSupportedThinkingLevels`
-
-Kind: function.
-
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L957).
-
-```ts
-export declare function getSupportedThinkingLevels<A extends Api>(model: Model<A>): ModelThinkingLevel[];
-```
-
-Referenced declarations: [`Api`](model-types.md#symbol-api), [`Model`](model-types.md#symbol-model), [`ModelThinkingLevel`](providers/model-schema.md#symbol-modelthinkinglevel).
-
 ## Symbol `hasApi`
 
 Kind: function.
 
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L933).
+[Source declaration](../../../../packages/ai/src/model-registry.ts#L963).
 
 ```ts
 export declare function hasApi<A extends Api>(model: AnyModel, api: A): model is Model<A>;
@@ -515,7 +516,7 @@ Referenced declarations: [`AnyModel`](model-types.md#symbol-anymodel), [`Api`](m
 
 Kind: function.
 
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L977).
+[Source declaration](../../../../packages/ai/src/model-registry.ts#L967).
 
 ```ts
 export declare function modelsAreEqual(a: AnyModel | null | undefined, b: AnyModel | null | undefined): boolean;

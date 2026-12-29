@@ -1,6 +1,6 @@
 import { InlineCodemodeSandbox, loadQuickJSWasm } from "@tome/codemode";
 import { FileError, NodeExecutionEnv } from "@tome/environments";
-import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@tome/kit/context";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { createCodemodeExtension, createCodemodeTool } from "../src/index.ts";
 import { scriptHost } from "./fixtures/script-host.ts";
@@ -139,4 +139,12 @@ it("rejects a gap in the sandbox's call sequence before it can dispatch a tool",
 		createCodemodeTool({ sandbox, timeoutMs: 500 }).execute({ code: "return await tools.ping()" }, api, context),
 	).rejects.toThrow("Invalid Code Mode call sequence");
 	expect(nested).not.toHaveBeenCalled();
+});
+
+it("rejects a custom sandbox that cannot enforce dynamic limits before starting it", () => {
+	const sandbox = vi.fn(inline);
+	expect(() =>
+		createCodemodeTool({ sandbox, getLimits: async () => ({ timeoutMs: 1000, memoryLimitBytes: 64 * 1024 * 1024 }) }),
+	).toThrow(/built-in sandbox/);
+	expect(sandbox).not.toHaveBeenCalled();
 });

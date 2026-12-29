@@ -41,7 +41,7 @@ type PageContext = {
 export type WorkspacePage = {
 	id: string;
 	app: string;
-	hostOnly?: boolean;
+	requiresAdministration?: boolean;
 	path: string;
 	icon: IconSvgElement;
 	label: string;
@@ -126,7 +126,7 @@ export function pageExtensions(t: ReturnType<typeof useLabels>): WorkspacePage[]
 		{
 			id: "discord",
 			app: "discord",
-			hostOnly: true,
+			requiresAdministration: true,
 			path: "/discord",
 			icon: Message01Icon,
 			label: t("Discord"),
@@ -136,7 +136,7 @@ export function pageExtensions(t: ReturnType<typeof useLabels>): WorkspacePage[]
 		},
 		{
 			id: "reports",
-			hostOnly: true,
+			requiresAdministration: true,
 			app: "saved-reports",
 			path: "/reports",
 			icon: ChartColumnIcon,

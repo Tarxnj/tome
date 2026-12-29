@@ -1,6 +1,6 @@
 import { expectPresent } from "../../../test/expect-present.ts";
 import { fileURLToPath } from "node:url";
-import { defineEngineFactory } from "@tome/core/engine";
+import { defineEngineFactory, createRunSession, type RunSessionKey } from "@tome/core/engine";
 import { buildSync } from "esbuild";
 import { expect, test } from "vitest";
 
@@ -67,12 +67,33 @@ test("the portable engine only imports pure JSON and observer helpers outside it
 	for (const [input, metadata] of Object.entries(result.metafile.inputs)) {
 		const path = input.replaceAll("\\", "/");
 		expect(path).toMatch(
-			/^packages\/(?:core\/src\/engine\/.+|spine\/src\/(?:json|json-tree|state\/observer)|telemetry\/src\/observer)\.ts$/,
+			/^packages\/(?:core\/src\/engine\/.+|kit\/src\/(?:json|json-tree|state\/observer)|telemetry\/src\/observer)\.ts$/,
 		);
-		if (path === "packages/telemetry/src/observer.ts" || path === "packages/spine/src/json-tree.ts")
+		if (path === "packages/telemetry/src/observer.ts" || path === "packages/kit/src/json-tree.ts")
 			expect(metadata.imports).toHaveLength(0);
 		expect(metadata.imports.every((value) => !value.external)).toBe(true);
 	}
 	const code = new TextDecoder().decode(expectPresent(result.outputFiles[0]).contents);
 	expect(code).not.toMatch(/node:|\brequire\s*\(/);
+});
+
+test("a driver supplies the session identity once, before a run can be admitted", async () => {
+	const key = { name: "drafts", token: "first" };
+	const seen: RunSessionKey[] = [];
+	const driver = {
+		async change(current: RunSessionKey) {
+			seen.push(current);
+		},
+		async admit(current: RunSessionKey) {
+			seen.push(current);
+			return true;
+		},
+	};
+	await expect(createRunSession({ ...key, token: "" }, driver)).rejects.toThrow(/token/);
+	expect(seen).toHaveLength(0);
+	const handle = await createRunSession(key, driver);
+	key.token = "next";
+	await handle.startRun({ runId: "build", workflow: "draft", input: null });
+	await handle.close();
+	expect(seen).toEqual(Array(3).fill({ name: "drafts", token: "first" }));
 });

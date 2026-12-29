@@ -98,7 +98,7 @@ export function RemoteTask({ peer }: { peer: A2aPeerConfig }) {
 					<section className="space-y-3">
 						{task && !lookup && (
 							<p
-								className="ml-auto max-h-24 w-fit max-w-[90%] overflow-auto whitespace-pre-wrap rounded-lg bg-primary/10 p-3 text-sm wrap-anywhere"
+								className="ms-auto max-h-24 w-fit max-w-[90%] overflow-auto whitespace-pre-wrap rounded-lg bg-primary/10 p-3 text-sm wrap-anywhere"
 								dir="auto"
 							>
 								{task}
@@ -112,7 +112,7 @@ export function RemoteTask({ peer }: { peer: A2aPeerConfig }) {
 						)}
 						{running && (
 							<p className="text-xs text-muted-foreground" role="status">
-								{t("Following work on")} {peer.name}
+								{t("Following work on {name}", { name: peer.name })}
 							</p>
 						)}
 						{result.activity?.length ? (
@@ -241,7 +241,7 @@ export function RemoteTask({ peer }: { peer: A2aPeerConfig }) {
 				)}
 				{busy && (
 					<p role="status" className="mt-2 text-xs">
-						{t("Waiting for")} {peer.name}…
+						{t("Waiting for {name}…", { name: peer.name })}
 					</p>
 				)}
 				{error && (

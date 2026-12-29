@@ -1,6 +1,6 @@
 import { waitForChild } from "./child-runs.ts";
 import { fallbackVersion } from "./run-claim.ts";
-import { cloneJson } from "@tome/spine/json";
+import { cloneJson } from "@tome/kit/json";
 import {
 	assertRunId,
 	decodeCancellationRequest,
@@ -8,7 +8,12 @@ import {
 	WaitCycleError,
 	type RunOutcome,
 } from "@tome/core/engine";
-import { CancellationBatch, type ActiveExecution, type PostgresEngineHost } from "./run-host.ts";
+import {
+	cancellationTransaction,
+	type CancellationBatch,
+	type ActiveExecution,
+	type PostgresEngineHost,
+} from "./run-host.ts";
 
 import { writeOne, toNumber, type PostgresExecutor } from "./database.ts";
 import { type PgRunRow, isSettledStatus } from "./engine-records.ts";
@@ -90,8 +95,7 @@ export async function cancelRun(
 	assertRunId(runId);
 	if (host.isClosing()) throw new Error("Engine is closed");
 	const now = host.now();
-	const effects = new CancellationBatch();
-	const target = await host.db.transaction(async (tx) => {
+	const { result: target, pending } = await cancellationTransaction(host, async (tx, effects) => {
 		if (parent) {
 			parent.infraController.signal.throwIfAborted();
 			await host.assertLeaseTx(tx, parent.runId, parent.leaseEpoch);
@@ -104,12 +108,11 @@ export async function cancelRun(
 		return row;
 	});
 	if (typeof target === "string") return target;
-	effects.publish(host);
 	host.poke();
 	await host.notifyChannelPeers("cancel");
 	if (host.worker) {
 		// A draining parent also needs its children. Leave the request queued if a different worker must finish it.
-		for (const { workflow, version } of effects.pending) {
+		for (const { workflow, version } of pending) {
 			if (!host.resolveWorkflow(workflow, version) && version >= (fallbackVersion(host, workflow) ?? 1))
 				return "cancelled";
 		}
@@ -119,7 +122,7 @@ export async function cancelRun(
 				? host.active.get(target.parent_run_id)
 				: undefined);
 		await Promise.allSettled(
-			effects.pending.map(({ runId }) => (owner ? waitForChild(host, owner, runId) : host.waitForRun(runId))),
+			pending.map(({ runId }) => (owner ? waitForChild(host, owner, runId) : host.waitForRun(runId))),
 		);
 	}
 	return "cancelled";
@@ -131,8 +134,7 @@ export async function recover(
 ): Promise<number> {
 	if (host.isClosing()) return 0;
 	const now = host.now();
-	const effects = new CancellationBatch();
-	const reclaimed = await host.db.transaction(async (tx) => {
+	const { result: reclaimed } = await cancellationTransaction(host, async (tx, effects) => {
 		const rows = options?.forceReclaimAll
 			? (
 					await tx.query<PgRunRow>(
@@ -212,7 +214,6 @@ export async function recover(
 		}
 		return count;
 	});
-	effects.publish(host);
 	if (reclaimed > 0) host.poke();
 	return reclaimed;
 }
@@ -224,9 +225,10 @@ async function wakeWaitersTx(
 	outcome: RunOutcome,
 	now: number,
 ): Promise<void> {
-	const selected = await tx.query<{ waiter_run_id: string; step_key: string }>(
+	const selected = await tx.query<{ waiter_run_id: string; step_key: string; kind: string }>(
 		`WITH cleared_signals AS (
 				DELETE FROM ${host.prefix}signal_waits WHERE run_id = $1
+				AND ($3 OR step_key NOT IN (SELECT step_key FROM ${host.prefix}journal WHERE run_id = $1))
 			), released AS (
 				DELETE FROM ${host.prefix}waiters
 				WHERE waiter_run_id = $1 OR (waiter_run_id, step_key) IN (
@@ -238,18 +240,28 @@ async function wakeWaitersTx(
 				SET status = 'queued', wake_at = NULL, waiting_signals_json = NULL, updated_at = $2
 				WHERE status = 'suspended' AND run_id <> $1 AND run_id IN (SELECT waiter_run_id FROM released)
 			)
-			SELECT waiter_run_id, step_key FROM released
-			WHERE target_run_id = $1 AND starts_with(step_key, 'wait_any_child:')`,
-		[targetRunId, now],
+			SELECT waiter_run_id, step_key, split_part(step_key, ':', 1) AS kind FROM released
+			WHERE target_run_id = $1 AND (starts_with(step_key, 'wait_child:') OR starts_with(step_key, 'wait_any_child:'))`,
+		[targetRunId, now, outcome.status === "completed"],
 	);
 	if (selected.rows.length) {
-		await tx.query(
-			`INSERT INTO ${host.prefix}journal (run_id, step_key, kind, status, value_json, created_at)
-			SELECT waiter_run_id, step_key, 'wait_any_child', 'ok', $2, $3
-			FROM jsonb_to_recordset($1::jsonb) AS selections(waiter_run_id text, step_key text)
-			ON CONFLICT (run_id, step_key) DO NOTHING`,
-			[JSON.stringify(selected.rows), JSON.stringify({ runId: targetRunId, outcome }), now],
+		const missing = await tx.query(
+			`WITH waits AS (
+				SELECT * FROM jsonb_to_recordset($1::jsonb) AS w(waiter_run_id text, step_key text, kind text)
+			), recorded AS (
+				INSERT INTO ${host.prefix}journal (run_id, step_key, kind, status, value_json, created_at)
+				SELECT waiter_run_id, step_key, kind, 'ok', CASE WHEN kind = 'wait_child' THEN $2 ELSE $3 END, $4
+				FROM waits ON CONFLICT (run_id, step_key) DO NOTHING
+				RETURNING run_id, step_key
+			)
+			SELECT 1 FROM waits w
+			WHERE EXISTS (SELECT 1 FROM ${host.prefix}runs WHERE run_id = w.waiter_run_id AND status = 'suspended')
+				OR (NOT EXISTS (SELECT 1 FROM recorded WHERE run_id = w.waiter_run_id AND step_key = w.step_key)
+					AND NOT EXISTS (SELECT 1 FROM ${host.prefix}journal WHERE run_id = w.waiter_run_id AND step_key = w.step_key))
+			LIMIT 1`,
+			[JSON.stringify(selected.rows), JSON.stringify(outcome), JSON.stringify({ runId: targetRunId, outcome }), now],
 		);
+		if (missing.rows.length) throw new Error("Could not record or wake a child wait");
 	}
 }
 

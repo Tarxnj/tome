@@ -1,10 +1,10 @@
 import { readRecordCursor, recordPageSize } from "./record-page.ts";
 import { updateSubmissionState } from "./transaction-views.ts";
-import { copyMetadata, readForkPolicy } from "./record-validation.ts";
+import { captureAppendOptions, copyMetadata, readForkPolicy } from "./record-validation.ts";
 import { requireStored } from "./require-stored.ts";
-import { detachOnce, ListenerSet, notifyObserver } from "@tome/spine/observer";
+import { detachOnce, ListenerSet, notifyObserver } from "@tome/kit/observer";
 import type { Usage } from "@tome/ai";
-import type { SnapshotSource } from "@tome/spine/state";
+import type { SnapshotSource } from "@tome/kit/state";
 import {
 	createApplicationTransactionScope,
 	useApplicationTransactionScope,
@@ -29,7 +29,7 @@ import type {
 	SignalBufferOutcome,
 	SubmissionStateStore,
 } from "./conversation-store.ts";
-import { copyJson, type JsonValue } from "@tome/spine/json";
+import { copyJson, type JsonValue } from "@tome/kit/json";
 import { EntryNotVisible } from "../errors.ts";
 import {
 	conversationId as parseConversationId,
@@ -549,14 +549,19 @@ export class MemoryConversationStore implements ConversationStore {
 		drafts: readonly EntryDraft[],
 		options?: AppendEntriesOptions,
 	): Promise<readonly EntryRecord[]> {
-		if (options?.idempotencyKey !== undefined) validateStorageKey(options.idempotencyKey, "Idempotency key");
-		if (options?.memo) validateStorageKey(options.memo.scopeKey, "Memo scope key");
-		if (options?.usage) validateStorageKey(options.usage.key, "Usage key");
-		this.#checkActive();
 		if (this.#pendingLocks > 0 && !this.#inSerializedWrite) {
 			const captured = snapshotAppend(drafts, options);
-			return this.#serialize(() => this.appendEntries(conversationId, captured.drafts, captured.options));
+			return this.#serialize(async () => this.#append(conversationId, captured.drafts, captured.options));
 		}
+		return this.#append(conversationId, drafts, captureAppendOptions(options));
+	}
+
+	#append(
+		conversationId: ConversationId,
+		drafts: readonly EntryDraft[],
+		options: AppendEntriesOptions | undefined,
+	): readonly EntryRecord[] {
+		this.#checkActive();
 		this.#records.requireConversation(conversationId);
 		const revision = this.#records.revision;
 		const key = options?.idempotencyKey === undefined ? undefined : `${conversationId}:${options.idempotencyKey}`;
@@ -565,15 +570,17 @@ export class MemoryConversationStore implements ConversationStore {
 		if (options?.expectedHead !== undefined || options?.summaryTail !== undefined) {
 			const currentHead = this.#records.latestHeadMarker(conversationId);
 			const edits = editsAfter(this.#records, conversationId, options.summaryTail);
-			if (isStaleHead(options.expectedHead, currentHead, drafts[0]?.head, edits)) return [];
+			const first = edits && drafts[0] ? { ...drafts[0] } : undefined;
+			if (isStaleHead(options.expectedHead, currentHead, first?.head, edits)) return [];
+			if (first) drafts = [first, ...drafts.slice(1)];
 		}
 		const created = this.#records.prepareEntries(conversationId, drafts, options?.now ?? Date.now());
-		const usage = options?.usage && { ...options.usage };
+		const usage = options?.usage;
 		const counters = usage
 			? requireStored(this.#records.usage.get(conversationId), "usage counters")[usage.bucket]
 			: undefined;
-		const nextUsage = usage && counters ? addUsage(counters.get(usage.key), cloneJson(usage.usage)) : undefined;
-		const memo = options?.memo && { ...options.memo };
+		const nextUsage = usage && counters ? addUsage(counters.get(usage.key), usage.usage) : undefined;
+		const memo = options?.memo;
 		const memoValue = memo
 			? copyJson(memo.makeValue(created.map(copyEntry)), { omitUndefinedProperties: true })
 			: undefined;

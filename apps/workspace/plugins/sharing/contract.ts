@@ -1,13 +1,12 @@
 import { Type, type Static } from "typebox";
+import { InvitationOptions, SharingNameSchema } from "./management-contract.js";
+export * from "./management-contract.js";
 
 const readAccess = Type.Enum(["read", "edit"]);
 const sharedActions = Type.Array(Type.Object({ id: Type.String(), label: Type.String() }));
 const role = Type.Enum(["viewer", "collaborator"]);
 const strict = { additionalProperties: false };
-export const InviteSchema = Type.Object(
-	{ name: Type.String({ trim: true, minLength: 1, maxLength: 48, pattern: "^[^\\p{Cc}\\p{Cf}]+$" }), role },
-	strict,
-);
+export const InviteSchema = Type.Object({ name: SharingNameSchema, role, ...InvitationOptions }, strict);
 const controls = Type.Enum(["none", "status", "stop"]);
 const history = Type.Enum(["none", "answers", "conversation"]);
 export const ChangeRoleSchema = Type.Object(
@@ -19,7 +18,10 @@ export const ChangeRoleSchema = Type.Object(
 	},
 	strict,
 );
-export const JoinSchema = Type.Object({ token: Type.String({ pattern: "^[A-Za-z0-9_-]{43}$" }) }, strict);
+export const JoinSchema = Type.Object(
+	{ token: Type.String({ pattern: "^[A-Za-z0-9_-]{43}$" }), name: Type.Optional(SharingNameSchema) },
+	strict,
+);
 const post = {
 	nonce: Type.String({ pattern: "^[a-zA-Z0-9_-]{16,64}$" }),
 	body: Type.String({ trim: true, minLength: 1, maxLength: 6000 }),
@@ -41,8 +43,11 @@ export const SessionGrantSchema = Type.Union([
 export type SessionGrant = Static<typeof SessionGrantSchema>;
 export type Invite = Static<typeof InviteSchema>;
 export const MemberSchema = Type.Object({
-	...InviteSchema.properties,
+	name: SharingNameSchema,
+	role,
 	effectiveRole: Type.Optional(role),
+	managed: Type.Optional(Type.Boolean()),
+	resourceOnly: Type.Optional(Type.Boolean()),
 	control: Type.Optional(controls),
 	history: Type.Optional(history),
 	id: Type.String(),
@@ -118,7 +123,9 @@ export const DiscussionReaderSchema = Type.Object({
 });
 export type DiscussionReader = Static<typeof DiscussionReaderSchema>;
 
-export type GuestDiscussion = Invite & {
+export type GuestDiscussion = Pick<Invite, "name" | "role"> & {
+	canManage?: boolean;
+	resourceOnly?: boolean;
 	messageQueue?: AgentRequest[];
 	canSteer?: boolean;
 	preview?: { id: string; access: ResourceAccess };

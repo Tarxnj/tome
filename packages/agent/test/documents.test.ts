@@ -1,6 +1,6 @@
 import { deferredDocumentCases } from "../../../test/deferred-document-cases.ts";
 import { assertPresent, expectPresent } from "../../../test/expect-present.ts";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { useApplicationTransactionScope } from "@tome/core/engine";
 import { Type } from "typebox";
 import { flushDeferredDocuments } from "../src/documents/index.ts";

@@ -1,4 +1,4 @@
-import { shortcutDefinition } from "@/lib/keyboard-shortcuts";
+import { shortcutDefinition } from "@tome/shared";
 import { useShortcuts } from "@/lib/use-shortcuts";
 import { useLabels } from "@/lib/language";
 import { MessageSquareQuoteIcon } from "@hugeicons/core-free-icons";

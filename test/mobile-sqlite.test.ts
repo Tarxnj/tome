@@ -1,3 +1,4 @@
+import { checkQueuedBindings } from "./sqlite-bindings.ts";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,8 +7,8 @@ import { createModels, fauxAssistantMessage, fauxProvider, fauxToolCall, Type } 
 import { SqliteDurableEngine } from "@tome/engine-sqlite";
 import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
-import { openExpoSqliteDatabase, type ExpoSqliteConnection } from "@tome/spine/sqlite/expo";
-import type { SqliteExecutor } from "@tome/spine/sqlite";
+import { openExpoSqliteDatabase, type ExpoSqliteConnection } from "@tome/kit/sqlite/expo";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
 
 function connection(path = ":memory:"): ExpoSqliteConnection {
 	const db = new DatabaseSync(path);
@@ -262,4 +263,8 @@ it("keeps the mobile connection read-only after a snapshot", async () => {
 	} finally {
 		await db.close();
 	}
+});
+
+it("captures queued byte bindings before the caller reuses a view", async () => {
+	await checkQueuedBindings(await open());
 });

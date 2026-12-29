@@ -1,6 +1,8 @@
+import { build as bundle } from "esbuild";
+import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { readFileSync, writeFileSync } from "node:fs";
-import { compressAsset } from "@tome/spine/compression";
+import { compressAsset } from "@tome/kit/compression";
 import { resolve } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -10,6 +12,42 @@ const serverPort = process.env.TOME_PORT ?? "4188";
 
 export default defineConfig({
 	plugins: [
+		{
+			name: "offline-shell-revision",
+			configureServer(server) {
+				server.middlewares.use((request, _response, next) => {
+					if (request.url === "/offline.js") request.url = "/src/offline.ts";
+					next();
+				});
+			},
+			async writeBundle({ dir }) {
+				if (!dir) return;
+				// The cached page must reconnect without fetching any application chunks.
+				await bundle({
+					entryPoints: [resolve(import.meta.dirname, "src/offline.ts")],
+					bundle: true,
+					platform: "browser",
+					outfile: resolve(dir, "offline.js"),
+					charset: "utf8",
+					minify: true,
+					target: "es2022",
+				});
+				const hash = createHash("sha256");
+				for (const name of ["offline.html", "offline.css", "offline.js", "tome-icon.png"])
+					hash.update(readFileSync(resolve(dir, name)));
+				const worker = resolve(dir, "phone-worker.js");
+				const body = readFileSync(worker, "utf8");
+				// A worker-only upgrade must not overwrite the previous worker's offline cache while installing.
+				hash.update(body);
+				writeFileSync(
+					worker,
+					body.replace(
+						'const shellRevision = "development";',
+						`const shellRevision = "${hash.digest("hex").slice(0, 20)}";`,
+					),
+				);
+			},
+		},
 		tailwindcss(),
 		react(),
 		{

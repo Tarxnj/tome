@@ -8,6 +8,7 @@ import {
 	approvalScope,
 	matchesApprovalRule,
 	approvalReason,
+	requiresManagedConfirmation,
 	BROWSER_INPUT_TOOLS,
 	READ_ONLY_TOOLS,
 } from "./policy.js";
@@ -316,6 +317,8 @@ export async function evaluateBeforeTool(
 			return ask(why, APP_SIGN_IN_SCOPE);
 		}
 	}
+	if (requiresManagedConfirmation(host.db.policy, call.name))
+		return ask("Your administrator requires confirmation for this action.", POLICY_CONFIRMATION_SCOPE);
 	if (policy?.kind === "ask") return ask(policy.reason, POLICY_CONFIRMATION_SCOPE);
 	if (rule?.decision === "allow") return allowDecision;
 	if (rule?.decision === "ask") return ask("Standing rule requires confirmation");

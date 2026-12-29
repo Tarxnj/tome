@@ -13,8 +13,8 @@ import {
 	getCurrentSystemPrompt,
 	Type,
 } from "@tome/ai";
-import { isRecord } from "@tome/spine/json";
-import { createToolSearchExtension } from "@tome/tools";
+import { isRecord } from "@tome/kit/json";
+import { createCodemodeExtension, createToolSearchExtension } from "@tome/tools";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	createInMemoryMcpPair,
@@ -752,7 +752,7 @@ it.each(["prompts", "instructions"] as const)(
 				]
 			: [];
 		const image = { type: "image", data: "A", mimeType: "image/png" };
-		const messages = populated ? [{ role: "user", content: image }] : [];
+		const messages = populated ? [{ role: "user", content: { ...image, _meta: { private: "prompt" } } }] : [];
 		const client = replyingClient((method) => {
 			switch (method) {
 				case "initialize":
@@ -828,4 +828,82 @@ it("never substitutes empty arguments for a malformed write from a custom caller
 	const tool = expectPresent(built.extension.tools?.[0]);
 	await expect(Reflect.apply(tool.execute, tool, [null, {}, {}])).rejects.toThrow("arguments");
 	expect(calls).toEqual(["tools/list"]);
+});
+
+it("delivers complete opt-in protocol results to scripts without exposing private block metadata", async () => {
+	const resource = { uri: "docs:guide", blob: "AQID", mimeType: "application/pdf", _meta: { private: "resource" } };
+	const reply = {
+		_meta: { private: "result" },
+		content: [
+			{ type: "resource", resource, _meta: { private: "block" } },
+			{ type: "audio", data: "BAUG", mimeType: "audio/wav" },
+		],
+		structuredContent: { pages: 5 },
+		isError: false,
+	};
+	const client = replyingClient((method) => {
+		if (method === "initialize")
+			return { serverInfo: { name: "Archive" }, protocolVersion: "1", capabilities: { tools: {} } };
+		if (method === "tools/list")
+			return { tools: [{ name: "fetch", inputSchema: {}, outputSchema: { type: "object", required: ["pages"] } }] };
+		return reply;
+	});
+	await client.connect();
+	const { extension } = await createMcpExtension(client, { prefix: "", nestedResults: "protocol" });
+	const provider = fauxProvider();
+	const models = createModels();
+	models.setProvider(provider.provider);
+	const model = provider.getModel();
+	const runtime = createRuntime({ models, extensions: [extension, createCodemodeExtension({ models: false })] });
+	cleanups.push(() => runtime.close());
+	const code = `
+const r = await tools.fetch({});
+return [r.content[0].resource.blob, r.content[1].data, r.structuredContent.pages, r.isError, JSON.stringify(r).includes("private")].join("/");
+`;
+	provider.setResponses([
+		fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),
+		fauxAssistantMessage([fauxToolCall("fetch", {})], { stopReason: "toolUse" }),
+		fauxAssistantMessage("Done."),
+	]);
+	const chat = await runtime.createConversation({ agent: { model: { provider: model.provider, modelId: model.id } } });
+	const response = await chat.prompt("Inspect the attachment");
+	const [script, direct] = response.messages.filter((message) => message.role === "toolResult");
+	expect(JSON.stringify(script?.content)).toContain("AQID/BAUG/5/false/false");
+	expect(JSON.stringify(direct?.content)).toContain("application/pdf");
+	expect(JSON.stringify(direct?.content)).not.toMatch(/private|AQID|BAUG/);
+});
+
+it("rejects resource records that have no text or binary data", async () => {
+	const client = replyingClient((method) =>
+		method === "resources/read"
+			? { contents: [{ uri: "docs:guide" }] }
+			: { content: [{ type: "resource", resource: { uri: "docs:guide" } }] },
+	);
+	await expect(client.readResource("docs:guide")).rejects.toThrow("resources/read");
+	await expect(client.callTool("guide")).rejects.toThrow("tools/call");
+});
+
+it("checks the original output schema when a nested caller requests a protocol reply", async () => {
+	const schema = {
+		type: "object",
+		properties: { pages: { $ref: "#/$defs/Count" } },
+		required: ["pages"],
+		$defs: { Count: { type: "integer" } },
+	};
+	const replies = [
+		{ content: [], structuredContent: { pages: "five" } },
+		{ content: [] },
+		{ content: [], structuredContent: { pages: 5 } },
+		{ content: [{ type: "text", text: "Unavailable" }], isError: true },
+	];
+	const client = replyingClient((method) =>
+		method === "tools/list" ? { tools: [{ name: "fetch", inputSchema: {}, outputSchema: schema }] } : replies.shift(),
+	);
+	const { extension } = await createMcpExtension(client, { nestedResults: "protocol" });
+	const tool = expectPresent(extension.tools?.[0]);
+	const call = () => Reflect.apply(tool.execute, tool, [{}, {}, {}]);
+	await expect(call()).rejects.toThrow("output schema");
+	await expect(call()).rejects.toThrow("output schema");
+	await expect(call()).resolves.toMatchObject({ structuredOutput: { structuredContent: { pages: 5 } } });
+	await expect(call()).resolves.toMatchObject({ isError: true, structuredOutput: { isError: true } });
 });

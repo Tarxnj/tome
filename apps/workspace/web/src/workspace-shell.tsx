@@ -1,7 +1,7 @@
 import { useShortcuts } from "@/lib/use-shortcuts";
 import { isPairedDevice } from "./lib/session-token";
 import { useLabels } from "@/lib/language";
-import { ResponseError } from "@tome/spine/client";
+import { ResponseError } from "@tome/kit/client";
 import { isModalOpen, useViewport } from "@/lib/use-viewport";
 import {
 	type Navigate,
@@ -17,7 +17,7 @@ import { useMessageRequest } from "../../plugins/chat/web/use-message-request";
 import { WorkspaceSurface } from "../../plugins/appearance/web/workspace-backdrop";
 import { pageExtensions } from "./extensions/pages";
 import { useProjectView, writeProjectView } from "../../plugins/workspace/web/project-view";
-import type { BootstrapData, ChannelSummary, ThinkingLevel } from "@tome/shared";
+import type { BootstrapData, ChannelSummary, CreateChannelInput } from "@tome/shared";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	Activity,
@@ -51,6 +51,7 @@ import { UiExtensionsProvider } from "../../plugins/extension-manager/web/ui-ext
 import { ExtensionPanel } from "../../plugins/extension-manager/web/extension-panel";
 import { ManagePlugins } from "./extensions/workspace-layers";
 import { workspaceControl } from "./extensions/workspace-context";
+import { guideChatStarted, SessionGuide } from "../../plugins/home/web/session-guide";
 import { HomePage, useHomeSession } from "../../plugins/home/web/home-page";
 
 const CommandPalette = workspaceControl(
@@ -376,8 +377,9 @@ function WorkspaceRouter() {
 
 	const data = bootstrapQuery.data;
 	const disabledApps = data.isolateWorkspaces ? [...(data.disabledApps ?? []), "projects"] : (data.disabledApps ?? []);
+	const administration = !isPairedDevice() || data.administration === true;
 	const pages = pageExtensions(t).filter(
-		(page) => !disabledApps.includes(page.app) && (!page.hostOnly || !isPairedDevice()),
+		(page) => !disabledApps.includes(page.app) && (!page.requiresAdministration || administration),
 	);
 	const skillsDisabled = data.disabledExtensions.includes("skills");
 	const chatSkills = skillsDisabled ? [] : data.skills;
@@ -403,31 +405,9 @@ function WorkspaceRouter() {
 		}
 	};
 
-	const handleStartChatFromHome = async (input: {
-		agentId: string;
-		content: string;
-		attachmentIds: string[];
-		skillSlug: string | null;
-		provider: string | null;
-		modelId: string | null;
-		thinkingLevel: ThinkingLevel | null;
-		approvalMode: ChannelSummary["approvalMode"];
-	}) => {
-		const res = await sendOpening(
-			null,
-			{
-				agentId: input.agentId,
-				profileId: active.id,
-				message: input.content,
-				attachmentIds: input.attachmentIds,
-				skillSlug: input.skillSlug,
-				provider: input.provider,
-				modelId: input.modelId,
-				thinkingLevel: input.thinkingLevel,
-				approvalMode: input.approvalMode,
-			},
-			api.createChannel,
-		);
+	const handleStartChatFromHome = async (input: CreateChannelInput) => {
+		const res = await sendOpening(null, { ...input, profileId: active.id }, api.createChannel);
+		guideChatStarted(active.id, res.channel.id);
 		await openCreatedChat(res.channel.id, true);
 	};
 
@@ -516,7 +496,13 @@ function WorkspaceRouter() {
 	const reset = workspaceId ? recover : undefined;
 
 	return (
-		<LayoutProvider projectId={projectId} view={view} disabled={disabledApps} pages={pages}>
+		<LayoutProvider
+			administration={administration}
+			projectId={projectId}
+			view={view}
+			disabled={disabledApps}
+			pages={pages}
+		>
 			<WorkspaceErrorBoundary path={pathname} recover={reset}>
 				<Suspense fallback={loadingPage}>
 					<ChatWorkspace
@@ -524,65 +510,71 @@ function WorkspaceRouter() {
 						info={{ profileId: active.id, projectId, workspaceId, channelId: channelId ?? null }}
 					>
 						<WorkspaceScope value={active}>
-							<WorkspaceSurface path={pathname}>
-								<WorkspaceNavigation
-									{...(data.discussions !== undefined && { discussions: data.discussions })}
-									agents={data.agents}
-									channels={active.chats}
-									navigate={navigate}
-									onDeleteChannel={(id) => void handleDeleteChannel(id)}
-									onNewChat={(agentId) => void handleNewChat(agentId)}
-									onCloseSettings={closeSettings}
-									onOpenPalette={() => setPaletteOpen(true)}
-									onOpenShortcuts={() => setShortcutsOpen(true)}
-									onPanelChange={setSidebarPanel}
-									onTogglePinChannel={(ch) => void handleTogglePin(ch)}
-									panel={sidebarPanel}
-									pathname={pathname}
-									pendingApprovalCount={data.pendingApprovals.length}
-								>
-									{chatError && (
-										<div
-											role="alert"
-											className="max-h-24 shrink-0 overflow-y-auto wrap-anywhere bg-destructive/10 px-3 py-2 text-center text-sm text-destructive"
-										>
-											{chatError}
-										</div>
-									)}
-									{reconnecting && (
-										<div
-											role="status"
-											className="shrink-0 bg-accent px-3 py-1.5 text-center text-xs font-medium text-foreground"
-										>
-											{t("Live updates paused. Reconnecting…")}
-										</div>
-									)}
-									<Activity mode={settingsTab ? "hidden" : "visible"}>
-										<WorkspaceErrorBoundary path={page} recover={reset} action={page !== "/" && backToHome}>
-											<Suspense fallback={loadingPage}>
-												<RouteContent path={page} render={renderPage} />
-											</Suspense>
-										</WorkspaceErrorBoundary>
-									</Activity>
-									{settingsTab && (
-										<WorkspaceErrorBoundary
-											path={pathname}
-											recover={reset}
-											action={<Button onClick={closeSettings}>{t("Close settings")}</Button>}
-										>
-											<Suspense fallback={loadingPage}>
-												<SettingsPage
-													data={data}
-													navigate={navigate}
-													tab={settingsTab}
-													onClose={closeSettings}
-													onOverview={route.overview}
-												/>
-											</Suspense>
-										</WorkspaceErrorBoundary>
-									)}
-								</WorkspaceNavigation>
-							</WorkspaceSurface>
+							<SessionGuide navigate={navigate}>
+								<WorkspaceSurface path={pathname}>
+									<WorkspaceNavigation
+										{...(data.discussions !== undefined && { discussions: data.discussions })}
+										agents={data.agents}
+										channels={active.chats}
+										navigate={navigate}
+										onDeleteChannel={(id) => void handleDeleteChannel(id)}
+										onNewChat={(agentId) => void handleNewChat(agentId)}
+										onCloseSettings={closeSettings}
+										onOpenPalette={() => setPaletteOpen(true)}
+										onOpenShortcuts={() => setShortcutsOpen(true)}
+										onPanelChange={setSidebarPanel}
+										onTogglePinChannel={(ch) => void handleTogglePin(ch)}
+										panel={sidebarPanel}
+										pathname={pathname}
+										pendingApprovalCount={data.pendingApprovals.length}
+									>
+										{chatError && (
+											<div
+												role="alert"
+												className="max-h-24 shrink-0 overflow-y-auto wrap-anywhere bg-destructive/10 px-3 py-2 text-center text-sm text-destructive"
+											>
+												{chatError}
+											</div>
+										)}
+										{reconnecting && (
+											<div
+												role="status"
+												className="shrink-0 bg-accent px-3 py-1.5 text-center text-xs font-medium text-foreground"
+											>
+												{t("Live updates paused. Reconnecting…")}
+											</div>
+										)}
+										<Activity mode={settingsTab ? "hidden" : "visible"}>
+											<WorkspaceErrorBoundary
+												path={page}
+												recover={reset}
+												action={page !== "/" && backToHome}
+											>
+												<Suspense fallback={loadingPage}>
+													<RouteContent path={page} render={renderPage} />
+												</Suspense>
+											</WorkspaceErrorBoundary>
+										</Activity>
+										{settingsTab && (
+											<WorkspaceErrorBoundary
+												path={pathname}
+												recover={reset}
+												action={<Button onClick={closeSettings}>{t("Close settings")}</Button>}
+											>
+												<Suspense fallback={loadingPage}>
+													<SettingsPage
+														data={data}
+														navigate={navigate}
+														tab={settingsTab}
+														onClose={closeSettings}
+														onOverview={route.overview}
+													/>
+												</Suspense>
+											</WorkspaceErrorBoundary>
+										)}
+									</WorkspaceNavigation>
+								</WorkspaceSurface>
+							</SessionGuide>
 						</WorkspaceScope>
 						<Suspense fallback={null}>
 							{paletteOpen && (

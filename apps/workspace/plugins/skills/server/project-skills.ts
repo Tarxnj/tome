@@ -1,22 +1,16 @@
-import { readdir } from "node:fs/promises";
+import { commandName, commandDirectory, projectCommands, commandFields } from "./project-commands.js";
 import { join } from "node:path";
 import type { Agent, ProjectSkill } from "@tome/shared";
 import type { TomeDb } from "../../../src/storage/database.js";
 import type { AgentContextValue } from "../../../src/agent-context.js";
-import { assertWithinWorkspace, sha256Hex } from "../../../src/security.js";
+import { sha256Hex } from "../../../src/security.js";
 import { readWorkspaceText } from "../../coding/server/read-text.js";
 
-const valid = /^[a-z0-9][a-z0-9-]{1,39}$/;
 function parseSkill(slug: string, text: string) {
 	const match = /^---\n([\s\S]*?)\n---[ \t]*\n([\s\S]+)$/.exec(text.replaceAll("\r\n", "\n"));
 	if (match?.[1] === undefined || match[2] === undefined) return;
-	const fields = new Map<string, string>();
-	for (const line of match[1].split("\n")) {
-		if (!line.trim() || line.trimStart().startsWith("#")) continue;
-		const field = /^([a-zA-Z0-9_-]+):[ \t]*(.*)$/.exec(line);
-		if (!field?.[1] || field[2] === undefined || fields.has(field[1])) return;
-		fields.set(field[1], field[2].trim().replace(/^(["'])(.*)\1$/, "$2"));
-	}
+	const fields = commandFields(match[1], "skills");
+	if (!fields) return;
 	const summary = fields.get("description");
 	const instructions = match[2].trim();
 	if (
@@ -31,8 +25,8 @@ function parseSkill(slug: string, text: string) {
 	return { summary, instructions };
 }
 async function projectFile(db: TomeDb, agent: Agent, channel: string | null, slug: string) {
-	if (!valid.test(slug)) return;
-	const path = join(agent.workspaceDir, ".agents", "skills", slug, "SKILL.md");
+	if (!commandName.test(slug)) return;
+	const path = join(commandDirectory(agent, "skills"), slug, "SKILL.md");
 	const raw = await readWorkspaceText(db, agent, channel, path, 65536);
 	if (!raw) return;
 	const parsed = parseSkill(slug, raw);
@@ -41,25 +35,13 @@ async function projectFile(db: TomeDb, agent: Agent, channel: string | null, slu
 }
 
 export async function reviewSkills(db: TomeDb, agent: Agent): Promise<ProjectSkill[]> {
-	if (db.isolateWorkspaces || agent.projectMachine || !agent.enabledTools.includes("read")) return [];
-	const root = join(agent.workspaceDir, ".agents", "skills");
-	try {
-		if (assertWithinWorkspace(agent.workspaceDir, root, db.sensitiveInternalPaths(), db) !== root) return [];
-	} catch {
-		return [];
-	}
-	const entries = await readdir(root, { withFileTypes: true }).catch((err: NodeJS.ErrnoException) => {
-		if (err.code === "ENOENT" || err.code === "ENOTDIR") return [];
-		throw err;
-	});
+	const slugs = await projectCommands(db, agent, "skills");
+	if (!slugs.length) return [];
 	const grants = new Map((await approved(db, agent.id)).map((r) => [r.slug, r.revision]));
 	const result: ProjectSkill[] = [];
-	for (const file of entries
-		.filter((e) => e.isDirectory() && valid.test(e.name))
-		.sort((a, b) => a.name.localeCompare(b.name))
-		.slice(0, 64)) {
-		const skill = await projectFile(db, agent, null, file.name);
-		if (skill) result.push({ ...skill, enabled: grants.get(file.name) === skill.revision });
+	for (const slug of slugs) {
+		const skill = await projectFile(db, agent, null, slug);
+		if (skill) result.push({ ...skill, enabled: grants.get(slug) === skill.revision });
 	}
 	return result;
 }

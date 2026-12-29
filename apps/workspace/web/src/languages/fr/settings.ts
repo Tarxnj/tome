@@ -1,4 +1,27 @@
 export default {
+	"Time limit (seconds)": "Durée maximale (secondes)",
+	"Memory limit (MiB)": "Mémoire maximale (Mio)",
+	"Save limits": "Enregistrer les limites",
+	"Limits apply to new scripts. Paused scripts keep their original limits.":
+		"Ces limites s’appliquent aux nouveaux scripts. Les scripts en pause conservent leurs limites initiales.",
+	"Managed by {administrator}": "Géré par {administrator}",
+	"your administrator": "votre administrateur",
+	"Administrator default": "Par défaut selon l’administrateur",
+	"Installation default": "Par défaut à l’installation",
+	"Personal setting": "Réglage personnel",
+	"Managed settings": "Paramètres gérés",
+	"Plugin settings": "Paramètres des extensions",
+	"Allow activity export": "Autoriser l’export de l’activité",
+	"Maximum activity rows": "Nombre maximal de lignes d’activité",
+	"Use default": "Utiliser la valeur par défaut",
+	"Some settings are supplied by {administrator}.": "Certains paramètres sont définis par {administrator}.",
+	"Managed settings update automatically. Locked controls cannot be changed here.":
+		"Les paramètres gérés se mettent à jour automatiquement. Vous ne pouvez pas y modifier les réglages verrouillés.",
+	"Reload managed settings": "Recharger les paramètres gérés",
+	"Managed configuration could not reload. The last accepted settings remain in effect.":
+		"Impossible de recharger la configuration gérée. Les derniers paramètres valides restent en vigueur.",
+	"Couldn’t load {language}. You can continue in English.":
+		"Impossible de charger {language}. Vous pouvez continuer en anglais.",
 	"{font} type": "Police : {font}",
 	"{mode} mode": "Mode {mode}",
 	"{motion} background": "Arrière-plan : {motion}",

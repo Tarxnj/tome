@@ -1,5 +1,7 @@
+import { prepareReview, reviewGrants, type ReviewGrants, type ReviewDelivery } from "../../git/server/agent-review.js";
 import { onMachine } from "../../execution/server/remote-workspace.js";
 import type { ExtensionHost } from "../../../src/extensions/host-context.js";
+import { readContextSources } from "./context-sources.js";
 import { prepareMessage } from "./prepare-message.js";
 import { previousMessage, requestHash } from "./message-receipts.js";
 import { restrictTools, AgentContextState, type AgentContextValue } from "../../../src/agent-context.js";
@@ -13,7 +15,7 @@ import {
 } from "@tome/shared";
 import { configureAgent, conversationId } from "@tome/agent";
 import type { ExecutionEnv } from "@tome/environments";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 import { channelPreview, initialChannelTitle, unavailableModel, type ChannelHost } from "./channel-lifecycle.js";
 
 export const lastGuestRequestKey = "workspace.lastGuestRequest";
@@ -28,12 +30,13 @@ export async function sendMessage(
 	input: SendMessageInput,
 	origin: MessageOrigin,
 	requestId?: string,
+	review?: ReviewDelivery,
 ) {
 	const channel = await host.db.getChannel(channelId);
 	if (!channel) throw new Error("Conversation not found.");
 	if (channel.movedTo) throw new Error(`Conversation transfer to ${channel.movedTo}. Open Devices to check delivery.`);
 	const guest = typeof origin === "object" ? origin.guest : undefined;
-	const hash = input.requestId ? requestHash(input) : undefined;
+	const hash = input.requestId ? requestHash(review ?? input) : undefined;
 	const previous = () =>
 		requestId && hash
 			? previousMessage(
@@ -67,7 +70,7 @@ export async function sendMessage(
 	if (!resolved) throw unavailableModel();
 
 	const currentCtx = await conv.readState(AgentContextState);
-	const assigned = onMachine(agent, currentCtx.machine);
+	const assigned = onMachine(host.db, agent, currentCtx.machine);
 	const permitted = restrictTools(
 		await host.workspace.availableTools(
 			assigned,
@@ -85,20 +88,40 @@ export async function sendMessage(
 		thinkingLevel: resolved.thinkingLevel,
 	};
 
-	const { draft, attachments, displayPreview } = await prepareMessage({
+	if (
+		review &&
+		(origin !== "user" ||
+			assigned.id !== review.project ||
+			assigned.workspaceDir !== review.folder ||
+			!permitted.includes("git_review"))
+	)
+		throw new HttpError(403, "Use a private local project chat with Read files and Git review enabled.");
+	const feedback = review && (await prepareReview(host.db, channelId, review));
+	const { draft, attachments, displayPreview, contextTools } = await prepareMessage({
 		db: host.db,
 		channel,
 		agent: assigned,
 		ctx: currentCtx,
-		input,
+		input: feedback ? { ...input, content: feedback.display } : input,
+		...(feedback && { reviewContext: feedback.content }),
 		owner: origin === "user",
 		...(guest !== undefined && { guest }),
 		...(requestId !== undefined && { requestId }),
 		...(hash && { requestHash: hash }),
 		skills: !host.disabled.has("skills"),
-		files: origin === "user" && !host.disabled.has("files"),
+		permitted,
+		readSources: (refs) =>
+			readContextSources(
+				host,
+				channelId,
+				refs,
+				host.auth.models.getModel(resolved.provider, resolved.modelId)?.input.includes("image") ?? false,
+			),
+		files: !review && origin === "user" && !host.disabled.has("files"),
 		remote: () => host.remote(agent, channel.runtimeConversationId),
 	});
+	// Keep only tools available both before and after asynchronous context resolution.
+	if (contextTools) config.activeTools = restrictTools(config.activeTools, contextTools);
 	const now = new Date().toISOString();
 	if (typeof origin === "object") await origin.authorize();
 	let fresh = false;
@@ -115,6 +138,15 @@ export async function sendMessage(
 			}),
 			{ forkPolicy: AgentContextState.forkPolicy },
 		);
+		if (review && feedback) {
+			const id = review.action.review;
+			await tx.updateState<ReviewGrants>(
+				conv.id,
+				reviewGrants.namespace,
+				(state) => ({ ...state, [id]: { ...state?.[id], ...feedback.grants } }),
+				{ forkPolicy: reviewGrants.forkPolicy },
+			);
+		}
 		if (guest) await tx.putState(conv.id, lastGuestRequestKey, guest, { forkPolicy: "initial" });
 		fresh = true;
 	});

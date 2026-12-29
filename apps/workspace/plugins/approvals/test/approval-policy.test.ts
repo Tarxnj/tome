@@ -105,6 +105,7 @@ describe("approval scope", () => {
 		["bash", { command: "git status" }],
 		["powershell", { command: "Get-Date" }],
 		["codemode", { code: "return 42" }],
+		["widget_action", { request: { widget: "seat-counter", name: "set", value: 5 } }],
 	] as const)("requires an exact %s grant and permits broad denials", (name, args) => {
 		const rule = {
 			agentId: "*",

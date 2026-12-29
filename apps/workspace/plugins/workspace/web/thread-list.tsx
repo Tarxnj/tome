@@ -1,6 +1,6 @@
 import { workspaceControl } from "@/extensions/workspace-context";
 import { useLabels, useLanguage } from "@/lib/language";
-import { isRecord } from "@tome/spine/json";
+import { isRecord } from "@tome/kit/json";
 import { Menu } from "@base-ui/react/menu";
 import { channelPath, channelSettingsPath } from "../../../web/src/lib/workspace-routes";
 import { readPreference, writePreference } from "@/lib/device-preferences";
@@ -189,7 +189,7 @@ export function ThreadList({
 						ref={focus}
 						aria-current={isCurrent ? "page" : undefined}
 						className={cn(
-							"flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-1.5 py-1 text-left cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+							"flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-1.5 py-1 text-start cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
 							actionMenu && "min-h-11",
 						)}
 						onClick={() => {
@@ -251,7 +251,7 @@ export function ThreadList({
 							handle={menu}
 							payload={ch.id}
 							aria-label={t("Actions for {name}", { name: title })}
-							className="absolute right-1 grid size-7 place-items-center rounded-md bg-sidebar text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover:opacity-100 group-focus-within:opacity-100 data-popup-open:opacity-100"
+							className="absolute end-1 grid size-7 place-items-center rounded-md bg-sidebar text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover:opacity-100 group-focus-within:opacity-100 data-popup-open:opacity-100"
 						>
 							<HugeiconsIcon icon={MoreHorizontalIcon} size={16} />
 						</Menu.Trigger>
@@ -275,22 +275,22 @@ export function ThreadList({
 		}
 		return Array.from(folders, ([id, rows]) => (
 			<details key={id} open className="group/folder relative mb-1">
-				<summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg pl-2 pr-9 py-1.5 text-sm text-sidebar-foreground/90 hover:bg-sidebar-accent max-md:min-h-11">
+				<summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg ps-2 pe-9 py-1.5 text-sm text-sidebar-foreground/90 hover:bg-sidebar-accent max-md:min-h-11">
 					<HugeiconsIcon icon={Folder01Icon} size={15} className="shrink-0 text-muted-foreground" />
 					<span className="truncate">{rows[0]?.agentName}</span>
-					<span className="ml-auto text-xs text-muted-foreground group-open/folder:hidden">{rows.length}</span>
+					<span className="ms-auto text-xs text-muted-foreground group-open/folder:hidden">{rows.length}</span>
 				</summary>
 				{enabled && !isolateWorkspaces && (
 					<button
 						type="button"
 						aria-label={t("Settings for {name}", { name: rows[0]?.agentName ?? "" })}
-						className="absolute top-0 right-0 grid size-11 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground md:size-8 md:opacity-0 group-hover/folder:opacity-100 group-focus-within/folder:opacity-100"
+						className="absolute top-0 end-0 grid size-11 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground md:size-8 md:opacity-0 group-hover/folder:opacity-100 group-focus-within/folder:opacity-100"
 						onClick={() => navigate(`/agent/${encodeURIComponent(id)}`)}
 					>
 						<HugeiconsIcon icon={Settings01Icon} size={15} />
 					</button>
 				)}
-				<div className="pl-6">{rowsFor(rows, rows[0]?.agentName ?? t("Projects"))}</div>
+				<div className="ps-6">{rowsFor(rows, rows[0]?.agentName ?? t("Projects"))}</div>
 			</details>
 		));
 	}
@@ -374,7 +374,7 @@ export function ThreadList({
 					<section key={group.label} className="space-y-0.5">
 						<h3 className="px-2 pb-1.5 text-[12px] font-medium text-muted-foreground">
 							{t(group.label)}
-							{group.label === "Needs you" && <span className="ml-2 text-warning">{group.items.length}</span>}
+							{group.label === "Needs you" && <span className="ms-2 text-warning">{group.items.length}</span>}
 						</h3>
 						{rowsFor(group.items, t(group.label))}
 					</section>

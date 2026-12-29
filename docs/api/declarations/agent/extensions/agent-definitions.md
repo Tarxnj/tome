@@ -71,7 +71,7 @@ Kind: function.
 export declare function defineTool<P extends object, D extends EngineJsonValue = JsonValue, C extends EngineJsonValue = JsonValue, Schema extends TSchema = TSchema>(tool: ToolRegistration<P, D, C, Schema>): ToolRegistration<P, D, C, Schema>;
 ```
 
-Referenced declarations: [`EngineJsonValue`](../../core/engine/durable-engine.md#symbol-enginejsonvalue), [`JsonValue`](../../spine/json.md#symbol-jsonvalue), [`ToolRegistration`](../tools/tool-execution.md#symbol-toolregistration).
+Referenced declarations: [`EngineJsonValue`](../../core/engine/durable-engine.md#symbol-enginejsonvalue), [`JsonValue`](../../kit/json.md#symbol-jsonvalue), [`ToolRegistration`](../tools/tool-execution.md#symbol-toolregistration).
 
 ## Symbol `section`
 

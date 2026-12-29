@@ -38,9 +38,17 @@ export function createSpanReporter(
 		extract(carrier) {
 			const trace = carrier?.["tome.trace"],
 				parent = carrier?.["tome.parent"];
-			if (trace && parent && /^[a-f0-9]{32}$/.test(trace) && /^[a-f0-9]{32}$/.test(parent))
-				return scope({ trace, id: parent });
-			return scope();
+			if (
+				typeof trace !== "string" ||
+				typeof parent !== "string" ||
+				!/^[a-f0-9]{32}$/.test(trace) ||
+				!/^[a-f0-9]{32}$/.test(parent)
+			)
+				return scope();
+			const position = { trace, id: parent };
+			const context = scope(position);
+			identifiers.set(context, position);
+			return context;
 		},
 	};
 	const reportError = (error: unknown) => notifyObserver(() => options.onError?.(error));

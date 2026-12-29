@@ -3,7 +3,8 @@ import { CommandSource, CommandText, ToolText } from "../../tools/web/tool-text"
 import { checkLabel, commandTools, isCommandTool, type TranscriptToolCall } from "@tome/shared";
 import { PencilEdit01Icon, CommandLineIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { lazy, Suspense, useRef, useLayoutEffect } from "react";
+import { lazy, Suspense } from "react";
+import { useFollowLatest } from "@/lib/use-follow-latest";
 import { fileChanges, isCompactDiff, portablePatch } from "./patches";
 import { CopyButton } from "@/components/copy-button";
 import { Badge } from "@/components/ui/primitives";
@@ -12,23 +13,13 @@ import type { ConversationPanel } from "@/extensions/session-panes";
 function CommandOutput({ text, live }: { text: string; live: boolean }) {
 	const t = useLabels();
 
-	const output = useRef<HTMLPreElement>(null);
-	const following = useRef(true);
-	useLayoutEffect(() => {
-		const node = output.current;
-		if (node && live && following.current && text) node.scrollTop = node.scrollHeight;
-	}, [text, live]);
+	const { contentRef } = useFollowLatest({ active: live, resume: 12 });
 	return (
 		<section className="file-preview" aria-label={t("Command output")}>
-			<pre
-				ref={output}
-				onScroll={(event) => {
-					const node = event.currentTarget;
-					following.current = node.scrollHeight - node.scrollTop - node.clientHeight <= 12;
-				}}
-				className="max-h-56 overflow-auto p-3 font-mono text-xs leading-relaxed text-foreground whitespace-pre-wrap break-all"
-			>
-				<CommandText text={text} live={live} />
+			<pre className="[overflow-anchor:none] max-h-56 overflow-auto p-3 font-mono text-xs leading-relaxed text-foreground whitespace-pre-wrap break-all">
+				<span ref={contentRef} className="block">
+					<CommandText text={text} live={live} />
+				</span>
 			</pre>
 		</section>
 	);

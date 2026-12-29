@@ -1,4 +1,4 @@
-import type { JsonValue } from "@tome/spine/json";
+import type { JsonValue } from "@tome/kit/json";
 import type { CompactionReason } from "../agents/agent-options.ts";
 import type { Entry, EntryRecord } from "./conversation-records.ts";
 import type { ToolDiagnostic } from "../tools/tool-execution.ts";

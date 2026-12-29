@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
 import { describe, expect, it } from "vitest";
 import { registerEnvConformance } from "../src/conformance/index.ts";
 import { NodeExecutionEnv } from "../src/node/index.ts";
@@ -19,7 +19,7 @@ registerEnvConformance(
 			await rm(cwd, { recursive: true, force: true, maxRetries: 5 });
 		}
 	},
-	{ listFiles: true, symlinks: process.platform !== "win32" },
+	{ createFile: true, listFiles: true, symlinks: process.platform !== "win32" },
 );
 
 it("reads work-tree ignore rules with a .git pointer and counts UTF-8 bytes", async () => {

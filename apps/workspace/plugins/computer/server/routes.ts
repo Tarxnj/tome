@@ -1,6 +1,6 @@
 import { handleComputerRequest } from "./requests.js";
 import type { AppExtension } from "../../../src/extensions/app-registry.js";
-import { safeDecodeParam } from "@tome/spine/http";
+import { safeDecodeParam } from "@tome/kit/http";
 export const computerApp: AppExtension = {
 	name: "computer",
 	toolGroups: ["browser"],

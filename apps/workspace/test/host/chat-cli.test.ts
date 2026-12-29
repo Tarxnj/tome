@@ -9,7 +9,7 @@ import { configureAgent, conversationId, defineExtension, defineTool } from "@to
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxThinking, fauxToolCall, getCurrentTools } from "@tome/ai";
 import { Type } from "typebox";
 import { it, expect, vi } from "vitest";
-import { launchTerminal } from "@tome/spine/terminal";
+import { launchTerminal } from "@tome/kit/terminal";
 import { createTomeServer } from "../../src/http/http-server.js";
 import { runCli } from "../../cli.js";
 import { startServer } from "./fixtures/test-server.js";
@@ -387,8 +387,8 @@ it("inspects and forks an existing read-only conversation through interactive co
 	}
 });
 
-vi.mock("@tome/spine/terminal", async (original) => ({
-	...(await original<typeof import("@tome/spine/terminal")>()),
+vi.mock("@tome/kit/terminal", async (original) => ({
+	...(await original<typeof import("@tome/kit/terminal")>()),
 	launchTerminal: vi.fn(),
 }));
 

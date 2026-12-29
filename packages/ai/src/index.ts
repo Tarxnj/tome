@@ -29,6 +29,7 @@ export type {
 export * from "./model-store.ts";
 export * from "./model-registry.ts";
 export * from "./cache-warming.ts";
+export * from "./prompt-cache-warmer.ts";
 export * from "./providers/faux.ts";
 export * from "./auth/context.ts";
 export * from "./auth/credential-store.ts";

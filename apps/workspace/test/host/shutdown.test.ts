@@ -1,6 +1,7 @@
 import { TomeDb } from "../../src/storage/database.js";
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink } from "node:fs/promises";
 import { request } from "node:http";
+import { Readable } from "node:stream";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
@@ -117,6 +118,40 @@ it("reports shutdown failures, releases ownership and drains once for concurrent
 		await rm(dataDir, { recursive: true, force: true });
 	}
 });
+
+it.each(["end", "error", "disconnected"])(
+	"stops once and releases the host when the desktop pipe reports %s",
+	async (event) => {
+		const dataDir = await mkdtemp(join(tmpdir(), "tome-pipe-"));
+		const pipe = new Readable({ read() {} });
+		if (event === "disconnected") pipe.destroy();
+		const input = vi.spyOn(process, "stdin", "get").mockReturnValue(pipe as typeof process.stdin);
+		const exit = vi.spyOn(process, "exit").mockImplementation(vi.fn<typeof process.exit>());
+		const log = vi.spyOn(console, "log").mockImplementation(() => {});
+		vi.stubEnv("TOME_HOST_LAUNCH", "desktop");
+		vi.stubEnv("TOME_DESKTOP_PIPE", "1");
+		try {
+			await runCli(["--data-dir", dataDir, "--port", "0"]);
+			if (event !== "disconnected") {
+				expect(exit).not.toHaveBeenCalled();
+				if (event === "error") pipe.destroy(new Error("Window closed"));
+				else pipe.push(null);
+			}
+			await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
+			expect(exit).toHaveBeenCalledOnce();
+			expect(pipe.listenerCount("end")).toBe(0);
+			expect(pipe.listenerCount("error")).toBe(0);
+			acquireServerLock(dataDir, 0).release();
+		} finally {
+			pipe.destroy();
+			input.mockRestore();
+			log.mockRestore();
+			exit.mockRestore();
+			vi.unstubAllEnvs();
+			await rm(dataDir, { recursive: true, force: true });
+		}
+	},
+);
 
 it.each([false, true])(
 	"handles stop signals from the ready message through tunnel cleanup (failure=%s)",

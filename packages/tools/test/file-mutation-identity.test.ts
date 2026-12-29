@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { FileError, NodeExecutionEnv, ok } from "@tome/environments";
-import { BACKGROUND_CONTEXT as context } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as context } from "@tome/kit/context";
 import { expect, test, vi } from "vitest";
 import { createWriteTool } from "../src/coding/write.ts";
 import { withFileMutationQueue } from "../src/coding/file-mutation-queue.ts";

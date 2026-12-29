@@ -1,4 +1,10 @@
-import { OperationQueue, type SqliteDatabase, type SqliteExecutor, type SqliteValue } from "@tome/spine/sqlite";
+import {
+	OperationQueue,
+	withSqliteBindings,
+	type SqliteDatabase,
+	type SqliteExecutor,
+	type SqliteValue,
+} from "@tome/kit/sqlite";
 import type { Database, Sqlite3Static } from "@sqlite.org/sqlite-wasm";
 
 export class BrowserDatabaseBusyError extends Error {
@@ -145,10 +151,11 @@ export function queuedDatabase(
 	return {
 		persistent: true,
 		exec: (sql) => schedule(() => commands.exec(sql)),
-		run: (sql, ...params) => schedule(() => commands.run(sql, ...params)),
-		runCounted: (sql, ...params) => schedule(() => commands.runCounted(sql, ...params)),
-		get: (sql, ...params) => schedule(() => commands.get(sql, ...params), "read"),
-		all: (sql, ...params) => schedule(() => commands.all(sql, ...params), "read"),
+		run: (sql, ...params) => withSqliteBindings(params, (args) => schedule(() => commands.run(sql, ...args))),
+		runCounted: (sql, ...params) =>
+			withSqliteBindings(params, (args) => schedule(() => commands.runCounted(sql, ...args))),
+		get: (sql, ...params) => withSqliteBindings(params, (args) => schedule(() => commands.get(sql, ...args), "read")),
+		all: (sql, ...params) => withSqliteBindings(params, (args) => schedule(() => commands.all(sql, ...args), "read")),
 		transaction: (callback) =>
 			schedule(async () => {
 				check();

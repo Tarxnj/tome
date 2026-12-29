@@ -43,6 +43,7 @@ export type {
 	RunId,
 	RunOutcome,
 	RunRecord,
+	RunSession,
 	RunState,
 	RunStartTransition,
 	RunTerminalParticipant,

@@ -123,4 +123,4 @@ The JSONL adapter preserves revisions and supports local observations and resume
 
 `pollIntervalMs` defaults to 200 for persistent sources and must be a positive integer. Memory sources use local invalidations without polling. Stop, abort, failed acquisition, listener failure and source failure detach listeners and cancel future polling. An already executing database read may finish after stop; its value is discarded. Backing adapters remain caller-owned unless the runtime's ownership options say otherwise.
 
-See the [public observation APIs](../../../docs/api/agent/README.md) and [spine cursor and watch contracts](../../../docs/api/spine/README.md) for exact types. This guide and the compiled declarations ship with `@tome/agent`.
+See the [public observation APIs](../../../docs/api/agent/README.md) and [kit cursor and watch contracts](../../../docs/api/kit/README.md) for exact types. This guide and the compiled declarations ship with `@tome/agent`.

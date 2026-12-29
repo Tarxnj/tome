@@ -4,8 +4,8 @@ import { stat } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import { McpSignInRequired } from "@tome/mcp/oauth";
 import { AppGrants, appFetch, reconnectDelay } from "./app-grants.js";
-import { isRecord } from "@tome/spine/json";
-import { HttpError } from "@tome/spine/http";
+import { isRecord } from "@tome/kit/json";
+import { HttpError } from "@tome/kit/http";
 import { appVersion } from "../../../src/app-paths.js";
 import {
 	defineExtension,
@@ -15,7 +15,7 @@ import {
 	type ToolPark,
 	type ToolRegistration,
 } from "@tome/agent";
-import { closeOnce, notifyObserver } from "@tome/spine/observer";
+import { closeOnce, notifyObserver } from "@tome/kit/observer";
 import {
 	HttpMcpTransport,
 	McpClient,

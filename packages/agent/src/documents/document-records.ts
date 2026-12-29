@@ -1,8 +1,9 @@
 import { validateStorageKey } from "../conversations/record-ids.ts";
-import { copyJson } from "@tome/spine/json";
+import { copyJson } from "@tome/kit/json";
 import type {
 	DocumentBody,
 	DocumentIdentity,
+	DocumentKeyPage,
 	DocumentQuery,
 	DocumentReader,
 	DocumentScope,
@@ -11,7 +12,11 @@ import type {
 } from "./document-contracts.ts";
 
 export function documentReader(storage: DocumentStorage): DocumentReader {
-	return { snapshot: storage.snapshot.bind(storage), scan: storage.scan.bind(storage) };
+	return {
+		snapshot: storage.snapshot.bind(storage),
+		scan: storage.scan.bind(storage),
+		...(storage.scanPage && { scanPage: storage.scanPage.bind(storage) }),
+	};
 }
 
 export function documentScopeId(scope: DocumentScope): string {
@@ -38,6 +43,13 @@ export function documentKey(identity: DocumentIdentity): string {
 	if (!identity.name.trim() || identity.name === "__proto__") throw new TypeError("Invalid document name");
 	if (identity.key !== "") validateStorageKey(identity.key, "Document key");
 	return JSON.stringify([identity.scope.kind, documentScopeId(identity.scope), identity.name, identity.key]);
+}
+
+export function captureDocumentPage({ scope, name, limit, after }: DocumentKeyPage): DocumentKeyPage {
+	if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError("Invalid document page limit");
+	const owner = { ...scope };
+	documentKey({ scope: owner, name, key: after === undefined ? "" : after });
+	return { scope: owner, name, limit, ...(after !== undefined && { after }) };
 }
 
 export function matchesDocument(record: StoredDocument, query: DocumentQuery): boolean {

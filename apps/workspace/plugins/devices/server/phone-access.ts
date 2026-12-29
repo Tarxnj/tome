@@ -1,14 +1,18 @@
+import { Type } from "typebox";
 import type { TunnelOptions } from "./workspace-tunnel.js";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { WebSocket } from "ws";
-import type { SqliteDatabase } from "@tome/spine/sqlite";
+import type { SqliteDatabase, SqliteExecutor } from "@tome/kit/sqlite";
 import type { DeviceSettings, PairedDevice, PairingCode } from "@tome/shared";
-import { HttpError, readRequestBody, readJsonBody, sendJson } from "@tome/spine/http";
+import { HttpError, readRequestBody, readJsonBody, sendJson } from "@tome/kit/http";
 import { pairingPage } from "./pairing-page.js";
 import { PhoneNotifications, type SendPhonePush } from "./phone-notifications.js";
-import { PairingCodes, credentialHash, parseCookieHeader, remoteOriginAllowed } from "@tome/spine/auth/node";
+import { PairingCodes, credentialHash, parseCookieHeader, remoteOriginAllowed } from "@tome/kit/auth/node";
 import type { SecretBox } from "../../../src/security.js";
+
+export const administrationChange = Type.Object({ administration: Type.Boolean() }, { additionalProperties: false });
+export type DeviceSession = { readonly device: string; readonly administration: boolean };
 
 export interface PhoneOptions {
 	tunnel?: TunnelOptions;
@@ -19,7 +23,9 @@ export interface PhoneOptions {
 	port?: number;
 	pushContact?: string;
 }
-const cookieName = "__Host-tome_app_device";
+export const deviceCookieName = "__Host-tome_app_device";
+export const deviceCookie = (token: string, seconds = year) =>
+	`${deviceCookieName}=${token}; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=${seconds}`;
 const pairing = (db: SqliteDatabase) => new PairingCodes(db, { table: "tome_app_pairing" });
 const year = 365 * 86400;
 const confirmationMs = 5 * 60_000;
@@ -33,9 +39,13 @@ export async function deviceSettings(
 	const pending = await pairing(db).pending();
 	const now = Date.now();
 	const rows = await db.all<
-		Omit<PairedDevice, "notifications" | "pending"> & { notifications: number; pending: number }
+		Omit<PairedDevice, "notifications" | "pending" | "administration"> & {
+			notifications: number;
+			pending: number;
+			administration: number;
+		}
 	>(
-		`SELECT id,name,created_at AS createdAt,subscription IS NOT NULL AS notifications, pending_until IS NOT NULL AS pending
+		`SELECT id,name,administration,created_at AS createdAt,subscription IS NOT NULL AS notifications, pending_until IS NOT NULL AS pending
 		FROM tome_app_devices WHERE ${activeDevice} ORDER BY created_at`,
 		now,
 		now,
@@ -47,6 +57,7 @@ export async function deviceSettings(
 		devices: rows.map((row) => ({
 			...row,
 			notifications: Boolean(row.notifications),
+			administration: row.administration === 1,
 			pending: Boolean(row.pending),
 		})),
 	};
@@ -66,16 +77,28 @@ export async function clearPairing(db: SqliteDatabase): Promise<void> {
 	}
 }
 
+export async function changeAdministration(db: SqliteDatabase, id: string, enabled: boolean) {
+	const changed = await db.get<{ id: string }>(
+		"UPDATE tome_app_devices SET administration=? WHERE id=? AND expires>? AND pending_until IS NULL RETURNING id",
+		Number(enabled),
+		id,
+		Date.now(),
+	);
+	if (!changed) throw new HttpError(409, "Choose a confirmed phone and try again.");
+}
+
 export async function forgetDevice(db: SqliteDatabase, id: string): Promise<void> {
 	await db.run("DELETE FROM tome_app_devices WHERE id=?", id);
 }
 
 export class PhoneAccess {
 	readonly #sockets = new Map<string, Set<WebSocket>>();
+	readonly #objectAccess = new WeakMap<WebSocket, boolean>();
 	private constructor(
 		readonly db: SqliteDatabase,
 		readonly origin: string,
 		readonly notifications: PhoneNotifications,
+		readonly account?: { route: string; name: string; proof: string },
 	) {}
 
 	static async open(
@@ -83,6 +106,7 @@ export class PhoneAccess {
 		secrets: SecretBox,
 		options: PhoneOptions,
 		send?: SendPhonePush,
+		account?: { route: string; name: string; proof: string },
 	): Promise<PhoneAccess> {
 		const url = new URL(options.origin);
 		if (url.protocol !== "https:" || url.origin !== options.origin.replace(/\/$/, "") || url.username || url.password)
@@ -94,32 +118,56 @@ export class PhoneAccess {
 		)
 			throw new Error("Use an HTTPS address or mailto address for TOME_PUSH_CONTACT.");
 		const now = Date.now();
+		if (account)
+			await db.transaction(async (tx) => {
+				const current = await tx.get<{ route: string }>("SELECT route FROM tome_app_owner_epoch WHERE id=1");
+				if (current?.route !== account.route) {
+					await tx.run("DELETE FROM tome_app_devices");
+					await tx.run("INSERT OR REPLACE INTO tome_app_owner_epoch(id,route) VALUES(1,?)", account.route);
+				}
+			});
 		await db.run("DELETE FROM tome_app_devices WHERE expires <= ? OR pending_until <= ?", now, now);
-		return new PhoneAccess(db, url.origin, await PhoneNotifications.open(db, secrets, contact, send));
+		return new PhoneAccess(db, url.origin, await PhoneNotifications.open(db, secrets, contact, send), account);
 	}
 
 	originAllowed(req: IncomingMessage): boolean {
-		return remoteOriginAllowed(req, this.origin);
+		return (
+			(!this.account || req.headers["x-tome-owner-proxy"] === this.account.proof) &&
+			remoteOriginAllowed(req, this.origin)
+		);
 	}
 
-	async identify(req: IncomingMessage): Promise<string | undefined> {
-		const token = parseCookieHeader(req.headers.cookie)[cookieName];
-		if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return;
-		const row = await this.db.get<{ id: string; pending_until: number | null }>(
-			"SELECT id,pending_until FROM tome_app_devices WHERE session_hash=? AND expires>?",
+	async identify(req: IncomingMessage): Promise<DeviceSession | undefined> {
+		const token = parseCookieHeader(req.headers.cookie)[deviceCookieName];
+		if (!token || !this.acceptsToken(token)) return;
+		const row = await this.db.get<{ id: string; pending_until: number | null; administration: number }>(
+			"SELECT id,pending_until,administration FROM tome_app_devices WHERE session_hash=? AND expires>?",
 			credentialHash(token),
 			Date.now(),
 		);
-		if (!row || row.pending_until === null) return row?.id;
+		if (!row) return;
+		if (row.pending_until === null) return { device: row.id, administration: row.administration === 1 };
 		const now = Date.now();
-		return (
-			await this.db.get<{ id: string }>(
-				`UPDATE tome_app_devices SET pending_until=NULL WHERE id=? AND ${activeDevice} RETURNING id`,
-				row.id,
-				now,
-				now,
-			)
-		)?.id;
+		const confirmed = await this.db.get<{ administration: number }>(
+			`UPDATE tome_app_devices SET pending_until=NULL WHERE id=? AND ${activeDevice} RETURNING administration`,
+			row.id,
+			now,
+			now,
+		);
+		return confirmed ? { device: row.id, administration: confirmed.administration === 1 } : undefined;
+	}
+
+	private acceptsToken(token: string) {
+		if (!this.account) return /^[A-Za-z0-9_-]{43}$/.test(token);
+		const prefix = `${this.account.route}.`;
+		return token.startsWith(prefix) && /^[A-Za-z0-9_-]{43}$/.test(token.slice(prefix.length));
+	}
+
+	async signInOwner(name: string) {
+		if (!this.account) throw new Error("No attached owner.");
+		const token = `${this.account.route}.${randomBytes(32).toString("base64url")}`;
+		await this.db.transaction((tx) => this.#addDevice(tx, name, credentialHash(token)));
+		return deviceCookie(token);
 	}
 
 	async issueCode(): Promise<PairingCode> {
@@ -128,18 +176,20 @@ export class PhoneAccess {
 	}
 
 	async #pair(code: string, name: string): Promise<string | undefined> {
-		return pairing(this.db).redeem(code, async (tx, sessionHash) => {
-			const now = Date.now();
-			await tx.run(
-				"INSERT INTO tome_app_devices(id,name,session_hash,expires,created_at,pending_until) VALUES (?,?,?,?,?,?)",
-				randomUUID(),
-				name,
-				sessionHash,
-				now + year * 1000,
-				new Date(now).toISOString(),
-				now + confirmationMs,
-			);
-		});
+		return pairing(this.db).redeem(code, (tx, hash) => this.#addDevice(tx, name, hash));
+	}
+
+	async #addDevice(tx: SqliteExecutor, name: string, hash: string) {
+		const now = Date.now();
+		await tx.run(
+			"INSERT INTO tome_app_devices(id,name,session_hash,expires,created_at,pending_until) VALUES (?,?,?,?,?,?)",
+			randomUUID(),
+			name,
+			hash,
+			now + year * 1000,
+			new Date(now).toISOString(),
+			now + confirmationMs,
+		);
 	}
 
 	async revoke(id: string): Promise<void> {
@@ -148,7 +198,15 @@ export class PhoneAccess {
 		this.#sockets.delete(id);
 	}
 
-	track(socket: WebSocket, id: string): void {
+	updateObjects(id: string, administration: boolean) {
+		for (const socket of this.#sockets.get(id) ?? []) {
+			const current = this.#objectAccess.get(socket);
+			if (current !== undefined && current !== administration) socket.terminate();
+		}
+	}
+
+	track(socket: WebSocket, id: string, administration?: boolean): void {
+		if (administration !== undefined) this.#objectAccess.set(socket, administration);
 		const sockets = this.#sockets.get(id) ?? new Set();
 		this.#sockets.set(id, sockets);
 		sockets.add(socket);
@@ -158,22 +216,33 @@ export class PhoneAccess {
 			sockets.delete(socket);
 			if (!sockets.size && this.#sockets.get(id) === sockets) this.#sockets.delete(id);
 		});
-		void this.db.get<{ expires: number }>("SELECT expires FROM tome_app_devices WHERE id=?", id).then(
-			(row) => {
-				if (!row) return socket.terminate();
-				const expire = () => {
-					if (!sockets.has(socket)) return;
-					const remaining = row.expires - Date.now();
-					if (remaining <= 0) return socket.terminate();
-					timer = setTimeout(expire, Math.min(remaining, 2_147_483_647)).unref();
-				};
-				expire();
-			},
-			() => socket.terminate(),
-		);
+		void this.db
+			.get<{ expires: number; administration: number }>(
+				"SELECT expires,administration FROM tome_app_devices WHERE id=?",
+				id,
+			)
+			.then(
+				(row) => {
+					if (!row || (administration !== undefined && administration !== (row.administration === 1)))
+						return socket.terminate();
+					const expire = () => {
+						if (!sockets.has(socket)) return;
+						const remaining = row.expires - Date.now();
+						if (remaining <= 0) return socket.terminate();
+						timer = setTimeout(expire, Math.min(remaining, 2_147_483_647)).unref();
+					};
+					expire();
+				},
+				() => socket.terminate(),
+			);
 	}
 
-	async authorize(req: IncomingMessage, res: ServerResponse, path: string): Promise<string | undefined> {
+	async authorize(
+		req: IncomingMessage,
+		res: ServerResponse,
+		path: string,
+		offerLogin = false,
+	): Promise<DeviceSession | undefined> {
 		// An identity provider may redirect here without the Strict session cookie.
 		if (
 			path === "/" &&
@@ -186,10 +255,10 @@ export class PhoneAccess {
 			return;
 		}
 		if (!this.originAllowed(req)) throw new HttpError(403, "This request came from another origin.");
-		const id = await this.identify(req);
-		if (path === "/pair" && req.method === "POST") {
+		const session = await this.identify(req);
+		if (path === "/pair" && req.method === "POST" && !this.account) {
 			const form = new URLSearchParams((await readRequestBody(req, 1024)).toString("utf8"));
-			if (id) {
+			if (session) {
 				res.writeHead(303, { location: "/", "cache-control": "no-store" });
 				res.end();
 				return;
@@ -198,19 +267,24 @@ export class PhoneAccess {
 			const name = (form.get("name") ?? "").trim();
 			const token = name && name.length <= 60 && /^\d{8}$/.test(code) ? await this.#pair(code, name) : undefined;
 			if (!token) {
-				pairingPage(res, "retry");
+				pairingPage(res, "retry", offerLogin);
 				return;
 			}
 			res.writeHead(303, {
 				location: "/",
 				"cache-control": "no-store",
-				"set-cookie": `${cookieName}=${token}; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=${year}`,
+				"set-cookie": deviceCookie(token),
 			});
 			res.end();
 			return;
 		}
-		if (!id) {
-			if (req.method === "GET" && !path.startsWith("/api/") && !path.startsWith("/ws/")) pairingPage(res);
+		if (!session) {
+			if (parseCookieHeader(req.headers.cookie)[deviceCookieName]) {
+				res.setHeader("set-cookie", deviceCookie("", 0));
+				res.setHeader("clear-site-data", '"storage"');
+			}
+			if (req.method === "GET" && !path.startsWith("/api/") && !path.startsWith("/ws/"))
+				pairingPage(res, "pair", offerLogin || !!this.account);
 			else
 				sendJson(
 					res,
@@ -220,21 +294,21 @@ export class PhoneAccess {
 				);
 			return;
 		}
+		const id = session.device;
 		if (path === "/api/device-session") {
 			if (req.method === "GET") {
 				const state = await this.db.get<{ subscribed: number }>(
 					"SELECT subscription IS NOT NULL AS subscribed FROM tome_app_devices WHERE id=?",
 					id,
 				);
-				sendJson(res, 200, { publicKey: this.notifications.publicKey, subscribed: Boolean(state?.subscribed) });
+				sendJson(res, 200, {
+					publicKey: this.notifications.publicKey,
+					subscribed: Boolean(state?.subscribed),
+					...(this.account && { owner: this.account.name }),
+				});
 			} else if (req.method === "DELETE") {
 				await this.revoke(id);
-				sendJson(
-					res,
-					200,
-					{ ok: true },
-					{ "set-cookie": `${cookieName}=; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=0` },
-				);
+				sendJson(res, 200, { ok: true }, { "set-cookie": deviceCookie("", 0), "clear-site-data": '"storage"' });
 			} else throw new HttpError(405, "Unsupported device operation.");
 			return;
 		}
@@ -247,7 +321,7 @@ export class PhoneAccess {
 		}
 		if (path.startsWith("/api/devices") || path === "/api/session")
 			throw new HttpError(403, "Manage pairing in Settings → Devices on the host.");
-		return id;
+		return session;
 	}
 
 	async close(): Promise<void> {

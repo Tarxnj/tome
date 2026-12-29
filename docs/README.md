@@ -52,7 +52,7 @@ Choose an [execution environment](../packages/environments/README.md) to run com
 | How do I save a ticket and its supervised chat together?       | [Task-owned conversations and application tables](task-owned-conversations.md)                                                                   |
 | How do I keep typed documents across sessions, forks, or jobs? | [Scoped documents](documents.md)                                                                                                                 |
 | How do I resume a read-only UI after disconnect?               | [Committed observations](../packages/agent/docs/observation.md)                                                                                  |
-| How do I use JSONL-backed storage?                             | [JSONL database contract](../packages/spine/docs/sqlite-jsonl.md)                                                                                |
+| How do I use JSONL-backed storage?                             | [JSONL database contract](../packages/kit/docs/sqlite-jsonl.md)                                                                                  |
 | How do I host the runtime in a browser worker?                 | [Browser runtime](../packages/browser/README.md)                                                                                                 |
 
 ## Operate and diagnose

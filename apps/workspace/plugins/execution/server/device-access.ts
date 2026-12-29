@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { lstatSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Type, type Static } from "typebox";
-import { readSchema } from "@tome/spine/schema";
+import { readSchema } from "@tome/kit/schema";
 
 const identity = Type.Object(
 	{

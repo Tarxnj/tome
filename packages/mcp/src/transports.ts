@@ -2,10 +2,10 @@ import { mcpEndpointProblem } from "./http-endpoint.ts";
 import { messageLimit } from "./message-reader.ts";
 import { EventCursor, InterruptedStream, isEventStream, readReply, responseChunks } from "./http-stream.ts";
 import { RequestHeaders } from "./request-headers.ts";
-import { isRecord } from "@tome/spine/json";
+import { isRecord } from "@tome/kit/json";
 import { cancelStream } from "@tome/ai/utils/abort";
-import { notifyObserver } from "@tome/spine/observer";
-import { raceWithAbort } from "@tome/spine/platform";
+import { notifyObserver } from "@tome/kit/observer";
+import { raceWithAbort } from "@tome/kit/platform";
 import {
 	MCP_STATELESS_VERSION,
 	type McpToolDefinition,
@@ -71,7 +71,7 @@ export type HttpMcpTransportOptions = {
 };
 
 export class HttpMcpTransport implements McpTransport {
-	readonly #routing = new RequestHeaders();
+	#routing = new RequestHeaders();
 	bindTools(tools: readonly McpToolDefinition[], report: (error: Error) => void) {
 		return this.#routing.bind(tools, report);
 	}
@@ -106,8 +106,10 @@ export class HttpMcpTransport implements McpTransport {
 	}
 
 	async start(): Promise<void> {
+		const previous = this.#sessionId || this.#protocolVersion ? this.#endSession() : undefined;
 		if (this.#lifetime.signal.aborted) this.#lifetime = new AbortController();
 		this.#closed = false;
+		await previous;
 	}
 
 	async #events(signal: AbortSignal, cursor: EventCursor) {
@@ -318,8 +320,15 @@ export class HttpMcpTransport implements McpTransport {
 		if (this.#closed) return;
 		this.#closed = true;
 		const lifetime = this.#lifetime;
+		await this.#endSession();
+		if (lifetime === this.#lifetime) this.onclose?.();
+	}
+
+	async #endSession() {
+		const lifetime = this.#lifetime;
 		const sessionId = this.#sessionId;
 		const version = this.#protocolVersion;
+		this.#routing = new RequestHeaders();
 		this.#sessionId = undefined;
 		this.#protocolVersion = undefined;
 		lifetime.abort();
@@ -346,6 +355,5 @@ export class HttpMcpTransport implements McpTransport {
 				if (lifetime === this.#lifetime) notifyObserver(() => this.onerror?.(transportError(error)));
 			}
 		}
-		if (lifetime === this.#lifetime) this.onclose?.();
 	}
 }

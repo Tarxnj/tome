@@ -1,6 +1,14 @@
 import { createModels, Type } from "@tome/ai";
 import { expect, it } from "vitest";
-import { createRuntime, defineExtension, defineTool, section, wrapSection, wrapTool } from "../src/index.ts";
+import {
+	createRuntime,
+	describePrompt,
+	defineExtension,
+	defineTool,
+	section,
+	wrapSection,
+	wrapTool,
+} from "../src/index.ts";
 
 it("applies section and tool wrappers and reports a wrapper that changes a section key", async () => {
 	const errors: unknown[] = [];
@@ -39,6 +47,25 @@ it("applies section and tool wrappers and reports a wrapper that changes a secti
 		expect(agent.sections.map((s) => s.key)).toEqual(["intro"]);
 		expect(agent.tools.find((t) => t.name === "note")?.description).toBe("Wrapped");
 		expect(errors.map(String)).toContain("Error: Wrapper renamed rules to other");
+		const observation = describePrompt(
+			[
+				{
+					role: "system",
+					timestamp: 1,
+					content: "Host note",
+					sections: { "system:0": "Reserved name", intro: "wrapped" },
+					toolsAdded: [{ name: "note", description: "Wrapped", parameters: { type: "object" } }],
+				},
+			],
+			agent,
+		);
+		expect(observation.sections.map((s) => s.key)).toEqual(["system:0_", "system:0", "intro"]);
+		expect(observation.extensions.find((e) => e.name === "wrappers")?.wraps).toEqual([
+			{ kind: "section", target: "intro" },
+			{ kind: "tool", target: "note" },
+		]);
+		expect(observation.tools[0]?.extension).toBe("wrappers");
+		expect(observation.sections.find((item) => item.key === "intro")?.extension).toBe("wrappers");
 		await conversation.configure({ disabledExtensions: ["wrappers"] });
 		expect((await conversation.agent()).sections.map((s) => s.key)).toEqual(["intro", "rules"]);
 	} finally {

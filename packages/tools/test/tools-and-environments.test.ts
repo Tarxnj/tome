@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createModels, fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall, Type } from "@tome/ai";
-import { BACKGROUND_CONTEXT as context } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as context } from "@tome/kit/context";
 import { getOrThrow, NodeExecutionEnv } from "@tome/environments";
 import { createRuntime, defineExtension, defineTool, ToolResultEntry } from "@tome/agent";
 import { describe, expect, it } from "vitest";

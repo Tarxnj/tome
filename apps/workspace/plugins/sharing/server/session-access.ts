@@ -1,4 +1,4 @@
-import type { SqliteDatabase, SqliteExecutor } from "@tome/spine/sqlite";
+import type { SqliteDatabase, SqliteExecutor } from "@tome/kit/sqlite";
 import {
 	AgentRequestSchema,
 	type AgentRequest,
@@ -10,7 +10,7 @@ import {
 } from "@tome/shared";
 import type { WorkspaceRuntime } from "../../../src/workspace-runtime.js";
 import type { AppContext } from "../../../src/extensions/app-registry.js";
-import { HttpError, parseSchema, readJsonBody, sendJson, type ApiRequest } from "@tome/spine/http";
+import { HttpError, parseSchema, readJsonBody, sendJson, type ApiRequest } from "@tome/kit/http";
 import { setResourceGrant } from "./resources.js";
 
 type Previews = AppContext["previews"];
@@ -20,7 +20,9 @@ const ended = () => new HttpError(401, "Access ended. Ask the owner for a new in
 export async function sessionRoster(db: SqliteExecutor, channel: string, previewId?: string) {
 	const now = Date.now();
 	const rows = await db.all<
-		Omit<Member, "joined" | "online" | "steer" | "blocked" | "preview"> & {
+		Omit<Member, "managed" | "resourceOnly" | "joined" | "online" | "steer" | "blocked" | "preview"> & {
+			managed: number;
+			resourceOnly: number;
 			joined: number;
 			online: number;
 			steer: number;
@@ -28,7 +30,7 @@ export async function sessionRoster(db: SqliteExecutor, channel: string, preview
 			preview: ResourceAccess | null;
 		}
 	>(
-		`SELECT m.id,m.name,m.role,coalesce(g.role,'viewer') AS effectiveRole,m.control,m.history,m.session_hash IS NOT NULL AS joined,m.expires,
+		`SELECT m.id,m.name,m.role, m.resource_extension IS NOT NULL AS resourceOnly, NOT m.direct AS managed,coalesce(g.role,'viewer') AS effectiveRole,m.control,m.history,m.session_hash IS NOT NULL AS joined,m.expires,
 		r.seen>? AS online,g.id IS NULL AS blocked,a.member IS NOT NULL AS steer,p.access AS preview
 		FROM tome_app_members m
 		LEFT JOIN tome_app_guest_access g ON g.id=m.id
@@ -41,8 +43,10 @@ export async function sessionRoster(db: SqliteExecutor, channel: string, preview
 		channel,
 		now,
 	);
-	return rows.map(({ joined, online, steer, blocked, preview, ...m }) => ({
+	return rows.map(({ joined, online, steer, blocked, preview, managed, resourceOnly, ...m }) => ({
 		...m,
+		...(managed && { managed: true }),
+		...(resourceOnly && { resourceOnly: true }),
 		joined: !!joined,
 		online: !!online && !blocked,
 		steer: !!steer,

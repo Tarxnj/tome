@@ -1,6 +1,8 @@
 # Set up automatic backups
 
-Use a private drive that supports atomic directory renames. Keep the original host and the recovery host on the same operating system and tome version. Only the host can change these settings.
+Use a private drive that supports atomic directory renames or [choose a remote folder](#back-up-to-a-remote-folder). Keep the original host and the recovery host on the same operating system and tome version.
+
+Set backup schedules and destinations on the host or on a [paired phone with workspace administration](phone.md#grant-workspace-administration). Restore a workspace and manage its key on the host.
 
 ## Choose what to save
 
@@ -13,6 +15,7 @@ The recovered host uses a private key file. You can opt into the system keychain
 | Projects outside tome's data folder                                                                                   | Back up these files separately. The encrypted database keeps their folder names.                                |
 | `master.key`                                                                                                          | Save an [exported recovery key](credential-storage.md) separately. A keychain reference cannot unlock a backup. |
 | Browser profiles, device pairings, invitations, remote machine settings and diagnostics                               | Set these up again on the new host.                                                                             |
+| [Additional workspace owners](security.md#additional-workspace-owners)                                                | Back up each owner's workspace separately. The primary backup excludes their data folders.                      |
 | Active browsers, terminals and processes                                                                              | Start new processes as needed.                                                                                  |
 
 A database snapshot records a committed SQLite state. Files can change independently. For a coordinated project checkpoint, pause external edits before you choose **Back up now**. Inspect any unfinished external action before resuming. If a service accepted a request before tome saved its result, a retry can repeat that request.
@@ -33,6 +36,26 @@ The default SQLite setting (`NORMAL`) can lose recent saves if the machine loses
 While the host runs, tome checks every five minutes. It also checks when it starts. Use **Back up now** to save sooner. An unchanged backup keeps its revision number. The displayed byte count covers new file content written during that check. It excludes the encrypted index and storage overhead.
 
 The host keeps the newest 48 revisions in `tome-recovery` under the folder you chose. Before deleting older revisions, tome checks that it can read the newest one with your key. If the check fails, tome leaves the older copies in place. Use a filesystem with hard links to share unchanged blocks across revisions. A filesystem without hard links can require a separate copy of unchanged blocks. **Turn off automatic backups** stops future checks and leaves existing revisions in place.
+
+## Back up to a remote folder
+
+Open **Settings → Data & Backup → Set up remote backups**. You can use a local backup and a remote backup together. Use a dedicated folder with a single writer.
+
+- For **Cloud folder (WebDAV)**, enter the HTTPS address of an existing private folder, your username and an app password. When you enable backups, tome checks authenticated directory listings, conditional writes and server-side copies. It reads back and removes the temporary test files. Avoid URLs with tokens. Redirects are refused.
+- For **SSH machine**, choose a trusted machine you have configured and enter the full path to an existing private folder. Use its real path, outside any project. The destination filesystem must support hard links. tome uses the configured SSH worker for the whole transfer.
+
+Choose a long, unique recovery passphrase of at least 16 characters. Save it offline. You will need that exact passphrase and access to the destination to recover your workspace. Export and store the original `master.key` separately for restoring saved sign-ins. Keep copies of external project folders. The remote folder never receives a separate copy of your host key.
+
+Choose a backup interval (1–1,440 minutes) and how many revisions to keep (1–1,000). Select **Start remote backups**. The host saves a first revision now and resumes the schedule when it restarts. Encrypted file blocks are stored before a revision is listed. tome retries a scheduled failure after a minute. Use **Verify backup** to fetch and authenticate the saved data. Before removing older revisions to meet your retention limit, the host verifies the latest revision. **Turn off remote backups** removes the schedule and its locally saved connection secrets. Existing remote revisions stay in place.
+
+Keep a separate copy of the remote folder’s `recovery-key` file. It contains settings that tome needs alongside your passphrase. If this file disappears or changes, tome reports an error when saving or verifying. Check that you connected the original folder. Restore its exact `recovery-key` file from your copy before retrying. To check your passphrase, review a revision on a fresh host.
+
+### Restore a remote revision
+
+1. Stop the original host. On the new computer, open **Settings → Data & Backup → Restore a workspace**. Choose the remote source and connect to the same folder. Choose **Find backups**.
+2. Pick a revision, enter the recovery passphrase and choose **Review backup**. The app downloads an encrypted copy to a private temporary folder. Keep enough free space for it and the restored files. Use a fresh host for this step. The running host refuses its own backup even if you plan to reset sign-ins.
+3. Choose the folder containing the exported `master.key`. If you lost that key, select **Restore without saved sign-ins**. The new copy will have a fresh key. You’ll need to sign in again. Connections to apps and external agents are disabled. Saved provider secrets, encrypted bot links and bot exchanges are removed from this copy. Review any credentials supplied by environment variables or extensions separately.
+4. [Choose the destination and reconnect projects](#from-the-desktop). The host checks the reviewed revision before creating the copy. Keep the source offline when you switch to the recovered host.
 
 ## Check the saved copy
 

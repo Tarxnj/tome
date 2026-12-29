@@ -1,9 +1,9 @@
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
 import { createModels } from "@tome/ai";
 import { createRuntime, InProcessEngine, ReplayTestEngine, readActiveCompactions, watchTaskTree } from "@tome/agent";
 import { agentLoop, contextCompaction } from "@tome/agent/workflows";
 import type { DurableEngine, WorkflowDefinition } from "@tome/core/engine";
-import { openNodeJsonlDatabase } from "@tome/spine/sqlite/jsonl/node";
+import { openNodeJsonlDatabase } from "@tome/kit/sqlite/jsonl/node";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

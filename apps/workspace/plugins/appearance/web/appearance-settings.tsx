@@ -1,5 +1,7 @@
+import { ManagedSetting } from "../../workspace/web/managed-settings";
 import { WorkspaceSetting, WorkspaceChoice } from "@/extensions/workspace-context";
 import { useLanguage, useLabels } from "@/lib/language";
+import { languagePacks, interfaceLanguages } from "@/languages/catalogs";
 import type { Label } from "@/languages/labels";
 import {
 	motions,
@@ -94,7 +96,7 @@ function SceneLevel({
 		>
 			<label className="text-sm font-medium">
 				{label}{" "}
-				<span className="float-right text-muted-foreground tabular-nums">
+				<span className="float-end text-muted-foreground tabular-nums">
 					{value}
 					{unit}
 				</span>
@@ -114,7 +116,7 @@ function SceneLevel({
 }
 
 export function AppearanceSettings() {
-	const { t, select, locale, failed, choice } = useLanguage();
+	const { t, select, locale, failed, failedLanguage, choice } = useLanguage();
 
 	const picker = useRef<HTMLInputElement>(null);
 	const [error, setError] = useState("");
@@ -201,7 +203,7 @@ export function AppearanceSettings() {
 				field="language"
 				label={t("Interface language")}
 				value={choice}
-				choices={["system", "en", "fr"]}
+				choices={["system", ...interfaceLanguages]}
 				onChange={select}
 			>
 				<label className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4 text-sm font-medium">
@@ -216,17 +218,25 @@ export function AppearanceSettings() {
 						<option lang="en" value="en">
 							English
 						</option>
-						<option lang="fr" value="fr">
-							Français
-						</option>
+						{Object.entries(languagePacks).map(([tag, pack]) => (
+							<option key={tag} lang={tag} value={tag}>
+								{pack.name}
+							</option>
+						))}
 					</select>
 				</label>
 			</WorkspaceChoice>
 			{failed && (
-				<p role="alert" className="text-sm text-destructive">
-					Couldn’t load Français. Choose English and try again.
-				</p>
+				<div role="alert" className="flex flex-wrap items-center justify-between gap-2">
+					<p className="text-sm text-destructive">
+						{t("Couldn’t load {language}. You can continue in English.", { language: failedLanguage })}
+					</p>
+					<Button variant="outline" onClick={() => window.location.reload()}>
+						{t("Reload tome")}
+					</Button>
+				</div>
 			)}
+
 			<ThemePicker />
 			<section aria-label={t("Chat preview")} className="chat-preview rounded-2xl border border-border bg-card p-5">
 				<WorkspaceBackdrop sample surface="chat" />
@@ -239,7 +249,7 @@ export function AppearanceSettings() {
 				</p>
 				<div
 					data-chat-message="user"
-					className="mt-3 ml-auto w-fit rounded-2xl bg-accent px-4 py-2 text-conversation text-foreground"
+					className="mt-3 ms-auto w-fit rounded-2xl bg-accent px-4 py-2 text-conversation text-foreground"
 				>
 					{t("Show me the highlights.")}
 				</div>
@@ -267,25 +277,27 @@ export function AppearanceSettings() {
 				<Choice field="motion" title={t("Background motion")} choices={motions} value={motion} select={setMotion} />
 
 				<div>
-					<WorkspaceChoice
-						field="mode"
-						label={t("Mode")}
-						choices={modes.map((m) => m.id)}
-						value={theme}
-						onChange={setTheme}
-					>
-						<fieldset>
-							<legend className="mb-2 text-sm font-semibold">{t("Mode")}</legend>
-							<div className="appearance-options">
-								{modes.map(({ id, label, icon }) => (
-									<button key={id} type="button" aria-pressed={theme === id} onClick={() => setTheme(id)}>
-										<HugeiconsIcon icon={icon} size={16} />
-										{t(label)}
-									</button>
-								))}
-							</div>
-						</fieldset>
-					</WorkspaceChoice>
+					<ManagedSetting field="theme">
+						<WorkspaceChoice
+							field="mode"
+							label={t("Mode")}
+							choices={modes.map((m) => m.id)}
+							value={theme}
+							onChange={setTheme}
+						>
+							<fieldset>
+								<legend className="mb-2 text-sm font-semibold">{t("Mode")}</legend>
+								<div className="appearance-options">
+									{modes.map(({ id, label, icon }) => (
+										<button key={id} type="button" aria-pressed={theme === id} onClick={() => setTheme(id)}>
+											<HugeiconsIcon icon={icon} size={16} />
+											{t(label)}
+										</button>
+									))}
+								</div>
+							</fieldset>
+						</WorkspaceChoice>
+					</ManagedSetting>
 					{themeSyncFailed && (
 						<p className="mt-2 text-sm text-muted-foreground" role="status">
 							{t("This mode changed here, but the host couldn’t save it. Select it again to retry.")}
@@ -347,11 +359,11 @@ export function AppearanceSettings() {
 					{palette && (
 						<button
 							type="button"
-							className="flex items-center gap-2 text-left text-sm font-medium wrap-anywhere"
+							className="flex items-center gap-2 text-start text-sm font-medium wrap-anywhere"
 							onClick={() => installPalette(null)}
 						>
 							<span className="size-5 shrink-0 rounded-full bg-primary" />
-							{t("Remove")} {palette.name}
+							{t("Remove {name}", { name: palette.name })}
 						</button>
 					)}
 					<Button size="sm" variant="outline" onClick={() => picker.current?.click()}>

@@ -38,4 +38,4 @@ Kind: function.
 export declare function requireConversation<T extends ToolRegistration>(runtime: AgentRuntime<T>, id: ConversationId, context?: Context): Promise<Conversation<T>>;
 ```
 
-Referenced declarations: [`AgentRuntime`](agent-runtime.md#symbol-agentruntime), [`Context`](../../spine/context/index.md#symbol-context), [`Conversation`](agent-runtime.md#symbol-conversation), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`ToolRegistration`](../tools/tool-execution.md#symbol-toolregistration).
+Referenced declarations: [`AgentRuntime`](agent-runtime.md#symbol-agentruntime), [`Context`](../../kit/context/index.md#symbol-context), [`Conversation`](agent-runtime.md#symbol-conversation), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`ToolRegistration`](../tools/tool-execution.md#symbol-toolregistration).

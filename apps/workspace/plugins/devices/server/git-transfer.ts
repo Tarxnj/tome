@@ -5,7 +5,7 @@ import { mkdtemp, readFile, writeFile, rm, stat, lstat, mkdir, realpath } from "
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { Type, type Static } from "typebox";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 
 const limit = 10 * 1024 * 1024;
 const exec = promisify(execFile);
@@ -42,11 +42,10 @@ export const GitSnapshot = Type.Object({
 	),
 });
 type GitTransferSnapshot = Static<typeof GitSnapshot>;
-function fail(): never {
-	throw new HttpError(
-		409,
-		"Use a local Git project on a branch with a commit, regular files only, up to 512 new files and a 10 MiB transfer.",
-	);
+function fail(
+	message = "Use a local Git project on a branch with a commit, regular files only, up to 512 untracked files and a 10 MiB transfer.",
+): never {
+	throw new HttpError(409, message);
 }
 function filePath(root: string, path: string) {
 	if (
@@ -58,8 +57,14 @@ function filePath(root: string, path: string) {
 		fail();
 	return join(root, path);
 }
-async function checkTree(cwd: string) {
-	if (/(?:^|\0)(120000|160000) /.test(String(await git(cwd, "ls-files", "-s", "-z")))) fail();
+async function checkIndex(cwd: string) {
+	const entries = String(await git(cwd, "ls-files", "--stage", "-v", "-z"));
+	for (const entry of entries.split("\0")) {
+		if (!entry) continue;
+		if (/^[a-zS] /.test(entry))
+			fail("Check hidden files and clear assume-unchanged or skip-worktree before moving this project.");
+		if (!/^H 100(?:644|755) [a-f0-9]{40} 0\t/.test(entry)) fail();
+	}
 }
 export async function captureGit(folder: string): Promise<GitTransferSnapshot> {
 	const cwd = await realpath(folder);
@@ -69,8 +74,12 @@ export async function captureGit(folder: string): Promise<GitTransferSnapshot> {
 		if ((await realpath(top)) !== cwd) fail();
 		const branch = String(await git(cwd, "branch", "--show-current")).trimEnd();
 		const head = String(await git(cwd, "rev-parse", "--verify", "HEAD")).trim();
-		if (!branch || head.length !== 40 || String(await git(cwd, "ls-files", "-u"))) fail();
-		await checkTree(cwd);
+		if (!branch || head.length !== 40) fail();
+		if (String(await git(cwd, "rev-parse", "--is-shallow-repository")).trim() !== "false")
+			fail("Use a complete Git checkout. A shallow clone cannot transfer the full branch history.");
+		if (/(?:^|\0)(120000|160000) /.test(String(await git(cwd, "ls-tree", "-r", "-z", head))))
+			fail("The current commit contains a symbolic link or submodule. Use a commit with regular files only.");
+		await checkIndex(cwd);
 		const names = String(await git(cwd, "ls-files", "--others", "--exclude-standard", "-z"))
 			.split("\0")
 			.filter(Boolean);
@@ -81,6 +90,7 @@ export async function captureGit(folder: string): Promise<GitTransferSnapshot> {
 		if (size > limit) fail();
 		const diff = [
 			"diff",
+			"--unified=3",
 			"--binary",
 			"--no-ext-diff",
 			"--no-textconv",
@@ -110,7 +120,8 @@ export async function captureGit(folder: string): Promise<GitTransferSnapshot> {
 			edits: edits.toString("base64"),
 			files,
 		};
-	} catch {
+	} catch (error) {
+		if (error instanceof HttpError) throw error;
 		return fail();
 	} finally {
 		await rm(tmp, { recursive: true, force: true });
@@ -130,11 +141,11 @@ export async function restoreGit(cwd: string, s: GitTransferSnapshot) {
 			await git(cwd, "-c", "fetch.fsckObjects=true", "fetch", "--no-tags", pack, "HEAD");
 			if (String(await git(cwd, "rev-parse", "FETCH_HEAD")).trim() !== s.head) fail();
 			await git(cwd, "read-tree", s.head);
-			await checkTree(cwd);
+			await checkIndex(cwd);
 			await git(cwd, "reset", "--hard", s.head);
 			for (const [value, flags] of [
 				[s.index, ["--index"]],
-				[s.edits, []],
+				[s.edits, ["--intent-to-add"]],
 			] as const) {
 				if (!value) continue;
 				if (/^new (?:file )?mode (?:120000|160000)$/m.test(Buffer.from(value, "base64").toString())) fail();
@@ -142,7 +153,7 @@ export async function restoreGit(cwd: string, s: GitTransferSnapshot) {
 				await writeFile(patch, value, "base64");
 				await git(cwd, "apply", "--whitespace=nowarn", ...flags, patch);
 			}
-			await checkTree(cwd);
+			await checkIndex(cwd);
 			for (const file of s.files) {
 				const path = filePath(cwd, file.path);
 				let parent = cwd;

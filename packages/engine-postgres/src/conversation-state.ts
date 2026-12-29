@@ -9,7 +9,7 @@ import {
 import { entryAt } from "./entry-history.ts";
 import type { PgStateRow } from "./conversation-records.ts";
 import type { Usage } from "@tome/ai";
-import { cloneJson, parseJson, type JsonValue } from "@tome/spine/json";
+import { cloneJson, parseJson, type JsonValue } from "@tome/kit/json";
 import { writeOne, type PostgresExecutor } from "./database.ts";
 import { readIdempotency, writeIdempotency } from "./idempotency.ts";
 import type { StoreHost } from "./store-host.ts";

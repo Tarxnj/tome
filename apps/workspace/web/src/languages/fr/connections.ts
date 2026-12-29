@@ -1,4 +1,12 @@
 export default {
+	"Loading {name}…": "Chargement de {name}…",
+	"Review text from {name} before adding it to your draft.":
+		"Vérifiez le texte de {name} avant de l’ajouter à votre brouillon.",
+	"Preview sends these inputs to {name}.": "L’aperçu envoie ces données à {name}.",
+	"Uses {variables} from this file.": "Utilise les variables {variables} de ce fichier.",
+	"Following work on {name}": "Suivi du travail sur {name}",
+	"Waiting for {name}…": "En attente de {name}…",
+	"Copy an idle chat to {name}": "Copier un chat inactif vers {name}",
 	"{count} available tools": "{count} outils disponibles",
 	"1 available tool": "1 outil disponible",
 	"A2A Agents (": "Agents A2A (",
@@ -16,7 +24,6 @@ export default {
 	Automatic: "Automatique",
 	"Base URL or Agent Card URL": "URL de base ou de la fiche d’agent",
 	"Bearer token (optional)": "Jeton d’accès (facultatif)",
-	"before adding it to your draft.": "avant de l’ajouter à votre brouillon.",
 	"Browser couldn’t return?": "Impossible de revenir à tome ?",
 	"Browser sign-in": "Connexion par navigateur",
 	"Cancel sign-in": "Annuler la connexion",
@@ -57,7 +64,6 @@ export default {
 	"Connection type": "Type de connexion",
 	"Continue to {name}": "Continuer vers {name}",
 	"Copy Agent Card URL": "Copier l’URL de la fiche d’agent",
-	"Copy an idle chat to": "Copier une discussion inactive vers",
 	"Copy callback address": "Copier l’adresse de retour",
 	"Copy chat": "Copier une discussion",
 	"Copy sign-in link": "Copier le lien de connexion",
@@ -82,11 +88,9 @@ export default {
 	"Find by task ID": "Rechercher par identifiant de tâche",
 	"Finish sign-in": "Terminer la connexion",
 	"Finish signing in with your browser": "Terminez la connexion dans le navigateur",
-	"Following work on": "Suivi sur",
 	"for an AI agent with this callback address.": "pour un agent d’IA avec cette adresse de retour.",
 	"For project chats, select both the profile and the project.":
 		"Pour les discussions d’un projet, sélectionnez le profil et le projet.",
-	"from this file.": "depuis ce fichier.",
 	"Get a token from GitHub": "Obtenir un jeton sur GitHub",
 	"Google sign-in requests read-only access.": "La connexion Google demande un accès en lecture seule.",
 	"Host default": "Par défaut sur l’hôte",
@@ -99,7 +103,6 @@ export default {
 	"Keep the client secret out of this field.": "N’indiquez pas le secret du client dans ce champ.",
 	"Leave both fields blank to use the host’s settings and clear any saved registration.":
 		"Laissez les deux champs vides pour utiliser les réglages de l’hôte et effacer l’enregistrement précédent.",
-	Loading: "Chargement",
 	"Local command (stdio)": "Commande locale (stdio)",
 	"Local stdio": "Commande locale stdio",
 	"Look up a resource": "Rechercher une ressource",
@@ -124,7 +127,6 @@ export default {
 	"Preparing sign-in…": "Préparation de la connexion…",
 	"Preview prompt": "Aperçu de la consigne",
 	"Preview resource": "Aperçu de la ressource",
-	"Preview sends these inputs to": "L’aperçu envoie ces valeurs à",
 	"Profile:": "Profil :",
 	"Project:": "Projet :",
 	prompts: "des consignes",
@@ -160,7 +162,6 @@ export default {
 	Review: "Vérifier",
 	"Review one server before connecting. The file stays on this device.":
 		"Vérifiez un serveur avant de le connecter. Le fichier reste sur cet appareil.",
-	"Review text from": "Vérifiez le texte de",
 	"Save and connect": "Enregistrer et connecter",
 	"Saving keeps workspace access, cancels pending tool requests and clears saved approvals for this app.":
 		"L’enregistrement conserve les accès, annule les demandes en attente et efface les approbations mémorisées pour cette application.",
@@ -211,8 +212,6 @@ export default {
 	"Use shorter values to open this resource.": "Saisissez des valeurs plus courtes pour ouvrir cette ressource.",
 	"Use the full return address from this sign-in attempt.":
 		"Utilisez l’adresse de retour complète de cette tentative de connexion.",
-	Uses: "Utilise",
-	"Waiting for": "En attente de",
 	"What should this agent do?": "Que doit faire cet agent ?",
 	"with this callback address.": "avec cette adresse de retour.",
 	"Working folder": "Dossier de travail",

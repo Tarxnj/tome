@@ -31,7 +31,7 @@ export declare function detectSupportedImageMimeType(bytes: Uint8Array): string 
 
 Kind: function.
 
-[Source declaration](../../../../packages/images/src/image-format.ts#L54).
+[Source declaration](../../../../packages/images/src/image-format.ts#L56).
 
 ```ts
 export declare function detectSupportedImageMimeTypeOf(source: ByteSource): Promise<string | undefined>;
@@ -43,7 +43,7 @@ Referenced declarations: [`ByteSource`](image-format.md#symbol-bytesource).
 
 Kind: function.
 
-[Source declaration](../../../../packages/images/src/image-format.ts#L76).
+[Source declaration](../../../../packages/images/src/image-format.ts#L78).
 
 ```ts
 export declare function imageDimensions(bytes: Uint8Array, mimeType: string): {

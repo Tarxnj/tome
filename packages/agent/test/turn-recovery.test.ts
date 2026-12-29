@@ -1,5 +1,5 @@
 import { fauxAssistantMessage, fauxThinking, fauxToolCall } from "@tome/ai";
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
 import { expect, it, vi } from "vitest";
 import { expectPresent } from "../../../test/expect-present.ts";
 import { InProcessEngine, type AgentStreamEvent } from "../src/index.ts";

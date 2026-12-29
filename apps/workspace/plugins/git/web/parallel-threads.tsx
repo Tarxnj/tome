@@ -115,8 +115,12 @@ export function ParallelThreads({
 				{launch.data ? (
 					<div className="space-y-2">
 						<p role="status" className="text-sm">
-							{t("Started")} {launch.data.filter((r) => !r.error).length} {t("of")} {launch.data.length}{" "}
-							{launch.data.length === 1 ? "thread" : "threads"}
+							{t(
+								launch.data.length === 1
+									? "Started {count} of {total} thread"
+									: "Started {count} of {total} threads",
+								{ count: launch.data.filter((r) => !r.error).length, total: launch.data.length },
+							)}
 						</p>
 						{launch.data.map((row) => (
 							<div key={row.key} className="rounded-lg border p-2 text-sm">

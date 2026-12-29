@@ -1,4 +1,4 @@
-import { useLabels } from "@/lib/language";
+import { useLanguage, useLabels } from "@/lib/language";
 import { WorkspaceFilesPane } from "../../workspace/web/workspace-files";
 import { LiveScreenPane } from "./live-browser";
 import type { Agent } from "@tome/shared";
@@ -20,7 +20,7 @@ const LiveTerminalPane = lazy(async () => ({
 }));
 
 function ActivityLogPane({ agentId }: { agentId: string }) {
-	const t = useLabels();
+	const { t, locale } = useLanguage();
 
 	const activityQuery = useQuery({
 		queryKey: ["computer-activity", agentId],
@@ -74,7 +74,7 @@ function ActivityLogPane({ agentId }: { agentId: string }) {
 								</Badge>
 							) : null}
 							<span className="text-[10px] text-muted-foreground">
-								{formatClockTime(new Date(entry.at).toISOString())}
+								{formatClockTime(new Date(entry.at).toISOString(), locale)}
 							</span>
 						</div>
 					</div>

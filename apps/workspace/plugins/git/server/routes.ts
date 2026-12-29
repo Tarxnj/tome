@@ -1,3 +1,4 @@
+import { canAdministerWorkspace } from "../../../src/extensions/app-registry.js";
 import { randomUUID } from "node:crypto";
 import { patchOptions, commands, withVerification } from "./revision.js";
 import { existsSync } from "node:fs";
@@ -7,7 +8,7 @@ import { completedWork } from "./completed-work.js";
 import { AgentIdSchema, GitAction, WorktreeAction, trySchema } from "@tome/shared";
 import { definePlugin } from "../../../src/extensions/v1.js";
 import { assertSafeWorkspaceDir } from "../../../src/security.js";
-import { HttpError, parseSchema, readJsonBody, sendJson } from "@tome/spine/http";
+import { HttpError, parseSchema, readJsonBody, sendJson } from "@tome/kit/http";
 import { ReviewActionSchema, ReviewSelectionSchema } from "../review-contract.js";
 import { initializeReviews, reviews } from "./reviews.js";
 
@@ -19,10 +20,11 @@ export const gitApp = definePlugin({
 		await initializeReviews(db.sqlite);
 		const changing = new Set<string>();
 		return {
-			async handle({ url, method, device, req, res }) {
+			async handle(request) {
+				const { req, res, url, method } = request;
 				const route = url.pathname.match(/^\/api\/projects\/([^/]+)\/git(\/reviews)?$/);
 				if (!route?.[1] || !trySchema(AgentIdSchema, route[1]).success) return false;
-				if (device) throw new HttpError(403, "Use the host for repository actions.");
+				if (!canAdministerWorkspace(request)) throw new HttpError(403, "Use the host for repository actions.");
 				const channel = url.searchParams.get("channel");
 				if (channel !== null && (await db.getChannel(channel))?.agentId !== route[1])
 					throw new HttpError(404, "Conversation unavailable.");
@@ -44,9 +46,13 @@ export const gitApp = definePlugin({
 				if (route[2]) {
 					if (!channel) throw new HttpError(400, "Open a conversation to review changes.");
 					const review = reviews(db.sqlite, { project: project.id, channel, folder });
-					if (method === "POST")
-						sendJson(res, 200, await review.act(parseSchema(ReviewActionSchema, await readJsonBody(req, 32768))));
-					else if (method === "GET") {
+					if (method === "POST") {
+						const action = parseSchema(ReviewActionSchema, await readJsonBody(req, 32768));
+						if (action.kind === "send") {
+							await runtime.sendReview(channel, { project: project.id, folder, action });
+							sendJson(res, 200, await review.open(action.review));
+						} else sendJson(res, 200, await review.act(action));
+					} else if (method === "GET") {
 						const id = url.searchParams.get("id");
 						const file = url.searchParams.get("file");
 						const base = url.searchParams.get("base");
@@ -121,20 +127,12 @@ export const gitApp = definePlugin({
 						}
 						return true;
 					}
-					const repo = await status();
 					const path = url.searchParams.get("file");
 					if (!path) {
-						sendJson(res, 200, await withVerification(db, folder, repo));
+						sendJson(res, 200, await withVerification(db, folder, await status()));
 						return true;
 					}
-					if (url.searchParams.has("snapshot") && url.searchParams.get("snapshot") !== repo.snapshot)
-						throw new HttpError(409, "Revision changed. Refresh the file list.");
-					const staged = url.searchParams.get("staged") === "1";
-					const file = repo.files.find(
-						(entry) => entry.path === path && (staged ? entry.index : entry.worktree) !== ".",
-					);
-					if (!file) throw new HttpError(404, "Change no longer available.");
-					const patch = await diff(file, staged);
+					const patch = await diff(path, url.searchParams.get("staged") === "1", url.searchParams.get("snapshot"));
 					sendJson(res, 200, { patch });
 					return true;
 				}
@@ -186,7 +184,9 @@ export const gitApp = definePlugin({
 						return true;
 					}
 					if (action.kind === "commit") {
-						if (!repo.files.some((file) => file.index !== "."))
+						if (repo.files.some((file) => file.conflict))
+							throw new HttpError(409, "Resolve all conflicts before committing.");
+						if (!repo.merging && !repo.files.some((file) => file.index !== "."))
 							throw new HttpError(409, "Stage files to commit first.");
 						await git("commit", "-m", action.message);
 					} else {
@@ -201,7 +201,25 @@ export const gitApp = definePlugin({
 						if (action.kind === "stage") {
 							if (overlapsAnotherPath && file.worktree !== "D")
 								throw new HttpError(409, "Stage the deleted paths first.");
-							await git("add", ...(file.worktree === "D" ? ["-u"] : []), "--", file.path);
+							if (file.conflict) {
+								await git(
+									"--no-replace-objects",
+									"diff",
+									...patchOptions,
+									"--check",
+									"HEAD",
+									"--",
+									file.path,
+								).catch(() => {
+									throw new HttpError(
+										409,
+										"Check for conflict markers or whitespace errors with git diff --check HEAD.",
+									);
+								});
+								if ((await status()).snapshot !== repo.snapshot)
+									throw new HttpError(409, "Repository changed. Refresh and review again.");
+							}
+							await git("add", ...(file.conflict || file.worktree === "D" ? ["-u"] : []), "--", file.path);
 						} else if (overlapsAnotherPath) {
 							if (file.index !== "A") throw new HttpError(409, "Unstage the added paths first.");
 							await git("rm", "--cached", "--", file.path);

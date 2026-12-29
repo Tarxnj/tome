@@ -1,8 +1,9 @@
+import type { DocumentSelection } from "@/extensions/conversation-views";
 import { useLabels } from "@/lib/language";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ArrowLeft01Icon, MoreHorizontalIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { documentAgent, trySchema, type NoteChange, type NoteGroup } from "@tome/shared";
+import { mentionName, documentAgent, trySchema, type NoteChange, type NoteGroup } from "@tome/shared";
 import { Button, Modal } from "@/components/ui/primitives";
 import { cn } from "@/lib/class-names";
 import { DocumentTitle, documentPermissions } from "./document-list";
@@ -17,6 +18,7 @@ export default function LiveDocument({
 	id,
 	group,
 	guest,
+	attach,
 	busy,
 	problem,
 	change,
@@ -26,6 +28,7 @@ export default function LiveDocument({
 	id: string;
 	group: NoteGroup | undefined;
 	guest: boolean;
+	attach: DocumentSelection["attach"];
 	busy: boolean;
 	problem: string;
 	change: (input: NoteChange) => Promise<void>;
@@ -69,7 +72,7 @@ export default function LiveDocument({
 						title={t("Back to notes")}
 						onClick={back}
 					>
-						<HugeiconsIcon icon={ArrowLeft01Icon} size={18} aria-hidden="true" />
+						<HugeiconsIcon icon={ArrowLeft01Icon} className="rtl:-scale-x-100" size={18} aria-hidden="true" />
 					</Button>
 				)}
 				{!guest && (
@@ -78,7 +81,7 @@ export default function LiveDocument({
 					</h2>
 				)}
 				{frame && (
-					<div className="ml-auto flex items-center gap-0.5 rounded-lg bg-secondary/60 p-0.5">
+					<div className="ms-auto flex items-center gap-0.5 rounded-lg bg-secondary/60 p-0.5">
 						{[false, true].map((preview) => (
 							<button
 								key={String(preview)}
@@ -289,6 +292,27 @@ export default function LiveDocument({
 							? t("Last edit by {name}", { name: frame.author })
 							: t("New document")}
 					</span>
+					{owner && attach && !read && agent !== "none" && view?.hasSelection && (
+						<Button
+							size="sm"
+							variant="outline"
+							disabled={!enabled}
+							onClick={() => {
+								const source = session.current?.selection();
+								if (source)
+									attach({
+										kind: "Passage",
+										id: source.id,
+										version: source.version,
+										passage: source.passage,
+										name: mentionName(source.title),
+										start: 0,
+									});
+							}}
+						>
+							{t("Attach passage")}
+						</Button>
+					)}
 					<span role="status" className="shrink-0">
 						{frame.access === "read" || recovering
 							? t("Read only")

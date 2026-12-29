@@ -19,6 +19,18 @@ export const { createTestHost } = scratch
 	? await import("../../src/extensions/testing.ts")
 	: await import("@tome/server/v1/testing");
 
+export function useSshFixture(machine, root) {
+	const { TOME_MACHINES, TOME_MACHINE_ROOTS } = process.env;
+	process.env.TOME_MACHINES = machine;
+	if (root) process.env.TOME_MACHINE_ROOTS = JSON.stringify({ [machine]: root });
+	else delete process.env.TOME_MACHINE_ROOTS;
+	return () => {
+		for (const [key, value] of Object.entries({ TOME_MACHINES, TOME_MACHINE_ROOTS }))
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
+	};
+}
+
 function savePage(stats) {
 	if (stats) writeFileSync(join(scratch, `${randomUUID()}.page.json`), stats);
 }

@@ -1,9 +1,9 @@
-import type { Context } from "@tome/spine/context";
+import type { Context } from "@tome/kit/context";
 import { assertToolControl, readToolRecord } from "./tool-receipts.ts";
 import { CALL_IDENTITY, copyArguments, needsCallIdentity, toolMemoKey } from "./tool-input.ts";
 import type { ToolResultMessage } from "@tome/ai";
 import { claimToolStep, toolStepStarted } from "./tool-step-claims.ts";
-import { copyJson } from "@tome/spine/json";
+import { copyJson } from "@tome/kit/json";
 import type { AgentState } from "../agents/agent-options.ts";
 import { addToolsToAgent, AGENT_STATE_NS } from "../agents/resolve-agent.ts";
 import {
@@ -78,6 +78,7 @@ export function createToolActivities(
 				const reject = async (rawResult: ToolExecutionResult) => {
 					const prepared = await prepareToolResult({
 						host,
+						agent,
 						conversationId: convId,
 						runId: actCtx.runId,
 						signal: actCtx.signal,
@@ -200,6 +201,7 @@ export function createToolActivities(
 								);
 					const prepared = await prepareToolResult({
 						host,
+						agent,
 						conversationId: convId,
 						runId: actCtx.runId,
 						signal: actCtx.signal,
@@ -286,6 +288,7 @@ export function createToolActivities(
 
 				const finalResult = await prepareToolResult({
 					host,
+					agent,
 					conversationId: convId,
 					runId: actCtx.runId,
 					signal: actCtx.signal,

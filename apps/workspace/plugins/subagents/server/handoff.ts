@@ -4,13 +4,12 @@ import type { TomeDb } from "../../../src/storage/database.js";
 import { matchesApprovalRule } from "../../approvals/server/policy.js";
 import { readWorkspaceText } from "../../coding/server/read-text.js";
 import { requireWork } from "../../execution/server/machine-work.js";
-import { machines } from "../../execution/server/machines.js";
 import { createRemoteFile } from "../../execution/server/remote-transfer.js";
-import { remotePath, remoteRoot } from "../../execution/server/remote-workspace.js";
+import { remotePath } from "../../execution/server/remote-workspace.js";
 
 export async function carryReport(db: TomeDb, source: Agent, channelId: string, machine: string, path: string) {
-	const root = remoteRoot(machine);
-	const targets = machines();
+	const root = db.ssh.root(machine);
+	const targets = db.ssh.targets();
 	const target = targets.get(machine);
 	if (!root || !target || db.isolateWorkspaces || machine === source.projectMachine)
 		throw new Error("Choose a different configured machine with a workspace.");
@@ -22,7 +21,7 @@ export async function carryReport(db: TomeDb, source: Agent, channelId: string, 
 	const from = source.projectMachine;
 	await requireWork(db, source.id, machine);
 	if (from) await requireWork(db, source.id, from);
-	const current = from && remoteRoot(from) ? targets.get(from)?.environment(source.workspaceDir) : undefined;
+	const current = from && db.ssh.root(from) ? targets.get(from)?.environment(source.workspaceDir) : undefined;
 	const destination = target.environment(root);
 	try {
 		const text = await readWorkspaceText(

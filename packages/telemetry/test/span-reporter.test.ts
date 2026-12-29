@@ -33,6 +33,24 @@ it("correlates nested work across independent reporters, drops late completions 
 	expect(rows).toHaveLength(3);
 });
 
+it("forwards an extracted parent through a relay without creating an extra span", async () => {
+	const reports: FinishedSpan[] = [];
+	const recorder = () => createSpanReporter({ epoch: () => 1, report: (_, span) => reports.push(span) });
+	const sender = recorder();
+	const relay = recorder();
+	const receiver = recorder();
+	const initial = await sender.startSpan({ name: "submit" }, (span) => sender.propagation.inject(span));
+	const parent = relay.propagation.extract({ ...initial, unrelated: "private" });
+	const forwarded = relay.propagation.inject(parent);
+	await receiver.propagation.extract(forwarded).startSpan({ name: "work" }, () => undefined);
+	expect(reports).toHaveLength(2);
+	expect(reports[1]?.trace).toBe(reports[0]?.trace);
+	expect(reports[1]?.parent).toBe(reports[0]?.id);
+	expect(forwarded).toEqual(initial);
+	expect(forwarded).not.toBe(relay.propagation.inject(parent));
+	expect(relay.propagation.inject(relay.propagation.extract({}))).toBeUndefined();
+});
+
 it("treats delivery failures as diagnostic failures and does not accept arbitrary remote fields", async () => {
 	const issues: unknown[] = [];
 	const recorder = createSpanReporter({

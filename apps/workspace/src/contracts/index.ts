@@ -19,7 +19,7 @@ export * from "../../plugins/agents/profile-color.js";
 export * from "../../plugins/tools/tool-names.js";
 export * from "../../plugins/providers/provider-catalog.js";
 export * from "../../plugins/connections/app-presets.js";
-export { readSchema, trySchema } from "@tome/spine/schema";
+export { readSchema, trySchema } from "@tome/kit/schema";
 export * from "../../plugins/devices/contract.js";
 export * from "../../plugins/sharing/contract.js";
 export * from "../../plugins/notes/contract.js";

@@ -104,7 +104,7 @@ export default function ProjectsPage(props: ProjectPage) {
 							type="button"
 							key={project.id}
 							onClick={() => navigate(`/projects/${project.id}`)}
-							className="flex w-full cursor-pointer items-center gap-3 px-4 py-4 text-left hover:bg-accent/60"
+							className="flex w-full cursor-pointer items-center gap-3 px-4 py-4 text-start hover:bg-accent/60"
 						>
 							<HugeiconsIcon icon={Folder01Icon} size={19} className="shrink-0 text-muted-foreground" />
 							<span className="min-w-0 flex-1">
@@ -115,7 +115,7 @@ export default function ProjectsPage(props: ProjectPage) {
 								</span>
 							</span>
 							{project.paused && <Badge variant="warning">{t("Paused")}</Badge>}
-							<HugeiconsIcon icon={ArrowRight01Icon} size={15} />
+							<HugeiconsIcon icon={ArrowRight01Icon} className="rtl:-scale-x-100" size={15} />
 						</button>
 					))}
 				</PageRows>

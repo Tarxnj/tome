@@ -1,5 +1,5 @@
-import { randomUUID } from "@tome/spine/platform";
-import type { SnapshotSource } from "@tome/spine/state";
+import { randomUUID } from "@tome/kit/platform";
+import type { SnapshotSource } from "@tome/kit/state";
 import {
 	assertRunId,
 	persistedTaskGraph,

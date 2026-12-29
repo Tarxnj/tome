@@ -1,4 +1,4 @@
-import type { JsonValue } from "@tome/spine/json";
+import type { JsonValue } from "@tome/kit/json";
 import type { RunTerminalScope } from "@tome/core/engine";
 import type { Static, TSchema } from "typebox";
 import type { ConversationId } from "../conversations/record-ids.ts";
@@ -37,6 +37,11 @@ export type DocumentQuery = {
 	readonly name?: string;
 	readonly includeRetired?: boolean;
 };
+/** One collection in ascending key order. An omitted boundary includes the empty document key. */
+export type DocumentKeyPage = Pick<DocumentIdentity, "scope" | "name"> & {
+	readonly after?: string;
+	readonly limit: number;
+};
 /** Storage operations for reading an individual snapshot or scanning a collection. */
 export interface DocumentReader {
 	snapshot(
@@ -44,6 +49,8 @@ export interface DocumentReader {
 		options?: { readonly atSequence?: number; readonly expectedIncarnation?: number },
 	): Promise<StoredDocument | undefined>;
 	scan(query?: DocumentQuery): Promise<readonly StoredDocument[]>;
+	/** Return up to limit current, non-retired records strictly after the given key. */
+	scanPage?(page: DocumentKeyPage): Promise<readonly StoredDocument[]>;
 }
 /** Adds atomic read-modify-write operations to the document reader. */
 export interface DocumentStorage extends DocumentReader {

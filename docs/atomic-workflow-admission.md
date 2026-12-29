@@ -6,7 +6,7 @@ Await every operation inside `store.transaction()`. The admission result becomes
 ```ts
 import { Type } from "typebox";
 import { defineDocument, documentLifecycle, SqliteConversationStore } from "@tome/agent";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { SqliteDurableEngine } from "@tome/engine-sqlite";
 
 const request = defineDocument({
@@ -65,7 +65,7 @@ The engine dispatches the workflow after commit. The example waits for its outco
 Use the same underlying `SqliteDatabase` connection for the store and engine. Observation wrappers preserve its identity.
 Separate connections to one file are different transaction owners.
 Store and engine table prefixes can differ. Admission writes to the selected engine's configured prefix.
-Transaction handles expire after the callback's transaction finishes.
+Finish all work that uses a transaction handle before returning from the callback. Validation closes registration, including while a storage adapter waits for a lease check or a journal write. A failed check or staged write prevents commit effects even if the adapter catches the exception. [Adapter contract](../packages/core/README.md)
 
 For PostgreSQL, supply [the same adapter](../packages/engine-postgres/README.md#share-application-writes) to the store and engine. Use the bound conversation and document APIs. A second pool wrapper does not join that transaction. If the callback fails, the database discards its writes and the worker receives no start notification.
 

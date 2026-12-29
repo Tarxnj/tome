@@ -28,7 +28,7 @@
 	},
 	"dependencies": {
 		"@tome/core": "0.0.1",
-		"@tome/spine": "0.0.1"
+		"@tome/kit": "0.0.1"
 	},
 	"devDependencies": {
 		"@tome/agent": "0.0.1"

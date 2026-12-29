@@ -1,5 +1,5 @@
 import type { ChildRunOptions, EngineJsonValue, RunOutcome } from "@tome/core/engine";
-import { copyJson, jsonEqual, type JsonValue } from "@tome/spine/json";
+import { copyJson, jsonEqual, type JsonValue } from "@tome/kit/json";
 import { customWorkflowName } from "./workflow-registration.ts";
 
 export type WorkflowRequest<I extends EngineJsonValue> = Pick<

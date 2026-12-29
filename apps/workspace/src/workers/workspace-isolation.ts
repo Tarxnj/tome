@@ -10,7 +10,8 @@ const code = import.meta.url.endsWith(".ts") ? root : join(root, "server/dist");
 const repo = resolve(root, "../..");
 const runtimeFolders = [
 	join(repo, "node_modules"),
-	...readdirSync(join(repo, "packages")).flatMap((name) => {
+	// Standalone hosts ship the runtime packages under node_modules.
+	...(existsSync(join(repo, "packages")) ? readdirSync(join(repo, "packages")) : []).flatMap((name) => {
 		const pkg = join(repo, "packages", name);
 		return ["dist", "package.json", "node_modules", "bin"].map((path) => join(pkg, path)).filter(existsSync);
 	}),

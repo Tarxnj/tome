@@ -4,7 +4,7 @@ Use this package to define the work an engine executes. The engine implementatio
 
 ## Install and choose an entry
 
-In a source checkout run `npm run build`. For another application, [install the local tarballs together](../../docs/install.md#use-packages-in-another-application). Core depends on `@tome/spine`, which supplies the shared data contracts and utilities. The portable engine entry loads only the JSON and observer helpers from spine.
+In a source checkout run `npm run build`. For another application, [install the local tarballs together](../../docs/install.md#use-packages-in-another-application). Core depends on `@tome/kit`, which supplies the shared data contracts and utilities. The portable engine entry loads only the JSON and observer helpers from kit.
 
 ## Subpath exports
 
@@ -29,9 +29,13 @@ Engine authors can call `registerWorkflowDefinitions(registry, workflows, activi
 
 Use `snapshotRunOptions()` and `snapshotSignalWait()` before yielding control. The engine then uses the same run, signal name and key it validated. Workflow children may use `cancel` or `abandon` as their parent close policy. Activity children must stay owned.
 
+Create a fresh application transaction scope for each attempt. Register checks and writes inside the callback. Call `validate()` once to close the participant list and run the checks. Then call `apply()` inside the storage transaction. After storage commits, call `commit()` to deliver effects once. If a check, staged write or storage operation fails, call `rollback()` to undo staged changes in reverse order. [Transaction tests](test/application-transactions.test.ts)
+
 For schedules, use `snapshotScheduleOptions()` from `@tome/core` before writing a definition or patch. Use `assertScheduleId()` for lookups and mutations and `snapshotScheduleFilter()` for list queries. Schedule IDs, workflow names and concurrency keys must be well-formed Unicode text without NUL. Versions and run limits must be positive safe integers. A patch can use `null` to clear the version, concurrency key, run limit or metadata.
 
 Use `scheduleRunOptions(record, scheduledFor)` from `@tome/core/engine` for a timer. Pass a fresh nonce as the third argument for a manual trigger. Only count a new run and cancel its predecessor after successful admission. In a SQL engine, `scheduleRunValues(record, runId, now, due)` returns the timestamp, run ID, count, pause flag, next run time, update time and schedule ID for that transaction. Pass `{ scheduledFor, following }` for a timer. Omit `due` for a manual run to preserve the timer. Reaching the run limit pauses either kind of schedule. [Scheduling rules](../../docs/spec.md#native-scheduling-and-recovery)
+
+Cron schedules advance in local time. When the clock moves back, `nextScheduleRun()` skips any minute on that date at or before the supplied local time. For example, a job scheduled at 01:00 and 01:30 skips the repeated 01:00 after running at 01:30. [Clock change tests](test/schedules-and-checkpoints.test.ts)
 
 When implementing a SQL adapter, call `prepareRunMigration()` before opening the transaction, then check `applies()` against the locked run. `buildWorkflowMigration()` decodes the stored steps, runs the synchronous migration and returns the replacements for the adapter to commit together. [Workflow upgrades](../../docs/operations.md#upgrade-in-flight-workflows)
 
@@ -39,7 +43,7 @@ Engine adapters can use `@tome/core/engine` without installing the agent runtime
 
 `EngineFactory` is a named factory for a `DurableEngine`. `defineEngineFactory()` reads the name and creation function once, validates them and freezes the definition. The function stays bound to the original factory. The engine owns scheduling and recovery. The [engine guide](../../docs/engines.md) describes engine selection, capability forwarding, activity-owned children, and conformance.
 
-Use [spine](../spine/README.md) directly for cancellation, JSON, output limits, SQLite and reactive views. To connect an existing engine, see [engine factories](src/engine/engine-factory.ts) and the [public API](../../docs/api/core/README.md).
+Use [kit](../kit/README.md) directly for cancellation, JSON, output limits, SQLite and reactive views. To connect an existing engine, see [engine factories](src/engine/engine-factory.ts) and the [public API](../../docs/api/core/README.md).
 
 ## Manage activity children
 

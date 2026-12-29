@@ -1,4 +1,4 @@
-import { withoutAbortSignal, type Context } from "@tome/spine/context";
+import { withoutAbortSignal, type Context } from "@tome/kit/context";
 import type { DurableEngine, StartRunOptions } from "@tome/core/engine";
 import { notifySettledSubmissions } from "../runtime/submission-notifications.ts";
 import { isEngineInterruption } from "../execution/interruption.ts";

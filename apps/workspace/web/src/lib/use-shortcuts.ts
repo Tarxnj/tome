@@ -1,23 +1,25 @@
 import { useMemo, useSyncExternalStore } from "react";
+import { observeShortcutEvents, shortcutEvents } from "./shortcut-events";
+import { useManagedPolicy } from "./use-managed-policy";
 import { readPreference, persistPreference } from "./device-preferences";
 import {
-	type KeyStroke,
+	resolveShortcuts,
+	checkShortcutConflicts,
+	type ShortcutBinding,
 	type ShortcutAction,
 	type ShortcutOverrides,
 	type ShortcutPlatform,
 	type ShortcutProblem,
 	formatShortcut,
-	matchShortcut,
 	parseShortcutPreferences,
 	shortcutActions,
-	shortcutBindings,
 	shortcutChange,
-	shortcutConflict,
 	shortcutDefinition,
-} from "./keyboard-shortcuts";
+} from "@tome/shared";
 
 const prefix = "tome.shortcuts.v1.";
 const listeners = new Set<() => void>();
+let stopEvents: (() => void) | undefined;
 
 function read() {
 	const values: Record<string, unknown> = {};
@@ -45,6 +47,7 @@ function storage(event: StorageEvent) {
 }
 function subscribe(listener: () => void) {
 	if (!listeners.size) {
+		stopEvents = observeShortcutEvents();
 		window.addEventListener("storage", storage);
 		window.addEventListener("pageshow", refresh);
 		refresh();
@@ -53,6 +56,7 @@ function subscribe(listener: () => void) {
 	return () => {
 		listeners.delete(listener);
 		if (!listeners.size) {
+			stopEvents?.();
 			window.removeEventListener("storage", storage);
 			window.removeEventListener("pageshow", refresh);
 		}
@@ -63,83 +67,80 @@ function shortcutPlatform(): ShortcutPlatform {
 	return /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? "mac" : "other";
 }
 
-function isShortcutInput(target: EventTarget | null) {
-	return (
-		target instanceof Element &&
-		!!target.closest(
-			"input,textarea,select,canvas,.xterm,[contenteditable]:not([contenteditable=false]),[role=textbox]",
-		)
-	);
-}
-
-function accepts(
-	id: ShortcutAction,
-	event: KeyStroke & { target?: EventTarget | null },
-	overrides: ShortcutOverrides,
-	platform: ShortcutPlatform,
-	allowRepeat = false,
-) {
-	const definition = shortcutDefinition(id);
-	if (definition.scope === "reference") return false;
-	if (event.target instanceof Element && event.target.closest("[data-shortcut-recorder]")) return false;
-	if (definition.scope === "approval" && (!(event.target instanceof Element) || isShortcutInput(event.target)))
-		return false;
-	return shortcutBindings(id, overrides).some((binding) => {
-		if (
-			(definition.scope === "global" || definition.scope === "chat") &&
-			isShortcutInput(event.target ?? null) &&
-			!/[+]/.test(binding)
-		)
-			return false;
-		return (
-			matchShortcut(binding, event, platform, allowRepeat) && !shortcutConflict(id, binding, overrides, platform)
-		);
-	});
-}
-
 export function useShortcuts() {
-	const overrides = useSyncExternalStore(subscribe, () => current);
+	const personal = useSyncExternalStore(subscribe, () => current);
+	const { policy } = useManagedPolicy();
+	const managed = policy?.shortcuts;
 	const platform = shortcutPlatform();
-	return useMemo(
-		() => ({
+	return useMemo(() => {
+		const { overrides, fields, active } = resolveShortcuts({ ...managed, personal }, platform);
+		const editable = shortcutActions.filter((a) => !shortcutDefinition(a.id).fixed && !fields[a.id]?.locked);
+		const portable: ShortcutOverrides = {};
+		for (const { id } of editable) {
+			const value = personal[id];
+			if (value !== undefined) portable[id] = value;
+		}
+		function apply(bindings: ShortcutOverrides) {
+			let persisted = true;
+			for (const { id } of editable) {
+				const value = bindings[id];
+				persisted = persistPreference(prefix + id, value === undefined ? null : JSON.stringify(value)) && persisted;
+			}
+			refresh();
+			return persisted;
+		}
+		function preview(id: ShortcutAction, binding: ShortcutBinding | undefined, current = personal) {
+			if (fields[id]?.locked) return { kind: "invalid" } as const;
+			const base: ShortcutOverrides = { ...managed?.installation, ...managed?.defaults };
+			const candidate = { ...base, ...current, ...managed?.locks };
+			return shortcutChange(id, binding === undefined ? base[id] : binding, candidate, platform);
+		}
+		const events = shortcutEvents(active, platform);
+		return {
 			overrides,
+			fields,
+			portable,
+			administrator: policy?.label,
 			platform,
-			matches: (id: ShortcutAction, event: KeyStroke & { target?: EventTarget | null }) =>
-				accepts(id, event, overrides, platform),
-			local: (event: KeyStroke & { target?: EventTarget | null }) =>
-				shortcutActions.some(
-					(action) =>
-						(action.scope === "global" || action.scope === "chat") &&
-						accepts(action.id, event, overrides, platform, true),
-				),
+			bindings: events.bindings,
+			preview,
+			matches: events.matches,
+			local: events.local,
 			text: (id: ShortcutAction) =>
-				shortcutBindings(id, overrides)
+				events
+					.bindings(id)
 					.map((key) => formatShortcut(key, platform))
 					.join(" / "),
 			aria: (id: ShortcutAction) =>
-				shortcutBindings(id, overrides)
+				events
+					.bindings(id)
 					.map((key) => formatShortcut(key, platform, true))
+					.filter(Boolean)
 					.join(" ") || undefined,
+			hint(id: ShortcutAction) {
+				const [first, ...others] = events.bindings(id);
+				if (!first) return "";
+				const label = formatShortcut(first, platform).replaceAll(" + ", "+");
+				return others.length ? `${label} +${others.length}` : label;
+			},
 			change(
 				id: ShortcutAction,
-				binding: string | null | undefined,
+				binding: ShortcutBinding | undefined,
 			): { kind: "valid"; persisted: boolean } | ShortcutProblem {
-				const result = shortcutChange(id, binding, read(), platform);
+				const result = preview(id, binding, read());
 				if (result.kind !== "valid") return result;
-				const next = result.overrides[id];
+				const next = binding === undefined ? undefined : result.overrides[id];
 				const persisted = persistPreference(prefix + id, next === undefined ? null : JSON.stringify(next));
 				refresh();
 				return { kind: "valid", persisted };
 			},
-			reset() {
-				let persisted = true;
-				for (const action of shortcutActions)
-					if (!shortcutDefinition(action.id).fixed)
-						persisted = persistPreference(prefix + action.id, null) && persisted;
-				refresh();
-				return persisted;
+			importBindings(bindings: ShortcutOverrides, save: boolean) {
+				if (Object.keys(bindings).some((key) => !editable.some((action) => action.id === key)))
+					throw new Error("Cannot replace managed shortcuts.");
+				checkShortcutConflicts({ ...managed?.installation, ...managed?.defaults, ...bindings, ...managed?.locks });
+				return !save || apply(bindings);
 			},
-		}),
-		[overrides, platform],
-	);
+			reset: () => apply({}),
+		};
+	}, [managed, policy?.label, personal, platform]);
 }

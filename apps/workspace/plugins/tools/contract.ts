@@ -5,7 +5,7 @@ export function isCommandTool(name: string) {
 }
 
 export const builtins = {
-	files: ["read", "write", "edit", "grep", "find", "ls", "send_file"],
+	files: ["read", "write", "edit", "grep", "find", "ls", "send_file", "git_review"],
 	shell: [...commandTools, "preview_app"],
 	terminals: ["terminal"],
 	machines: ["remote_command"],
@@ -25,6 +25,7 @@ export const builtins = {
 	history: ["search_history"],
 	manuals: ["lookup_docs"],
 	documents: ["read_document", "create_document", "edit_document"],
+	widgets: ["widget_action"],
 	models: ["list_models", "generate_image", "classify"],
 	skills: ["save_skill", "load_skill"],
 	tools: ["save_tool"],

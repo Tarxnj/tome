@@ -26,10 +26,10 @@ Kind: function.
 export declare function createWriteTool(): import("@tome/agent").ToolRegistration<Type.TObject<{
 	path: Type.TString;
 	content: Type.TString;
-}>, import("@tome/spine/json").JsonValue, import("@tome/spine/json").JsonValue, Type.TSchema>;
+}>, import("@tome/kit/json").JsonValue, import("@tome/kit/json").JsonValue, Type.TSchema>;
 ```
 
-Referenced declarations: [`JsonValue`](../../spine/json.md#symbol-jsonvalue), [`ToolRegistration`](../../agent/tools/tool-execution.md#symbol-toolregistration).
+Referenced declarations: [`JsonValue`](../../kit/json.md#symbol-jsonvalue), [`ToolRegistration`](../../agent/tools/tool-execution.md#symbol-toolregistration).
 
 ## Symbol `parameters`
 

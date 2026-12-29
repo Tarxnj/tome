@@ -1,4 +1,4 @@
-import { notifyObserver } from "@tome/spine/observer";
+import { notifyObserver } from "@tome/kit/observer";
 import type { Extension, Registry, ToolRegistration } from "@tome/agent";
 import { messageLimit } from "./message-reader.ts";
 import { McpClient, type McpClientOptions } from "./client.ts";

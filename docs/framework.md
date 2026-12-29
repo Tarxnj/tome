@@ -5,7 +5,7 @@ Choose the smallest set of packages your program needs. The desktop app is one c
 | Goal                              | Start with                               | Try it                                                             |
 | --------------------------------- | ---------------------------------------- | ------------------------------------------------------------------ |
 | Chat with a model and call tools  | `@tome/agent` and `@tome/ai`             | [Run an agent offline](#run-an-agent)                              |
-| Host a service or connect a UI    | `@tome/spine`                            | [Run a standalone service](#build-an-application-with-plugins)     |
+| Host a service or connect a UI    | `@tome/kit`                              | [Run a standalone service](#build-an-application-with-plugins)     |
 | Run durable jobs without a model  | `@tome/engine-sqlite`                    | [Restart a waiting job](durable-workflows.md)                      |
 | Supply an execution engine        | `DurableEngine` from `@tome/core/engine` | [Use an instance or a factory](engines.md#verify-an-engine-change) |
 | Save application rows with a chat | `@tome/tables` and a conversation store  | [Save a ticket and open a chat](#save-a-ticket-and-open-a-chat)    |
@@ -21,7 +21,7 @@ Take a support desk that turns a customer request into a conversation. [Run the 
 node examples/task-owned-conversation.ts
 ```
 
-1. [spine](../packages/spine/README.md) opens the SQLite connection. A service can also use spine to publish a live ticket list to its clients.
+1. [kit](../packages/kit/README.md) opens the SQLite connection. A service can also use kit to publish a live ticket list to its clients.
 2. [agent](../packages/agent/README.md) opens the conversation store on that connection. [tables](../packages/tables/README.md) defines the ticket fields. The app saves the ticket, the first message and the start of a review task in one transaction. They succeed or roll back together.
 3. [core](../packages/core/README.md) defines how a task waits for a signal. The [SQLite engine](../packages/engine-sqlite/README.md) runs the task and records the result after the app signals that the ticket is resolved.
 
@@ -123,25 +123,25 @@ Start with [`defineCheckpointTask`](durable-workflows.md). The [draft example](.
 
 ## Share state with a client
 
-Run [the document example](../examples/documents.ts) with `node examples/documents.ts` to save a draft and detect a conflicting edit. Use [resources](../packages/spine/README.md#serve-a-resource) when each read and write needs its own permission check. Both examples run without an agent or model.
+Run [the document example](../examples/documents.ts) with `node examples/documents.ts` to save a draft and detect a conflicting edit. Use [resources](../packages/kit/README.md#serve-a-resource) when each read and write needs its own permission check. Both examples run without an agent or model.
 
-Run [the shared state example](../examples/shared-state.ts) with `node examples/shared-state.ts`. It shows one SQLite write reaching a subscribed view and a [second database](../packages/spine/README.md#keep-a-local-copy-in-sqlite) that can catch up after a disconnect. Use [the same store](../packages/spine/README.md#share-state-between-views) from React or a terminal. For remote clients, authorize the view on the host before sending a snapshot or changes.
+Run [the shared state example](../examples/shared-state.ts) with `node examples/shared-state.ts`. It shows one SQLite write reaching a subscribed view and a [second database](../packages/kit/README.md#keep-a-local-copy-in-sqlite) that can catch up after a disconnect. Use [the same store](../packages/kit/README.md#share-state-between-views) from React or a terminal. For remote clients, authorize the view on the host before sending a snapshot or changes.
 
-For an authenticated client on a second process, give it a [live reference](../packages/spine/README.md#share-a-live-object-across-processes) on its own connection. Handle [sign-in and one-time pairing](../packages/spine/README.md#authenticate-an-application) on the host. See [the terminal client](../examples/terminal-notes.ts) for an executable example with IPC and a sandboxed renderer.
+For an authenticated client on a second process, give it a [live reference](../packages/kit/README.md#share-a-live-object-across-processes) on its own connection. Handle [sign-in and one-time pairing](../packages/kit/README.md#authenticate-an-application) on the host. See [the terminal client](../examples/terminal-notes.ts) for an executable example with IPC and a sandboxed renderer.
 
 ## Run a service without an agent
 
 Try [`node examples/live-application.ts`](../examples/live-application.ts) after the build. An editor sends a chapter. A background job saves the word count, and a read-only view updates. The exercise checks access, duplicate submissions, and revocation.
 
-Use `@tome/spine/objects` for a named object with typed methods. Bind it to `PluginHost` when you need to replace or disable a service at runtime. Choose `@tome/spine/jobs` for application work with a request, progress, and a result. Use [durable workflows](durable-workflows.md) for execution that checkpoints individual steps. See [Build an application with live data](../packages/spine/docs/live-application.md).
+Use `@tome/kit/objects` for a named object with typed methods. Bind it to `PluginHost` when you need to replace or disable a service at runtime. Choose `@tome/kit/jobs` for application work with a request, progress, and a result. Use [durable workflows](durable-workflows.md) for execution that checkpoints individual steps. See [Build an application with live data](../packages/kit/docs/live-application.md).
 
 ## Build an application with plugins
 
-Use [`@tome/spine`](../packages/spine/README.md) to run services with typed requests, worker updates and resource grants. A browser can use the same package's `/client` and `/protocol` imports. You supply authentication and choose what each request can do. The [standalone example](../examples/plugin-application.ts) starts a local service and checks its response.
+Use [`@tome/kit`](../packages/kit/README.md) to run services with typed requests, worker updates and resource grants. A browser can use the same package's `/client` and `/protocol` imports. You supply authentication and choose what each request can do. The [standalone example](../examples/plugin-application.ts) starts a local service and checks its response.
 
-For a [live view](../packages/spine/README.md#connect-a-live-view), choose `@tome/spine/live` and the optional `@tome/spine/react` bindings. Use `@tome/spine/offline` for [conditional drafts](../packages/spine/README.md#save-a-draft-offline). A Node application can [launch a terminal](../packages/spine/README.md#run-a-terminal-interface) without loading React or the workspace.
+For a [live view](../packages/kit/README.md#connect-a-live-view), choose `@tome/kit/live` and the optional `@tome/kit/react` bindings. Use `@tome/kit/offline` for [conditional drafts](../packages/kit/README.md#save-a-draft-offline). Use [offline conversation copies](../packages/agent/README.md#reconcile-offline-conversation-copies) to preserve independent branches across devices or [authorized live queries](../packages/tables/README.md#read-a-live-page-across-tables) to show joined results. A Node application can [launch a terminal](../packages/kit/README.md#run-a-terminal-interface) without loading React or the workspace.
 
-Use [the terminal task board](../examples/terminal-dashboard.ts) to compose responsive columns, progress, tables, a searchable picker and a confirmation in a single Node process. These [terminal controls](../packages/spine/README.md#run-a-terminal-interface) are independent of the installed desktop app.
+Use [the terminal task board](../examples/terminal-dashboard.ts) to compose responsive columns, progress, tables, a searchable picker and a confirmation in a single Node process. These [terminal controls](../packages/kit/README.md#run-a-terminal-interface) are independent of the installed desktop app.
 
 ## Inspect a running application
 
@@ -181,7 +181,7 @@ tome ships in-process memory, SQLite (`@tome/engine-sqlite`), multi-host Postgre
 
 | Package                                                            | Purpose                                                                                                                                                                  |
 | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [@tome/spine](../packages/spine/README.md)                         | Shared state, SQLite, change feeds, plugin host, clients, workers and resource permissions.                                                                              |
+| [@tome/kit](../packages/kit/README.md)                             | Shared state, SQLite, change feeds, plugin host, clients, workers and resource permissions.                                                                              |
 | [@tome/tables](../packages/tables/README.md)                       | Typed application rows that share commits with conversations, transcripts and task admission. [Guide](task-owned-conversations.md)                                       |
 | [@tome/agent](../packages/agent/README.md)                         | Agents, tools, subagents, task graphs, extension and blueprint reloads, conversations, documents, saved streaming progress, archive export/import, and `tome-store` CLI. |
 | [@tome/ai](../packages/ai/README.md)                               | Model collections, provider adapters, streaming, authentication, images, and classifiers.                                                                                |
@@ -191,6 +191,7 @@ tome ships in-process memory, SQLite (`@tome/engine-sqlite`), multi-host Postgre
 | [@tome/engine-cloudflare](../packages/engine-cloudflare/README.md) | Cloudflare Workflows durable engine adapter, entrypoint handler, and Durable Object SQLite/alarm helpers.                                                                |
 | [@tome/core](../packages/core/README.md)                           | Engine factories, workflows, activity deadlines, cron schedules and checkpoint tasks.                                                                                    |
 | [@tome/tools](../packages/tools/README.md)                         | File, shell, tool-search, codemode, and image-fitting extensions for agents.                                                                                             |
+| [@tome/evals](../packages/evals/README.md)                         | Run graded trials and compare agent configurations with paired cases and explicit budgets.                                                                               |
 | [@tome/environments](../packages/environments/README.md)           | Host execution interface, local files and commands, named terminals, remote commands and adapter checks.                                                                 |
 | [@tome/tunnel](../packages/tunnel/README.md)                       | tome Tunnel, an optional self-hosted gateway and Node.js client for reaching a local service from another device.                                                        |
 | [@tome/codemode](../packages/codemode/README.md)                   | QuickJS sandbox with explicitly registered host functions.                                                                                                               |

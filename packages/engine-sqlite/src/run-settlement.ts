@@ -4,8 +4,8 @@ import {
 	type RunOutcome,
 	type RunTerminalParticipant,
 } from "@tome/core/engine";
-import { copyJson } from "@tome/spine/json";
-import type { SqliteExecutor } from "@tome/spine/sqlite";
+import { copyJson } from "@tome/kit/json";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
 import { wakeChildWaiters } from "./child-waits.ts";
 import { isSettledStatus, type RunRow } from "./engine-records.ts";
 
@@ -193,7 +193,7 @@ export class SqliteRunSettlement {
 				const effectiveReason = target.cancel_reason ?? reason;
 				const outcome = { status: "cancelled", reason: effectiveReason } as const;
 				if (deferChildHooks || (target.supervision === "drain" && hasChildren)) {
-					await tx.run(
+					const saved = await tx.runCounted(
 						`UPDATE ${this.#p}runs SET status = 'completing', completion_json = ?, cancel_requested = 1,
 							cancel_reason = ?, updated_at = ? WHERE run_id = ?`,
 						JSON.stringify(outcome),
@@ -201,6 +201,7 @@ export class SqliteRunSettlement {
 						now,
 						target.run_id,
 					);
+					if (!saved) throw new Error("Could not save pending cancellation");
 					needsExecution.push(target.run_id);
 				} else {
 					await this.#finish(tx, target, outcome, now);
@@ -209,7 +210,7 @@ export class SqliteRunSettlement {
 				continue;
 			}
 
-			await tx.run(
+			const requested = await tx.runCounted(
 				`UPDATE ${this.#p}runs
 				 SET cancel_requested = 1, cancel_reason = COALESCE(cancel_reason, ?),
 				     status = CASE WHEN status = 'suspended' THEN 'queued' ELSE status END,
@@ -221,6 +222,7 @@ export class SqliteRunSettlement {
 				now,
 				target.run_id,
 			);
+			if (!requested) throw new Error("Could not request cancellation");
 			needsExecution.push(target.run_id);
 		}
 

@@ -45,7 +45,7 @@ export function browserTools(
 	const computerSnapshotTool = defineTool({
 		name: "computer_snapshot",
 		description:
-			"List interactive buttons, links, inputs, and headings with coordinates on the current browser page.",
+			"List up to 80 visible buttons, links, inputs and headings with viewport coordinates. Scroll to inspect more.",
 		parameters: Type.Object({}),
 		execute: async (_args, api) => {
 			const { ctx, workspaceDir } = await context(api);

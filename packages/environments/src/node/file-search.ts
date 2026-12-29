@@ -1,6 +1,6 @@
 import { opendir, stat } from "node:fs/promises";
 import { join } from "node:path";
-import type { Context } from "@tome/spine/context";
+import type { Context } from "@tome/kit/context";
 import { isIgnored, loadIgnoreRules, type IgnoreRule } from "./ignore-rules.ts";
 import { FileError, toError, type FileSearch, type FileSearchMatch, type FileSearchOptions } from "../execution-env.ts";
 import { checkFileContext, fileOperation } from "./file-operations.ts";

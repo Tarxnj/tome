@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { SubagentRunSummary } from "@tome/shared";
-import type { SqliteDatabase, SqliteExecutor } from "@tome/spine/sqlite";
+import type { SqliteDatabase, SqliteExecutor } from "@tome/kit/sqlite";
 import { decodeSubagent } from "../../../src/storage/database-records.js";
 
 /** Keep the visible helper status consistent even when the host stops before it emits an event. */

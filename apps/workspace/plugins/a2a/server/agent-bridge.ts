@@ -25,7 +25,7 @@ import {
 
 import { handleTask, MAX_A2A_HOP_DEPTH, messageText } from "./tasks.js";
 import { resolvePeer, type PeerTarget } from "./peer-target.js";
-import { isRecord } from "@tome/spine/json";
+import { isRecord } from "@tome/kit/json";
 import type { StoredPeer } from "../../connections/server/connection-store.js";
 
 const MAX_A2A_BATCH = 20;

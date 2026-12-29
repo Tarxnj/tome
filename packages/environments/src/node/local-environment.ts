@@ -5,7 +5,7 @@ import { lstat, mkdir, mkdtemp, open, readdir, realpath, rename, rm, stat, write
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Context } from "@tome/spine/context";
+import type { Context } from "@tome/kit/context";
 import {
 	type BinaryReader,
 	type DirReader,
@@ -29,6 +29,7 @@ import {
 } from "../execution-env.ts";
 import {
 	reportCloseFailure,
+	publishFile,
 	checkFileContext,
 	describeFile,
 	fileOperation,
@@ -39,7 +40,8 @@ import {
 } from "./file-operations.ts";
 import { listNodeFiles } from "./file-listing.ts";
 import { openNodeFileSearch } from "./file-search.ts";
-import { runCommand, terminate } from "./run-command.ts";
+import { terminate } from "./process-tree.ts";
+import { runCommand } from "./run-command.ts";
 import { NodeFileWatcher, type NodeWatchOptions } from "./file-watcher.ts";
 
 export type { NodeWatchOptions } from "./file-watcher.ts";
@@ -68,7 +70,8 @@ export class NodeExecutionEnv implements ExecutionEnv {
 		watch?: NodeWatchOptions;
 	}) {
 		this.cwd = options.cwd;
-		this.caseSensitivePaths = options.caseSensitivePaths ?? process.platform !== "win32";
+		this.caseSensitivePaths =
+			options.caseSensitivePaths ?? (process.platform !== "win32" && process.platform !== "darwin");
 		this.shellPath = options.shellPath;
 		this.shellEnv = options.shellEnv;
 		this.watchOptions = options.watch ?? {};
@@ -138,6 +141,13 @@ export class NodeExecutionEnv implements ExecutionEnv {
 		context: Context,
 	): Promise<Result<BinaryReader, FileError>> {
 		return openBytes(this.resolvePath(path), options?.noFollow === true, context);
+	}
+	createFile(path: string, content: string | Uint8Array, context: Context) {
+		const target = this.resolvePath(path);
+		return fileOperation(target, context, async () => {
+			await mkdir(dirname(target), { recursive: true });
+			return publishFile(target, content, context.abortSignal);
+		});
 	}
 	writeFile(path: string, content: string | Uint8Array, context: Context): Promise<Result<void, FileError>> {
 		return withFile(this.resolvePath(path), context, constants.O_WRONLY | constants.O_CREAT, async (file) => {

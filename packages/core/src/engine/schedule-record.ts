@@ -1,4 +1,4 @@
-import { isRecord, parseJson } from "@tome/spine/json";
+import { isRecord, parseJson } from "@tome/kit/json";
 import type { StartRunOptions } from "./durable-engine.ts";
 import {
 	nextScheduleRun,

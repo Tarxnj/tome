@@ -191,7 +191,7 @@ export function LiveScreenPane({
 				onClick={() => sendMsg({ type })}
 				type="button"
 			>
-				<HugeiconsIcon icon={icon} size={14} />
+				<HugeiconsIcon icon={icon} size={14} className={type === "reload" ? "" : "rtl:-scale-x-100"} />
 			</button>
 		);
 	}

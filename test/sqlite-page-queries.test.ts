@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { SqliteConversationStore } from "@tome/agent";
-import { NodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { NodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { SqliteDurableEngine } from "@tome/engine-sqlite";
 import { it, expect } from "vitest";
 

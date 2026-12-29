@@ -1,5 +1,5 @@
 import { conversationId, submissionId, ConversationNotFound } from "@tome/agent";
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
 import { expect, it, vi } from "vitest";
 import { expectPresent } from "../../../test/expect-present.ts";
 import { PostgresConversationStore } from "../src/index.ts";

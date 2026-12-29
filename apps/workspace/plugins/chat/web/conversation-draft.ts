@@ -1,3 +1,5 @@
+import { shiftMentions } from "./mention-ranges";
+import { ContextMentionsSchema, type ContextMention } from "@tome/shared";
 import { openingInput } from "./opening-input";
 import type { PendingMessage } from "./use-message-request";
 import type { QueuedInput } from "./message-queue";
@@ -9,13 +11,15 @@ import { Type, type Static } from "typebox";
 
 const Draft = Type.Object({
 	text: Type.String(),
+	mentions: Type.Optional(Type.Array(ContextMentionsSchema.items)),
 	attachments: Type.Array(AttachmentSummarySchema),
 	skillSlug: Type.Union([Type.String(), Type.Null()]),
+	templateRevision: Type.Optional(Type.String({ pattern: "^[0-9a-f]{64}$" })),
 	delivery: Type.Optional(Type.Enum(["steer", "followUp"])),
 	literal: Type.Optional(Type.Boolean()),
 });
-export type MessageDraft = Static<typeof Draft>;
-export type AppendDraft = (body: string, queued?: QueuedInput) => void;
+export type MessageDraft = Omit<Static<typeof Draft>, "templateRevision"> & { templateRevision?: string | undefined };
+export type AppendDraft = (body: string | ContextMention, queued?: QueuedInput) => void;
 const Saved = Type.Object({
 	input: Draft,
 	retry: Type.Union([Type.Null(), Type.Object({ draft: Type.String(), requestId: Type.String() })]),
@@ -30,10 +34,23 @@ function readDraft(id: string) {
 	}
 }
 
-export function appendText(text: string, body: string, edit: boolean) {
+function appendText(text: string, body: string, edit: boolean) {
 	if (!body || (edit && text === body)) return text;
 	if (!text) return body;
 	return text + (text.endsWith("\n\n") ? "" : text.endsWith("\n") ? "\n" : "\n\n") + body;
+}
+
+export function appendInput(
+	first: Pick<MessageDraft, "text" | "mentions">,
+	second: Pick<MessageDraft, "text" | "mentions">,
+	edit: boolean,
+) {
+	const text = appendText(first.text, second.text, edit);
+	const mentions =
+		text === first.text
+			? (first.mentions ?? second.mentions ?? [])
+			: [...(first.mentions ?? []), ...shiftMentions(second.mentions ?? [], text.length - second.text.length)];
+	return { text, mentions };
 }
 
 export function includeFiles(files: MessageDraft["attachments"], incoming: MessageDraft["attachments"]) {
@@ -42,9 +59,12 @@ export function includeFiles(files: MessageDraft["attachments"], incoming: Messa
 
 export function restoreDraft(outgoing: MessageDraft, current: MessageDraft) {
 	return {
-		text: appendText(outgoing.text, current.text, true),
+		...appendInput(outgoing, current, true),
 		attachments: includeFiles(outgoing.attachments, current.attachments),
 		skillSlug: current.skillSlug ?? outgoing.skillSlug,
+		...((current.skillSlug ? current.templateRevision : outgoing.templateRevision) && {
+			templateRevision: current.skillSlug ? current.templateRevision : outgoing.templateRevision,
+		}),
 		delivery: outgoing.delivery ?? "steer",
 		literal: (outgoing.text ? outgoing.literal : current.literal) ?? false,
 	};
@@ -78,8 +98,16 @@ export function sendingDraft(editor: Editor, waiting: ChannelDetail["messageQueu
 }
 
 function saveDraft(id: string, editor: Editor, detail: ChannelDetail | undefined) {
-	const { text, attachments, skillSlug, literal, delivery } = editor.input.read();
-	const current = { text, attachments, skillSlug, literal: literal && text.startsWith("/"), delivery };
+	const { text, mentions, attachments, skillSlug, templateRevision, literal, delivery } = editor.input.read();
+	const current = {
+		text,
+		mentions,
+		attachments,
+		skillSlug,
+		...(templateRevision && { templateRevision }),
+		literal: literal && text.startsWith("/"),
+		delivery,
+	};
 	const retry = editor.retry.current;
 	const submission = sendingDraft(editor, detail?.messageQueue);
 	const input = submission ? restoreDraft(submission, current) : current;
@@ -88,7 +116,7 @@ function saveDraft(id: string, editor: Editor, detail: ChannelDetail | undefined
 	tabStorage.write(draftKey(id), JSON.stringify({ input, retry }));
 }
 
-// Keep a pending send attached to its conversation even when its input unmounts.
+// A pending upload or send can finish while the user is in another conversation.
 export function useConversationDraft(id: string, detail: ChannelDetail | undefined) {
 	const loaded = !!detail;
 	const queue = detail?.messageQueue;
@@ -111,17 +139,21 @@ export function useConversationDraft(id: string, detail: ChannelDetail | undefin
 		editors.set(id, editor);
 		tabStorage.write(draftKey(id), null);
 		const save = () => saveDraft(id, editor, cache.getQueryData(["channel", id]));
+		const pending = () => {
+			const { submission, uploading } = editor.input.read();
+			return !!submission || uploading;
+		};
 		window.addEventListener("pagehide", save);
 		return () => {
 			window.removeEventListener("pagehide", save);
 			save();
-			if (!editor.input.read().submission) {
+			if (!pending()) {
 				editors.delete(id);
 				return;
 			}
 			editor.stopSaving = editor.input.subscribe(() => {
 				save();
-				if (editor.input.read().submission) return;
+				if (pending()) return;
 				editor.stopSaving?.();
 				editors.delete(id);
 			});
@@ -141,9 +173,14 @@ export function useConversationDraft(id: string, detail: ChannelDetail | undefin
 			else
 				input.update((draft) => ({
 					...draft,
-					text: appendText(draft.text, message.content, true),
+					...appendInput(
+						draft,
+						{ text: message.content, ...(message.mentions && { mentions: message.mentions }) },
+						true,
+					),
 					attachments: includeFiles(draft.attachments, message.attachments ?? []),
 					skillSlug: message.skillSlug ?? draft.skillSlug,
+					templateRevision: message.skillSlug ? message.templateRevision : draft.templateRevision,
 					delivery: message.delivery,
 					literal: true,
 				}));

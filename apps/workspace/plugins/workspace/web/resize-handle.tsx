@@ -1,7 +1,8 @@
+import { useLanguage } from "@/lib/language";
 import { useRef, useState, useLayoutEffect, type PointerEvent } from "react";
 
 type Divider =
-	{ kind: "sidebar"; reset: number } | { kind: "pane"; left: boolean } | { kind: "split"; across: boolean };
+	{ kind: "sidebar"; reset: number } | { kind: "pane"; atStart: boolean } | { kind: "split"; across: boolean };
 
 type ResizeProps = Divider & {
 	label: string;
@@ -29,7 +30,9 @@ export function ResizeHandle(props: ResizeProps) {
 	const max = Math.max(min, Math.min(limit, props.max));
 	const value = Math.min(max, props.value);
 	const vertical = props.kind !== "split" || props.across;
-	const sign = props.kind === "pane" && !props.left ? -1 : 1;
+	const fromEnd = props.kind === "pane" && !props.atStart;
+	const mirror = useLanguage().direction === "rtl" && props.kind !== "split";
+	const sign = fromEnd !== mirror ? -1 : 1;
 	const drag = useRef<{ id: number; start: number; value: number; preferred: number; scale: number } | null>(null);
 	const position = (e: PointerEvent) => (vertical ? e.clientX : e.clientY);
 	function move(next: number, finished: boolean) {
@@ -51,7 +54,7 @@ export function ResizeHandle(props: ResizeProps) {
 	}
 	const placement =
 		props.kind === "sidebar"
-			? "absolute top-0 -right-0.5 h-full w-1"
+			? "absolute top-0 -end-0.5 h-full w-1"
 			: props.kind === "pane"
 				? "relative w-1 h-full"
 				: `relative bg-border/60 ${vertical ? "w-1.5 h-full" : "h-1.5 w-full"}`;
@@ -64,7 +67,7 @@ export function ResizeHandle(props: ResizeProps) {
 			aria-valuemax={max}
 			aria-valuenow={value}
 			aria-valuetext={`${value}${props.kind === "split" ? "%" : " px"}`}
-			style={props.kind === "pane" && props.left ? { order: -1 } : undefined}
+			style={props.kind === "pane" && props.atStart ? { order: -1 } : undefined}
 			className={`resize-handle z-10 m-0 hidden shrink-0 select-none touch-none border-0 hover:bg-ring/35 focus-visible:bg-ring/50 ${max > min ? "md:block" : ""} ${placement}`}
 			tabIndex={0}
 			onKeyDown={(e) => {

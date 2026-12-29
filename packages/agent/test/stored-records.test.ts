@@ -1,5 +1,5 @@
 import { entryId, submissionId } from "../src/conversations/record-ids.ts";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { it, expect } from "vitest";
 import { SqliteConversationStore } from "../src/store/index.ts";
 

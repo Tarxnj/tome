@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { visitPage } from "../../../test/browser/browser-host.mjs";
+import { collectPage, visitPage } from "../../../test/browser/browser-host.mjs";
 import { blockStorageListing } from "../../extension-manager/test/device-files.browser.mjs";
 
 import { workspaceModules } from "../../../test/browser/workspace-modules.mjs";
@@ -41,6 +41,7 @@ export async function checkWorkspaceUpdates({ page, server }) {
 		await page.getByRole("button", { name: "New version", exact: true }).waitFor();
 		await blockStorageListing(page);
 		await page.getByRole("button", { name: "New version", exact: true }).waitFor({ state: "hidden" });
+		await collectPage(other);
 	} finally {
 		await other.close();
 	}
@@ -67,6 +68,7 @@ export async function checkWorkspaceRecovery({ page, server }) {
 	const files = {
 		later: `await new Promise(resolve=>{window.finishLoad=resolve});export default ()=>{localStorage.setItem("retired","yes");return {AbovePrompt(){return null}}}`,
 		invalid: "export default ()=>({parts:Array(1)})",
+		messages: "export default ()=>({messages:[{}]})",
 		layout: "export default ()=>({Navigation(){return null}})",
 		ready: action("Still here"),
 	};
@@ -80,6 +82,7 @@ export async function checkWorkspaceRecovery({ page, server }) {
 	await page.getByRole("button", { name: "Repaired" }).waitFor();
 	const alert = page.getByRole("alert").filter({ hasText: "invalid.mjs" });
 	await alert.filter({ hasText: "layout.mjs" }).waitFor();
+	await alert.filter({ hasText: "messages.mjs" }).waitFor();
 	await page.waitForFunction(() => window.finishLoad !== undefined);
 	await page.getByRole("button", { name: "Still here" }).waitFor();
 	await alert.getByRole("button", { name: "Dismiss" }).click();
@@ -101,6 +104,7 @@ export async function checkWorkspaceRecovery({ page, server }) {
 		]);
 		await second.enable("ready").check();
 		await page.getByRole("button", { name: "Still here" }).waitFor();
+		await collectPage(other);
 	} finally {
 		await other.close();
 	}

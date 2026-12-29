@@ -1,15 +1,17 @@
 import type { Management } from "../../plugins/extension-manager/server/management-tools.js";
 import type { OpenPreview } from "../../plugins/preview/server/output-watcher.js";
+import type { RequestWidget } from "../../plugins/attachments/server/widget-actions.js";
 import type { LocalDiagnostics } from "../../plugins/workspace/server/local-diagnostics.js";
-import { createCallHandler, type CallRequest, type CallReply } from "@tome/spine/calls";
-import { objectInbox } from "@tome/spine/objects";
+import type { WorkspacePolicy, WorkspacePolicyDocument } from "../../plugins/workspace/server/managed-policy.js";
+import { createCallHandler, type CallRequest, type CallReply } from "@tome/kit/calls";
+import { objectInbox } from "@tome/kit/objects";
 import {
 	connectProcessSamples,
 	type SessionProcess,
 	type WorkerModuleChange,
 	type SessionSource,
-} from "@tome/spine/workers";
-export type { SessionProcess } from "@tome/spine/workers";
+} from "@tome/kit/workers";
+export type { SessionProcess } from "@tome/kit/workers";
 import { readWorkspaceKey } from "../storage/workspace-key.js";
 import { privateWorker } from "./workspace-isolation.js";
 import { fork } from "node:child_process";
@@ -21,6 +23,8 @@ import { type HostCall, type RenewAccount, runHostCall, type ToolComputer } from
 type WorkerSettings = {
 	workspaceGuide?: string;
 	dataDir: string;
+	policyFile?: string;
+	shortcutsFile?: string;
 	isolate: boolean;
 	files: readonly string[];
 	contract?: string;
@@ -33,12 +37,15 @@ type WorkerSettings = {
 };
 export type SessionCommand =
 	| { kind: "check"; dataDir: string; files: readonly string[]; contract: string }
+	| { kind: "heartbeat" }
 	| { kind: "inspection"; frame: object }
 	| { kind: "diagnostics"; epoch: number }
+	| { kind: "policy"; document: WorkspacePolicyDocument }
 	| { kind: "modules"; seq: number; change: WorkerModuleChange }
 	| {
 			kind: "start";
 			sessionKey: Buffer;
+			policy?: WorkspacePolicyDocument;
 			epoch: number;
 			settings: WorkerSettings;
 			id: number;
@@ -50,8 +57,10 @@ export type SessionCommand =
 	| CallReply<string>;
 
 export type SessionEvent =
+	| { kind: "heartbeat" }
 	| { kind: "inspection"; frame: object }
 	| { kind: "ready" }
+	| { kind: "idleUntil"; deadline: number }
 	| { kind: "timing"; epoch: number; entry: StepTiming }
 	| { kind: "modules"; seq: number; error?: string }
 	| { kind: "stream"; event: ChatStreamEvent }
@@ -63,8 +72,10 @@ export type SessionEvent =
 /** Services available to a conversation worker, including credential renewal and event delivery. */
 export type SessionHost = SessionSource & {
 	diagnostics?: Pick<LocalDiagnostics, "epoch" | "subscribe" | "record">;
+	policy?: Pick<NonNullable<WorkspacePolicy["file"]>, "read" | "subscribe">;
 	settings: WorkerSettings;
 	openPreview?: OpenPreview;
+	requestWidget?: RequestWidget;
 	management?: Management;
 	computer: ToolComputer;
 	apps: ConnectedApps;
@@ -112,17 +123,28 @@ export function checkLocalModules(dataDir: string, isolate: boolean, files: read
 	});
 }
 
+function workerPolicy({ version, scopes: { workspace } }: WorkspacePolicyDocument): WorkspacePolicyDocument {
+	return { version, scopes: workspace ? { workspace } : {} };
+}
+
 function startWorker(id: number, host: SessionHost, sessionKey: Buffer): SessionProcess {
 	const child = forkWorker(host.settings, id);
 	let closing: "requested" | "failed" | undefined;
-	const startup = setTimeout(() => {
-		process.emitWarning(`Session worker ${id} timed out during startup.`);
+	let ready = false;
+	let unanswered = 0;
+	const health = setInterval(() => {
+		if (ready && unanswered < 2) {
+			unanswered++;
+			send({ kind: "heartbeat" });
+			return;
+		}
+		process.emitWarning(`Session worker ${id} ${ready ? "stopped responding" : "timed out during startup"}.`);
 		terminate();
 	}, 30_000).unref();
 	const terminate = () => {
 		if (closing === "failed") return;
 		closing = "failed";
-		clearTimeout(startup);
+		clearInterval(health);
 		child.kill("SIGKILL");
 	};
 	let sequence = 0;
@@ -133,10 +155,12 @@ function startWorker(id: number, host: SessionHost, sessionKey: Buffer): Session
 				if (error && child.connected) child.kill();
 			});
 	};
-	let ready = false;
+	let idleUntil = 0;
 	const inbox = objectInbox((frame) => send({ kind: "inspection", frame }));
 	const samples = connectProcessSamples(inbox);
 	const calls = createCallHandler<HostCall, string>(async (request, signal, report) => {
+		if (request.method === "widget" && request.request.conversation !== id)
+			throw new Error("This worker cannot request actions in another conversation.");
 		if (
 			(request.method === "management" && request.call.conversation !== id) ||
 			(request.method === "canManage" && request.conversation !== id)
@@ -147,11 +171,16 @@ function startWorker(id: number, host: SessionHost, sessionKey: Buffer): Session
 	child.on("error", (error) => process.emitWarning(error));
 	child.on("message", (message: SessionEvent) => {
 		switch (message.kind) {
+			case "idleUntil":
+				idleUntil = message.deadline;
+				return;
 			case "inspection":
 				return inbox.receive(message.frame);
 			case "ready":
 				ready = true;
-				clearTimeout(startup);
+				return;
+			case "heartbeat":
+				unanswered = 0;
 				return;
 			case "timing":
 				host.diagnostics?.record(message.epoch, message.entry);
@@ -183,10 +212,14 @@ function startWorker(id: number, host: SessionHost, sessionKey: Buffer): Session
 				if (error && child.connected) process.emitWarning("Unable to update worker diagnostics.");
 			});
 	});
+	const policy = host.policy;
+	const { policyFile, shortcutsFile: _shortcuts, ...settings } = host.settings;
+	const stopPolicy = policy?.subscribe(() => send({ kind: "policy", document: workerPolicy(policy.read()) }));
 	const done = new Promise<boolean>((resolve) => {
 		child.once("close", (code) => {
-			clearTimeout(startup);
+			clearInterval(health);
 			unsubscribe?.();
+			stopPolicy?.();
 			inbox.close();
 			pending?.settle("Chat worker exited during extension update.");
 			calls.close();
@@ -196,13 +229,17 @@ function startWorker(id: number, host: SessionHost, sessionKey: Buffer): Session
 	send({
 		kind: "start",
 		sessionKey,
+		...(policy && { policy: workerPolicy(policy.read()) }),
 		epoch: host.diagnostics?.epoch ?? 0,
-		settings: host.settings,
+		settings: !policy && policyFile ? { ...settings, policyFile } : settings,
 		id,
 		sources: host.apps.sources,
 	});
 	return {
 		done,
+		get idleUntil() {
+			return idleUntil;
+		},
 		get ready() {
 			return ready;
 		},
@@ -238,7 +275,7 @@ function startWorker(id: number, host: SessionHost, sessionKey: Buffer): Session
 		close() {
 			if (!closing) {
 				closing = "requested";
-				clearTimeout(startup);
+				clearInterval(health);
 				send({ kind: "close" });
 				const force = setTimeout(terminate, 3000);
 				force.unref();

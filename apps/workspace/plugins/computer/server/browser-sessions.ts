@@ -1,5 +1,5 @@
 import { killProcessGroup } from "../../../src/process-group.js";
-import { isRecord } from "@tome/spine/json";
+import { isRecord } from "@tome/kit/json";
 import { launchChromiumPage, findBrowserBinary } from "./chromium-page.js";
 import type { ChromiumDevTools } from "./chromium-devtools.js";
 import type { ChildProcess } from "node:child_process";
@@ -16,6 +16,8 @@ import {
 	attachTerminalClient,
 	type AgentTerminalSession,
 	type TerminalState,
+	type TerminalAttach,
+	type TerminalResume,
 } from "./terminal-sessions.js";
 
 const ACTIVITY_MAX = 120;
@@ -76,6 +78,7 @@ function stopBrowser({ child, cdp }: Pick<AgentBrowserSession, "child" | "cdp">)
 }
 
 function stopTerminal(state: TerminalState) {
+	delete state.starting;
 	const session = state.terminal;
 	state.terminal = null;
 	return session ? stopProcess(session.child) : undefined;
@@ -239,27 +242,81 @@ export class ComputerManager {
 		rows = 28,
 		channelId?: string,
 		attach: readonly string[] = [],
+		environment?: Record<string, string>,
 	): AgentTerminalSession {
 		const state = this.#terminalState(agentId, workspaceDir, channelId);
-		return openTerminal(state, workspaceDir, cols, rows, attach, this.#isolateWorkspaces, () =>
-			this.#onControl(this.getStatus(agentId, workspaceDir)),
+		return openTerminal(
+			state,
+			workspaceDir,
+			cols,
+			rows,
+			attach,
+			this.#isolateWorkspaces,
+			() => this.#onControl(this.getStatus(agentId, workspaceDir)),
+			environment,
 		);
+	}
+
+	#connectTerminal(
+		agentId: string,
+		folder: string,
+		id: string | undefined,
+		attach: TerminalAttach,
+		state: TerminalState,
+	) {
+		if (typeof attach !== "function") return this.ensureTerminal(agentId, folder, 100, 28, id, attach);
+		if (state.terminal && !state.terminal.child.killed && state.terminal.child.exitCode === null)
+			return state.terminal;
+		if (state.starting) return state.starting;
+		const opening = attach()
+			.then((launch) => {
+				const cleanup = () =>
+					void launch.close().catch(() => process.emitWarning("Could not clean temporary SSH terminal files."));
+				try {
+					launch.signal?.throwIfAborted();
+					if (state.starting !== opening) throw new Error("Terminal was closed during SSH setup.");
+					const session = this.ensureTerminal(agentId, folder, 100, 28, id, launch.argv, launch.environment);
+					const stop = () => {
+						if (state.terminal === session) void this.#closeTerminal(state);
+					};
+					launch.signal?.addEventListener("abort", stop, { once: true });
+					session.child.once("close", () => {
+						launch.signal?.removeEventListener("abort", stop);
+						cleanup();
+					});
+					return session;
+				} catch (error) {
+					cleanup();
+					throw error;
+				}
+			})
+			.finally(() => {
+				if (state.starting === opening) delete state.starting;
+			});
+		state.starting = opening;
+		return opening;
 	}
 	attachTerminalSocket(
 		agentId: string,
 		workspaceDir: string,
 		ws: WebSocket,
 		channelId?: string,
-		attach: readonly string[] = [],
+		attach: TerminalAttach = [],
+		from?: TerminalResume,
 	): void {
 		const state = this.#terminalState(agentId, workspaceDir, channelId);
-		attachTerminalClient(state, ws, () => this.ensureTerminal(agentId, workspaceDir, 100, 28, channelId, attach));
+		void attachTerminalClient(
+			state,
+			ws,
+			() => this.#connectTerminal(agentId, workspaceDir, channelId, attach, state),
+			from,
+		).catch(() => ws.close(1011, "Could not start the terminal."));
 	}
-	async resetTerminal(agentId: string, workspaceDir: string, channelId?: string, attach?: readonly string[]) {
+	async resetTerminal(agentId: string, workspaceDir: string, channelId?: string, attach: TerminalAttach = []) {
 		const state = this.#terminalState(agentId, workspaceDir, channelId);
 		await stopTerminal(state);
 		if (this.#agents.get(agentId)?.terminals.get(channelId ?? workspaceDir) !== state) return;
-		this.ensureTerminal(agentId, workspaceDir, 100, 28, channelId, attach);
+		await this.#connectTerminal(agentId, workspaceDir, channelId, attach, state);
 		for (const ws of state.terminalClients) {
 			if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "reset" }));
 		}
@@ -644,17 +701,23 @@ export class ComputerManager {
 		const out = await session.cdp.evaluate(
 			Type.String(),
 			`(() => {
-				const nodes = Array.from(document.querySelectorAll('a,button,input,textarea,select,[role="button"],[role="link"],h1,h2,h3'));
+				const nodes = document.querySelectorAll('a,button,input,textarea,select,[role="button"],[role="link"],h1,h2,h3');
 				const lines = [];
-				for (const el of nodes.slice(0, 80)) {
+				for (const el of nodes) {
 					const rect = el.getBoundingClientRect();
-					if (rect.width <= 0 || rect.height <= 0) continue;
+					const left = Math.max(0, rect.left), right = Math.min(innerWidth, rect.right);
+					const top = Math.max(0, rect.top), bottom = Math.min(innerHeight, rect.bottom);
+					if (left >= right || top >= bottom || el.checkVisibility?.({ checkOpacity: true }) === false) continue;
+					const cx = Math.floor((left + right) / 2), cy = Math.floor((top + bottom) / 2);
+					if (!el.contains(document.elementFromPoint(cx, cy))) continue;
 					const tag = el.tagName.toLowerCase();
-					const label = (el.getAttribute('aria-label') || el.textContent || el.getAttribute('placeholder') || el.getAttribute('name') || '').trim().replace(/\\s+/g, ' ').slice(0, 80);
+					const name = el.getAttribute('aria-labelledby')?.split(/\\s+/)
+						.map(id => document.getElementById(id)?.textContent).join(' ').trim();
+					const label = (name || el.getAttribute('aria-label') || el.labels?.[0]?.innerText || el.innerText ||
+						el.getAttribute('placeholder') || el.getAttribute('name') || '').trim().replace(/\\s+/g, ' ').slice(0, 80);
 					if (!label && tag !== 'input' && tag !== 'textarea') continue;
-					const cx = Math.round(rect.left + rect.width / 2);
-					const cy = Math.round(rect.top + rect.height / 2);
 					lines.push(\`[\${tag}] "\${label}" @(\${cx},\${cy})\`);
+					if (lines.length === 80) break;
 				}
 				return \`URL: \${location.href}\\nTitle: \${document.title}\\nElements:\\n\${lines.join('\\n')}\`;
 			})()`,

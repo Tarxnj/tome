@@ -1,6 +1,6 @@
 import { saveStreamProgress } from "../src/store/stream-checkpoints.ts";
 import { MemoryConversationStore } from "../src/index.ts";
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
 import type { SignalSubscription } from "@tome/core/engine";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { stores, type TestStore } from "./fixtures/conversation-stores.ts";

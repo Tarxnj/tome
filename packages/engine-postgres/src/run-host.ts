@@ -10,7 +10,7 @@ import type {
 import type { PostgresScheduleStore } from "./schedule-store.ts";
 
 import type { PostgresDatabase, PostgresExecutor } from "./database.ts";
-import type { AsyncScope } from "@tome/spine/platform";
+import type { AsyncScope } from "@tome/kit/platform";
 
 export type ExecutionHost = {
 	readonly participants: readonly RunTerminalParticipant[];
@@ -75,16 +75,24 @@ export type PostgresEngineHost = ExecutionHost & {
 
 type Cancellation = { readonly runId: string; readonly reason: string };
 
-/** Publish local notifications and aborts only after their transaction commits. */
-export class CancellationBatch {
-	readonly settled: Cancellation[] = [];
-	readonly pending: (Cancellation & { readonly workflow: string; readonly version: number })[] = [];
+export type CancellationBatch = {
+	readonly settled: Cancellation[];
+	readonly pending: (Cancellation & { readonly workflow: string; readonly version: number })[];
+};
 
-	publish(host: ExecutionHost): void {
-		for (const { runId, reason } of this.settled) host.notifySettled(runId, { status: "cancelled", reason });
-		// A parent may be waiting on one of these children. Interrupt descendants first.
-		for (const { runId, reason } of this.pending.toReversed()) {
-			host.active.get(runId)?.controller.abort(new Error(reason));
-		}
+/** Publish only cancellations from the attempt that committed. */
+export async function cancellationTransaction<T>(
+	host: ExecutionHost,
+	operation: (tx: PostgresExecutor, effects: CancellationBatch) => Promise<T>,
+) {
+	const { result, effects } = await host.db.transaction(async (tx) => {
+		const effects: CancellationBatch = { settled: [], pending: [] };
+		return { result: await operation(tx, effects), effects };
+	});
+	for (const { runId, reason } of effects.settled) host.notifySettled(runId, { status: "cancelled", reason });
+	// A parent may be waiting on one of these children. Interrupt descendants first.
+	for (const { runId, reason } of effects.pending.toReversed()) {
+		host.active.get(runId)?.controller.abort(new Error(reason));
 	}
+	return { result, pending: effects.pending };
 }

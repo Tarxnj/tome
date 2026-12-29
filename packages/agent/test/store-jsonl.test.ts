@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openNodeJsonlDatabase } from "@tome/spine/sqlite/jsonl/node";
+import { openNodeJsonlDatabase } from "@tome/kit/sqlite/jsonl/node";
 import { describe, expect, it } from "vitest";
 import { registerStoreConformance } from "../src/conformance/store-conformance.ts";
 import { SqliteConversationStore } from "../src/store/sqlite/conversation-store.ts";

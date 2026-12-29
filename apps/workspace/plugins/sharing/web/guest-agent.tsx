@@ -1,6 +1,6 @@
 import { useLabels } from "@/lib/language";
 import { MessageQueue } from "../../chat/web/message-queue";
-import { useMessageLog } from "./message-log";
+import { useFollowLatest } from "@/lib/use-follow-latest";
 import type { AgentRequest, GuestDiscussion } from "@tome/shared";
 import { useState, useRef } from "react";
 
@@ -45,7 +45,7 @@ export function GuestAgent({
 	const [sending, setSending] = useState(false);
 	const [notice, setNotice] = useState("");
 	const request = useRef<AgentRequest | undefined>(undefined);
-	const { log, followLatest } = useMessageLog(feed.messages?.at(-1)?.id);
+	const { contentRef, followLatest } = useFollowLatest({ resume: 50 });
 	async function send(delivery: AgentRequest["delivery"]) {
 		const body = draft.trim();
 		if (!body || sending) return;
@@ -76,8 +76,10 @@ export function GuestAgent({
 	}
 	return (
 		<section className="min-h-0 flex-1 flex flex-col" aria-label={t("Shared agent")}>
-			<div className="min-h-24 flex-1 overflow-auto px-4 pb-4 text-sm" role="log" {...log}>
-				<SharedMessages messages={feed.messages ?? []} />
+			<div className="[overflow-anchor:none] min-h-24 flex-1 overflow-auto px-4 pb-4 text-sm" role="log">
+				<div ref={contentRef}>
+					<SharedMessages messages={feed.messages ?? []} />
+				</div>
 			</div>
 			{feed.messageQueue && (
 				<div className="px-3">

@@ -179,4 +179,6 @@ Custom engines need an equivalent native transaction participant to promise atom
 
 `ConversationReadStore.documents` exposes `snapshot(identity, options?)` and `scan(query?)` without mutation methods. Stored snapshots include `identity`, `incarnation`, `version`, `sequence`, `retired`, `history`, `forkPolicy`, and `value`. The native `readTransaction` supplies a coherent conversation and document snapshot. Observers use these records to distinguish updates, retirement, and replacement incarnations.
 
+For a bounded read, the built-in stores provide `scanPage({ scope, name, limit, after? })`. Use a positive safe integer for `limit` and omit `after` on the first page to include the empty key. Continue with the last key returned. Pages use Unicode code point order and exclude retired records. Read all pages in one `readTransaction` when they must describe the same revision. Custom stores can omit `scanPage` and continue to serve complete collections with `scan`.
+
 The runnable [scoped documents example](../examples/scoped-documents.ts) uses the public runtime and document APIs without a model request.

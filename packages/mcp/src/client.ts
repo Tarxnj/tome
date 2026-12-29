@@ -1,10 +1,10 @@
 import * as catalog from "./catalog.ts";
-import { raceWithAbort } from "@tome/spine/platform";
+import { raceWithAbort } from "@tome/kit/platform";
 import { messageLimit } from "./message-reader.ts";
 import { watchRequest, type McpRequestOptions } from "./progress.ts";
 import { EventCursor, InterruptedStream } from "./http-stream.ts";
 import { catalogName, listChanges, subscriptionFilter, type McpCatalog } from "./list-changes.ts";
-import { isRecord, cloneJson } from "@tome/spine/json";
+import { isRecord, cloneJson } from "@tome/kit/json";
 import {
 	completeInteraction,
 	inputCapabilities,
@@ -13,7 +13,7 @@ import {
 	type McpInteractionOptions,
 } from "./interactions.ts";
 import { readServer, readDiscovery, readToolResult, readContents, readPrompt } from "./result-validation.ts";
-import { notifyObserver } from "@tome/spine/observer";
+import { notifyObserver } from "@tome/kit/observer";
 import {
 	type JsonRpcNotification,
 	type JsonRpcRequest,
@@ -94,7 +94,8 @@ export class McpClient {
 	constructor(options: McpClientOptions) {
 		this.#transport = options.transport;
 		this.#protocol = options.protocol ?? "auto";
-		this.#handlers = { ...options.inputHandlers };
+		const inputs = options.inputHandlers;
+		this.#handlers = { ...inputs, ...(inputs?.custom && { custom: { ...inputs.custom } }) };
 		this.#logLevel = options.logLevel;
 		this.#clientCapabilities = { ...inputCapabilities(this.#handlers), ...options.clientCapabilities };
 		this.#onError = options.onError;
@@ -111,14 +112,7 @@ export class McpClient {
 		};
 		this.#transport.onclose = () => {
 			this.#transportClosed ??= Promise.resolve();
-			this.#session = undefined;
-			this.#stopWatching();
-			const err = new McpError("MCP transport closed");
-			this.#sessionInputs.close();
-			this.#lifetime.abort(err);
-			for (const pending of [...this.#pending.values()]) {
-				pending.reject(err);
-			}
+			this.#endSession(new McpError("MCP transport closed"));
 			for (const listener of [...this.#closeListeners]) {
 				notifyObserver(listener, this.#onError);
 			}
@@ -285,8 +279,7 @@ export class McpClient {
 		checkAbort(options?.signal);
 		if (this.#opening) throw new McpError("MCP client is already connecting");
 		this.#opening = true;
-		this.#stopWatching();
-		this.#session = undefined;
+		if (this.#session) this.#endSession(new McpError("MCP session replaced"));
 		this.#transportClosed = undefined;
 		if (this.#lifetime.signal.aborted) this.#lifetime = new AbortController();
 		const deadline = new AbortController();
@@ -423,10 +416,20 @@ export class McpClient {
 	}
 
 	async listTools(options?: { readonly signal?: AbortSignal }): Promise<readonly McpToolDefinition[]> {
-		const tools = await catalog.collect(this, catalog.tools, this.#maxCatalogBytes, options);
+		const session = this.#lifetime.signal;
+		const tools = await catalog.collect(this, catalog.tools, this.#maxCatalogBytes, session, options);
+		session.throwIfAborted();
 		if (this.protocolVersion === MCP_STATELESS_VERSION && this.#transport.bindTools)
 			return this.#transport.bindTools(tools, (error) => notifyObserver(() => this.#onError?.(error)));
 		return tools;
+	}
+
+	#inputSession() {
+		return {
+			handlers: this.#handlers,
+			clientExtensions: this.#clientCapabilities.extensions,
+			serverExtensions: this.#session?.capabilities.extensions,
+		};
 	}
 
 	async #interact(
@@ -445,11 +448,9 @@ export class McpClient {
 		const initial = cloneJson(params);
 		try {
 			return await completeInteraction({
-				handlers: this.#handlers,
+				...this.#inputSession(),
 				signal,
 				extensions: options?.extensionResults,
-				clientExtensions: this.#clientCapabilities.extensions,
-				serverExtensions: this.#session?.capabilities.extensions,
 				send: async (fields) => {
 					const call = () => this.request(method, { ...initial, ...fields }, { ...options, signal, timeoutMs: 0 });
 					try {
@@ -480,7 +481,7 @@ export class McpClient {
 	}
 
 	async listResources(options?: { readonly signal?: AbortSignal }): Promise<readonly McpResource[]> {
-		return catalog.collect(this, catalog.resources, this.#maxCatalogBytes, options);
+		return catalog.collect(this, catalog.resources, this.#maxCatalogBytes, this.#lifetime.signal, options);
 	}
 
 	listResourcesPage(options?: McpPageOptions): Promise<McpPage<McpResource>> {
@@ -488,7 +489,7 @@ export class McpClient {
 	}
 
 	listResourceTemplates(options?: { readonly signal?: AbortSignal }): Promise<readonly McpResourceTemplate[]> {
-		return catalog.collect(this, catalog.templates, this.#maxCatalogBytes, options);
+		return catalog.collect(this, catalog.templates, this.#maxCatalogBytes, this.#lifetime.signal, options);
 	}
 
 	listResourceTemplatesPage(options?: McpPageOptions): Promise<McpPage<McpResourceTemplate>> {
@@ -511,7 +512,7 @@ export class McpClient {
 	}
 
 	async listPrompts(options?: { readonly signal?: AbortSignal }): Promise<readonly McpPrompt[]> {
-		return catalog.collect(this, catalog.prompts, this.#maxCatalogBytes, options);
+		return catalog.collect(this, catalog.prompts, this.#maxCatalogBytes, this.#lifetime.signal, options);
 	}
 
 	async getPrompt(
@@ -524,17 +525,18 @@ export class McpClient {
 		);
 	}
 
+	#endSession(error: McpError) {
+		this.#session = undefined;
+		this.#stopWatching();
+		this.#sessionInputs.close();
+		this.#lifetime.abort(error);
+		for (const pending of [...this.#pending.values()]) pending.reject(error);
+	}
+
 	async close(): Promise<void> {
 		if (this.#closed) return this.#closeTransport();
 		this.#closed = true;
-		this.#stopWatching();
-		this.#session = undefined;
-		const err = new McpError("MCP client closed");
-		this.#sessionInputs.close();
-		this.#lifetime.abort(err);
-		for (const pending of [...this.#pending.values()]) {
-			pending.reject(err);
-		}
+		this.#endSession(new McpError("MCP client closed"));
 		await this.#closeTransport();
 	}
 
@@ -559,8 +561,12 @@ export class McpClient {
 		}
 		if (message.id !== undefined) {
 			if (this.connected && message.method !== "ping" && this.protocolVersion !== MCP_STATELESS_VERSION) {
+				const { signal } = this.#lifetime;
 				notifyObserver(
-					() => this.#sessionInputs.reply(message, this.#handlers, (reply) => this.#transport.send(reply)),
+					() =>
+						this.#sessionInputs.reply(message, this.#inputSession(), (reply) =>
+							this.#transport.send(reply, { signal }),
+						),
 					this.#onError,
 				);
 				return;

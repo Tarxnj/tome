@@ -7,6 +7,7 @@ import { OPENAI_MODELS, OPENAI_CLASSIFIER_MODELS } from "./openai.models.ts";
 export function openaiProvider(): Provider<"openai-responses"> {
 	return createProvider<"openai-responses">({
 		id: "openai",
+		recommendedModel: "gpt-5.4",
 		name: "OpenAI",
 		baseUrl: "https://api.openai.com/v1",
 		models: [...Object.values(OPENAI_MODELS), ...Object.values(OPENAI_CLASSIFIER_MODELS)],

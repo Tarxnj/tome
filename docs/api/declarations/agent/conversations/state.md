@@ -24,7 +24,7 @@ export type ConversationAccess = {
 };
 ```
 
-Referenced declarations: [`Context`](../../spine/context/index.md#symbol-context), [`Cursor`](conversation-records.md#symbol-cursor), [`EntryId`](record-ids.md#symbol-entryid), [`EntryQuery`](conversation-records.md#symbol-entryquery), [`EntryRecord`](conversation-records.md#symbol-entryrecord), [`ForkStatePolicy`](conversation-records.md#symbol-forkstatepolicy), [`JsonValue`](../../spine/json.md#symbol-jsonvalue), [`Page`](conversation-records.md#symbol-page), [`StateDefinition`](conversation-records.md#symbol-statedefinition).
+Referenced declarations: [`Context`](../../kit/context/index.md#symbol-context), [`Cursor`](conversation-records.md#symbol-cursor), [`EntryId`](record-ids.md#symbol-entryid), [`EntryQuery`](conversation-records.md#symbol-entryquery), [`EntryRecord`](conversation-records.md#symbol-entryrecord), [`ForkStatePolicy`](conversation-records.md#symbol-forkstatepolicy), [`JsonValue`](../../kit/json.md#symbol-jsonvalue), [`Page`](conversation-records.md#symbol-page), [`StateDefinition`](conversation-records.md#symbol-statedefinition).
 
 ## Symbol `defineState`
 

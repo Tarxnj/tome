@@ -1,0 +1,52 @@
+export default {
+	"Export shortcuts": "Exportar atajos",
+	"Import shortcuts": "Importar atajos",
+	"Apply shortcuts": "Aplicar atajos",
+	"Shortcuts imported.": "Atajos importados.",
+	"No shortcuts changed. Check the file for invalid, conflicting or managed bindings.":
+		"No se cambió ningún atajo. Revisa si el archivo contiene asignaciones no válidas, en conflicto o gestionadas.",
+	"Replace personal shortcuts on this device? Omitted actions return to their defaults. Managed shortcuts stay in place.":
+		"¿Reemplazar los atajos personales de este dispositivo? Las acciones omitidas volverán a sus valores iniciales. Los atajos gestionados se conservan.",
+	"Blocked by {action}.": "Bloqueado por {action}.",
+	Change: "Cambiar",
+	"Find a shortcut": "Buscar un atajo",
+	"No matching shortcuts.": "No hay atajos que coincidan.",
+	"Focus message input": "Enfocar el campo de mensaje",
+	"Send follow-up": "Enviar mensaje de seguimiento",
+	"Send with {shortcut}.": "Envía con {shortcut}.",
+	"Queue a follow-up with {shortcut}.": "Pon el siguiente mensaje en cola con {shortcut}.",
+	"Shortcuts apply on this device. Changes take effect when you save.":
+		"Los atajos se aplican en este dispositivo. Los cambios se activan al guardar.",
+	"Change {action} shortcut": "Cambiar el atajo de {action}",
+	Add: "Añadir",
+	"Add {action} shortcut": "Añadir atajo para {action}",
+	"Remove {shortcut} from {action}": "Quitar {shortcut} de {action}",
+	"Add step": "Añadir paso",
+	"Remove step": "Quitar paso",
+	"Press the second step. Escape cancels.": "Pulsa la segunda combinación. Esc cancela la operación.",
+	"Reset {action} shortcut": "Restablecer el atajo de {action}",
+	"Disable {action} shortcut": "Desactivar el atajo de {action}",
+	"Record shortcut": "Grabar atajo",
+	"Press shortcut keys": "Pulsa las teclas del atajo",
+	"Press a shortcut. Escape cancels.": "Pulsa un atajo. Esc cancela.",
+	"Save shortcut": "Guardar atajo",
+	"Shortcut saved.": "Atajo guardado.",
+	"Shortcut disabled.": "Atajo desactivado.",
+	"Shortcut reset.": "Atajo restablecido.",
+	"Shortcuts restored.": "Atajos restaurados.",
+	"Not assigned": "Sin asignar",
+	"Built in": "Integrado",
+	"Restore default shortcuts": "Restaurar atajos predeterminados",
+	"Restore all default shortcuts on this device?": "¿Restaurar todos los atajos predeterminados en este dispositivo?",
+	"Restore shortcuts": "Restaurar atajos",
+	"Choose a shortcut with Ctrl, Cmd or Alt.": "Elige un atajo con Ctrl, Cmd o Alt.",
+	"This key is reserved for text editing, your browser or system.":
+		"Esta tecla está reservada para editar texto, el navegador o el sistema.",
+	"Already used by {action}. Change that shortcut first.": "Ya lo usa {action}. Cambia primero ese atajo.",
+	"Conflicting shortcuts stay inactive until you change or reset them.":
+		"Los atajos en conflicto quedan inactivos hasta que los cambies o restablezcas.",
+	"Changes apply now, but this browser could not save them.":
+		"Los cambios ya se aplican, pero el navegador no pudo guardarlos.",
+	"Approval keys apply to the first pending request outside text fields. Keys 2 and 3 require expanded approval options.":
+		"Fuera de los campos de texto, las teclas de aprobación se aplican a la primera solicitud pendiente. Las teclas 2 y 3 requieren desplegar las opciones.",
+};

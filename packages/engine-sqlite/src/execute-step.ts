@@ -1,6 +1,6 @@
 import { watchActivityDeadlines } from "@tome/core";
-import { cloneJson, copyJson, parseJson } from "@tome/spine/json";
-import { raceWithAbort } from "@tome/spine/platform";
+import { cloneJson, copyJson, parseJson } from "@tome/kit/json";
+import { raceWithAbort } from "@tome/kit/platform";
 import {
 	createActivityChildren,
 	recordedActivityChildren,
@@ -23,7 +23,7 @@ import {
 	type StepOptions,
 	type WorkflowContext,
 } from "@tome/core/engine";
-import type { SqliteExecutor } from "@tome/spine/sqlite";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
 import type { JournalRow, RunRow } from "./engine-records.ts";
 import { isRuntimeClosedError, type SuspendReason } from "./suspension-reason.ts";
 import type { ActiveExecution, ExecutionHost } from "./run-host.ts";
@@ -310,6 +310,7 @@ export function createStep(
 										stepKey,
 									);
 									stepController.signal.throwIfAborted();
+									txControl.apply();
 									return normalized as T;
 								})
 								.catch((error: unknown) => {

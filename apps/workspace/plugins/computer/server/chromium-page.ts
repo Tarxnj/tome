@@ -1,6 +1,6 @@
 import { cancelStream } from "@tome/ai/utils/abort";
 import { killProcessGroup } from "../../../src/process-group.js";
-import { isRecord } from "@tome/spine/json";
+import { isRecord } from "@tome/kit/json";
 import { spawn } from "node:child_process";
 import { executable, findOnPath } from "../../../src/executables.js";
 import { join, resolve } from "node:path";

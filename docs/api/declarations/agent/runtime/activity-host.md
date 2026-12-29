@@ -24,6 +24,7 @@ export interface ActivityHost {
 	readonly now: () => number;
 	readonly report: (error: unknown, info: ReportInfo, context?: Context) => void;
 	readonly telemetry: TelemetryContext;
+	readonly onPrompt?: RuntimeOptions["onPrompt"];
 	readonly contextCache: ContextCache;
 	readonly providerSessionIds: Set<string>;
 	resolveAgent(conversationId: ConversationId, context?: Context): Promise<ResolvedAgent>;
@@ -53,22 +54,23 @@ Private members are omitted. Public and protected declarations retain their Type
 | `now` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L52) |
 | `report` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L53) |
 | `telemetry` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L54) |
-| `contextCache` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L55) |
-| `providerSessionIds` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L56) |
-| `resolveAgent` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L57) |
-| `ensureProviderSessionId` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L58) |
-| `makeHookApi` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L59) |
-| `contextFor` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L66) |
-| `withStepSpan` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L67) |
-| `close` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L68) |
+| `onPrompt` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L55) |
+| `contextCache` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L56) |
+| `providerSessionIds` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L57) |
+| `resolveAgent` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L58) |
+| `ensureProviderSessionId` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L59) |
+| `makeHookApi` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L60) |
+| `contextFor` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L67) |
+| `withStepSpan` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L68) |
+| `close` | [Source](../../../../../packages/agent/src/runtime/activity-host.ts#L69) |
 
-Referenced declarations: [`ActivityContext`](../../core/engine/durable-engine.md#symbol-activitycontext), [`Context`](../../spine/context/index.md#symbol-context), [`ContextCache`](../agents/model-context.md#symbol-contextcache), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`ConversationStore`](../store/conversation-store.md#symbol-conversationstore), [`DurableEngine`](../../core/engine/durable-engine.md#symbol-durableengine), [`EnvTarget`](runtime-options.md#symbol-envtarget), [`ExecutionEnv`](../../environments/execution-env.md#symbol-executionenv), [`HookApi`](../extensions/hooks.md#symbol-hookapi), [`LiveStreamSink`](../stream/index.md#symbol-livestreamsink), [`Models`](../../ai/model-registry.md#symbol-models), [`RegistryReader`](../extensions/agent-extension.md#symbol-registryreader), [`ReportInfo`](runtime-options.md#symbol-reportinfo), [`ResolvedAgent`](../extensions/agent-extension.md#symbol-resolvedagent), [`ResolvedRuntimeSettings`](../agents/agent-options.md#symbol-resolvedruntimesettings), [`TelemetryContext`](../../telemetry/index.md#symbol-telemetrycontext), [`ToolWakePayload`](../execution/workflow-steps.md#symbol-toolwakepayload).
+Referenced declarations: [`ActivityContext`](../../core/engine/durable-engine.md#symbol-activitycontext), [`Context`](../../kit/context/index.md#symbol-context), [`ContextCache`](../agents/model-context.md#symbol-contextcache), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`ConversationStore`](../store/conversation-store.md#symbol-conversationstore), [`DurableEngine`](../../core/engine/durable-engine.md#symbol-durableengine), [`EnvTarget`](runtime-options.md#symbol-envtarget), [`ExecutionEnv`](../../environments/execution-env.md#symbol-executionenv), [`HookApi`](../extensions/hooks.md#symbol-hookapi), [`LiveStreamSink`](../stream/index.md#symbol-livestreamsink), [`Models`](../../ai/model-registry.md#symbol-models), [`RegistryReader`](../extensions/agent-extension.md#symbol-registryreader), [`ReportInfo`](runtime-options.md#symbol-reportinfo), [`ResolvedAgent`](../extensions/agent-extension.md#symbol-resolvedagent), [`ResolvedRuntimeSettings`](../agents/agent-options.md#symbol-resolvedruntimesettings), [`RuntimeOptions`](runtime-options.md#symbol-runtimeoptions), [`TelemetryContext`](../../telemetry/index.md#symbol-telemetrycontext), [`ToolWakePayload`](../execution/workflow-steps.md#symbol-toolwakepayload).
 
 ## Symbol `CreateActivityHostOptions`
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/runtime/activity-host.ts#L86).
+[Source declaration](../../../../../packages/agent/src/runtime/activity-host.ts#L87).
 
 ```ts
 export type CreateActivityHostOptions<T extends ToolRegistration = ToolRegistration> = {
@@ -78,6 +80,7 @@ export type CreateActivityHostOptions<T extends ToolRegistration = ToolRegistrat
 	readonly stream: LiveStreamSink;
 	readonly models: () => Models;
 	readonly registry: RegistryReader<T>;
+	readonly onPrompt?: RuntimeOptions<T>["onPrompt"];
 	readonly prepareTools?: RuntimeOptions<T>["prepareTools"];
 	readonly env?: ExecutionEnv | ((target: EnvTarget, context: Context) => ExecutionEnv | undefined | Promise<ExecutionEnv | undefined>);
 	readonly settings?: () => RuntimeSettings | undefined;
@@ -87,13 +90,13 @@ export type CreateActivityHostOptions<T extends ToolRegistration = ToolRegistrat
 };
 ```
 
-Referenced declarations: [`ActivityHost`](activity-host.md#symbol-activityhost), [`Context`](../../spine/context/index.md#symbol-context), [`ConversationStore`](../store/conversation-store.md#symbol-conversationstore), [`EnvTarget`](runtime-options.md#symbol-envtarget), [`ExecutionEnv`](../../environments/execution-env.md#symbol-executionenv), [`LiveStreamSink`](../stream/index.md#symbol-livestreamsink), [`Models`](../../ai/model-registry.md#symbol-models), [`RegistryReader`](../extensions/agent-extension.md#symbol-registryreader), [`ReportInfo`](runtime-options.md#symbol-reportinfo), [`RuntimeOptions`](runtime-options.md#symbol-runtimeoptions), [`RuntimeSettings`](../agents/agent-options.md#symbol-runtimesettings), [`TelemetryContext`](../../telemetry/index.md#symbol-telemetrycontext), [`ToolRegistration`](../tools/tool-execution.md#symbol-toolregistration).
+Referenced declarations: [`ActivityHost`](activity-host.md#symbol-activityhost), [`Context`](../../kit/context/index.md#symbol-context), [`ConversationStore`](../store/conversation-store.md#symbol-conversationstore), [`EnvTarget`](runtime-options.md#symbol-envtarget), [`ExecutionEnv`](../../environments/execution-env.md#symbol-executionenv), [`LiveStreamSink`](../stream/index.md#symbol-livestreamsink), [`Models`](../../ai/model-registry.md#symbol-models), [`RegistryReader`](../extensions/agent-extension.md#symbol-registryreader), [`ReportInfo`](runtime-options.md#symbol-reportinfo), [`RuntimeOptions`](runtime-options.md#symbol-runtimeoptions), [`RuntimeSettings`](../agents/agent-options.md#symbol-runtimesettings), [`TelemetryContext`](../../telemetry/index.md#symbol-telemetrycontext), [`ToolRegistration`](../tools/tool-execution.md#symbol-toolregistration).
 
 ## Symbol `createActivityHost`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/runtime/activity-host.ts#L104).
+[Source declaration](../../../../../packages/agent/src/runtime/activity-host.ts#L106).
 
 ```ts
 export declare function createActivityHost<T extends ToolRegistration = ToolRegistration>(options: CreateActivityHostOptions<T>): ActivityHost;

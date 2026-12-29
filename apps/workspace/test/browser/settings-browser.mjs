@@ -24,6 +24,7 @@ import { checkWorkspaceParts } from "../../plugins/workspace/test/workspace-part
 import { checkWorkspaceViews } from "../../plugins/workspace/test/workspace-views.browser.mjs";
 import {
 	checkKeyboardShortcuts,
+	checkShortcutSequences,
 	checkShortcutPreferences,
 	checkContextualShortcuts,
 	checkShortcutApprovals,
@@ -62,6 +63,18 @@ import { join } from "node:path";
 import { fauxAssistantMessage, fauxProvider } from "@tome/ai";
 import { chromium } from "playwright-core";
 import { checkAgentSettings } from "../../plugins/agents/test/agent-settings.browser.mjs";
+import { checkPromptTemplates } from "../../plugins/skills/test/templates.browser.mjs";
+import { checkContextMentions } from "../../plugins/chat/test/context-mentions.browser.mjs";
+import { checkGuidedSession } from "../../plugins/home/test/guided-session.browser.mjs";
+import { checkManagedShortcuts } from "../../plugins/workspace/test/managed-shortcuts.browser.mjs";
+import { checkManagedPluginSettings } from "../../plugins/workspace/test/plugin-settings.browser.mjs";
+import { checkRemoteBackups } from "../../plugins/backups/test/remote-backups.browser.mjs";
+import { checkSshSetup } from "../../plugins/execution/test/ssh-setup.browser.mjs";
+import { checkPluginLanguages } from "../../plugins/workspace/test/workspace-language.browser.mjs";
+import { checkScriptLimits } from "../../plugins/coding/test/script-limits.browser.mjs";
+import { checkInterfaceLanguages } from "../../plugins/appearance/test/interface-languages.browser.mjs";
+import { checkInputHandlers } from "../../plugins/workspace/test/input-handlers.browser.mjs";
+import { checkDocumentPassage } from "../../plugins/notes/test/documents.browser.mjs";
 import { checkCommands } from "../../plugins/chat/test/commands.browser.mjs";
 import { checkFollowLatest, checkFollowSteps } from "../../plugins/chat/test/follow-latest.browser.mjs";
 import { checkRetryProgress } from "../../plugins/chat/test/chat-recovery.browser.mjs";
@@ -78,7 +91,9 @@ import { checkAppConnections } from "../../plugins/connections/test/app-connecti
 import { checkMcpSignIn } from "../../plugins/connections/test/mcp-sign-in.browser.mjs";
 import { chromiumOptions, collectPage, visitPage, createTomeServer, webDistDir } from "./browser-host.mjs";
 
+import { checkPackageInstall } from "../../plugins/extension-manager/test/packages.browser.mjs";
 export const settingsChecks = [
+	checkPackageInstall,
 	checkCompaction,
 	checkRetryProgress,
 	checkFollowLatest,
@@ -92,6 +107,7 @@ export const settingsChecks = [
 	checkPendingDependencies,
 	checkPendingWithoutTimings,
 	checkKeyboardShortcuts,
+	checkShortcutSequences,
 	checkShortcutPreferences,
 	checkContextualShortcuts,
 	checkShortcutApprovals,
@@ -112,6 +128,18 @@ export const settingsChecks = [
 	checkProviderSettings,
 	checkPluginAccounts,
 	checkEndpointModels,
+	checkPromptTemplates,
+	checkContextMentions,
+	checkGuidedSession,
+	checkManagedShortcuts,
+	checkManagedPluginSettings,
+	checkRemoteBackups,
+	checkSshSetup,
+	checkPluginLanguages,
+	checkScriptLimits,
+	checkInterfaceLanguages,
+	checkInputHandlers,
+	checkDocumentPassage,
 	checkCommands,
 	checkPreferences,
 	checkShellPermissions,

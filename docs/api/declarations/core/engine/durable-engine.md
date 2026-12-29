@@ -103,7 +103,7 @@ Referenced declarations: [`ActivityMap`](durable-engine.md#symbol-activitymap), 
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/core/src/engine/durable-engine.ts#L240).
+[Source declaration](../../../../../packages/core/src/engine/durable-engine.ts#L242).
 
 ```ts
 export interface ChildRunHandle<R extends EngineJsonValue = EngineJsonValue> {
@@ -121,10 +121,10 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `runId` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L241) |
-| `result` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L242) |
-| `handoff` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L244) |
-| `cancel` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L245) |
+| `runId` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L243) |
+| `result` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L244) |
+| `handoff` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L246) |
+| `cancel` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L247) |
 
 Referenced declarations: [`EngineJsonValue`](durable-engine.md#symbol-enginejsonvalue), [`RunId`](durable-engine.md#symbol-runid), [`RunOutcome`](durable-engine.md#symbol-runoutcome).
 
@@ -132,7 +132,7 @@ Referenced declarations: [`EngineJsonValue`](durable-engine.md#symbol-enginejson
 
 Kind: type.
 
-[Source declaration](../../../../../packages/core/src/engine/durable-engine.ts#L235).
+[Source declaration](../../../../../packages/core/src/engine/durable-engine.ts#L237).
 
 ```ts
 export type ChildRunOptions<I extends EngineJsonValue = EngineJsonValue> = StartRunOptions<I> & {
@@ -146,7 +146,7 @@ Referenced declarations: [`EngineJsonValue`](durable-engine.md#symbol-enginejson
 
 Kind: type.
 
-[Source declaration](../../../../../packages/core/src/engine/durable-engine.ts#L229).
+[Source declaration](../../../../../packages/core/src/engine/durable-engine.ts#L231).
 
 ```ts
 export type ChildRunSelection<R extends EngineJsonValue = EngineJsonValue> = {
@@ -171,7 +171,7 @@ declare const DEFAULT_STEP_TIMEOUT_MS: number;
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/core/src/engine/durable-engine.ts#L329).
+[Source declaration](../../../../../packages/core/src/engine/durable-engine.ts#L338).
 
 ```ts
 export interface DurableEngine {
@@ -192,6 +192,8 @@ export interface DurableEngine {
 		readonly runId: string;
 		readonly created: boolean;
 	}>;
+	/** Call before starting workers to cancel the previous caller's transient work under this name. */
+	openRunSession?(name: string): Promise<RunSession>;
 	/** Start a conversation turn under its live owner, or independently after the owner has settled. */
 	startRunForOwner?<I extends EngineJsonValue>(ownerRunId: string, options: StartRunOptions<I>): Promise<{
 		readonly runId: string;
@@ -231,36 +233,37 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `buffersSignals` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L330) |
-| `validatesSignals` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L331) |
-| `supportsSignalBufferCallback` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L333) |
-| `supervisedChildren` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L334) |
-| `durableStartIds` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L336) |
-| `supportsSchedules` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L338) |
-| `register` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L339) |
-| `startRun` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L340) |
-| `startRunForOwner` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L344) |
-| `startRunForOwnerInTransaction` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L349) |
-| `canOwnConversation` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L355) |
-| `sendSignal` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L356) |
-| `getRun` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L359) |
-| `waitForRun` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L362) |
-| `getRunRecord` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L366) |
-| `listRunRecords` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L367) |
-| `taskTreeSource` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L369) |
-| `taskGraphSource` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L371) |
-| `cancelRun` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L372) |
-| `createSchedule` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L373) |
-| `getSchedule` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L374) |
-| `listSchedules` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L375) |
-| `updateSchedule` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L376) |
-| `pauseSchedule` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L380) |
-| `resumeSchedule` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L381) |
-| `deleteSchedule` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L382) |
-| `triggerSchedule` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L383) |
-| `close` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L384) |
+| `buffersSignals` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L339) |
+| `validatesSignals` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L340) |
+| `supportsSignalBufferCallback` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L342) |
+| `supervisedChildren` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L343) |
+| `durableStartIds` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L345) |
+| `supportsSchedules` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L347) |
+| `register` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L348) |
+| `startRun` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L349) |
+| `openRunSession` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L353) |
+| `startRunForOwner` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L355) |
+| `startRunForOwnerInTransaction` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L360) |
+| `canOwnConversation` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L366) |
+| `sendSignal` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L367) |
+| `getRun` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L370) |
+| `waitForRun` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L373) |
+| `getRunRecord` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L377) |
+| `listRunRecords` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L378) |
+| `taskTreeSource` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L380) |
+| `taskGraphSource` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L382) |
+| `cancelRun` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L383) |
+| `createSchedule` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L384) |
+| `getSchedule` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L385) |
+| `listSchedules` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L386) |
+| `updateSchedule` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L387) |
+| `pauseSchedule` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L391) |
+| `resumeSchedule` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L392) |
+| `deleteSchedule` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L393) |
+| `triggerSchedule` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L394) |
+| `close` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L395) |
 
-Referenced declarations: [`ActivityMap`](durable-engine.md#symbol-activitymap), [`ApplicationTransactionScope`](transactions.md#symbol-applicationtransactionscope), [`CreateScheduleOptions`](schedules.md#symbol-createscheduleoptions), [`EngineJsonValue`](durable-engine.md#symbol-enginejsonvalue), [`ListSchedulesOptions`](schedules.md#symbol-listschedulesoptions), [`RunId`](durable-engine.md#symbol-runid), [`RunOutcome`](durable-engine.md#symbol-runoutcome), [`RunRecord`](durable-engine.md#symbol-runrecord), [`ScheduleRecord`](schedules.md#symbol-schedulerecord), [`ScheduleTriggerResult`](schedules.md#symbol-scheduletriggerresult), [`SendSignalOptions`](durable-engine.md#symbol-sendsignaloptions), [`SnapshotSource`](../../spine/state/index.md#symbol-snapshotsource), [`StartRunOptions`](durable-engine.md#symbol-startrunoptions), [`TaskGraph`](task-tree.md#symbol-taskgraph), [`TaskTree`](task-tree.md#symbol-tasktree), [`UpdateScheduleOptions`](schedules.md#symbol-updatescheduleoptions), [`WorkflowDefinition`](durable-engine.md#symbol-workflowdefinition).
+Referenced declarations: [`ActivityMap`](durable-engine.md#symbol-activitymap), [`ApplicationTransactionScope`](transactions.md#symbol-applicationtransactionscope), [`CreateScheduleOptions`](schedules.md#symbol-createscheduleoptions), [`EngineJsonValue`](durable-engine.md#symbol-enginejsonvalue), [`ListSchedulesOptions`](schedules.md#symbol-listschedulesoptions), [`RunId`](durable-engine.md#symbol-runid), [`RunOutcome`](durable-engine.md#symbol-runoutcome), [`RunRecord`](durable-engine.md#symbol-runrecord), [`RunSession`](durable-engine.md#symbol-runsession), [`ScheduleRecord`](schedules.md#symbol-schedulerecord), [`ScheduleTriggerResult`](schedules.md#symbol-scheduletriggerresult), [`SendSignalOptions`](durable-engine.md#symbol-sendsignaloptions), [`SnapshotSource`](../../kit/state/index.md#symbol-snapshotsource), [`StartRunOptions`](durable-engine.md#symbol-startrunoptions), [`TaskGraph`](task-tree.md#symbol-taskgraph), [`TaskTree`](task-tree.md#symbol-tasktree), [`UpdateScheduleOptions`](schedules.md#symbol-updatescheduleoptions), [`WorkflowDefinition`](durable-engine.md#symbol-workflowdefinition).
 
 ## Symbol `EngineJsonPrimitive`
 
@@ -339,16 +342,43 @@ export type RunRecord = RunState & {
 	readonly parentClosePolicy?: "cancel" | "abandon";
 	readonly supervision?: "drain";
 	readonly candidateOutcome?: RunOutcome;
+	/** Roots admitted through a replaceable run session carry its logical name. */
+	readonly sessionName?: string;
 };
 ```
 
 Referenced declarations: [`RunOutcome`](durable-engine.md#symbol-runoutcome), [`RunState`](durable-engine.md#symbol-runstate).
 
+## Symbol `RunSession`
+
+Kind: interface.
+
+[Source declaration](../../../../../packages/core/src/engine/durable-engine.ts#L331).
+
+```ts
+export interface RunSession {
+	readonly startRun: DurableEngine["startRun"];
+	/** Request cancellation of current roots and their owned work. A stale handle does nothing. */
+	close(): Promise<void>;
+}
+```
+
+### Members
+
+Private members are omitted. Public and protected declarations retain their TypeScript modifiers.
+
+| Member | Declaration |
+| --- | --- |
+| `startRun` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L332) |
+| `close` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L334) |
+
+Referenced declarations: [`DurableEngine`](durable-engine.md#symbol-durableengine).
+
 ## Symbol `RunStartTransition`
 
 Kind: type.
 
-[Source declaration](../../../../../packages/core/src/engine/durable-engine.ts#L197).
+[Source declaration](../../../../../packages/core/src/engine/durable-engine.ts#L199).
 
 ```ts
 export type RunStartTransition = {
@@ -394,7 +424,7 @@ Referenced declarations: [`RunOutcome`](durable-engine.md#symbol-runoutcome).
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/core/src/engine/durable-engine.ts#L221).
+[Source declaration](../../../../../packages/core/src/engine/durable-engine.ts#L223).
 
 ```ts
 export interface RunTerminalParticipant {
@@ -411,8 +441,8 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `beforeStart` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L223) |
-| `beforeTerminal` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L225) |
+| `beforeStart` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L225) |
+| `beforeTerminal` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L227) |
 
 Referenced declarations: [`RunStartTransition`](durable-engine.md#symbol-runstarttransition), [`RunTerminalScope`](durable-engine.md#symbol-runterminalscope), [`RunTerminalTransition`](durable-engine.md#symbol-runterminaltransition).
 
@@ -420,7 +450,7 @@ Referenced declarations: [`RunStartTransition`](durable-engine.md#symbol-runstar
 
 Kind: type.
 
-[Source declaration](../../../../../packages/core/src/engine/durable-engine.ts#L211).
+[Source declaration](../../../../../packages/core/src/engine/durable-engine.ts#L213).
 
 ```ts
 export type RunTerminalScope = {
@@ -438,13 +468,13 @@ export type RunTerminalScope = {
 };
 ```
 
-Referenced declarations: [`ApplicationTransactionScope`](transactions.md#symbol-applicationtransactionscope), [`PostgresExecutor`](transactions.md#symbol-postgresexecutor), [`SqliteExecutor`](../../spine/sqlite/database.md#symbol-sqliteexecutor).
+Referenced declarations: [`ApplicationTransactionScope`](transactions.md#symbol-applicationtransactionscope), [`PostgresExecutor`](transactions.md#symbol-postgresexecutor), [`SqliteExecutor`](../../kit/sqlite/database.md#symbol-sqliteexecutor).
 
 ## Symbol `RunTerminalTransition`
 
 Kind: type.
 
-[Source declaration](../../../../../packages/core/src/engine/durable-engine.ts#L206).
+[Source declaration](../../../../../packages/core/src/engine/durable-engine.ts#L208).
 
 ```ts
 export type RunTerminalTransition = RunStartTransition & {
@@ -458,7 +488,7 @@ Referenced declarations: [`RunOutcome`](durable-engine.md#symbol-runoutcome), [`
 
 Kind: type.
 
-[Source declaration](../../../../../packages/core/src/engine/durable-engine.ts#L318).
+[Source declaration](../../../../../packages/core/src/engine/durable-engine.ts#L320).
 
 ```ts
 export type SendSignalOptions<T extends EngineJsonValue = EngineJsonValue> = {
@@ -513,7 +543,7 @@ Referenced declarations: [`EngineJsonValue`](durable-engine.md#symbol-enginejson
 
 Kind: type.
 
-[Source declaration](../../../../../packages/core/src/engine/durable-engine.ts#L308).
+[Source declaration](../../../../../packages/core/src/engine/durable-engine.ts#L310).
 
 ```ts
 export type StartRunOptions<I extends EngineJsonValue = EngineJsonValue> = {
@@ -549,7 +579,7 @@ export type StepCommitTransaction = {
 };
 ```
 
-Referenced declarations: [`ApplicationTransactionScope`](transactions.md#symbol-applicationtransactionscope), [`SqliteExecutor`](../../spine/sqlite/database.md#symbol-sqliteexecutor).
+Referenced declarations: [`ApplicationTransactionScope`](transactions.md#symbol-applicationtransactionscope), [`SqliteExecutor`](../../kit/sqlite/database.md#symbol-sqliteexecutor).
 
 ## Symbol `StepOptions`
 
@@ -626,7 +656,7 @@ Private members are omitted. Public and protected declarations retain their Type
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/core/src/engine/durable-engine.ts#L249).
+[Source declaration](../../../../../packages/core/src/engine/durable-engine.ts#L251).
 
 ```ts
 export interface WorkflowContext<A extends ActivityMap = ActivityMap> {
@@ -657,19 +687,19 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `runId` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L250) |
-| `signal` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L251) |
-| `now` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L252) |
-| `uuid` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L253) |
-| `step` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L254) |
-| `sleepUntil` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L260) |
-| `waitForSignal` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L261) |
-| `withCleanup` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L267) |
-| `nonCancellable` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L269) |
-| `startChild` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L270) |
-| `waitForChild` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L274) |
-| `waitForAnyChild` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L275) |
-| `version` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L280) |
+| `runId` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L252) |
+| `signal` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L253) |
+| `now` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L254) |
+| `uuid` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L255) |
+| `step` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L256) |
+| `sleepUntil` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L262) |
+| `waitForSignal` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L263) |
+| `withCleanup` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L269) |
+| `nonCancellable` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L271) |
+| `startChild` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L272) |
+| `waitForChild` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L276) |
+| `waitForAnyChild` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L277) |
+| `version` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L282) |
 
 Referenced declarations: [`ActivityInput`](durable-engine.md#symbol-activityinput), [`ActivityMap`](durable-engine.md#symbol-activitymap), [`ActivityOutput`](durable-engine.md#symbol-activityoutput), [`ChildRunHandle`](durable-engine.md#symbol-childrunhandle), [`ChildRunOptions`](durable-engine.md#symbol-childrunoptions), [`ChildRunSelection`](durable-engine.md#symbol-childrunselection), [`EngineJsonValue`](durable-engine.md#symbol-enginejsonvalue), [`RunId`](durable-engine.md#symbol-runid), [`RunOutcome`](durable-engine.md#symbol-runoutcome), [`SignalSubscription`](durable-engine.md#symbol-signalsubscription), [`SignalWake`](durable-engine.md#symbol-signalwake), [`StepOptions`](durable-engine.md#symbol-stepoptions).
 
@@ -677,7 +707,7 @@ Referenced declarations: [`ActivityInput`](durable-engine.md#symbol-activityinpu
 
 Kind: type.
 
-[Source declaration](../../../../../packages/core/src/engine/durable-engine.ts#L284).
+[Source declaration](../../../../../packages/core/src/engine/durable-engine.ts#L286).
 
 ```ts
 export type WorkflowDefinition<I extends EngineJsonValue = EngineJsonValue, R extends EngineJsonValue = EngineJsonValue, A extends ActivityMap = ActivityMap> = {
@@ -774,7 +804,7 @@ Referenced declarations: [`EngineJsonValue`](durable-engine.md#symbol-enginejson
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/durable-engine.ts#L303).
+[Source declaration](../../../../../packages/core/src/engine/durable-engine.ts#L305).
 
 ```ts
 export declare function drainsOwnedChildren(mode: WorkflowDefinition["supervision"], parentDrains?: boolean): boolean;

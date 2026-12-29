@@ -26,11 +26,14 @@ export default defineConfig({
 		testTimeout: 120_000,
 		hookTimeout: 120_000,
 		env: { TMPDIR: socketTempDir() },
-		include: [
-			...manifest.workspaces
-				.filter((entry) => entry.startsWith("packages/"))
-				.map((directory) => `${directory}/test/**/*.test.ts`),
-			"test/*.test.ts",
-		],
+		include:
+			process.env.TOME_TEST_BROWSER === "1"
+				? ["packages/*/test/**/*.browser.ts"]
+				: [
+						...manifest.workspaces
+							.filter((entry) => entry.startsWith("packages/"))
+							.map((directory) => `${directory}/test/**/*.test.ts`),
+						"test/*.test.ts",
+					],
 	},
 });

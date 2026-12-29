@@ -1,6 +1,7 @@
 import { type Static, Type } from "typebox";
-import { readSchema } from "@tome/spine/schema";
-import { ModuleAction, ModuleRevision, ModuleRequest } from "@tome/spine/protocol";
+import { PluginPackageTarget, PluginPackageReview } from "@tome/kit/plugins";
+import { readSchema } from "@tome/kit/schema";
+import { ModuleAction, ModuleRevision, ModuleRequest } from "@tome/kit/protocol";
 
 const html = Type.String({ trim: true, minLength: 1, maxLength: 262144 });
 const label = Type.String({ trim: true, minLength: 1, maxLength: 64 });
@@ -86,10 +87,23 @@ export const AppServiceSchema = Type.Object({
 });
 export type AppService = Static<typeof AppServiceSchema>;
 
-export { ModuleAction, ModuleRevision, ModuleChange } from "@tome/spine/protocol";
+export { ModuleAction, ModuleRevision, ModuleChange } from "@tome/kit/protocol";
 
 export const HostModuleChangeSchema = ModuleRequest;
 export type HostModuleChange = Static<typeof HostModuleChangeSchema>;
+
+const stage = PluginPackageReview.properties.stage;
+const lastChange = Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
+export const PluginInstallRequest = Type.Union([
+	Type.Object({ action: Type.Literal("stage"), source: PluginPackageTarget }, { additionalProperties: false }),
+	Type.Object(
+		{ action: Type.Literal("install"), stage, revision: ModuleRevision, lastChange },
+		{ additionalProperties: false },
+	),
+	Type.Object({ action: Type.Literal("discard"), stage }, { additionalProperties: false }),
+]);
+export const StagedPlugin = Type.Object({ review: PluginPackageReview, code: Type.String(), lastChange });
+export type StagedPlugin = Static<typeof StagedPlugin>;
 
 export const HostModuleSchema = Type.Object({
 	authored: Type.Optional(id),

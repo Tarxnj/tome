@@ -36,7 +36,7 @@ Private members are omitted. Public and protected declarations retain their Type
 | `watch` | [Source](../../../../../packages/agent/src/stream/index.ts#L57) |
 | `close` | [Source](../../../../../packages/agent/src/stream/index.ts#L82) |
 
-Referenced declarations: [`AgentStreamEvent`](agent-stream-events.md#symbol-agentstreamevent), [`Context`](../../spine/context/index.md#symbol-context), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`LiveStreamSink`](index.md#symbol-livestreamsink), [`NativeWatchHandle`](../../spine/state/watch.md#symbol-nativewatchhandle).
+Referenced declarations: [`AgentStreamEvent`](agent-stream-events.md#symbol-agentstreamevent), [`Context`](../../kit/context/index.md#symbol-context), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`LiveStreamSink`](index.md#symbol-livestreamsink), [`NativeWatchHandle`](../../kit/state/watch.md#symbol-nativewatchhandle).
 
 ## Symbol `LiveStreamSink`
 
@@ -66,4 +66,4 @@ Private members are omitted. Public and protected declarations retain their Type
 | `watch` | [Source](../../../../../packages/agent/src/stream/index.ts#L12) |
 | `close` | [Source](../../../../../packages/agent/src/stream/index.ts#L13) |
 
-Referenced declarations: [`AgentStreamEvent`](agent-stream-events.md#symbol-agentstreamevent), [`Context`](../../spine/context/index.md#symbol-context), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`NativeWatchHandle`](../../spine/state/watch.md#symbol-nativewatchhandle).
+Referenced declarations: [`AgentStreamEvent`](agent-stream-events.md#symbol-agentstreamevent), [`Context`](../../kit/context/index.md#symbol-context), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`NativeWatchHandle`](../../kit/state/watch.md#symbol-nativewatchhandle).

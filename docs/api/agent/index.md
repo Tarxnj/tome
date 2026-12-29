@@ -4,7 +4,7 @@
 
 Source: [`packages/agent/src/index.ts`](../../../packages/agent/src/index.ts).
 
-342 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+356 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -59,6 +59,9 @@ Source: [`packages/agent/src/index.ts`](../../../packages/agent/src/index.ts).
 | [`ContinueSubmissionDraft`](../declarations/agent/conversations/conversation-records.md#symbol-continuesubmissiondraft) | type | type | `ContinueSubmissionDraft` |
 | [`Conversation`](../declarations/agent/runtime/agent-runtime.md#symbol-conversation) | type | interface | `Conversation` |
 | [`ConversationBusy`](../declarations/agent/errors.md#symbol-conversationbusy) | runtime, type | class | `ConversationBusy` |
+| [`ConversationCopy`](../declarations/agent/store/offline-conversation.md#symbol-conversationcopy) | type | type | `ConversationCopy` |
+| [`ConversationHistory`](../declarations/agent/store/offline-conversation.md#symbol-conversationhistory) | type | interface | `ConversationHistory` |
+| [`ConversationHistoryOptions`](../declarations/agent/store/offline-conversation.md#symbol-conversationhistoryoptions) | type | type | `ConversationHistoryOptions` |
 | [`ConversationId`](../declarations/agent/conversations/record-ids.md#symbol-conversationid) | type | type | `ConversationId` |
 | [`ConversationIdle`](../declarations/agent/errors.md#symbol-conversationidle) | runtime, type | class | `ConversationIdle` |
 | [`ConversationLiveProjection`](../declarations/agent/conversations/conversation-view.md#symbol-conversationliveprojection) | runtime, type | class | `ConversationLiveProjection` |
@@ -94,6 +97,7 @@ Source: [`packages/agent/src/index.ts`](../../../packages/agent/src/index.ts).
 | [`DocumentHandle`](../declarations/agent/documents/document-contracts.md#symbol-documenthandle) | type | type | `DocumentHandle` |
 | [`DocumentHistory`](../declarations/agent/documents/document-contracts.md#symbol-documenthistory) | type | type | `DocumentHistory` |
 | [`DocumentIdentity`](../declarations/agent/documents/document-contracts.md#symbol-documentidentity) | type | type | `DocumentIdentity` |
+| [`DocumentKeyPage`](../declarations/agent/documents/document-contracts.md#symbol-documentkeypage) | type | type | `DocumentKeyPage` |
 | [`DocumentQuery`](../declarations/agent/documents/document-contracts.md#symbol-documentquery) | type | type | `DocumentQuery` |
 | [`DocumentReader`](../declarations/agent/documents/document-contracts.md#symbol-documentreader) | type | interface | `DocumentReader` |
 | [`DocumentScope`](../declarations/agent/documents/document-contracts.md#symbol-documentscope) | type | type | `DocumentScope` |
@@ -134,7 +138,7 @@ Source: [`packages/agent/src/index.ts`](../../../packages/agent/src/index.ts).
 | [`InProcessEngineOptions`](../declarations/agent/engine/in-process-engine.md#symbol-inprocessengineoptions) | type | type | `InProcessEngineOptions` |
 | [`InputSubmissionDraft`](../declarations/agent/conversations/conversation-records.md#symbol-inputsubmissiondraft) | type | type | `InputSubmissionDraft` |
 | [`InterruptedModelStreamPolicy`](../declarations/agent/agents/agent-options.md#symbol-interruptedmodelstreampolicy) | type | type | `InterruptedModelStreamPolicy` |
-| [`JsonObject`](../declarations/spine/json.md#symbol-jsonobject) | type | type | `JsonObject` |
+| [`JsonObject`](../declarations/kit/json.md#symbol-jsonobject) | type | type | `JsonObject` |
 | [`ListSchedulesOptions`](../declarations/core/engine/schedules.md#symbol-listschedulesoptions) | type | type | `ListSchedulesOptions` |
 | [`LiveStreamHub`](../declarations/agent/stream/index.md#symbol-livestreamhub) | runtime, type | class | `LiveStreamHub` |
 | [`LiveStreamSink`](../declarations/agent/stream/index.md#symbol-livestreamsink) | type | interface | `LiveStreamSink` |
@@ -145,17 +149,21 @@ Source: [`packages/agent/src/index.ts`](../../../packages/agent/src/index.ts).
 | [`NestedCallOptions`](../declarations/agent/tools/tool-execution.md#symbol-nestedcalloptions) | type | type | `NestedCallOptions` |
 | [`NestedToolCall`](../declarations/agent/tools/tool-execution.md#symbol-nestedtoolcall) | type | type | `NestedToolCall` |
 | [`NestedToolExecutionResult`](../declarations/agent/tools/tool-execution.md#symbol-nestedtoolexecutionresult) | type | type | `NestedToolExecutionResult` |
-| [`ObservationCursor`](../declarations/spine/state/cursor.md#symbol-observationcursor) | type | type | `ObservationCursor` |
-| [`ObservationFrame`](../declarations/spine/state/index.md#symbol-observationframe) | type | type | `ObservationFrame` |
+| [`ObservationCursor`](../declarations/kit/state/cursor.md#symbol-observationcursor) | type | type | `ObservationCursor` |
+| [`ObservationFrame`](../declarations/kit/state/index.md#symbol-observationframe) | type | type | `ObservationFrame` |
 | [`ObservedDocument`](../declarations/agent/documents/pending-writes.md#symbol-observeddocument) | type | type | `ObservedDocument` |
 | [`PROVIDER_STATE_NS`](../declarations/agent/agents/resolve-agent.md#symbol-provider_state_ns) | runtime | value | `PROVIDER_STATE_NS` |
 | [`Page`](../declarations/agent/conversations/conversation-records.md#symbol-page) | type | type | `Page` |
 | [`ParkCarrier`](../declarations/agent/agents/tool-suspension.md#symbol-parkcarrier) | type | type | `ParkCarrier` |
 | [`ParsedCronExpression`](../declarations/core/engine/schedules.md#symbol-parsedcronexpression) | type | type | `ParsedCronExpression` |
 | [`ProgressPolicy`](../declarations/agent/agents/agent-options.md#symbol-progresspolicy) | type | type | `ProgressPolicy` |
+| [`PromptArguments`](../declarations/agent/prompts.md#symbol-promptarguments) | type | interface | `PromptArguments` |
+| [`PromptComposition`](../declarations/agent/agents/prompt-inspection.md#symbol-promptcomposition) | type | type | `PromptComposition` |
 | [`PromptInput`](../declarations/agent/extensions/hooks.md#symbol-promptinput) | type | type | `PromptInput` |
+| [`PromptObservation`](../declarations/agent/agents/prompt-inspection.md#symbol-promptobservation) | type | interface | `PromptObservation` |
 | [`PromptResult`](../declarations/agent/runtime/agent-runtime.md#symbol-promptresult) | type | type | `PromptResult` |
 | [`PromptSection`](../declarations/agent/extensions/hooks.md#symbol-promptsection) | type | type | `PromptSection` |
+| [`PromptTemplateError`](../declarations/agent/prompts.md#symbol-prompttemplateerror) | runtime, type | class | `PromptTemplateError` |
 | [`QueueMode`](../declarations/agent/conversations/conversation-records.md#symbol-queuemode) | type | type | `QueueMode` |
 | [`Registry`](../declarations/agent/extensions/agent-extension.md#symbol-registry) | type | interface | `Registry` |
 | [`RegistryReader`](../declarations/agent/extensions/agent-extension.md#symbol-registryreader) | type | interface | `RegistryReader` |
@@ -172,6 +180,7 @@ Source: [`packages/agent/src/index.ts`](../../../packages/agent/src/index.ts).
 | [`RunId`](../declarations/core/engine/durable-engine.md#symbol-runid) | type | type | `RunId` |
 | [`RunOutcome`](../declarations/core/engine/durable-engine.md#symbol-runoutcome) | type | type | `RunOutcome` |
 | [`RunRecord`](../declarations/core/engine/durable-engine.md#symbol-runrecord) | type | type | `RunRecord` |
+| [`RunSession`](../declarations/core/engine/durable-engine.md#symbol-runsession) | type | interface | `RunSession` |
 | [`RunStartTransition`](../declarations/core/engine/durable-engine.md#symbol-runstarttransition) | type | type | `RunStartTransition` |
 | [`RunState`](../declarations/core/engine/durable-engine.md#symbol-runstate) | type | type | `RunState` |
 | [`RunSummary`](../declarations/agent/extensions/hooks.md#symbol-runsummary) | type | type | `RunSummary` |
@@ -198,7 +207,7 @@ Source: [`packages/agent/src/index.ts`](../../../packages/agent/src/index.ts).
 | [`SignalValidationError`](../declarations/core/engine/signal-validation.md#symbol-signalvalidationerror) | runtime, type | class | `SignalValidationError` |
 | [`SignalValidator`](../declarations/core/engine/signal-validation.md#symbol-signalvalidator) | type | type | `SignalValidator` |
 | [`SignalWake`](../declarations/core/engine/durable-engine.md#symbol-signalwake) | type | type | `SignalWake` |
-| [`SnapshotWatchOptions`](../declarations/spine/state/index.md#symbol-snapshotwatchoptions) | type | type | `SnapshotWatchOptions` |
+| [`SnapshotWatchOptions`](../declarations/kit/state/index.md#symbol-snapshotwatchoptions) | type | type | `SnapshotWatchOptions` |
 | [`SqliteConversationStore`](../declarations/agent/store/sqlite/conversation-store.md#symbol-sqliteconversationstore) | runtime, type | class | `SqliteConversationStore` |
 | [`SqliteStoreOptions`](../declarations/agent/store/sqlite/conversation-store.md#symbol-sqlitestoreoptions) | type | type | `SqliteStoreOptions` |
 | [`StartRunOptions`](../declarations/core/engine/durable-engine.md#symbol-startrunoptions) | type | type | `StartRunOptions` |
@@ -300,6 +309,7 @@ Source: [`packages/agent/src/index.ts`](../../../packages/agent/src/index.ts).
 | [`defineState`](../declarations/agent/conversations/state.md#symbol-definestate) | runtime | function | `defineState` |
 | [`defineTool`](../declarations/agent/extensions/agent-definitions.md#symbol-definetool) | runtime | function | `defineTool` |
 | [`defineWorkflow`](../declarations/agent/execution/workflow-definition.md#symbol-defineworkflow) | runtime | function | `defineWorkflow` |
+| [`describePrompt`](../declarations/agent/agents/prompt-inspection.md#symbol-describeprompt) | runtime | function | `describePrompt` |
 | [`documentLifecycle`](../declarations/agent/documents/document-service.md#symbol-documentlifecycle) | runtime | function | `documentLifecycle` |
 | [`entryId`](../declarations/agent/conversations/record-ids.md#symbol-entryid-1) | runtime | function | `entryId` |
 | [`errorMessage`](../declarations/agent/errors.md#symbol-errormessage) | runtime | function | `errorMessage` |
@@ -313,17 +323,21 @@ Source: [`packages/agent/src/index.ts`](../../../packages/agent/src/index.ts).
 | [`isToolPark`](../declarations/agent/agents/tool-suspension.md#symbol-istoolpark) | runtime | function | `isToolPark` |
 | [`listSubagents`](../declarations/agent/subagents/subagent-lifecycle.md#symbol-listsubagents) | runtime | function | `listSubagents` |
 | [`nextScheduleRun`](../declarations/core/engine/schedules.md#symbol-nextschedulerun) | runtime | function | `nextScheduleRun` |
+| [`openConversationHistory`](../declarations/agent/store/offline-conversation.md#symbol-openconversationhistory) | runtime | function | `openConversationHistory` |
 | [`openDeferredDocument`](../declarations/agent/documents/deferred-writes.md#symbol-opendeferreddocument) | runtime | function | `openDeferredDocument` |
 | [`orderToolResults`](../declarations/agent/agents/model-context.md#symbol-ordertoolresults) | runtime | function | `orderToolResults` |
 | [`parkOrigins`](../declarations/agent/agents/tool-suspension.md#symbol-parkorigins) | runtime | value | `parkOrigins` |
 | [`parseCronExpression`](../declarations/core/engine/schedules.md#symbol-parsecronexpression) | runtime | function | `parseCronExpression` |
-| [`parseObservationCursor`](../declarations/spine/state/cursor.md#symbol-parseobservationcursor) | runtime | function | `parseObservationCursor` |
+| [`parseObservationCursor`](../declarations/kit/state/cursor.md#symbol-parseobservationcursor) | runtime | function | `parseObservationCursor` |
+| [`parsePromptArguments`](../declarations/agent/prompts.md#symbol-parsepromptarguments) | runtime | function | `parsePromptArguments` |
 | [`parseStoreArchive`](../declarations/agent/store/archive.md#symbol-parsestorearchive) | runtime | function | `parseStoreArchive` |
 | [`parseStoreArchiveJsonl`](../declarations/agent/store/archive.md#symbol-parsestorearchivejsonl) | runtime | function | `parseStoreArchiveJsonl` |
 | [`planSystemEntries`](../declarations/agent/agents/prompt-builder.md#symbol-plansystementries) | runtime | function | `planSystemEntries` |
 | [`readActiveCompactions`](../declarations/agent/observations.md#symbol-readactivecompactions) | runtime | function | `readActiveCompactions` |
 | [`readContext`](../declarations/agent/agents/model-context.md#symbol-readcontext) | runtime | function | `readContext` |
 | [`readTaskGraph`](../declarations/agent/observations.md#symbol-readtaskgraph) | runtime | function | `readTaskGraph` |
+| [`redactPromptSecrets`](../declarations/agent/agents/prompt-inspection.md#symbol-redactpromptsecrets) | runtime | function | `redactPromptSecrets` |
+| [`renderPromptTemplate`](../declarations/agent/prompts.md#symbol-renderprompttemplate) | runtime | function | `renderPromptTemplate` |
 | [`renderSections`](../declarations/agent/agents/prompt-builder.md#symbol-rendersections) | runtime | function | `renderSections` |
 | [`replaySections`](../declarations/agent/agents/prompt-builder.md#symbol-replaysections) | runtime | function | `replaySections` |
 | [`requireConversation`](../declarations/agent/runtime/create-runtime.md#symbol-requireconversation) | runtime | function | `requireConversation` |

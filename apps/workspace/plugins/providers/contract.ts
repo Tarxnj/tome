@@ -78,6 +78,12 @@ export const ModelOptionSchema = Type.Object({
 });
 export type ModelOption = Static<typeof ModelOptionSchema>;
 
+export const PromptCachePreferenceSchema = Type.Object({
+	retention: Type.Enum(["none", "short", "long"]),
+	warm: Type.Boolean(),
+});
+export type PromptCachePreference = Static<typeof PromptCachePreferenceSchema>;
+
 export const CatalogueConnectionSchema = Type.Object({
 	id: Type.String(),
 	provider: Type.String(),
@@ -86,6 +92,15 @@ export const CatalogueConnectionSchema = Type.Object({
 	login: Type.Enum(["oauth", "api-key", "endpoint", "env", "plugin"]),
 	ready: Type.Boolean(),
 	accountModels: Type.Optional(Type.Boolean()),
+	promptCache: Type.Optional(
+		Type.Object({
+			...PromptCachePreferenceSchema.properties,
+			long: Type.Boolean(),
+			canWarm: Type.Boolean(),
+			requests: Type.Integer({ minimum: 0 }),
+			cost: price,
+		}),
+	),
 	isDefault: Type.Boolean(),
 	defaultModel: Type.Union([Type.String(), Type.Null()]),
 	baseUrl: Type.Optional(Type.String()),

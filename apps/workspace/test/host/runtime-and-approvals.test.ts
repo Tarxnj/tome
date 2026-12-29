@@ -1,8 +1,7 @@
 import { expectPresent } from "../../../../test/expect-present.ts";
 import { cleanups, openEventsWs, startServer, waitFor } from "./fixtures/test-server.js";
-import { spawnSync } from "node:child_process";
 import * as transcript from "../../plugins/chat/server/transcript.js";
-import { chatTerminals } from "../../plugins/execution/server/terminals.js";
+import { chatTerminals, hasNamedTerminals } from "../../plugins/execution/server/terminals.js";
 import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import { join } from "node:path";
@@ -541,7 +540,7 @@ describe("tome server runtime, durable approvals, skills and audit", () => {
 	});
 });
 
-it.skipIf(spawnSync("tmux", ["-V"]).status !== 0)(
+it.skipIf(!hasNamedTerminals())(
 	"lets the owner attach to a shell opened by the agent in this chat",
 	async () => {
 		const { server, api, faux } = await startTestServer();
@@ -558,7 +557,11 @@ it.skipIf(spawnSync("tmux", ["-V"]).status !== 0)(
 				fauxAssistantMessage([
 					fauxToolCall(
 						"terminal",
-						{ action: "send", text: "printf 'AGENT_%s\\n' ONLINE", key: "Enter" },
+						{
+							action: "send",
+							text: process.platform === "win32" ? "echo AGENT_^ONLINE" : "printf 'AGENT_%s\\n' ONLINE",
+							key: "Enter",
+						},
 						{ id: "print" },
 					),
 				]),

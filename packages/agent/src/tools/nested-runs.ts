@@ -1,4 +1,4 @@
-import type { Context } from "@tome/spine/context";
+import type { Context } from "@tome/kit/context";
 import type { ConversationId } from "../conversations/record-ids.ts";
 import { clearCommittedProgress, type ActivityHost } from "../runtime/activity-host.ts";
 import type { ToolHookCall } from "./tool-execution.ts";

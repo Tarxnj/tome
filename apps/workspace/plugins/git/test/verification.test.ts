@@ -1,7 +1,7 @@
 import { compareBranches, integrate } from "../server/integration.js";
 import { expectPresent } from "../../../../../test/expect-present.ts";
 import { execFileSync } from "node:child_process";
-import { chatTerminals, hasTmux } from "../../execution/server/terminals.js";
+import { chatTerminals, hasNamedTerminals } from "../../execution/server/terminals.js";
 import { join } from "node:path";
 import { existsSync } from "node:fs";
 import { writeFile, readFile, symlink, rm, mkdir } from "node:fs/promises";
@@ -515,7 +515,7 @@ it("shows both sides when a new untracked file replaces a staged deletion at the
 	expect(await readFile(file, "utf8")).toBe("replacement\n");
 });
 
-it.skipIf(!hasTmux())("retires persistent terminals only for a successfully discarded checkout", async () => {
+it.skipIf(!hasNamedTerminals())("retires persistent terminals only for a successfully discarded checkout", async () => {
 	const fixture = await setup();
 	const { server, chat, root, init, commit } = fixture;
 	init();

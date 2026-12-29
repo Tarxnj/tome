@@ -402,6 +402,48 @@ it.each(["stop", "close"])("cannot launch a preview after %s races an outstandin
 	}
 });
 
+it("refuses delayed keyboard and pointer input from an earlier preview without stopping the running page", async () => {
+	const { entry, act, picture, frame, agent } = await fixture();
+	await writeFile(
+		join(agent.workspaceDir, entry),
+		'<title>Ready</title><input autofocus oninput="document.title=this.value">',
+	);
+	expect((await act({ action: "start", entry })).status).toBe(200);
+	const old = await picture();
+	expect((await act({ action: "stop" })).status).toBe(200);
+	expect((await act({ action: "start", entry })).status).toBe(200);
+	const fresh = await picture();
+	expect(fresh.viewportId).not.toBe(old.viewportId);
+	for (const input of [
+		{ action: "text", text: "old" },
+		{ action: "key", key: "Enter" },
+		{ action: "click", x: 4, y: 4 },
+		{ action: "scroll", x: 5, y: 5, delta: 100 },
+	]) {
+		expect((await act({ ...input, viewportId: old.viewportId })).status).toBe(409);
+	}
+	expect((await act({ action: "text", text: "fresh", viewportId: fresh.viewportId })).status).toBe(200);
+	await expect.poll(async () => (await frame()).title).toBe("fresh");
+});
+
+it("does not reuse a previous viewer's input target when the preview service restarts", async () => {
+	const { id, db, entry, act, picture } = await fixture();
+	expect((await act({ action: "start", entry })).status).toBe(200);
+	const { viewportId } = await picture();
+	expect((await act({ action: "stop" })).status).toBe(200);
+	const events = new EventHub();
+	const apps = appPreviews(db, { events });
+	try {
+		await apps.open(id, entry);
+		const shared = expectPresent(apps.shareId(id));
+		const stale = apps.sharedView(id, shared, -1, async () => {}, { action: "text", text: "old", viewportId });
+		await expect(stale).rejects.toMatchObject({ status: 409 });
+	} finally {
+		await apps.close();
+		events.close();
+	}
+});
+
 it("sends a fresh image to an existing viewer after replacing an app", async () => {
 	const { agent, act, frame, picture, entry } = await fixture();
 	withoutScreencast();

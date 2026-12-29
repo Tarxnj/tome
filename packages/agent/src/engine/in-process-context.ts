@@ -10,9 +10,9 @@ import {
 	readChildResult,
 	type MemoryRun,
 } from "./memory-runs.ts";
-import { notifyObserver } from "@tome/spine/observer";
-import { delay, raceWithAbort, runCleanup, scheduleDeadline, type AsyncScope } from "@tome/spine/platform";
-import { cloneJson, copyJson } from "@tome/spine/json";
+import { notifyObserver } from "@tome/kit/observer";
+import { delay, raceWithAbort, runCleanup, scheduleDeadline, type AsyncScope } from "@tome/kit/platform";
+import { cloneJson, copyJson } from "@tome/kit/json";
 import {
 	workflowVersionGate,
 	resolveActivity,

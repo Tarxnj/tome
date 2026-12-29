@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineCheckpointTask, type WorkflowDefinition } from "@tome/core/engine";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { describe, expect, it } from "vitest";
 import { SqliteDurableEngine } from "../src/sqlite-engine.ts";
 

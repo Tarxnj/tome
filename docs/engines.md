@@ -18,6 +18,20 @@ Call `engine.register({ workflows, activities })` with the whole update. Each ac
 
 The Cloudflare client and worker validate their own registrations. A worker takes its default activities when you create the handler. An override applies only to that invocation.
 
+## Cancel temporary work after a restart
+
+Use a run session when only the current caller can use the result, such as a preview for an open window. SQLite and PostgreSQL support sessions. Choose a stable, nonempty name of up to 256 characters for each independent caller. When your process starts, open that name before registering its workers.
+
+```ts
+const screen = await engine.openRunSession("main-window");
+engine.register({ workflows: [renderPreview], activities });
+await screen.startRun({ runId: crypto.randomUUID(), workflow: renderPreview.name, input: "index.html" });
+```
+
+Opening the same name again atomically requests cancellation for the previous roots and their owned children. A stale handle cannot start work or close its replacement. Detached children, other sessions and ordinary `engine.startRun` calls keep their lifetimes. Reusing a run ID returns the original admission and never changes its session. An operator who requeues a failed or cancelled run starts it independently.
+
+Call `await screen.close()` when the window closes. Closing the engine alone preserves the recorded session until the next handover. A session is scoped to the engine database and table prefix. Processes sharing a database must coordinate who may take over each name. Workers on other machines can continue until they observe the cancellation. Use `engine.waitForRun` to wait for cleanup and keep external operations idempotent.
+
 ## Verify an engine change
 
 Run these commands from an installed source checkout.
@@ -71,7 +85,7 @@ Share one SQLite database between `SqliteConversationStore` (`tome_` tables) and
 ```ts
 import { createRuntime, documentLifecycle, SqliteConversationStore } from "@tome/agent";
 import { createModels } from "@tome/ai";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { sqliteEngineFactory } from "@tome/engine-sqlite/node";
 
 const db = await openNodeSqliteDatabase("./agent.sqlite", { synchronous: "FULL" });
@@ -133,7 +147,7 @@ The same rules apply to [settlement notifications](runtime-contract.md#settlemen
 
 Set `durableStartIds: true` only when repeated `startRun()` calls with the same run ID converge on the same persistent run across processes and restarts, including after completion. This enables recovery of accepted inputs whose dispatch was interrupted. Process-local deduplication does not satisfy this guarantee. Wrappers must forward the backend's `durableStartIds`, `buffersSignals`, `validatesSignals` and `supportsSignalBufferCallback` capabilities along with all signal options. Preserve omitted or false flags. The runnable custom engine example checks capability forwarding against SQLite.
 
-SQLite sets `durableStartIds` only when `SqliteDatabase.persistent === true`. File-backed Node SQLite and the [local JSONL adapter](../packages/spine/docs/sqlite-jsonl.md) declare persistence. In-memory and temporary databases do not. JSONL permits one open local writer and does not support the split-connection worker setup above. Use its guide to check SQL and resource limits.
+SQLite sets `durableStartIds` only when `SqliteDatabase.persistent === true`. File-backed Node SQLite and the [local JSONL adapter](../packages/kit/docs/sqlite-jsonl.md) declare persistence. In-memory and temporary databases do not. JSONL permits one open local writer and does not support the split-connection worker setup above. Use its guide to check SQL and resource limits.
 
 ### Optional capabilities
 
@@ -192,7 +206,7 @@ The context method is optional so existing custom adapters still compile. When i
 
 On the built-in replay engines, use this helper rather than native `Promise.race()` over child handles, timers or signals. Plain promise races do not persist their winning decision. Shared concurrency keys are reentrant along an ownership ancestry chain; unrelated roots and sibling branches remain serialized through suspension and wakeup.
 
-On serverless or Durable Object hosts that evict idle instances instead of running background timers, open `SqliteDurableEngine` with `hostTimers: false` and an `onWake` handler. Call `engine.drive()` inside request and `alarm()` handlers to drain runnable work until quiescent and schedule the next wakeup timestamp. On Cloudflare Durable Objects, pass `onWake: createDurableObjectAlarmScheduler(this.ctx.storage)` from `@tome/spine/sqlite/cloudflare`.
+On serverless or Durable Object hosts that evict idle instances instead of running background timers, open `SqliteDurableEngine` with `hostTimers: false` and an `onWake` handler. Call `engine.drive()` inside request and `alarm()` handlers to drain runnable work until quiescent and schedule the next wakeup timestamp. On Cloudflare Durable Objects, pass `onWake: createDurableObjectAlarmScheduler(this.ctx.storage)` from `@tome/kit/sqlite/cloudflare`.
 
 A typed signal subscription uses `definition.key(key)`. An empty or whitespace-only key raises a `TypeError` before the workflow starts waiting. For a valid key, the exact string identifies the subscription.
 

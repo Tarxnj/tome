@@ -2,12 +2,13 @@ import { type AgentRuntime, type SubmissionRecord, type SubmissionSettlement, su
 import { type ChannelSummary, type GuestAuthor, GuestAuthorSchema } from "@tome/shared";
 import { Check } from "typebox/value";
 import type { AppContext } from "../../../src/extensions/app-registry.js";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
+import { stringifyOrderedJson } from "@tome/kit/json";
 import { sha256Hex } from "../../../src/security.js";
 import { messageText } from "./transcript.js";
 
-export function requestHash(body: Record<string, string | boolean | number | undefined | null | readonly string[]>) {
-	return sha256Hex(JSON.stringify(body, Object.keys(body).sort()));
+export function requestHash(body: Record<string, unknown>) {
+	return sha256Hex(stringifyOrderedJson(body, { omitUndefinedProperties: true }));
 }
 
 type GuestInput = { author: GuestAuthor; content: string };

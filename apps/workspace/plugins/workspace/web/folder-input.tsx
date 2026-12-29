@@ -91,7 +91,7 @@ function FolderBrowser({ onClose }: { onClose: (path?: string) => void }) {
 						<button
 							type="button"
 							key={folder}
-							className="flex w-full items-center gap-2 rounded-lg p-2 text-left text-sm hover:bg-muted focus-visible:ring-2"
+							className="flex w-full items-center gap-2 rounded-lg p-2 text-start text-sm hover:bg-muted focus-visible:ring-2"
 							onClick={() => setParts([...parts, folder])}
 						>
 							<HugeiconsIcon icon={Folder01Icon} size={16} className="shrink-0" />

@@ -237,7 +237,7 @@ export function ReviewWorkspace({
 							onSelect();
 						}}
 					>
-						<span className="min-w-0 flex-1 break-all text-left">{review.path}</span>
+						<span className="min-w-0 flex-1 break-all text-start">{review.path}</span>
 						<code className="text-[11px]">{revisionLabel(review.selection)}</code>
 						<span className="text-xs text-muted-foreground">
 							{review.total === 1

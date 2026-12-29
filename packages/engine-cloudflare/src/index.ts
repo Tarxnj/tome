@@ -3,13 +3,13 @@ export {
 	createDurableObjectAlarmScheduler,
 	DurableObjectSqliteDatabase,
 	type DurableObjectSqliteStorage,
-} from "@tome/spine/sqlite/cloudflare";
+} from "@tome/kit/sqlite/cloudflare";
 export {
 	CloudflareWorkflowsEngine,
 	cloudflareWorkflowsEngineFactory,
 	createCloudflareWorkflowHandler,
-	encodeCloudflareEventType,
 } from "./cloudflare-workflows.ts";
+export { encodeCloudflareEventType } from "./workflow-signals.ts";
 export type {
 	CloudflareInstanceStatus,
 	CloudflareWorkflowBinding,

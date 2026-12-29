@@ -50,11 +50,17 @@ exit ${exitCode}
 }
 
 it.skipIf(process.platform !== "linux")(
-	"hands the chosen port to the login service and avoids starting a second host",
+	"hands the chosen port and managed settings to the login service and avoids starting a second host",
 	async () => {
 		const { start, history } = await managedHome();
+		const dir = expectPresent(process.env.XDG_CONFIG_HOME);
+		const policy = join(dir, "team policy.json");
+		const shortcuts = join(dir, "shortcuts.json");
+		await writeFile(policy, JSON.stringify({ version: 1, scopes: { workspace: { locks: { askFirst: true } } } }));
+		await writeFile(shortcuts, JSON.stringify({ version: 1, bindings: { home: "Alt+B" } }));
 		vi.stubEnv("TOME_HOST_LAUNCH", "desktop");
-		await runCli(["--port", "0"]);
+		vi.stubEnv("TOME_POLICY_FILE", join(dir, "unused.json"));
+		await runCli(["--port", "0", "--policy-file", policy, "--shortcuts-file", shortcuts]);
 		const server = await expectPresent(start.mock.results[0]?.value);
 		const response = await fetch(`${server.url}/api/installation/background`, {
 			method: "POST",
@@ -65,8 +71,11 @@ it.skipIf(process.platform !== "linux")(
 		expect(await response.json()).toMatchObject({ restarting: true });
 		await expect.poll(history).toContain("--user start run.tome.host.service");
 		expect(backgroundEnabled()).toBe(true);
-		const file = join(expectPresent(process.env.XDG_CONFIG_HOME), "systemd/user/run.tome.host.service");
-		expect(await readFile(file, "utf8")).toContain(`--port ${server.port}`);
+		const unit = await readFile(join(dir, "systemd/user/run.tome.host.service"), "utf8");
+		expect(unit).toContain(`--port ${server.port}`);
+		expect(unit).toContain(`TOME_POLICY_FILE=${policy}`);
+		expect(unit).toContain(`TOME_SHORTCUTS_FILE=${shortcuts}`);
+		expect(unit).not.toContain("unused.json");
 		vi.stubEnv("TOME_HOST_LAUNCH", "desktop");
 		await runCli(["--port", "0"]);
 		expect(start).toHaveBeenCalledOnce();

@@ -1,4 +1,4 @@
-import type { ObservedSqliteDatabase, SqliteDatabase, SqliteExecutor } from "@tome/spine/sqlite";
+import type { ObservedSqliteDatabase, SqliteDatabase, SqliteExecutor } from "@tome/kit/sqlite";
 import type { SqliteScheduleStore } from "./schedule-store.ts";
 import type { workerPartition } from "./run-eligibility.ts";
 import type { BorrowedSlot } from "./worker-capacity.ts";
@@ -7,7 +7,7 @@ import type { Claims } from "./run-claims.ts";
 import type { ActivityMap, DurableEngine, EngineJsonValue, RunOutcome, WorkflowDefinition } from "@tome/core/engine";
 
 import type { SuspendReason } from "./suspension-reason.ts";
-import type { AsyncScope } from "@tome/spine/platform";
+import type { AsyncScope } from "@tome/kit/platform";
 
 export type ExecutionHost = {
 	readonly activities: ActivityMap;

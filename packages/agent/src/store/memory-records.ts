@@ -1,7 +1,7 @@
 import { requireStored } from "./require-stored.ts";
 import type { Usage } from "@tome/ai";
 import type { DrainBoundaryResult, SettleRunResult } from "./conversation-store.ts";
-import type { JsonValue } from "@tome/spine/json";
+import type { JsonValue } from "@tome/kit/json";
 import { ConversationNotFound } from "../errors.ts";
 import {
 	entryId as parseEntryId,

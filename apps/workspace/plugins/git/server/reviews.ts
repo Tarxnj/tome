@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { SqliteDatabase, SqliteExecutor } from "@tome/spine/sqlite";
-import { HttpError, parseSchema } from "@tome/spine/http";
+import type { SqliteDatabase, SqliteExecutor } from "@tome/kit/sqlite";
+import { HttpError, parseSchema } from "@tome/kit/http";
 import {
 	ReviewSelectionSchema,
 	ReviewThreadSchema,
@@ -64,10 +64,18 @@ function thread(row: ThreadRow): ReviewThread {
 function capture(row: ReviewRow): ReviewCapture {
 	return { ...row, selection: parseSchema(ReviewSelectionSchema, JSON.parse(row.selection)) };
 }
-function fingerprint(action: ReviewAction) {
+type Edit = Exclude<ReviewAction, { kind: "send" }>;
+function fingerprint(action: Edit) {
 	const content =
 		action.kind === "comment"
-			? [selectionKey(action.selection), action.path, action.anchor.side, action.anchor.line, action.body]
+			? [
+					selectionKey(action.selection),
+					action.path,
+					action.anchor.side,
+					action.anchor.line,
+					...(action.anchor.endLine === undefined ? [] : [action.anchor.endLine]),
+					action.body,
+				]
 			: action.kind === "reply"
 				? [action.review, action.thread, action.body]
 				: [action.review, action.thread, action.version, action.resolved];
@@ -122,13 +130,15 @@ export function reviews(sqlite: SqliteDatabase, scope: ReviewScope) {
 			total: row.total,
 		}));
 	}
-	async function act(action: ReviewAction) {
+	async function act(action: Edit, agent?: { version?: number }) {
 		const hash = fingerprint(action);
+		const requestId = agent ? `agent:${action.requestId}` : action.requestId;
+		const author = agent ? { author: "agent" as const } : {};
 		const receipt = async (tx: SqliteExecutor) => {
 			const saved = await tx.get<{ fingerprint: string; review: string }>(
 				"SELECT fingerprint,review FROM tome_app_git_review_requests WHERE scope=? AND id=?",
 				scopeKey,
-				action.requestId,
+				requestId,
 			);
 			if (saved && saved.fingerprint !== hash)
 				throw new HttpError(409, "This request ID already belongs to another change.");
@@ -171,7 +181,7 @@ export function reviews(sqlite: SqliteDatabase, scope: ReviewScope) {
 					id,
 					JSON.stringify(change.anchor),
 					quote,
-					JSON.stringify([{ id: randomUUID(), body: change.body, at }]),
+					JSON.stringify([{ id: randomUUID(), body: change.body, at, ...author }]),
 				);
 			} else {
 				id = change.review;
@@ -184,7 +194,9 @@ export function reviews(sqlite: SqliteDatabase, scope: ReviewScope) {
 				if (!row) throw new HttpError(404, "Review thread unavailable.");
 				const current = thread(row);
 				if (change.kind === "reply") {
-					current.posts.push({ id: randomUUID(), body: change.body, at });
+					if (agent && current.version !== agent.version)
+						throw new HttpError(409, "Thread changed. Refresh before replying.");
+					current.posts.push({ id: randomUUID(), body: change.body, at, ...author });
 					await tx.run(
 						"UPDATE tome_app_git_threads SET posts=?,version=version+1 WHERE id=?",
 						JSON.stringify(current.posts),
@@ -205,7 +217,7 @@ export function reviews(sqlite: SqliteDatabase, scope: ReviewScope) {
 				"INSERT INTO tome_app_git_review_requests(channel,scope,id,fingerprint,review) VALUES(?,?,?,?,?)",
 				scope.channel,
 				scopeKey,
-				action.requestId,
+				requestId,
 				hash,
 				id,
 			);

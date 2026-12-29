@@ -24,6 +24,7 @@ export {
 	type CheckpointTransition,
 	type CompiledCheckpointTask,
 } from "./checkpoint-task.ts";
+export { createRunSession, type RunSessionKey } from "./run-session.ts";
 export { drainsOwnedChildren } from "./durable-engine.ts";
 export { defineEngineFactory, type EngineFactory } from "./engine-factory.ts";
 export {
@@ -89,6 +90,7 @@ export type {
 	RunOutcome,
 	RunRecord,
 	RunState,
+	RunSession,
 	RunStartTransition,
 	RunTerminalParticipant,
 	RunTerminalScope,

@@ -8,7 +8,7 @@ Source: [`packages/ai/src/api/openai/responses-codec.ts`](../../../../../../pack
 
 Kind: interface.
 
-[Source declaration](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L67).
+[Source declaration](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L66).
 
 ```ts
 export interface ConvertResponsesMessagesOptions {
@@ -27,12 +27,12 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `grammarToolInputProperties` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L68) |
-| `supportsMidConvoSystemMessages` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L69) |
-| `supportsAdditionalTools` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L70) |
-| `supportsToolSearch` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L71) |
-| `toolOptions` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L72) |
-| `configurationUpdateEffort` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L73) |
+| `grammarToolInputProperties` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L67) |
+| `supportsMidConvoSystemMessages` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L68) |
+| `supportsAdditionalTools` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L69) |
+| `supportsToolSearch` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L70) |
+| `toolOptions` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L71) |
+| `configurationUpdateEffort` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L72) |
 
 Referenced declarations: [`ConvertResponsesToolsOptions`](responses-codec.md#symbol-convertresponsestoolsoptions).
 
@@ -40,7 +40,7 @@ Referenced declarations: [`ConvertResponsesToolsOptions`](responses-codec.md#sym
 
 Kind: interface.
 
-[Source declaration](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L61).
+[Source declaration](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L60).
 
 ```ts
 export interface ConvertResponsesToolsOptions {
@@ -57,16 +57,16 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `strict` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L62) |
-| `supportsStrictMode` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L63) |
-| `supportsOpenAIGrammarTools` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L64) |
-| `toolSearchResult` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L65) |
+| `strict` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L61) |
+| `supportsStrictMode` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L62) |
+| `supportsOpenAIGrammarTools` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L63) |
+| `toolSearchResult` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L64) |
 
 ## Symbol `OpenAIResponsesStreamOptions`
 
 Kind: interface.
 
-[Source declaration](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L48).
+[Source declaration](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L47).
 
 ```ts
 export interface OpenAIResponsesStreamOptions {
@@ -84,11 +84,11 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `onProviderStreamEvent` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L49) |
-| `serviceTier` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L50) |
-| `grammarToolInputProperties` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L51) |
-| `resolveServiceTier` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L52) |
-| `applyServiceTierPricing` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L56) |
+| `onProviderStreamEvent` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L48) |
+| `serviceTier` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L49) |
+| `grammarToolInputProperties` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L50) |
+| `resolveServiceTier` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L51) |
+| `applyServiceTierPricing` | [Source](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L55) |
 
 Referenced declarations: [`StreamOptions`](../../provider-options.md#symbol-streamoptions), [`Usage`](../../message-types.md#symbol-usage).
 
@@ -96,7 +96,7 @@ Referenced declarations: [`StreamOptions`](../../provider-options.md#symbol-stre
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L167).
+[Source declaration](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L166).
 
 ```ts
 export declare function convertResponsesMessages<A extends Api>(model: Model<A>, context: TranscriptContext, allowedToolCallProviders: ReadonlySet<string>, options?: ConvertResponsesMessagesOptions): ResponseInput;
@@ -108,7 +108,7 @@ Referenced declarations: [`Api`](../../model-types.md#symbol-api), [`ConvertResp
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L124).
+[Source declaration](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L123).
 
 ```ts
 export declare function convertResponsesTools(tools: readonly Tool[], options?: ConvertResponsesToolsOptions): (CustomTool | FunctionTool)[];
@@ -120,7 +120,7 @@ Referenced declarations: [`ConvertResponsesToolsOptions`](responses-codec.md#sym
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L159).
+[Source declaration](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L158).
 
 ```ts
 export declare function getResponsesToolSupport(options: {
@@ -136,7 +136,7 @@ Referenced declarations: [`TranscriptToolSupport`](../../utils/transcript.md#sym
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L752).
+[Source declaration](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L751).
 
 ```ts
 export declare function payloadSlots(...keys: string[]): {
@@ -148,7 +148,7 @@ export declare function payloadSlots(...keys: string[]): {
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L176).
+[Source declaration](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L175).
 
 ```ts
 export declare function prepareResponsesPrompt<A extends Api>(model: Model<A>, context: TranscriptContext, allowedToolCallProviders: ReadonlySet<string>, options?: ConvertResponsesMessagesOptions & {
@@ -166,7 +166,7 @@ Referenced declarations: [`Api`](../../model-types.md#symbol-api), [`ConvertResp
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L403).
+[Source declaration](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L402).
 
 ```ts
 export declare function processResponsesStream<A extends Api>(events: AsyncIterable<ResponseStreamEvent>, output: AssistantMessage, stream: AssistantMessageEventStream, model: Model<A>, options?: OpenAIResponsesStreamOptions): Promise<void>;
@@ -178,7 +178,7 @@ Referenced declarations: [`Api`](../../model-types.md#symbol-api), [`AssistantMe
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L155).
+[Source declaration](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L154).
 
 ```ts
 export declare function responseEffort(value: string): {

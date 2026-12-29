@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
 import { expect, it, vi } from "vitest";
 import { getOrThrow } from "../src/execution-env.ts";
 import { NodeExecutionEnv } from "../src/node/index.ts";

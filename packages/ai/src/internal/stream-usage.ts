@@ -1,5 +1,4 @@
-import { isTokenCount, tokenCount, usageFromTokens, type TokenCounts } from "./usage.ts";
-import { calculateCost } from "../model-registry.ts";
+import { calculateCost, isTokenCount, tokenCount, usageFromTokens, type TokenCounts } from "./usage.ts";
 import type { AnyModel, Usage } from "../types.ts";
 
 export function streamCounters(input: unknown, output: unknown) {

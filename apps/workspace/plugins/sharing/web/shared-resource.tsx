@@ -1,6 +1,9 @@
 import { useLabels } from "@/lib/language";
 import type { ResourceKey, SharedText } from "@tome/shared";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
+const GuestWidget = lazy(() =>
+	import("../../attachments/web/live-widget").then(({ GuestWidget }) => ({ default: GuestWidget })),
+);
 
 export function SharedResource({
 	path,
@@ -15,10 +18,16 @@ export function SharedResource({
 	const [problem, setProblem] = useState("");
 	const [busy, setBusy] = useState(false);
 	const url = `${path}/resources/${resource.extension}/${resource.id}`;
+	if (resource.extension === "attachments" && resource.kind === "json")
+		return (
+			<Suspense fallback={null}>
+				<GuestWidget key={url} path={`${url}/widget`} title={resource.title} />
+			</Suspense>
+		);
 	if (resource.kind === "download")
 		return (
 			<a href={url} download className="block truncate border-b border-border px-4 py-2 text-sm underline">
-				{t("Download")} {resource.title}
+				{t("Download {file}", { file: resource.title })}
 			</a>
 		);
 	async function request(save?: SharedText, action?: string) {
@@ -49,7 +58,6 @@ export function SharedResource({
 				return;
 			}
 			const next: SharedText = await result.json();
-			if (resource.kind === "json") next.text = JSON.stringify(JSON.parse(next.text), null, 2);
 			setCurrent(next);
 		} catch {
 			setProblem(t("Could not reach the workspace."));
@@ -70,7 +78,7 @@ export function SharedResource({
 					} else void request();
 				}}
 			>
-				{current ? t("Close") : t("Open")} {resource.title}
+				{t(current ? "Close {title}" : "Open {title}", { title: resource.title })}
 			</button>
 			{current &&
 				(current.access === "edit" && !current.actions ? (
@@ -98,7 +106,7 @@ export function SharedResource({
 					<button
 						key={action.id}
 						type="button"
-						className="mr-2 mt-2 underline"
+						className="me-2 mt-2 underline"
 						disabled={busy}
 						onClick={() => void request(current, action.id)}
 					>

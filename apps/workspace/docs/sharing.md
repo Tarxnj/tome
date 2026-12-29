@@ -2,7 +2,7 @@
 
 Choose **Share** in a chat you started. You can see who joined, invite another person or change one person’s access. Guests open the link in a browser without installing tome. A private link requires access to your network. A temporary guest link works without a VPN.
 
-A new invitation shares discussion posts. The agent, chat history and running preview stay private until you grant access. Check existing rules for notes, files and shared items before inviting anyone.
+Unused single-use links keep their original expiration after an upgrade. You can view or withdraw them under **Manage invitations**. A standard invitation shares discussion posts. The agent, chat history and running preview stay private until you grant access. Check existing rules for notes, files and shared items before inviting anyone.
 
 ## Choose how to connect
 
@@ -41,9 +41,41 @@ From an ordinary chat you started, choose **Share → Invite people**. On a smal
 
 Choose **Copy link** for each invitation before closing the window. While one copy is pending, the button stays disabled even if you create another link. Wait for **Copied** on the current link, then send it privately. If copying fails, select the link and copy it manually. Do not send a pairing code.
 
-The first person to accept a link gets its role. A link expires after 24 hours and works once. Anyone holding it can claim the invitation before the intended recipient. The name is the label you chose. It does not establish the person's identity. Confirm the recipient through a channel you trust. After joining, bookmark the page in the same browser. It works for seven days or until you remove access. A new browser needs its own invitation.
+The first person to accept a standard link gets its role. A standard link expires after 24 hours and works once. Anyone holding it can claim the invitation before the intended recipient. The name is the label you chose. It does not establish the person's identity. Confirm the recipient through a channel you trust. After joining, bookmark the page in the same browser. It works for seven days or until you remove access. A new browser needs its own invitation.
 
 Guests open the link in a browser and choose **Join discussion**. They can follow the discussion in their device’s light or dark appearance. The **Agent** tab appears when they can steer. The **Preview** tab appears when you share the running app. Withdrawing history hides the chat text and turns off steering while leaving the discussion available. Removing the person ends the session.
+
+## Manage invitations
+
+In **Share → Manage invitations**, choose **Links**. Select the discussion, its project and children, the entire workspace, or one listed item. Workspace and project links include future discussions. An item link shows just that item, without the posts or read receipts. A project link gives no direct file-system access. The host must already have a reachable sharing address.
+
+Choose a role, how many people may join, the link lifetime and the length of each browser session. A one-person link uses the name on the invitation. A reusable link asks each guest to pick a name. Anyone who gets the link can claim a place. Joining again in another browser counts as another use. Send links privately. A name alone does not verify anyone’s identity.
+
+| Role          | Within the selected scope                                                    |
+| ------------- | ---------------------------------------------------------------------------- |
+| Viewer        | Read discussion posts and shared items.                                      |
+| Participant   | Also post messages.                                                          |
+| Editor        | Also edit items where editing is enabled.                                    |
+| Administrator | Also create invitations with fewer permissions and revoke links they issued. |
+
+A role never grants access to approvals, sign-in credentials or the terminal. Grant steering, preview interaction and private history separately. An administrator cannot appoint more administrators. They can share only items visible to them. If an item is read-only or allows selected actions, they can share it for reading only. Unused links from a former administrator stop working when they lose authority. Review the sessions they already granted and withdraw them when necessary.
+
+For more help, choose a scope under **Roles** and assign **Administrator** directly to a person. Two optional permissions start off. They apply only to the selected scope, even if the role also grants access to child discussions.
+
+- **Manage groups and see guests in this scope** lets the person create and edit groups using guests who joined at that scope. They can assign group roles within their own permissions. They cannot change individual roles, blocks, groups with stronger permissions or groups with guests from other scopes. They must close active links before deleting a group.
+- **Close other people’s links and withdraw their grants in this scope** lets the person stop new joins or withdraw access from ordinary links, including links created by the owner. Links granting stronger permissions directly or through a group stay protected.
+
+Clear either checkbox to withdraw that permission. Changing the assigned role clears both. Administrators appointed by group or invitation receive neither permission from that group or link.
+
+To manage a team, use **Groups** to name it and select members. In **Roles**, add a role at the same scope. New links can enroll people in this group. Expired guests leave the selection. Deleting the group closes its links and releases unclaimed names. People who joined keep any access they hold separately.
+
+Removing an extra role preserves independent grants. A block takes precedence. Access limits, including project limits and viewer restrictions under **People and groups**, can narrow a role. Plugin roles appear while their plugin is available.
+
+**Close link** prevents new joins. **Withdraw access** also removes the grants and group membership issued by that link. An independent role or a separate group can still grant access. To end a person’s entire session, remove them from the original chat.
+
+If an attachment is removed or an extension stops listing an item, the owner can still select it in **Links** to close or withdraw its invitations. New invitations require an available item.
+
+**Activity** shows the latest 100 decisions for the scopes you can manage. The host keeps up to 5,000 entries locally and omits invitation secrets. Guests with administration access see only their own actions.
 
 ## Review work together
 
@@ -65,7 +97,9 @@ A guest with steering access sees their own pending requests above the input in 
 
 Only give steering to someone you trust to direct this agent. The agent uses your model credits and can use this chat’s tools, connected accounts and existing context. The owner handles approvals. **Discussion** posts never trigger work. Stopping a turn requires separate task access.
 
-Even a viewer invitation makes a chat shared. While anyone has guest access, new chat requests omit private history search (`search_history`) and app setup (`app_access`). If you share during a reply, both tools recheck access when called. They become available again on the next request after the last invitation expires or is revoked, if otherwise enabled.
+Even a viewer invitation makes a chat shared. A reusable link counts before the first person joins. A project or workspace link also covers new chats in its scope. Sharing removes **Work on this device** from each affected chat.
+
+New requests in shared chats omit private history search (`search_history`) and app setup (`app_access`). Both tools recheck access when called. After all links and memberships end, the next request can use these tools if enabled. Grant **Work on this device** again if you still need it.
 
 To end steering, clear the checkbox. Changing the role to **Viewer** or choosing **Keep chat private** also clears it. A posting or history limit pauses steering. Revoking access blocks new requests. It does not cancel work the host already accepted.
 
@@ -171,6 +205,10 @@ A document you create starts with **No access** for tome. Anyone allowed to stee
 2. Open the document. Beside **tome**, choose **Can read** for feedback or **Can edit** for changes. These choices restrict document tools to the main agent in this chat. While you change access, editing pauses until the host confirms who can read the document.
 3. Ask "In Launch brief, shorten the first sentence. Leave the budget alone." The agent checks the passage before replacing it. If someone has changed that passage, ask the agent to read the current version.
 
+If the same sentence occurs twice, select the one you mean in **Edit**. In a private local chat with document reading enabled, choose **Attach passage**. This adds a reference to your draft. Your message doesn't include the note text. The agent still needs access to read it. You can detach the reference before sending. If someone edits the passage, select it again. Changes outside it can move the reference without breaking it.
+
+For related edits, ask "Change the launch date in the heading and the schedule in one revision." The agent can group up to 100 replacements. If the document changed since the agent read it or a passage no longer matches exactly once, the whole group fails. Ask the agent to read the current version before trying again.
+
 You can also ask "Create a live document called Launch brief in Notes." Open the result in the chat. The new document belongs to a private group and starts with agent editing on. Only the owner can change agent access, rename or delete a document.
 
 To involve [local subagents](tasks.md#assign-a-live-document), choose **Read with subagents** or **Edit with subagents**. Each helper needs a separate assignment for that page. An ordinary assignment gives the helper no document tools. Change back to **Can edit** to withdraw helper access while keeping it for the main agent.
@@ -179,7 +217,17 @@ To involve [local subagents](tasks.md#assign-a-live-document), choose **Read wit
 
 If you see **Reconnecting**, keep the tab open. The editor retries automatically. Choose **Retry now** to try again. If access changes or the host can no longer merge the draft, copy **Unsaved draft** before you select **Reload document**. Check the current text and audience before pasting. If you close the editor, reopen the same document in this tab to recover any unsent text. A browser may warn you before leaving. Closing or refreshing the tab can lose unsaved text.
 
-Each group can hold 12 live documents. A document holds 65,536 UTF-16 units. Some characters, including many emoji, take two units. If an edit cuts through a character, select the whole character and try again. Use **Document options** to rename or delete a document. Deleting a group removes its documents and their edit history. Full host backups include saved documents. A portable chat export omits them.
+Each group can hold 12 live documents. The editor accepts up to 2,097,152 UTF-16 units per document, including guest and offline edits. A Chinese character usually takes one unit. An emoji can take two or more. If an edit cuts through a character, select the whole character and try again. If pasted text contains a null character, the editor rejects that paste and keeps your earlier edits.
+
+For agent edits, the resulting text must also fit in 2 MiB of UTF-8. If a document is too large for the agent to edit, you can still work on it in the editor.
+
+Use **Document options** to rename or delete a document. Deleting a group removes its documents and their edit history. Full host backups include saved documents. A portable chat export omits them.
+
+## Share a widget
+
+To try an interactive file together, open **Share**, choose the participant, and find **Widget** followed by the filename under [extension content](#share-extension-content). Choose **Read** or **Edit as collaborator**. Choose a different grant for each version. A download link alone leaves the widget state private.
+
+In the file preview, choose **Work together**. A shared widget keeps up to 1 MiB of saved JSON per revision. Someone moving their pointer can update their presence without changing the saved value. The guest can choose **Run** beside the matching widget in the discussion. Run only code you trust. Everyone with widget access can see the saved value. In a live session they can also see your name and cursor inside the frame. Up to 32 open tabs can share a live widget at once. A closed tab releases its spot within six seconds. A read-only participant can point and select. Only editors can save. Only the host can [let the agent request widget actions](chat-and-voice.md#use-a-widget-from-chat). Approved edits change the same saved data that collaborators see. **Stop widget** leaves the live session. If access changes, check who can see the widget before reopening it.
 
 ## Share extension content
 
@@ -190,7 +238,7 @@ If an extension changes while you are editing, reopen the item and check its cur
 For example, give a teammate permission to update a stock count and download a report.
 
 1. Open **Share**, select the teammate and expand **Files and shared items**.
-2. Choose **Read** or **Edit as collaborator** for the count. A viewer can only read. A JSON record must match the extension's field types. If someone saved first, copy your draft and reopen the current version.
+2. Choose **Read** or **Edit as collaborator** for the count. A viewer can only read. The editor keeps the JSON text as written, including large numeric IDs. The host checks the extension’s field types before saving. If someone saved first, copy your draft and reopen the current version.
 3. Choose **Download** for the report. A guest cannot replace the file. Disabling project or conversation downloads also blocks a saved link.
 4. Select **Block for this person** to hide an item from that guest even when everyone else can see it. **No individual grant** removes the exception. The guest can then use any permission granted to the discussion.
 

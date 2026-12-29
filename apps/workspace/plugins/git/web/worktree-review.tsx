@@ -12,7 +12,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Modal } from "@/components/ui/primitives";
 import { requestJson, requestData } from "@/lib/http-client";
-import { isPairedDevice } from "@/lib/session-token";
+import { useLayout } from "../../workspace/web/layout";
 
 const strategies = {
 	"ff-only": ["Fast-forward", "Move the parent branch to the subagent’s commit."],
@@ -23,6 +23,7 @@ const strategies = {
 type Props = { run: SubagentRunSummary; onOpen: (id: string) => void };
 
 export function WorktreeActions({ run, onOpen }: Props) {
+	const { administration } = useLayout();
 	const t = useLabels();
 
 	const [open, setOpen] = useState(false);
@@ -31,14 +32,14 @@ export function WorktreeActions({ run, onOpen }: Props) {
 	if (
 		!run.branch ||
 		run.parentAgentId !== run.targetAgentId ||
-		isPairedDevice() ||
+		!administration ||
 		run.status === "running" ||
 		run.status === "waiting_approval"
 	)
 		return null;
 	return (
 		<>
-			<Button size="sm" variant="outline" className="ml-1" onClick={() => setOpen(true)}>
+			<Button size="sm" variant="outline" className="ms-1" onClick={() => setOpen(true)}>
 				{t("Inspect worktree")}
 			</Button>
 			{open && <Review run={run} onOpen={onOpen} close={() => setOpen(false)} />}

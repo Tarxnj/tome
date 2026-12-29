@@ -25,7 +25,12 @@ function StandardSettingsRow({ label, icon, value, active, open, expanded }: Set
 			<HugeiconsIcon icon={icon} size={17} aria-hidden="true" />
 			<span className="truncate">{label}</span>
 			<span className="settings-value">{value}</span>
-			<HugeiconsIcon icon={expanded ? ArrowDown01Icon : ArrowRight01Icon} size={14} aria-hidden="true" />
+			<HugeiconsIcon
+				icon={expanded ? ArrowDown01Icon : ArrowRight01Icon}
+				className="rtl:-scale-x-100"
+				size={14}
+				aria-hidden="true"
+			/>
 		</button>
 	);
 }

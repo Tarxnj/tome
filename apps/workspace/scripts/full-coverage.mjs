@@ -87,6 +87,7 @@ try {
 	}
 	for (const entry of [
 		"web/src/workspace-shell.tsx",
+		"web/src/offline.ts",
 		"plugins/agents/web/new-profile.tsx",
 		"src/workers/session-worker.ts",
 	]) {

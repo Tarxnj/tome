@@ -76,12 +76,17 @@ type Recording = {
 	settled: boolean;
 	endSequence?: number;
 };
+type Measurement = RecordedTelemetryMeasurement & { intervalMs: number };
+type RecordingSink = {
+	opened?(record: Recording): void;
+	settled?(span: StoredSpan): void;
+	measure(record: Measurement): void;
+};
 type RecorderState = {
 	metrics: TelemetryMetrics;
 	propagation: TelemetryPropagation;
 	scope: string;
-	spans: Recording[];
-	measurements: (RecordedTelemetryMeasurement & { intervalMs: number })[];
+	sink: RecordingSink;
 	nextSpanId: number;
 	nextEndSequence: number;
 };
@@ -155,7 +160,7 @@ async function start<T>(
 		explicit: false,
 		settled: false,
 	};
-	state.spans.push(recording);
+	state.sink.opened?.(recording);
 	const span: TelemetrySpan = {
 		metrics: state.metrics,
 		propagation: state.propagation,
@@ -194,6 +199,7 @@ async function start<T>(
 		recording.settled = true;
 		recording.endedMs = Math.round((recording.startedMs + performance.now() - recording.clock) * 1000) / 1000;
 		recording.endSequence = state.nextEndSequence++;
+		state.sink.settled?.(snapshotSpan(recording));
 	}
 }
 function recorder(
@@ -214,7 +220,7 @@ function recorder(
 	};
 	return (value, values, context) => {
 		const carrier = context === undefined ? undefined : carriers.get(context);
-		state.measurements.push({
+		state.sink.measure({
 			intervalMs: Math.floor(Date.now() / 10000) * 10000,
 			...metadata,
 			value,
@@ -222,6 +228,11 @@ function recorder(
 			context: carrier ? { ...carrier } : null,
 		});
 	};
+}
+export function tracePage(query: TraceQuery) {
+	const limit = query.limit ?? 20;
+	if (!Number.isSafeInteger(limit) || limit < 1) throw new TypeError("Trace limit must be a positive integer.");
+	return { limit, after: query.cursor === undefined ? undefined : traceCursor(query.cursor) };
 }
 function traceCursor(cursor: string) {
 	let pair: unknown;
@@ -247,46 +258,58 @@ function byStart(left: Recording, right: Recording) {
 	return left.startedMs - right.startedMs || left.id - right.id;
 }
 
-function snapshotSpans(records: Recording[]): StoredSpan[] {
+function snapshotSpan(item: Recording): StoredSpan {
 	const identity = (carrier: Readonly<TelemetryCarrier>) => `${carrier[scopeKey]}:${carrier[spanKey]}`;
-	return records.map(
-		(item): StoredSpan => ({
-			id: identity(item.context),
-			traceId: item.context[traceKey],
-			...(item.parentContext ? { parentId: identity(item.parentContext) } : {}),
-			name: item.name,
-			startedMs: item.startedMs,
-			endedMs: item.endedMs,
-			attributes: attributes(item.attributes),
-			status: status(item.status),
-			events: item.events.map((event) => ({
-				name: event.name,
-				timeMs: event.timeMs,
-				attributes: attributes(event.attributes),
-			})),
-			links: item.links.map((link) => ({
-				traceId: link.context[traceKey],
-				spanId: identity(link.context),
-				attributes: attributes(link.attributes),
-			})),
-		}),
-	);
+	return {
+		id: identity(item.context),
+		traceId: item.context[traceKey],
+		...(item.parentContext ? { parentId: identity(item.parentContext) } : {}),
+		name: item.name,
+		startedMs: item.startedMs,
+		endedMs: item.endedMs,
+		attributes: attributes(item.attributes),
+		status: status(item.status),
+		events: item.events.map((event) => ({
+			name: event.name,
+			timeMs: event.timeMs,
+			attributes: attributes(event.attributes),
+		})),
+		links: item.links.map((link) => ({
+			traceId: link.context[traceKey],
+			spanId: identity(link.context),
+			attributes: attributes(link.attributes),
+		})),
+	};
 }
 
-export class InMemoryTelemetryContext
-	implements TelemetryContext, TelemetryPropagation, TelemetryMetrics, TelemetryStore
-{
+export function snapshotMetric(row: Measurement): StoredMetric {
+	return {
+		intervalMs: row.intervalMs,
+		name: row.name,
+		kind: row.kind,
+		...(row.unit === undefined ? {} : { unit: row.unit }),
+		attributes: attributes(row.attributes),
+		count: 1,
+		sum: row.value,
+		min: row.value,
+		max: row.value,
+	};
+}
+
+export abstract class RecordingContext implements TelemetryContext, TelemetryPropagation, TelemetryMetrics {
 	readonly metrics: TelemetryMetrics = this;
 	readonly propagation: TelemetryPropagation = this;
-	private readonly state: RecorderState = {
-		metrics: this,
-		propagation: this,
-		scope: crypto.randomUUID(),
-		spans: [],
-		measurements: [],
-		nextSpanId: 1,
-		nextEndSequence: 1,
-	};
+	private readonly state: RecorderState;
+	protected constructor(sink: RecordingSink) {
+		this.state = {
+			metrics: this,
+			propagation: this,
+			scope: crypto.randomUUID(),
+			sink,
+			nextSpanId: 1,
+			nextEndSequence: 1,
+		};
+	}
 	startSpan<T>(options: SpanOptions, callback: (span: TelemetrySpan) => T | Promise<T>): Promise<T> {
 		return start(this.state, undefined, options, callback);
 	}
@@ -327,18 +350,27 @@ export class InMemoryTelemetryContext
 	histogram(name: string, options?: HistogramOptions): TelemetryHistogram {
 		return { record: recorder(this.state, "histogram", name, options) };
 	}
+}
+
+export class InMemoryTelemetryContext extends RecordingContext implements TelemetryStore {
+	readonly #spans: Recording[] = [];
+	readonly #measurements: Measurement[] = [];
+	constructor() {
+		super({
+			opened: (span) => this.#spans.push(span),
+			measure: (item) => this.#measurements.push(item),
+		});
+	}
 	async getTrace(traceId: string): Promise<StoredTrace | undefined> {
-		const records = this.state.spans.filter((record) => record.settled && record.context[traceKey] === traceId);
+		const records = this.#spans.filter((record) => record.settled && record.context[traceKey] === traceId);
 		if (!records.length) return;
-		return { traceId, spans: snapshotSpans(records.sort(byStart)) };
+		return { traceId, spans: records.sort(byStart).map(snapshotSpan) };
 	}
 	async findTraces(query: TraceQuery = {}): Promise<{ traces: readonly StoredTrace[]; cursor?: string }> {
-		const limit = query.limit ?? 20;
-		if (!Number.isSafeInteger(limit) || limit < 1) throw new TypeError("Trace limit must be a positive integer.");
-		const after = query.cursor === undefined ? undefined : traceCursor(query.cursor);
+		const { limit, after } = tracePage(query);
 		const filters = Object.entries(query.attributes ?? {});
 		const groups = new Map<string, [Recording, ...Recording[]]>();
-		for (const row of this.state.spans) {
+		for (const row of this.#spans) {
 			if (!row.settled) continue;
 			const trace = row.context[traceKey];
 			const rows = groups.get(trace);
@@ -360,7 +392,7 @@ export class InMemoryTelemetryContext
 			matches.push({ traceId, start, rows });
 		}
 		matches.sort((a, b) => b.start - a.start || compareIds(a.traceId, b.traceId));
-		const traces = matches.slice(0, limit).map(({ traceId, rows }) => ({ traceId, spans: snapshotSpans(rows) }));
+		const traces = matches.slice(0, limit).map(({ traceId, rows }) => ({ traceId, spans: rows.map(snapshotSpan) }));
 		const last = matches[limit - 1];
 		if (matches.length <= limit || !last) return { traces };
 		const { start, traceId } = last;
@@ -368,7 +400,7 @@ export class InMemoryTelemetryContext
 	}
 	async findMetrics(query: MetricQuery): Promise<readonly StoredMetric[]> {
 		const filters = Object.entries(query.attributes ?? {});
-		return this.state.measurements
+		return this.#measurements
 			.filter(
 				(row) =>
 					row.name === query.name &&
@@ -376,20 +408,10 @@ export class InMemoryTelemetryContext
 					(query.startMax === undefined || row.intervalMs <= query.startMax) &&
 					filters.every(([key, value]) => row.attributes[key] === value),
 			)
-			.map((row) => ({
-				intervalMs: row.intervalMs,
-				name: row.name,
-				kind: row.kind,
-				...(row.unit === undefined ? {} : { unit: row.unit }),
-				attributes: attributes(row.attributes),
-				count: 1,
-				sum: row.value,
-				min: row.value,
-				max: row.value,
-			}));
+			.map(snapshotMetric);
 	}
 	getMetrics(): readonly RecordedTelemetryMeasurement[] {
-		return this.state.measurements.map(({ intervalMs: _interval, ...item }) => ({
+		return this.#measurements.map(({ intervalMs: _interval, ...item }) => ({
 			...item,
 			...(item.boundaries === undefined ? {} : { boundaries: [...item.boundaries] }),
 			attributes: attributes(item.attributes),
@@ -397,7 +419,7 @@ export class InMemoryTelemetryContext
 		}));
 	}
 	getSpans(): readonly RecordedTelemetrySpan[] {
-		return this.state.spans.map((item) => ({
+		return this.#spans.map((item) => ({
 			id: item.id,
 			parentId: item.parentId,
 			context: { ...item.context },

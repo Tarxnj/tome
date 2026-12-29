@@ -1,4 +1,4 @@
-import type { SqliteDatabase } from "@tome/spine/sqlite";
+import type { SqliteDatabase } from "@tome/kit/sqlite";
 import { EndpointModelsSchema, readSchema, type EndpointModels } from "@tome/shared";
 // The timestamp is also the edit version. A rapid reconnect must invalidate an open editor.
 const nextTick = "COALESCE(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at, '+0.001 seconds'), '')";

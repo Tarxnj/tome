@@ -1,11 +1,10 @@
-import { useLabels } from "@/lib/language";
+import { useLanguage } from "@/lib/language";
 import { WorkspaceOutlet } from "@/extensions/workspace-parts";
 import { ActiveViews } from "@/extensions/conversation-views";
 import { isModalOpen, useViewport } from "@/lib/use-viewport";
 import { ResizeHandle } from "./resize-handle";
 import { OpenNavigation, NavigationMenu } from "./mobile-navigation";
 import { readPreference, writePreference } from "@/lib/device-preferences";
-import { isPairedDevice } from "@/lib/session-token";
 import type { Agent, PreviewDraft } from "@tome/shared";
 import {
 	Settings01Icon,
@@ -106,14 +105,16 @@ export function WorkspacePane({
 	settings: ReactNode;
 	steps: ReactNode;
 }) {
-	const t = useLabels();
+	const { t, direction } = useLanguage();
+	const rtl = direction === "rtl";
 
 	const {
+		administration,
 		current: { width, panelSide },
 		disabled,
 		update,
 	} = useLayout();
-	const left = panelSide === "left";
+	const atStart = (panelSide === "left") !== rtl;
 	const selection = useContext(ActiveViews)?.documents;
 	const mobile = useContext(NavigationMenu);
 	const menu = mobile?.button;
@@ -226,7 +227,7 @@ export function WorkspacePane({
 							agent.projectMachine === "" &&
 							!disabled.includes("git") &&
 							!disabled.includes("projects") &&
-							!isPairedDevice() && <ChangeStatus project={agent.id} channel={channelId} busy={busy} />}
+							administration && <ChangeStatus project={agent.id} channel={channelId} busy={busy} />}
 						{pane?.view.pane?.(pane.calls, (tool, defaultOpen = false) => (
 							<ToolRow key={tool.id} tool={tool} defaultOpen={defaultOpen} />
 						))}
@@ -310,7 +311,7 @@ export function WorkspacePane({
 			{!wide && (
 				<ResizeHandle
 					kind="pane"
-					left={left}
+					atStart={atStart}
 					label={t("Resize {name} panel", { name: name })}
 					min={340}
 					max={720}
@@ -326,18 +327,27 @@ export function WorkspacePane({
 				className={
 					"absolute inset-0 z-20 @container/pane flex h-full flex-col border-border bg-background max-md:w-full! md:shrink-0 " +
 					(wide ? "md:w-full! " : "md:static md:z-auto md:max-w-[52%] ") +
-					(left ? "md:border-r" : "md:border-l")
+					(atStart ? "md:border-e" : "md:border-s")
 				}
-				style={{ width, order: left ? -2 : undefined }}
+				style={{ width, order: atStart ? -2 : undefined }}
 				onTouchStart={(e) => {
 					const t = e.touches[0];
-					swipe.current = t && t.clientX < 32 && e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
+					swipe.current =
+						t && (rtl ? window.innerWidth - t.clientX : t.clientX) < 32 && e.touches.length === 1
+							? { x: t.clientX, y: t.clientY }
+							: null;
 				}}
 				onTouchEnd={(e) => {
 					const start = swipe.current;
 					swipe.current = null;
 					const t = e.changedTouches[0];
-					if (start && t && t.clientX - start.x > 90 && Math.abs(start.y - t.clientY) < 36) select(null);
+					if (
+						start &&
+						t &&
+						(rtl ? start.x - t.clientX : t.clientX - start.x) > 90 &&
+						Math.abs(start.y - t.clientY) < 36
+					)
+						select(null);
 				}}
 			>
 				<div className="workspace-tabs flex min-h-13 shrink-0 items-center gap-1 px-1 py-1 md:px-2 md:py-2">
@@ -379,7 +389,7 @@ export function WorkspacePane({
 							>
 								<HugeiconsIcon icon={MoreHorizontalIcon} size={17} />
 							</summary>
-							<div className="absolute top-10 right-0 z-30 max-h-[55dvh] w-40 overflow-y-auto rounded-xl border border-border bg-popover p-1.5 shadow-xl">
+							<div className="absolute top-10 end-0 z-30 max-h-[55dvh] w-40 overflow-y-auto rounded-xl border border-border bg-popover p-1.5 shadow-xl">
 								{extra.map(({ id, label, icon }) => (
 									<button
 										key={id}

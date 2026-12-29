@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { openNodeJsonlDatabase } from "@tome/spine/sqlite/jsonl/node";
+import { openNodeJsonlDatabase } from "@tome/kit/sqlite/jsonl/node";
 import { SqliteConversationStore } from "@tome/agent/store";
 import { SqliteDurableEngine } from "@tome/engine-sqlite";
 const [mode, path] = process.argv.slice(2);

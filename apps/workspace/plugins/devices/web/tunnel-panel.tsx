@@ -1,11 +1,11 @@
-import { useLabels } from "@/lib/language";
+import { useLanguage } from "@/lib/language";
 import type { TunnelAction, TunnelSettings } from "@tome/shared";
 import { useState } from "react";
 import { Button, Input, PageRows } from "@/components/ui/primitives";
 import { requestJson } from "@/lib/http-client";
 
 export function TunnelPanel({ settings, refresh }: { settings: TunnelSettings; refresh: () => Promise<void> }) {
-	const t = useLabels();
+	const { t, locale } = useLanguage();
 
 	const [invitation, setInvitation] = useState("");
 	const [busy, setBusy] = useState(false);
@@ -96,7 +96,9 @@ export function TunnelPanel({ settings, refresh }: { settings: TunnelSettings; r
 					<p className="text-xs text-muted-foreground">
 						{Date.parse(expires) <= Date.now()
 							? t("Workspace certificate expired. Renew it and restart tome.")
-							: t("Workspace certificate expires {date}", { date: new Date(expires).toLocaleDateString() })}
+							: t("Workspace certificate expires {date}", {
+									date: new Date(expires).toLocaleDateString(locale),
+								})}
 					</p>
 				)}
 				{error && (

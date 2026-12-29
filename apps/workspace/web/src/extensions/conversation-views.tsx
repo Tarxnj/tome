@@ -1,5 +1,5 @@
 import { useLabels } from "@/lib/language";
-import type { ChannelDetail, ToolView, TranscriptToolCall as Tool } from "@tome/shared";
+import type { ContextMention, ChannelDetail, ToolView, TranscriptToolCall as Tool } from "@tome/shared";
 import { createContext, useMemo, useContext } from "react";
 import { Button } from "../components/ui/primitives";
 import { ExtensionFrame } from "../../../plugins/extension-manager/web/extension-frame";
@@ -10,11 +10,17 @@ import { changesView } from "../../../plugins/coding/web/changes";
 
 export type FileLocation = { folder: string; page?: number; file?: string };
 
+export type DocumentSelection = {
+	id: string;
+	choose: (id: string) => void;
+	attach: ((ref: Extract<ContextMention, { kind: "Passage" }>) => void) | null;
+};
+
 export const ActiveViews = createContext<{
 	views: readonly ConversationPanel[];
 	tab: WorkspaceTab | null;
 	select: (tab: ViewTab | "files" | "notes") => void;
-	documents?: { id: string; choose: (id: string) => void } | undefined;
+	documents?: DocumentSelection | undefined;
 	files: { root: string | undefined; location: FileLocation; go: (location: FileLocation) => void };
 } | null>(null);
 
@@ -43,9 +49,7 @@ function ResultCard({ view, tool }: { view: ToolView; tool: Tool }) {
 					className="max-w-[50%] text-primary"
 					onClick={() => workspace.select(tab)}
 				>
-					<span className="truncate">
-						{t("Open")} {view.name}
-					</span>
+					<span className="truncate">{t("Open {title}", { title: view.name })}</span>
 				</Button>
 			)}
 		</div>

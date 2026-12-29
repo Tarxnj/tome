@@ -20,7 +20,7 @@ Referenced declarations: [`PostgresMigration`](database.md#symbol-postgresmigrat
 
 Kind: function.
 
-[Source declaration](../../../../packages/engine-postgres/src/store-schema.ts#L126).
+[Source declaration](../../../../packages/engine-postgres/src/store-schema.ts#L135).
 
 ```ts
 export declare function postgresStoreMigrations(p: string): readonly PostgresMigration[];

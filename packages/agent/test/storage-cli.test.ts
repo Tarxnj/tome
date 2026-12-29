@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SqliteDurableEngine } from "@tome/engine-sqlite";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { expect, test, vi } from "vitest";
 import { runCli } from "../src/cli.ts";
 import { SqliteConversationStore } from "../src/store/sqlite/conversation-store.ts";

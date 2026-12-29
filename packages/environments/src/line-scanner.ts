@@ -1,4 +1,4 @@
-import { utf8ByteLength } from "@tome/spine/output";
+import { utf8ByteLength } from "@tome/kit/output";
 import { rangeDecoder } from "./text-decoder.ts";
 import type { LineScan } from "./execution-env.ts";
 

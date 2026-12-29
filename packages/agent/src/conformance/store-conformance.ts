@@ -89,6 +89,57 @@ export function registerStoreConformance(
 			});
 		});
 
+		runner.it("uses the same append data and keys for validation, storage and retries", async () => {
+			await withStore(async (store) => {
+				const { id } = await store.createConversation();
+				let attempts = 0;
+				let values = 0;
+				let receipts = 0;
+				let accounts = 0;
+				const saved = await store.appendEntries(
+					id,
+					[
+						{
+							kind: "note",
+							get data() {
+								return ++values;
+							},
+						},
+					],
+					{
+						get idempotencyKey() {
+							return `attempt-${++attempts}`;
+						},
+						memo: {
+							get scopeKey() {
+								return `receipt-${++receipts}`;
+							},
+							makeValue: () => "accepted",
+						},
+						get usage() {
+							return {
+								bucket: "tools" as const,
+								key: `meter-${++accounts}`,
+								usage: {
+									input: 1,
+									output: 0,
+									cacheRead: 0,
+									cacheWrite: 0,
+									totalTokens: 1,
+									cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+								},
+							};
+						},
+					},
+				);
+				const retry = await store.appendEntries(id, [{ kind: "retry" }], { idempotencyKey: "attempt-1" });
+				assert.deepEqual(retry, saved);
+				assert.equal(saved[0]?.data, 1);
+				assert.equal(await store.getMemo("receipt-1"), "accepted");
+				assert.equal((await store.getUsage(id)).tools["meter-1"]?.totalTokens, 1);
+			});
+		});
+
 		runner.it("rejects invalid entry data without leaving part of the batch behind", async () => {
 			await withStore(async (store) => {
 				const { id } = await store.createConversation();

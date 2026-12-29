@@ -1,7 +1,7 @@
 import { createMemoryActivity } from "./memory-activity.ts";
 import { watchActivityDeadlines } from "@tome/core";
 import type { MemoryRun } from "./memory-runs.ts";
-import { notifyObserver } from "@tome/spine/observer";
+import { notifyObserver } from "@tome/kit/observer";
 import {
 	extractErrorMeta,
 	resolveStepOptions,
@@ -11,8 +11,8 @@ import {
 	type ActivityHandler,
 	type StepOptions,
 } from "@tome/core/engine";
-import { raceWithAbort } from "@tome/spine/platform";
-import { copyJson } from "@tome/spine/json";
+import { raceWithAbort } from "@tome/kit/platform";
+import { copyJson } from "@tome/kit/json";
 
 export function crashPoint(runId: string, stepKey: string) {
 	return JSON.stringify([runId, stepKey]);

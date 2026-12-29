@@ -1,6 +1,6 @@
-import type { SqliteDatabase, SqliteExecutor } from "@tome/spine/sqlite";
+import type { SqliteDatabase, SqliteExecutor } from "@tome/kit/sqlite";
 import { PresenceSchema, type DiscussionReader } from "@tome/shared";
-import { HttpError, parseSchema } from "@tome/spine/http";
+import { HttpError, parseSchema } from "@tome/kit/http";
 
 export async function initializeParticipants(tx: SqliteExecutor) {
 	await tx.exec(`
@@ -35,7 +35,7 @@ export async function discussionPresence(db: SqliteDatabase, viewer: DiscussionV
 			"channel" in viewer
 				? { channel: viewer.channel, principal: null }
 				: await tx.get<{ channel: string; principal: string }>(
-						"SELECT channel_id AS channel,principal FROM tome_app_guest_access WHERE id=? AND session_hash=? AND expires>?",
+						"SELECT channel_id AS channel,principal FROM tome_app_guest_access WHERE resource_extension IS NULL AND id=? AND session_hash=? AND expires>?",
 						viewer.member,
 						viewer.session,
 						now,

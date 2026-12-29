@@ -6,13 +6,12 @@ import { mock } from "node:test";
 import { fauxProvider } from "@tome/ai";
 import { NodeExecutionEnv } from "@tome/environments";
 import { SshMachine } from "@tome/environments/node";
-import { collectPage, createTestHost, webDistDir } from "../../../test/browser/browser-host.mjs";
+import { useSshFixture, collectPage, createTestHost, webDistDir } from "../../../test/browser/browser-host.mjs";
 
 export async function checkRemoteFiles(browser) {
 	if (process.platform === "win32") return;
 	const root = await mkdtemp(join(tmpdir(), "tome-transfer-"));
-	const prev = { TOME_MACHINES: process.env.TOME_MACHINES, TOME_MACHINE_ROOTS: process.env.TOME_MACHINE_ROOTS };
-	Object.assign(process.env, { TOME_MACHINES: "studio", TOME_MACHINE_ROOTS: JSON.stringify({ studio: root }) });
+	const restoreMachines = useSshFixture("studio", root);
 	class Studio extends NodeExecutionEnv {
 		id = "ssh:studio";
 	}
@@ -139,9 +138,7 @@ export async function checkRemoteFiles(browser) {
 			await page?.close();
 			await fixture?.dispose();
 			env.mock.restore();
-			for (const [key, value] of Object.entries(prev))
-				if (value === undefined) delete process.env[key];
-				else process.env[key] = value;
+			restoreMachines();
 			await rm(root, { recursive: true, force: true });
 		}
 	}

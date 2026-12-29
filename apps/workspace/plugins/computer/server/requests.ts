@@ -16,18 +16,18 @@ import {
 	fstatSync,
 	readSync,
 } from "node:fs";
-import { dirname, basename, extname, join, relative, resolve } from "node:path";
+import { dirname, basename, extname, join, posix, relative, resolve } from "node:path";
 import { transferFile } from "../../execution/server/remote-transfer.js";
 import type { WorkspaceRuntime } from "../../../src/workspace-runtime.js";
-import { BACKGROUND_CONTEXT as ctx } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as ctx } from "@tome/kit/context";
 import { getOrThrow, type ExecutionEnv } from "@tome/environments";
-import { remotePath } from "../../execution/server/remote-workspace.js";
+import { remotePath, remotePaths } from "../../execution/server/remote-workspace.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { WorkspaceFileEntry, WorkspaceFilePreview } from "@tome/shared";
 import { Type } from "typebox";
 import type { ComputerManager } from "./browser-sessions.js";
 import type { TomeDb } from "../../../src/storage/database.js";
-import { HttpError, parseSchema, readJsonBody, sendJson } from "@tome/spine/http";
+import { HttpError, parseSchema, readJsonBody, sendJson } from "@tome/kit/http";
 import { assertWithinWorkspace } from "../../../src/security.js";
 import { STATIC_MIME } from "../../../src/http/web-assets.js";
 
@@ -280,14 +280,15 @@ function preview(path: string, sizeBytes: number, buf: Buffer): WorkspaceFilePre
 }
 async function remoteFiles(env: ExecutionEnv, sub: "files" | "file", path: string, page: number) {
 	const file = await remotePath(env, path);
-	const name = relative(env.cwd, file);
+	const paths = remotePaths(env.cwd);
+	const name = paths.relative(env.cwd, file).split(paths.sep).join("/");
 	if (sub === "files") {
 		const entries: WorkspaceFileEntry[] = [];
 		for (const entry of getOrThrow(await env.listDir(file, ctx))) {
 			if (entry.kind === "symlink" || entry.name === ".git") continue;
 			entries.push({
 				name: entry.name,
-				path: join(name, entry.name),
+				path: posix.join(name, entry.name),
 				kind: entry.kind,
 				sizeBytes: entry.kind === "file" ? entry.size : 0,
 				updatedAt: new Date(entry.mtimeMs).toISOString(),

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { parsePatch } from "diff";
-import { HttpError } from "@tome/spine/http";
-import type { ReviewAnchor, ReviewSelection, Comparison } from "../review-contract.js";
+import { HttpError } from "@tome/kit/http";
+import { reviewHunk, type ReviewAnchor, type ReviewSelection, type Comparison } from "../review-contract.js";
 import { commands, patchOptions } from "./revision.js";
 
 export interface ReviewCapture {
@@ -83,27 +83,7 @@ export function reviewRevisions(scope: ReviewScope) {
 				"--",
 				path,
 			);
-		} else {
-			const repo = await command.status();
-			if (selection.snapshot !== repo.snapshot) throw new HttpError(409, "Revision changed. Refresh the file list.");
-			const file = repo.files.find(
-				(file) => file.path === path && (selection.staged ? file.index : file.worktree) !== ".",
-			);
-			if (!file) throw new HttpError(404, "File is not in this comparison.");
-			patch =
-				file.worktree === "?" && !selection.staged
-					? await command.diff(file, false)
-					: await git(
-							"diff",
-							...patchOptions,
-							...(selection.staged ? ["--cached"] : []),
-							`--diff-filter=${selection.staged ? file.index : file.worktree}`,
-							"--",
-							path,
-						);
-			if ((await command.status()).snapshot !== selection.snapshot)
-				throw new HttpError(409, "Revision changed. Refresh the file list.");
-		}
+		} else patch = await command.diff(path, selection.staged, selection.snapshot);
 		return { id: reviewId(scope, selection, path), selection, path, patch };
 	}
 	async function outdated(selection: ReviewSelection) {
@@ -116,20 +96,14 @@ export function reviewRevisions(scope: ReviewScope) {
 export function reviewQuote(patch: string, anchor: ReviewAnchor) {
 	const files = parsePatch(patch);
 	if (files.length !== 1) throw new HttpError(409, "This diff has no commentable text lines.");
-	for (const hunk of files[0]?.hunks ?? []) {
-		let old = hunk.oldStart,
-			next = hunk.newStart;
-		for (const line of hunk.lines) {
-			const prefix = line[0];
-			if (prefix !== " " && prefix !== "+" && prefix !== "-") continue;
-			if (
-				(anchor.side === "old" && prefix !== "+" && old === anchor.line) ||
-				(anchor.side === "new" && prefix !== "-" && next === anchor.line)
-			)
-				return line.slice(1);
-			if (prefix !== "+") old++;
-			if (prefix !== "-") next++;
-		}
+	const section = reviewHunk(files[0]?.hunks ?? [], anchor);
+	const end = anchor.endLine ?? anchor.line;
+	if (section && end >= anchor.line && end <= section.end) {
+		const sign = anchor.side === "old" ? "-" : "+";
+		const quote = section.hunk.lines
+			.filter((line) => line[0] === " " || line[0] === sign)
+			.slice(anchor.line - section.start, end - section.start + 1);
+		if (quote.length === end - anchor.line + 1) return quote.map((line) => line.slice(1)).join("\n");
 	}
-	throw new HttpError(409, "Choose a visible line on the correct side of this diff.");
+	throw new HttpError(409, "Choose consecutive visible lines on one side of the same diff hunk.");
 }

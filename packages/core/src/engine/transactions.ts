@@ -1,5 +1,5 @@
-import { notifyObserver } from "@tome/spine/observer";
-import type { SqliteExecutor } from "@tome/spine/sqlite";
+import { notifyObserver } from "@tome/kit/observer";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
 import type { DurableEngine, EngineJsonValue, StartRunOptions } from "./durable-engine.ts";
 
 export type PostgresValue = null | boolean | number | bigint | string | Uint8Array;
@@ -58,23 +58,40 @@ export function createApplicationTransactionScope(backend: ScopeBackend): {
 	commit(): void;
 	rollback(): void;
 } {
-	let active = true;
-	let failed = false;
-	let failure: unknown;
+	type Phase = "active" | "executing" | "validated" | "applied" | "finished";
+	let phase: Phase = "active";
+	let failure: { reason: unknown } | undefined;
 	const checks: Array<() => void> = [];
 	const writes: Array<() => void> = [];
 	const effects: Array<() => void> = [];
 	const undo: Array<() => void> = [];
 	const assertActive = () => {
-		if (!active) throw expired();
+		if (phase !== "active") throw expired();
 	};
 	const scope = Object.freeze({ kind: backend.kind });
 	const finish = (callbacks: Array<() => void>) => {
-		active = false;
+		phase = "finished";
 		scopes.set(scope, null);
 		for (const effect of callbacks) notifyObserver(effect);
 		checks.length = writes.length = effects.length = undo.length = 0;
 		failure = undefined;
+	};
+	const requirePhase = (expected: Phase) => {
+		if (failure) throw failure.reason;
+		if (phase !== expected) throw expired();
+	};
+	const execute = (callbacks: Array<() => void>, next: "validated" | "applied") => {
+		phase = "executing";
+		if (failure) throw failure.reason;
+		for (const callback of callbacks) {
+			try {
+				callback();
+			} catch (reason) {
+				failure ??= { reason };
+			}
+			requirePhase("executing");
+		}
+		phase = next;
 	};
 	scopes.set(scope, {
 		...backend,
@@ -95,38 +112,29 @@ export function createApplicationTransactionScope(backend: ScopeBackend): {
 			assertActive();
 			undo.push(effect);
 		},
-		fail(error) {
-			assertActive();
-			if (failed) return;
-			failed = true;
-			failure = error;
+		fail(reason) {
+			if (phase !== "executing") assertActive();
+			failure ??= { reason };
 		},
 	});
 	return {
 		scope,
 		validate() {
 			assertActive();
-			if (failed) throw failure;
-			for (const check of checks) {
-				check();
-				if (failed) throw failure;
-			}
+			// SQLite and remote adapters may await storage between validation and applying writes.
+			scopes.set(scope, null);
+			execute(checks, "validated");
 		},
 		apply() {
-			assertActive();
-			if (failed) throw failure;
-			for (const write of writes) {
-				write();
-				if (failed) throw failure;
-			}
+			requirePhase("validated");
+			execute(writes, "applied");
 		},
 		commit() {
-			assertActive();
-			if (failed) throw failure;
+			requirePhase("applied");
 			finish(effects);
 		},
 		rollback() {
-			if (!active) return;
+			if (phase === "finished") return;
 			finish(undo.reverse());
 		},
 	};

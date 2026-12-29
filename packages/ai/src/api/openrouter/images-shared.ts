@@ -1,4 +1,4 @@
-import { isTokenCount, isUsageNumber, tokenCount, usageFromTokens } from "../../internal/usage.ts";
+import { calculateCost, isTokenCount, isUsageNumber, tokenCount, usageFromTokens } from "../../internal/usage.ts";
 import type {
 	AssistantImages,
 	ImageApi,
@@ -9,7 +9,6 @@ import type {
 	Usage,
 } from "../../types.ts";
 import { assertImageInputSupported } from "../../internal/image-input.ts";
-import { calculateCost } from "../../model-registry.ts";
 import { requestProviderJson } from "../../internal/provider-json-request.ts";
 import { formatProviderError, normalizeProviderError } from "../../utils/error-body.ts";
 import { applyOpenRouterReportedCost } from "../../utils/openrouter-cost.ts";

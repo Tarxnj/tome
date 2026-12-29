@@ -7,7 +7,7 @@ import {
 	shortcutBindings,
 	shortcutChange,
 	shortcutConflict,
-} from "../../../web/src/lib/keyboard-shortcuts.js";
+} from "@tome/shared";
 
 describe("keyboard shortcuts", () => {
 	it("preserves default command bindings and resolves the platform primary modifier", () => {

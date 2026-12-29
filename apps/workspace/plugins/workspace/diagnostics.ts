@@ -1,5 +1,5 @@
-import { defineObject } from "@tome/spine/objects";
-import { ProcessSample, SessionReport } from "@tome/spine/protocol";
+import { defineObject } from "@tome/kit/objects";
+import { ProcessSample, SessionReport } from "@tome/kit/protocol";
 import { Type, type Static } from "typebox";
 
 const opaqueId = Type.String({ pattern: "^[a-f0-9]{16}$", maxLength: 16 });

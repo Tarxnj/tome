@@ -1,8 +1,27 @@
-import type { ConversationReadStore, ConversationStore, DocumentIdentity, DocumentQuery } from "@tome/agent";
+import type {
+	ConversationReadStore,
+	ConversationStore,
+	DocumentIdentity,
+	DocumentQuery,
+	StoredDocument,
+} from "@tome/agent";
 import { compareRecordKeys } from "@tome/core/engine";
-import { copyJson, type JsonValue } from "@tome/spine/json";
+import { copyJson, type JsonValue } from "@tome/kit/json";
 import type { Static, TSchema } from "typebox";
 import { Compile } from "typebox/compile";
+import { tableQuery, type TableQuery } from "./query.ts";
+
+export {
+	createQueryProjection,
+	type TableQuery,
+	type TableCondition,
+	type TablePage,
+	type TablePageOptions,
+	type TablePageCursor,
+	type QueryProjection,
+	type QueryProjectionOptions,
+	type QueryScalar,
+} from "./query.ts";
 
 type ReadStore = Pick<ConversationReadStore, "documents">;
 type WriteStore = Pick<ConversationStore, "documents">;
@@ -13,6 +32,8 @@ export interface Table<T> {
 	readonly name: string;
 	get(store: ReadStore, key: string): Promise<T | undefined>;
 	list(store: ReadStore): Promise<readonly TableRow<T>[]>;
+	/** Build a relational plan. Execute it inside an authorized store snapshot. */
+	query(): TableQuery<T>;
 	put(store: WriteStore, key: string, value: T): Promise<void>;
 	delete(store: WriteStore, key: string): Promise<boolean>;
 }
@@ -37,20 +58,21 @@ export function defineTable<Schema extends TSchema>(name: string, schema: Schema
 		return json;
 	};
 	const identity = (key: string): DocumentIdentity => {
-		if (typeof key !== "string" || !key.length) throw new TypeError("A table row needs a non-empty string key");
+		if (typeof key !== "string" || !key.length || key.includes("\0") || !key.isWellFormed())
+			throw new TypeError("A table row needs a non-empty string key");
 		return { ...query, key };
 	};
-	return Object.freeze<Table<Static<Schema>>>({
+	const rowFor = (row: StoredDocument) => ({ key: row.identity.key, sequence: row.sequence, value: parse(row.value) });
+	const table: Table<Static<Schema>> = {
 		name,
+		query: () => base,
 		async get(store, key) {
 			const row = await documents(store).snapshot(identity(key));
 			return row && !row.retired ? parse(row.value) : undefined;
 		},
 		async list(store) {
 			const rows = await documents(store).scan(query);
-			return rows
-				.map((row) => ({ key: row.identity.key, sequence: row.sequence, value: parse(row.value) }))
-				.sort((a, b) => compareRecordKeys(a.key, b.key));
+			return rows.map(rowFor).sort((a, b) => compareRecordKeys(a.key, b.key));
 		},
 		async put(store, key, value) {
 			const stored = parse(value);
@@ -73,5 +95,11 @@ export function defineTable<Schema extends TSchema>(name: string, schema: Schema
 					: { document: { ...row, value: null, retired: true }, result: true },
 			);
 		},
-	});
+	};
+	const base = tableQuery(table, (store, limit, after) =>
+		documents(store)
+			.scanPage?.({ ...query, limit, ...(after !== undefined && { after }) })
+			.then((rows) => rows.map(rowFor)),
+	);
+	return Object.freeze(table);
 }

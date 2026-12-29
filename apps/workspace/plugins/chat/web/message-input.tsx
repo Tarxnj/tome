@@ -1,9 +1,12 @@
-import { shortcutDefinition } from "@/lib/keyboard-shortcuts";
+import { shortcutDefinition } from "@tome/shared";
 import { useShortcuts } from "@/lib/use-shortcuts";
 import { WorkspaceOutlet } from "@/extensions/workspace-parts";
 import { useLabels } from "@/lib/language";
-import { appendText, includeFiles, restoreDraft, type AppendDraft, type MessageDraft } from "./conversation-draft";
-import { type openingInput, useMessageFields } from "./opening-input";
+import { useQuery } from "@tanstack/react-query";
+import { renderMessagePrompt } from "../message-prompt";
+import { editMentions, shiftMentions } from "./mention-ranges";
+import { appendInput, includeFiles, restoreDraft, type AppendDraft, type MessageDraft } from "./conversation-draft";
+import { type openingInput, useMessageFields, useDraftChange, type MessagePayload } from "./opening-input";
 import type { QueuedInput } from "./message-queue";
 import type { Navigate } from "../../../web/src/lib/workspace-routes";
 import { AgentMemoryDialog } from "../../agents/web/agent-memory";
@@ -13,6 +16,8 @@ import { useDeviceTheme } from "../../appearance/web/theme";
 import { useLayout } from "../../workspace/web/layout";
 import {
 	approvalLabels,
+	mentionLabel as contextLabel,
+	mentionLimit,
 	commandText,
 	type Agent,
 	type ChannelSummary,
@@ -25,8 +30,6 @@ import {
 	ArrowDown01Icon,
 	ArrowUp02Icon,
 	Add01Icon,
-	Cancel01Icon,
-	File02Icon,
 	SparklesIcon,
 	StopIcon,
 } from "@hugeicons/core-free-icons";
@@ -50,7 +53,8 @@ import {
 } from "react";
 import { api } from "@/lib/workspace-api";
 import { cn } from "@/lib/class-names";
-import { formatBytes } from "@/lib/display-format";
+import { DraftContext, unknownCommand } from "./draft-context";
+import { useDraftTextarea } from "./use-draft-textarea";
 import { useMentions, type MentionName, type Mention } from "./use-mentions";
 import { useMessageRequest } from "./use-message-request";
 import { CommandMenu } from "./command-menu";
@@ -60,13 +64,11 @@ import { Button, Modal } from "@/components/ui/primitives";
 import { VoiceControls } from "../../voice/web/voice-controls";
 import { type ModelChoice, ModelPicker } from "../../providers/web/model-picker";
 
-import { fileToBase64 } from "../../attachments/web/file-base64";
+import { useDraftFiles } from "./use-draft-files";
 
 const AgentToolDialog = lazy(async () => ({
 	default: (await import("../../tools/web/agent-tool-dialog")).AgentToolDialog,
 }));
-
-const unknownCommand = "Unknown command.";
 
 export function MessageInput({
 	appendDraft,
@@ -82,7 +84,7 @@ export function MessageInput({
 	readOnly = false,
 	placeholder,
 	catalogue,
-	skills,
+	skills: savedSkills,
 	providerId,
 	modelId,
 	thinkingLevel,
@@ -130,12 +132,7 @@ export function MessageInput({
 	disabled?: boolean;
 	channelId?: string | null;
 	voiceReply?: { id: string; text: string };
-	onSend: (payload: {
-		content: string;
-		attachmentIds: string[];
-		skillSlug: string | null;
-		delivery?: "steer" | "followUp";
-	}) => Promise<void> | void;
+	onSend: (payload: MessagePayload) => Promise<void> | void;
 	onStop?: () => void;
 	waiting?: QueuedInput[] | undefined;
 	autoFocus?: boolean;
@@ -143,6 +140,31 @@ export function MessageInput({
 	draftAccessory?: (text: string) => ReactNode;
 }) {
 	const t = useLabels();
+	const { pages, disabled: off } = useLayout();
+	const selection = useWorkspaceScope();
+	const templatesEnabled =
+		hasReadTool &&
+		!off.includes("skills") &&
+		!off.includes("files") &&
+		!disabled &&
+		(approvalMode ?? defaultPolicy) !== "ask_always" &&
+		!!(channelId || !selection.isolateWorkspaces);
+	const templates = useQuery({
+		queryKey: ["prompt-templates", agentId, channelId, selection.id],
+		queryFn: () => api.promptTemplates(agentId, channelId, selection.id),
+		enabled: templatesEnabled,
+		retry: false,
+	});
+	const skills = useMemo(
+		() =>
+			templatesEnabled && templates.data
+				? [
+						...savedSkills,
+						...templates.data.filter((item) => !savedSkills.some((saved) => saved.slug === item.slug)),
+					]
+				: savedSkills,
+		[templatesEnabled, templates.data, savedSkills],
+	);
 	const shortcuts = useShortcuts();
 	const sendShortcut = shortcuts.text("sendMessage");
 	const followUpShortcut = shortcuts.text("followUp");
@@ -151,15 +173,19 @@ export function MessageInput({
 		[t],
 	);
 
+	const fields = useMessageFields(initialDraft, opening);
 	const {
 		text,
 		setText,
+		mentions: references,
 		attachments,
 		setAttachments,
 		uploading,
 		setUploading,
 		skillSlug,
 		setSkillSlug,
+		templateRevision,
+		setTemplateRevision,
 		uploadError,
 		setUploadError,
 		literal,
@@ -169,14 +195,15 @@ export function MessageInput({
 		delivery: deliveryMode,
 		setDeliveryMode,
 		update,
-	} = useMessageFields(initialDraft, opening);
+	} = fields;
 	const selectedSkill = skillSlug ? (skills.find((skill) => skill.slug === skillSlug) ?? null) : null;
 	useLayoutEffect(() => {
-		if (skillSlug && !selectedSkill) {
+		if (skillSlug && !selectedSkill && !templateRevision) {
 			setSkillSlug(null);
+			setTemplateRevision(undefined);
 			setUploadError(missingSkill(skillSlug));
 		}
-	}, [skillSlug, selectedSkill, setSkillSlug, setUploadError, missingSkill]);
+	}, [skillSlug, selectedSkill, setSkillSlug, setTemplateRevision, setUploadError, missingSkill, templateRevision]);
 	const [showSkillsMenu, setShowSkillsMenu] = useState(false);
 	const menuId = useId();
 	const [menuIndex, setMenuIndex] = useState(0);
@@ -189,7 +216,16 @@ export function MessageInput({
 	useImperativeHandle(
 		appendDraft,
 		() => (body, queued) => {
-			setText((current) => appendText(current, body, !!queued));
+			update((current) => ({
+				...current,
+				...appendInput(
+					current,
+					typeof body === "string"
+						? { text: body, ...(queued?.mentions && { mentions: queued.mentions }) }
+						: { text: contextLabel(body), mentions: [body] },
+					!!queued,
+				),
+			}));
 			if (queued) {
 				setUploadError(null);
 				setLiteral(true);
@@ -200,42 +236,27 @@ export function MessageInput({
 				}
 				if (queued.skillSlug) {
 					const skill = skills.find((entry) => entry.slug === queued.skillSlug);
-					if (skill) setSkillSlug(skill.slug);
-					else setUploadError(missingSkill(queued.skillSlug));
+					if (queued.templateRevision || (skill && !skill.template)) {
+						setSkillSlug(queued.skillSlug);
+						setTemplateRevision(queued.templateRevision);
+					} else setUploadError(missingSkill(queued.skillSlug));
 				}
 			}
 			requestAnimationFrame(() => textareaRef.current?.focus());
 		},
-		[skills, missingSkill, setText, setUploadError, setLiteral, setAttachments, setSkillSlug, setDeliveryMode],
+		[
+			skills,
+			missingSkill,
+			update,
+			setUploadError,
+			setLiteral,
+			setAttachments,
+			setSkillSlug,
+			setTemplateRevision,
+			setDeliveryMode,
+		],
 	);
-	useLayoutEffect(() => {
-		if (!onDraftChange) return;
-		if (!channelId && (uploading || submitting)) return void onDraftChange(null, false);
-		if (submission && submission !== "command" && !text && !attachments.length && !selectedSkill)
-			return void onDraftChange(submission, true);
-		onDraftChange(
-			{
-				text,
-				attachments,
-				skillSlug: selectedSkill?.slug ?? null,
-				delivery: deliveryMode,
-				literal: literal && text.startsWith("/"),
-			},
-			false,
-		);
-	}, [
-		onDraftChange,
-		submission,
-		channelId,
-		uploading,
-		submitting,
-		text,
-		attachments,
-		selectedSkill,
-		deliveryMode,
-		literal,
-	]);
-	const fileInputRef = useRef<HTMLInputElement>(null);
+	useDraftChange(fields, channelId, onDraftChange);
 
 	useEffect(() => {
 		if (!showSkillsMenu) return;
@@ -248,32 +269,7 @@ export function MessageInput({
 		return () => window.removeEventListener("mousedown", onMouseDown);
 	}, [showSkillsMenu]);
 
-	useEffect(() => {
-		if (autoFocus) textareaRef.current?.focus();
-	}, [autoFocus]);
-
-	const resizeDraft = useRef<() => void>(undefined);
-	useLayoutEffect(() => {
-		const field = textareaRef.current;
-		if (!field || CSS.supports("field-sizing", "content")) return;
-		resizeDraft.current = () => {
-			field.style.height = "auto";
-			if (field.value) field.style.height = `${field.scrollHeight}px`;
-		};
-		let frame = 0;
-		const observer = new ResizeObserver(() => {
-			cancelAnimationFrame(frame);
-			frame = requestAnimationFrame(() => resizeDraft.current?.());
-		});
-		observer.observe(field);
-		return () => {
-			observer.disconnect();
-			cancelAnimationFrame(frame);
-			resizeDraft.current = undefined;
-		};
-	}, []);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: React applies draft text to the field before layout.
-	useLayoutEffect(() => resizeDraft.current?.(), [text]);
+	useDraftTextarea(textareaRef, text, autoFocus);
 
 	const slashQuery = useMemo(() => {
 		if (literal || !text.startsWith("/")) return null;
@@ -282,14 +278,12 @@ export function MessageInput({
 	}, [text, literal]);
 
 	const picker = useRef<HTMLButtonElement>(null);
-	const selection = useWorkspaceScope();
 	const { send: startChat } = useMessageRequest();
 	const [dialog, setDialog] = useState<"memory" | "help" | "permissions" | "tools" | null>(null);
-	const { pages, disabled: off } = useLayout();
-	const { AbovePrompt, commands: localCommands } = useWorkspace();
+	const { AbovePrompt, commands: localCommands, inputHandlers } = useWorkspace();
 	const { applyTheme } = useDeviceTheme();
 	function mayLeaveChat() {
-		if (!attachments.length && !uploading && !selectedSkill) return true;
+		if (!attachments.length && !uploading && !skillSlug) return true;
 		setUploadError(t("Send or remove attached files and skills before leaving this chat."));
 		return false;
 	}
@@ -381,6 +375,7 @@ export function MessageInput({
 					scope: selection,
 					catalogue,
 					names: mentionNames,
+					inputHandlers,
 					listProjects: !off.includes("projects"),
 					listFiles:
 						hasReadTool &&
@@ -398,7 +393,17 @@ export function MessageInput({
 		if ("name" in item) {
 			const value = textareaRef.current && insert(item, textareaRef.current);
 			if (value) {
-				setText(value);
+				update((current) => {
+					if (current.text !== text) return current;
+					const refs = editMentions(text, value.value, current.mentions).concat(value.reference ?? []);
+					return {
+						...current,
+						text: value.value,
+						...(item.kind === "Insertion" && { literal: value.value.startsWith("/") }),
+						mentions: refs.sort((a, b) => a.start - b.start),
+						uploadError: null,
+					};
+				});
 				setMenuIndex(0);
 			}
 			return;
@@ -429,6 +434,7 @@ export function MessageInput({
 			return;
 		}
 		setSkillSlug(item.slug);
+		setTemplateRevision(item.template?.revision);
 		textareaRef.current?.focus();
 		if (text.startsWith("/")) setText((current) => (current === text ? "" : current));
 		setLiteral(false);
@@ -440,36 +446,17 @@ export function MessageInput({
 		setMenuIndex(0);
 	}, [slashQuery, showSkillsMenu]);
 
-	const handleUploadFiles = async (files: FileList | File[]) => {
-		if (off.includes("attachments")) return;
-		const list = Array.from(files);
-		if (list.length === 0 || (!channelId && submitting)) return;
-		if (list.length > 6 || uploading) {
-			setUploadError(
-				uploading ? t("Wait for the current upload to finish.") : t("Choose up to six files at a time."),
-			);
-			return;
-		}
-		setUploading(true);
-		setUploadError(null);
-		const failures: string[] = [];
-		for (const file of list) {
-			try {
-				const dataBase64 = await fileToBase64(file);
-				const att = await api.uploadAttachment({
-					filename: file.name,
-					mimeType: file.type || "application/octet-stream",
-					dataBase64,
-				});
-				setAttachments((prev) => [...prev, att]);
-			} catch (error) {
-				const reason = error instanceof Error ? error.message : t("Upload failed");
-				failures.push(list.length === 1 ? reason : `${file.name}: ${reason}`);
-			}
-		}
-		if (failures.length) setUploadError(failures.join("\n"));
-		setUploading(false);
-	};
+	const { handleUploadFiles, fileInputRef } = useDraftFiles({
+		agentId,
+		profileId: selection.id,
+		channelId: channelId ?? null,
+		handlers: inputHandlers,
+		disabled: draftDisabled || off.includes("attachments"),
+		uploading,
+		setUploading,
+		setUploadError,
+		setAttachments,
+	});
 
 	const handleDrop = (e: DragEvent) => {
 		e.preventDefault();
@@ -496,11 +483,32 @@ export function MessageInput({
 				? (commands.find((c) => c.slug === parsed.slug) ?? skills.find((c) => c.slug === parsed.slug))
 				: undefined;
 	const localAction = selected && "run" in selected ? selected : undefined;
+	const promptSkill = selected && !("run" in selected) ? selected : selectedSkill;
+	const content = parsed?.args ?? trimmed;
+	const submittedMentions = shiftMentions(references, content.length - text.trimEnd().length);
+	let promptPreview: string | undefined;
+	let promptError: string | undefined;
+	const needsCatalog =
+		templatesEnabled && !templates.data && !selected && (!!parsed || (!!skillSlug && !selectedSkill));
+	if (needsCatalog) promptError = templates.isError ? t("Could not load project prompts.") : t("Loading…");
+	else if (!parsed && skillSlug && !selectedSkill) promptError = missingSkill(skillSlug);
+	else if (!parsed && selectedSkill && templateRevision !== selectedSkill.template?.revision)
+		promptError = t("This template changed. Remove it and select the command again.");
+	else if (promptSkill?.template && !localAction) {
+		try {
+			promptPreview = renderMessagePrompt(promptSkill.instructions, content, submittedMentions);
+			if (!promptPreview.trim()) promptError = t("Enter arguments that produce a non-empty prompt.");
+		} catch (error) {
+			promptError = error instanceof Error ? error.message : String(error);
+		}
+	}
 	const canSend =
+		references.length <= mentionLimit &&
 		(trimmed.length > 0 || attachments.length > 0 || selectedSkill !== null) &&
 		(localAction ? !localAction.disabled : !sendPaused) &&
 		!uploading &&
 		!submitting &&
+		(!promptError || (!!selected && !("run" in selected) && !parsed?.args)) &&
 		!disabled;
 
 	const submit = async (delivery = deliveryMode) => {
@@ -514,13 +522,23 @@ export function MessageInput({
 			await choose(selected, parsed?.args);
 			return;
 		}
-		const outgoing = { text, attachments, skillSlug: selectedSkill?.slug ?? null, delivery, literal };
+		const outgoing = {
+			text,
+			mentions: references,
+			attachments,
+			skillSlug,
+			...(templateRevision && { templateRevision }),
+			delivery,
+			literal,
+		};
 		update((current) => ({
 			...current,
 			submission: outgoing,
 			text: "",
+			mentions: [],
 			attachments: [],
 			skillSlug: null,
+			templateRevision: undefined,
 			literal: false,
 			uploadError: null,
 		}));
@@ -528,13 +546,16 @@ export function MessageInput({
 		let failure: string | undefined;
 		try {
 			await onSend({
-				content: parsed?.args ?? trimmed,
+				content,
+				...(submittedMentions.length && { mentions: submittedMentions }),
 				attachmentIds: attachments.map((a) => a.id),
-				skillSlug: selected?.slug ?? selectedSkill?.slug ?? null,
+				skillSlug: selected?.slug ?? skillSlug,
+				...(promptSkill?.template && { templateRevision: promptSkill.template.revision }),
 				delivery,
 			});
 		} catch (error) {
 			failure = error instanceof Error ? error.message : String(error);
+			if (promptSkill?.template && templatesEnabled) void templates.refetch();
 		}
 		update((current) => {
 			if (current.submission !== outgoing) return current;
@@ -558,13 +579,14 @@ export function MessageInput({
 		stopping.current = undefined;
 		// Only the window that stopped this run restores plain text. Leave
 		// files, skills and conflicting drafts for explicit recovery.
-		if (text || selectedSkill || attachments.length) return;
+		if (text || skillSlug || attachments.length) return;
 		const unsent = waiting?.filter((item) => item.status === "unanswered" && ids.has(item.submissionId));
-		if (!unsent?.length || unsent.some((item) => item.attachments?.length || item.skillSlug)) return;
+		if (!unsent?.length || unsent.some((item) => item.attachments?.length || item.skillSlug || item.mentions?.length))
+			return;
 		const draft = unsent.map((item) => item.content).join("\n\n");
 		setLiteral(draft.startsWith("/"));
 		setText(draft);
-	}, [busy, waiting, text, selectedSkill, attachments, setLiteral, setText]);
+	}, [busy, waiting, text, skillSlug, attachments, setLiteral, setText]);
 
 	function dismissCommands() {
 		if (text.startsWith("/")) {
@@ -624,19 +646,25 @@ export function MessageInput({
 		}
 	};
 
+	function editPrompt(value: string, replace: boolean) {
+		const field = textareaRef.current;
+		if (typeof value !== "string" || !field || field.matches(":disabled") || field.value !== text) return;
+		field.focus();
+		field.setRangeText(value, replace ? 0 : field.selectionStart, replace ? text.length : field.selectionEnd, "end");
+		setText(field.value);
+		setLiteral(false);
+		setMenuIndex(0);
+		setCaret(field.selectionEnd);
+	}
 	const prompt: PromptProps = {
 		draft: text,
 		busy,
 		channelId,
 		disabled: draftDisabled,
-		replaceDraft(next) {
-			if (draftDisabled || typeof next !== "string") return;
-			setText(next);
-			setLiteral(false);
-			setMenuIndex(0);
-			setCaret(next.length);
-			textareaRef.current?.focus();
-		},
+		replaceDraft: (value) => editPrompt(value, true),
+		insertText: (value) => editPrompt(value, false),
+		uploading,
+		...(!off.includes("attachments") && { attachFiles: handleUploadFiles }),
 	};
 
 	return (
@@ -709,88 +737,47 @@ export function MessageInput({
 			{popupOpen && (
 				<CommandMenu
 					id={menuId}
-					label={mentions.length ? mentionLabel : slashQuery === null ? t("Skills") : t("Commands and skills")}
+					label={mentions.length ? t(mentionLabel) : slashQuery === null ? t("Skills") : t("Commands and skills")}
 					items={items}
 					selected={selectedIndex}
 					onSelect={setMenuIndex}
 					onChoose={choose}
 				/>
 			)}
-			{(selectedSkill || attachments.length > 0 || uploadError) && (
-				<div className="flex max-h-[min(26dvh,12rem)] flex-wrap items-center gap-2 overflow-y-auto overscroll-contain px-3.5 pt-3">
-					{selectedSkill && (
-						<span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-in-progress/12 px-2.5 py-1 text-xs font-medium text-in-progress">
-							<HugeiconsIcon icon={SparklesIcon} size={12} />
-							<span className="min-w-0 wrap-anywhere">/{selectedSkill.slug}</span>
-							<button
-								aria-label={t("Remove skill")}
-								className="grid shrink-0 place-items-center rounded-full hover:bg-in-progress/20 p-0.5 pointer-coarse:size-7 cursor-pointer"
-								onClick={() => {
-									setSkillSlug(null);
-									textareaRef.current?.focus();
-								}}
-								type="button"
-							>
-								<HugeiconsIcon icon={Cancel01Icon} size={11} />
-							</button>
-						</span>
-					)}
-					{attachments.map((att) => (
-						<span
-							className="inline-flex max-w-full items-center gap-2 rounded-lg border border-border bg-secondary/60 px-2 py-1 text-xs text-foreground"
-							key={att.id}
-						>
-							{att.modality === "image" ? (
-								<img alt={att.filename} className="size-6 rounded object-cover" src={att.url} />
-							) : (
-								<HugeiconsIcon className="text-muted-foreground" icon={File02Icon} size={14} />
+			<DraftContext fields={fields} textarea={textareaRef} dismissCommands={dismissCommands} />
+			{(promptSkill?.template || promptError) && (
+				<div className="px-4 pt-3 text-xs text-muted-foreground">
+					{promptError ? (
+						<div className="flex flex-wrap items-center gap-2">
+							<p role={needsCatalog && !templates.isError ? "status" : "alert"}>{promptError}</p>
+							{needsCatalog && templates.isError && (
+								<Button
+									size="sm"
+									type="button"
+									variant="ghost"
+									onClick={() => void templates.refetch()}
+									disabled={templates.isFetching}
+								>
+									{t("Try again")}
+								</Button>
 							)}
-							<span className="max-w-[140px] truncate">{att.filename}</span>
-							<span className="text-[10px] text-muted-foreground">{formatBytes(att.sizeBytes)}</span>
-							<button
-								aria-label={t("Remove {name}", { name: att.filename })}
-								className="grid shrink-0 place-items-center rounded hover:bg-accent p-0.5 pointer-coarse:size-7 text-muted-foreground hover:text-foreground cursor-pointer"
-								onClick={() => {
-									setAttachments((prev) => prev.filter((item) => item.id !== att.id));
-									textareaRef.current?.focus();
-								}}
-								type="button"
-							>
-								<HugeiconsIcon icon={Cancel01Icon} size={11} />
-							</button>
-						</span>
-					))}
-					{uploadError && (
-						<span
-							role="alert"
-							className="order-first min-w-0 text-xs whitespace-pre-line text-destructive wrap-anywhere"
-						>
-							{uploadError === unknownCommand ? t(unknownCommand) : uploadError}
-						</span>
-					)}
-					{uploadError === unknownCommand && text.startsWith("/") && !literal && (
-						<Button
-							type="button"
-							size="sm"
-							variant="ghost"
-							title={t("Use as text (Esc)")}
-							aria-keyshortcuts="Escape"
-							onClick={() => {
-								dismissCommands();
-								textareaRef.current?.focus();
-							}}
-						>
-							{t("Use as text")}
-						</Button>
+						</div>
+					) : (
+						<details>
+							<summary className="cursor-pointer">{t("Prompt preview")}</summary>
+							<pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted p-3 text-foreground">
+								{promptPreview}
+							</pre>
+						</details>
 					)}
 				</div>
 			)}
-
 			<div className="px-4 pt-3 @max-[30rem]:pt-2">
 				{AbovePrompt && <AbovePrompt {...prompt} />}
 				<WorkspaceOutlet slot="AbovePrompt" value={prompt} />
 				{draftAccessory?.(text)}
 				<textarea
+					dir="auto"
 					aria-label={t("Message")}
 					aria-autocomplete="list"
 					aria-controls={popupOpen ? menuId : undefined}
@@ -851,7 +838,7 @@ export function MessageInput({
 							<button
 								aria-label={t("Attach files")}
 								className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
-								disabled={uploading}
+								disabled={uploading || draftDisabled}
 								onClick={() => fileInputRef.current?.click()}
 								title={t("Attach files or images")}
 								type="button"
@@ -984,6 +971,9 @@ export function MessageInput({
 						</button>
 					)}
 				</div>
+			</div>
+			<div className="flex max-h-28 min-w-0 flex-col gap-1 overflow-auto px-3 pb-2.5 text-sm empty:hidden">
+				<WorkspaceOutlet slot="PromptFooter" value={prompt} />
 			</div>
 		</fieldset>
 	);

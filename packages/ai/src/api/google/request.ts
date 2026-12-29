@@ -1,5 +1,5 @@
 import type { GenerateContentConfig, GenerateContentParameters } from "@google/genai";
-import { clampThinkingLevel } from "../../model-registry.ts";
+import { clampThinkingLevel } from "../../internal/thinking.ts";
 import type { Model, SimpleStreamOptions, TranscriptContext } from "../../types.ts";
 import { sanitizeSurrogates } from "../../utils/sanitize-unicode.ts";
 import { getSystemMessageText } from "../../utils/text.ts";

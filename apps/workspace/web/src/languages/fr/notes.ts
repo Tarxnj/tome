@@ -1,4 +1,6 @@
 export default {
+	"Attach passage": "Joindre le passage",
+	Passage: "Passage",
 	"Open in {count} connections": "Ouvert sur {count} connexions",
 	"The widget reported a script error.": "Le script du widget a rencontré une erreur.",
 	"The widget sent invalid state.": "Les données envoyées par le widget sont incorrectes.",
@@ -16,7 +18,7 @@ export default {
 	"Data copied. The original is unchanged.": "Données copiées. L’original reste intact.",
 	"Could not confirm the copy. Check the latest version.": "Copie non confirmée. Vérifiez la dernière version.",
 	"Changes merged. Reload to see them.": "Modifications fusionnées. Rechargez pour les voir.",
-	"Another window saved changes.": "Une autre fenêtre a enregistré des modifications.",
+	"New changes saved. Reload to see them.": "Des modifications ont été enregistrées. Rechargez pour les voir.",
 	"Reload widget history": "Recharger l’historique du widget",
 	"Widget history": "Historique du widget",
 	"Run widget": "Démarrer le widget",
@@ -24,7 +26,7 @@ export default {
 	"Run a trusted widget here without installing it. Its saved state stays with this file.":
 		"Exécutez un widget de confiance sans l’installer. Son état est enregistré avec ce fichier.",
 	"+ New group": "+ Nouveau groupe",
-	"A document can contain up to 65,536 characters.": "Un document peut contenir jusqu’à 65 536 caractères.",
+	"A document can contain up to 2,097,152 UTF-16 units.": "Un document peut contenir jusqu’à 2 097 152 unités UTF-16.",
 	"A plugin with this ID is already installed. Manage it in Settings → Plugins.":
 		"Une extension porte déjà cet identifiant. Gérez-la dans Réglages → Extensions.",
 	"Add note": "Ajouter une note",
@@ -126,6 +128,7 @@ export default {
 	"Opening document…": "Ouverture du document…",
 	"Opening PDF…": "Ouverture du PDF…",
 	Owner: "Propriétaire",
+	"Paste plain text without null characters.": "Collez du texte brut sans caractères nuls.",
 	"People in this document": "Personnes dans ce document",
 	"People who can steer the agent may ask it to use this text. Content may be sent to its AI provider.":
 		"Les personnes qui guident l’agent peuvent lui demander d’utiliser ce texte. Le contenu peut être envoyé à son fournisseur d’IA.",

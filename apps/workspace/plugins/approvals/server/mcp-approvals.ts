@@ -1,5 +1,5 @@
 import { APP_SIGN_IN_SCOPE } from "@tome/shared";
-import type { SqliteExecutor } from "@tome/spine/sqlite";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
 
 /** An underscore in a previously registered tool could represent any punctuation. */
 export async function initializeMcpApprovals(tx: SqliteExecutor) {

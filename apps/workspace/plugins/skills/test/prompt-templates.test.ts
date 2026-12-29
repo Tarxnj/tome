@@ -1,0 +1,235 @@
+import { chmod, mkdir, writeFile, rm, symlink } from "node:fs/promises";
+import { join } from "node:path";
+import { fauxAssistantMessage } from "@tome/ai";
+import type { Skill } from "@tome/shared";
+import { describe, expect, it } from "vitest";
+import { startServer } from "../../../test/host/fixtures/test-server.js";
+
+async function fixture() {
+	const host = await startServer();
+	const project = await host.server.db.createProject({ name: "Release work", projectMachine: "" });
+	const directory = join(project.workspaceDir, ".tome", "prompts");
+	await mkdir(directory, { recursive: true });
+	const file = join(directory, "review.md");
+	await writeFile(
+		file,
+		"---\ntitle: Review release\ndescription: Check the selected work\n---\nReview {{1}} for {{audience|the team}}. Include {{2..|the changes}}.",
+	);
+	const channel = await host.server.runtime.createChannel({ agentId: project.id });
+	const path = `/api/skills/templates/${project.id}?channelId=${channel.id}`;
+	return { ...host, project, channel, directory, file, path };
+}
+
+describe("project prompt commands", () => {
+	it("loads a file command, previews its body, renders arguments at send, and keeps the accepted prompt", async () => {
+		const { api, server, faux, channel, path } = await fixture();
+		const listed = await api<Skill[]>(path);
+		expect(listed.status).toBe(200);
+		const command = listed.data[0];
+		expect(command).toMatchObject({
+			slug: "review",
+			title: "Review release",
+			template: { revision: expect.any(String) },
+		});
+		let received = "";
+		faux.setResponses([
+			(ctx) => {
+				received = JSON.stringify(ctx.messages);
+				return fauxAssistantMessage("Reviewed.");
+			},
+		]);
+		const sent = await api(`/api/channels/${channel.id}/messages`, {
+			method: "POST",
+			body: JSON.stringify({
+				content: '"release notes" risks tests audience="new colleagues"',
+				skillSlug: "review",
+				templateRevision: command?.template?.revision,
+			}),
+		});
+		expect(sent.status).toBe(200);
+		await expect.poll(() => server.runtime.isChannelRunning(channel.id)).toBe(false);
+		expect(received).toContain("Review release notes for new colleagues. Include risks tests.");
+		const detail = await server.runtime.getChannelDetail(channel.id);
+		expect(detail?.messages[0]).toMatchObject({
+			skillSlug: "review",
+			templateRevision: command?.template?.revision,
+			renderedPrompt: "Review release notes for new colleagues. Include risks tests.",
+		});
+	});
+
+	it("refuses changed or unavailable files and revoked reading before model admission", async () => {
+		const { api, server, channel, path, file, project } = await fixture();
+		const command = (await api<Skill[]>(path)).data[0];
+		const send = () =>
+			api(`/api/channels/${channel.id}/messages`, {
+				method: "POST",
+				body: JSON.stringify({
+					content: "notes",
+					skillSlug: "review",
+					templateRevision: command?.template?.revision,
+				}),
+			});
+		const restricted = await server.runtime.createChannel({ agentId: project.id, allowedTools: ["edit"] });
+		const response = await api(`/api/channels/${restricted.id}/messages`, {
+			method: "POST",
+			body: JSON.stringify({ content: "notes", skillSlug: "review", templateRevision: command?.template?.revision }),
+		});
+		expect(response.status).toBe(403);
+		expect((await server.runtime.getChannelDetail(restricted.id))?.messages).toHaveLength(0);
+		await writeFile(file, "New content {{1}}");
+		expect((await send()).status).toBe(409);
+		await rm(file);
+		expect((await send()).status).toBe(403);
+		await writeFile(file, "Review {{1}}");
+		await server.db.updateAgent(project.id, { enabledTools: [] });
+		expect((await send()).status).toBe(403);
+		expect((await api<Skill[]>(path)).data).toEqual([]);
+		expect((await server.runtime.getChannelDetail(channel.id))?.messages).toEqual([]);
+	});
+
+	it("reports missing parameters, keeps saved skill precedence, and refuses a mismatched conversation", async () => {
+		const { api, server, channel, path, project } = await fixture();
+		const command = (await api<Skill[]>(path)).data[0];
+		const sent = await api(`/api/channels/${channel.id}/messages`, {
+			method: "POST",
+			body: JSON.stringify({ content: "", skillSlug: "review", templateRevision: command?.template?.revision }),
+		});
+		expect(sent).toMatchObject({ status: 400, data: { error: "Supply the prompt parameter 1." } });
+		const other = await server.runtime.createChannel({ agentId: "agent-tome" });
+		expect((await api(`/api/skills/templates/${project.id}?channelId=${other.id}`)).status).toBe(403);
+		await server.db.skills.create({
+			slug: "review",
+			title: "Saved review",
+			summary: "",
+			instructions: "Saved instructions",
+			agentIds: [],
+		});
+		expect((await api<Skill[]>(path)).data).toEqual([]);
+		expect(
+			(
+				await api(`/api/channels/${channel.id}/messages`, {
+					method: "POST",
+					body: JSON.stringify({
+						content: "notes",
+						skillSlug: "review",
+						templateRevision: command?.template?.revision,
+					}),
+				})
+			).status,
+		).toBe(409);
+	});
+
+	it("hides a project prompt directory that links outside the workspace", async () => {
+		const { api, directory, path, server } = await fixture();
+		await rm(directory, { recursive: true });
+		await symlink(server.db.dataDir, directory, "junction");
+		expect((await api<Skill[]>(path)).data).toEqual([]);
+	});
+
+	it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+		"distinguishes a listing failure from an empty prompt directory",
+		async () => {
+			const { api, directory, path } = await fixture();
+			await chmod(directory, 0o100);
+			try {
+				const result = await api(path);
+				expect(result.status).toBe(503);
+				expect(JSON.stringify(result.data)).not.toContain(directory);
+			} finally {
+				await chmod(directory, 0o700);
+			}
+			expect((await api<Skill[]>(path)).data.map((s) => s.slug)).toEqual(["review"]);
+		},
+	);
+
+	it("does not load a template through a symbolic link or an always-ask policy", async () => {
+		const { api, server, path, file, directory, project, channel } = await fixture();
+		await symlink(file, join(directory, "linked.md"));
+		expect((await api<Skill[]>(path)).data.map((item) => item.slug)).toEqual(["review"]);
+		await server.db.updateChannel(channel.id, { approvalMode: "ask_always" });
+		expect((await api<Skill[]>(path)).data).toEqual([]);
+		await server.db.updateAgent(project.id, { toolPolicy: "ask_always" });
+	});
+});
+
+it("keeps selected references intact when a prompt rearranges its arguments", async () => {
+	const { server, api, channel, faux, path, file, project } = await fixture();
+	const source = await server.runtime.createChannel({ agentId: project.id });
+	const name = 'Editor\'s "June" notes';
+	await server.db.updateChannel(source.id, { summary: name });
+	await writeFile(file, "Start with {{2}}. Read {{1}} before {{3}}.");
+	const command = (await api<Skill[]>(path)).data[0];
+	const content = `${name} (chat) design launch`;
+	let received = "";
+	faux.setResponses([
+		(ctx) => {
+			received = JSON.stringify(ctx.messages.at(-1));
+			return fauxAssistantMessage("Reviewed.");
+		},
+	]);
+	const response = await api(`/api/channels/${channel.id}/messages`, {
+		method: "POST",
+		body: JSON.stringify({
+			skillSlug: "review",
+			templateRevision: command?.template?.revision,
+			content,
+			mentions: [{ kind: "Chat", id: source.id, name, start: 0 }],
+		}),
+	});
+	expect(response.status).toBe(200);
+	await expect.poll(() => server.runtime.isChannelRunning(channel.id)).toBe(false);
+	const renderedPrompt = `Start with design. Read ${name} (chat) before launch.`;
+	expect(received).toContain(JSON.stringify(renderedPrompt).slice(1, -1));
+	expect((await server.runtime.getChannelDetail(channel.id))?.messages[0]).toMatchObject({ content, renderedPrompt });
+});
+
+it("keeps an omitted chat reference out of the request until the template includes it", async () => {
+	const { api, server, channel, path, file, project } = await fixture();
+	const source = await server.runtime.createChannel({ agentId: project.id });
+	await server.db.updateChannel(source.id, { summary: "Private notes" });
+	await writeFile(file, "Review {{1}}.");
+	const command = (await api<Skill[]>(path)).data[0];
+	const response = await api(`/api/channels/${channel.id}/messages`, {
+		method: "POST",
+		body: JSON.stringify({
+			content: "design Private notes (chat)",
+			skillSlug: "review",
+			templateRevision: command?.template?.revision,
+			mentions: [{ kind: "Chat", id: source.id, name: "Private notes", start: 7 }],
+		}),
+	});
+	expect(response.status).toBe(400);
+	expect(response.data).toMatchObject({ error: expect.stringContaining("Private notes") });
+	expect((await server.runtime.getChannelDetail(channel.id))?.messages).toEqual([]);
+});
+
+it("requires a selected workspace file to appear in the rendered prompt and keeps quoted paths intact", async () => {
+	const { api, server, channel, path, file, project, faux } = await fixture();
+	const filename = "release plan.md";
+	await writeFile(join(project.workspaceDir, filename), "The launch is on Tuesday.");
+	const selected = `@"${filename}"#L1`;
+	const content = `> @example.md\nReview ${selected}`;
+	const send = async (template: string) => {
+		await writeFile(file, template);
+		const command = (await api<Skill[]>(path)).data[0];
+		return api(`/api/channels/${channel.id}/messages`, {
+			method: "POST",
+			body: JSON.stringify({ content, skillSlug: "review", templateRevision: command?.template?.revision }),
+		});
+	};
+	const omitted = await send("Check {{3}}.");
+	expect(omitted.status).toBe(400);
+	expect(omitted.data).toMatchObject({ error: expect.stringContaining(filename) });
+	expect((await server.runtime.getChannelDetail(channel.id))?.messages).toEqual([]);
+	let received = "";
+	faux.setResponses([
+		(ctx) => {
+			received = JSON.stringify(ctx.messages.at(-1));
+			return fauxAssistantMessage("Reviewed.");
+		},
+	]);
+	expect((await send("{{3}} {{4}}.")).status).toBe(200);
+	await expect.poll(() => server.runtime.isChannelRunning(channel.id)).toBe(false);
+	expect(received).toContain("The launch is on Tuesday.");
+	expect((await server.runtime.getChannelDetail(channel.id))?.messages[0]?.renderedPrompt).toBe(`Review ${selected}.`);
+});

@@ -8,7 +8,7 @@ Source: [`packages/agent/src/store/record-validation.ts`](../../../../../package
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/record-validation.ts#L18).
+[Source declaration](../../../../../packages/agent/src/store/record-validation.ts#L31).
 
 ```ts
 export declare function captureSignalTargets(runId: string, targets: readonly SignalSubscription[], consumerKey?: string): SignalSubscription[];
@@ -20,19 +20,19 @@ Referenced declarations: [`SignalSubscription`](../../core/engine/durable-engine
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/record-validation.ts#L90).
+[Source declaration](../../../../../packages/agent/src/store/record-validation.ts#L103).
 
 ```ts
 export declare function copyMetadata(input: unknown): JsonObject;
 ```
 
-Referenced declarations: [`JsonObject`](../../spine/json.md#symbol-jsonobject).
+Referenced declarations: [`JsonObject`](../../kit/json.md#symbol-jsonobject).
 
 ## Symbol `parseActiveRun`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/record-validation.ts#L49).
+[Source declaration](../../../../../packages/agent/src/store/record-validation.ts#L62).
 
 ```ts
 export declare function parseActiveRun(text: string): ActiveRunRecord;
@@ -44,7 +44,7 @@ Referenced declarations: [`ActiveRunRecord`](../conversations/conversation-recor
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/record-validation.ts#L66).
+[Source declaration](../../../../../packages/agent/src/store/record-validation.ts#L79).
 
 ```ts
 export declare function parseUsage(text: string): Usage;
@@ -56,7 +56,7 @@ Referenced declarations: [`Usage`](../../ai/message-types.md#symbol-usage).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/record-validation.ts#L98).
+[Source declaration](../../../../../packages/agent/src/store/record-validation.ts#L111).
 
 ```ts
 export declare function readForkPolicy(value: unknown): ForkStatePolicy;
@@ -68,7 +68,7 @@ Referenced declarations: [`ForkStatePolicy`](../conversations/conversation-recor
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/record-validation.ts#L33).
+[Source declaration](../../../../../packages/agent/src/store/record-validation.ts#L46).
 
 ```ts
 export declare function validateProgressAddress(runId: string, key?: string): void;
@@ -78,7 +78,7 @@ export declare function validateProgressAddress(runId: string, key?: string): vo
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/record-validation.ts#L11).
+[Source declaration](../../../../../packages/agent/src/store/record-validation.ts#L24).
 
 ```ts
 export declare function validateSignalAddress(runId: string, signal: string, key: string): void;

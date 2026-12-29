@@ -1,8 +1,10 @@
-import { createHostFixture } from "@tome/spine/testing";
+import { createHostFixture } from "@tome/kit/testing";
 import { createTomeServer, type CreateServerOptions } from "../http/http-server.js";
 
 type TestOptions = Pick<
 	CreateServerOptions,
+	| "policyFile"
+	| "shortcutsFile"
 	| "appExtensions"
 	| "backgroundHost"
 	| "disabledApps"

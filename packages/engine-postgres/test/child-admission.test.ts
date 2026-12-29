@@ -5,7 +5,7 @@ import { activityChildCases, checkInterruptedActivity } from "../../../test/acti
 import { type ActivityContext, WaitCycleError, type WorkflowDefinition } from "@tome/core/engine";
 import { describe, expect, it, vi } from "vitest";
 import { PostgresDurableEngine } from "../src/index.ts";
-import { withDatabase } from "./database-fixture.ts";
+import { suppressWrite, withDatabase } from "./database-fixture.ts";
 
 const parent = { runId: "p", workflow: "main", input: null };
 const child = { runId: "c", workflow: "child", input: null };
@@ -188,6 +188,103 @@ it.each(["waitForChild", "waitForAnyChild"])("recovers a failed %s registration 
 			expect(called).toHaveBeenCalledTimes(1);
 		} finally {
 			await recovered.close();
+		}
+	});
+});
+
+it.each(["registration", "result", "wake", "replay"])("preserves child waits across %s retries", async (part) => {
+	await withDatabase(async (db) => {
+		const watch: WorkflowDefinition = { name: parent.workflow, run: (wf) => wf.waitForChild("join", child.runId) };
+		const client = await PostgresDurableEngine.open(db, { worker: false });
+		const errors: unknown[] = [];
+		const observer = await PostgresDurableEngine.open(db, { onError: (error) => errors.push(error) });
+		try {
+			client.register({ workflows: [finished], activities: {} });
+			await client.startRun(child);
+			observer.register({ workflows: [watch], activities: {} });
+			const allow = part === "registration" && (await suppressWrite(db, "tome_engine_waiters"));
+			await observer.startRun(parent);
+			if (allow) {
+				await expect.poll(() => errors).toHaveLength(1);
+				await allow();
+				expect(await observer.recover({ forceReclaimAll: true })).toBe(1);
+			}
+			await expect.poll(() => observer.getRunRecord(parent.runId)).toMatchObject({ status: "suspended" });
+			await observer.close();
+			if (part === "result" || part === "wake") {
+				const table = part === "result" ? "tome_engine_journal" : "tome_engine_runs";
+				const trigger = part === "result" ? "INSERT" : "UPDATE";
+				await db.exec(`CREATE FUNCTION refuse_wait() RETURNS trigger LANGUAGE plpgsql AS $$
+					BEGIN IF NEW.run_id = 'p' THEN RETURN NULL; END IF; RETURN NEW; END $$;
+					CREATE TRIGGER refuse BEFORE ${trigger} ON ${table} FOR EACH ROW EXECUTE FUNCTION refuse_wait()`);
+				await expect(client.cancelRun(child.runId)).rejects.toThrow(/wait/i);
+				expect((await client.getRunRecord(child.runId))?.status).toBe("queued");
+				await db.exec(`DROP TRIGGER refuse ON ${table}`);
+			}
+			expect(await client.cancelRun(child.runId, "recalled")).toBe("cancelled");
+			expect(await client.requeueFailedRun(child.runId)).toBe(true);
+		} finally {
+			await observer.close();
+			await client.close();
+		}
+		const next = await PostgresDurableEngine.open(db);
+		try {
+			next.register({ workflows: [finished], activities: {} });
+			expect(await next.waitForRun(child.runId, AbortSignal.timeout(3000))).toEqual({
+				status: "completed",
+				value: "finished",
+			});
+			next.register({ workflows: [watch], activities: {} });
+			expect(await next.waitForRun(parent.runId, AbortSignal.timeout(3000))).toEqual({
+				status: "completed",
+				value: { status: "cancelled", reason: "recalled" },
+			});
+		} finally {
+			await next.close();
+		}
+	});
+});
+
+it.each(["one", "any"])("checks the result for %s child again before suspending", async (method) => {
+	await withDatabase(async (db) => {
+		const client = await PostgresDurableEngine.open(db, { worker: false });
+		const observer = await PostgresDurableEngine.open(db);
+		const release = Promise.withResolvers<null>();
+		try {
+			client.register({ workflows: [finished], activities: {} });
+			await client.startRun(child);
+			observer.register({
+				workflows: [
+					{
+						name: parent.workflow,
+						async run(wf) {
+							if (!wf.waitForAnyChild) throw new Error("Child selection unavailable");
+							const join =
+								method === "one"
+									? wf.waitForChild("join", child.runId)
+									: wf.waitForAnyChild("join", [child.runId]).then((choice) => choice.outcome);
+							const [outcome] = await Promise.all([join, wf.step("hold", "hold", null)]);
+							return outcome;
+						},
+					},
+				],
+				activities: { hold: () => release.promise },
+			});
+			await observer.startRun(parent);
+			await expect.poll(async () => (await db.query("SELECT 1 FROM tome_engine_waiters")).rows.length).toBe(1);
+			expect(await client.cancelRun(child.runId, "stop")).toBe("cancelled");
+			expect(await client.requeueFailedRun(child.runId)).toBe(true);
+			release.resolve(null);
+			await expect
+				.poll(() => observer.getRun(parent.runId))
+				.toEqual({
+					status: "completed",
+					value: { status: "cancelled", reason: "stop" },
+				});
+		} finally {
+			release.resolve(null);
+			await observer.close();
+			await client.close();
 		}
 	});
 });

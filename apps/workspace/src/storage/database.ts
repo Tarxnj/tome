@@ -1,3 +1,6 @@
+import { SshConnections } from "../../plugins/execution/server/ssh-connections.js";
+import { WorkspacePolicy, managedSettings } from "../../plugins/workspace/server/managed-policy.js";
+import type { SettingsPlugin } from "../../plugins/workspace/server/plugin-settings.js";
 import { deviceAccessFile } from "../../plugins/execution/server/device-access.js";
 import { CustomProviderStore } from "../../plugins/providers/server/custom-provider-store.js";
 import { SkillStore } from "../../plugins/skills/server/skill-store.js";
@@ -17,7 +20,6 @@ import {
 	AttachmentSummarySchema,
 	trySchema,
 	type AuditEvent,
-	ChannelSummarySchema,
 	THINKING_LEVELS,
 	THEME_PREFERENCES,
 	CONVERSATION_VIEWS,
@@ -38,13 +40,14 @@ import { decodeAgent, parseJsonStringArray, decodeChannel } from "./database-rec
 import { channelSearchText, searchWorkspace } from "../../plugins/workspace/server/search.js";
 import { bindProfile } from "../../plugins/agents/server/profile.js";
 import { initializeWorkspaceSchema } from "./workspace-schema.js";
+import { recordAudit, listAuditEvents } from "../../plugins/approvals/server/audit-events.js";
 import { initializeMcpApprovals } from "../../plugins/approvals/server/mcp-approvals.js";
 import { randomUUID } from "node:crypto";
 import { prepareDataDirectory } from "../security.js";
 import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import type { SqliteDatabase, SqliteExecutor } from "@tome/spine/sqlite";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import type { SqliteDatabase, SqliteExecutor } from "@tome/kit/sqlite";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import {
 	ApprovalStore,
 	initializeApprovalCalls,
@@ -56,7 +59,6 @@ import * as connections from "../../plugins/connections/server/connection-store.
 const theme = Type.Enum(THEME_PREFERENCES);
 const conversationView = Type.Enum(CONVERSATION_VIEWS);
 const defaultThinking = Type.Enum(THINKING_LEVELS);
-const auditOutcome = Type.Enum(["allowed", "refused", "did-not-happen"]);
 
 export const DEFAULT_ROLE = "Answers questions, writes code, browses the web and runs commands.";
 /** Stable ID of the first agent created for a workspace. */
@@ -80,6 +82,7 @@ export const DEFAULT_AGENT_TOOLS = [
 	...builtins.skills,
 	...builtins.tools,
 	"send_file",
+	"git_review",
 	...builtins.delegation,
 	...builtins.connections,
 	"codemode",
@@ -87,6 +90,8 @@ export const DEFAULT_AGENT_TOOLS = [
 ];
 
 type StoredSettingsRow = UserSettings & ModelDefaults;
+type PolicyConfiguration =
+	WorkspacePolicy | { policyFile?: string; shortcutsFile?: string; plugins?: readonly SettingsPlugin[] };
 
 const StoredAttachmentSchema = Type.Object({ ...AttachmentSummarySchema.properties, diskPath: Type.String() });
 export type StoredAttachment = Static<typeof StoredAttachmentSchema>;
@@ -142,6 +147,8 @@ export class TomeDb {
 	readonly attachmentsDir: string;
 	readonly workspacesDir: string;
 	readonly backupsDir: string;
+	readonly policy: WorkspacePolicy;
+	readonly ssh: SshConnections;
 
 	private constructor(
 		sqlite: SqliteDatabase,
@@ -149,12 +156,22 @@ export class TomeDb {
 		dbPath: string,
 		readonly isolateWorkspaces: boolean,
 		workerId?: number,
+		configuration?: PolicyConfiguration,
 	) {
+		this.policy =
+			configuration instanceof WorkspacePolicy
+				? configuration
+				: new WorkspacePolicy(
+						configuration?.policyFile ?? process.env.TOME_POLICY_FILE,
+						configuration?.shortcutsFile ?? process.env.TOME_SHORTCUTS_FILE,
+						configuration?.plugins,
+					);
 		this.sqlite = sqlite;
 		this.approvals = new ApprovalStore(this);
 		this.skills = new SkillStore(sqlite);
 		this.customProviders = new CustomProviderStore(sqlite);
 		this.dataDir = dataDir;
+		this.ssh = new SshConnections(dataDir, isolateWorkspaces);
 		this.dbPath = dbPath;
 		this.attachmentsDir =
 			isolateWorkspaces && workerId !== undefined
@@ -164,7 +181,12 @@ export class TomeDb {
 		this.backupsDir = join(dataDir, "backups");
 	}
 
-	static async open(directory: string, isolateWorkspaces = false, workerId?: number): Promise<TomeDb> {
+	static async open(
+		directory: string,
+		isolateWorkspaces = false,
+		workerId?: number,
+		configuration?: PolicyConfiguration,
+	): Promise<TomeDb> {
 		const dataDir = prepareDataDirectory(directory);
 		mkdirSync(join(dataDir, "attachments"), { recursive: true, mode: 0o700 });
 		mkdirSync(join(dataDir, "workspaces"), { recursive: true, mode: 0o700 });
@@ -176,7 +198,7 @@ export class TomeDb {
 		const sqlite = await openNodeSqliteDatabase(dbPath, { synchronous, groupCommit: { maxDelayMs: 0 } });
 		try {
 			await sqlite.exec("PRAGMA foreign_keys = ON");
-			const db = new TomeDb(sqlite, dataDir, dbPath, isolateWorkspaces, workerId);
+			const db = new TomeDb(sqlite, dataDir, dbPath, isolateWorkspaces, workerId, configuration);
 			await sqlite.transaction(async (tx) => {
 				await initializeWorkspaceSchema(tx);
 				await initializeMcpApprovals(tx);
@@ -241,10 +263,12 @@ export class TomeDb {
 		}
 	}
 
-	async getSettings(executor: SqliteExecutor = this.sqlite): Promise<StoredSettingsRow> {
+	async #storedSettings(executor: SqliteExecutor): Promise<StoredSettingsRow> {
 		const row = await executor.get<{
 			user_name: string;
 			ask_first: number;
+			code_seconds: number;
+			code_memory_mib: number;
 			default_workspace_dir: string;
 			theme: string;
 			conversation_view: string;
@@ -257,6 +281,8 @@ export class TomeDb {
 		return {
 			userName: row.user_name,
 			askFirst: row.ask_first === 1,
+			codeSeconds: row.code_seconds,
+			codeMemoryMiB: row.code_memory_mib,
 			defaultWorkspaceDir: row.default_workspace_dir,
 			theme: readSchema(theme, row.theme),
 			conversationView: readSchema(conversationView, row.conversation_view),
@@ -267,9 +293,38 @@ export class TomeDb {
 		};
 	}
 
-	async updateSettings(patch: Partial<StoredSettingsRow>): Promise<StoredSettingsRow> {
+	async #personalSettings(settings: UserSettings, executor: SqliteExecutor) {
+		const keys = await executor.all<{ name: string }>("SELECT name FROM tome_app_setting_preferences");
+		return Object.fromEntries(keys.map(({ name }) => [name, Reflect.get(settings, name)]));
+	}
+
+	async getSettings(executor: SqliteExecutor = this.sqlite): Promise<StoredSettingsRow> {
+		const stored = await this.#storedSettings(executor);
+		if (!this.policy.configured) return stored;
+		const personal = await this.#personalSettings(stored, executor);
+		return { ...stored, ...this.policy.resolve(stored, personal).values };
+	}
+
+	async managedPolicy() {
+		const stored = await this.#storedSettings(this.sqlite);
+		const info = this.policy.info(stored, await this.#personalSettings(stored, this.sqlite));
+		if (this.policy.plugins.available) info.plugins = await this.policy.plugins.info(this.sqlite);
+		return info;
+	}
+
+	/** Resolve the active plugin's public settings with current administrator locks. */
+	pluginSettings(name: string, executor: SqliteExecutor = this.sqlite) {
+		return this.policy.plugins.read(executor, name);
+	}
+
+	updatePluginSettings(name: string, patch: unknown) {
+		return this.sqlite.transaction((tx) => this.policy.plugins.update(tx, name, patch));
+	}
+
+	async updateSettings(input: Partial<StoredSettingsRow>): Promise<StoredSettingsRow> {
 		return this.sqlite.transaction(async (tx) => {
-			const current = await this.getSettings(tx);
+			const patch = this.policy.accept(input);
+			const current = await this.#storedSettings(tx);
 			const next: StoredSettingsRow = {
 				...current,
 				...patch,
@@ -290,6 +345,8 @@ export class TomeDb {
 				`UPDATE tome_app_settings SET
 				user_name = ?,
 				ask_first = ?,
+				code_seconds = ?,
+				code_memory_mib = ?,
 				default_workspace_dir = ?,
 				theme = ?,
 				conversation_view = ?,
@@ -300,6 +357,8 @@ export class TomeDb {
 			WHERE id = 1`,
 				next.userName,
 				next.askFirst ? 1 : 0,
+				next.codeSeconds,
+				next.codeMemoryMiB,
 				next.defaultWorkspaceDir,
 				next.theme,
 				next.conversationView,
@@ -308,7 +367,10 @@ export class TomeDb {
 				next.defaultModel,
 				next.defaultThinking,
 			);
-			return next;
+			for (const field of managedSettings)
+				if (Object.hasOwn(patch, field))
+					await tx.run("INSERT OR IGNORE INTO tome_app_setting_preferences (name) VALUES (?)", field);
+			return this.getSettings(tx);
 		});
 	}
 
@@ -795,66 +857,15 @@ export class TomeDb {
 		return row && trySchema(StoredAttachmentSchema, row).data;
 	}
 
-	async recordAudit(
+	recordAudit(
 		input: Omit<AuditEvent, "id" | "createdAt">,
 		executor: SqliteExecutor = this.sqlite,
 	): Promise<AuditEvent> {
-		const id = `aud-${randomUUID().slice(0, 12)}`;
-		const now = new Date().toISOString();
-		await executor.run(
-			`INSERT INTO tome_app_audit_events (
-				id, agent_id, agent_name, channel_id, started_by, action, tool_name, subject, outcome, decision, created_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			id,
-			input.agentId,
-			input.agentName,
-			input.channelId,
-			input.startedBy,
-			input.action,
-			input.toolName,
-			input.subject,
-			input.outcome,
-			input.decision,
-			now,
-		);
-		return { id, ...input, createdAt: now };
+		return recordAudit(executor, input);
 	}
 
-	async listAuditEvents(options: { agentId?: string; limit?: number } = {}): Promise<AuditEvent[]> {
-		const rawLimit = options.limit !== undefined && Number.isFinite(options.limit) ? Math.floor(options.limit) : 200;
-		const limit = Math.min(Math.max(rawLimit, 1), 1000);
-		const rows = options.agentId
-			? await this.sqlite.all<Record<string, unknown>>(
-					`SELECT e.* FROM tome_app_audit_events e
-					WHERE e.agent_id = ? OR EXISTS (
-						SELECT 1 FROM tome_app_channels c
-						WHERE c.id = e.channel_id AND c.agent_id = e.agent_id AND c.profile_id = ?
-					)
-					ORDER BY e.created_at DESC LIMIT ?`,
-					options.agentId,
-					options.agentId,
-					limit,
-				)
-			: await this.sqlite.all<Record<string, unknown>>(
-					"SELECT * FROM tome_app_audit_events ORDER BY created_at DESC LIMIT ?",
-					limit,
-				);
-		return rows.map((row) => ({
-			id: String(row.id),
-			agentId: row.agent_id ? String(row.agent_id) : null,
-			agentName: row.agent_name ? String(row.agent_name) : null,
-			channelId: row.channel_id ? String(row.channel_id) : null,
-			startedBy:
-				row.started_by === "system"
-					? "system"
-					: readSchema(ChannelSummarySchema.properties.startedBy, row.started_by),
-			action: String(row.action),
-			toolName: row.tool_name ? String(row.tool_name) : null,
-			subject: String(row.subject),
-			outcome: readSchema(auditOutcome, row.outcome),
-			decision: String(row.decision),
-			createdAt: String(row.created_at),
-		}));
+	listAuditEvents(options: { agentId?: string; limit?: number } = {}): Promise<AuditEvent[]> {
+		return listAuditEvents(this.sqlite, options);
 	}
 
 	getMcpServer(id: string) {
@@ -919,10 +930,12 @@ export class TomeDb {
 			join(this.dataDir, "tunnel.json"),
 			join(this.dataDir, "machines.json"),
 			deviceAccessFile(this.dataDir),
+			this.ssh.path,
 			this.dbPath,
 			`${this.dbPath}-wal`,
 			`${this.dbPath}-shm`,
 			join(this.dataDir, "server.lock"),
+			join(this.dataDir, "terminal-service"),
 			join(this.dataDir, "owner.sqlite"),
 			join(this.dataDir, "diagnostics.sqlite"),
 			join(this.dataDir, "diagnostics.sqlite-journal"),
@@ -934,6 +947,7 @@ export class TomeDb {
 	}
 
 	async close(): Promise<void> {
+		this.ssh.close();
 		await this.sqlite.close();
 	}
 }

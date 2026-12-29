@@ -1,7 +1,7 @@
 import { errorMessage } from "../errors.ts";
 import type { AssistantMessage, TextContent } from "@tome/ai";
-import { awaitWithContext, BACKGROUND_CONTEXT, withContextValue, type Context } from "@tome/spine/context";
-import { randomUUID, raceWithAbort } from "@tome/spine/platform";
+import { awaitWithContext, BACKGROUND_CONTEXT, withContextValue, type Context } from "@tome/kit/context";
+import { randomUUID, raceWithAbort } from "@tome/kit/platform";
 import { AssistantEntry, ResetEntry, UserEntry } from "../conversations/entries.ts";
 import { defineState, updateDefinedState } from "../conversations/state.ts";
 import { recordAdmission } from "../runtime/submission-service.ts";
@@ -18,7 +18,7 @@ import type {
 	UsageState,
 	UserInput,
 } from "../conversations/conversation-records.ts";
-import type { JsonObject } from "@tome/spine/json";
+import type { JsonObject } from "@tome/kit/json";
 import type { ToolRegistration } from "../tools/tool-execution.ts";
 
 /** Conversation state namespace for subagent relationships. */

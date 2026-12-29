@@ -4,7 +4,7 @@
 
 Source: [`packages/codemode/src/index.ts`](../../../packages/codemode/src/index.ts).
 
-57 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+58 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -55,6 +55,7 @@ Source: [`packages/codemode/src/index.ts`](../../../packages/codemode/src/index.
 | [`RemoteCodemodeSandbox`](../declarations/codemode/executors/remote.md#symbol-remotecodemodesandbox) | runtime, type | class | `RemoteCodemodeSandbox` |
 | [`RemoteCodemodeSandboxOptions`](../declarations/codemode/executors/remote.md#symbol-remotecodemodesandboxoptions) | type | interface | `RemoteCodemodeSandboxOptions` |
 | [`RenderDeclarationsOptions`](../declarations/codemode/declarations.md#symbol-renderdeclarationsoptions) | type | interface | `RenderDeclarationsOptions` |
+| [`codemodeLimits`](../declarations/codemode/vm-execution.md#symbol-codemodelimits) | runtime | function | `codemodeLimits` |
 | [`loadQuickJSWasm`](../declarations/codemode/sandbox/load-wasm.md#symbol-loadquickjswasm) | runtime | function | `loadQuickJSWasm` |
 | [`parseCodemodeSource`](../declarations/codemode/source.md#symbol-parsecodemodesource) | runtime | function | `parseCodemodeSource` |
 | [`renderDeclarations`](../declarations/codemode/declarations.md#symbol-renderdeclarations) | runtime | function | `renderDeclarations` |

@@ -1,5 +1,6 @@
+import type { PromptObservation } from "../agents/prompt-inspection.ts";
 import type { ClientIdentity, Models } from "@tome/ai";
-import type { Context } from "@tome/spine/context";
+import type { Context } from "@tome/kit/context";
 import type { ExecutionEnv } from "@tome/environments";
 import type { TelemetryCarrier, TelemetryContext } from "@tome/telemetry";
 import type { Extension, RegistryReader, ResolvedAgent } from "../extensions/agent-extension.ts";
@@ -33,6 +34,8 @@ export type RuntimeOptions<T extends ToolRegistration = ToolRegistration> = {
 	readonly settings?: RuntimeSettings | (() => RuntimeSettings | undefined);
 	readonly identity?: ClientIdentity;
 	readonly telemetry?: TelemetryContext;
+	/** Observe a prepared prompt. A failed observer is reported and never retries the model call. */
+	readonly onPrompt?: (observation: PromptObservation) => void | Promise<void>;
 	readonly onReport?: (error: unknown, info: ReportInfo, context?: Context) => void;
 	readonly now?: () => number;
 	readonly trace?: TelemetryCarrier;

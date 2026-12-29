@@ -8,7 +8,7 @@ Source: [`packages/ai/src/api/shared/classifier-http.ts`](../../../../../../pack
 
 Kind: interface.
 
-[Source declaration](../../../../../../packages/ai/src/api/shared/classifier-http.ts#L6).
+[Source declaration](../../../../../../packages/ai/src/api/shared/classifier-http.ts#L5).
 
 ```ts
 export interface ClassifierHttpError extends Error {
@@ -24,15 +24,15 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `status` | [Source](../../../../../../packages/ai/src/api/shared/classifier-http.ts#L7) |
-| `headers` | [Source](../../../../../../packages/ai/src/api/shared/classifier-http.ts#L8) |
-| `body` | [Source](../../../../../../packages/ai/src/api/shared/classifier-http.ts#L9) |
+| `status` | [Source](../../../../../../packages/ai/src/api/shared/classifier-http.ts#L6) |
+| `headers` | [Source](../../../../../../packages/ai/src/api/shared/classifier-http.ts#L7) |
+| `body` | [Source](../../../../../../packages/ai/src/api/shared/classifier-http.ts#L8) |
 
 ## Symbol `parseClassifierUsage`
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/ai/src/api/shared/classifier-http.ts#L36).
+[Source declaration](../../../../../../packages/ai/src/api/shared/classifier-http.ts#L35).
 
 ```ts
 export declare function parseClassifierUsage(value: unknown, model: ClassifierModel<ClassifierApi>): Usage | undefined;
@@ -44,7 +44,7 @@ Referenced declarations: [`ClassifierApi`](../../model-types.md#symbol-classifie
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/ai/src/api/shared/classifier-http.ts#L16).
+[Source declaration](../../../../../../packages/ai/src/api/shared/classifier-http.ts#L15).
 
 ```ts
 export declare function postClassifierRequest(label: string, url: URL, model: ClassifierModel<ClassifierApi>, body: unknown, options: ClassifierOptions | undefined, noRetryStatuses?: readonly number[]): Promise<unknown>;
@@ -56,7 +56,7 @@ Referenced declarations: [`ClassifierApi`](../../model-types.md#symbol-classifie
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/ai/src/api/shared/classifier-http.ts#L12).
+[Source declaration](../../../../../../packages/ai/src/api/shared/classifier-http.ts#L11).
 
 ```ts
 export declare function requiredNumber(label: string, value: unknown, field: string): number;

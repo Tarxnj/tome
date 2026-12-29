@@ -1,3 +1,6 @@
+import { openObject } from "@tome/kit/objects";
+import { chatWidget } from "@tome/shared";
+import { connectHostObjects } from "../../../test/support/host-objects.js";
 import { expect, it } from "vitest";
 import { startServer } from "../../../test/host/fixtures/test-server.js";
 import { saveAttachment } from "../server/save-attachment.js";
@@ -48,7 +51,9 @@ it("keeps chat-scoped versions and per-file state across conflicting edits and r
 	expect((await api(path(next.id))).data).toMatchObject({ revision: 0, json: "{}" });
 	expect(await action(first.id, "restore", { expected: 3, from: 8 })).toMatchObject({ status: 404 });
 	expect(await action(first.id, "save", { expected: 3, json: "bad json" })).toMatchObject({ status: 400 });
-	expect(await action(first.id, "save", { expected: 3, json: "x".repeat(16385) })).toMatchObject({ status: 400 });
+	expect(await action(first.id, "save", { expected: 3, json: JSON.stringify("x".repeat(1024 * 1024)) })).toMatchObject(
+		{ status: 400 },
+	);
 	expect(await action(first.id, "restore", { expected: 0, from: 2 })).toMatchObject({ status: 409 });
 	expect((await fetch(server.url + path(first.id))).status).toBe(401);
 	expect(await server.db.deleteChannel(channel.id)).toBe(true);
@@ -73,20 +78,9 @@ it("does not grant widget state access to regular files, uploads or an unbound a
 it("delivers current widget state over authenticated sockets and forgets the view when a chat disappears", async () => {
 	const { server, api, channel, share, path, action } = await fixture();
 	const first = await share(channel.id);
-	const { WebSocket } = await import("ws");
-	const { once } = await import("node:events");
-	const { connectObjects, openObject, socketChannel } = await import("@tome/spine/objects");
-	const { chatWidget } = await import("@tome/shared");
-	const open = async () => {
-		const socket = new WebSocket(`${server.url.replace("http://", "ws://")}/ws/objects`, [
-			`tome-token.${server.token}`,
-		]);
-		await once(socket, "open", { signal: AbortSignal.timeout(3000) });
-		return connectObjects(socketChannel(socket));
-	};
-	const one = await open();
+	const one = await connectHostObjects(server);
 	try {
-		const two = await open();
+		const two = await connectHostObjects(server);
 		try {
 			const left = await openObject(one, chatWidget, first.id);
 			const right = await openObject(two, chatWidget, first.id);
@@ -154,11 +148,22 @@ it("keeps edits from two live widget frames while protecting overlapping fields 
 	expect(JSON.parse((await read()).json)).toEqual({ units: 4, cost: 2 });
 });
 
+it("detects edits that returned to their starting value and still merges independent fields", async () => {
+	const { api, channel, share, action, path } = await fixture();
+	const { id } = await share(channel.id);
+	const save = (expected: number, previous: string, json: string) => action(id, "save", { expected, previous, json });
+	expect((await save(0, "{}", '{"seat":"A"}')).status).toBe(200);
+	expect((await save(1, '{"seat":"A"}', "{}")).status).toBe(200);
+	expect((await save(0, "{}", '{"seat":"B"}')).status).toBe(409);
+	expect((await save(0, "{}", '{"row":3}')).status).toBe(200);
+	expect((await api(path(id))).data).toMatchObject({ revision: 3, json: '{"row":3}' });
+});
+
 it("keeps merged widget records within the saved state budget and retained history", async () => {
 	const { api, channel, share, action, path } = await fixture();
 	const { id } = await share(channel.id);
 	const save = (expected: number, json: string) => action(id, "save", { expected, previous: "{}", json });
-	const large = "a".repeat(9000);
+	const large = "é".repeat(256 * 1024);
 	expect((await save(0, JSON.stringify({ left: large }))).status).toBe(200);
 	expect((await save(0, JSON.stringify({ right: large }))).status).toBe(409);
 	for (let i = 1; i <= 32; i++) {
@@ -193,4 +198,30 @@ it("copies a chosen predecessor once without linking files or crossing chats", a
 	await save(3);
 	expect((await api(path(second.id))).data).toMatchObject({ revision: 1, json: '{"n":2}', copyFrom: null });
 	expect((await api(path(first.id))).data).toMatchObject({ revision: 3, json: '{"n":3}' });
+});
+
+it("stores a one MiB UTF-8 state, keeps the full base for an edit and rejects larger values without changing history", async () => {
+	const { api, channel, share, action, path } = await fixture();
+	const { id } = await share(channel.id);
+	const limit = 1024 * 1024;
+	const full = JSON.stringify("\\".repeat(limit / 2 - 1));
+	const multibyte = JSON.stringify("é".repeat(limit / 2 - 1));
+	expect(Buffer.byteLength(full)).toBe(limit);
+	expect(Buffer.byteLength(multibyte)).toBe(limit);
+	expect(await action(id, "save", { expected: 0, json: full })).toMatchObject({ status: 200, data: 1 });
+	expect(await action(id, "save", { expected: 1, previous: full, json: full })).toMatchObject({
+		status: 200,
+		data: 2,
+	});
+	expect(await action(id, "save", { expected: 2, previous: full, json: multibyte })).toMatchObject({
+		status: 200,
+		data: 3,
+	});
+	expect(await action(id, "save", { expected: 3, json: `${multibyte} ` })).toMatchObject({ status: 413 });
+	expect(await action(id, "save", { expected: 3, json: "{}", previous: `${multibyte} ` })).toMatchObject({
+		status: 413,
+	});
+	const after = await api<{ revision: number; json: string }>(path(id));
+	expect(after.data.revision).toBe(3);
+	expect(after.data.json === multibyte).toBe(true);
 });

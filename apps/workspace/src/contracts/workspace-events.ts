@@ -1,4 +1,5 @@
 import { Type, type Static } from "typebox";
+import { maxWidgetPacketBytes } from "../../plugins/attachments/contract.js";
 import { OAuthSessionStateSchema } from "../../plugins/providers/contract.js";
 import { ApprovalRequestSchema } from "../../plugins/approvals/contract.js";
 import {
@@ -8,6 +9,9 @@ import {
 	TranscriptToolCallSchema,
 } from "../../plugins/chat/contract.js";
 import { ComputerControlStateSchema, ComputerActivityEntrySchema } from "../../plugins/computer/contract.js";
+
+/** Both ends of the object socket must accommodate the largest workspace request. */
+export const workspaceObjectLimits = { maxBytes: maxWidgetPacketBytes } as const;
 
 const stream = { channelId: Type.String(), runId: Type.String() };
 

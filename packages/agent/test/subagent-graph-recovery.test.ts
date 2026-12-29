@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { createModels, fauxAssistantMessage, fauxProvider } from "@tome/ai";
-import { BACKGROUND_CONTEXT, withAbortSignal } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT, withAbortSignal } from "@tome/kit/context";
 import {
 	createRuntime,
 	defineAgent,

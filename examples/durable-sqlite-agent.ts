@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { createRuntime, defineExtension, defineTool, SqliteConversationStore } from "@tome/agent";
 import { contentText, createModels, fauxAssistantMessage, fauxProvider, fauxToolCall, Type } from "@tome/ai";
-import { BACKGROUND_CONTEXT, withAbortSignal } from "@tome/spine/context";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { BACKGROUND_CONTEXT, withAbortSignal } from "@tome/kit/context";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { SqliteDurableEngine } from "@tome/engine-sqlite";
 
 const dir = await mkdtemp(join(tmpdir(), "tome-durable-example-"));

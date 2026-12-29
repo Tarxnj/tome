@@ -2,8 +2,8 @@ import { writeOne } from "./write-one.ts";
 import { requireStored } from "../require-stored.ts";
 import { parseSettleResult } from "../submission-validation.ts";
 import { parseActiveRun } from "../record-validation.ts";
-import { cloneJson } from "@tome/spine/json";
-import type { SqliteExecutor } from "@tome/spine/sqlite";
+import { cloneJson } from "@tome/kit/json";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
 import {
 	submissionId as parseSubmissionId,
 	type ConversationId,

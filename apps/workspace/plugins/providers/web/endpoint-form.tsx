@@ -237,7 +237,7 @@ export function EndpointSetup({
 								type="button"
 								key={m}
 								aria-pressed={id === m}
-								className="min-h-7 max-w-full wrap-anywhere rounded-md border border-border bg-secondary px-2 py-0.5 text-left text-xs text-foreground hover:border-ring aria-pressed:border-foreground cursor-pointer pointer-coarse:min-h-11"
+								className="min-h-7 max-w-full wrap-anywhere rounded-md border border-border bg-secondary px-2 py-0.5 text-start text-xs text-foreground hover:border-ring aria-pressed:border-foreground cursor-pointer pointer-coarse:min-h-11"
 								onClick={() => setChosen(m)}
 							>
 								{m}

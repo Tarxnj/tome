@@ -58,7 +58,7 @@ export function SuggestedPrompts({ project, onChoose }: { project: boolean; onCh
 				<button
 					key={title}
 					type="button"
-					className="group flex min-h-11 w-full items-center gap-3 px-2 text-left text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:text-foreground"
+					className="group flex min-h-11 w-full items-center gap-3 px-2 text-start text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:text-foreground"
 					onClick={() => onChoose(t(text))}
 				>
 					<HugeiconsIcon icon={icon} size={16} />
@@ -66,7 +66,7 @@ export function SuggestedPrompts({ project, onChoose }: { project: boolean; onCh
 					<HugeiconsIcon
 						icon={ArrowUpRight01Icon}
 						size={15}
-						className="ml-auto opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+						className="ms-auto opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
 					/>
 				</button>
 			))}

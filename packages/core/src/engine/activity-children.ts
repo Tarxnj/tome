@@ -1,4 +1,4 @@
-import { parseJson } from "@tome/spine/json";
+import { parseJson } from "@tome/kit/json";
 import type { PersistedJournalRow } from "./persisted-records.ts";
 import { readRunOptions } from "./run-record.ts";
 import { extractErrorMeta } from "./execution-errors.ts";

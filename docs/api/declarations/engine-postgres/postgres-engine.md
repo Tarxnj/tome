@@ -8,7 +8,7 @@ Source: [`packages/engine-postgres/src/postgres-engine.ts`](../../../../packages
 
 Kind: class.
 
-[Source declaration](../../../../packages/engine-postgres/src/postgres-engine.ts#L116).
+[Source declaration](../../../../packages/engine-postgres/src/postgres-engine.ts#L117).
 
 ```ts
 export declare class PostgresDurableEngine implements DurableEngine {
@@ -35,6 +35,8 @@ export declare class PostgresDurableEngine implements DurableEngine {
 		runId: string;
 		created: boolean;
 	}>;
+	/** Replace previous temporary work for this caller before registering workers. */
+	openRunSession(name: string): Promise<import("@tome/core/engine").RunSession>;
 	startRun<I extends EngineJsonValue>(options: StartRunOptions<I>): Promise<{
 		readonly runId: string;
 		readonly created: boolean;
@@ -44,8 +46,8 @@ export declare class PostgresDurableEngine implements DurableEngine {
 		readonly status: "running";
 	} | RunOutcome<R> | undefined>;
 	getRunRecord(runId: string): Promise<PostgresRunRecord | undefined>;
-	taskTreeSource(rootRunId: string): import("@tome/spine/state").SnapshotSource<import("@tome/core/engine").TaskTree>;
-	taskGraphSource(): import("@tome/spine/state").SnapshotSource<import("@tome/core/engine").TaskGraph>;
+	taskTreeSource(rootRunId: string): import("@tome/kit/state").SnapshotSource<import("@tome/core/engine").TaskTree>;
+	taskGraphSource(): import("@tome/kit/state").SnapshotSource<import("@tome/core/engine").TaskGraph>;
 	listRunRecords(): Promise<readonly RunRecord[]>;
 	listRuns(options?: ListPostgresRunsOptions): Promise<readonly PostgresRunRecord[]>;
 	getRunHistory(runId: string): Promise<readonly PostgresJournalEntry[]>;
@@ -77,49 +79,50 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `buffersSignals` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L117) |
-| `validatesSignals` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L118) |
-| `supervisedChildren` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L119) |
-| `supportsSchedules` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L120) |
-| `durableStartIds` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L121) |
-| `open` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L206) |
-| `register` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L239) |
-| `migrateRun` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L249) |
-| `startRunInTransaction` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L253) |
-| `startRunForOwnerInTransaction` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L260) |
-| `canOwnConversation` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L268) |
-| `startRunForOwner` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L272) |
-| `startRun` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L276) |
-| `sendSignal` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L282) |
-| `getRun` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L288) |
-| `getRunRecord` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L294) |
-| `taskTreeSource` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L298) |
-| `taskGraphSource` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L302) |
-| `listRunRecords` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L305) |
-| `listRuns` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L309) |
-| `getRunHistory` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L313) |
-| `waitForRun` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L317) |
-| `cancelRun` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L369) |
-| `recover` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L373) |
-| `requeueFailedRun` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L377) |
-| `createSchedule` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L381) |
-| `getSchedule` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L385) |
-| `listSchedules` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L389) |
-| `updateSchedule` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L393) |
-| `pauseSchedule` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L400) |
-| `resumeSchedule` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L404) |
-| `deleteSchedule` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L408) |
-| `triggerSchedule` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L412) |
-| `drive` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L475) |
-| `close` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L719) |
+| `buffersSignals` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L118) |
+| `validatesSignals` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L119) |
+| `supervisedChildren` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L120) |
+| `supportsSchedules` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L121) |
+| `durableStartIds` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L122) |
+| `open` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L207) |
+| `register` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L240) |
+| `migrateRun` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L250) |
+| `startRunInTransaction` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L254) |
+| `startRunForOwnerInTransaction` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L261) |
+| `canOwnConversation` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L269) |
+| `startRunForOwner` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L273) |
+| `openRunSession` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L278) |
+| `startRun` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L282) |
+| `sendSignal` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L288) |
+| `getRun` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L294) |
+| `getRunRecord` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L300) |
+| `taskTreeSource` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L304) |
+| `taskGraphSource` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L308) |
+| `listRunRecords` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L311) |
+| `listRuns` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L315) |
+| `getRunHistory` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L319) |
+| `waitForRun` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L323) |
+| `cancelRun` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L375) |
+| `recover` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L379) |
+| `requeueFailedRun` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L383) |
+| `createSchedule` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L387) |
+| `getSchedule` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L391) |
+| `listSchedules` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L395) |
+| `updateSchedule` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L399) |
+| `pauseSchedule` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L406) |
+| `resumeSchedule` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L410) |
+| `deleteSchedule` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L414) |
+| `triggerSchedule` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L418) |
+| `drive` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L481) |
+| `close` | [Source](../../../../packages/engine-postgres/src/postgres-engine.ts#L725) |
 
-Referenced declarations: [`ActivityMap`](../core/engine/durable-engine.md#symbol-activitymap), [`ApplicationTransactionScope`](../core/engine/transactions.md#symbol-applicationtransactionscope), [`CreateScheduleOptions`](../core/engine/schedules.md#symbol-createscheduleoptions), [`DurableEngine`](../core/engine/durable-engine.md#symbol-durableengine), [`EngineJournalEntry`](../core/engine/persisted-records.md#symbol-enginejournalentry), [`EngineJsonValue`](../core/engine/durable-engine.md#symbol-enginejsonvalue), [`ListPostgresRunsOptions`](engine-records.md#symbol-listpostgresrunsoptions), [`ListSchedulesOptions`](../core/engine/schedules.md#symbol-listschedulesoptions), [`MigrateRunOptions`](../core/engine/workflow-migration.md#symbol-migraterunoptions), [`PersistedRunRecord`](../core/engine/run-record.md#symbol-persistedrunrecord), [`PostgresDatabase`](database.md#symbol-postgresdatabase), [`PostgresEngineOptions`](postgres-engine.md#symbol-postgresengineoptions), [`RunId`](../core/engine/durable-engine.md#symbol-runid), [`RunOutcome`](../core/engine/durable-engine.md#symbol-runoutcome), [`RunRecord`](../core/engine/durable-engine.md#symbol-runrecord), [`ScheduleRecord`](../core/engine/schedules.md#symbol-schedulerecord), [`ScheduleTriggerResult`](../core/engine/schedules.md#symbol-scheduletriggerresult), [`SendSignalOptions`](../core/engine/durable-engine.md#symbol-sendsignaloptions), [`SnapshotSource`](../spine/state/index.md#symbol-snapshotsource), [`StartRunOptions`](../core/engine/durable-engine.md#symbol-startrunoptions), [`TaskGraph`](../core/engine/task-tree.md#symbol-taskgraph), [`TaskTree`](../core/engine/task-tree.md#symbol-tasktree), [`UpdateScheduleOptions`](../core/engine/schedules.md#symbol-updatescheduleoptions), [`WorkflowDefinition`](../core/engine/durable-engine.md#symbol-workflowdefinition).
+Referenced declarations: [`ActivityMap`](../core/engine/durable-engine.md#symbol-activitymap), [`ApplicationTransactionScope`](../core/engine/transactions.md#symbol-applicationtransactionscope), [`CreateScheduleOptions`](../core/engine/schedules.md#symbol-createscheduleoptions), [`DurableEngine`](../core/engine/durable-engine.md#symbol-durableengine), [`EngineJournalEntry`](../core/engine/persisted-records.md#symbol-enginejournalentry), [`EngineJsonValue`](../core/engine/durable-engine.md#symbol-enginejsonvalue), [`ListPostgresRunsOptions`](engine-records.md#symbol-listpostgresrunsoptions), [`ListSchedulesOptions`](../core/engine/schedules.md#symbol-listschedulesoptions), [`MigrateRunOptions`](../core/engine/workflow-migration.md#symbol-migraterunoptions), [`PersistedRunRecord`](../core/engine/run-record.md#symbol-persistedrunrecord), [`PostgresDatabase`](database.md#symbol-postgresdatabase), [`PostgresEngineOptions`](postgres-engine.md#symbol-postgresengineoptions), [`RunId`](../core/engine/durable-engine.md#symbol-runid), [`RunOutcome`](../core/engine/durable-engine.md#symbol-runoutcome), [`RunRecord`](../core/engine/durable-engine.md#symbol-runrecord), [`RunSession`](../core/engine/durable-engine.md#symbol-runsession), [`ScheduleRecord`](../core/engine/schedules.md#symbol-schedulerecord), [`ScheduleTriggerResult`](../core/engine/schedules.md#symbol-scheduletriggerresult), [`SendSignalOptions`](../core/engine/durable-engine.md#symbol-sendsignaloptions), [`SnapshotSource`](../kit/state/index.md#symbol-snapshotsource), [`StartRunOptions`](../core/engine/durable-engine.md#symbol-startrunoptions), [`TaskGraph`](../core/engine/task-tree.md#symbol-taskgraph), [`TaskTree`](../core/engine/task-tree.md#symbol-tasktree), [`UpdateScheduleOptions`](../core/engine/schedules.md#symbol-updatescheduleoptions), [`WorkflowDefinition`](../core/engine/durable-engine.md#symbol-workflowdefinition).
 
 ## Symbol `PostgresEngineOptions`
 
 Kind: type.
 
-[Source declaration](../../../../packages/engine-postgres/src/postgres-engine.ts#L83).
+[Source declaration](../../../../packages/engine-postgres/src/postgres-engine.ts#L84).
 
 ```ts
 export type PostgresEngineOptions = {
@@ -153,7 +156,7 @@ Referenced declarations: [`RunTerminalParticipant`](../core/engine/durable-engin
 
 Kind: value.
 
-[Source declaration](../../../../packages/engine-postgres/src/postgres-engine.ts#L744).
+[Source declaration](../../../../packages/engine-postgres/src/postgres-engine.ts#L750).
 
 ```ts
 declare const postgresEngineFactory: import("@tome/core/engine").EngineFactory<PostgresEngineOptions & {

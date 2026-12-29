@@ -34,7 +34,7 @@ import {
 	type SubmissionStateStore,
 } from "@tome/agent";
 import { snapshotStateOptions } from "./conversation-state.ts";
-import type { JsonValue } from "@tome/spine/json";
+import type { JsonValue } from "@tome/kit/json";
 import type { PostgresDatabase, PostgresExecutor } from "./database.ts";
 
 export type SubmissionStore = {

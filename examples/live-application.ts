@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { Type } from "typebox";
-import { definePlugin, PluginHost } from "@tome/spine";
-import { openJobs } from "@tome/spine/jobs";
-import { defineObject, openObject, sqliteObject } from "@tome/spine/objects";
-import { openObservedSqliteDatabase } from "@tome/spine/sqlite";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { definePlugin, PluginHost } from "@tome/kit";
+import { openJobs } from "@tome/kit/jobs";
+import { defineObject, openObject, sqliteObject } from "@tome/kit/objects";
+import { openObservedSqliteDatabase } from "@tome/kit/sqlite";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 
 // A reading group submits a chapter for a word count. The reader sees only the result.
 const chapter = defineObject({

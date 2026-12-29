@@ -1,6 +1,6 @@
 import { reviewChat } from "../../a2a/server/thread-copy.js";
 import type { AppExtension, HostRequest } from "../../../src/extensions/app-registry.js";
-import { safeDecodeParam, HttpError, sendJson, readJsonBody, parseSchema } from "@tome/spine/http";
+import { safeDecodeParam, HttpError, sendJson, readJsonBody, parseSchema } from "@tome/kit/http";
 import {
 	AppContextRequestSchema,
 	RemoteTaskSchema,

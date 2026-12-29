@@ -1,5 +1,5 @@
 import { selectWorkflowVersion, type ActivityMap, type WorkflowDefinition } from "@tome/core/engine";
-import type { SqliteValue } from "@tome/spine/sqlite";
+import type { SqliteValue } from "@tome/kit/sqlite";
 
 import type { SqliteEngineOptions } from "./engine-api.ts";
 

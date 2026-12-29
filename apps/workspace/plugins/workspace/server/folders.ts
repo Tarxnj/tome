@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join, relative } from "node:path";
 import type { WorkspaceFolders } from "@tome/shared";
 import type { TomeDb } from "../../../src/storage/database.js";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 import { assertSafeWorkspaceDir } from "../../../src/security.js";
 
 function visible(name: string) {

@@ -1,4 +1,4 @@
-import { useLabels } from "@/lib/language";
+import { useLabels, useLanguage } from "@/lib/language";
 import { useEffect, useId, useRef, useState } from "react";
 import {
 	RestoreHistorySchema,
@@ -7,7 +7,9 @@ import {
 	type RestoreReview,
 	type RestoreRequest,
 } from "@tome/shared";
-import { Button, Modal } from "@/components/ui/primitives";
+import { emptyLocation, complete, LocationKind, RemoteLocation } from "./remote-location";
+import type { RemoteRestoreRequest, RemoteBackupConnection } from "@tome/shared";
+import { Button, Modal, Input } from "@/components/ui/primitives";
 import { requestData } from "@/lib/http-client";
 import { FolderInput } from "../../workspace/web/folder-input";
 
@@ -26,9 +28,12 @@ export function RestoreBackup() {
 }
 
 function Recovery({ onClose }: { onClose: () => void }) {
-	const t = useLabels();
+	const { t, locale } = useLanguage();
 
 	const id = useId();
+	const [location, update] = useState<RemoteBackupConnection>();
+	const [reset, forget] = useState(false);
+	const [phrase, setPhrase] = useState("");
 	const [directory, setDirectory] = useState("");
 	const [keyDirectory, setKeyDirectory] = useState("");
 	const [revisions, setRevisions] = useState<number[]>([]);
@@ -44,10 +49,17 @@ function Recovery({ onClose }: { onClose: () => void }) {
 	useEffect(() => () => current.current?.abort(), []);
 	const step = review ? 3 : revision ? 2 : 1;
 	const ready = review
-		? confirmed && parent.trim() && review.projectFolders.every((path) => projects[path]?.trim())
+		? confirmed &&
+			(!location || reset || keyDirectory.trim()) &&
+			parent.trim() &&
+			review.projectFolders.every((path) => projects[path]?.trim())
 		: revision
-			? keyDirectory.trim()
-			: directory.trim();
+			? location
+				? phrase.length >= 16
+				: keyDirectory.trim()
+			: location
+				? complete(location)
+				: directory.trim();
 	const action = review
 		? t("Restore revision {revision}", { revision: String(revision) })
 		: revision
@@ -64,11 +76,19 @@ function Recovery({ onClose }: { onClose: () => void }) {
 		current.current = request;
 		setBusy(true);
 		setError("");
-		const path = "/api/backups/restore";
-		const post = (data: RestoreRequest) => ({ method: "POST", signal: request.signal, body: JSON.stringify(data) });
+		const path = location ? "/api/backups/restore/remote" : "/api/backups/restore";
+		const post = (data: RestoreRequest | RemoteRestoreRequest) => ({
+			method: "POST",
+			signal: request.signal,
+			body: JSON.stringify(data),
+		});
 		try {
 			if (!revision) {
-				const result = await requestData(RestoreHistorySchema, path, post({ action: "list", directory }));
+				const result = await requestData(
+					RestoreHistorySchema,
+					path,
+					post(location ? { action: "list", connection: location } : { action: "list", directory }),
+				);
 				setRevisions(result.revisions);
 				select(result.revisions[0] ?? 0);
 			} else if (!review) {
@@ -76,19 +96,31 @@ function Recovery({ onClose }: { onClose: () => void }) {
 					await requestData(
 						RestoreReviewSchema,
 						path,
-						post({ action: "review", directory, keyDirectory, revision }),
+						post(
+							location
+								? { action: "review", connection: location, passphrase: phrase, revision }
+								: { action: "review", directory, keyDirectory, revision },
+						),
 					),
 				);
 				setProjects({});
 				confirm(false);
+				forget(false);
 			} else {
 				const result = await requestData(
 					RestoreResultSchema,
 					path,
 					post({
 						action: "restore",
-						directory,
-						keyDirectory,
+						...(location
+							? {
+									connection: location,
+									passphrase: phrase,
+									credentials: reset
+										? { mode: "reset" as const }
+										: { mode: "original" as const, keyDirectory },
+								}
+							: { directory, keyDirectory }),
 						revision,
 						receipt: review.receipt,
 						parent,
@@ -97,6 +129,8 @@ function Recovery({ onClose }: { onClose: () => void }) {
 					}),
 				);
 				setSaved(result.directory);
+				update(undefined);
+				setPhrase("");
 			}
 		} catch (cause) {
 			if (!request.signal.aborted)
@@ -107,6 +141,7 @@ function Recovery({ onClose }: { onClose: () => void }) {
 		}
 	};
 	const back = () => {
+		forget(false);
 		setError("");
 		if (review) setReview(undefined);
 		else select(0);
@@ -163,8 +198,38 @@ function Recovery({ onClose }: { onClose: () => void }) {
 						{review ? (
 							<>
 								<p>
-									{t("Revision")} {revision} · {new Date(review.createdAt).toLocaleString()}
+									{t("Revision")} {revision} · {new Date(review.createdAt).toLocaleString(locale)}
 								</p>
+								{location && (
+									<>
+										<label className="flex items-start gap-2">
+											<input
+												type="checkbox"
+												className="mt-1 accent-foreground"
+												checked={reset}
+												onChange={(e) => {
+													forget(e.target.checked);
+													confirm(false);
+												}}
+											/>
+											{t("Restore without saved sign-ins")}
+										</label>
+										{reset ? (
+											<p className="text-muted-foreground">
+												{t(
+													"The new copy will use a fresh master.key. Sign in again and reconnect your apps. Encrypted bot links and exchanges will be removed from the copy.",
+												)}
+											</p>
+										) : (
+											field(
+												`${id}-master`,
+												t("Folder with the original master.key"),
+												keyDirectory,
+												setKeyDirectory,
+											)
+										)}
+									</>
+								)}
 								{field(id, t("Save the restored workspace in"), parent, setParent)}
 								<p className="text-muted-foreground">
 									{t("tome creates a private folder named")} <code>tome-restored-{revision}</code>{" "}
@@ -217,20 +282,52 @@ function Recovery({ onClose }: { onClose: () => void }) {
 										))}
 									</select>
 								</label>
-								{field(id, t("Folder with the original master.key"), keyDirectory, setKeyDirectory)}
-								<p className="text-muted-foreground">
-									{t(
-										"Choose its private folder on this computer. Keep the key separate from the backup drive.",
-									)}
-								</p>
+								{location ? (
+									<label htmlFor={`${id}-passphrase`} className="grid gap-1.5 font-medium">
+										{t("Recovery passphrase")}
+										<Input
+											id={`${id}-passphrase`}
+											autoComplete="off"
+											type="password"
+											maxLength={1024}
+											value={phrase}
+											onChange={(e) => setPhrase(e.target.value)}
+										/>
+									</label>
+								) : (
+									<>
+										{field(id, t("Folder with the original master.key"), keyDirectory, setKeyDirectory)}
+										<p className="text-muted-foreground">
+											{t(
+												"Choose its private folder on this computer. Keep the key separate from the backup drive.",
+											)}
+										</p>
+									</>
+								)}
 							</>
 						) : (
 							<>
-								<p>
-									{t("Choose the folder containing")} <code>tome-recovery</code>
-									{t(". Have the original key and copies of any external projects ready.")}
-								</p>
-								{field(id, t("Backup folder"), directory, setDirectory)}
+								<LocationKind
+									allowLocal
+									kind={location?.destination.kind ?? "folder"}
+									change={(kind) => {
+										setError("");
+										update(kind === "folder" ? undefined : emptyLocation(kind));
+										setPhrase("");
+										setKeyDirectory("");
+									}}
+								/>
+								{location ? (
+									<RemoteLocation location={location} update={update} />
+								) : (
+									<>
+										<p>
+											{t("Choose the folder containing")} <code>tome-recovery</code>
+											{t(". Have the original key and copies of any external projects ready.")}
+										</p>
+										{field(id, t("Backup folder"), directory, setDirectory)}
+									</>
+								)}
 							</>
 						)}
 					</fieldset>

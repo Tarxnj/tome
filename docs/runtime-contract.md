@@ -8,7 +8,7 @@ A running task can own a conversation. The [conversation ownership contract](tas
 
 `scanEntries()` captures the conversation ID, inclusive entry bounds and sort order when called. Reusing the query cannot redirect a pending scan, including one inside `readTransaction()`.
 
-Conversation creation, forks, entry batches, state writes and memo writes capture the supplied data and retry keys before waiting for a writer. Reusing a request object after making one of these calls does not change the queued data. Callback functions such as a memo builder still run inside the transaction. Treat their captured variables as immutable until the call settles.
+Conversation creation, forks, entry batches, state writes and memo writes capture the supplied data and retry keys before waiting for a writer. An append uses one captured retry key, usage record and memo destination throughout validation and commit. Reusing a request object after making one of these calls does not change the queued data. Callback functions such as a memo builder still run inside the transaction. Treat their captured variables as immutable until the call settles.
 
 Close the store you opened. A store borrowed from `transaction` is valid for the callback and rejects `close()`. Await joined work before returning. A conflicting task lifecycle change in memory invalidates the draft so a retry can read fresh state.
 
@@ -35,7 +35,7 @@ The in-process engine and the replay test engine [capture a start request](../pa
 
 For Node SQLite, a process restart preserves committed changes. With the default `synchronous: "NORMAL"`, losing power can erase recent commits, including a signal that woke a waiting workflow. With `synchronous: "FULL"`, SQLite requests a sync at each commit. The filesystem must honor that request. In either mode an external effect can succeed before the engine saves its result. Give the destination a stable request key if retries must have only one effect.
 
-The optional [`@tome/spine/sqlite/jsonl/node` backend](../packages/spine/docs/sqlite-jsonl.md) implements the same database contract with a JSONL journal and an in-memory SQLite query engine. It has one local writer, replays the journal at open, and supports a restricted SQL subset. Its guide defines its locking, recovery, and memory limits. It does not provide concurrent store connections or multi-host coordination.
+The optional [`@tome/kit/sqlite/jsonl/node` backend](../packages/kit/docs/sqlite-jsonl.md) implements the same database contract with a JSONL journal and an in-memory SQLite query engine. It has one local writer, replays the journal at open, and supports a restricted SQL subset. Its guide defines its locking, recovery, and memory limits. It does not provide concurrent store connections or multi-host coordination.
 
 Conversation creation, submission and entry timestamps use safe integer milliseconds. Entries accept JSON data. Omit `data` when the value is absent or use `null` to store an explicit JSON null. A nested `undefined` is invalid. If one entry in an append batch fails validation, the store must leave the previous head and history intact. Changing the input after an append cannot change the stored record.
 

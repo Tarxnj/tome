@@ -16,7 +16,7 @@ Engine schema version 6 updates the two built-in workflow IDs in existing run re
 
 The SQLite conversation store has its own schema history. Version 6 adds a partial index for conversations with an active run. The first writable open builds the index from existing rows. Open a writer before starting read-only clients against an older store.
 
-The local JSONL adapter permits one open owner, so it cannot use independent API, worker, and read-only connections. [JSONL limits](../packages/spine/docs/sqlite-jsonl.md)
+The local JSONL adapter permits one open owner, so it cannot use independent API, worker, and read-only connections. [JSONL limits](../packages/kit/docs/sqlite-jsonl.md)
 
 ## Group concurrent SQLite writes
 
@@ -109,13 +109,13 @@ Requeue opens a new task-resource incarnation. Retired task documents remain ret
 
 ## Retain, back up, and upgrade data
 
-For a self-contained file revision, first take a consistent database snapshot. Include it with stable files when calling [`writeReplica`](../packages/spine/README.md#save-an-incremental-backup). Preserve a separate copy of the key. The encrypted replica protects the bytes you supplied. The receiving application must verify its own schema and paths, stop the original writers, and decide which permissions and external operations can resume. The [desktop host](../apps/workspace/docs/recovery.md) implements those steps for the workspace.
+For a self-contained file revision, first take a consistent database snapshot. Include it with stable files when calling [`writeReplica`](../packages/kit/README.md#save-an-incremental-backup). Preserve a separate copy of the key. The encrypted replica protects the bytes you supplied. The receiving application must verify its own schema and paths, stop the original writers, and decide which permissions and external operations can resume. The [desktop host](../apps/workspace/docs/recovery.md) implements those steps for the workspace.
 
 `purgeSettledRuns({ olderThanMs, statuses })` removes eligible engine runs and their journals, signals, waiters, and attempt rows. It retains ancestors and child records still needed by live work. This is engine retention, not deletion of conversation entries or automatic compaction of document history. Purging a run also removes the persistent identity that made a repeated start converge on that run.
 
 Choose retention with application retry windows and audit needs in mind. tome provides both programmatic and CLI backup, export, import, and inspection tools:
 
-- **Consistent online SQLite backups:** call `backupNodeSqliteDatabase(sourcePathOrDb, destPath, { overwrite, verifyIntegrity })` from `@tome/spine/sqlite/node`, or run `tome-store backup <source.sqlite> <dest.sqlite>`. tome runs `VACUUM INTO` on a sibling temporary file and checks it with `PRAGMA integrity_check`. WAL writers can continue. For a new destination, tome publishes the snapshot with a hard link. On filesystems without hard links, it uses an exclusive copy. Wait for completion before reading the file. If a copy is interrupted, verify the destination before using it. A new destination must also be free of leftover SQLite journals. An explicit overwrite uses a rename and requires an offline destination. tome checks the open source database and protects its journal files even when the caller supplied a file URI.
+- **Consistent online SQLite backups:** call `backupNodeSqliteDatabase(sourcePathOrDb, destPath, { overwrite, verifyIntegrity })` from `@tome/kit/sqlite/node`, or run `tome-store backup <source.sqlite> <dest.sqlite>`. tome runs `VACUUM INTO` on a sibling temporary file and checks it with `PRAGMA integrity_check`. WAL writers can continue. For a new destination, tome publishes the snapshot with a hard link. On filesystems without hard links, it uses an exclusive copy. Wait for completion before reading the file. If a copy is interrupted, verify the destination before using it. A new destination must also be free of leftover SQLite journals. An explicit overwrite uses a rename and requires an offline destination. tome checks the open source database and protects its journal files even when the caller supplied a file URI.
 - **Portable conversation export and import:** call `exportConversationStore(store)` and `importConversationStore(store, archive)` from `@tome/agent/store` (JSON or JSONL with SHA-256 integrity checksums, preserving fork lineage, head markers, state namespaces, and token usage idempotently), or run `tome-store export <source.sqlite> --out archive.jsonl --format jsonl` and `tome-store import <dest.sqlite> archive.jsonl`.
 - Run `tome-store inspect <db.sqlite> --json` to see conversations, entries, active runs, progress checkpoints, engine runs by status, and schedules. Set `--store-prefix` and `--engine-prefix` for custom table names. Prefixes follow SQLite’s case-insensitive identifier rules. Missing tables count as zero.
 
@@ -131,7 +131,7 @@ Use a new path for `tome-store export --out`. The CLI requests owner-only permis
 
 A complete SQLite backup retains application table rows, conversation owner IDs and the engine records they refer to. Portable transcript imports leave the new conversations independent. [Ownership and restore](task-owned-conversations.md#choose-the-storage-boundary)
 
-The [JSONL guide](../packages/spine/docs/sqlite-jsonl.md#single-writer-and-ownership) describes its closed-file backup boundary.
+The [JSONL guide](../packages/kit/docs/sqlite-jsonl.md#single-writer-and-ownership) describes its closed-file backup boundary.
 
 Writer openers apply forward migrations. Read-only openers validate current schema without upgrading it. Back up and test recovery before replacing code against valuable data.
 
@@ -149,6 +149,6 @@ For a pure rename on SQLite or PostgreSQL, `wf.step("bill", "charge", input, { p
 
 ## Measure workload throughput
 
-Run `npm run benchmark` to measure single-step workflows (`PRAGMA synchronous = NORMAL` and `FULL`), atomic `ctx.commit()` steps, schema-validated signal roundtrips, document retirement under load, and full scripted agent turns on your machine's storage. Pass flags through npm with `--`, for example `npm run benchmark -- --dir=/var/tmp --trials=5 --json`.
+Run `npm run benchmark` to measure JSON updates on 5,000 rows, single-step workflows (`PRAGMA synchronous = NORMAL` and `FULL`), atomic `ctx.commit()` steps, schema-validated signal roundtrips, document retirement under load, and full scripted agent turns on your machine's storage. Pass flags through npm with `--`, for example `npm run benchmark -- --dir=/var/tmp --trials=5 --json`.
 
 Set `--trials` to a positive integer. To time a subset, use `--only=in_process_workflow,sqlite_atomic_step_commit`. An unknown workload, invalid count, failed operation or incorrect result count stops the run, including during warmup.

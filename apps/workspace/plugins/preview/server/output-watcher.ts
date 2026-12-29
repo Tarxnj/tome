@@ -1,9 +1,9 @@
 import type { ExecutionEnv } from "@tome/environments";
-import { raceWithAbort } from "@tome/spine/platform";
+import { raceWithAbort } from "@tome/kit/platform";
 import { setTimeout as delay } from "node:timers/promises";
 import { lstatSync, realpathSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { fileRevision } from "@tome/spine/files";
+import { fileRevision } from "@tome/kit/files";
 import type { EventHub } from "../../../src/http/websocket-events.js";
 
 export type OpenPreview = (channelId: string, entry: string) => Promise<string>;

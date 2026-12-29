@@ -24,6 +24,8 @@ npm exec --no -- tome-ai --help
 
 `npm ci` uses the supplied lockfile and links the local workspace packages. `build` produces their `dist` JavaScript, declarations, catalogs, and bundled assets. Run the build before executing applications that import `@tome/*`. The CLI launcher exists before the build so a clean install can create its command link.
 
+Go 1.24 or later is optional on the build computer. It adds [native SSH workers](../packages/environments/README.md) for Windows and for remote computers without a supported Node.js runtime. Without a suitable Go installation, you can still use the local app and SSH workspaces on supported Unix hosts with Node.js.
+
 Start the included agent workspace with `npm start`. For the CLI, use `npm exec --no -- tome --help`. Run `npm run check:app` and `npm run test:app` for the application or `npm run check:framework` and `npm run test:framework` for the framework. The [browser and device checks](../apps/workspace/docs/local-verification.md) exercise the application.
 
 Save an application file in this repository to use its workspace links, or install private tarballs into a separate application. The [scripted example](framework.md#run-an-agent) and [durable workflow tutorial](durable-workflows.md) need no provider account.
@@ -85,21 +87,21 @@ After installation, `npm run examples` also works from the extracted bundle. Kee
 
 For a complete local bundle, write your application beside its installed manifest. Public `@tome/*` imports then resolve from that application's `node_modules`.
 
-An application that only needs the plugin host and client needs the [spine package](../packages/spine/README.md) and telemetry. npm installs TypeBox as a dependency.
+An application that only needs the plugin host and client needs the [kit package](../packages/kit/README.md) and telemetry. npm installs TypeBox as a dependency.
 
 ```sh
-npm install --ignore-scripts /absolute/path/to/bundle/packages/tome-spine-*.tgz /absolute/path/to/bundle/packages/tome-telemetry-*.tgz
+npm install --ignore-scripts /absolute/path/to/bundle/packages/tome-kit-*.tgz /absolute/path/to/bundle/packages/tome-telemetry-*.tgz
 ```
 
-For a smaller application, install the required local tarballs together. A standalone SQLite workflow needs the engine, core, spine and telemetry packages. For example, from an application with an ESM `package.json`:
+For a smaller application, install the required local tarballs together. A standalone SQLite workflow needs the engine, core, kit and telemetry packages. For example, from an application with an ESM `package.json`:
 
 ```sh
-npm install --ignore-scripts /absolute/path/to/bundle/packages/tome-engine-sqlite-*.tgz /absolute/path/to/bundle/packages/tome-core-*.tgz /absolute/path/to/bundle/packages/tome-spine-*.tgz /absolute/path/to/bundle/packages/tome-telemetry-*.tgz
+npm install --ignore-scripts /absolute/path/to/bundle/packages/tome-engine-sqlite-*.tgz /absolute/path/to/bundle/packages/tome-core-*.tgz /absolute/path/to/bundle/packages/tome-kit-*.tgz /absolute/path/to/bundle/packages/tome-telemetry-*.tgz
 ```
 
 Each glob must select one matching version. These are local file arguments, not a request to fetch unpublished tome packages. An agent application also needs its internal workspace dependencies at the same version; installing the supplied complete bundle is the simplest path. Consult each [package guide](framework.md#packages) for its direct dependencies and supported subpaths.
 
-Use `"type": "module"` in your application's manifest. Import exported package paths. For example, use `@tome/spine/sqlite/node` for the Node database opener.
+Use `"type": "module"` in your application's manifest. Import exported package paths. For example, use `@tome/kit/sqlite/node` for the Node database opener.
 
 ## Build and verify a local bundle
 
@@ -110,9 +112,11 @@ npm run pack -- /absolute/path/to/tome-bundle
 npm run verify:packages -- /absolute/path/to/tome-bundle
 ```
 
-Packing writes local tarballs without publishing them. For a new bundle, verification uses the workspace lockfile to select third-party packages offline. It drops unused packages and optional app integrations. For a previously verified bundle, it checks the supplied lockfile again. Each third-party package must match a name, version and integrity hash from the workspace lock and have a matching entry in `THIRD_PARTY_NOTICES.txt`. When a dependency changes, review its license and notice files, update the version and text references, and pack into a new directory.
+Packing writes local tarballs without publishing them. Before running npm in the bundle, verification checks the copied files against `SHA256SUMS`. This detects changed or missing files. Obtain the bundle and its checksums from a trusted source.
 
-Verification runs the plugin, versioned document and shared state examples with spine and its dependencies and the checkpoint example with only the SQLite engine and its dependencies. It also installs the tarballs outside the workspace, checks exported paths and documentation links, and runs the CLI and offline consumers. The installed image processor must complete a request in its worker thread. The check fails if the package silently falls back to inline processing. It compiles every documented export against the installed declarations using the appropriate Node or Workers types. With `verbatimModuleSyntax: true` and `skipLibCheck: false`, a runtime export that TypeScript sees only as a type fails the check. Verification may need registry access or cached third-party dependencies. It adds the completed release lock and its checksum after the checks pass.
+For a new bundle, verification uses the workspace lockfile to select third-party packages offline. It drops unused packages and optional app integrations. For a previously verified bundle, it checks the supplied lockfile again. Each third-party package must match a name, version and integrity hash from the workspace lock and have a matching entry in `THIRD_PARTY_NOTICES.txt`. When a dependency changes, review its license and notice files, update the version and text references, and pack into a new directory.
+
+Verification runs the plugin, versioned document and shared state examples with kit and its dependencies and the checkpoint example with only the SQLite engine and its dependencies. It also installs the tarballs outside the workspace, checks exported paths and documentation links, and runs the CLI and offline consumers. The installed image processor must complete a request in its worker thread. The check fails if the package silently falls back to inline processing. It compiles every documented export against the installed declarations using the appropriate Node or Workers types. With `verbatimModuleSyntax: true` and `skipLibCheck: false`, a runtime export that TypeScript sees only as a type fails the check. Verification may need registry access or cached third-party dependencies. It adds the completed release lock and its checksum after the checks pass.
 
 After `npm ci` in a bundle, open `node_modules/@tome/agent/docs/README.md` in your editor or Markdown viewer. The API index is `node_modules/@tome/agent/docs/api/README.md`. The framework overview is `node_modules/@tome/agent/docs/framework.md`, and the example index and viewable source are under `node_modules/@tome/agent/docs/examples/`. The bundle README links to these installed pages. The package documentation includes the [guide](README.md), [specification](spec.md), and [API index](api/README.md). Source-only examples and implementation paths are identified as repository references when they are not included in a package.
 
@@ -143,6 +147,8 @@ npm run benchmark
 ```
 
 The benchmark runs multiple trials after warmup, reports median, range, p50, p95, p99, CPU percentage, and error counts, and writes SQLite files to a disk-backed directory rather than a RAM tmpfs when one is available.
+
+To isolate how fast a reader applies a single edit to 5,000 rows, run `npm run benchmark -- --only=delta_writable,delta_immutable`. Both workloads verify every change and check that the prior value stays intact. The immutable workload also checks that unchanged rows keep their identity. These timings exclude the initial snapshot, network transport, schema validation and rendering.
 
 ## Measure workspace extensions
 

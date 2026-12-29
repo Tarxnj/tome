@@ -65,7 +65,7 @@ function StandardProjectPicker({
 									<Menu.Item className={item} onClick={() => select()}>
 										{t("No project")}
 										{!project && !unavailable && (
-											<HugeiconsIcon className="ml-auto" icon={Tick02Icon} size={15} />
+											<HugeiconsIcon className="ms-auto" icon={Tick02Icon} size={15} />
 										)}
 									</Menu.Item>
 									{projects.map((p) => (
@@ -90,7 +90,7 @@ function StandardProjectPicker({
 										<Menu.Item key={p.id} className={item} onClick={() => select(p)}>
 											<span className="truncate">{p.name}</span>
 											{project?.id === p.id && (
-												<HugeiconsIcon className="ml-auto" icon={Tick02Icon} size={15} />
+												<HugeiconsIcon className="ms-auto" icon={Tick02Icon} size={15} />
 											)}
 										</Menu.Item>
 									))}

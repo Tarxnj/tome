@@ -1,5 +1,5 @@
 import type { EngineJsonValue } from "@tome/core/engine";
-import type { SqliteDatabase } from "@tome/spine/sqlite";
+import type { SqliteDatabase } from "@tome/kit/sqlite";
 
 export class SqliteRunLease {
 	readonly #db: SqliteDatabase;

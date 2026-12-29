@@ -118,14 +118,14 @@ export function OwnerMachines() {
 	}
 	return (
 		<div className="mt-3 min-w-0 space-y-3">
-			<div className="relative ml-1 grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-2 border-l border-border pl-4 before:absolute before:top-5 before:left-0 before:w-4 before:border-t before:border-border">
+			<div className="relative ms-1 grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-2 border-s border-border ps-4 before:absolute before:top-5 before:start-0 before:w-4 before:border-t before:border-border">
 				{machines.map((m) => (
 					<button
 						type="button"
 						key={m.id}
 						disabled={submit.isPending}
 						aria-pressed={selection === m.id}
-						className="min-w-0 rounded-xl border border-border p-3 text-left transition-colors hover:bg-muted aria-pressed:border-primary/60 aria-pressed:bg-primary/5"
+						className="min-w-0 rounded-xl border border-border p-3 text-start transition-colors hover:bg-muted aria-pressed:border-primary/60 aria-pressed:bg-primary/5"
 						onClick={() => change(m.id)}
 					>
 						<span className="flex items-center gap-2 font-medium">
@@ -256,7 +256,7 @@ export function OwnerMachines() {
 				{submit.error && <p role="alert">{submit.error.message}</p>}
 				{machine?.online && !machine.read && (
 					<p className="text-xs text-muted-foreground">
-						{t("Open Devices on")} {machine.id} {t("to grant this computer access.")}
+						{t("Open Devices on {machine} to grant this computer access.", { machine: machine.id })}
 					</p>
 				)}
 				{!selection && (
@@ -292,7 +292,7 @@ function Retry({
 	return (
 		<div>
 			<Button variant="outline" disabled={retry.isPending} onClick={() => retry.mutate()}>
-				{t("Resume transfer to")} {pending.machine}
+				{t("Resume transfer to {machine}", { machine: pending.machine })}
 			</Button>
 			{retry.error && <p role="alert">{retry.error.message}</p>}
 		</div>

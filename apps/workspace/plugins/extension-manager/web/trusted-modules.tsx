@@ -1,4 +1,4 @@
-import { useLabels } from "@/lib/language";
+import { useLabels, useLanguage } from "@/lib/language";
 import { Type } from "typebox";
 import {
 	type HostModule,
@@ -23,7 +23,7 @@ const labels = {
 } as const satisfies Record<ModuleAction, string>;
 
 function History({ item }: { item: HostModule }) {
-	const t = useLabels();
+	const { t, locale } = useLanguage();
 
 	const [open, setOpen] = useState(false);
 	const history = useQuery({
@@ -54,8 +54,8 @@ function History({ item }: { item: HostModule }) {
 								<span className={entry.outcome === "failed" ? "text-destructive" : undefined}>
 									{entry.outcome === "failed" ? t("Failed") : t("Applied")}
 								</span>
-								<time className="ml-auto" dateTime={new Date(entry.at).toISOString()}>
-									{new Date(entry.at).toLocaleString()}
+								<time className="ms-auto" dateTime={new Date(entry.at).toISOString()}>
+									{new Date(entry.at).toLocaleString(locale)}
 								</time>
 							</div>
 							{entry.reason && <p className="mt-1">{entry.reason}</p>}
@@ -133,7 +133,7 @@ export function TrustedModules({ isolated }: { isolated: boolean }) {
 				return (
 					<div key={item.id} className="space-y-1 rounded-xl border border-border px-3 py-2">
 						<div className="flex flex-wrap items-center gap-2">
-							<span className="mr-auto break-all text-sm">
+							<span className="me-auto break-all text-sm">
 								{label} · {status}
 								{item.version && ` · ${item.version}`}
 							</span>

@@ -7,7 +7,7 @@ import {
 	ThinkingLevel as SdkLevel,
 	type ThinkingConfig,
 } from "@google/genai";
-import { clampThinkingLevel } from "../../model-registry.ts";
+import { clampThinkingLevel } from "../../internal/thinking.ts";
 import type {
 	Api,
 	Model,

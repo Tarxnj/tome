@@ -203,7 +203,10 @@ export async function checkToolProgressAndCode({ page, server, faux }) {
 	server.runtime.reloadExtensions([extension]);
 	const card = page.frameLocator('iframe[title="Outline card"]');
 	const pane = page.frameLocator('iframe[title="Outline session"]');
-	await server.db.updateAgent(agentId, { enabledTools: [...agent.enabledTools, tool.name] });
+	// The scripted replies call the extension and send_file directly, outside Code Mode.
+	await server.db.updateAgent(agentId, {
+		enabledTools: [...agent.enabledTools.filter((name) => name !== "codemode"), tool.name],
+	});
 	const code = 'const sectionCount = 2;\nconst example = "<b>Title</b>";';
 	await writeFile(join(agent.workspaceDir, "outline.ts"), code);
 	const chat = await server.runtime.createChannel({ agentId, approvalMode: "auto_approve" });

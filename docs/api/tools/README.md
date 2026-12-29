@@ -10,9 +10,9 @@ Built-in agent tool extensions for coding workspaces, deferred tool search, Quic
 
 | Import | Named exports | Reference |
 | --- | --- | --- |
-| `@tome/tools` | 51 | [Reference](index.md) |
+| `@tome/tools` | 60 | [Reference](index.md) |
 | `@tome/tools/codemode` | 15 | [Reference](codemode.md) |
-| `@tome/tools/coding` | 24 | [Reference](coding.md) |
+| `@tome/tools/coding` | 33 | [Reference](coding.md) |
 | `@tome/tools/images` | 5 | [Reference](images.md) |
 | `@tome/tools/package.json` | Package metadata | [Reference](package.json.md) |
 | `@tome/tools/search` | 7 | [Reference](search.md) |

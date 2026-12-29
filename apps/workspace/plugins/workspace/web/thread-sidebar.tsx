@@ -1,5 +1,5 @@
 import { workspaceControl } from "@/extensions/workspace-context";
-import { useLabels } from "@/lib/language";
+import { useLanguage } from "@/lib/language";
 import { RepositoryMenu } from "../../git/web/repository-menu";
 import {
 	Activity01Icon,
@@ -27,7 +27,7 @@ export type ThreadSidebarProps = {
 export const ThreadSidebar = workspaceControl("ThreadSidebar", StandardThreadSidebar);
 
 function StandardThreadSidebar({ catalogue, detail, select, navigate, changes, close }: ThreadSidebarProps) {
-	const t = useLabels();
+	const { t, locale } = useLanguage();
 
 	const { disabled } = useLayout();
 	const { channel, agent, usage } = detail;
@@ -85,7 +85,7 @@ function StandardThreadSidebar({ catalogue, detail, select, navigate, changes, c
 					{hasUsage(usage) && (
 						<div className="flex justify-between px-2.5 py-2 text-xs tabular-nums text-muted-foreground">
 							<span>{formatTokens(usage.totalTokens, t)}</span>
-							{usage.cost > 0 && <span>{formatCost(usage.cost)}</span>}
+							{usage.cost > 0 && <span>{formatCost(usage.cost, locale)}</span>}
 						</div>
 					)}
 				</div>

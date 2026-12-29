@@ -4,11 +4,26 @@ Open **Settings → Devices** on the computer running tome. The host stays local
 
 The QR code opens the private address. Your phone needs a route to the host before you scan it. tome does not provide a hosted relay. The separate one-time code grants owner access. Only pair devices you own. To invite someone else, use [Share](sharing.md) in a conversation.
 
-On a paired device you can continue chats and [choose folders on the host](desktop-and-cli.md#choose-a-working-folder). Pairing does not share your phone’s storage. Attach a file to send a copy. Use the host to manage [trusted modules and remote machines](app-extensions.md). A discussion invitation has separate [status and stop permissions](sharing.md#change-or-end-access).
+On a paired device you can continue chats and [choose folders on the host](desktop-and-cli.md#choose-a-working-folder). Pairing does not share your phone’s storage. Attach a file to send a copy. Manage [trusted modules](app-extensions.md) on the host. You can [allow a phone to manage SSH machines](#grant-workspace-administration) separately. A discussion invitation has separate [status and stop permissions](sharing.md#change-or-end-access).
 
 tome is an installable web app for iPhone and Android. Your computer runs the agent and stores your chats. After pairing, you can close the phone app while a task runs. Keep the computer awake and online. A paired device has owner access to your workspace.
 
 On a paired device, **Paired host** means the computer running tome. A project on another machine shows its SSH name. The paired computer still keeps the conversation.
+
+### Give a trusted person a separate workspace
+
+An owner has independent chats, provider credentials and settings. An owner can also run commands with your computer account’s permissions. For access to one chat, [invite a guest](sharing.md) instead.
+
+1. On the host, enable private phone access. Open **Settings → Devices → Workspace owners**.
+2. Enter the owner’s name, select **Add owner** and review the permission. **Trust and issue key** shows the key once. Share it privately and select **Hide key**.
+3. On a device with access to the private address, open that address in a separate browser profile. Select **Sign in with an owner key**, enter the key, label the device and select **Open my workspace**. Use a separate browser profile for each person because cookies and browser extensions belong to the profile.
+4. Connect an AI account in the new workspace. The primary host administrator keeps control of devices, networking and installation.
+
+Under **Signed-in devices**, **Sign out device** ends one session. Anyone with the key can sign back in. **Replace key** ends all sessions for this person and issues a different key. **Pause access** stops their workspace while keeping chats and settings. Use **Restore access** to issue a fresh key.
+
+If your phone disconnects while your workspace starts, reconnect and reopen it. The host drops requests that were still waiting for startup. Work already running continues, and you stay signed in.
+
+If the host’s private address changes, open the new address and sign in with your owner key. The host reopens previously active workspaces after a restart. If one can’t reopen, the others can still run. After the host administrator restores that workspace’s original key file or keychain access, reload the page to retry.
 
 ### Edit a project file
 
@@ -22,9 +37,7 @@ Open the conversation, tap **Files**, choose a local text file and tap **Edit fi
 
 Open **Settings → Layout** to choose shortcuts and arrange widgets. The first three pinned items appear in the navigation drawer. A pending approval can take one of these slots. In a conversation, **Chat**, **Activity** and **Files** switch views while the computer extension is enabled. Open **Subagents** above the message box to follow [subagents](subagents-and-a2a.md#follow-a-delegation). To find downloads across chats, choose **Files** on Home from the drawer. Check **More** for unpinned destinations. Swipe right from the left edge of an open document or Computer panel to dismiss it.
 
-Pair your own devices to one workspace. Every paired device acts as its owner. For unrelated users, run an isolated host per owner with separate storage, credentials, processes and HTTPS origins. A second agent inside a shared host does not create an independent account. A trusted operator can run a [relay](relay.md) for several independent hosts. Each workspace keeps its own pairing and storage.
-
-For someone else's device, use a [guest invitation](sharing.md) to discuss a chat, [steer its agent](sharing.md#steer-the-agent-together) or [try a running app](sharing.md#share-a-running-app). Choose a [dedicated host](hosting.md) for a separate owner. Sharing and incoming peer tasks are independent options. Neither is required for your phone.
+To [offer tome to another person](#offer-tome-to-another-person), choose between a discussion invitation, an owner workspace and a dedicated host. Sharing and incoming peer tasks are independent options. Neither is required for your phone.
 
 On the host, **Settings → Devices** groups paired devices, configured SSH machines and remote agents under **This host** when any are configured. SSH targets come from the host configuration. Their presence doesn't establish that they are online. A connected agent can accept a [task or a reviewed copy of an idle chat](subagents-and-a2a.md#send-a-task-from-the-app).
 
@@ -128,9 +141,17 @@ If you reinstall the host at the same address, pair your phone again and turn on
 
 The host queues notifications in SQLite and retries temporary delivery failures. Each attempt has an eight-second deadline. If the host stops before the push service confirms delivery, the host can retry after restart while the approval is pending. If you see the same notice twice, check the current request in the chat. Delivery time depends on the phone’s network, notification permission and Focus settings. Restarting the host preserves the device pairing, unfinished work and queued notices. When all devices are offline, a running host can still do work with reachable apps. Opening a chat requires a connection to the host.
 
+### Reopen while disconnected
+
+After a successful visit in a browser that allows service workers and offline storage, reopen the phone app to see the connection status. The page uses this browser’s language preference for tome, falling back to a supported device language. It pauses automatic retries while hidden. Select **Try again** to check the host immediately. Reconnecting opens the current address after a fresh session check. A revoked device returns to pairing.
+
+The offline cache holds a public page, script, stylesheet and icon. An update keeps the previous cache until the new phone worker has downloaded and verified all four files. If your browser clears the files while keeping the worker active, reopening the app or pairing page online restores the missing files. The cache excludes your chat history, drafts, uploads, owner token and API responses. A loaded page can still display content while offline. Reopening does not run the agent on your phone. Push permission is optional.
+
 ## Offer tome to another person
 
-Give each owner a separate host, workspace and private address. Each person can protect their address with their own account and pair their own devices. Pairing with your personal host grants access to your workspace. A managed public service would need account sign-in, isolated storage and credentials per owner, and separate execution environments. The personal host serves one owner.
+- For one chat, send a [guest invitation](sharing.md). You can separately let the guest [steer the agent](sharing.md#steer-the-agent-together) or [try a running app](sharing.md#share-a-running-app).
+- For someone you trust to run commands under your computer account, [create a separate workspace](#give-a-trusted-person-a-separate-workspace). They sign in with their own owner key at the same private address. Pairing them with your code would give them your workspace. Creating another agent leaves both agents in the same account.
+- For unrelated users, [prepare a dedicated host](hosting.md#prepare-a-host-for-each-owner) with a separate execution environment and private HTTPS address for each person. A trusted operator can run a [relay](relay.md) for several independent hosts. Each workspace keeps its own pairing and storage.
 
 ## Use your workspace
 
@@ -141,6 +162,17 @@ While the agent works, tap **Steer now** beside Send to switch to **Queue**. Tap
 From a global page like **Activity**, choose **Chats** in the drawer to return to recent work. Inside a conversation, choose **Chat** to dismiss the current panel. **Activity** and **Files** in a conversation refer to the active workspace. **More → Chat files** opens the shared file list across chats.
 
 When a project points to an SSH workspace, open **Files**, choose the destination folder, then tap **Upload**. The confirmation names the destination machine. To save a file on your phone, open it and tap **Download**. Transfers accept one file up to 8 MiB. An upload with an existing name leaves the original intact.
+
+## Grant workspace administration
+
+By default a paired phone can use your chats, files and tools. Pair only a device you trust with that access. Send a [guest invitation](sharing.md) to share a conversation with someone else.
+
+1. Finish pairing and open the workspace on your phone.
+2. On the computer, open **Settings → Devices → Paired devices**, find that phone and choose **Grant administration…**. Review the device name and access list, then select **Allow administration**.
+3. On that phone, open **Settings → Devices** and check for **Workspace administrator**. You can manage Git, SSH machines, backup schedules and destinations, automations, enabled reports and Discord bots, and diagnostics. You can also reload the installed policy. These actions affect the computer. For example, a new backup destination can receive copies of private data.
+4. Choose **Remove administration** on the computer to end these extra permissions. The phone keeps ordinary access and loses access to the live worker view. This does not undo completed actions or cancel work already accepted. Choose **Revoke** to end pairing.
+
+Pairing, owner accounts, installing executable plugins, built-in service switches, credential storage, recovery, host maintenance and network setup still require the computer. A device cannot grant itself administration.
 
 ## Remove a device
 

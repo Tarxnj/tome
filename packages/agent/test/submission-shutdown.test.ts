@@ -1,6 +1,6 @@
 import { expectPresent } from "../../../test/expect-present.ts";
 import { createModels } from "@tome/ai";
-import { withAbortSignal, BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { withAbortSignal, BACKGROUND_CONTEXT } from "@tome/kit/context";
 import { expect, it, vi } from "vitest";
 import {
 	createRuntime,
@@ -62,6 +62,60 @@ it("ends a pending poll when a worker prunes the receipt", async () => {
 		await expect(handle.wait()).rejects.toThrow(/does not exist/);
 		vi.spyOn(store, "abortSubmission").mockResolvedValueOnce("settled");
 		expect(await handle.abort()).toBe("settled");
+	} finally {
+		await runtime.close();
+		await fixture.dispose();
+	}
+});
+
+it.each(["shutdown", "caller abort"])("ends a submission wait during its initial store read on %s", async (stop) => {
+	const fixture = await existing();
+	const { store, submission } = fixture;
+	const runtime = fixture.open();
+	const read = Promise.withResolvers<never>();
+	try {
+		const handle = expectPresent(await runtime.submission(submission.id));
+		vi.spyOn(store, "getSubmission").mockReturnValueOnce(read.promise);
+		const controller = new AbortController();
+		const pending = handle.wait(withAbortSignal(controller.signal, BACKGROUND_CONTEXT)).catch((error) => error);
+		const reason = new Error("client closed");
+		if (stop === "shutdown") await runtime.close();
+		else controller.abort(reason);
+		const result = await Promise.race([pending, new Promise((resolve) => setImmediate(() => resolve("waiting")))]);
+		if (stop === "shutdown") expect(result).toBeInstanceOf(RuntimeClosedError);
+		else expect(result).toBe(reason);
+	} finally {
+		read.reject(new Error("late reply"));
+		await runtime.close();
+		await fixture.dispose();
+	}
+});
+
+it("leaves a pending run alone when a new submission arrived cancelled", async () => {
+	const fixture = await existing();
+	const runtime = fixture.open(0);
+	try {
+		const chat = expectPresent(await runtime.openConversation(fixture.id));
+		const reason = new Error("client closed");
+		const context = withAbortSignal(AbortSignal.abort(reason), BACKGROUND_CONTEXT);
+		await expect(chat.submit({ type: "input", content: "late" }, context)).rejects.toBe(reason);
+		expect(await fixture.store.getSubmission(fixture.submission.id)).toEqual(fixture.submission);
+	} finally {
+		await runtime.close();
+		await fixture.dispose();
+	}
+});
+
+it("does not withdraw a queued input when the cancellation request was already aborted", async () => {
+	const fixture = await existing();
+	const runtime = fixture.open();
+	try {
+		const chat = expectPresent(await runtime.openConversation(fixture.id));
+		const queued = await chat.followUp("next");
+		const reason = new Error("request cancelled");
+		await expect(queued.abort(withAbortSignal(AbortSignal.abort(reason), BACKGROUND_CONTEXT))).rejects.toBe(reason);
+		expect((await queued.status()).status).toBe("queued");
+		expect(await queued.abort()).toBe("aborted");
 	} finally {
 		await runtime.close();
 		await fixture.dispose();

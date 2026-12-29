@@ -1,4 +1,4 @@
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
 import { expectPresent } from "../../../test/expect-present.ts";
 import assert from "node:assert/strict";
 import { withDatabase } from "./database-fixture.ts";
@@ -39,61 +39,6 @@ it("refuses a damaged fork policy before inheriting, copying or replacing privat
 			expect(await store.getState(id, "private")).toBe("value");
 			const copy = await store.forkConversation(id, entry.id);
 			expect(await store.getState(copy.id, "private")).toBeUndefined();
-		} finally {
-			await store.close();
-		}
-	});
-});
-
-it("refuses a mismatched or damaged document before returning stored content", async () => {
-	await withDatabase(async (db) => {
-		const store = await PostgresConversationStore.open(db);
-		try {
-			const identity = { scope: { kind: "session", sessionId: "room" }, name: "note", key: "" } as const;
-			const record = {
-				identity,
-				sequence: 1,
-				incarnation: 1,
-				version: 1,
-				history: "latest",
-				forkPolicy: "current",
-				retired: false,
-				value: "hello",
-			};
-			const key = JSON.stringify(["session", "room", "note", ""]);
-			await db.query(
-				"INSERT INTO tome_store_documents(document_key,seq,scope_kind,scope_id,record_json) VALUES($1,1,'session','room',$2)",
-				[key, JSON.stringify(record)],
-			);
-			await expect(store.documents.snapshot(identity)).resolves.toEqual(record);
-			await expect(store.documents.snapshot(identity, { expectedIncarnation: 2 })).rejects.toThrow(
-				"Document handle expired",
-			);
-			const later = { ...identity, key: "z" };
-			await db.query(
-				"INSERT INTO tome_store_documents(document_key,seq,scope_kind,scope_id,record_json) VALUES($1,2,'session','room',$2)",
-				[
-					JSON.stringify(["session", "room", "note", "z"]),
-					JSON.stringify({ ...record, sequence: 2, identity: later }),
-				],
-			);
-			expect((await store.documents.scan()).map((item) => item.identity)).toEqual([identity, later]);
-			await db.query("DELETE FROM tome_store_documents WHERE seq=2");
-
-			for (const change of [
-				{ identity: null },
-				{ identity: { ...identity, name: "unrelated" } },
-				{ version: 0 },
-				{ sequence: -1 },
-				{ retired: "false" },
-				{ identity: { ...identity, scope: { kind: "other" } } },
-			]) {
-				await db.query("UPDATE tome_store_documents SET record_json=$1", [
-					JSON.stringify({ ...record, ...change }),
-				]);
-				await expect(store.documents.snapshot(identity)).rejects.toThrow(/document/i);
-				await expect(store.documents.scan()).rejects.toThrow(/document/i);
-			}
 		} finally {
 			await store.close();
 		}

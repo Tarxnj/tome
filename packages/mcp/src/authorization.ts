@@ -1,7 +1,7 @@
 import { isMcpLoopback, mcpEndpointProblem } from "./http-endpoint.ts";
 import { cancelStream } from "@tome/ai/utils/abort";
-import { raceWithAbort } from "@tome/spine/platform";
-import { isRecord } from "@tome/spine/json";
+import { raceWithAbort } from "@tome/kit/platform";
+import { isRecord } from "@tome/kit/json";
 import { MCP_PROTOCOL_VERSION } from "./mcp-messages.ts";
 
 export interface McpAuthorizationChallenge {

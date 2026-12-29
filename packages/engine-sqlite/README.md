@@ -1,12 +1,12 @@
 # `@tome/engine-sqlite`
 
-`@tome/engine-sqlite` implements `DurableEngine` from `@tome/core/engine` on top of `@tome/spine/sqlite`. It runs deterministic workflows with crash recovery, durable timers, signals, child workflows, concurrency keys, worker leases, and activity retries inside a single SQLite database. Its production dependencies do not include `@tome/agent` or model SDKs.
+`@tome/engine-sqlite` implements `DurableEngine` from `@tome/core/engine` on top of `@tome/kit/sqlite`. It runs deterministic workflows with crash recovery, durable timers, signals, child workflows, concurrency keys, worker leases, and activity retries inside a single SQLite database. Its production dependencies do not include `@tome/agent` or model SDKs.
 
 Use the [agent guide](../../docs/building-an-agent.md) to pair it with an installed agent runtime. The [runtime contract](../../docs/runtime-contract.md) defines persistent starts, atomic admission, child ownership, and shutdown.
 
 ## Install and choose an entry
 
-Use a tome workspace or local release tarballs with Node.js `>=22.19.0 <26 || >=26.15.1`. This package depends on `@tome/core` and `@tome/spine` and has no optional npm dependencies. The root entry accepts a `SqliteDatabase` supplied by the host and does not open a Node database itself. `/node` uses `node:sqlite` and owns the database it opens.
+Use a tome workspace or local release tarballs with Node.js `>=22.19.0 <26 || >=26.15.1`. This package depends on `@tome/core` and `@tome/kit` and has no optional npm dependencies. The root entry accepts a `SqliteDatabase` supplied by the host and does not open a Node database itself. `/node` uses `node:sqlite` and owns the database it opens.
 
 | Entry point                | Use                                                                                                                                       |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
@@ -38,7 +38,7 @@ try {
 
 ## Capabilities
 
-- **[Cron and interval schedules](../../docs/engines.md#native-cron-schedules-and-phase-checkpoint-tasks).** Each start, any cancellation of an earlier run and the updated run count share one SQLite transaction. If the schedule row cannot be updated, the start rolls back. [Recovery tests](test/schedule-receipts.test.ts) cover failed manual and automatic updates, including run limits and skipped occurrences.
+- **[Cron and interval schedules](../../docs/engines.md#native-cron-schedules-and-phase-checkpoint-tasks).** Each start, any cancellation of an earlier run and the updated run count share one SQLite transaction. If the schedule row cannot be updated, the start rolls back. When the adapter retries, only the committed attempt can notify a waiting caller of cancellation. [Recovery tests](test/schedule-receipts.test.ts) cover manual and automatic updates, run limits and skipped occurrences.
 - **Replay journal.** Persists `now`, `uuid`, `step`, `sleepUntil`, `waitForSignal`, `startChild`, `waitForChild`, `waitForAnyChild`, and `version` results in `tome_engine_journal` so resumed runs skip completed steps.
 - **Atomic step commits.** Activities can call `ctx.commit(async (tx) => ...)` to commit application SQLite mutations, store writes via `store.joinTransaction(tx)`, and the step journal row in one fenced SQLite transaction.
 - **[Workflow upgrades](../../docs/operations.md#upgrade-in-flight-workflows).** Register multiple versions of one workflow name to drain in-flight runs alongside new ones, attach `migrate()` to a newer `WorkflowDefinition` or call `migrateRun()` for atomic state migration, or patch in place with `wf.version()`. Rolling-deploy workers skip runs created by newer versions instead of failing them.
@@ -56,7 +56,7 @@ try {
 
 ```ts
 import { createRuntime, SqliteConversationStore } from "@tome/agent";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { SqliteDurableEngine } from "@tome/engine-sqlite";
 
 const db = await openNodeSqliteDatabase("./tome.sqlite");
@@ -82,7 +82,7 @@ This composition excerpt assumes an application-owned `models` collection. `open
 
 The engine advertises `durableStartIds` only when its database declares `persistent: true`. The Node adapter detects file backing from SQLite itself; memory and temporary databases do not advertise IDs that survive process restarts. Durable Object SQLite declares persistence. Custom adapters must explicitly declare persistence when their committed data survives reopening in another process.
 
-The optional [`@tome/spine/sqlite/jsonl/node` backend](../spine/docs/sqlite-jsonl.md) also declares persistence and can share one adapter between the engine and store. It supports one local writer and a restricted SQL subset. It cannot use the split-connection worker mode described above. Its guide defines commit, lock, recovery, and memory limits.
+The optional [`@tome/kit/sqlite/jsonl/node` backend](../kit/docs/sqlite-jsonl.md) also declares persistence and can share one adapter between the engine and store. It supports one local writer and a restricted SQL subset. It cannot use the split-connection worker mode described above. Its guide defines commit, lock, recovery, and memory limits.
 
 When a host already has an open `SqliteDatabase`, pass it to `await sqliteEngineFactory.create({ db })`. The engine borrows that exact connection. The caller closes it after the engine and store finish. With `{ path }` the engine opens and owns the connection. Supply exactly one of `db` and `path`. See the [shared connection example](../../docs/engines.md#use-tomeengine-sqlite).
 
@@ -107,6 +107,8 @@ try {
 
 ## Configure workers and readers
 
+For work whose original caller goes away on restart, [open a run session](../../docs/engines.md#cancel-temporary-work-after-a-restart) before registering workers. Use the same name at each startup. Ordinary durable runs resume as usual.
+
 Concurrent calls to `drive()` share the worker's active scan. With `hostTimers: false`, aborting the last driver stops new claims. The worker releases a claim if the driver stops during acquisition. Already running activities keep their own cancellation signals. A new request during that scan asks it to check again. If a worker releases a claim after an execution failure, it yields for up to one poll interval, capped at 100 ms. This lets other workers, timers and shutdown requests make progress even if the database keeps failing.
 
 The worker rejects non-finite values for `leaseMs`, `pollIntervalMs`, `heartbeatThrottleMs` and `concurrency`. The default worker has `concurrency: 16`, `leaseMs: 30_000`, `pollIntervalMs: 200`, and `maxReclaims: 5`. Use a non-negative safe integer for `maxReclaims`, or explicit `Infinity` to remove the recovery limit. The worker reads the earliest timer, lease expiration and schedule deadline together when planning a wake. A worker considers only schedules it can start with its registered workflows and versions. An observer sees deadlines across all workflows. `prefix` defaults to `tome_engine_`. Use a unique prefix when unrelated engines share a database. `workerId` identifies lease ownership; `reclaimOwnLeasesOnOpen` is appropriate only when a new worker replaces the previous owner of that ID. `onError` receives worker errors.
@@ -123,11 +125,13 @@ Configure the same `terminalParticipants` on every worker that can settle a run.
 
 If SQLite interrupts an automatic migration, the worker reports the error through `onError`. A worker can retry after lease recovery, subject to `maxReclaims`. A migration that throws or returns invalid state fails the run with `WORKFLOW_MIGRATION_FAILED`. [Migration recovery tests](test/claim-recovery.test.ts)
 
-`sendSignal` returns `"duplicate"` only when a matching signal receipt exists. If storage suppresses a new insertion without saving the receipt, the call rejects and the waiting run stays suspended. Retry with the same run ID, signal name and key after storage recovers. A saved receipt keeps its original payload across reopen and consumption. [Signal acceptance tests](test/signal-acceptance.test.ts)
+`sendSignal` returns `"duplicate"` only when a matching signal receipt exists. The receipt and any required wakeup commit together. If either write fails, retry with the same run ID, signal name and key after storage recovers. A saved receipt keeps its original payload across reopen and consumption. The worker records the wait result and marks its signal consumed in one transaction. [Signal acceptance tests](test/signal-acceptance.test.ts)
+
+When a child settles, the engine saves its outcome for any registered workflow wait and wakes the waiting run in the same transaction. Retrying the child before the waiting workflow resumes preserves the first outcome. If storage skips the cancellation or requeue of a run, the call rejects and its previous history remains intact. [Transaction tests](test/transaction-failures.test.ts)
 
 Activity children stay attached to their step during retry backoff. Use the same key to resume the child. The worker releases unclaimed work before committing, even when admission finishes late. See [child waits and ownership](../../docs/runtime-contract.md#child-waits-and-ownership).
 
-If the worker observes cancellation or shutdown while reading a step’s retry state, it skips that pending invocation. An activity that already started must still honor its abort signal. A failed journal or retry-state read interrupts replay even if the workflow catches the error and returns a fallback. The worker can retry from the last committed step. [Recovery tests](test/journal-read-recovery.test.ts)
+If the worker observes cancellation or shutdown while reading a step’s retry state, it skips that pending invocation. An activity that already started must still honor its abort signal. A failed read of the journal, retry state or child dependencies interrupts replay even if the workflow catches the error and returns a fallback. The worker can retry from the last committed step. A workflow can still catch a `WaitCycleError` when the dependency check finds a cycle. [Recovery tests](test/journal-read-recovery.test.ts)
 
 - **Concurrent step results.** A saved step wins if its journal row appears while an activity is running. The worker checks the recorded activity before using the result. An activity mismatch fails replay. A saved failure stays a failure even if a late attempt succeeds. [Atomic commit tests](test/atomic-step-commit.test.ts)
 - **External effects.** Custom activities may run more than once when a worker stops after an external effect and before journaling its result. Use a durable external idempotency key derived from `(runId, stepKey)`, or return an explicit interrupted outcome when the external result cannot be reconciled. The engine does not provide exactly-once external effects. Built-in unsafe agent tools use a separate started/done memo policy.
@@ -148,6 +152,9 @@ If the worker observes cancellation or shutdown while reading a step’s retry s
 | Table                   | Role                                                                                                                                 |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `<prefix>runs`          | Run status, input, outcome, concurrency key, parent relation, lease owner, lease expiry, reclaim count, heartbeat, and wake metadata |
+| `<prefix>run_sessions`  | Current token for each named caller with temporary work                                                                              |
+| `<prefix>signal_waits`  | Signal wait deadlines by run and step                                                                                                |
+| `<prefix>schedules`     | Cron and interval definitions, next start and run counts                                                                             |
 | `<prefix>journal`       | Completed step, clock, UUID, sleep, signal, child, and child-wait records                                                            |
 | `<prefix>signals`       | Idempotent signals keyed by `(run_id, signal, key)` with `consumed` and `consumed_by` columns                                        |
 | `<prefix>waiters`       | Suspended parent runs waiting on target child runs                                                                                   |

@@ -7,6 +7,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { TomeMark } from "@/components/tome-mark";
 import { Button } from "@/components/ui/primitives";
 import { api } from "@/lib/workspace-api";
+import { useWorkspaceScope } from "../../agents/web/workspace-scope";
+import { beginGuide } from "./session-guide";
 import { ProvidersView } from "../../providers/web/providers-page";
 
 export function OnboardingPage({
@@ -23,6 +25,8 @@ export function OnboardingPage({
 	const queryClient = useQueryClient();
 
 	const [saving, setSaving] = useState(false);
+	const { id } = useWorkspaceScope();
+	const [guided, setGuided] = useState(false);
 	const [failed, setFailed] = useState(false);
 	const heading = useRef<HTMLHeadingElement>(null);
 	const search = useRef<HTMLInputElement>(null);
@@ -36,12 +40,13 @@ export function OnboardingPage({
 		const frame = requestAnimationFrame(() => failure.current?.focus());
 		return () => cancelAnimationFrame(frame);
 	}, [failed]);
-	const complete = async () => {
+	const complete = async (guide = false) => {
 		setSaving(true);
 		setFailed(false);
 		try {
 			await api.updateSettings({ onboardingCompleted: true });
 			await queryClient.invalidateQueries({ queryKey: ["bootstrap"] });
+			if (guide) beginGuide(id);
 			onFinish();
 		} catch {
 			setFailed(true);
@@ -71,10 +76,20 @@ export function OnboardingPage({
 							</p>
 						)}
 						{!catalogue.needsSetup ? (
-							<Button className="max-sm:h-11" disabled={saving} onClick={() => void complete()}>
-								<span>{t("Start chatting")}</span>
-								<HugeiconsIcon icon={ArrowRight01Icon} size={15} />
-							</Button>
+							<div className="flex flex-wrap gap-2">
+								<Button className="max-sm:h-11" disabled={saving} onClick={() => void complete(guided)}>
+									<span>{guided ? t("Start guided session") : t("Start chatting")}</span>
+									<HugeiconsIcon icon={ArrowRight01Icon} className="rtl:-scale-x-100" size={15} />
+								</Button>
+								<Button
+									className="max-sm:h-11"
+									variant="outline"
+									disabled={saving}
+									onClick={() => void complete(!guided)}
+								>
+									{guided ? t("Start chatting") : t("Start guided session")}
+								</Button>
+							</div>
 						) : (
 							<Button
 								className="max-sm:h-11"
@@ -89,10 +104,21 @@ export function OnboardingPage({
 					</div>
 				</div>
 
+				{catalogue.needsSetup && (
+					<label className="flex cursor-pointer items-center gap-3 text-sm">
+						<input
+							type="checkbox"
+							checked={guided}
+							onChange={(e) => setGuided(e.target.checked)}
+							className="size-4 accent-foreground"
+						/>
+						{t("Guide me through a chat and file edit after connecting")}
+					</label>
+				)}
 				<ProvidersView
 					catalogue={catalogue}
 					searchRef={search}
-					onConnected={() => void complete()}
+					onConnected={() => void complete(guided)}
 					providerCatalog={providerCatalog}
 				/>
 			</div>

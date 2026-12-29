@@ -4,16 +4,6 @@
 
 Source: [`packages/mcp/src/interactions.ts`](../../../../packages/mcp/src/interactions.ts).
 
-## Symbol `InputHandler`
-
-Kind: type.
-
-[Source declaration](../../../../packages/mcp/src/interactions.ts#L7).
-
-```ts
-type InputHandler = (params: Readonly<Record<string, unknown>>, signal: AbortSignal) => Record<string, unknown> | Promise<Record<string, unknown>>;
-```
-
 ## Symbol `InputMethod`
 
 Kind: type.
@@ -24,6 +14,16 @@ Kind: type.
 type InputMethod = "roots/list" | "sampling/createMessage" | "elicitation/create";
 ```
 
+## Symbol `McpInputHandler`
+
+Kind: type.
+
+[Source declaration](../../../../packages/mcp/src/interactions.ts#L7).
+
+```ts
+export type McpInputHandler = (params: Readonly<Record<string, unknown>>, signal: AbortSignal) => Record<string, unknown> | Promise<Record<string, unknown>>;
+```
+
 ## Symbol `McpInputHandlers`
 
 Kind: type.
@@ -31,16 +31,21 @@ Kind: type.
 [Source declaration](../../../../packages/mcp/src/interactions.ts#L13).
 
 ```ts
-export type McpInputHandlers = Partial<Readonly<Record<InputMethod, InputHandler>>>;
+export type McpInputHandlers = Partial<Readonly<Record<InputMethod, McpInputHandler>>> & {
+	readonly custom?: Readonly<Record<string, McpInputHandler | {
+		readonly extension: string;
+		readonly respond: McpInputHandler;
+	}>>;
+};
 ```
 
-Referenced declarations: [`InputHandler`](interactions.md#symbol-inputhandler), [`InputMethod`](interactions.md#symbol-inputmethod).
+Referenced declarations: [`InputMethod`](interactions.md#symbol-inputmethod), [`McpInputHandler`](interactions.md#symbol-mcpinputhandler).
 
 ## Symbol `McpInteractionOptions`
 
 Kind: type.
 
-[Source declaration](../../../../packages/mcp/src/interactions.ts#L15).
+[Source declaration](../../../../packages/mcp/src/interactions.ts#L52).
 
 ```ts
 export type McpInteractionOptions = McpRequestOptions & {

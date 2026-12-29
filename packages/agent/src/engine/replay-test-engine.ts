@@ -14,7 +14,7 @@ import {
 	settleMemoryRun,
 } from "./memory-runs.ts";
 import { startMemoryRun, createMemoryRun, startMemoryChild, type MemoryParent } from "./memory-admission.ts";
-import { closeOnce } from "@tome/spine/observer";
+import { closeOnce } from "@tome/kit/observer";
 import {
 	type ApplicationTransactionScope,
 	extractErrorMeta,
@@ -51,9 +51,9 @@ import {
 	type WorkflowContext,
 	type WorkflowDefinition,
 } from "@tome/core/engine";
-import { createAsyncScope, randomUUID, runCleanup, scheduleDeadline } from "@tome/spine/platform";
-import { copyJson } from "@tome/spine/json";
-import type { SnapshotSource } from "@tome/spine/state";
+import { createAsyncScope, randomUUID, runCleanup, scheduleDeadline } from "@tome/kit/platform";
+import { copyJson } from "@tome/kit/json";
+import type { SnapshotSource } from "@tome/kit/state";
 import { crashPoint, performReplayActivity, ReplayYield, type ReplayRun } from "./replay-activity.ts";
 
 async function waitForChildren<T>(

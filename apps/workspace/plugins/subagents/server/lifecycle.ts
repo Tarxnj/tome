@@ -1,6 +1,6 @@
 import { assignDocument } from "../../notes/server/document-tools.js";
 import { checkout, type Checkout } from "../../git/server/checkout.js";
-import { isRecord } from "@tome/spine/json";
+import { isRecord } from "@tome/kit/json";
 import {
 	conversationId,
 	entryId,
@@ -9,7 +9,7 @@ import {
 	type ToolPark,
 	type ToolExecutionApi,
 } from "@tome/agent";
-import { BACKGROUND_CONTEXT, withAbortSignal } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT, withAbortSignal } from "@tome/kit/context";
 import type { Agent, ChannelSummary, ChannelDetail, SubagentRunSummary } from "@tome/shared";
 import type { LaunchSubagentInput } from "./delegation.js";
 import type { AuthManager } from "../../providers/server/auth-manager.js";
@@ -23,7 +23,7 @@ import { sha256Hex } from "../../../src/security.js";
 import { onMachine } from "../../execution/server/remote-workspace.js";
 import { helperWasStopped } from "./subagent-store.js";
 import { expectReply, prepareReview } from "./replies.js";
-import { checkMachine, namedSubagents, previousTurn } from "./messages.js";
+import { checkMachine, namedSubagents, namedTeam, previousTurn } from "./messages.js";
 type SubagentHost = Pick<ExtensionHost, "runtime" | "db" | "events" | "availableTools"> & {
 	auth: AuthManager;
 	bind(
@@ -209,7 +209,7 @@ export class SubagentRuns {
 		const machine = input.machine ?? input.targetAgent.projectMachine;
 		if (input.documentId && (machine || input.kind !== "subagent"))
 			throw new Error("Assign a document only to a local subagent.");
-		let targetAgent = onMachine(input.targetAgent, machine);
+		let targetAgent = onMachine(this.host.db, input.targetAgent, machine);
 		const parent = await this.host.runtime().openConversation(api.conversationId);
 		if (!parent) throw new Error("Parent conversation not found.");
 		if (input.depth > this.host.maxDepth)
@@ -228,13 +228,14 @@ export class SubagentRuns {
 		const parentState = await parent.readState(AgentContextState);
 		if (input.machine)
 			checkMachine(
+				this.host.db,
 				input.parentAgent,
 				input.machine,
 				restrictTools(await this.host.availableTools(input.parentAgent, false), parentState.allowedTools),
 			);
 		if (input.name) {
 			if (parentState.helperOwner) throw new Error("Only the main chat can name helpers.");
-			if ((await parent.readState(namedSubagents)).some((h) => h.name === input.name && h.id !== id))
+			if ((await namedTeam(this.host.db, parent)).some((h) => h.name === input.name && h.id !== id))
 				throw new Error("Helper name already taken. Use message_subagent.");
 		}
 		const assignedDocument = input.documentId

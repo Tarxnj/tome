@@ -267,20 +267,46 @@ export async function checkLivePreview(browser) {
 		const version = new URL((await freshFrame).url()).searchParams.get("version");
 		assert.ok(Number(version) > 0, "Returning to a visible tab reuses the previous frame");
 		await waitForPreviewFit(screen);
+		const resumeTyping = Promise.withResolvers();
 		const actions = [];
+		const viewports = [];
 		const intercept = async (route) => {
-			const { action, text, delta } = route.request().postDataJSON();
+			const { action, text, delta, viewportId } = route.request().postDataJSON();
+			if (action === "scroll" || action === "text") viewports.push(viewportId);
 			if (action === "scroll") actions.push(delta);
 			if (action === "text") {
-				if (text === "a") await new Promise((resolve) => setTimeout(resolve, 200));
+				if (text === "a") await resumeTyping.promise;
 				actions.push(text);
 			}
 			await route.continue();
 		};
 		await page.route(`${previewRoute}/app`, intercept);
-		await screen.press("a");
-		await screen.press("b");
-		await screen.press("c");
+		// Simulate a resize whose dimensions arrive before its picture while the first key is in flight.
+		const initial = await (await freshFrame).json();
+		const resumePicture = Promise.withResolvers();
+		try {
+			await screen.press("a");
+			await screen.press("b");
+			await screen.press("c");
+			let waiting = false;
+			await page.route(
+				/\/preview\/app\?version=/,
+				async (route) => {
+					if (waiting) {
+						await resumePicture.promise;
+						return route.continue();
+					}
+					waiting = true;
+					return route.fulfill({ json: { ...initial, version: 0, image: "", width: initial.width + 4 } });
+				},
+				{ times: 2 },
+			);
+			await app.getByText("Loading preview…", { exact: true }).waitFor();
+			assert.equal(await screen.and(page.locator(":focus")).count(), 1);
+		} finally {
+			resumePicture.resolve();
+			resumeTyping.resolve();
+		}
 		await page.waitForFunction(
 			() => document.querySelector('[aria-label="Interact with app"] img')?.alt.length === 3,
 		);
@@ -336,6 +362,12 @@ export async function checkLivePreview(browser) {
 		await screen.press("e");
 		await app.getByText("abcde", { exact: true }).waitFor();
 		assert.deepEqual(actions.slice(6), [48, "e"]);
+		const { viewportId } = initial;
+		assert.ok(viewportId > 0);
+		assert.deepEqual(
+			viewports,
+			actions.map(() => viewportId),
+		);
 		await page.unroute(`${previewRoute}/app`, intercept);
 		await button("Reload").click();
 		await app.getByText("Chosen app").waitFor();

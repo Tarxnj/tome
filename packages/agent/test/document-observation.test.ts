@@ -1,7 +1,7 @@
 import { createModels } from "@tome/ai";
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
-import { openNodeJsonlDatabase } from "@tome/spine/sqlite/jsonl/node";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
+import { openNodeJsonlDatabase } from "@tome/kit/sqlite/jsonl/node";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

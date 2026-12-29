@@ -10,8 +10,16 @@ import * as terminals from "../server/terminals.js";
 
 it("keeps a terminal read valid when the output limit splits a four-byte character", async () => {
 	const visible = "x".repeat(31999);
-	const enabled = vi.spyOn(terminals, "hasTmux").mockReturnValue(true);
-	const read = vi.spyOn(TerminalSessions.prototype, "read").mockResolvedValue(`🙂${visible}`);
+	const enabled = vi.spyOn(terminals, "hasNamedTerminals").mockReturnValue(true);
+	const read = vi.spyOn(TerminalSessions.prototype, "observe").mockResolvedValue({
+		cursor: { instance: "shell", offset: 32003 },
+		skipped: 0,
+		reset: false,
+		foreground: "shell",
+		columns: 110,
+		rows: 32,
+		text: `🙂${visible}`,
+	});
 	try {
 		const { server, faux } = await startServer();
 		const agentId = "agent-tome";
@@ -48,7 +56,34 @@ async function buildShell() {
 	return { server, api, dataDir, agentId, chat, defaultWorkspaceDir, original, open };
 }
 
-it.skipIf(!terminals.hasTmux())(
+it.skipIf(process.platform === "win32" || !terminals.hasNamedTerminals())(
+	"types initial input on open and sends editing keys before Enter",
+	async () => {
+		const { server, dataDir, faux } = await startServer();
+		const agentId = "agent-tome";
+		await server.db.updateAgent(agentId, { enabledTools: ["terminal"] });
+		const chat = await server.runtime.createChannel({ agentId, approvalMode: "auto_approve" });
+		const { defaultWorkspaceDir } = await server.db.getSettings();
+		const session = terminals.chatTerminals(dataDir, chat.id, defaultWorkspaceDir);
+		faux.setResponses([
+			fauxAssistantMessage([
+				fauxToolCall("terminal", { action: "open", text: "printf 'VALUE_%s\\n' abcX" }, { id: "initial" }),
+			]),
+			fauxAssistantMessage([fauxToolCall("terminal", { action: "send", key: "BSpace" }, { id: "erase" })]),
+			fauxAssistantMessage([fauxToolCall("terminal", { action: "send", key: "Enter" }, { id: "run" })]),
+			fauxAssistantMessage("Done"),
+		]);
+		try {
+			await server.runtime.sendMessage(chat.id, { content: "Open and edit a command in a named terminal." });
+			await waitFor(async () => !(await server.runtime.isChannelRunning(chat.id)) || undefined);
+			await expect.poll(() => session.read("main")).toMatch(/VALUE_abc(?:\n|$)/);
+		} finally {
+			for (const name of await session.list()) await session.close(name);
+		}
+	},
+);
+
+it.skipIf(!terminals.hasNamedTerminals())(
 	"routes shells by folder and closes them on chat deletion after a restart",
 	async () => {
 		const { server, api, dataDir, agentId, chat, defaultWorkspaceDir, original, open } = await buildShell();
@@ -58,7 +93,11 @@ it.skipIf(!terminals.hasTmux())(
 		const sibling = terminals.chatTerminals(dataDir, other.id, defaultWorkspaceDir);
 		const url = `/api/terminals?agentId=${agentId}&channelId=${chat.id}`;
 		const attached = async (scope: TerminalSessions, marker: "first" | "second") => {
-			await scope.send("build", `printf 'SCOPE_%s\\n' ${marker}`, "Enter");
+			await scope.send(
+				"build",
+				process.platform === "win32" ? `echo SCOPE_^${marker}` : `printf 'SCOPE_%s\\n' ${marker}`,
+				"Enter",
+			);
 			const socket = new WebSocket(
 				`${server.url.replace("http:", "ws:")}/ws/computers/${agentId}/terminal?channelId=${chat.id}&session=build`,
 				[`tome-token.${server.token}`],
@@ -106,7 +145,7 @@ it.skipIf(!terminals.hasTmux())(
 	},
 );
 
-it.skipIf(!terminals.hasTmux())("closes a shell that finishes starting after chat deletion", async () => {
+it.skipIf(!terminals.hasNamedTerminals())("closes a shell that finishes starting after chat deletion", async () => {
 	const { api, chat, original, open } = await buildShell();
 	const start = TerminalSessions.prototype.open;
 	let deleted: number | undefined;
@@ -128,38 +167,41 @@ it.skipIf(!terminals.hasTmux())("closes a shell that finishes starting after cha
 	}
 });
 
-it.skipIf(!terminals.hasTmux())("closes named shells only for the deleted chat after its checkout moves", async () => {
-	const { server, api, dataDir } = await startServer();
-	await server.db.updateAgent("agent-tome", { enabledTools: ["terminal"] });
-	const { id: agentId } = await server.db.createProject({
-		name: "Checkout",
-		projectMachine: "",
-		enabledTools: ["terminal"],
-	});
-	const chat = await server.runtime.createChannel({ agentId });
-	const other = await server.runtime.createChannel({ agentId });
-	const folder = join(dataDir, "checkout");
-	await mkdir(join(folder, ".git"), { recursive: true });
-	for (const row of [chat, other])
-		await server.db.sqlite.run("INSERT INTO tome_app_checkouts VALUES(?,?,?)", row.id, folder, "review");
-	const selected = terminals.chatTerminals(dataDir, chat.id, folder);
-	const sibling = terminals.chatTerminals(dataDir, other.id, folder);
-	try {
-		await selected.open("build");
-		await selected.open("tasks");
-		await sibling.open("build");
-		const url = `/api/terminals?agentId=${agentId}&channelId=${chat.id}`;
-		expect((await api(url)).data).toEqual(["build", "tasks"]);
-		await rename(folder, join(dataDir, "moved"));
-		expect((await api(`/api/channels/${chat.id}`, { method: "DELETE" })).status).toBe(200);
-		expect(await selected.list()).toEqual([]);
-		expect(await sibling.list()).toEqual(["build"]);
-	} finally {
-		for (const scope of [selected, sibling]) for (const name of await scope.list()) await scope.close(name);
-	}
-});
+it.skipIf(!terminals.hasNamedTerminals())(
+	"closes named shells only for the deleted chat after its checkout moves",
+	async () => {
+		const { server, api, dataDir } = await startServer();
+		await server.db.updateAgent("agent-tome", { enabledTools: ["terminal"] });
+		const { id: agentId } = await server.db.createProject({
+			name: "Checkout",
+			projectMachine: "",
+			enabledTools: ["terminal"],
+		});
+		const chat = await server.runtime.createChannel({ agentId });
+		const other = await server.runtime.createChannel({ agentId });
+		const folder = join(dataDir, "checkout");
+		await mkdir(join(folder, ".git"), { recursive: true });
+		for (const row of [chat, other])
+			await server.db.sqlite.run("INSERT INTO tome_app_checkouts VALUES(?,?,?)", row.id, folder, "review");
+		const selected = terminals.chatTerminals(dataDir, chat.id, folder);
+		const sibling = terminals.chatTerminals(dataDir, other.id, folder);
+		try {
+			await selected.open("build");
+			await selected.open("tasks");
+			await sibling.open("build");
+			const url = `/api/terminals?agentId=${agentId}&channelId=${chat.id}`;
+			expect((await api(url)).data).toEqual(["build", "tasks"]);
+			await rename(folder, join(dataDir, "moved"));
+			expect((await api(`/api/channels/${chat.id}`, { method: "DELETE" })).status).toBe(200);
+			expect(await selected.list()).toEqual([]);
+			expect(await sibling.list()).toEqual(["build"]);
+		} finally {
+			for (const scope of [selected, sibling]) for (const name of await scope.list()) await scope.close(name);
+		}
+	},
+);
 
-it.skipIf(!terminals.hasTmux())(
+it.skipIf(!terminals.hasNamedTerminals())(
 	"closes shells in a deleted project without touching sibling projects in the same folder",
 	async () => {
 		const { server, api, dataDir } = await startServer();
@@ -189,7 +231,7 @@ it.skipIf(!terminals.hasTmux())(
 	},
 );
 
-it.skipIf(!terminals.hasTmux())("keeps a deletion final if the terminal server is unavailable", async () => {
+it.skipIf(!terminals.hasNamedTerminals())("keeps a deletion final if the terminal server is unavailable", async () => {
 	const { server, api } = await startServer();
 	const { id } = await server.runtime.createChannel({ agentId: "agent-tome" });
 	const list = vi.spyOn(TerminalSessions.prototype, "list").mockRejectedValueOnce(new Error("private server path"));

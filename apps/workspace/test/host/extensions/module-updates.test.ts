@@ -8,9 +8,10 @@ import { useChatHost } from "../../support/chat-host.js";
 import { toolTurn } from "../../support/tool-turn.js";
 import { ModuleStore } from "../../../src/extensions/module-store.js";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { launchLocalSession, type SessionLauncher, type SessionProcess } from "../../../src/workers/session-workers.js";
 import { createTomeServer } from "../../../src/http/http-server.js";
 
-async function library(importPath = "./version.ts", sessionWorkers = false) {
+async function library(importPath = "./version.ts", workers: boolean | SessionLauncher = false) {
 	const dataDir = await mkdtemp(join(tmpdir(), "tome-updates-"));
 	const file = join(dataDir, "counter.ts");
 	const version = join(dataDir, "version.ts");
@@ -27,7 +28,19 @@ async function library(importPath = "./version.ts", sessionWorkers = false) {
 	const write = (n: number) => writeFile(version, `export const revision: string = "${n}"`);
 	await write(1);
 	const open = () =>
-		createTomeServer({ port: 0, dataDir, offeredExtensions: [file], webDistDir: null, sessionWorkers });
+		createTomeServer({
+			port: 0,
+			dataDir,
+			offeredExtensions: [file],
+			webDistDir: null,
+			...(typeof workers === "function"
+				? {
+						appExtensions: [
+							{ name: "observer", apiVersion: 1, version: "1", start: () => ({}), launchSession: workers },
+						],
+					}
+				: { sessionWorkers: workers }),
+		});
 	let host = await open();
 	onTestFinished(async () => {
 		await host.close();
@@ -444,10 +457,9 @@ describe("Chat-created modules", () => {
 });
 
 it("publishes an approved TypeScript catalog to an authenticated client outside a checkout", async () => {
-	const { once } = await import("node:events");
-	const { WebSocket } = await import("ws");
+	const { connectHostObjects } = await import("../../support/host-objects.js");
 	const { Type } = await import("typebox");
-	const { defineObject, connectObjects, openObject, socketChannel } = await import("@tome/spine/objects");
+	const { defineObject, openObject } = await import("@tome/kit/objects");
 	const reports = defineObject({
 		name: "reports.available",
 		version: 1,
@@ -475,9 +487,7 @@ it("publishes an approved TypeScript catalog to an authenticated client outside 
 	}
 	await write("April");
 	await f.install();
-	const socket = new WebSocket(`${f.host.url.replace("http://", "ws://")}/ws/objects`, [`tome-token.${f.host.token}`]);
-	await once(socket, "open", { signal: AbortSignal.timeout(3000) });
-	const link = connectObjects(socketChannel(socket));
+	const link = await connectHostObjects(f.host);
 	try {
 		const list = await openObject(link, reports, null);
 		expect(list.getSnapshot()).toEqual({ status: "ready", value: ["April"] });
@@ -490,6 +500,47 @@ it("publishes an approved TypeScript catalog to an authenticated client outside 
 		link.close();
 	}
 });
+
+it("holds a conversation worker only while a permitted prompt cache is warm", async () => {
+	let worker: SessionProcess | undefined;
+	const f = await library(undefined, (id, host) => {
+		worker = launchLocalSession(id, host);
+		return worker;
+	});
+	// Large simulated cache-write price makes a short test prompt eligible without a paid provider.
+	await writeFile(
+		f.file,
+		`import {definePlugin} from "@tome/server/v1";
+	import {fauxProvider,fauxAssistantMessage} from "@tome/ai";
+	const model=fauxProvider({provider:"plugin.recall",api:"anthropic-messages",models:[{
+		id:"custom",cost:{input:1000,output:1,cacheRead:0.1,cacheWrite:1500}
+	}]});
+	model.getModel().promptCache={short:300};
+	model.setResponses([fauxAssistantMessage('Ready')]);
+	const provider={...model.provider,streamSimple(m,c,o){
+		void o?.onPayload?.({},m);
+		return model.provider.streamSimple(m,c,o);
+	}};
+	export default definePlugin({name:"recall",version:"1",agent:{providers:[provider]}});
+	`,
+	);
+	await f.install();
+	const { auth, db, runtime } = f.host;
+	const provider = "plugin.recall";
+	await auth.setPromptCache(provider, { retention: "short", warm: true });
+	await db.updateSettings({ defaultProvider: provider, defaultModel: "custom", onboardingCompleted: true });
+	const { id } = await runtime.createChannel({ agentId: "agent-tome" });
+	await runtime.sendMessage(id, { content: "Review this. ".repeat(500) });
+	await expect
+		.poll(async () => (await runtime.getChannelDetail(id))?.messages.at(-1)?.content, {
+			timeout: 20000,
+			interval: 100,
+		})
+		.toBe("Ready");
+	await expect.poll(() => worker?.idleUntil).toBeGreaterThan(Date.now());
+	await auth.setPromptCache(provider, { retention: "none", warm: false });
+	await expect.poll(() => worker?.idleUntil).toBe(0);
+}, 30000);
 
 it("offers plugin providers in Connect AI and switches a real chat worker with the reviewed revision", async () => {
 	const f = await library(undefined, true);

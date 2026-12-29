@@ -1,9 +1,9 @@
-import { notifyObserver } from "@tome/spine/observer";
+import { notifyObserver } from "@tome/kit/observer";
 import { createHash } from "node:crypto";
 import { type FSWatcher, watch } from "node:fs";
 import { lstat, readdir, readFile, readlink, stat, statfs } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import type { Context } from "@tome/spine/context";
+import type { Context } from "@tome/kit/context";
 import { FileError, toError, type FileWatcher, type FileChange, type WatchTarget } from "../execution-env.ts";
 import { fileError } from "./file-operations.ts";
 

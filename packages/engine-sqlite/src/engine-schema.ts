@@ -1,4 +1,4 @@
-import type { SqliteMigration } from "@tome/spine/sqlite";
+import type { SqliteMigration } from "@tome/kit/sqlite";
 
 export function engineMigrations(p: string): readonly SqliteMigration[] {
 	return [
@@ -144,6 +144,15 @@ export function engineMigrations(p: string): readonly SqliteMigration[] {
 			statements: [
 				`ALTER TABLE ${p}runs ADD COLUMN definition_revision TEXT`,
 				`ALTER TABLE ${p}runs ADD COLUMN waiting_activities_json TEXT`,
+			],
+		},
+		{
+			version: 10,
+			statements: [
+				`CREATE TABLE ${p}run_sessions (name TEXT PRIMARY KEY, token TEXT NOT NULL) STRICT`,
+				`ALTER TABLE ${p}runs ADD COLUMN session_name TEXT`,
+				`CREATE INDEX ${p}runs_session ON ${p}runs (session_name, run_id)
+				 WHERE session_name IS NOT NULL AND status IN ('queued','running','suspended','completing')`,
 			],
 		},
 	];

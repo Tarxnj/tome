@@ -1,17 +1,17 @@
 import { isUtf8 } from "node:buffer";
 import { createHash } from "node:crypto";
-import { chatWidget, maxWidgetState, parseUiExtensionFile, widgetPageSize, type WidgetFile } from "@tome/shared";
-import { sqliteObject } from "@tome/spine/objects";
-import { HttpError } from "@tome/spine/http";
-import { mergeJson } from "@tome/spine/delta";
-import { parseJson, stringifyJson } from "@tome/spine/json";
+import { chatWidget, maxWidgetStateBytes, parseUiExtensionFile, widgetPageSize, type WidgetFile } from "@tome/shared";
+import { sqliteObject } from "@tome/kit/objects";
+import { HttpError } from "@tome/kit/http";
+import { mergeJson } from "@tome/kit/delta";
+import { jsonEqual, parseJson, stringifyJson } from "@tome/kit/json";
 import {
 	defineHistory,
 	DocumentConflict,
 	RevisionUnavailable,
 	type SqliteDatabase,
 	type SqliteExecutor,
-} from "@tome/spine/sqlite";
+} from "@tome/kit/sqlite";
 import type { AppContext, HostSession } from "../../../src/extensions/app-registry.js";
 
 const retain = 32;
@@ -95,6 +95,7 @@ async function previousState(sql: SqliteExecutor, target: Target) {
 }
 
 function state(json: string) {
+	if (Buffer.byteLength(json) > maxWidgetStateBytes) throw new HttpError(413, "Widget state is too large.");
 	try {
 		return parseJson(json);
 	} catch {
@@ -102,7 +103,14 @@ function state(json: string) {
 	}
 }
 
-async function saveFrame(sql: SqliteExecutor, id: string, expected: number, json: string, previous?: string) {
+async function saveFrame(
+	sql: SqliteExecutor,
+	id: string,
+	expected: number,
+	json: string,
+	previous?: string,
+	retry = false,
+) {
 	const proposal = state(json);
 	if (previous === undefined) return history.append(sql, id, expected, json);
 	const base = state(previous);
@@ -110,15 +118,21 @@ async function saveFrame(sql: SqliteExecutor, id: string, expected: number, json
 	const revision = current?.revision ?? 0;
 	const distance = revision - expected;
 	if (distance < 0 || distance >= retain) throw new DocumentConflict(id);
-	if (distance && (await history.list(sql, id, { limit: distance })).some((row) => row.restored !== null))
-		throw new DocumentConflict(id);
+	const newer = distance ? await history.list(sql, id, { limit: distance }) : [];
+	if (newer.some((row) => row.restored !== null)) throw new DocumentConflict(id);
 	const stored = current?.value ?? "{}";
-	if (stored === previous) return history.append(sql, id, revision, json);
+	if (!distance && stored === previous) return history.append(sql, id, revision, json);
 	// The frame may have saved its own edits without seeing another frame's changes.
-	const combined = mergeJson(base, proposal, state(stored));
+	const currentValue = state(stored);
+	const combined = mergeJson(base, proposal, currentValue, { overlap: retry ? "coalesce" : "reject" });
 	if (combined === undefined) throw new DocumentConflict(id);
+	if (retry && jsonEqual(combined, currentValue)) return revision;
+	for (const row of newer.slice(1)) {
+		const prior = await history.read(sql, id, row.revision);
+		if (!prior || mergeJson(base, proposal, state(prior.value)) === undefined) throw new DocumentConflict(id);
+	}
 	const next = stringifyJson(combined);
-	if (next.length > maxWidgetState) throw new DocumentConflict(id);
+	if (Buffer.byteLength(next) > maxWidgetStateBytes) throw new DocumentConflict(id);
 	return history.append(sql, id, revision, next);
 }
 
@@ -130,6 +144,24 @@ async function save(write: Promise<number>) {
 		if (error instanceof RevisionUnavailable) throw new HttpError(404, "This revision is no longer available.");
 		throw error;
 	}
+}
+
+export async function readWidgetState(sql: SqliteExecutor, id: string) {
+	const current = await history.read(sql, id);
+	return { revision: current?.revision ?? 0, json: current?.value ?? "{}" };
+}
+
+/** Keep idle sync and pointer moves independent of the document size. */
+export async function widgetChanges(sql: SqliteExecutor, id: string, known?: number) {
+	if (known !== undefined) {
+		const [latest] = await history.list(sql, id, { limit: 1 });
+		if ((latest?.revision ?? 0) === known) return { revision: known };
+	}
+	return readWidgetState(sql, id);
+}
+
+export function saveWidgetState(sql: SqliteExecutor, id: string, expected: number, json: string, previous: string) {
+	return save(saveFrame(sql, id, expected, json, previous, true));
 }
 
 export function widgetObject(db: SqliteDatabase, objects: AppContext["objects"], events: AppContext["events"]) {

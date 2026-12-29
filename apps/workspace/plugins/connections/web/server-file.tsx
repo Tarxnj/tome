@@ -35,7 +35,7 @@ export function ServerFile({ choose }: { choose: (server: McpFileServer) => void
 				accept=".json,application/json"
 				aria-label={t("Choose mcp.json")}
 				disabled={reading}
-				className="block w-full text-xs text-muted-foreground file:mr-2 file:cursor-pointer file:rounded-md file:bg-secondary file:px-3 file:py-2 file:font-medium file:text-foreground"
+				className="block w-full text-xs text-muted-foreground file:me-2 file:cursor-pointer file:rounded-md file:bg-secondary file:px-3 file:py-2 file:font-medium file:text-foreground"
 				onChange={(e) => {
 					const file = e.target.files?.[0];
 					if (file) void load(file);

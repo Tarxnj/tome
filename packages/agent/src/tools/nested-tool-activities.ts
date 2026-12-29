@@ -10,7 +10,7 @@ import {
 	type NestedToolStepResult,
 	type AgentActivityMap,
 } from "../execution/workflow-steps.ts";
-import { cloneJson, copyJson } from "@tome/spine/json";
+import { cloneJson, copyJson } from "@tome/kit/json";
 import { conversationId as parseConversationId } from "../conversations/record-ids.ts";
 import type { ActivityHost } from "../runtime/activity-host.ts";
 import { gateMemoKey } from "./nested-subject.ts";

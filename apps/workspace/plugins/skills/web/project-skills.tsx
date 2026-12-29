@@ -1,4 +1,4 @@
-import { useLabels } from "@/lib/language";
+import { RichLabel, useLabels } from "@/lib/language";
 import { ProjectSkillSchema, type Agent, type ProjectSkill } from "@tome/shared";
 import { Type } from "typebox";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -31,8 +31,10 @@ export function ProjectSkills({ agents }: { agents: Agent[] }) {
 		<details className="rounded-xl border border-border p-4 text-sm" onToggle={(e) => setOpen(e.currentTarget.open)}>
 			<summary className="cursor-pointer font-medium">{t("Project skills")}</summary>
 			<p className="my-3 text-muted-foreground">
-				{t("Review local")} <code>.agents/skills</code>{" "}
-				{t("files before the agent can find them. Changes need a fresh review.")}
+				<RichLabel
+					message="Review local {path} files before the agent can find them. Changes need a fresh review."
+					parts={{ path: <code dir="ltr">.agents/skills</code> }}
+				/>
 			</p>
 			<div className="flex items-center gap-2">
 				<select

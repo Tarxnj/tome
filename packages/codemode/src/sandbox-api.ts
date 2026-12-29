@@ -1,6 +1,7 @@
 export { toCodemodeIdentifier } from "./identifier.ts";
 export {
 	CodemodeSandboxBase,
+	codemodeLimits,
 	DEFAULT_CODEMODE_MEMORY_LIMIT_BYTES,
 	DEFAULT_CODEMODE_TIMEOUT_MS,
 } from "./vm-execution.ts";

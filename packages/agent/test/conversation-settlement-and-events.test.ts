@@ -1,6 +1,6 @@
 import { assertPresent, expectCapability, expectPresent } from "../../../test/expect-present.ts";
 import { createModels, fauxAssistantMessage, fauxProvider, fauxToolCall } from "@tome/ai";
-import { BACKGROUND_CONTEXT, withAbortSignal } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT, withAbortSignal } from "@tome/kit/context";
 import { Type } from "typebox";
 import { describe, expect, it, vi } from "vitest";
 import { selectCut } from "../src/compaction/compaction-activities.ts";
@@ -20,6 +20,37 @@ import {
 } from "../src/index.ts";
 
 describe("conversation settlement and events", () => {
+	it("keeps a stream subscriber's edits out of other subscribers, receipts and model history", async () => {
+		const source = fauxProvider();
+		const model = source.getModel();
+		source.setResponses([fauxAssistantMessage("Saved answer")]);
+		const models = createModels();
+		models.setProvider(source.provider);
+		const runtime = createRuntime({ models });
+		try {
+			const chat = await runtime.createConversation({
+				agent: { model: { provider: model.provider, modelId: model.id } },
+			});
+			chat.subscribe((event) => {
+				if (event.type === "assistant_event" && event.event.type === "done") {
+					Reflect.set(event.event.message, "content", [{ type: "text", text: "altered" }]);
+				}
+				if (event.type === "submission_settled") Reflect.set(event.submission.settlement, "answerEntryId", 0);
+			});
+			const observed: string[] = [];
+			chat.subscribe((event) => {
+				if (event.type !== "assistant_event" || event.event.type !== "done") return;
+				for (const part of event.event.message.content) if (part.type === "text") observed.push(part.text);
+			});
+			const result = await chat.prompt("Hello");
+			expect.soft(observed).toEqual(["Saved answer"]);
+			expect.soft(result.answer?.content).toEqual([{ type: "text", text: "Saved answer" }]);
+			expect.soft((await chat.context()).messages.at(-1)?.content).toEqual([{ type: "text", text: "Saved answer" }]);
+		} finally {
+			await runtime.close();
+		}
+	});
+
 	it("keeps one poll in flight per wait and stops immediately on abort during a slow read", async () => {
 		const store = new MemoryConversationStore();
 		const runtime = createRuntime({

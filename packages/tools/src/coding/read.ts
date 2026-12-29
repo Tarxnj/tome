@@ -1,12 +1,6 @@
 import { defineTool, type ToolDiagnostic, type ToolExecutionApi, type ToolExecutionResult } from "@tome/agent";
-import type { Context } from "@tome/spine/context";
-import {
-	DEFAULT_MAX_BYTES,
-	DEFAULT_MAX_LINES,
-	formatSize,
-	truncateHeadOf,
-	type TruncationResult,
-} from "@tome/spine/output";
+import type { Context } from "@tome/kit/context";
+import { type TruncationOptions, formatSize, truncateHeadOf, type TruncationResult } from "@tome/kit/output";
 import { type BinaryReader, type FileInfo, getOrThrow, rangeDecoder, startsWithBom } from "@tome/environments";
 import {
 	base64Length,
@@ -20,8 +14,9 @@ import {
 	type ImageProcessor,
 } from "@tome/images";
 import { type Static, Type } from "typebox";
+import { previewSize, textLimits } from "./text-limits.ts";
 import { requireEnv } from "./require-environment.ts";
-import { resolveReadToolPath } from "./tool-paths.ts";
+import { resolveReadToolPath, type FileToolOptions } from "./tool-paths.ts";
 
 const parameters = Type.Object({
 	path: Type.String({ description: "File to inspect, relative to the workspace or absolute." }),
@@ -39,7 +34,7 @@ export type ReadToolDetails = {
 	/** The model used for this read, for UI display without changing later model requests. */
 	imageUnsupportedByModel?: string;
 };
-export type ReadToolOptions = { readonly images?: ImageProcessor };
+export type ReadToolOptions = FileToolOptions & TruncationOptions & { readonly images?: ImageProcessor };
 const integer = (value: number): number => (Number.isNaN(value) ? 0 : Math.trunc(value));
 
 function sourceBytesShown(bytes: Uint8Array, text: string, outputBytes: number): number {
@@ -60,6 +55,7 @@ async function readText(
 	reader: BinaryReader,
 	{ size: fileSize, path }: FileInfo,
 	{ offset, limit }: ReadToolInput,
+	limits: Required<TruncationOptions>,
 	context: Context,
 ): Promise<ReadResult | Error> {
 	const start = integer(offset ? Math.max(0, offset - 1) : 0);
@@ -90,19 +86,19 @@ async function readText(
 		bytes: empty ? 0 : scan.selectedBytes,
 	};
 	// Allow for a three-byte BOM, three pending UTF-8 bytes and two bytes beyond the display limit.
-	const length = Math.min(scan.end - scan.start, DEFAULT_MAX_BYTES + 8);
+	const length = Math.min(scan.end - scan.start, limits.maxBytes + 8);
 	const prefix = empty ? new Uint8Array() : getOrThrow(await reader.read(scan.start, length, context));
 	const bom = scan.start === 0 && startsWithBom(prefix) ? 3 : 0;
 	const bytes = prefix.subarray(bom);
 	const head = rangeDecoder().decode(bytes, { stream: length < scan.end - scan.start });
-	const { content, ...truncation } = truncateHeadOf(head, totals);
+	const { content, ...truncation } = truncateHeadOf(head, totals, limits);
 	const diagnostics: ToolDiagnostic[] = [];
 	let text = content;
 	let details: ReadToolDetails | undefined;
 	const displayStart = start + 1;
 	if (truncation.firstLineExceedsLimit) {
 		const source = `'${path.replaceAll("'", "'\\''")}'`;
-		const { read, written } = new TextEncoder().encodeInto(head, new Uint8Array(DEFAULT_MAX_BYTES));
+		const { read, written } = new TextEncoder().encodeInto(head, new Uint8Array(limits.maxBytes));
 		text = head.slice(0, read);
 		const end = sourceBytesShown(bytes, text, written);
 		const lineBytes = scan.firstLineEnd - scan.start - bom;
@@ -110,7 +106,7 @@ async function readText(
 		diagnostics.push({
 			severity: "warn",
 			code: "truncated",
-			message: `Line ${displayStart} is ${lineBytes} bytes. Showing the first ${end} bytes within the ${formatSize(DEFAULT_MAX_BYTES)} limit. Use bash: sed -n '${displayStart}p' < ${source} | tail -c +${end + bom + 1}`,
+			message: `Line ${displayStart} is ${lineBytes} bytes. Showing the first ${end} bytes within the ${formatSize(limits.maxBytes)} limit. Use bash: sed -n '${displayStart}p' < ${source} | tail -c +${end + bom + 1}`,
 		});
 	} else if (truncation.truncated) {
 		const last = displayStart + truncation.outputLines - 1;
@@ -118,7 +114,7 @@ async function readText(
 		diagnostics.push({
 			severity: "info",
 			code: "truncated",
-			message: `Showing lines ${displayStart}-${last} of ${count}${truncation.truncatedBy === "lines" ? "" : ` (${formatSize(DEFAULT_MAX_BYTES)} limit)`}.${last < count ? ` Use offset=${last + 1} to continue.` : ""}`,
+			message: `Showing lines ${displayStart}-${last} of ${count}${truncation.truncatedBy === "lines" ? "" : ` (${formatSize(limits.maxBytes)} limit)`}.${last < count ? ` Use offset=${last + 1} to continue.` : ""}`,
 		});
 	} else if (limit !== undefined && start + selected < count) {
 		const nextOffset = start + selected;
@@ -190,16 +186,18 @@ async function readImage(
 }
 
 export function createReadTool(options: ReadToolOptions = {}) {
+	const limits = textLimits(options);
 	const formats = options.images === undefined ? "jpg, png, gif, webp" : "jpg, png, gif, webp, bmp";
 	return defineTool<typeof parameters, ReadToolDetails, never, typeof structuredResult>({
 		name: "read",
-		description: `Inspect text or attach an image (${formats}). Each text page holds up to ${DEFAULT_MAX_LINES} lines or ${DEFAULT_MAX_BYTES / 1024} KiB, whichever comes first. Set offset and limit to select lines. Continue at the next offset when more remains.`,
+		outputLimits: limits,
+		description: `Inspect text or attach an image (${formats}). Each text page holds up to ${limits.maxLines} lines or ${previewSize(limits.maxBytes)}, whichever comes first. Set offset and limit to select lines. Continue at the next offset when more remains.`,
 		parameters,
 		structuredOutputSchema: structuredResult,
 		async execute(args, api, context) {
 			const requestedPath = args.path;
 			const env = requireEnv(api);
-			const path = await resolveReadToolPath(env, requestedPath, context);
+			const path = await resolveReadToolPath(env, requestedPath, context, options);
 			const reader = getOrThrow(await env.openBinaryReader(path, undefined, context));
 			try {
 				for (let attempt = 0; ; attempt++) {
@@ -210,7 +208,7 @@ export function createReadTool(options: ReadToolOptions = {}) {
 					});
 					const result =
 						mimeType === undefined
-							? await readText(reader, before, args, context)
+							? await readText(reader, before, args, limits, context)
 							: await readImage(reader, before, requestedPath, mimeType, options.images, api, context);
 					const after = getOrThrow(await reader.info(context));
 					if (before.size === after.size && before.mtimeMs === after.mtimeMs) {

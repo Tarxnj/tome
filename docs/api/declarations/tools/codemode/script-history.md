@@ -24,7 +24,7 @@ export type CodemodeNestedCall = {
 };
 ```
 
-Referenced declarations: [`JsonObject`](../../spine/json.md#symbol-jsonobject), [`JsonValue`](../../spine/json.md#symbol-jsonvalue).
+Referenced declarations: [`JsonObject`](../../kit/json.md#symbol-jsonobject), [`JsonValue`](../../kit/json.md#symbol-jsonvalue).
 
 ## Symbol `CodemodeToolDetails`
 

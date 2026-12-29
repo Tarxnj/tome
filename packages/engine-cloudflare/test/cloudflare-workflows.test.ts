@@ -2,7 +2,7 @@ import { checkInvalidOutput, outcomes } from "../../../test/workflow-results.ts"
 import { checkCheckpointFailure, reviewTask } from "../../../test/checkpoint-failure.ts";
 import { checkRunSnapshot, starts, snapshotDefinitions } from "../../../test/run-snapshots.ts";
 import { expectCapability, expectPresent } from "../../../test/expect-present.ts";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import assert from "node:assert/strict";
 import { createRuntime, defineAgent, defineSignal, readTaskGraph } from "@tome/agent";
 import { createModels, fauxAssistantMessage, fauxProvider, fauxText, Type } from "@tome/ai";

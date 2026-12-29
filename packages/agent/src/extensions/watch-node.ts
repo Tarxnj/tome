@@ -1,4 +1,4 @@
-import { loadModule, watchModules } from "@tome/spine/plugins/node";
+import { loadModule, watchModules } from "@tome/kit/plugins/node";
 import type { Extension, Registry } from "./agent-extension.ts";
 import type { ToolRegistration } from "../tools/tool-execution.ts";
 import {

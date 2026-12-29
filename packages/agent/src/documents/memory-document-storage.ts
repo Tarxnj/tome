@@ -2,6 +2,7 @@ import { compareRecordKeys } from "@tome/core/engine";
 import { documentFork } from "./fork-documents.ts";
 import { type ConversationId, validateStorageKey } from "../conversations/record-ids.ts";
 import {
+	captureDocumentPage,
 	checkedBody,
 	checkedSequence,
 	detachedDocument,
@@ -13,6 +14,7 @@ import {
 import type {
 	DocumentBody,
 	DocumentIdentity,
+	DocumentKeyPage,
 	DocumentQuery,
 	DocumentScope,
 	DocumentStorage,
@@ -72,13 +74,24 @@ export class MemoryDocumentStorage implements DocumentStorage {
 		const record = sequence === undefined ? current : versions?.findLast((item) => item.sequence <= sequence);
 		return record === undefined ? undefined : detachedDocument(record);
 	}
+	async scanPage(request: DocumentKeyPage) {
+		const { scope, name, ...page } = captureDocumentPage(request);
+		return this.#scan({ scope, name }, page);
+	}
 	async scan(query: DocumentQuery = {}): Promise<readonly StoredDocument[]> {
+		return this.#scan(query);
+	}
+	#scan(query: DocumentQuery, page?: Pick<DocumentKeyPage, "after" | "limit">) {
 		this.#context.check();
 		if (query.scope !== undefined) documentScopeId(query.scope);
 		if (query.name !== undefined) validateStorageKey(query.name, "Document name");
 		const results = [...this.#versions.values()].flatMap((versions) => {
 			const record = versions.at(-1);
-			return record && matchesDocument(record, query) ? [detachedDocument(record)] : [];
+			return record &&
+				matchesDocument(record, query) &&
+				(page?.after === undefined || compareRecordKeys(record.identity.key, page.after) > 0)
+				? [record]
+				: [];
 		});
 		results.sort((left, right) => {
 			const a = left.identity,
@@ -90,7 +103,8 @@ export class MemoryDocumentStorage implements DocumentStorage {
 				compareRecordKeys(a.key, b.key)
 			);
 		});
-		return results;
+		if (page && results.length > page.limit) results.length = page.limit;
+		return results.map(detachedDocument);
 	}
 	mutate<T>(
 		address: DocumentIdentity,

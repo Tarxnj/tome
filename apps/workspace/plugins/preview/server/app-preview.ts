@@ -2,21 +2,22 @@ import { killProcessGroup } from "../../../src/process-group.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { Type } from "typebox";
 import { imageDimensions } from "@tome/images";
-import { isRecord } from "@tome/spine/json";
-import { randomUUID } from "node:crypto";
+import { isRecord } from "@tome/kit/json";
+import { randomInt, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type AppFrame, type PreviewInput, type PreviewAction, PreviewActionSchema, previewLimits } from "@tome/shared";
 import { publishOutput, type PreviewTarget } from "./output-watcher.js";
 import type { TomeDb } from "../../../src/storage/database.js";
-import { type ApiRequest, HttpError, sendJson, parseSchema, readJsonBody } from "@tome/spine/http";
+import { type ApiRequest, HttpError, sendJson, parseSchema, readJsonBody } from "@tome/kit/http";
 import { findBrowserBinary, launchChromiumPage } from "../../computer/server/chromium-page.js";
 import { forwardForPreview } from "../../execution/server/routes.js";
 import { spawnDevServer } from "./dev-server.js";
 import { resolvePreviewEntry, servePreviewAssets } from "./preview-assets.js";
 
 type Launch = Extract<PreviewAction, { action: "start" | "forward" }>;
+class StaleInput extends HttpError {}
 const expired = () => new HttpError(404, "This preview has ended. Start it again.");
 async function openViewer(
 	db: TomeDb,
@@ -337,6 +338,8 @@ async function openViewer(
 			},
 			async input(input: PreviewAction) {
 				ensureCurrent();
+				if (input.action !== "fit" && "viewportId" in input && input.viewportId !== frame.viewportId)
+					throw new StaleInput(409, "The preview changed. Check the current view before sending input.");
 				switch (input.action) {
 					case "reload":
 						await send("Page.navigate", { url });
@@ -411,7 +414,7 @@ export function appPreviews(db: TomeDb, target: PreviewTarget) {
 	const sessions = new Map<string, Session>();
 	const pending = new Set<{ id: string }>();
 	const closing = new Map<string, Promise<void>>();
-	let version = 0;
+	let version = randomInt(1, 2 ** 48);
 	const nextVersion = () => ++version;
 	async function lookup(id: string, req?: ApiRequest["req"]) {
 		const request = { id };
@@ -473,7 +476,7 @@ export function appPreviews(db: TomeDb, target: PreviewTarget) {
 			if (session !== sessions.get(id)) throw expired();
 			return await run(viewer);
 		} catch (error) {
-			if (sessions.get(id) === session) await stop(id);
+			if (!(error instanceof StaleInput) && sessions.get(id) === session) await stop(id);
 			throw error;
 		}
 	}

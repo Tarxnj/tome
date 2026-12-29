@@ -2,10 +2,10 @@ import { detectSupportedImageMimeType, imageDimensions } from "@tome/images";
 import type { ImageContent } from "@tome/ai";
 import { modelImage } from "@tome/shared";
 import type { TomeDb } from "../../../src/storage/database.js";
-import { readStableFile } from "@tome/spine/files";
+import { readStableFile } from "@tome/kit/files";
 import { saveAttachments, sharedFile } from "../../attachments/server/save-attachment.js";
 
-const byteLimit = 20 * 1024 * 1024;
+export const modelImageByteLimit = 20 * 1024 * 1024;
 const extensions = new Map([
 	["image/png", "png"],
 	["image/jpeg", "jpg"],
@@ -13,7 +13,7 @@ const extensions = new Map([
 	["image/webp", "webp"],
 ]);
 
-function checkedFormat(data: Buffer, mime: string) {
+export function checkedFormat(data: Buffer, mime: string) {
 	const type = mime.toLowerCase() === "image/jpg" ? "image/jpeg" : mime.toLowerCase();
 	const ext = extensions.get(type);
 	const size = imageDimensions(data, type);
@@ -31,7 +31,7 @@ function checkedFormat(data: Buffer, mime: string) {
 
 export async function referenceImages(db: TomeDb, channelId: string, ids: readonly string[] = []) {
 	const images: ImageContent[] = [];
-	let remaining = byteLimit;
+	let remaining = modelImageByteLimit;
 	for (const id of ids) {
 		const file = await db.getAttachment(id);
 		if (!file || file.channelId !== channelId || !modelImage(file.mimeType))
@@ -48,7 +48,7 @@ export async function referenceImages(db: TomeDb, channelId: string, ids: readon
 
 export async function storeImages(db: TomeDb, channelId: string, images: ImageContent[]) {
 	if (images.length < 1 || images.length > 8) throw new Error("Expected one to eight images.");
-	let remaining = byteLimit;
+	let remaining = modelImageByteLimit;
 	const files = images.map(({ data: body, mimeType }, index) => {
 		if (body.length > Math.ceil(remaining / 3) * 4) throw new Error("Images exceed 20 MB.");
 		const data = Buffer.from(body, "base64");

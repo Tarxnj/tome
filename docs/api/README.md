@@ -6,15 +6,15 @@ Entrypoint tables list importable names. Declaration pages also contain supporti
 
 | Package | Entrypoints | Reference |
 | --- | --- | --- |
-| `@tome/telemetry` | 5 | [API](telemetry/README.md) |
-| `@tome/spine` | 43 | [API](spine/README.md) |
+| `@tome/telemetry` | 6 | [API](telemetry/README.md) |
+| `@tome/kit` | 48 | [API](kit/README.md) |
 | `@tome/core` | 2 | [API](core/README.md) |
 | `@tome/ai` | 206 | [API](ai/README.md) |
 | `@tome/codemode` | 6 | [API](codemode/README.md) |
 | `@tome/environments` | 3 | [API](environments/README.md) |
 | `@tome/tunnel` | 2 | [API](tunnel/README.md) |
 | `@tome/images` | 4 | [API](images/README.md) |
-| `@tome/agent` | 14 | [API](agent/README.md) |
+| `@tome/agent` | 15 | [API](agent/README.md) |
 | `@tome/tables` | 2 | [API](tables/README.md) |
 | `@tome/engine-sqlite` | 2 | [API](engine-sqlite/README.md) |
 | `@tome/engine-postgres` | 2 | [API](engine-postgres/README.md) |
@@ -22,10 +22,11 @@ Entrypoint tables list importable names. Declaration pages also contain supporti
 | `@tome/browser` | 3 | [API](browser/README.md) |
 | `@tome/mcp` | 6 | [API](mcp/README.md) |
 | `@tome/tools` | 6 | [API](tools/README.md) |
+| `@tome/evals` | 2 | [API](evals/README.md) |
 
 ## Coverage
 
-307 entrypoints expose 3202 named export bindings. The reference contains 2458 declarations and 2498 class and interface member signatures. [Machine-readable inventory](coverage.json).
+316 entrypoints expose 3492 named export bindings. The reference contains 2747 declarations and 2997 class and interface member signatures. [Machine-readable inventory](coverage.json).
 
 Availability distinguishes JavaScript values from TypeScript types. A class or enum has both forms. Function overloads and inferred return types come from the compiler's declaration output. Class declarations omit private members. TypeBox declarations retain their [dependency license](declarations/dependencies/typebox/LICENSE).
 

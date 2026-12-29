@@ -1,4 +1,4 @@
-import type { Context } from "@tome/spine/context";
+import type { Context } from "@tome/kit/context";
 import type { Result } from "./result.ts";
 
 export type FileKind = "file" | "directory" | "symlink";
@@ -133,6 +133,8 @@ export interface FileSystem {
 		options: { noFollow?: boolean } | undefined,
 		context: Context,
 	): Promise<Result<BinaryReader, FileError>>;
+	/** Publish the complete contents only if the path does not exist. Return false on collision. */
+	createFile?(path: string, content: string | Uint8Array, context: Context): Promise<Result<boolean, FileError>>;
 	writeFile(path: string, content: string | Uint8Array, context: Context): Promise<Result<void, FileError>>;
 	appendFile(path: string, content: string | Uint8Array, context: Context): Promise<Result<void, FileError>>;
 	truncateFile(path: string, size: number, context: Context): Promise<Result<void, FileError>>;

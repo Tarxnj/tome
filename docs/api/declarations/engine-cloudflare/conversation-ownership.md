@@ -116,4 +116,4 @@ Kind: function.
 export declare function openCloudflareOwnership(db: SqliteDatabase): Promise<CloudflareOwnership>;
 ```
 
-Referenced declarations: [`CloudflareOwnership`](conversation-ownership.md#symbol-cloudflareownership), [`SqliteDatabase`](../spine/sqlite/database.md#symbol-sqlitedatabase).
+Referenced declarations: [`CloudflareOwnership`](conversation-ownership.md#symbol-cloudflareownership), [`SqliteDatabase`](../kit/sqlite/database.md#symbol-sqlitedatabase).

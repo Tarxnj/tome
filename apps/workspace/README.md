@@ -46,7 +46,7 @@ tome starts with the Standard workspace. [Set a different view per project](docs
 
 Most installations can keep the shared runtime. Use [session workers](docs/desktop-and-cli.md#run-chats-in-separate-processes) to run active chats in separate Node processes while the host stays available for other chats and approvals. On Linux, [private chat folders](docs/desktop-and-cli.md#give-each-chat-its-own-files) also separate files, shell commands and live terminals.
 
-For a personal Linux or macOS setup, [install from a trusted GitHub checkout](docs/desktop-and-cli.md#install-from-github). Use **Settings → Data & Backup → Manage installation** to restart, update or remove a managed copy. Run `tome status` to check the local host. The source workflow below keeps the app in your checkout.
+For a personal Linux, macOS or Windows setup, [install from a trusted GitHub checkout](docs/desktop-and-cli.md#install-from-github). In an interactive host terminal, use **Settings → Data & Backup → Manage installation** to restart, update, roll back or remove a managed copy. Run `tome status` to check the local host. The source workflow below keeps the app in your checkout.
 
 [Link your own computers](docs/machines.md) to choose where a task runs, follow a remote chat or move a Git project. In **Devices**, [choose what each computer can do](docs/machines.md#choose-what-a-linked-computer-can-do) and [which workspaces may use an SSH target](docs/machines.md#choose-workspaces-for-ssh-access). Choose one ID for an exact grant or use a project rule to include linked children. To work with a guest, [share a discussion](docs/sharing.md) and set [workspace limits](docs/sharing.md#project-limits).
 
@@ -54,7 +54,7 @@ Try "Check the installed guide and tell me how to connect a model." With the [gu
 
 ## Quick start
 
-tome has a native desktop app built with Tauri 2. The [Linux installer](docs/desktop-and-cli.md#install-from-github) builds it automatically. You can also [build it from a checkout](docs/desktop-and-cli.md#tauri-2-desktop-app). The commands below start the browser interface. Both interfaces use the host for conversations, tools and files.
+tome has a native desktop app built with Tauri 2. The [source installer](docs/desktop-and-cli.md#install-from-github) builds it automatically. You can also [build it from a checkout](docs/desktop-and-cli.md#tauri-2-desktop-app). The commands below start the browser interface. Both interfaces use the host for conversations, tools and files.
 
 Use [Node.js 22.19 or later](../../docs/install.md#nodejs-versions). Node 26 requires 26.15.1 or later. Run the commands below at the repository root. npm links the app directly to the local framework packages.
 

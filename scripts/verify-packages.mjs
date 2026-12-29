@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import {
 	cpSync,
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -15,6 +16,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSync } from "esbuild";
+import { releaseChecksums } from "./release-checksums.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const npmExecPath = process.env.npm_execpath;
@@ -44,22 +46,32 @@ try {
 		throw new Error(`Release manifest not found at ${releaseDir}`);
 	}
 
-	cpSync(path.join(releaseDir, "package.json"), path.join(appDir, "package.json"));
-	cpSync(path.join(releaseDir, "packages"), path.join(appDir, "packages"), { recursive: true });
-	for (const folder of ["examples", "scripts"])
-		cpSync(path.join(releaseDir, folder), path.join(appDir, folder), { recursive: true });
-	cpSync(path.join(releaseDir, "LICENSE"), path.join(appDir, "LICENSE"));
-	cpSync(path.join(releaseDir, "README.md"), path.join(appDir, "README.md"));
+	for (const file of [
+		"package.json",
+		"packages",
+		"examples",
+		"scripts",
+		"LICENSE",
+		"README.md",
+		"THIRD_PARTY_NOTICES.txt",
+		"release.json",
+	])
+		cpSync(path.join(releaseDir, file), path.join(appDir, file), { recursive: true });
 	const development = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).devDependencies;
 	const lockPath = path.join(releaseDir, "package-lock.json");
 	const installFlags = ["--ignore-scripts", "--no-audit", "--no-fund"];
 	const consumerLock = path.join(appDir, "package-lock.json");
+	const suppliedLock = existsSync(lockPath);
+	if (suppliedLock) cpSync(lockPath, consumerLock);
+	const checksumPath = path.join(releaseDir, "SHA256SUMS");
+	const checksums = releaseChecksums(appDir);
+	if (!lstatSync(checksumPath).isFile() || readFileSync(checksumPath, "utf8") !== `${checksums.join("\n")}\n`)
+		throw new Error("Release checksum mismatch. Restore the original files or pack a clean bundle.");
 	const workspace = JSON.parse(readFileSync(path.join(root, "package-lock.json"), "utf8"));
 	const runtime = Object.entries(workspace.packages).filter(
 		([location, pkg]) => location.includes("node_modules/") && !pkg.link && !pkg.dev,
 	);
-	if (existsSync(lockPath)) cpSync(lockPath, consumerLock);
-	else {
+	if (!suppliedLock) {
 		// Seed npm with reviewed versions. Prune unused packages and optional app peers before a normal npm ci.
 		writeFileSync(
 			consumerLock,
@@ -71,7 +83,7 @@ try {
 	const reviewed = new Set();
 	for (const [entries, directory] of [
 		[runtime, path.join(root, "apps/workspace")],
-		[Object.entries(JSON.parse(releaseLock.toString()).packages), releaseDir],
+		[Object.entries(JSON.parse(releaseLock.toString()).packages), appDir],
 	]) {
 		const notices = readFileSync(path.join(directory, "THIRD_PARTY_NOTICES.txt"), "utf8");
 		for (const [location, pkg] of entries) {
@@ -84,7 +96,7 @@ try {
 				);
 			}
 			const identity = `${name}@${pkg.version} ${pkg.integrity}`;
-			if (directory !== releaseDir) reviewed.add(identity);
+			if (directory !== appDir) reviewed.add(identity);
 			if (!pkg.integrity || !reviewed.has(identity))
 				throw new Error(
 					`Unrecognized dependency integrity for ${name}@${pkg.version}. Repack from the workspace lock.`,
@@ -94,6 +106,7 @@ try {
 	runNpm(["ci", ...installFlags], appDir);
 	runNpm(["exec", "--no", "--", "tome-store", "--help"], appDir);
 	runNpm(["exec", "--no", "--", "tome-ai", "--help"], appDir);
+	runNpm(["exec", "--no", "--", "tome-eval", "--help"], appDir);
 	runNpm(["run", "examples"], appDir);
 	runNpm(
 		[
@@ -103,6 +116,8 @@ try {
 			...installFlags,
 			`typescript@${development.typescript}`,
 			`@types/node@${development["@types/node"]}`,
+			`react@${workspace.packages["node_modules/react"].version}`,
+			`@types/react@${workspace.packages["node_modules/@types/react"].version}`,
 		],
 		appDir,
 	);
@@ -129,12 +144,15 @@ try {
 				"fixtures/consumer.ts",
 				"fixtures/ai-subpath-consumer.ts",
 				"fixtures/node-bindings.mts",
+				"fixtures/react-bindings.mts",
 				"examples/plugin-application.ts",
+				"examples/agent-evaluation.ts",
 				"examples/shared-state.ts",
 				"examples/documents.ts",
 				"examples/checkpoint-task.ts",
 				"examples/incremental-backup.ts",
 				"examples/terminal-notes.ts",
+				"examples/terminal-catalog.ts",
 				"examples/terminal-dashboard.ts",
 				"examples/mcp-sign-in.ts",
 			],
@@ -145,7 +163,9 @@ try {
 	runChecked(process.execPath, ["--conditions=source", "fixtures/installed-exports.mjs", root], appDir);
 	runChecked(process.execPath, aliasCheck, appDir);
 	runChecked(process.execPath, ["fixtures/crash-recovery.mjs"], appDir);
+	runChecked(process.execPath, ["fixtures/react-bindings.mts"], appDir);
 	runChecked(process.execPath, ["examples/mcp-sign-in.ts"], appDir);
+	runChecked(process.execPath, ["examples/agent-evaluation.ts"], appDir);
 	runChecked(process.execPath, ["--conditions=source", ...aliasCheck], appDir);
 	runChecked(process.execPath, [path.join(appDir, "node_modules/typescript/bin/tsc"), "-p", "tsconfig.json"], appDir);
 	console.log("Verified strict packed TypeScript consumer with skipLibCheck: false.");
@@ -190,8 +210,8 @@ import path from "node:path";
 const { createRuntime, defineAgent, defineTool, SqliteConversationStore } = await import("@tome/agent");
 const { registerEngineConformance, registerStoreConformance } = await import("@tome/agent/conformance");
 const { createModels, fauxAssistantMessage, fauxProvider, fauxText, Type } = await import("@tome/ai");
-const { BACKGROUND_CONTEXT } = await import("@tome/spine/context");
-const { openNodeSqliteDatabase } = await import("@tome/spine/sqlite/node");
+const { BACKGROUND_CONTEXT } = await import("@tome/kit/context");
+const { openNodeSqliteDatabase } = await import("@tome/kit/sqlite/node");
 const { JournaledStepError, SqliteDurableEngine } = await import("@tome/engine-sqlite");
 const { sqliteEngineFactory } = await import("@tome/engine-sqlite/node");
 const { NodeExecutionEnv } = await import("@tome/environments");
@@ -250,7 +270,7 @@ console.log("Verified end-to-end runtime execution from packed tarballs.");
 `;
 
 	runChecked(process.execPath, ["--input-type=module", "-e", smokeScript], appDir);
-	const release = JSON.parse(readFileSync(path.join(releaseDir, "package.json"), "utf8"));
+	const release = JSON.parse(readFileSync(path.join(appDir, "package.json"), "utf8"));
 	function installSubset(folder, names) {
 		const directory = path.join(tempRoot, folder);
 		mkdirSync(path.join(directory, "packages"), { recursive: true });
@@ -258,7 +278,7 @@ console.log("Verified end-to-end runtime execution from packed tarballs.");
 		for (const name of names) {
 			const archive = release.dependencies[name];
 			const file = archive.slice("file:".length);
-			cpSync(path.join(releaseDir, file), path.join(directory, file));
+			cpSync(path.join(appDir, file), path.join(directory, file));
 			dependencies[name] = archive;
 		}
 		writeFileSync(
@@ -268,18 +288,18 @@ console.log("Verified end-to-end runtime execution from packed tarballs.");
 		runNpm(["install", ...installFlags, "--offline"], directory);
 		return directory;
 	}
-	const spineAppDir = installSubset("spine-only", ["@tome/spine", "@tome/telemetry"]);
+	const kitAppDir = installSubset("kit-only", ["@tome/kit", "@tome/telemetry"]);
 	runChecked(
 		process.execPath,
 		[
 			"--input-type=module",
 			"-e",
-			'import { renderTerminal } from "@tome/spine/terminal"; if(renderTerminal({title:"tome",lines:[],status:""}, {rows:6,columns:20})[0]!=="tome") throw Error("Terminal entry failed.");',
+			'import { renderTerminal } from "@tome/kit/terminal"; if(renderTerminal({title:"tome",lines:[],status:""}, {rows:6,columns:20})[0]!=="tome") throw Error("Terminal entry failed.");',
 		],
-		spineAppDir,
+		kitAppDir,
 	);
-	const packages = readdirSync(path.join(spineAppDir, "node_modules/@tome"));
-	if (packages.sort().join(",") !== "spine,telemetry") throw new Error(`Unexpected spine dependencies: ${packages}`);
+	const packages = readdirSync(path.join(kitAppDir, "node_modules/@tome"));
+	if (packages.sort().join(",") !== "kit,telemetry") throw new Error(`Unexpected kit dependencies: ${packages}`);
 	for (const example of [
 		"plugin-application.ts",
 		"live-application.ts",
@@ -288,15 +308,15 @@ console.log("Verified end-to-end runtime execution from packed tarballs.");
 		"incremental-backup.ts",
 		"terminal-dashboard.ts",
 	]) {
-		cpSync(path.join(appDir, "examples", example), path.join(spineAppDir, example));
-		runChecked(process.execPath, example === "terminal-dashboard.ts" ? [example, "--smoke"] : [example], spineAppDir);
+		cpSync(path.join(appDir, "examples", example), path.join(kitAppDir, example));
+		runChecked(process.execPath, example === "terminal-dashboard.ts" ? [example, "--smoke"] : [example], kitAppDir);
 	}
 	buildSync({
-		absWorkingDir: spineAppDir,
+		absWorkingDir: kitAppDir,
 		stdin: {
 			contents:
-				'export * from "@tome/spine"; export * from "@tome/spine/web"; export * from "@tome/spine/sync"; export * from "@tome/spine/objects"; export * from "@tome/spine/plugins"; export * from "@tome/spine/jobs"; export * from "@tome/spine/http/fetch"; export * from "@tome/spine/client"; export * from "@tome/spine/protocol"; export * from "@tome/spine/state"; export * from "@tome/spine/calls"; export * from "@tome/spine/resources"; export * from "@tome/spine/live"; export * from "@tome/spine/delta"; export * from "@tome/spine/react"; export * from "@tome/spine/offline"; export * from "@tome/spine/references"; export * from "@tome/spine/messages";',
-			resolveDir: spineAppDir,
+				'export * from "@tome/kit"; export * from "@tome/kit/web"; export * from "@tome/kit/sync"; export * from "@tome/kit/objects"; export * from "@tome/kit/plugins"; export * from "@tome/kit/jobs"; export * from "@tome/kit/http/fetch"; export * from "@tome/kit/client"; export * from "@tome/kit/protocol"; export * from "@tome/kit/state"; export * from "@tome/kit/calls"; export * from "@tome/kit/resources"; export * from "@tome/kit/live"; export * from "@tome/kit/delta"; export * from "@tome/kit/react"; export * from "@tome/kit/offline"; export * from "@tome/kit/references"; export * from "@tome/kit/messages";',
+			resolveDir: kitAppDir,
 		},
 		bundle: true,
 		platform: "browser",
@@ -307,7 +327,7 @@ console.log("Verified end-to-end runtime execution from packed tarballs.");
 	const engineAppDir = installSubset("engine-only", [
 		"@tome/engine-sqlite",
 		"@tome/core",
-		"@tome/spine",
+		"@tome/kit",
 		"@tome/telemetry",
 	]);
 	cpSync(path.join(appDir, "examples/checkpoint-task.ts"), path.join(engineAppDir, "checkpoint-task.ts"));
@@ -324,13 +344,13 @@ console.log("Verified end-to-end runtime execution from packed tarballs.");
 	const core = JSON.parse(readFileSync(path.join(coreDirectory, "package.json"), "utf8"));
 	const pureModules = new Set();
 	for (const [pkg, entries] of [
-		["spine", ["./observer", "./json"]],
+		["kit", ["./observer", "./json"]],
 		["telemetry", ["./observer"]],
 	]) {
 		const directory = realpathSync(path.join(engineAppDir, "node_modules/@tome", pkg));
 		const { exports } = JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8"));
 		for (const name of entries) pureModules.add(path.join(directory, exports[name].import));
-		if (pkg === "spine") pureModules.add(path.join(directory, "dist/json-tree.js"));
+		if (pkg === "kit") pureModules.add(path.join(directory, "dist/json-tree.js"));
 	}
 	const neutral = buildSync({
 		entryPoints: [path.join(coreDirectory, core.exports["./engine"].import)],
@@ -387,13 +407,11 @@ console.log("Verified end-to-end runtime execution from packed tarballs.");
 	);
 	console.log("Verified strict standalone SQLite consumer without agent or AI dependencies.");
 	runChecked(process.execPath, [path.join(root, "scripts/test-workers.mjs"), appDir], root);
-	writeFileSync(lockPath, releaseLock);
-	const checksumPath = path.join(releaseDir, "SHA256SUMS");
-	const checksums = readFileSync(checksumPath, "utf8")
-		.split("\n")
-		.filter((line) => line && !line.endsWith("  package-lock.json"));
-	checksums.push(`${createHash("sha256").update(releaseLock).digest("hex")}  package-lock.json`);
-	writeFileSync(checksumPath, `${checksums.sort().join("\n")}\n`);
+	if (!suppliedLock) {
+		writeFileSync(lockPath, releaseLock, { flag: "wx" });
+		checksums.push(`${createHash("sha256").update(releaseLock).digest("hex")}  package-lock.json`);
+		writeFileSync(checksumPath, `${checksums.sort().join("\n")}\n`);
+	}
 	console.log("Verified release lock with tarball-only npm ci; verification tools are not included in the lock.");
 } finally {
 	rmSync(tempRoot, { recursive: true, force: true });

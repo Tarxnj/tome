@@ -47,6 +47,7 @@ export type RunSummaryRow = {
 	parent_run_id: string | null;
 	parent_close_policy: string | null;
 	supervision: string | null;
+	session_name?: string | null;
 	completion_json: string | null;
 	output_json: string | null;
 	error_json: string | null;
@@ -68,7 +69,7 @@ export declare function assertRunId(runId: string): void;
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/run-record.ts#L247).
+[Source declaration](../../../../../packages/core/src/engine/run-record.ts#L249).
 
 ```ts
 export declare function compareRecordKeys(a: string, b: string): number;
@@ -90,7 +91,7 @@ Referenced declarations: [`RunOutcome`](durable-engine.md#symbol-runoutcome).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/run-record.ts#L220).
+[Source declaration](../../../../../packages/core/src/engine/run-record.ts#L222).
 
 ```ts
 export declare function decodeRunOutcome<R extends EngineJsonValue = EngineJsonValue>(row: {
@@ -107,7 +108,7 @@ Referenced declarations: [`EngineJsonValue`](durable-engine.md#symbol-enginejson
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/run-record.ts#L203).
+[Source declaration](../../../../../packages/core/src/engine/run-record.ts#L204).
 
 ```ts
 export declare function decodeRunSummary(row: RunSummaryRow): RunRecord;

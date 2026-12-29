@@ -11,7 +11,7 @@ export type { McpCatalog } from "./list-changes.ts";
 export { mcpToolOutput } from "./tool-output.ts";
 export { readToolResult as parseMcpToolResult } from "./result-validation.ts";
 export { mcpToolBindings } from "./tool-bindings.ts";
-export type { McpInputHandlers, McpInteractionOptions } from "./interactions.ts";
+export type { McpInputHandler, McpInputHandlers, McpInteractionOptions } from "./interactions.ts";
 export { McpClient, type McpClientOptions } from "./client.ts";
 export {
 	MCP_PROTOCOL_VERSION,

@@ -1,10 +1,112 @@
 import { expectCapability } from "../../../test/expect-present.ts";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { expect, it, vi } from "vitest";
 import { SqliteDurableEngine } from "../src/sqlite-engine.ts";
 
 const job = { runId: "parent", workflow: "save", input: null };
 const handlers = { workflows: [{ name: "save", run: async () => "saved" }], activities: {} };
+
+it.each(["suspended", "unclaimed"])("rolls back a skipped cancellation while the parent is %s", async (state) => {
+	const db = await openNodeSqliteDatabase(":memory:");
+	const worker = await SqliteDurableEngine.open(db, { hostTimers: false });
+	const client = await SqliteDurableEngine.open(db, { worker: false });
+	try {
+		worker.register({
+			workflows: [{ name: job.workflow, run: (wf) => wf.waitForSignal("hold", [{ signal: "answer", key: "k" }]) }],
+			activities: {},
+		});
+		await worker.startRun(job);
+		if (state === "suspended") await worker.drive();
+		await worker.startRunForOwner(job.runId, { ...job, runId: "child" });
+		await db.exec(`CREATE TRIGGER refuse BEFORE UPDATE ON tome_engine_runs
+			WHEN NEW.run_id = 'parent' AND NEW.cancel_requested = 1 BEGIN SELECT RAISE(IGNORE); END`);
+		await expect(client.cancelRun(job.runId)).rejects.toThrow(/cancel/i);
+		expect((await client.getRunRecord("child"))?.status).toBe("queued");
+		await db.exec("DROP TRIGGER refuse");
+		expect(await client.cancelRun(job.runId, "stop")).toBe("cancelled");
+		await worker.drive();
+		expect(await client.getRun(job.runId)).toEqual({ status: "cancelled", reason: "stop" });
+		expect(await client.getRun("child")).toMatchObject({ status: "cancelled" });
+	} finally {
+		await client.close();
+		await worker.close();
+		await db.close();
+	}
+});
+
+it("keeps the previous journal if storage skips the retry", async () => {
+	const db = await openNodeSqliteDatabase(":memory:");
+	const worker = await SqliteDurableEngine.open(db, { hostTimers: false, ownsDb: true });
+	try {
+		worker.register({
+			workflows: [
+				{
+					name: job.workflow,
+					async run(wf) {
+						await wf.now("start");
+						throw new Error("retry");
+					},
+				},
+			],
+			activities: {},
+		});
+		await worker.startRun(job);
+		await worker.drive();
+		expect(await worker.getRun(job.runId)).toMatchObject({ status: "failed" });
+		await db.exec("CREATE TRIGGER refuse BEFORE UPDATE ON tome_engine_runs BEGIN SELECT RAISE(IGNORE); END");
+		await expect(worker.requeueFailedRun(job.runId, { resetJournal: true })).rejects.toThrow(/requeue/i);
+		expect(await worker.getRunHistory(job.runId)).toHaveLength(1);
+		await db.exec("DROP TRIGGER refuse");
+		expect(await worker.requeueFailedRun(job.runId, { resetJournal: true })).toBe(true);
+		expect(await worker.getRunHistory(job.runId)).toHaveLength(0);
+	} finally {
+		await worker.close();
+	}
+});
+
+it.each(["registration", "result", "wake"])("recovers an unsaved child wait %s", async (part) => {
+	const db = await openNodeSqliteDatabase(":memory:");
+	const errors: unknown[] = [];
+	const observer = await SqliteDurableEngine.open(db, { hostTimers: false, onError: (error) => errors.push(error) });
+	const client = await SqliteDurableEngine.open(db, { worker: false });
+	try {
+		client.register(handlers);
+		await client.startRun({ ...job, runId: "child" });
+		observer.register({
+			workflows: [{ name: "watch", run: (wf) => wf.waitForChild("result", "child") }],
+			activities: {},
+		});
+		await observer.startRun({ ...job, workflow: "watch" });
+		if (part === "registration") {
+			await db.exec("CREATE TRIGGER refuse BEFORE INSERT ON tome_engine_waiters BEGIN SELECT RAISE(IGNORE); END");
+			await observer.drive();
+			expect(errors).toHaveLength(1);
+			await db.exec("DROP TRIGGER refuse");
+			expect(await observer.recover({ reclaimOwnLeases: true })).toBe(1);
+		}
+		await observer.drive();
+		expect((await observer.getRunRecord(job.runId))?.status).toBe("suspended");
+		if (part !== "registration") {
+			const write =
+				part === "result" ? "INSERT ON tome_engine_journal" : "UPDATE ON tome_engine_runs WHEN NEW.run_id='parent'";
+			await db.exec(`CREATE TRIGGER refuse BEFORE ${write} BEGIN SELECT RAISE(IGNORE); END`);
+			await expect(client.cancelRun("child")).rejects.toThrow(/wait/i);
+			expect((await client.getRunRecord("child"))?.status).toBe("queued");
+			await db.exec("DROP TRIGGER refuse");
+		}
+		expect(await client.cancelRun("child", "recalled")).toBe("cancelled");
+		expect(await client.requeueFailedRun("child")).toBe(true);
+		await observer.drive();
+		expect(await observer.getRun(job.runId)).toEqual({
+			status: "completed",
+			value: { status: "cancelled", reason: "recalled" },
+		});
+	} finally {
+		await client.close();
+		await observer.close();
+		await db.close();
+	}
+});
 
 it("distinguishes a refused admission from a previously accepted run", async () => {
 	const db = await openNodeSqliteDatabase(":memory:");

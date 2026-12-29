@@ -17,6 +17,7 @@ Managed installation (confirm in the host terminal):
   tome background enable [--port <n>] | status | restart | disable  Manage a login service.
   tome background start | stop  Start or stop the Linux host without changing login startup.
   tome update
+  tome rollback                          Return to the previous verified build without changing data.
   tome keychain status | enable | disable | export <directory> | recover <key-file> [--data-dir <dir>]
   tome uninstall [--backup | --erase]    Keep data by default, save it separately, or delete it.
 
@@ -74,6 +75,8 @@ Maintenance commands:
       Import a tome-export-v1 or tome-store-archive-v1 JSON/JSONL archive idempotently.
 
   tome store --help    Inspect, export or restore a framework store
+  tome --policy-file <absolute path>            Shared administrator policy JSON
+  tome --shortcuts-file <absolute path>         Installation shortcut JSON
   tome --version, -v   Show the installed tome version.
   tome help, --help, -h
       Show this help text.
@@ -85,6 +88,8 @@ function parseCommonFlags(argv: string[], command: ArchiveCommand | "serve" | "c
 	let dataDir =
 		process.env.TOME_DATA_DIR ||
 		(installedAt(installPaths(), appRoot) ? installPaths().data : join(homedir(), ".tome-workspace"));
+	let policyFile = process.env.TOME_POLICY_FILE;
+	let shortcutsFile = process.env.TOME_SHORTCUTS_FILE;
 	let openBrowser = false;
 	let useLock = true;
 	let devMode = process.env.TOME_DEV === "1";
@@ -125,6 +130,10 @@ function parseCommonFlags(argv: string[], command: ArchiveCommand | "serve" | "c
 			verify = false;
 		} else if (command !== "serve") {
 			throw new Error(`Invalid option "${arg}". Use tome ${command} --help.`);
+		} else if (arg === "--policy-file") {
+			policyFile = readValue(arg);
+		} else if (arg === "--shortcuts-file") {
+			shortcutsFile = readValue(arg);
 		} else if (arg === "--port") {
 			port = Number(readValue(arg));
 		} else if (arg === "--without") {
@@ -151,6 +160,8 @@ function parseCommonFlags(argv: string[], command: ArchiveCommand | "serve" | "c
 	}
 	return {
 		positional,
+		...(policyFile && { policyFile }),
+		...(shortcutsFile && { shortcutsFile }),
 		disabledExtensions,
 		offeredExtensions,
 		disabledApps,
@@ -201,7 +212,10 @@ async function runCliCommand(command: ArchiveCommand, rest: string[]): Promise<v
 	const { TomeDb } = await import("./src/storage/database.js");
 	const { exportConversationStore, serializeStoreArchiveJsonl, SqliteConversationStore } = await import("@tome/agent");
 	const archives = await import("./plugins/backups/server/archive-service.js");
-	const db = await TomeDb.open(flags.dataDir);
+	const policy = flags.policyFile
+		? { policyFile: flags.policyFile, plugins: (await import("./src/extensions/builtin-apps.js")).builtinApps }
+		: undefined;
+	const db = await TomeDb.open(flags.dataDir, false, undefined, policy);
 	try {
 		if (command === "backup") {
 			const result = await archives.createVerifiedBackup(db, flags.positional[0], {
@@ -264,11 +278,11 @@ export async function runCli(argv: string[]): Promise<void> {
 		process.stdout.write(HELP_TEXT);
 		return;
 	}
-	if (first === "update" || first === "uninstall") {
+	if (first === "update" || first === "rollback" || first === "uninstall") {
 		const action =
-			first === "update" ? "update" : argv[1] === "--backup" ? "backup" : argv[1] === "--erase" ? "erase" : "remove";
+			first !== "uninstall" ? first : argv[1] === "--backup" ? "backup" : argv[1] === "--erase" ? "erase" : "remove";
 		if (argv.length !== (action === "backup" || action === "erase" ? 2 : 1))
-			throw new Error("Use tome update or tome uninstall [--backup | --erase].");
+			throw new Error("Use tome update, tome rollback or tome uninstall [--backup | --erase].");
 		const { manage } = await import("./plugins/installation/server/maintenance.js");
 		console.log(await manage(action));
 		return;
@@ -358,6 +372,8 @@ export async function runCli(argv: string[]): Promise<void> {
 		installedAt(installPaths(), appRoot) && resolve(args.dataDir) === installPaths().data && args.useLock;
 	const launch = process.env.TOME_HOST_LAUNCH;
 	delete process.env.TOME_HOST_LAUNCH;
+	const desktopPipe = launch === "desktop" && process.env.TOME_DESKTOP_PIPE === "1";
+	delete process.env.TOME_DESKTOP_PIPE;
 	const backgroundHost =
 		managed && process.platform === "linux" && (launch === "desktop" || launch === "service") ? launch : undefined;
 	let closing: Promise<void> | undefined;
@@ -367,6 +383,11 @@ export async function runCli(argv: string[]): Promise<void> {
 		closing ??= closeInOrder([() => stopTunnel?.(), () => server.close()]).finally(() => {
 			process.off("SIGINT", stop);
 			process.off("SIGTERM", stop);
+			if (desktopPipe) {
+				process.stdin.off("end", stop);
+				process.stdin.off("error", stop);
+				process.stdin.pause();
+			}
 		});
 		return closing;
 	};
@@ -408,6 +429,8 @@ export async function runCli(argv: string[]): Promise<void> {
 					},
 				}
 			: {}),
+		...(args.policyFile && { policyFile: args.policyFile }),
+		...(args.shortcutsFile && { shortcutsFile: args.shortcutsFile }),
 		dataDir: args.dataDir,
 		webDistDir: findWebDist(),
 		useLock: args.useLock,
@@ -442,6 +465,12 @@ export async function runCli(argv: string[]): Promise<void> {
 	};
 	process.on("SIGINT", stop);
 	process.on("SIGTERM", stop);
+	if (desktopPipe) {
+		process.stdin.once("end", stop);
+		process.stdin.once("error", stop);
+		process.stdin.resume();
+		if (process.stdin.readableEnded || process.stdin.destroyed) stop();
+	}
 	console.log(`tome ready at ${server.url}`);
 	if (args.openBrowser) openUrl(server.url);
 }

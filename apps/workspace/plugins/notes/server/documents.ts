@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { SqliteExecutor } from "@tome/spine/sqlite";
-import { HttpError } from "@tome/spine/http";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
+import { HttpError } from "@tome/kit/http";
 import { documentLimit, type NoteChange, type DocumentSummary, type NoteGroup } from "@tome/shared";
 
 export type StoredDocument = DocumentSummary & {
@@ -14,9 +14,19 @@ export const missingDocument = () => new HttpError(404, "Document not found.");
 export const changedDocument = () =>
 	new HttpError(409, "The document or its sharing changed. Review the latest version.");
 
+export function checkDocumentLength(length: number) {
+	if (length > documentLimit) throw new HttpError(413, "A document can contain up to 2,097,152 UTF-16 units.");
+}
+
 export function checkText(text: string) {
-	if (text.length > documentLimit) throw new HttpError(413, "A document can contain up to 65,536 characters.");
+	checkDocumentLength(text.length);
 	if (!text.isWellFormed() || /[\r\0]/.test(text)) throw new HttpError(400, "Use valid text with LF line breaks.");
+}
+
+export function checkAgentText(text: string) {
+	checkText(text);
+	if (Buffer.byteLength(text, "utf8") > 2 * 1024 * 1024)
+		throw new HttpError(413, "An agent can write up to 2 MiB of UTF-8 text.");
 }
 
 export async function newGroup(tx: SqliteExecutor, channel: string, title: string) {
@@ -52,7 +62,7 @@ export async function newDocument(
 			throw new HttpError(409, "This group already has 12 documents.");
 	}
 	const document = randomUUID();
-	checkText(initial ?? "");
+	if (initial !== undefined) checkAgentText(initial);
 	const agent = initial !== undefined;
 	await tx.run(
 		"INSERT INTO tome_app_documents(id,notebook,title,agent,text,version,token,author,updated_at) VALUES(?,?,?,?,?,0,?,?,?)",

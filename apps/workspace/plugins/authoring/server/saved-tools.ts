@@ -1,4 +1,4 @@
-import type { SqliteDatabase, SqliteExecutor } from "@tome/spine/sqlite";
+import type { SqliteDatabase, SqliteExecutor } from "@tome/kit/sqlite";
 import { defineExtension, defineTool, type ToolExecutionApi } from "@tome/agent";
 import { CodemodeSandbox } from "@tome/codemode";
 import type { SavedTool } from "@tome/shared";

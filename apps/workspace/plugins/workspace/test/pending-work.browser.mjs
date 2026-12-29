@@ -81,6 +81,9 @@ export async function checkPendingWork({ page, server, faux }) {
 		profileId: profile.id,
 		agentId: profile.id,
 		status: "running",
+		steps: 2,
+		reclaims: 0,
+		hasMoreLinks: false,
 		children: [],
 		dependencies: [],
 		waits: [],
@@ -89,20 +92,67 @@ export async function checkPendingWork({ page, server, faux }) {
 	const parent = "aaaaaaaaaaaaaaaa";
 	const child = "bbbbbbbbbbbbbbbb";
 	const tasks = [
-		{ ...task, id: parent, children: [child] },
+		{ ...task, id: parent, children: [child], nextWait: "8", hasMoreLinks: true, dependencies: ["cccccccccccccccc"] },
 		{ ...task, id: child, parent },
 	];
-	await page.route(endpoint, (route) => route.fulfill({ json: { tasks, truncated: true, at: Date.now() } }));
+	const summaryStats = { queued: 0, running: 3, suspended: 0, completing: 0 };
+	const remote = { ...task, id: "cccccccccccccccc", parent, reclaims: 1, leaseUntil: Date.now() + 5000 };
+	await page.route(`${endpoint}*`, (route) => {
+		const params = new URL(route.request().url()).searchParams;
+		const report = { summary: summaryStats, at: Date.now() };
+		if (params.has("waitFrom")) {
+			assert.equal(params.get("focus"), parent);
+			assert.equal(params.get("waitFrom"), "8");
+			return route.fulfill({
+				json: {
+					...report,
+					tasks: [{ ...task, id: parent, waits: [{ kind: "signal", step: "dddddddddddddddd" }] }],
+					truncated: false,
+				},
+			});
+		}
+		return route.fulfill({
+			json:
+				params.get("focus") === parent
+					? { ...report, tasks: [tasks[0]], truncated: false }
+					: params.size
+						? { ...report, tasks: [remote], truncated: false }
+						: { ...report, tasks, truncated: true, nextAfter: child },
+		});
+	});
 	await region.getByRole("button", { name: "Refresh tasks", exact: true }).click();
-	await region.getByText("Some tasks or dependencies are omitted to keep this view small.", { exact: true }).waitFor();
+	const more = region.getByRole("button", { name: "More tasks" });
+	await more.click();
+	await list.getByText(`Task #${remote.id}`).waitFor();
+	const back = region.getByRole("button", { name: "Back", exact: true });
+	await back.click();
+	await more.waitFor();
 	const entry = list.locator("details").filter({ has: page.locator("summary").filter({ hasText: parent }) });
 	await entry.locator("summary").click();
 	await entry.getByText("Child tasks", { exact: true }).waitFor();
-	assert.equal(await entry.getByText("Waiting on tasks", { exact: true }).count(), 0);
+	await entry.getByText("Waiting on tasks", { exact: true }).waitFor();
 	await entry.getByRole("button", { name: new RegExp(child) }).click();
 	const target = list.locator("summary").filter({ hasText: child });
 	assert.ok(await target.evaluate((el) => document.activeElement === el));
-	await page.unroute(endpoint);
+	await entry.getByRole("button", { name: /Inspect task/ }).click();
+	await list.getByText("Lease expires").waitFor();
+	await list.getByText("Recoveries").waitFor();
+	await back.click();
+	await entry.locator("summary").click();
+	await entry.getByRole("button", { name: "More waits" }).click();
+	await list.getByText("Waiting step #dddddddddddddddd").waitFor();
+	await back.click();
+	await entry.locator("summary").click();
+	await entry.getByRole("button", { name: "See all linked tasks" }).click();
+	await list.getByText(`Task #${remote.id}`).waitFor();
+	assert.ok(await region.evaluate((node) => node.scrollWidth <= node.clientWidth));
+	await list.locator("summary").click();
+	await list.getByRole("button", { name: /Inspect task/ }).click();
+	await list.getByText(`Task #${parent}`).waitFor();
+	await region.getByRole("button", { name: "All tasks", exact: true }).click();
+	await more.waitFor();
+	await back.waitFor({ state: "hidden" });
+	await page.unroute(`${endpoint}*`);
 }
 
 export async function checkPendingDependencies({ page, server, faux }) {

@@ -1,16 +1,53 @@
 import type { McpRequestOptions } from "./progress.ts";
-import { cloneJson, isRecord } from "@tome/spine/json";
-import { raceWithAbort } from "@tome/spine/platform";
+import { cloneJson, isRecord } from "@tome/kit/json";
+import { raceWithAbort } from "@tome/kit/platform";
 import { McpError, type JsonRpcRequest, type JsonRpcResponse, type JsonRpcId } from "./mcp-messages.ts";
 
 type InputMethod = "roots/list" | "sampling/createMessage" | "elicitation/create";
-type InputHandler = (
+export type McpInputHandler = (
 	params: Readonly<Record<string, unknown>>,
 	signal: AbortSignal,
 ) => Record<string, unknown> | Promise<Record<string, unknown>>;
 
 /** Supply only the server requests this connection may make. Handlers must authorize each response. */
-export type McpInputHandlers = Partial<Readonly<Record<InputMethod, InputHandler>>>;
+export type McpInputHandlers = Partial<Readonly<Record<InputMethod, McpInputHandler>>> & {
+	readonly custom?: Readonly<
+		Record<
+			string,
+			| McpInputHandler
+			| {
+					readonly extension: string;
+					readonly respond: McpInputHandler;
+			  }
+		>
+	>;
+};
+
+interface InputSession {
+	readonly handlers: McpInputHandlers;
+	readonly clientExtensions: unknown;
+	readonly serverExtensions: unknown;
+}
+
+function negotiated({ clientExtensions, serverExtensions }: InputSession, extension: string) {
+	return (
+		isRecord(clientExtensions) &&
+		isRecord(serverExtensions) &&
+		Object.hasOwn(clientExtensions, extension) &&
+		Object.hasOwn(serverExtensions, extension)
+	);
+}
+
+function resolveInput(method: string, session: InputSession) {
+	const { handlers } = session;
+	if (method === "roots/list" || method === "sampling/createMessage" || method === "elicitation/create")
+		return handlers[method];
+	const custom = handlers.custom;
+	if (!custom || !Object.hasOwn(custom, method)) return;
+	const handler = custom[method];
+	if (typeof handler === "function") return handler;
+	return handler && negotiated(session, handler.extension) ? handler.respond : undefined;
+}
 
 export type McpInteractionOptions = McpRequestOptions & {
 	/** Handlers by result type, explicitly bound to a negotiated extension. Return the state for the next round. */
@@ -36,11 +73,8 @@ export function inputCapabilities(handlers: McpInputHandlers) {
 	};
 }
 
-function input(method: string, params: unknown, handlers: McpInputHandlers) {
-	const handler =
-		method === "roots/list" || method === "sampling/createMessage" || method === "elicitation/create"
-			? handlers[method]
-			: undefined;
+function input(method: string, params: unknown, session: InputSession) {
+	const handler = resolveInput(method, session);
 	if (!handler) throw new McpError(`Unsupported MCP input request ${method}`, -32601);
 	if (params !== undefined && !isRecord(params)) throw new McpError("Invalid MCP input parameters", -32602);
 	return async (signal: AbortSignal) => {
@@ -51,7 +85,7 @@ function input(method: string, params: unknown, handlers: McpInputHandlers) {
 	};
 }
 
-async function answer(value: Record<string, unknown>, handlers: McpInputHandlers, signal: AbortSignal) {
+async function answer(value: Record<string, unknown>, session: InputSession, signal: AbortSignal) {
 	const { inputRequests, requestState } = value;
 	if (
 		(requestState !== undefined && typeof requestState !== "string") ||
@@ -60,7 +94,7 @@ async function answer(value: Record<string, unknown>, handlers: McpInputHandlers
 		throw new McpError("Invalid MCP input request");
 	const questions = Object.entries(inputRequests ?? {}).map(([key, request]) => {
 		if (!isRecord(request) || typeof request.method !== "string") throw new McpError("Invalid MCP input request");
-		return { key, run: input(request.method, request.params, handlers) };
+		return { key, run: input(request.method, request.params, session) };
 	});
 	if (!questions.length && requestState === undefined) throw new McpError("Invalid MCP input request");
 	const responses: [string, Record<string, unknown>][] = [];
@@ -71,38 +105,30 @@ async function answer(value: Record<string, unknown>, handlers: McpInputHandlers
 	};
 }
 
-/** Keep continuations isolated to one invocation. At most eight pauses per interactive operation. */
-export async function completeInteraction(options: {
-	readonly handlers: McpInputHandlers;
-	readonly signal: AbortSignal;
-	readonly send: (fields: Record<string, unknown>) => Promise<unknown>;
-	readonly clientExtensions: unknown;
-	readonly serverExtensions: unknown;
-	readonly extensions: McpInteractionOptions["extensionResults"];
-}): Promise<unknown> {
-	const { signal, send, handlers, extensions, clientExtensions, serverExtensions } = options;
+const interactionLimit = 16;
+export async function completeInteraction(
+	options: InputSession & {
+		readonly signal: AbortSignal;
+		readonly send: (fields: Record<string, unknown>) => Promise<unknown>;
+		readonly extensions: McpInteractionOptions["extensionResults"];
+	},
+): Promise<unknown> {
+	const { signal, send, extensions } = options;
 	let fields: Record<string, unknown> = {};
-	for (let round = 0; ; round++) {
+	for (let round = 1; ; round++) {
 		signal.throwIfAborted();
 		const result = await send(fields);
 		if (!isRecord(result) || result.resultType === undefined || result.resultType === "complete") return result;
 		signal.throwIfAborted();
-		if (round === 8) throw new McpError("Too many MCP interaction rounds");
+		if (round === interactionLimit) throw new McpError("Too many MCP interaction rounds");
 		const type = result.resultType;
 		if (type === "input_required") {
-			fields = await raceWithAbort(answer(result, handlers, signal), signal);
+			fields = await raceWithAbort(answer(result, options, signal), signal);
 			continue;
 		}
 		const handler =
 			typeof type === "string" && extensions && Object.hasOwn(extensions, type) ? extensions[type] : undefined;
-		if (
-			!handler ||
-			!isRecord(clientExtensions) ||
-			!isRecord(serverExtensions) ||
-			!Object.hasOwn(clientExtensions, handler.extension) ||
-			!Object.hasOwn(serverExtensions, handler.extension)
-		)
-			throw new McpError("Unsupported MCP result type");
+		if (!handler || !negotiated(options, handler.extension)) throw new McpError("Unsupported MCP result type");
 		const state = await raceWithAbort(Promise.resolve(handler.respond(result, signal)), signal);
 		if (typeof state !== "string") throw new McpError("Invalid MCP extension state");
 		fields = { requestState: state };
@@ -119,7 +145,7 @@ export class SessionInputs {
 		for (const stop of this.#waiting.values()) stop.abort();
 		this.#waiting.clear();
 	}
-	async reply(request: JsonRpcRequest, handlers: McpInputHandlers, send: (message: JsonRpcResponse) => Promise<void>) {
+	async reply(request: JsonRpcRequest, session: InputSession, send: (message: JsonRpcResponse) => Promise<void>) {
 		const { id, method, params } = request;
 		const base = { id, jsonrpc: "2.0" } as const;
 		if (this.#waiting.has(id)) return;
@@ -127,7 +153,7 @@ export class SessionInputs {
 		this.#waiting.set(id, stop);
 		let reply: JsonRpcResponse;
 		try {
-			const run = input(method, params, handlers);
+			const run = input(method, params, session);
 			reply = { ...base, result: await raceWithAbort(run(stop.signal), stop.signal) };
 		} catch (error) {
 			const missing = error instanceof McpError && error.code === -32601;

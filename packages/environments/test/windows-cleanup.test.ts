@@ -1,7 +1,7 @@
 import { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { expect, it, vi } from "vitest";
-import { terminate } from "../src/node/run-command.ts";
+import { terminate } from "../src/node/process-tree.ts";
 
 const captured = vi.hoisted(() => ({ spawn: vi.fn() }));
 vi.mock("node:child_process", async (original) => ({

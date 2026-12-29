@@ -7,7 +7,7 @@ import type {
 	AgentRuntime,
 } from "./agent-runtime.ts";
 import { GATE_RECHECK_SIGNAL, PENDING_GATES_STATE, type PendingGate } from "../execution/workflow-steps.ts";
-import { raceWithAbort, randomUUID, isTimerInterval } from "@tome/spine/platform";
+import { raceWithAbort, randomUUID, isTimerInterval } from "@tome/kit/platform";
 import { documentLifecycle } from "../documents/document-service.ts";
 import {
 	TOME_ATTRIBUTION,
@@ -17,10 +17,10 @@ import {
 	type ClientIdentity,
 	type Models,
 } from "@tome/ai";
-import { BACKGROUND_CONTEXT, withCancel, withoutAbortSignal, type Context } from "@tome/spine/context";
-import { cloneJson, type JsonValue } from "@tome/spine/json";
-import { closeOnce, notifyObserver } from "@tome/spine/observer";
-import type { NativeWatchHandle } from "@tome/spine/watch";
+import { BACKGROUND_CONTEXT, withCancel, withoutAbortSignal, type Context } from "@tome/kit/context";
+import { cloneJson, type JsonValue } from "@tome/kit/json";
+import { closeOnce, notifyObserver } from "@tome/kit/observer";
+import type { NativeWatchHandle } from "@tome/kit/watch";
 import { watchDocument, watchDocuments, readTaskGraph, watchTaskGraph, watchTaskTree } from "../observations.ts";
 import { NOOP_TELEMETRY_CONTEXT } from "@tome/telemetry";
 import { createAgentActivities } from "../activities/index.ts";
@@ -153,6 +153,7 @@ export function createRuntime<T extends ToolRegistration = ToolRegistration>(
 		models: modelsGetter,
 		registry,
 		...(options.prepareTools && { prepareTools: options.prepareTools }),
+		...(options.onPrompt && { onPrompt: options.onPrompt }),
 		...(options.env ? { env: options.env } : {}),
 		settings: settingsGetter,
 		now,
@@ -171,8 +172,9 @@ export function createRuntime<T extends ToolRegistration = ToolRegistration>(
 	let closed = false;
 	const liveProjection = new ConversationLiveProjection();
 	const viewSources = new Set<ConversationViewSource>();
-	const ensureOpen = () => {
+	const ensureOpen = (context?: Context) => {
 		if (closed) throw new RuntimeClosedError();
+		context?.abortSignal?.throwIfAborted();
 	};
 
 	const submissions = createSubmissionService(host, engine, options, liveProjection, () => closed, ensureOpen);
@@ -216,7 +218,7 @@ export function createRuntime<T extends ToolRegistration = ToolRegistration>(
 			id,
 			agent: (context = BACKGROUND_CONTEXT) => host.resolveAgent(id, context),
 			async configure(change, context = BACKGROUND_CONTEXT) {
-				ensureOpen();
+				ensureOpen(context);
 				await configureAgent(store, id, change, undefined, context);
 			},
 			submit: (draft, context = BACKGROUND_CONTEXT) => submit(id, draft, context),
@@ -270,8 +272,7 @@ export function createRuntime<T extends ToolRegistration = ToolRegistration>(
 				);
 			},
 			async compact(instructions, context = BACKGROUND_CONTEXT) {
-				ensureOpen();
-				context.abortSignal?.throwIfAborted();
+				ensureOpen(context);
 				const runId = `compact:${id}:${randomUUID()}`;
 				await startInConversation<ContextCompactionInput>(
 					id,
@@ -311,7 +312,7 @@ export function createRuntime<T extends ToolRegistration = ToolRegistration>(
 				}
 			},
 			async fork(atEntryId, forkOpts, context = BACKGROUND_CONTEXT) {
-				ensureOpen();
+				ensureOpen(context);
 				const { idempotencyKey, ownerRunId, metadata, agent } = cloneJson(forkOpts ?? {});
 				if (idempotencyKey !== undefined && !store.supportsIdempotentForks)
 					throw new Error("Store does not support idempotent forks");
@@ -362,25 +363,24 @@ export function createRuntime<T extends ToolRegistration = ToolRegistration>(
 			usage: (context = BACKGROUND_CONTEXT) => store.getUsage(id, context),
 			getState: (namespace, opts, context = BACKGROUND_CONTEXT) => store.getState(id, namespace, opts, context),
 			putState: async (namespace, value, opts, context = BACKGROUND_CONTEXT) => {
-				ensureOpen();
+				ensureOpen(context);
 				await store.putState(id, namespace, value, opts, context);
 				stream.publish({ type: "state_changed", conversationId: id, namespace });
 			},
 			readState: (state, opts, context = BACKGROUND_CONTEXT) => readDefinedState(store, id, state, opts, context),
 			writeState: async (state, value, context = BACKGROUND_CONTEXT) => {
-				ensureOpen();
+				ensureOpen(context);
 				await writeDefinedState(store, id, state, value, context);
 				stream.publish({ type: "state_changed", conversationId: id, namespace: state.namespace });
 			},
 			updateState: async (state, updater, context = BACKGROUND_CONTEXT) => {
-				ensureOpen();
+				ensureOpen(context);
 				const value = await updateDefinedState(store, id, state, updater, context);
 				stream.publish({ type: "state_changed", conversationId: id, namespace: state.namespace });
 				return value;
 			},
 			async abort(target, context = BACKGROUND_CONTEXT) {
-				ensureOpen();
-				context.abortSignal?.throwIfAborted();
+				ensureOpen(context);
 				const cleanupContext = withoutAbortSignal(context);
 				const wait = <T>(operation: Promise<T>) => raceWithAbort(operation, context.abortSignal);
 				const runId = typeof target === "object" ? target.runId : undefined;
@@ -470,7 +470,7 @@ export function createRuntime<T extends ToolRegistration = ToolRegistration>(
 		payload: V,
 		context: Context = BACKGROUND_CONTEXT,
 	): Promise<"delivered" | "duplicate" | "not_found" | "closed"> => {
-		ensureOpen();
+		ensureOpen(context);
 		const request = {
 			runId,
 			signal: typeof signal === "string" ? signal : signal.name,

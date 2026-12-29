@@ -14,7 +14,7 @@ import {
 	entryBindings,
 	validateStorageKey,
 } from "@tome/agent/store/records";
-import { notifyObserver } from "@tome/spine/observer";
+import { notifyObserver } from "@tome/kit/observer";
 import {
 	transactionDocuments,
 	flushDeferredDocuments,
@@ -72,9 +72,9 @@ import {
 	decodeEntry,
 } from "./conversation-records.ts";
 import type { Usage } from "@tome/ai";
-import { randomUUID } from "@tome/spine/platform";
-import { parseJson, copyJson, type JsonValue } from "@tome/spine/json";
-import type { SnapshotSource } from "@tome/spine/state";
+import { randomUUID } from "@tome/kit/platform";
+import { parseJson, copyJson, type JsonValue } from "@tome/kit/json";
+import type { SnapshotSource } from "@tome/kit/state";
 import {
 	applyPostgresMigrations,
 	writeOne,
@@ -157,6 +157,7 @@ export class PostgresConversationStore implements ConversationStore {
 	private constructor(db: PostgresDatabase, prefix: string, options: PostgresStoreOptions, sequence?: number) {
 		this.#sequence = sequence;
 		this.documents = postgresDocuments(db, prefix, {
+			read: (load) => this.#readTransaction((_view, tx) => load(tx)),
 			sequence: (sql) => this.#nextCounterTx(sql, "seq"),
 			conversation: this.#requireConversationTx.bind(this),
 			revision: this.#bumpRevisionTx.bind(this),
@@ -656,8 +657,6 @@ export class PostgresConversationStore implements ConversationStore {
 		input?: AppendEntriesOptions,
 	): Promise<readonly EntryRecord[]> {
 		const { drafts, options } = snapshotAppend(entriesToAppend, input);
-		if (options?.idempotencyKey !== undefined) validateStorageKey(options.idempotencyKey, "Idempotency key");
-		if (options?.memo) validateStorageKey(options.memo.scopeKey, "Memo scope key");
 		const { entries, changed } = await this.#writeTransaction(async (tx) => {
 			await this.#lockConversationTx(tx, conversationId);
 			const idKey =

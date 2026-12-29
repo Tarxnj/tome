@@ -1,6 +1,6 @@
 import type { NoteGroup, notesContract } from "@tome/shared";
-import type { LiveResource } from "@tome/spine/live";
-import { openOutbox, type PendingEdit, type OfflineTarget } from "@tome/spine/offline";
+import type { LiveResource } from "@tome/kit/live";
+import { openOutbox, type PendingEdit, type OfflineTarget } from "@tome/kit/offline";
 import { Type } from "typebox";
 import { useEffect, useState, useSyncExternalStore } from "react";
 

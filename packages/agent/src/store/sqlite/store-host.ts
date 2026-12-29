@@ -1,5 +1,5 @@
 import type { SubmissionStore } from "./submissions.ts";
-import type { SqliteDatabase } from "@tome/spine/sqlite";
+import type { SqliteDatabase } from "@tome/kit/sqlite";
 
 export type ConversationDatabase = SqliteDatabase & Required<Pick<SqliteDatabase, "readTransaction">>;
 

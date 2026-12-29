@@ -139,16 +139,40 @@ describe.each(["direct", "transaction"])("memory write reentry (%s)", (mode) => 
 		expect(await store.getMemo("receipt")).toBe(true);
 	});
 
-	it("rejects an append when an option accessor invalidates its head snapshot", async () => {
+	it("takes the current head after capturing append options", async () => {
 		const { store, id } = await exercise(mode, async (writer, id) => {
 			let reads = 0;
 			let inner: Promise<unknown> | undefined;
 			const append = writer.appendEntries(id, [{ kind: "stale" }], {
 				get expectedHead() {
-					if (++reads === 2) inner = writer.appendEntries(id, [{ kind: "inner", head: "self" }]);
+					reads++;
+					inner = writer.appendEntries(id, [{ kind: "inner", head: "self" }]);
 					return null;
 				},
 			});
+			expect(await append).toEqual([]);
+			expect(reads).toBe(1);
+			await inner;
+		});
+		expect((await store.scanEntries({ conversationId: id }, 5)).items.map((entry) => entry.kind)).toEqual(["inner"]);
+	});
+
+	it("rejects a head change during an append after capturing the head", async () => {
+		const { store, id } = await exercise(mode, async (writer, id) => {
+			let inner: Promise<unknown> | undefined;
+			const append = writer.appendEntries(
+				id,
+				[
+					{
+						kind: "stale",
+						get head() {
+							inner = writer.appendEntries(id, [{ kind: "inner", head: "self" }]);
+							return "self" as const;
+						},
+					},
+				],
+				{ expectedHead: null },
+			);
 			await expect(append).rejects.toThrow(/changed during append/);
 			await inner;
 		});

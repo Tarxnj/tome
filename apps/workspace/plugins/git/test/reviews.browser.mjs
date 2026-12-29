@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
+import { fauxAssistantMessage, fauxToolCall } from "@tome/ai";
 import { execFileSync } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { visitPage } from "../../../test/browser/browser-host.mjs";
 
-export async function checkRevisionReviews({ page, server }) {
+export async function checkRevisionReviews({ page, server, faux }) {
 	const project = await server.db.createProject({ name: "Review studio", projectMachine: "" });
 	const cwd = project.workspaceDir;
 	const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -20,7 +21,7 @@ export async function checkRevisionReviews({ page, server }) {
 	await writeFile(join(cwd, "other.txt"), "other after\n");
 	git("commit", "-am", "Second");
 	const head = git("rev-parse", "HEAD");
-	const chat = await server.runtime.createChannel({ agentId: project.id });
+	const chat = await server.runtime.createChannel({ agentId: project.id, approvalMode: "auto_approve" });
 	await visitPage(page, `${server.url}/channel/${chat.id}`);
 	async function open() {
 		await page.getByRole("button", { name: "Git actions", exact: true }).click();
@@ -234,6 +235,14 @@ export async function checkRevisionReviews({ page, server }) {
 	await commentField.fill("Staged copy comment");
 	await button("Add comment").click();
 	await newThread.getByText("Staged copy comment", { exact: true }).waitFor();
+	await button("Comment on new line 1").click();
+	await dialog.getByLabel("Through line", { exact: true }).fill("2");
+	await commentField.fill("Keep these two lines together.");
+	await button("Add comment").click();
+	const range = dialog.getByRole("article", { name: "Thread on new lines 1–2", exact: true });
+	await range.getByText("Keep these two lines together.", { exact: true }).waitFor();
+	assert.equal(await range.locator("pre").textContent(), "local draft\nkept");
+	assert.ok(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth));
 	assert.equal(git("show", ":notes.txt"), "local draft\nkept");
 	await button("Unstage").click();
 	await button("Stage").waitFor();
@@ -261,4 +270,36 @@ export async function checkRevisionReviews({ page, server }) {
 	await dialog.getByText("Out of date", { exact: true }).waitFor();
 	assert.equal(await dialog.getByText("changed local draft", { exact: true }).count(), 0);
 	assert.ok(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth));
+	const { id: review, threads } = await (
+		await fetch(
+			`${server.url}/api/projects/${project.id}/git/reviews?channel=${chat.id}&file=notes.txt&snapshot=${working.snapshot}`,
+			{ headers: { "x-tome-token": server.token } },
+		)
+	).json();
+	const thread = threads[0];
+	faux.setResponses([
+		fauxAssistantMessage(
+			[
+				fauxToolCall(
+					"git_review",
+					{
+						action: "reply",
+						thread: thread.id,
+						version: thread.version,
+						review,
+						body: "I checked the saved revision.",
+					},
+					{ id: "confirm-change" },
+				),
+			],
+			{ stopReason: "toolUse" },
+		),
+		fauxAssistantMessage("Sent to the thread."),
+	]);
+	assert.equal(await button("Send to agent").isDisabled(), true);
+	await newThread.getByRole("checkbox").check();
+	await button("Send to agent (1)").click();
+	await dialog.getByText("Sent to this chat.", { exact: true }).waitFor();
+	await newThread.getByText("I checked the saved revision.", { exact: true }).waitFor();
+	assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
 }

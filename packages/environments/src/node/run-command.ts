@@ -2,11 +2,12 @@ import { spawn, type ChildProcess, type ChildProcessByStdio } from "node:child_p
 import { createWriteStream, type WriteStream } from "node:fs";
 import { access } from "node:fs/promises";
 import { constants } from "node:os";
-import { join, win32 } from "node:path";
+import { win32 } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { finished } from "node:stream/promises";
-import type { Context } from "@tome/spine/context";
-import { outputWindowStart } from "@tome/spine/output";
+import type { Context } from "@tome/kit/context";
+import { countByteNewlines, LiveOutputWindow } from "./command-window.ts";
+import { terminate } from "./process-tree.ts";
 import { StreamDecoder } from "../text-decoder.ts";
 import {
 	err,
@@ -18,161 +19,7 @@ import {
 	type ShellExecOptions,
 	type ShellExecResult,
 	type ShellOutputSkip,
-	type ShellOutputWindow,
 } from "../execution-env.ts";
-
-function countByteNewlines(bytes: Uint8Array): number {
-	let count = 0;
-	for (let i = bytes.indexOf(10); i !== -1; i = bytes.indexOf(10, i + 1)) count++;
-	return count;
-}
-
-class LiveOutputWindow {
-	readonly #window: ShellOutputWindow;
-	readonly #emit: (text: string, stream: "stdout" | "stderr", skipped?: ShellOutputSkip) => void;
-	#segments: { stream: "stdout" | "stderr"; bytes: Buffer }[] = [];
-	#pendingBytes = 0;
-	#pendingNewlines = 0;
-	#skippedBytes = 0;
-	#skippedNewlines = 0;
-	#skippedEndsWithNewline = false;
-	#skippedStream: "stdout" | "stderr" = "stdout";
-	#emittedOnce = false;
-	#readyAt = 0;
-	#timer: ReturnType<typeof setTimeout> | undefined;
-	#closed = false;
-
-	constructor(
-		window: ShellOutputWindow,
-		emit: (text: string, stream: "stdout" | "stderr", skipped?: ShellOutputSkip) => void,
-	) {
-		this.#window = window;
-		this.#emit = emit;
-	}
-
-	push(text: string, stream: "stdout" | "stderr", schedule = true): void {
-		if (!text || this.#closed) return;
-		const bytes = Buffer.from(text, "utf8");
-		const newlines = countByteNewlines(bytes);
-		const last = this.#segments[this.#segments.length - 1];
-		if (last !== undefined && last.stream === stream) {
-			last.bytes = Buffer.concat([last.bytes, bytes]);
-		} else {
-			this.#segments.push({ stream, bytes });
-		}
-		this.#pendingBytes += bytes.length;
-		this.#pendingNewlines += newlines;
-		this.#trim();
-		if (!schedule) return;
-		if (!this.#emittedOnce && this.#timer === undefined) {
-			this.#emittedOnce = true;
-			this.flush();
-			return;
-		}
-		if (this.#timer === undefined) {
-			const delay = Math.max(0, this.#readyAt - Date.now());
-			this.#timer = setTimeout(() => {
-				this.#timer = undefined;
-				this.flush();
-			}, delay);
-		}
-	}
-
-	#trim(): void {
-		const { maxBytes, maxLines } = this.#window;
-		if (maxLines >= 1 && this.#pendingBytes <= maxBytes && this.#pendingNewlines <= maxLines) return;
-		const combined =
-			this.#segments.length === 1 && this.#segments[0]
-				? this.#segments[0].bytes
-				: Buffer.concat(this.#segments.map((s) => s.bytes));
-		const cut = outputWindowStart(combined, maxBytes, maxLines);
-		if (cut <= 0) return;
-		const dropped = combined.subarray(0, cut);
-		this.#skippedBytes += dropped.length;
-		this.#skippedNewlines += countByteNewlines(dropped);
-		this.#skippedEndsWithNewline = dropped[dropped.length - 1] === 10;
-		let remaining = cut;
-		const keptSegments: { stream: "stdout" | "stderr"; bytes: Buffer }[] = [];
-		let pendingBytes = 0;
-		let pendingNewlines = 0;
-		for (const segment of this.#segments) {
-			if (remaining >= segment.bytes.length) {
-				remaining -= segment.bytes.length;
-				this.#skippedStream = segment.stream;
-				continue;
-			}
-			if (remaining > 0) this.#skippedStream = segment.stream;
-			const slice = remaining > 0 ? Buffer.from(segment.bytes.subarray(remaining)) : segment.bytes;
-			remaining = 0;
-			keptSegments.push({ stream: segment.stream, bytes: slice });
-			pendingBytes += slice.length;
-			pendingNewlines += countByteNewlines(slice);
-		}
-		this.#segments = keptSegments;
-		this.#pendingBytes = pendingBytes;
-		this.#pendingNewlines = pendingNewlines;
-	}
-
-	flush(): void {
-		if (this.#closed || (this.#segments.length === 0 && this.#skippedBytes === 0)) return;
-		const segments = this.#segments;
-		const skippedBytes = this.#skippedBytes;
-		const skippedNewlines = this.#skippedNewlines;
-		const skippedEndsWithNewline = this.#skippedEndsWithNewline;
-		const skippedStream = this.#skippedStream;
-		const emittedBytes = this.#pendingBytes;
-		this.#segments = [];
-		this.#pendingBytes = 0;
-		this.#pendingNewlines = 0;
-		this.#skippedBytes = 0;
-		this.#skippedNewlines = 0;
-		this.#skippedEndsWithNewline = false;
-		this.#skippedStream = "stdout";
-		const minIntervalMs = Number.isFinite(this.#window.minIntervalMs) ? Math.max(0, this.#window.minIntervalMs) : 0;
-		const paceMs =
-			Number.isFinite(this.#window.bytesPerSecond) && this.#window.bytesPerSecond > 0
-				? (emittedBytes * 1000) / this.#window.bytesPerSecond
-				: 0;
-		this.#readyAt = Date.now() + Math.max(minIntervalMs, paceMs);
-		let pendingSkip: ShellOutputSkip | undefined =
-			skippedBytes > 0
-				? {
-						bytes: skippedBytes,
-						newlines: skippedNewlines,
-						endsWithNewline: skippedEndsWithNewline,
-					}
-				: undefined;
-		for (const segment of segments) {
-			if (this.#closed) return;
-			const skip = pendingSkip;
-			pendingSkip = undefined;
-			this.#emit(segment.bytes.toString("utf8"), segment.stream, skip);
-		}
-		if (pendingSkip !== undefined && !this.#closed) {
-			this.#emit("", skippedStream, pendingSkip);
-		}
-	}
-
-	stop(): void {
-		this.#closed = true;
-		if (this.#timer !== undefined) {
-			clearTimeout(this.#timer);
-			this.#timer = undefined;
-		}
-		this.#segments = [];
-		this.#pendingBytes = 0;
-		this.#pendingNewlines = 0;
-		this.#skippedBytes = 0;
-		this.#skippedNewlines = 0;
-		this.#skippedEndsWithNewline = false;
-		this.#skippedStream = "stdout";
-	}
-
-	finish(): void {
-		this.flush();
-		this.stop();
-	}
-}
 
 interface CommandHost {
 	cwd(): string;
@@ -189,43 +36,6 @@ const MAX_DRAIN_MS = 1000;
 const SPILL_BUFFER_BYTES = 1024 * 1024;
 const COMMAND_ENV = "TOME_BASH_COMMAND";
 const ENV_RUNNER = `: "\${${COMMAND_ENV}?tome: the command was not passed in ${COMMAND_ENV}}"; eval -- "unset ${COMMAND_ENV}; $${COMMAND_ENV}"`;
-
-export function terminate(child: ChildProcess): void {
-	if (child.pid === undefined) return;
-	if (process.platform === "win32") {
-		let attempted = false;
-		const fallback = () => {
-			if (attempted || child.exitCode !== null || child.signalCode !== null || child.killed) return;
-			attempted = true;
-			try {
-				child.kill("SIGKILL");
-			} catch (error) {
-				// The process handle can close before Node delivers the exit event.
-				if (error instanceof Error && "code" in error && (error.code === "EBADF" || error.code === "ESRCH")) return;
-				process.emitWarning(`Failed to stop child process ${child.pid}: ${toError(error).message}`);
-			}
-		};
-		try {
-			const killer = spawn(
-				join(process.env.SystemRoot || "C:\\Windows", "System32", "taskkill.exe"),
-				["/F", "/T", "/PID", String(child.pid)],
-				{ stdio: "ignore", detached: true, windowsHide: true },
-			);
-			killer.once("error", fallback);
-			killer.once("exit", (code) => {
-				if (code !== 0) fallback();
-			});
-		} catch {
-			fallback();
-		}
-	} else {
-		try {
-			process.kill(-child.pid, "SIGKILL");
-		} catch {
-			child.kill("SIGKILL");
-		}
-	}
-}
 
 async function available(path: string): Promise<boolean> {
 	try {

@@ -230,7 +230,7 @@ export default function AppPreview({
 									key={f.port}
 									onClick={() => void send({ action: "forward", port: f.port })}
 								>
-									{t("Open")} {f.name || f.remote}
+									{t("Open {title}", { title: f.name || String(f.remote) })}
 								</Button>
 							))}
 					</div>
@@ -262,8 +262,8 @@ export default function AppPreview({
 						{t("Retry resize")}
 					</Button>
 				)}
-				{frame?.image ? (
-					<PreviewScreen frame={frame} send={send} />
+				{frame ? (
+					<PreviewScreen key={frame.viewportId} frame={frame} send={send} />
 				) : (
 					<p role="status">{failure ? t("Could not reach the preview. Retrying…") : t("Loading preview…")}</p>
 				)}
@@ -272,7 +272,7 @@ export default function AppPreview({
 				className="flex shrink-0 items-center gap-2 border-t border-border p-2 md:pointer-fine:hidden"
 				onSubmit={(event) => {
 					event.preventDefault();
-					if (canInsert) void send({ action: "text", text });
+					if (canInsert && frame) void send({ action: "text", text, viewportId: frame.viewportId });
 				}}
 			>
 				<Input

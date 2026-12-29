@@ -1,5 +1,5 @@
-import { delay } from "@tome/spine/platform";
-import type { SqliteDatabase } from "@tome/spine/sqlite";
+import { delay } from "@tome/kit/platform";
+import type { SqliteDatabase } from "@tome/kit/sqlite";
 import type { Database, Sqlite3Static } from "@sqlite.org/sqlite-wasm";
 import { acquireDatabase, queuedDatabase, type BrowserSqliteOptions } from "./sqlite-connection.ts";
 

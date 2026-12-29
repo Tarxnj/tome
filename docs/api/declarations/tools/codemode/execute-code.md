@@ -48,7 +48,7 @@ export type CodemodeGlobal = {
 };
 ```
 
-Referenced declarations: [`Context`](../../spine/context/index.md#symbol-context), [`JsonValue`](../../spine/json.md#symbol-jsonvalue), [`ToolExecutionApi`](../../agent/tools/tool-execution.md#symbol-toolexecutionapi).
+Referenced declarations: [`Context`](../../kit/context/index.md#symbol-context), [`JsonValue`](../../kit/json.md#symbol-jsonvalue), [`ToolExecutionApi`](../../agent/tools/tool-execution.md#symbol-toolexecutionapi).
 
 ## Symbol `CodemodeToolInput`
 
@@ -73,6 +73,11 @@ export type CodemodeToolOptions = {
 	readonly sandbox?: CodemodeSandboxBase | (() => CodemodeSandboxBase);
 	readonly timeoutMs?: number;
 	readonly memoryLimitBytes?: number;
+	/** Sample the built-in sandbox limits once per new script. Explicit static limits remain upper bounds. */
+	readonly getLimits?: (context: Context) => Promise<{
+		timeoutMs: number;
+		memoryLimitBytes: number;
+	}>;
 	readonly maxOutputTokens?: number;
 	readonly inlineBudget?: number;
 	readonly includeDetails?: readonly string[];
@@ -83,13 +88,13 @@ export type CodemodeToolOptions = {
 };
 ```
 
-Referenced declarations: [`CodemodeGlobal`](execute-code.md#symbol-codemodeglobal), [`CodemodeSandboxBase`](../../codemode/vm-execution.md#symbol-codemodesandboxbase).
+Referenced declarations: [`CodemodeGlobal`](execute-code.md#symbol-codemodeglobal), [`CodemodeSandboxBase`](../../codemode/vm-execution.md#symbol-codemodesandboxbase), [`Context`](../../kit/context/index.md#symbol-context).
 
 ## Symbol `createCodemodeExtension`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/tools/src/codemode/execute-code.ts#L861).
+[Source declaration](../../../../../packages/tools/src/codemode/execute-code.ts#L879).
 
 ```ts
 export declare function createCodemodeExtension(options?: CodemodeToolOptions): Extension;
@@ -101,7 +106,7 @@ Referenced declarations: [`CodemodeToolOptions`](execute-code.md#symbol-codemode
 
 Kind: function.
 
-[Source declaration](../../../../../packages/tools/src/codemode/execute-code.ts#L843).
+[Source declaration](../../../../../packages/tools/src/codemode/execute-code.ts#L859).
 
 ```ts
 export declare function createCodemodeTool(options?: CodemodeToolOptions): ToolRegistration<Type.TObject<{
@@ -109,7 +114,7 @@ export declare function createCodemodeTool(options?: CodemodeToolOptions): ToolR
 }>, CodemodeToolDetails, JsonValue, Type.TSchema>;
 ```
 
-Referenced declarations: [`CodemodeToolDetails`](script-history.md#symbol-codemodetooldetails), [`CodemodeToolOptions`](execute-code.md#symbol-codemodetooloptions), [`JsonValue`](../../spine/json.md#symbol-jsonvalue), [`ToolRegistration`](../../agent/tools/tool-execution.md#symbol-toolregistration).
+Referenced declarations: [`CodemodeToolDetails`](script-history.md#symbol-codemodetooldetails), [`CodemodeToolOptions`](execute-code.md#symbol-codemodetooloptions), [`JsonValue`](../../kit/json.md#symbol-jsonvalue), [`ToolRegistration`](../../agent/tools/tool-execution.md#symbol-toolregistration).
 
 ## Symbol `parameters`
 

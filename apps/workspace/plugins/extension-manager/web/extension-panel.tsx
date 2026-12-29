@@ -38,7 +38,7 @@ export function ExtensionPanel({ panelKey, navigate }: { panelKey: string; navig
 				) : (
 					<h1 className="truncate font-semibold">{entry?.name ?? t("Panel unavailable")}</h1>
 				)}
-				<Button className="ml-auto" size="sm" variant="ghost" onClick={() => navigate("/settings/extensions")}>
+				<Button className="ms-auto" size="sm" variant="ghost" onClick={() => navigate("/settings/extensions")}>
 					<HugeiconsIcon icon={Settings01Icon} size={16} />
 					{t("Plugins")}
 				</Button>

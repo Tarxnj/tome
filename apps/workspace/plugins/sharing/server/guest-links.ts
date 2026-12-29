@@ -1,7 +1,7 @@
 import { createServer, type Server } from "node:http";
 import { once } from "node:events";
-import type { SqliteDatabase } from "@tome/spine/sqlite";
-import { HttpError, sendJson, type ApiRequest } from "@tome/spine/http";
+import type { SqliteDatabase } from "@tome/kit/sqlite";
+import { HttpError, sendJson, type ApiRequest } from "@tome/kit/http";
 import { temporaryTunnel } from "../../devices/server/phone-tunnel.js";
 
 type GuestTunnel = Awaited<ReturnType<typeof temporaryTunnel>>;
@@ -34,7 +34,12 @@ export class GuestLinks {
 	}
 
 	async revokeTemporaryMembers() {
-		await this.db.run("DELETE FROM tome_app_members WHERE id IN (SELECT member FROM tome_app_temporary_members)");
+		await this.db.transaction(async (tx) => {
+			await tx.run(
+				"UPDATE tome_app_invitation_tokens SET revoked=1 WHERE id IN (SELECT id FROM tome_app_invitations WHERE temporary)",
+			);
+			await tx.run("DELETE FROM tome_app_members WHERE id IN (SELECT member FROM tome_app_temporary_members)");
+		});
 	}
 
 	async start() {

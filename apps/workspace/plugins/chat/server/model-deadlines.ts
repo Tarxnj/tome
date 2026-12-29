@@ -1,3 +1,4 @@
+import type { ProviderCache } from "../../providers/server/prompt-cache.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Models } from "@tome/ai";
 import type { ActivityContext, DurableEngine, WorkflowDefinition } from "@tome/agent";
@@ -40,12 +41,18 @@ const modelFetch: typeof fetch = (input, init) => {
 	return fetch(input, request);
 };
 
-export function chatModels(models: Models) {
-	return replaceMethod(models, "streamSimple", (model, context, options) => {
+export function chatModels(models: Models, cache?: ProviderCache) {
+	const source = cache
+		? replaceMethod(models, "completeSimple", (model, context, options) => {
+				cache.cancel();
+				return models.completeSimple(model, context, options);
+			})
+		: models;
+	const stream = cache?.stream ?? models.streamSimple.bind(models);
+	return replaceMethod(source, "streamSimple", (model, context, options) => {
 		// Bedrock has its own SDK transport and rejects a fetch override.
-		if (options?.fetch || model.api === "bedrock-converse-stream")
-			return models.streamSimple(model, context, options);
-		return models.streamSimple(model, context, { ...options, fetch: modelFetch });
+		if (options?.fetch || model.api === "bedrock-converse-stream") return stream(model, context, options);
+		return stream(model, context, { ...options, fetch: modelFetch });
 	});
 }
 

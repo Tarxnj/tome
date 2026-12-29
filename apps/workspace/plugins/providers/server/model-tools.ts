@@ -1,6 +1,6 @@
 import { defineExtension, defineTool, type ToolExecutionApi, type ToolExecutionResult } from "@tome/agent";
 import { contentText, type Models, type Usage, type ClassifierAnswer, type ClassifierQuestion } from "@tome/ai";
-import { isJsonValue } from "@tome/spine/json";
+import { isJsonValue } from "@tome/kit/json";
 import { Type } from "typebox";
 import { AgentContextState } from "../../../src/agent-context.js";
 import { page } from "../../../src/extensions/tool-pages.js";

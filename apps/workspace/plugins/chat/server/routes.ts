@@ -1,11 +1,12 @@
 import { reviewChat } from "../../a2a/server/thread-copy.js";
 import { unavailableModel } from "./channel-lifecycle.js";
 import { conversationId } from "@tome/agent";
-import { recordedInstructions, usageReport } from "./usage-report.js";
+import { recordedInstructions } from "./prompt-history.js";
+import { usageReport } from "./usage-report.js";
 import { messageResult, requestHash } from "./message-receipts.js";
 import type { AppExtension } from "../../../src/extensions/app-registry.js";
 import { Type } from "typebox";
-import { safeDecodeParam, HttpError, sendJson, readJsonBody, parseSchema } from "@tome/spine/http";
+import { safeDecodeParam, HttpError, sendJson, readJsonBody, parseSchema } from "@tome/kit/http";
 import { DEFAULT_AGENT_ID } from "../../../src/storage/database.js";
 import { CreateChannelSchema, SendMessageSchema, THINKING_LEVELS, TOOL_POLICY_MODES } from "@tome/shared";
 export const chatApp: AppExtension = {
@@ -56,6 +57,8 @@ export const chatApp: AppExtension = {
 									content: body.message ?? "",
 									...(body.attachmentIds !== undefined && { attachmentIds: body.attachmentIds }),
 									...(body.skillSlug !== undefined && { skillSlug: body.skillSlug }),
+									...(body.templateRevision !== undefined && { templateRevision: body.templateRevision }),
+									...(body.mentions && { mentions: body.mentions }),
 									...(body.provider !== undefined && { provider: body.provider }),
 									...(body.modelId !== undefined && { modelId: body.modelId }),
 									...(body.thinkingLevel !== undefined && { thinkingLevel: body.thinkingLevel }),
@@ -95,6 +98,12 @@ export const chatApp: AppExtension = {
 					return true;
 				}
 
+				const context = path.match(/^\/api\/channels\/([^/]+)\/context$/);
+				if (method === "GET" && context) {
+					sendJson(res, 200, await runtime.contextSuggestions(safeDecodeParam(context[1])));
+					return true;
+				}
+
 				const history = path.match(/^\/api\/channels\/([^/]+)\/history$/);
 				if (method === "GET" && history) {
 					const through = Number(url.searchParams.get("through"));
@@ -113,11 +122,21 @@ export const chatApp: AppExtension = {
 				const report = path.match(/^\/api\/channels\/([^/]+)\/(usage|instructions)$/);
 				if (method === "GET" && report) {
 					const id = safeDecodeParam(report[1]);
+					const promptId = (key: string) => {
+						const value = url.searchParams.get(key);
+						if (value === null) return undefined;
+						if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value)))
+							throw new HttpError(400, "Choose a saved prompt request.");
+						return Number(value);
+					};
 					sendJson(
 						res,
 						200,
 						report[2] === "instructions"
-							? await recordedInstructions({ db, runtime }, id)
+							? await recordedInstructions({ db, runtime }, id, {
+									...(url.searchParams.has("request") && { request: promptId("request") }),
+									...(url.searchParams.has("before") && { before: promptId("before") }),
+								})
 							: await usageReport({ db, runtime, auth }, id),
 					);
 					return true;

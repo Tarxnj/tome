@@ -1,3 +1,4 @@
+import { WorkspaceOwners } from "../../plugins/devices/server/owners.js";
 import { findOnPath } from "../executables.js";
 import type { temporaryPhoneTunnel } from "../../plugins/devices/server/phone-tunnel.js";
 import { requireSupportedNode } from "../../plugins/installation/server/node-version.js";
@@ -13,6 +14,9 @@ import { createServer as secureServer } from "node:https";
 import { requireIsolation } from "../workers/workspace-isolation.js";
 import { handleConnectionRequest } from "../../plugins/connections/server/routes.js";
 import {
+	administrationChange,
+	changeAdministration,
+	type DeviceSession,
 	cancelPairing,
 	clearPairing,
 	deviceSettings,
@@ -22,10 +26,12 @@ import {
 } from "../../plugins/devices/server/phone-access.js";
 import { serveGuestUpdates } from "../../plugins/sharing/server/guest-updates.js";
 import { GuestLinks } from "../../plugins/sharing/server/guest-links.js";
+import { sharingRolePolicy, syncSharingRoles } from "../../plugins/sharing/server/sharing-roles.js";
 import { guestDiscussion, ownerDiscussion, sharedChannels } from "../../plugins/sharing/server/discussions.js";
-import { serveWebApp, serveGuest } from "./web-assets.js";
+import { serveWebApp, serveGuest, serveWidgetFrame } from "./web-assets.js";
 import {
 	type ApiRequest,
+	fetchListener,
 	HttpError,
 	listenHttp,
 	canSendError,
@@ -33,7 +39,7 @@ import {
 	sendJson,
 	parseSchema,
 	readJsonBody,
-} from "@tome/spine/http";
+} from "@tome/kit/http";
 import type { AudioTranscriber } from "@tome/ai/audio";
 import type { AgentExtension } from "../extensions/agent-extension.js";
 import { HostModules } from "../extensions/host-modules.js";
@@ -60,14 +66,14 @@ import { openHostKey, SqliteCredentialStore } from "../storage/credential-store.
 import { TomeDb, DEFAULT_AGENT_ID } from "../storage/database.js";
 import { McpManager } from "../../plugins/connections/server/mcp-connections.js";
 import { WorkspaceRuntime } from "../workspace-runtime.js";
-import { remoteOriginAllowed, safeEqualStrings } from "@tome/spine/auth/node";
+import { remoteOriginAllowed, safeEqualStrings } from "@tome/kit/auth/node";
 import { RequestAuth, resolveDataDirectory, SecretBox } from "../security.js";
 import { acquireServerLock, type ServerLock } from "../host-lock.js";
 import { EventHub } from "./websocket-events.js";
 
 import { AppExtensions, type AppExtension } from "../extensions/app-registry.js";
 import { WorkspaceUnavailable } from "../../plugins/execution/server/remote-workspace.js";
-import { hasTmux } from "../../plugins/execution/server/terminals.js";
+import { hasNamedTerminals } from "../../plugins/execution/server/terminals.js";
 import { builtinApps } from "../extensions/builtin-apps.js";
 import { DeviceWork } from "../../plugins/extension-manager/server/device-work.js";
 import { optionalApps, featureControl } from "../../plugins/extension-manager/server/optional-apps.js";
@@ -91,6 +97,10 @@ export interface CreateServerOptions {
 	port?: number;
 	host?: string;
 	dataDir?: string;
+	/** Absolute shared administrator policy file, read-only to the host. */
+	policyFile?: string;
+	/** Absolute installation shortcut JSON file. Personal bindings remain device-local. */
+	shortcutsFile?: string;
 	webDistDir?: string | null;
 	useLock?: boolean;
 	devMode?: boolean;
@@ -110,12 +120,21 @@ export interface TomeServerInstance {
 	readonly a2a: A2aManager;
 	readonly runtime: WorkspaceRuntime;
 	reloadUiExtensions(extensions: readonly UiExtension[]): void;
-	reloadApp(extension: AppExtension): Promise<void>;
+	reloadApp(extension: AppExtension | readonly AppExtension[]): Promise<void>;
 	close(): Promise<void>;
 }
 
 /** Start a workspace host and return its bound URL and service handles. */
 export async function createTomeServer(options: CreateServerOptions = {}): Promise<TomeServerInstance> {
+	return startWorkspace(options);
+}
+
+type OwnerMount = { name: string; route: string; proof: string; bind: (phone: PhoneAccess) => void };
+export function startOwnerHost(options: CreateServerOptions, owner: OwnerMount) {
+	return startWorkspace(options, owner);
+}
+
+async function startWorkspace(options: CreateServerOptions, owner?: OwnerMount): Promise<TomeServerInstance> {
 	requireSupportedNode();
 	const host = options.host ?? "127.0.0.1";
 	const hostname = isIPv6(host) ? `[${host}]` : host;
@@ -135,8 +154,8 @@ export async function createTomeServer(options: CreateServerOptions = {}): Promi
 	const isolate = options.isolateWorkspaces || existsSync(marker);
 	if (isolate) requireIsolation(dataDir);
 	const hiddenTools = new Set(options.disabledExtensions);
-	if (isolate || !hasTmux()) hiddenTools.add("terminals");
-	if (isolate || !process.env.TOME_MACHINES?.trim()) hiddenTools.add("machines");
+	if (isolate || !hasNamedTerminals()) hiddenTools.add("terminals");
+	if (isolate) hiddenTools.add("machines");
 	if (isolate && launch) throw new Error("Private folders require the built-in session launcher.");
 	const management = !isolate && apps.usesBuiltin("modules") ? new DeviceWork() : undefined;
 	const sessionWorkers = options.sessionWorkers || isolate || !!launch;
@@ -166,6 +185,7 @@ export async function createTomeServer(options: CreateServerOptions = {}): Promi
 
 	let phone: PhoneAccess | undefined;
 	let guestLinks: GuestLinks | undefined;
+	let owners: WorkspaceOwners | undefined;
 	let tailscale: TailscalePhone | undefined;
 	let tunnel: WorkspaceTunnel | undefined;
 	let phoneServer: Server | undefined;
@@ -174,17 +194,20 @@ export async function createTomeServer(options: CreateServerOptions = {}): Promi
 	let temporary: Awaited<ReturnType<typeof temporaryPhoneTunnel>> | undefined;
 	if (options.temporaryPhoneEmail && options.phone) throw new Error("Choose one phone connection.");
 
+	let stopPolicy: (() => void) | undefined;
 	let stopListening: (() => Promise<void>) | undefined;
 	let closing: Promise<void> | undefined;
 	function close(): Promise<void> {
 		let drained: Promise<void> | undefined;
 		closing ??= closeInOrder([
+			() => stopPolicy?.(),
 			() => guestLinks?.close(),
 			() => tailscale?.close(),
 			// Stop accepting reconnects before closing clients, then drain before closing storage.
 			() => {
 				drained = stopListening?.();
 			},
+			() => owners?.close(),
 			() => management?.close(),
 			() => apps.close(),
 			() => modules.close(),
@@ -208,13 +231,19 @@ export async function createTomeServer(options: CreateServerOptions = {}): Promi
 			lock = acquireServerLock(dataDir, requestedPort);
 		}
 
-		db = await TomeDb.open(dataDir, isolate);
+		db = await TomeDb.open(dataDir, isolate, undefined, {
+			plugins: apps.plugins,
+			...(options.policyFile && { policyFile: options.policyFile }),
+			...(options.shortcutsFile && { shortcutsFile: options.shortcutsFile }),
+		});
 		const workspaceKey = await openHostKey(db.sqlite, dataDir);
 		const secrets = new SecretBox(workspaceKey);
+		db.ssh.unlock(secrets);
 		events = new EventHub();
 		const credentials = new SqliteCredentialStore(db.sqlite, secrets);
 
 		const activeEvents = events;
+		stopPolicy = db.policy.watch(() => activeEvents.emit({ type: "settings.updated" }));
 		auth = new AuthManager({
 			db,
 			credentials,
@@ -276,7 +305,13 @@ export async function createTomeServer(options: CreateServerOptions = {}): Promi
 			events,
 			secrets,
 			options,
-			objects: { presence: apps.presence, invalidate: apps.invalidate, catalog: apps.catalog.bind(apps) },
+			objects: {
+				presence: apps.presence,
+				invalidate: apps.invalidate,
+				catalog: apps.catalog.bind(apps),
+				registry: apps.registry.bind(apps),
+				pluginData: apps.pluginData.bind(apps),
+			},
 		};
 		const changeFeature = featureControl(context, apps, optional, hiddenTools, skillsDisabled);
 		management?.start({ context, apps, modules, features: optional.apps, switchFeature: changeFeature, hiddenTools });
@@ -289,7 +324,20 @@ export async function createTomeServer(options: CreateServerOptions = {}): Promi
 		);
 		const webDistDir = options.webDistDir === undefined ? resolve(process.cwd(), "web/dist") : options.webDistDir;
 
+		if (!owner && !options.temporaryPhoneEmail) {
+			owners = new WorkspaceOwners(liveDb.sqlite, dataDir, {
+				webDistDir,
+				isolateWorkspaces: isolate,
+				...(options.maxSubagentDepth !== undefined && { maxSubagentDepth: options.maxSubagentDepth }),
+				...(options.disabledExtensions && { disabledExtensions: options.disabledExtensions }),
+				...(options.disabledApps && { disabledApps: options.disabledApps }),
+				...(options.policyFile && { policyFile: resolve(options.policyFile) }),
+				...(options.shortcutsFile && { shortcutsFile: resolve(options.shortcutsFile) }),
+				...(options.sessionWorkers && { sessionWorkers: true }),
+			});
+		}
 		await apps.start(context, modules.services());
+		await syncSharingRoles(liveDb.sqlite, sharingRolePolicy(apps.plugins));
 		apps.subscribe(() => activeEvents.emit({ type: "services.updated" }));
 		async function agentCard(baseUrl: string, current: boolean) {
 			const [agents, skills] = await Promise.all([
@@ -304,6 +352,10 @@ export async function createTomeServer(options: CreateServerOptions = {}): Promi
 			options.phone?.sharing || (tailscale?.settings.status === "connected" && tailscale.settings.sharing);
 		const serveGuestRequest = async ({ req, res, url, method }: ApiRequest, origin: string) => {
 			const path = url.pathname;
+			if (req.method === "GET" && path === "/assets/widget.html") {
+				serveWidgetFrame(res);
+				return true;
+			}
 			if (req.method === "GET" && /^\/share\/[a-f0-9-]{36}$/.test(path)) {
 				serveGuest(res, webDistDir);
 				return true;
@@ -315,7 +367,9 @@ export async function createTomeServer(options: CreateServerOptions = {}): Promi
 			if (path.startsWith("/api/share/")) {
 				if (!remoteOriginAllowed(req, origin)) throw new HttpError(403, "This request came from another origin.");
 				const request = { req, res, url, method };
-				await serveGuestUpdates(request, activeEvents, (wait) => {
+				await serveGuestUpdates(request, activeEvents, async (wait) => {
+					const roles = sharingRolePolicy(apps.plugins);
+					await syncSharingRoles(liveDb.sqlite, roles);
 					const active = online.owns(path)
 						? online.origin === origin
 						: privateSharing() && phone?.origin === origin;
@@ -330,6 +384,10 @@ export async function createTomeServer(options: CreateServerOptions = {}): Promi
 							resources,
 							sharedPreviews(),
 							wait,
+							apps,
+							roles,
+							origin,
+							online,
 						),
 					);
 				});
@@ -349,7 +407,13 @@ export async function createTomeServer(options: CreateServerOptions = {}): Promi
 				phone && (!temporary || temporary.active()) && (!tailscale || tailscale.settings.status === "connected"),
 			);
 
-		const handleApi = async (req: IncomingMessage, res: ServerResponse, url: URL, device?: string): Promise<void> => {
+		const handleApi = async (
+			req: IncomingMessage,
+			res: ServerResponse,
+			url: URL,
+			session?: DeviceSession,
+		): Promise<void> => {
+			const device = session?.device;
 			const method = (req.method ?? "GET").toUpperCase();
 			const path = url.pathname;
 
@@ -387,6 +451,8 @@ export async function createTomeServer(options: CreateServerOptions = {}): Promi
 			}
 			if (/^\/api\/channels\/[^/]+\/sharing(?:\/|$)/.test(path)) {
 				if (!sharingEnabled()) throw new HttpError(404, "Sharing is disabled.");
+				const roles = sharingRolePolicy(apps.plugins);
+				await syncSharingRoles(liveDb.sqlite, roles);
 				const channelId = await apps.withResources((resources) =>
 					ownerDiscussion(
 						{ req, res, url, method },
@@ -396,12 +462,19 @@ export async function createTomeServer(options: CreateServerOptions = {}): Promi
 						resources,
 						sharedPreviews(),
 						online,
+						roles,
 					),
 				);
 				if (channelId) {
 					await management?.sharingChanged();
 					activeEvents.emit({ type: "discussion.updated", channelId });
 				}
+				return;
+			}
+			if (path === "/api/device-owners" || path.startsWith("/api/device-owners/")) {
+				if (device || !owners)
+					throw new HttpError(403, "Only the computer administrator can manage workspace owners.");
+				await owners.manage({ req, res, url, method }, phoneReady() && phone ? phone.origin : null);
 				return;
 			}
 			if (path === "/api/devices" || path.startsWith("/api/devices/")) {
@@ -460,6 +533,13 @@ export async function createTomeServer(options: CreateServerOptions = {}): Promi
 				} else if (path === "/api/devices/pair" && method === "DELETE") {
 					await cancelPairing(liveDb.sqlite, url.searchParams.get("expiresAt"));
 					sendJson(res, 200, { ok: true });
+				} else if (method === "PATCH" && /^\/api\/devices\/[a-f0-9-]{36}$/.test(path)) {
+					const id = path.slice(path.lastIndexOf("/") + 1);
+					const { administration } = parseSchema(administrationChange, await readJsonBody(req, 1024));
+					await changeAdministration(liveDb.sqlite, id, administration);
+					phone?.updateObjects(id, administration);
+					activeEvents.emit({ type: "settings.updated" });
+					sendJson(res, 200, { ok: true });
 				} else if (method === "DELETE" && /^\/api\/devices\/[a-f0-9-]{36}$/.test(path)) {
 					const id = path.slice(path.lastIndexOf("/") + 1);
 					if (phone) await phone.revoke(id);
@@ -504,6 +584,10 @@ export async function createTomeServer(options: CreateServerOptions = {}): Promi
 					]);
 				sendJson(res, 200, {
 					settings: readSchema(UserSettingsSchema, settings),
+					...(session && { administration: session.administration }),
+					...((liveDb.policy.file || liveDb.policy.installation || liveDb.policy.plugins.available) && {
+						managedPolicy: await liveDb.managedPolicy(),
+					}),
 					catalogue,
 					providerCatalog: liveAuth.providerCatalog,
 					disabledApps: options.disabledApps ?? [],
@@ -531,11 +615,19 @@ export async function createTomeServer(options: CreateServerOptions = {}): Promi
 				return;
 			}
 
-			if (await apps.handle({ req, res, url, method, ...(device !== undefined && { device }) })) return;
+			if (path.startsWith("/api/plugins/")) {
+				if (device) throw new HttpError(403, "Use application services on the host.");
+				// The host has already checked the local address, browser origin and owner token.
+				const origin = url.origin;
+				fetchListener(origin, apps.http({ origin, authenticate: () => ({}) }))(req, res);
+				return;
+			}
+			if (await apps.handle({ req, res, url, method, ...session })) return;
 			throw new HttpError(404, `Unknown API route: ${method} ${path}`);
 		};
 
-		const serve = (req: IncomingMessage, res: ServerResponse, device?: string): void => {
+		const serve = (req: IncomingMessage, res: ServerResponse, session?: DeviceSession): void => {
+			const device = session?.device;
 			const callbackPath = req.url?.split("?", 1)[0];
 			const googleCallback = callbackPath === "/google-workspace-callback";
 			const callback = req.method === "GET" && (googleCallback || callbackPath === "/app-sign-in-callback");
@@ -592,7 +684,7 @@ export async function createTomeServer(options: CreateServerOptions = {}): Promi
 				return;
 			}
 			if (url.pathname.startsWith("/api/")) {
-				void handleApi(req, res, url, device).catch((error: unknown) => {
+				void handleApi(req, res, url, session).catch((error: unknown) => {
 					if (!canSendError(res)) return;
 					if (error instanceof HttpError) {
 						sendJson(res, error.status, { error: error.message });
@@ -670,8 +762,8 @@ export async function createTomeServer(options: CreateServerOptions = {}): Promi
 				? secureServer({ ...options.phone.tls, minVersion: "TLSv1.3", handshakeTimeout: 10000 })
 				: createServer();
 			phoneServer = remote;
-			if (options.phone?.tls) {
-				// HTTP shutdown cannot see connections still negotiating TLS.
+			if (options.phone?.tls || owners) {
+				// HTTP shutdown cannot see TLS handshakes or upgrades proxied to another workspace.
 				remote.on("connection", (socket) => {
 					phoneTlsSockets.add(socket);
 					socket.once("close", () => phoneTlsSockets.delete(socket));
@@ -695,7 +787,8 @@ export async function createTomeServer(options: CreateServerOptions = {}): Promi
 				config = { origin: temporary.origin };
 			}
 			if (!config) throw new Error("Phone listener unavailable.");
-			const access = await PhoneAccess.open(liveDb.sqlite, secrets, config);
+			const access = await PhoneAccess.open(liveDb.sqlite, secrets, config, undefined, owner);
+			owner?.bind(access);
 			phone = access;
 			remote.off("request", starting);
 			remote.on("request", (req: IncomingMessage, res: ServerResponse) => {
@@ -704,7 +797,15 @@ export async function createTomeServer(options: CreateServerOptions = {}): Promi
 					const path = url.pathname;
 					if (
 						(req.method === "GET" || req.method === "HEAD") &&
-						["/tome.webmanifest", "/phone-worker.js", "/tome-icon.png", "/tome-icon-512.png"].includes(path)
+						[
+							"/tome.webmanifest",
+							"/phone-worker.js",
+							"/tome-icon.png",
+							"/tome-icon-512.png",
+							"/offline.html",
+							"/offline.css",
+							"/offline.js",
+						].includes(path)
 					) {
 						serveWebApp(res, url, webDistDir);
 						return;
@@ -743,8 +844,14 @@ export async function createTomeServer(options: CreateServerOptions = {}): Promi
 						(await serveGuestRequest({ req, res, url, method: req.method ?? "GET" }, access.origin))
 					)
 						return;
-					const device = await access.authorize(req, res, path);
-					if (device) serve(req, res, device);
+					if (
+						owners &&
+						access.originAllowed(req) &&
+						(await owners.serve({ req, res, url, method: req.method ?? "GET" }, access.origin))
+					)
+						return;
+					const session = await access.authorize(req, res, path, !!owners);
+					if (session) serve(req, res, session);
 				})().catch((error: unknown) => {
 					if (canSendError(res))
 						sendJson(res, error instanceof HttpError ? error.status : 500, {
@@ -752,7 +859,7 @@ export async function createTomeServer(options: CreateServerOptions = {}): Promi
 						});
 				});
 			});
-			attachWebSockets(remote, access);
+			attachWebSockets(remote, access, owners);
 			if (options.phone?.tunnel) {
 				const { WorkspaceTunnel } = await import("../../plugins/devices/server/workspace-tunnel.js");
 				tunnel = new WorkspaceTunnel(options.phone.tunnel, access.origin, phonePort, options.phone.tls?.cert);
@@ -775,7 +882,8 @@ export async function createTomeServer(options: CreateServerOptions = {}): Promi
 			});
 			tailscale.restore();
 		}
-		const boundPort = await listenHttp(server, host, requestedPort);
+		const boundPort = owner ? 0 : await listenHttp(server, host, requestedPort);
+		if (owners) void owners.restore().catch(() => process.emitWarning("Could not restore personal workspaces."));
 		for (const name of new Set(["127.0.0.1", "localhost", "[::1]", hostname])) {
 			const address = new URL(`http://${name}:${boundPort}`);
 			requestAuth.addAllowedOrigin(address.origin);

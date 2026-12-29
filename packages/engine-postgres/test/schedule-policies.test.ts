@@ -2,6 +2,20 @@ import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
 import { it } from "vitest";
 import { fromPglite, PostgresDurableEngine } from "../src/index.ts";
+import { checkRetriedSchedule } from "../../../test/retry-transaction.ts";
+import { withDatabase } from "./database-fixture.ts";
+
+it("discards a rolled-back schedule cancellation before retry", async () => {
+	await withDatabase(async (db) => {
+		const engine = await PostgresDurableEngine.open(db, { worker: false });
+		try {
+			engine.register({ workflows: [{ name: "report", run: async () => null }], activities: {} });
+			await checkRetriedSchedule(db, engine);
+		} finally {
+			await engine.close();
+		}
+	});
+});
 
 it("rejects invalid schedule policies and limits before persisting a change", async () => {
 	const db = fromPglite(new PGlite(), { ownsClient: true });

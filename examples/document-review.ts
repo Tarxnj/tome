@@ -6,7 +6,7 @@ import {
 	documentLifecycle,
 	SqliteConversationStore,
 } from "@tome/agent";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { SqliteDurableEngine } from "@tome/engine-sqlite";
 import { Type } from "typebox";
 

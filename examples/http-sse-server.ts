@@ -4,7 +4,7 @@ import { conversationId, createRuntime, entryId } from "@tome/agent";
 import { createModels, fauxAssistantMessage, fauxProvider, fauxText } from "@tome/ai";
 import { builtinModels } from "@tome/ai/providers/all";
 import { readSseFrames } from "@tome/ai/utils/sse";
-import { isRecord } from "@tome/spine/json";
+import { isRecord } from "@tome/kit/json";
 
 const models = process.env.ANTHROPIC_API_KEY ? builtinModels() : createModels();
 let modelRef: { provider: string; modelId: string };

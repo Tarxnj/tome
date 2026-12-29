@@ -1,4 +1,4 @@
-import { ListenerSet, notifyObserver } from "@tome/spine/observer";
+import { ListenerSet, notifyObserver } from "@tome/kit/observer";
 import { INSTRUCTIONS_KEY } from "../agents/resolve-agent.ts";
 import type { Extension, Registry, RegistryReloadOptions, RegistrySnapshot } from "./agent-extension.ts";
 import type { AgentHooks, PromptSection } from "./hooks.ts";

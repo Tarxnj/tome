@@ -1,4 +1,4 @@
-import type { SqliteExecutor } from "@tome/spine/sqlite";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
 import type { CancellationEffects } from "./run-settlement.ts";
 import { isSettledStatus } from "./engine-records.ts";
 import {
@@ -107,14 +107,26 @@ async function admitOccurrence(
 	return options.runId;
 }
 
+async function scheduleTransaction<T>(
+	host: SqliteEngineHost,
+	reason: string,
+	operation: (tx: SqliteExecutor, effects: CancellationEffects) => Promise<T>,
+) {
+	const { result, effects } = await host.db.transaction(async (tx) => {
+		const effects: CancellationEffects = { settledImmediately: [], needsExecution: [] };
+		return { result: await operation(tx, effects), effects };
+	});
+	applyCancellations(host, effects, reason);
+	return result;
+}
+
 export async function triggerSchedule(host: SqliteEngineHost, scheduleId: string): Promise<ScheduleTriggerResult> {
 	host.ensureWritable();
 	if (host.isClosing()) throw new Error("Engine is closed");
 	assertScheduleId(scheduleId);
 	const now = host.now();
-	const cancelSideEffects: CancellationEffects = { settledImmediately: [], needsExecution: [] };
-
-	const result = await host.db.transaction(async (tx): Promise<ScheduleTriggerResult> => {
+	const reason = `Superseded by schedule ${scheduleId}`;
+	const result = await scheduleTransaction<ScheduleTriggerResult>(host, reason, async (tx, effects) => {
 		const row = await tx.get<ScheduleRow>(`SELECT * FROM ${host.prefix}schedules WHERE schedule_id = ?`, scheduleId);
 		if (!row) throw new Error(`Unknown schedule: ${scheduleId}`);
 		if (row.max_runs !== null && row.run_count >= row.max_runs) {
@@ -127,12 +139,11 @@ export async function triggerSchedule(host: SqliteEngineHost, scheduleId: string
 			return { scheduleId, scheduledFor: now, action: "completed_cap" };
 		}
 		const record = decodeScheduleRecord(row);
-		const runId = await admitOccurrence(host, tx, cancelSideEffects, record, now);
+		const runId = await admitOccurrence(host, tx, effects, record, now);
 		if (runId === undefined) return { scheduleId, scheduledFor: now, action: "skipped_overlap" };
 		return { scheduleId, scheduledFor: now, action: "started", runId };
 	});
 
-	applyCancellations(host, cancelSideEffects, `Superseded by schedule ${scheduleId}`);
 	if (result.action === "started") host.poke();
 	return result;
 }
@@ -144,8 +155,7 @@ export async function fireDueSchedules(host: SqliteEngineHost): Promise<void> {
 		WHERE paused = 0 AND next_run_at IS NOT NULL AND next_run_at <= ? AND ${eligible.sql}`;
 	if (!(await host.db.get(`SELECT 1 ${due} LIMIT 1`, now, ...eligible.params))) return;
 
-	const cancelSideEffects: CancellationEffects = { settledImmediately: [], needsExecution: [] };
-	await host.db.transaction(async (tx) => {
+	await scheduleTransaction(host, "Superseded by schedule", async (tx, effects) => {
 		const dueRows = await tx.all<ScheduleRow & { next_run_at: number }>(
 			`SELECT * ${due} ORDER BY next_run_at ASC, schedule_id ASC`,
 			now,
@@ -167,7 +177,7 @@ export async function fireDueSchedules(host: SqliteEngineHost): Promise<void> {
 			const missed = record.misfire === "skip" && nextScheduleRun(record.spec, scheduledFor) <= now;
 			const runId = missed
 				? undefined
-				: await admitOccurrence(host, tx, cancelSideEffects, record, now, { scheduledFor, following });
+				: await admitOccurrence(host, tx, effects, record, now, { scheduledFor, following });
 			if (runId === undefined) {
 				await updateScheduleRow(
 					tx,
@@ -179,6 +189,4 @@ export async function fireDueSchedules(host: SqliteEngineHost): Promise<void> {
 			}
 		}
 	});
-
-	applyCancellations(host, cancelSideEffects, `Superseded by schedule`);
 }

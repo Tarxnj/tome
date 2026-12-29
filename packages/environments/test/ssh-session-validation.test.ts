@@ -1,14 +1,38 @@
-import { BACKGROUND_CONTEXT as context } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as context } from "@tome/kit/context";
 import { expectPresent } from "../../../test/expect-present.ts";
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { createConnection, Server } from "node:net";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { test, expect, vi } from "vitest";
 import { TerminalSessions, SshMachine } from "../src/node/index.ts";
+
+test.skipIf(spawnSync("tmux", ["-V"]).status !== 0 || spawnSync("/bin/bash", ["--version"]).status !== 0)(
+	"sends terminal editing keys as keys through tmux",
+	async () => {
+		const cwd = await mkdtemp(join(tmpdir(), "tome-terminal-input-"));
+		const sessions = new TerminalSessions({
+			scope: randomUUID(),
+			cwd,
+			env: { PATH: process.env.PATH, HOME: cwd, SHELL: "/bin/bash", INPUTRC: "/dev/null" },
+		});
+		try {
+			await sessions.open("edit");
+			await sessions.send("edit", "printf 'ready_%s\\n' now", "Enter");
+			await expect.poll(() => sessions.read("edit")).toContain("ready_now");
+			await sessions.send("edit", "printf 'reply_%s\\n' abcX", "Left");
+			await sessions.send("edit", "", "Delete");
+			await sessions.send("edit", "", "Enter");
+			await expect.poll(() => sessions.read("edit")).toMatch(/reply_abc(?:\n|$)/);
+		} finally {
+			await sessions.close("edit");
+			await rm(cwd, { recursive: true, force: true });
+		}
+	},
+);
 
 test.skipIf(spawnSync("tmux", ["-V"]).status !== 0)(
 	"reopens a running terminal without sharing it with another workspace",
@@ -38,6 +62,16 @@ test.skipIf(spawnSync("tmux", ["-V"]).status !== 0)(
 test("rejects machine names that could select SSH options and invalid forward ports", async () => {
 	expect(() => new SshMachine({ host: "-v" })).toThrow();
 	await expect(new SshMachine({ host: "build" }).forward(99999)).rejects.toThrow(/port/i);
+});
+
+test("starts a Windows terminal only after entering the requested folder", () => {
+	const target = new SshMachine({ host: "station" });
+	const command = expectPresent(target.terminal("C:/work/dev's app").at(-1));
+	expect(command).toContain("powershell.exe");
+	const script = Buffer.from(expectPresent(command.split(" ").at(-1)), "base64").toString("utf16le");
+	expect(script).toContain("Set-Location -LiteralPath 'C:\\work\\dev''s app'");
+	expect(script).toMatch(/catch\s*\{[^}]*exit 1/);
+	expect(() => target.terminal("C:/work", { tmuxSession: "test" })).toThrow(/tmux/);
 });
 
 test.skipIf(process.platform === "win32")(
@@ -116,7 +150,11 @@ test.skipIf(process.platform === "win32")(
 	"the machine can open its packaged environment, including paths with spaces",
 	async () => {
 		const folder = await mkdtemp(join(tmpdir(), "tome-worker-"));
-		const env = new SshMachine({ host: "local-only" }).environment(folder);
+		const lifetime = new AbortController();
+		const host = new SshMachine({ host: "local-only", signal: lifetime.signal });
+		expect(host.signal).toBe(lifetime.signal);
+		const env = host.environment(folder);
+		const vault = host.backupStore(await realpath(folder));
 		try {
 			await writeFile(join(folder, "ssh"), `#!/bin/sh\nfor cmd do :; done\nexec /bin/sh -c "$cmd"\n`, {
 				mode: 0o700,
@@ -126,8 +164,17 @@ test.skipIf(process.platform === "win32")(
 			// The fake client runs the worker locally with no network or agent.
 			await writeFile(join(folder, "node"), `#!/bin/sh\nexec "${process.execPath}" "$@"\n`, { mode: 0o700 });
 			expect(await env.exists("my file", context)).toEqual({ ok: true, value: true });
+			expect(await env.readTextLines("my file", { maxLines: Infinity }, context)).toEqual({
+				ok: true,
+				value: ["fixture"],
+			});
+			expect(await vault.create("snapshot", Buffer.from("saved"))).toBe(true);
+			lifetime.abort(new Error("Machine detached"));
+			await expect(vault.list()).rejects.toThrow("Machine detached");
+			await expect(host.exec("stopped")).rejects.toThrow("Machine detached");
 		} finally {
 			vi.unstubAllEnvs();
+			await vault.close();
 			await env.cleanup();
 			await rm(folder, { recursive: true, force: true });
 		}

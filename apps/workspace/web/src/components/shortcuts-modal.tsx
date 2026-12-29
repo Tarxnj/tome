@@ -1,20 +1,33 @@
+import { ShortcutFiles } from "./shortcut-files";
 import { useLabels } from "@/lib/language";
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import { Cancel01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import {
 	captureShortcut,
 	formatShortcut,
+	maxShortcutBindings,
 	shortcutActions,
 	shortcutBindings,
-	shortcutChange,
-	shortcutConflict,
 	shortcutDefinition,
 	type ShortcutAction,
+	type ShortcutBinding,
+	type ShortcutPlatform,
 	type ShortcutProblem,
-} from "@/lib/keyboard-shortcuts";
+} from "@tome/shared";
 import { useShortcuts } from "@/lib/use-shortcuts";
 import { Button, Input, Modal } from "./ui/primitives";
 
-type Editing = { kind: "idle" } | { kind: "reset" } | { kind: "record"; id: ShortcutAction; binding?: string };
+type Editing =
+	| { kind: "idle" }
+	| { kind: "reset" }
+	| {
+			kind: "record";
+			id: ShortcutAction;
+			add: boolean;
+			first?: string;
+			binding?: string;
+	  };
 export function ShortcutsModal({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
 	const t = useLabels();
 	return (
@@ -31,17 +44,18 @@ export function ShortcutsModal({ open, onOpenChange }: { open: boolean; onOpenCh
 
 function Recorder({
 	editing,
+	platform,
 	change,
 	finish,
 	error,
 }: {
 	editing: Extract<Editing, { kind: "record" }>;
+	platform: ShortcutPlatform;
 	change: (value: Editing) => void;
 	finish: (binding: string) => void;
 	error: string | undefined;
 }) {
 	const t = useLabels();
-	const shortcuts = useShortcuts();
 	const input = useRef<HTMLInputElement>(null);
 	const hint = useId();
 	useLayoutEffect(() => {
@@ -49,7 +63,7 @@ function Recorder({
 	}, []);
 	return (
 		<div
-			className="mt-3 flex w-full flex-wrap items-center gap-2"
+			className="mt-3 flex w-full flex-wrap items-center gap-1.5"
 			data-shortcut-recorder
 			onKeyDownCapture={(event) => {
 				if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
@@ -69,19 +83,40 @@ function Recorder({
 				readOnly
 				aria-invalid={!!error || undefined}
 				aria-describedby={error ? `${hint} ${hint}-error` : hint}
-				className="min-h-11 min-w-0 basis-32 flex-1 text-base sm:text-sm"
+				className="min-h-11 min-w-0 flex-[1_1_16rem] text-base sm:text-sm"
+				dir="ltr"
 				placeholder={t("Press shortcut keys")}
-				value={editing.binding ? formatShortcut(editing.binding, shortcuts.platform) : ""}
+				value={
+					editing.binding
+						? formatShortcut(editing.binding, platform)
+						: editing.first
+							? `${formatShortcut(editing.first, platform)} → …`
+							: ""
+				}
 				onKeyDown={(event) => {
 					if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
 					if (event.key === "Tab") return;
-					const binding = captureShortcut(event.nativeEvent, shortcuts.platform);
+					const binding = captureShortcut(event.nativeEvent, platform);
 					event.preventDefault();
 					event.stopPropagation();
 					if (!binding) return;
-					change({ kind: "record", id: editing.id, binding });
+					change({ ...editing, binding: editing.first ? `${editing.first} ${binding}` : binding });
 				}}
 			/>
+			<Button
+				size="sm"
+				className="min-h-11"
+				variant="outline"
+				disabled={!editing.first && !editing.binding}
+				onClick={() => {
+					const { id, add, first, binding } = editing;
+					if (first) change({ kind: "record", id, add, binding: first });
+					else if (binding) change({ kind: "record", id, add, first: binding });
+					input.current?.focus();
+				}}
+			>
+				{t(editing.first ? "Remove step" : "Add step")}
+			</Button>
 			<Button
 				type="button"
 				size="sm"
@@ -97,7 +132,7 @@ function Recorder({
 				{t("Cancel")}
 			</Button>
 			<p className="w-full text-xs text-muted-foreground" id={hint}>
-				{t("Press a shortcut. Escape cancels.")}
+				{t(editing.first ? "Press the second step. Escape cancels." : "Press a shortcut. Escape cancels.")}
 			</p>
 			{error && (
 				<p className="w-full text-xs text-destructive" role="alert" id={`${hint}-error`}>
@@ -108,18 +143,52 @@ function Recorder({
 	);
 }
 
+function searchable(text: string) {
+	return text
+		.trim()
+		.toLowerCase()
+		.replace(/\s*\+\s*/g, "+")
+		.replace(/\s*→\s*/g, " ");
+}
+
 export function ShortcutList() {
 	const t = useLabels();
 	const shortcuts = useShortcuts();
 	const [editing, setEditing] = useState<Editing>({ kind: "idle" });
+	const [query, setQuery] = useState("");
+	const search = useRef<HTMLInputElement>(null);
 	const [status, setStatus] = useState("");
 	const [failure, setFailure] = useState<{ id: ShortcutAction; problem: ShortcutProblem }>();
 	const trigger = useRef<HTMLButtonElement>(null);
 	const buttons = useRef(new Map<ShortcutAction, HTMLButtonElement>());
+	function choices(id: ShortcutAction) {
+		return shortcutBindings(
+			id,
+			shortcuts.fields[id]?.source === "personal" ? shortcuts.portable : shortcuts.overrides,
+		);
+	}
+	const term = searchable(query);
+	const visible = shortcutActions.filter(({ id, label, group }) => {
+		if (!term || (editing.kind === "record" && editing.id === id)) return true;
+		const names = [id, label, t(label), group, t(group)].join(" ").toLowerCase();
+		return (
+			term.split(/\s+/).every((word) => names.includes(word)) ||
+			choices(id).some(
+				(key) =>
+					searchable(key).includes(term) || searchable(formatShortcut(key, shortcuts.platform)).includes(term),
+			)
+		);
+	});
+	useLayoutEffect(() => {
+		if (editing.kind === "record" && shortcuts.fields[editing.id]?.locked) {
+			setEditing({ kind: "idle" });
+			setFailure(undefined);
+		}
+	}, [editing, shortcuts.fields]);
 	function change(next: Editing) {
 		setEditing(next);
 		if (next.kind === "record") setFailure(undefined);
-		if (next.kind === "idle") trigger.current?.focus();
+		if (next.kind === "idle") (term ? search.current : trigger.current)?.focus();
 	}
 	function problemText(problem: ShortcutProblem) {
 		return problem.kind === "conflict"
@@ -132,7 +201,7 @@ export function ShortcutList() {
 						: "Choose a shortcut with Ctrl, Cmd or Alt.",
 				);
 	}
-	function save(id: ShortcutAction, binding: string | null | undefined) {
+	function save(id: ShortcutAction, binding: ShortcutBinding | undefined) {
 		trigger.current = buttons.current.get(id) ?? null;
 		const result = shortcuts.change(id, binding);
 		if (result.kind !== "valid") {
@@ -147,6 +216,154 @@ export function ShortcutList() {
 		);
 		change({ kind: "idle" });
 	}
+	function row({ id }: (typeof shortcutActions)[number]) {
+		const action = shortcutDefinition(id);
+		const label = t(action.label);
+		const field = shortcuts.fields[id];
+		const keys = choices(id);
+		const active = shortcuts.bindings(id);
+		const recording = !field?.locked && editing.kind === "record" && editing.id === id ? editing : undefined;
+		const choice = (key: string) => (recording?.add ? [...keys, key] : key);
+		let issue = failure?.id === id ? failure.problem : undefined;
+		if (recording?.binding) {
+			const candidate = shortcuts.preview(id, choice(recording.binding));
+			if (candidate.kind !== "valid") issue = candidate;
+		} else if (!recording && field?.conflict) {
+			issue ??= { kind: "conflict", action: field.conflict };
+		}
+		function recordButton(add: boolean) {
+			return (
+				<Button
+					size="sm"
+					variant="ghost"
+					className="min-h-11 px-2"
+					ref={
+						add
+							? undefined
+							: (node) => {
+									if (node) buttons.current.set(id, node);
+									else buttons.current.delete(id);
+								}
+					}
+					aria-label={t(add ? "Add {action} shortcut" : "Change {action} shortcut", { action: label })}
+					onClick={(event) => {
+						trigger.current = event.currentTarget;
+						setStatus("");
+						change({ kind: "record", id, add });
+					}}
+				>
+					{t(add ? "Add" : "Change")}
+				</Button>
+			);
+		}
+		return (
+			<div className="min-w-0 px-3.5 py-3 text-xs" key={id}>
+				<div className="flex flex-wrap items-center gap-2">
+					<span className="min-w-0 basis-36 flex-1 text-foreground">{label}</span>
+					<span className="flex min-w-0 max-w-full flex-wrap items-center gap-1">
+						{keys.length ? (
+							keys.map((key) => {
+								const text = formatShortcut(key, shortcuts.platform);
+								return (
+									<span
+										key={key}
+										className="inline-flex max-w-full items-center rounded border border-border bg-secondary"
+									>
+										<kbd
+											dir="ltr"
+											data-inactive={!active.includes(key) || undefined}
+											className="min-w-0 px-1.5 py-1 font-mono text-[.6875rem] [overflow-wrap:anywhere] data-[inactive]:text-muted-foreground data-[inactive]:line-through"
+										>
+											{text}
+										</kbd>
+										{keys.length > 1 && !field?.locked && !action.fixed && (
+											<Button
+												size="icon-sm"
+												className="size-11 text-muted-foreground sm:pointer-fine:size-7"
+												variant="ghost"
+												aria-label={t("Remove {shortcut} from {action}", { shortcut: text, action: label })}
+												onClick={() =>
+													save(
+														id,
+														keys.filter((item) => item !== key),
+													)
+												}
+											>
+												<HugeiconsIcon icon={Cancel01Icon} size={14} />
+											</Button>
+										)}
+									</span>
+								);
+							})
+						) : (
+							<span className="text-muted-foreground">{t("Not assigned")}</span>
+						)}
+					</span>
+					{field?.locked ? (
+						<span className="text-muted-foreground" data-setting-source="policy">
+							{t("Managed by {administrator}", {
+								administrator: shortcuts.administrator ?? t("your administrator"),
+							})}
+						</span>
+					) : action.fixed ? (
+						<span className="text-muted-foreground">{t("Built in")}</span>
+					) : (
+						<div className="ms-auto flex min-w-0 max-w-full flex-wrap items-center gap-1">
+							{recordButton(false)}
+							{keys.length > 0 && keys.length < maxShortcutBindings && recordButton(true)}
+							{keys.length > 0 && (
+								<Button
+									size="sm"
+									variant="ghost"
+									className="min-h-11 px-2"
+									aria-label={t("Disable {action} shortcut", { action: label })}
+									onClick={() => save(id, null)}
+								>
+									{t("Disable")}
+								</Button>
+							)}
+							{Object.hasOwn(shortcuts.portable, id) && (
+								<Button
+									size="sm"
+									variant="ghost"
+									className="min-h-11 px-2"
+									aria-label={t("Reset {action} shortcut", { action: label })}
+									onClick={() => save(id, undefined)}
+								>
+									{t("Reset")}
+								</Button>
+							)}
+						</div>
+					)}
+				</div>
+				{field?.blockedBy && (
+					<p className="pt-1 text-muted-foreground">
+						{t("Blocked by {action}.", { action: t(shortcutDefinition(field.blockedBy).label) })}
+					</p>
+				)}
+				{(field?.source === "installation" || field?.source === "policy-default") && (
+					<p className="pt-1 text-muted-foreground">
+						{t(field.source === "installation" ? "Installation default" : "Administrator default")}
+					</p>
+				)}
+				{recording && (
+					<Recorder
+						key={recording.add ? "add" : "replace"}
+						editing={recording}
+						platform={shortcuts.platform}
+						change={change}
+						finish={(key) => save(id, choice(key))}
+						error={issue ? problemText(issue) : undefined}
+					/>
+				)}
+				{issue && !recording && (
+					<p role="alert" className="mt-2 text-xs text-destructive">
+						{problemText(issue)}
+					</p>
+				)}
+			</div>
+		);
+	}
 	return (
 		<div className="min-w-0 space-y-5">
 			<div className="flex flex-wrap items-start gap-3">
@@ -158,7 +375,7 @@ export function ShortcutList() {
 					variant="outline"
 					size="sm"
 					className="min-h-11"
-					disabled={!Object.keys(shortcuts.overrides).length}
+					disabled={!Object.keys(shortcuts.portable).length}
 					onClick={(event) => {
 						trigger.current = event.currentTarget;
 						setEditing({ kind: "reset" });
@@ -166,6 +383,19 @@ export function ShortcutList() {
 				>
 					{t("Restore default shortcuts")}
 				</Button>
+				{editing.kind === "idle" && (
+					<ShortcutFiles
+						shortcuts={shortcuts}
+						saved={(persisted) => {
+							setFailure(undefined);
+							setStatus(
+								persisted
+									? t("Shortcuts imported.")
+									: t("Changes apply now, but this browser could not save them."),
+							);
+						}}
+					/>
+				)}
 			</div>
 			{editing.kind === "reset" && (
 				<div className="space-y-3 rounded-lg border border-border p-3">
@@ -203,118 +433,39 @@ export function ShortcutList() {
 					</div>
 				</div>
 			)}
+			<Input
+				ref={search}
+				type="search"
+				className="min-h-11 text-base sm:text-sm"
+				aria-label={t("Find a shortcut")}
+				placeholder={t("Find a shortcut")}
+				value={query}
+				readOnly={editing.kind === "record"}
+				onChange={(event) => {
+					setStatus("");
+					setQuery(event.target.value);
+				}}
+				onKeyDown={(event) => {
+					if (!query || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+					if (event.key === "Escape") {
+						event.preventDefault();
+						event.stopPropagation();
+						setQuery("");
+					} else if (event.key === "Enter" && term && editing.kind === "idle") {
+						event.preventDefault();
+						const first = visible.find(({ id }) => buttons.current.has(id));
+						if (first) buttons.current.get(first.id)?.click();
+					}
+				}}
+			/>
 			<p role="status" className="text-xs text-muted-foreground empty:hidden">
-				{status}
+				{visible.length ? status : t("No matching shortcuts.")}
 			</p>
-			{[...new Set(shortcutActions.map((action) => action.group))].map((group) => (
+			{[...new Set(visible.map((action) => action.group))].map((group) => (
 				<section className="min-w-0 space-y-2" aria-label={t(group)} key={group}>
 					<h2 className="text-xs font-semibold text-muted-foreground">{t(group)}</h2>
 					<div className="divide-y divide-border rounded-xl border border-border bg-card">
-						{shortcutActions
-							.filter((action) => action.group === group)
-							.map((action) => {
-								const definition = shortcutDefinition(action.id);
-								const binding = shortcutBindings(action.id, shortcuts.overrides);
-								const conflict = binding
-									.map((key) => shortcutConflict(action.id, key, shortcuts.overrides, shortcuts.platform))
-									.find(Boolean);
-								const recording = editing.kind === "record" && editing.id === action.id ? editing : undefined;
-								const candidate = recording?.binding
-									? shortcutChange(action.id, recording.binding, shortcuts.overrides, shortcuts.platform)
-									: undefined;
-								const issue =
-									candidate && candidate.kind !== "valid"
-										? candidate
-										: failure?.id === action.id
-											? failure.problem
-											: conflict
-												? { kind: "conflict" as const, action: conflict }
-												: undefined;
-								return (
-									<div className="min-w-0 px-3.5 py-3 text-xs" key={action.id}>
-										<div className="flex flex-wrap items-center gap-2">
-											<span className="min-w-0 basis-36 flex-1 text-foreground">{t(action.label)}</span>
-											<span className="flex min-w-0 flex-wrap gap-1">
-												{binding.length ? (
-													binding.map((key) => (
-														<kbd
-															className="rounded border border-border bg-secondary px-1.5 py-1 font-mono text-[.6875rem] text-foreground"
-															key={key}
-														>
-															{formatShortcut(key, shortcuts.platform)}
-														</kbd>
-													))
-												) : (
-													<span className="text-muted-foreground">{t("Not assigned")}</span>
-												)}
-											</span>
-											{definition.fixed ? (
-												<span className="text-muted-foreground">{t("Built in")}</span>
-											) : (
-												<div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center gap-1">
-													<Button
-														type="button"
-														size="sm"
-														variant="ghost"
-														className="min-h-11 px-2"
-														ref={(node) => {
-															if (node) buttons.current.set(action.id, node);
-															else buttons.current.delete(action.id);
-														}}
-														aria-label={t("Change {action} shortcut", { action: t(action.label) })}
-														onClick={(event) => {
-															trigger.current = event.currentTarget;
-															setFailure(undefined);
-															setStatus("");
-															change({ kind: "record", id: action.id });
-														}}
-													>
-														{t("Change")}
-													</Button>
-													{binding.length > 0 && (
-														<Button
-															type="button"
-															size="sm"
-															variant="ghost"
-															className="min-h-11 px-2"
-															aria-label={t("Disable {action} shortcut", { action: t(action.label) })}
-															onClick={() => save(action.id, null)}
-														>
-															{t("Disable")}
-														</Button>
-													)}
-													{Object.hasOwn(shortcuts.overrides, action.id) && (
-														<Button
-															type="button"
-															size="sm"
-															variant="ghost"
-															className="min-h-11 px-2"
-															aria-label={t("Reset {action} shortcut", { action: t(action.label) })}
-															onClick={() => save(action.id, undefined)}
-														>
-															{t("Reset")}
-														</Button>
-													)}
-												</div>
-											)}
-										</div>
-										{recording && (
-											<Recorder
-												key={action.id}
-												editing={recording}
-												change={change}
-												finish={(binding) => save(action.id, binding)}
-												error={issue ? problemText(issue) : undefined}
-											/>
-										)}
-										{issue && !recording && (
-											<p role="alert" className="mt-2 text-xs text-destructive">
-												{problemText(issue)}
-											</p>
-										)}
-									</div>
-								);
-							})}
+						{visible.filter((action) => action.group === group).map(row)}
 					</div>
 					{group === "Approvals" && (
 						<p className="text-xs text-muted-foreground">

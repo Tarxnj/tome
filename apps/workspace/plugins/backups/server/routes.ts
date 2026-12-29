@@ -1,3 +1,6 @@
+import { canAdministerWorkspace } from "../../../src/extensions/app-registry.js";
+import { remoteBackups } from "./remote-backups.js";
+import { RemoteBackupActionSchema, RemoteRestoreRequestSchema } from "@tome/shared";
 import { desktopRestore } from "./desktop-restore.js";
 import { keyStorage, setKeyStorage } from "../../../src/storage/workspace-key.js";
 import { KeyStorageSchema, RecoveryActionSchema, RestoreRequestSchema } from "@tome/shared";
@@ -9,7 +12,7 @@ import type { TomeDb } from "../../../src/storage/database.js";
 import { constants, existsSync } from "node:fs";
 import { pipeline } from "node:stream/promises";
 import { Type } from "typebox";
-import { safeDecodeParam, HttpError, sendJson, readJsonBody, parseSchema } from "@tome/spine/http";
+import { safeDecodeParam, HttpError, sendJson, readJsonBody, parseSchema } from "@tome/kit/http";
 import {
 	createVerifiedBackup,
 	deleteBackupFile,
@@ -52,12 +55,14 @@ export const backupsApp: AppExtension = {
 	async start({ db, runtime }) {
 		const recovery = await continuousBackups(db);
 		const restore = desktopRestore(db);
+		const remote = await remoteBackups(db);
 		const close = scheduleBackups(db);
 		return {
 			async close() {
-				await Promise.all([recovery.close(), restore.close(), close?.()]);
+				await Promise.all([recovery.close(), remote.close(), restore.close(), close?.()]);
 			},
-			async handle({ req, res, method, url, device }) {
+			async handle(request) {
+				const { req, res, url, method, device } = request;
 				const path = url.pathname;
 				if (path === "/api/backups/key-storage") {
 					if (device) throw new HttpError(403, "Manage credential storage on the host.");
@@ -72,10 +77,13 @@ export const backupsApp: AppExtension = {
 					sendJson(res, 200, { storage: keyStorage(db.dataDir) });
 					return true;
 				}
-				if (path === "/api/backups/restore") {
+				if (path === "/api/backups/restore" || path === "/api/backups/restore/remote") {
 					if (device) throw new HttpError(403, "Recover workspaces on the host.");
 					if (method !== "POST") throw new HttpError(405, "Use POST.");
-					const action = parseSchema(RestoreRequestSchema, await readJsonBody(req));
+					const body = await readJsonBody(req);
+					const action = path.endsWith("/remote")
+						? parseSchema(RemoteRestoreRequestSchema, body)
+						: parseSchema(RestoreRequestSchema, body);
 					const stop = new AbortController();
 					const cancel = () => stop.abort();
 					res.once("close", cancel);
@@ -87,16 +95,23 @@ export const backupsApp: AppExtension = {
 					}
 					return true;
 				}
-				if (path === "/api/backups/continuous") {
-					if (device) throw new HttpError(403, "Manage backups on the host.");
+				if (path === "/api/backups/continuous" || path === "/api/backups/remote") {
+					const offsite = path.endsWith("/remote");
+					if (!canAdministerWorkspace(request)) throw new HttpError(403, "Manage backups on the host.");
 					if (method === "GET") {
-						sendJson(res, 200, recovery.status());
+						sendJson(res, 200, offsite ? remote.status() : recovery.status());
 						return true;
 					}
 					if (method !== "POST") throw new HttpError(405, "Use GET or POST.");
-					const action = parseSchema(RecoveryActionSchema, await readJsonBody(req));
+					const body = await readJsonBody(req);
 					try {
-						sendJson(res, 200, await recovery.change(action));
+						sendJson(
+							res,
+							200,
+							offsite
+								? await remote.change(parseSchema(RemoteBackupActionSchema, body))
+								: await recovery.change(parseSchema(RecoveryActionSchema, body)),
+						);
 					} catch (error) {
 						throw new HttpError(
 							400,

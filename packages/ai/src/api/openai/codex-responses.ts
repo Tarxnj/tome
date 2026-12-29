@@ -13,7 +13,7 @@ import {
 import { emptyUsage } from "../../internal/assistant-message.ts";
 import { getIdentityHeaders } from "../../utils/client-identity.ts";
 import type { ResponseStreamEvent } from "openai/resources/responses/responses.js";
-import { clampThinkingLevel } from "../../model-registry.ts";
+import { clampThinkingLevel } from "../../internal/thinking.ts";
 import type { AssistantMessage, Model, SimpleStreamOptions, StreamFunction, TranscriptContext } from "../../types.ts";
 import { combineAbortSignals } from "../../utils/abort-signals.ts";
 import { appendAssistantMessageDiagnostic, createAssistantMessageDiagnostic } from "../../utils/diagnostics.ts";

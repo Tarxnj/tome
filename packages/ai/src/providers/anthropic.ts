@@ -65,6 +65,7 @@ export function anthropicProvider(
 ): Provider<"anthropic-messages"> {
 	return createProvider({
 		id: "anthropic",
+		recommendedModel: "claude-sonnet-4-6",
 		name: "Anthropic",
 		baseUrl: "https://api.anthropic.com",
 		models: Object.values(ANTHROPIC_MODELS),

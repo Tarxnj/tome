@@ -1,6 +1,6 @@
 # Link your computers
 
-Open **Settings → Devices** on the host. The **Machine map** appears when you pair a device, configure an SSH target or remote agent, or link hosts through a gateway. On a paired phone, **Devices** instead lets you check the connection to the host.
+Open **Settings → Devices** on the host. The **Machine map** groups paired devices, SSH machines, remote agents and linked hosts. On a paired phone, **Devices** instead lets you check the connection to the host.
 
 Paired devices use this host’s chats and files. SSH targets show where commands can run. Linked computers appear in the same gateway group. Each host decides which chats you can open and whether you can reply, start tasks or transfer a project.
 
@@ -79,9 +79,23 @@ Select **Revoke access** to stop future requests. This leaves directory visibili
 
 Finish pending transfers before upgrading the gateway and hosts together. Links created before schema 17 need fresh permission choices. Upgrading from 17 preserves exact assignments without adding child access. Replacing either enrollment starts with no grants, even if the hostname stays the same. A pending transfer cannot be redirected to a replacement enrollment.
 
+## Add an SSH machine
+
+On the host, open **Settings → Devices → Machine map → Add SSH machine**. This requires local OpenSSH tools and an account on a computer you trust. Private chat folders disable remote machines.
+
+1. Enter the host name and port. Select **Check fingerprint**. At this stage tome only requests the public host key.
+2. Compare the SHA256 fingerprint with one obtained independently from the machine or administrator. Cancel if they differ. Confirm a match to unlock the login form.
+3. Choose a unique name, an SSH user and an existing absolute folder. Avoid symbolic links. Pick a system key, a pasted private key with an optional passphrase, a password or **Generate a new key**. For a generated key, authorize the displayed public key on the remote account before continuing.
+4. Select **Test and save**. The host verifies the pinned host key and opens the folder before saving the connection. If you close the dialog or wait longer than ten minutes, start over.
+5. Choose **Projects → New project → Machine**. Select the machine and name your project. Return to **Agent access** in the map to let the project use it. Also check that the selected profile allows the required tools.
+
+By default tome uses a supported Node.js on a POSIX target. For Windows or a target without Node.js, build the [standalone workers](../../../packages/environments/README.md) into your host. The first connection installs a verified executable under the remote account. **Use Node.js only** prevents installation.
+
+Under **SSH connection**, check the address, fingerprint and folder or **Test connection**. **Remove worker** removes this version of the remote executable. Close active sessions first. **Forget machine** erases the host’s saved login, closes its forwards and disconnects active SSH sessions. It leaves the remote files, authorized keys and installed worker in place. Remove unused public keys on the remote computer. To change a fingerprint, forget the entry and verify the new one separately.
+
 ## Choose workspaces for SSH access
 
-For a [configured SSH target](app-extensions.md#run-a-command-on-another-machine), open **Agent access** under its name in the map. By default, profiles with the necessary tools and projects assigned to that target can use it. Clear **All profiles and projects with enabled tools**, select individual workspaces and select **Save agent access**. An individual checkbox applies only to that ID.
+For a [configured SSH target](app-extensions.md#run-a-command-on-another-machine), open **Agent access** under its name in the map. New machines added in Settings start with agent access off. SSH aliases configured in the host environment start with access for all workspaces with the required tools. Leave **All profiles and projects with enabled tools** unchecked to select individual workspaces. Choose **Save agent access**. An individual checkbox applies only to that ID.
 
 To share access with linked descendants, open **SSH work by project**. Choose **Allow** on a parent and **Block** on any branch to keep private. A block takes precedence over individual selections and even **All profiles and projects with enabled tools**. **Inherit** removes the local rule. Save with no individual or project grants and the workspace checkbox cleared to turn agent access off. Review the rule if you point an SSH alias at a different computer.
 
@@ -108,11 +122,13 @@ A successful move preserves the current branch and its reachable commit history,
 
 Use **Fork here** on the last transferred message to branch with the full transferred history. You can edit requests and regenerate replies added on this host. Both actions keep the transferred history together.
 
-Choose an idle local Git repository root with a named branch, a commit, a complete history and SHA-1 object IDs. Use regular files and resolve conflicts first. The receiver must permit project workspaces. Isolated chat folders cannot receive projects.
+Choose an idle local Git repository root with a named branch, a commit, a complete history and SHA-1 object IDs. The receiver must permit project workspaces. Isolated chat folders cannot receive projects.
+
+Before review, resolve conflicts and check that the current commit, index and working files contain only regular files. Staging the removal of a symbolic link or submodule is insufficient because the receiver checks out the commit first. Use a full checkout for a shallow or sparse clone. If Git hides tracked files with `assume-unchanged` or `skip-worktree`, inspect those files for private edits before clearing the flags. Review the changes again before sending.
 
 The whole snapshot must fit in **15 MiB after encoding**. Encoding adds overhead, so the individual limits below cannot always be combined.
 
-- Git data and files can use up to 10 MiB, with at most 512 new files.
+- Git data and files can use up to 10 MiB. The review lists up to 512 untracked files. Check newly staged files and files marked with `git add --intent-to-add` alongside your other tracked edits.
 - The conversation can include up to 2,000 visible messages and 512,000 characters including speaker labels. tome checks up to 5,000 stored entries, including internal records. Larger histories are rejected before transfer.
 - Up to 64 distinct uploads attached to the transferred messages can travel with the chat, totaling up to 10 MiB. A missing or changed upload can require a new review.
 

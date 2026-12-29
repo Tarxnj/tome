@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { validateSqliteSchemaPrefix } from "@tome/spine/sqlite";
-import { backupNodeSqliteDatabase, openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { validateSqliteSchemaPrefix } from "@tome/kit/sqlite";
+import { backupNodeSqliteDatabase, openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import {
 	exportConversationStore,
 	importConversationStore,

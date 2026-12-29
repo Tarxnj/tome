@@ -53,7 +53,8 @@ function installAudio() {
 
 export async function checkVoiceControls(page, server, model) {
 	const chat = await server.runtime.createChannel({ agentId: "agent-tome" });
-	model.setResponses([fauxAssistantMessage("Your project label is Studio.")]);
+	const spoken = "Your project label is Studio. ".repeat(100).slice(0, 2999);
+	model.setResponses([fauxAssistantMessage(`${spoken}🌒 More details follow.`)]);
 	const button = (name) => page.getByRole("button", { name, exact: true });
 	await page.route("**/api/voice", (route) => route.fulfill({ json: { service: "Test microphone" } }));
 	await page.route("**/api/voice/transcribe", (route) => route.fulfill({ json: { text: "Read my project label." } }));
@@ -68,12 +69,7 @@ export async function checkVoiceControls(page, server, model) {
 		await button("Send now").click();
 		await button("Interrupt reply").click();
 		await button("End call").click();
-		assert.deepEqual(await page.evaluate(() => window.audioEvents), [
-			"Your project label is Studio.",
-			"interrupted",
-			"mic off",
-			"audio off",
-		]);
+		assert.deepEqual(await page.evaluate(() => window.audioEvents), [spoken, "interrupted", "mic off", "audio off"]);
 
 		const dictate = button("Dictate a draft");
 		await dictate.click();

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { watchTaskGraph, readTaskGraph } from "@tome/agent";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { CloudflareWorkflowsEngine, openCloudflareOwnership, type CloudflareInstanceStatus } from "../src/index.ts";
 
 it("follows coordinated workflow instances after reopening, including owners draining children", async () => {

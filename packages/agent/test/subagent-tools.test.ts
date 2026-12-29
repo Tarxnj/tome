@@ -1,4 +1,4 @@
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
 import { createModels, fauxAssistantMessage, fauxProvider, fauxToolCall, Type } from "@tome/ai";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { expectPresent } from "../../../test/expect-present.ts";

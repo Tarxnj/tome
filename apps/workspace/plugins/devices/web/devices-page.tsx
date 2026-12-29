@@ -1,4 +1,5 @@
-import { useLabels } from "@/lib/language";
+import { useLayout } from "../../workspace/web/layout";
+import { useLanguage } from "@/lib/language";
 import {
 	DeviceSettingsSchema,
 	PairingCodeSchema,
@@ -11,6 +12,7 @@ import {
 import { Type } from "typebox";
 import { TailscalePanel } from "./tailscale-panel";
 import { TunnelPanel } from "./tunnel-panel";
+import { WorkspaceOwnersPanel } from "./workspace-owners";
 import { MachineMap } from "./machine-map";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -20,19 +22,26 @@ import { PairPhone } from "./pair-phone";
 import { BackgroundSettings } from "../../installation/web/background-settings";
 import { Fold } from "@/components/ui/settings-rows";
 import { ProgramCheck } from "./connection-setup";
-import { Badge, Button, PageRows, PageSection } from "@/components/ui/primitives";
+import { Badge, Button, PageRows, PageSection, Modal } from "@/components/ui/primitives";
 import { requestJson, requestData } from "@/lib/http-client";
+import { registerPhone } from "@/lib/phone-worker";
 import { isPairedDevice } from "@/lib/session-token";
 import { WorkspaceOutlet } from "@/extensions/workspace-parts";
 
-const NotificationSettingsSchema = Type.Object({ publicKey: Type.String(), subscribed: Type.Boolean() });
+const NotificationSettingsSchema = Type.Object({
+	publicKey: Type.String(),
+	subscribed: Type.Boolean(),
+	owner: Type.Optional(Type.String()),
+});
 
 export function DevicesPage({ peers }: { peers: A2aPeerConfig[] }) {
-	const t = useLabels();
+	const { t, locale } = useLanguage();
 
 	const paired = isPairedDevice();
 	const qc = useQueryClient();
 	const background = qc.getQueryData<BootstrapData>(["bootstrap"])?.backgroundHost;
+	const { administration } = useLayout();
+	const [requested, requestAdministration] = useState<string | null>(null);
 	const [check, setCheck] = useState(false);
 	const [before, remember] = useState<string[] | null>(null);
 	const [code, setCode] = useState<PairingCode | null>(null);
@@ -70,6 +79,7 @@ export function DevicesPage({ peers }: { peers: A2aPeerConfig[] }) {
 	const devices = settings.data?.devices ?? [];
 	const waiting = devices.filter((device) => device.pending);
 	const confirmed = devices.filter((device) => !device.pending);
+	const selected = confirmed.find(({ id, administration }) => id === requested && !administration);
 	const joined = active && before && !expires && confirmed.find((device) => !before.includes(device.id));
 	async function updateCode(cancel?: string) {
 		if (cancel) {
@@ -113,8 +123,9 @@ export function DevicesPage({ peers }: { peers: A2aPeerConfig[] }) {
 			throw new Error(t("On iPhone, add tome to your Home Screen and open it there to turn on notifications."));
 		if (on && (await Notification.requestPermission()) !== "granted")
 			throw new Error(t("Allow notifications in your browser or device settings."));
-		await navigator.serviceWorker.register("/phone-worker.js");
-		const registration = await navigator.serviceWorker.ready;
+		const registration = await registerPhone().catch(() => {
+			throw new Error(t("The phone service could not start. Check your connection and browser permissions."));
+		});
 		let current = await registration.pushManager.getSubscription();
 		if (on) {
 			const key = notifications.data?.publicKey;
@@ -162,23 +173,44 @@ export function DevicesPage({ peers }: { peers: A2aPeerConfig[] }) {
 			},
 			"sharing" in action ? setGuestError : (message) => setPhoneError({ target: "connection", message }),
 		);
+	async function changeAccess(id: string, administration: boolean) {
+		requestAdministration(null);
+		await act(async () => {
+			await requestJson(`/api/devices/${id}`, { method: "PATCH", body: JSON.stringify({ administration }) });
+			await settings.refetch({ throwOnError: true });
+		});
+	}
+
 	function deviceRow(device: PairedDevice) {
 		return (
-			<div key={device.id} className="flex items-center gap-3 p-4">
+			<div key={device.id} className="flex flex-wrap items-center gap-3 p-4">
 				<HugeiconsIcon icon={SmartPhone01Icon} size={20} className="shrink-0 text-muted-foreground" />
-				<div className="min-w-0 flex-1 break-words">
+				<div className="min-w-32 flex-1 break-words">
 					<span className="text-sm font-medium">{device.name}</span>
 					<p className="text-xs text-muted-foreground">
 						{device.pending ? (
-							new Date(device.createdAt).toLocaleString()
+							new Date(device.createdAt).toLocaleString(locale)
 						) : (
 							<>
-								{t("Paired")} {new Date(device.createdAt).toLocaleDateString()} ·{" "}
+								{t("Paired {date}", { date: new Date(device.createdAt).toLocaleDateString(locale) })} ·{" "}
 								{t(device.notifications ? "Notifications on" : "Notifications off")}
+								{device.administration && <> · {t("Workspace administrator")}</>}
 							</>
 						)}
 					</p>
 				</div>
+				{!device.pending && (
+					<Button
+						disabled={busy}
+						variant="ghost"
+						size="sm"
+						onClick={() =>
+							device.administration ? void changeAccess(device.id, false) : requestAdministration(device.id)
+						}
+					>
+						{device.administration ? t("Remove administration") : t("Grant administration…")}
+					</Button>
+				)}
 				<Button
 					disabled={busy}
 					variant="outline"
@@ -220,53 +252,88 @@ export function DevicesPage({ peers }: { peers: A2aPeerConfig[] }) {
 					</Badge>
 				)}
 			</div>
-			{paired ? (
-				<PageSection
-					title={t("This device")}
-					description={t("Your chats and files stay on the host. Keep it running to use tome here.")}
+			{selected && !paired && (
+				<Modal
+					title={t("Allow {name} to manage the workspace?", { name: selected.name })}
+					open
+					onOpenChange={(open) => {
+						if (!open) requestAdministration(null);
+					}}
+					maxWidth="max-w-md"
 				>
-					<PageRows>
-						<div className="space-y-3 p-4">
-							<p className="text-sm text-muted-foreground">
-								{t("To test access away from home, turn off Wi-Fi and use cellular data.")}
-							</p>
-							<Button disabled={busy} onClick={() => void act(checkConnection)}>
-								{t("Check connection")}
-							</Button>
-							{check && !notifications.error && (
-								<p role="status" className="text-sm">
-									{t("Connected to your host.")}
+					<p className="text-sm">
+						{t(
+							"This device can manage Git, SSH machines, backup schedules, automations, reports, Discord and diagnostics. It can reload managed settings. Grant access only to a device you control.",
+						)}
+					</p>
+					<p className="mt-3 text-sm text-muted-foreground">
+						{t("Removing administration keeps the device paired. It can still use chats, files and tools.")}
+					</p>
+					<div className="mt-5 flex flex-wrap justify-end gap-2">
+						<Button variant="outline" onClick={() => requestAdministration(null)}>
+							{t("Cancel")}
+						</Button>
+						<Button disabled={busy} onClick={() => void changeAccess(selected.id, true)}>
+							{t("Allow administration")}
+						</Button>
+					</div>
+				</Modal>
+			)}
+			{paired ? (
+				<>
+					<PageSection
+						title={notifications.data?.owner ?? t("This device")}
+						description={t("Your chats and files stay on the host. Keep it running to use tome here.")}
+					>
+						<PageRows>
+							<div className="space-y-3 p-4">
+								<p className="text-sm text-muted-foreground">
+									{administration && (
+										<span role="status" className="mb-2 block font-medium text-foreground">
+											{t("Workspace administrator")}
+										</span>
+									)}
+									{t("To test access away from home, turn off Wi-Fi and use cellular data.")}
 								</p>
-							)}
-						</div>
-						<div className="space-y-3 p-4">
-							<p className="text-sm text-muted-foreground">
-								{t("Get a notification when an agent needs your approval.")}
-							</p>
-							<Button
-								disabled={busy || !notifications.data}
-								variant="outline"
-								onClick={() => void act(() => setPush(!notifications.data?.subscribed))}
-							>
-								{notifications.data?.subscribed ? t("Turn off notifications") : t("Turn on notifications")}
-							</Button>
-						</div>
-						<div className="p-2">
-							<Button
-								disabled={busy}
-								variant="ghost"
-								onClick={() =>
-									void act(async () => {
-										await requestJson("/api/device-session", { method: "DELETE" });
-										window.location.replace("/");
-									})
-								}
-							>
-								{t("Unpair this device")}
-							</Button>
-						</div>
-					</PageRows>
-				</PageSection>
+								<Button disabled={busy} onClick={() => void act(checkConnection)}>
+									{t("Check connection")}
+								</Button>
+								{check && !notifications.error && (
+									<p role="status" className="text-sm">
+										{t("Connected to your host.")}
+									</p>
+								)}
+							</div>
+							<div className="space-y-3 p-4">
+								<p className="text-sm text-muted-foreground">
+									{t("Get a notification when an agent needs your approval.")}
+								</p>
+								<Button
+									disabled={busy || !notifications.data}
+									variant="outline"
+									onClick={() => void act(() => setPush(!notifications.data?.subscribed))}
+								>
+									{notifications.data?.subscribed ? t("Turn off notifications") : t("Turn on notifications")}
+								</Button>
+							</div>
+							<div className="p-2">
+								<Button
+									disabled={busy}
+									variant="ghost"
+									onClick={() =>
+										void act(async () => {
+											await requestJson("/api/device-session", { method: "DELETE" });
+											window.location.replace("/");
+										})
+									}
+								>
+									{t("Unpair this device")}
+								</Button>
+							</div>
+						</PageRows>
+					</PageSection>
+					{administration && <MachineMap devices={0} peers={peers} />}
+				</>
 			) : (
 				settings.data && (
 					<>
@@ -426,6 +493,13 @@ export function DevicesPage({ peers }: { peers: A2aPeerConfig[] }) {
 							<p className="text-xs text-muted-foreground">
 								{t("Keep this computer awake, online and running tome to use it from your phone.")}
 							</p>
+						)}
+						{!settings.data.temporary && (
+							<PageRows>
+								<Fold label={t("Workspace owners")} icon={UserGroupIcon}>
+									<WorkspaceOwnersPanel />
+								</Fold>
+							</PageRows>
 						)}
 						<MachineMap
 							devices={confirmed.length}

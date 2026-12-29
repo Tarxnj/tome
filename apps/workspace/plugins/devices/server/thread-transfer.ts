@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Type, type Static } from "typebox";
 import type { MachineReview, MachineReceipt } from "@tome/shared";
 import type { MachineNetwork } from "@tome/tunnel";
-import { HttpError, parseSchema } from "@tome/spine/http";
+import { HttpError, parseSchema } from "@tome/kit/http";
 import type { TomeDb } from "../../../src/storage/database.js";
 import type { WorkspaceRuntime } from "../../../src/workspace-runtime.js";
 import { sha256Hex } from "../../../src/security.js";

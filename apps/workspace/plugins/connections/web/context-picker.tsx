@@ -127,7 +127,7 @@ function Catalog({ app, channelId, close, insert }: Omit<Props, "apps"> & { app:
 	if (query.isPending)
 		return (
 			<p role="status" className="text-sm text-muted-foreground">
-				{t("Loading")} {app.name}…
+				{t("Loading {name}…", { name: app.name })}
 			</p>
 		);
 	if (query.isError)
@@ -143,7 +143,7 @@ function Catalog({ app, channelId, close, insert }: Omit<Props, "apps"> & { app:
 		return (
 			<div className="space-y-3">
 				<p className="text-xs text-muted-foreground">
-					{t("Review text from")} {app.name} {t("before adding it to your draft.")}
+					{t("Review text from {name} before adding it to your draft.", { name: app.name })}
 				</p>
 				{!resources.length && !resourceTemplates.length && !prompts.length && (
 					<p className="text-sm">{t("No resources or prompts available.")}</p>
@@ -166,7 +166,7 @@ function Catalog({ app, channelId, close, insert }: Omit<Props, "apps"> & { app:
 										>
 											<button
 												type="button"
-												className="w-full rounded-md py-2 px-2 text-left text-sm wrap-anywhere hover:bg-secondary focus-visible:outline-ring"
+												className="w-full rounded-md py-2 px-2 text-start text-sm wrap-anywhere hover:bg-secondary focus-visible:outline-ring"
 												onClick={() => {
 													setItem(entry);
 													if ("uri" in entry) void open({ channelId, action: "resource", uri: entry.uri });
@@ -232,7 +232,7 @@ function Catalog({ app, channelId, close, insert }: Omit<Props, "apps"> & { app:
 						</label>
 					))}
 					<p className="text-xs text-muted-foreground">
-						{t("Preview sends these inputs to")} {app.name}.
+						{t("Preview sends these inputs to {name}.", { name: app.name })}
 					</p>
 					<Button type="submit" size="sm" disabled={busy}>
 						{template ? t("Preview resource") : t("Preview prompt")}

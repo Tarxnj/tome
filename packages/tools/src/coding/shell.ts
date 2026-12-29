@@ -1,7 +1,8 @@
 import { defineTool, type ToolExecutionApi, type ToolExecutionResult } from "@tome/agent";
-import { BACKGROUND_CONTEXT, type Context } from "@tome/spine/context";
-import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from "@tome/spine/output";
+import { BACKGROUND_CONTEXT, type Context } from "@tome/kit/context";
+import type { TruncationOptions } from "@tome/kit/output";
 import { type Static, Type } from "typebox";
+import { previewSize, textLimits } from "./text-limits.ts";
 import { requireEnv } from "./require-environment.ts";
 
 const bashSchema = Type.Object({
@@ -31,7 +32,7 @@ export interface BashExecution {
 	inheritEnv: boolean;
 }
 export type BashPrepare = (execution: BashExecution, api: ToolExecutionApi, context: Context) => void | Promise<void>;
-export interface BashToolOptions {
+export interface BashToolOptions extends TruncationOptions {
 	commandPrefix?: string;
 	prepare?: BashPrepare;
 }
@@ -44,6 +45,7 @@ async function executeShell(
 	api: ToolExecutionApi,
 	context: Context,
 	options: BashToolOptions | undefined,
+	limits: Required<TruncationOptions>,
 	commands: (script: string) => readonly (string | readonly string[])[],
 	envDefaults: Record<string, string> = {},
 ): Promise<ToolExecutionResult<never, ShellStructuredOutput>> {
@@ -75,8 +77,8 @@ async function executeShell(
 				onOutput: (text, _context, info) => api.output(text, info.skipped),
 				// An invalid raw UTF-8 byte can decode to a three-byte replacement character.
 				spill: {
-					afterBytes: Math.floor((api.outputWindow?.maxBytes ?? DEFAULT_MAX_BYTES) / 3),
-					afterLines: api.outputWindow?.maxLines ?? DEFAULT_MAX_LINES,
+					afterBytes: Math.floor((api.outputWindow?.maxBytes ?? limits.maxBytes) / 3),
+					afterLines: api.outputWindow?.maxLines ?? limits.maxLines,
 				},
 				...(api.outputWindow === undefined ? {} : { window: api.outputWindow }),
 			},
@@ -135,33 +137,36 @@ async function executeShell(
 			};
 }
 
-function description(shell: string): string {
-	return `Run ${shell} in the working folder. Set timeout in seconds if needed. The combined output shows the last ${DEFAULT_MAX_LINES} lines, up to ${DEFAULT_MAX_BYTES / 1024} KiB. For longer output, check the temporary file for the complete log.`;
+function description(shell: string, limits: Required<TruncationOptions>): string {
+	return `Run ${shell} in the working folder. Set timeout in seconds if needed. The combined output shows the last ${limits.maxLines} lines, up to ${previewSize(limits.maxBytes)}. For longer output, check the temporary file for the complete log.`;
 }
 export function createBashTool(options?: BashToolOptions) {
+	const limits = textLimits(options);
 	return defineTool({
 		name: "bash",
-		description: description("bash"),
+		description: description("bash", limits),
 		parameters: bashSchema,
 		structuredOutputSchema: resultSchema,
-		outputLimits: { retain: "tail" },
-		execute: (args, api, context) => executeShell(args, api, context, options, (script) => [script]),
+		outputLimits: { ...limits, retain: "tail" },
+		execute: (args, api, context) => executeShell(args, api, context, options, limits, (script) => [script]),
 	});
 }
 export function createPowerShellTool(options?: PowerShellToolOptions) {
 	const programs = options?.programs ?? ["pwsh", "powershell"];
+	const limits = textLimits(options);
 	return defineTool({
 		name: "powershell",
-		description: description("PowerShell"),
+		description: description("PowerShell", limits),
 		parameters: powershellSchema,
 		structuredOutputSchema: resultSchema,
-		outputLimits: { retain: "tail" },
+		outputLimits: { ...limits, retain: "tail" },
 		execute: (args, api, context) =>
 			executeShell(
 				args,
 				api,
 				context,
 				options,
+				limits,
 				(script) =>
 					programs.map((program) => [
 						program,

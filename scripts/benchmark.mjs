@@ -14,7 +14,8 @@ import {
 } from "../packages/agent/dist/index.js";
 import { SqliteConversationStore } from "../packages/agent/dist/store/index.js";
 import { createModels, fauxAssistantMessage, fauxProvider, Type } from "../packages/ai/dist/index.js";
-import { openNodeSqliteDatabase } from "../packages/spine/dist/sqlite/node.js";
+import { applyDelta } from "@tome/kit/delta";
+import { openNodeSqliteDatabase } from "../packages/kit/dist/sqlite/node.js";
 import { SqliteDurableEngine } from "../packages/engine-sqlite/dist/index.js";
 
 const { values } = parseArgs({
@@ -114,7 +115,7 @@ async function measureWorkload(spec) {
 				p99Ms: percentile(sorted, 99),
 			};
 		} finally {
-			await spec.teardown(state);
+			await spec.teardown?.(state);
 		}
 	};
 
@@ -185,7 +186,41 @@ function makeSqliteWorkflowSpec(name, ops, concurrency, synchronous) {
 	};
 }
 
+function deltaWorkload(immutable) {
+	const index = 4777;
+	const options = { immutable };
+	return {
+		name: immutable ? "delta_immutable" : "delta_writable",
+		ops: quick ? 12 : 50,
+		concurrency: 1,
+		setup() {
+			const rows = Array.from({ length: 5000 }, (_, id) => ({
+				id,
+				title: `Blog outline ${id}`,
+				labels: ["Work", "Read"],
+				revision: 0,
+			}));
+			return { rows: applyDelta(rows, [], options), verified: 0 };
+		},
+		run(state, ops, concurrency) {
+			return runPool(ops, concurrency, (i) => {
+				const previous = state.rows;
+				state.rows = applyDelta(previous, [["set", [index, "revision"], i + 1]], options);
+				if (
+					previous[index].revision === i &&
+					state.rows[index].revision === i + 1 &&
+					(state.rows[0] === previous[0]) === immutable
+				)
+					state.verified++;
+			});
+		},
+		verify: (state) => state.verified,
+	};
+}
+
 const workloads = [
+	deltaWorkload(false),
+	deltaWorkload(true),
 	{
 		name: "in_process_workflow",
 		ops: quick ? 100 : 400,

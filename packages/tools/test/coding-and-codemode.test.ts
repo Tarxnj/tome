@@ -10,7 +10,7 @@ import { createAgentActivities, createRuntime, defineExtension, defineTool, Tool
 import { openNodeSqliteStore } from "@tome/agent/store/sqlite/node";
 import { createModels, createProvider, fauxAssistantMessage, fauxProvider, fauxToolCall, Type } from "@tome/ai";
 import { InlineCodemodeSandbox, loadQuickJSWasm } from "@tome/codemode";
-import { BACKGROUND_CONTEXT as context } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as context } from "@tome/kit/context";
 import { NodeExecutionEnv } from "@tome/environments";
 import { createNodePhotonImages } from "@tome/images/node";
 import { describe, expect, it, vi } from "vitest";

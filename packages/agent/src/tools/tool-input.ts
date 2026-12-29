@@ -1,4 +1,4 @@
-import { copyJson, isRecord, type JsonObject, type JsonValue } from "@tome/spine/json";
+import { copyJson, isRecord, type JsonObject, type JsonValue } from "@tome/kit/json";
 
 export const needsCallIdentity = Symbol("tome.tool.needsCallIdentity");
 export const CALL_IDENTITY = "tome.call.identity";

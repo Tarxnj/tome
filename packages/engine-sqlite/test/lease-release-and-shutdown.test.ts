@@ -1,5 +1,5 @@
-import type { SqliteExecutor } from "@tome/spine/sqlite";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { describe, expect, it, vi } from "vitest";
 import { SqliteDurableEngine } from "../src/sqlite-engine.ts";
 

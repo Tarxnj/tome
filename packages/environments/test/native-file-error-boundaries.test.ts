@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "node:net";
 import { expect, test } from "vitest";
-import { BACKGROUND_CONTEXT as context } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as context } from "@tome/kit/context";
 import { fileError } from "../src/node/file-operations.ts";
 import { getOrThrow } from "../src/execution-env.ts";
 import { NodeExecutionEnv } from "../src/node/index.ts";

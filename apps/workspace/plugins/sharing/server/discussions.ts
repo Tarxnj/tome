@@ -6,22 +6,26 @@ import {
 	sharedPreview,
 	sessionAccess,
 } from "./session-access.js";
+import { sharingManagement } from "./management.js";
+import { canManageSharing, sharingRolePolicy, type SharingActor } from "./sharing-roles.js";
+import { createSharingInvitation, joinSharingInvitation } from "./invitations.js";
+import type { RolePolicy } from "@tome/kit/permissions";
 import type { AppContext } from "../../../src/extensions/app-registry.js";
 import { discussionPresence, discussionReaders } from "./participants.js";
 import type { GuestWait } from "./guest-updates.js";
 import type { GuestLinks } from "./guest-links.js";
 import { changeAccess, inheritedAccess } from "./inherited-access.js";
 import { available, changeGrant, choices, sharedResource, type Resources } from "./resources.js";
+import { syncWidget, widgetResources } from "../../attachments/server/widget-collaboration.js";
 import { notes } from "../../notes/server/routes.js";
-import { fileChoices, sharedFiles, downloadSharedFile } from "./files.js";
+import { fileChoices, downloadSharedFile } from "./files.js";
 import type { WorkspaceRuntime } from "../../../src/workspace-runtime.js";
-import { randomUUID } from "node:crypto";
-import type { SqliteDatabase, SqliteExecutor } from "@tome/spine/sqlite";
+import type { SqliteDatabase, SqliteExecutor } from "@tome/kit/sqlite";
 import {
+	chatWidget,
 	ChangeRoleSchema,
 	ProjectSharingSchema,
 	SharingLimitChangeSchema,
-	InviteSchema,
 	JoinSchema,
 	PostSchema,
 	type DiscussionPost,
@@ -30,9 +34,8 @@ import {
 	type SharedDiscussion,
 	type GuestDiscussion,
 } from "@tome/shared";
-import { HttpError, parseSchema, readJsonBody, sendJson, type ApiRequest } from "@tome/spine/http";
-import { parseCookieHeader, credentialHash as hash, issueInvitation, redeemInvitation } from "@tome/spine/auth/node";
-const day = 86400;
+import { HttpError, parseSchema, readJsonBody, sendJson, type ApiRequest } from "@tome/kit/http";
+import { parseCookieHeader, credentialHash as hash } from "@tome/kit/auth/node";
 const missing = () => new HttpError(404, "Discussion not found.");
 const denied = () => new HttpError(401, "Access ended. Ask the owner for a new invitation.");
 
@@ -120,7 +123,20 @@ export async function ownerDiscussion(
 	resources: Resources,
 	previews?: AppContext["previews"],
 	links?: GuestLinks,
+	policy: RolePolicy = sharingRolePolicy(),
 ) {
+	const management = /^\/api\/channels\/([^/]+)\/sharing\/management(?:\/|$)/.exec(url.pathname);
+	if (management?.[1])
+		return sharingManagement(
+			{ req, res, url, method },
+			db,
+			{ kind: "owner" },
+			management[1],
+			resources,
+			policy,
+			origin ?? links?.origin,
+			links,
+		);
 	const match =
 		/^\/api\/channels\/([^/]+)\/sharing(?:\/(presence|access|audience|workspace|project|conversation|messages|members\/([a-f0-9-]{36})(?:\/(?:session|files\/(att-[a-f0-9-]{12})|resources\/([a-z][a-z0-9-]*)\/([a-zA-Z0-9_-]{1,96})))?))?$/.exec(
 			url.pathname,
@@ -143,7 +159,8 @@ export async function ownerDiscussion(
 	}
 	if ((action === "access" || action === "audience") && method === "PUT")
 		return changeAccess({ req, res, url, method }, db, chat.project, channel, resources, action === "audience");
-	if (memberId && action?.endsWith("/session") && method === "PUT") {
+	if (memberId && action === `members/${memberId}/session`) {
+		if (method !== "PUT") throw missing();
 		await changeSessionGrant(db, channel, memberId, await readJsonBody(req, 512), previews);
 		sendJson(res, 200, { ok: true });
 		return channel;
@@ -212,28 +229,18 @@ export async function ownerDiscussion(
 		const online = url.searchParams.get("online") === "1";
 		const endpoint = online ? links?.origin : origin;
 		if (!endpoint) throw new HttpError(409, "Sharing changed. Refresh and choose a connection.");
-		const { name, role } = parseSchema(InviteSchema, await readJsonBody(req, 1024));
-		if (/^(owner|tome)$/i.test(name)) throw new HttpError(400, "Choose a different name.");
-		const id = randomUUID();
-		const invite = issueInvitation(day * 1000);
-		await db.transaction(async (tx) => {
-			await tx.run("DELETE FROM tome_app_members WHERE expires<=?", Date.now());
-			const added = await tx.get(
-				"INSERT INTO tome_app_members(id,channel_id,name,role,invite_hash,expires) VALUES(?,?,?,?,?,?) ON CONFLICT(channel_id,name) DO NOTHING RETURNING id",
-				id,
-				channel,
-				name,
-				role,
-				invite.hash,
-				invite.expires,
-			);
-			if (!added) throw new HttpError(409, "This name already has an invitation. Remove it or choose another name.");
-			if (online) {
-				await tx.run("INSERT INTO tome_app_temporary_members(member) VALUES(?)", id);
-				links?.invite(endpoint, id);
-			}
-		});
-		sendJson(res, 201, { url: `${endpoint}/share/${id}#${invite.token}` });
+		const result = await createSharingInvitation(
+			db,
+			{ kind: "owner" },
+			channel,
+			await readJsonBody(req, 4096),
+			resources,
+			policy,
+			endpoint,
+			online,
+			links,
+		);
+		sendJson(res, 201, result);
 		return channel;
 	}
 	if (method === "POST" && action === "messages") {
@@ -260,10 +267,11 @@ export async function ownerDiscussion(
 			}
 			const changed = update
 				? await tx.get(
-						"UPDATE tome_app_members SET role=?,control=?,history=? WHERE id=? AND channel_id=? AND expires>? RETURNING id",
+						"UPDATE tome_app_members SET role=?,control=?,history=?,read_only=CASE WHEN direct THEN ?='viewer' ELSE read_only END WHERE id=? AND channel_id=? AND expires>? RETURNING id",
 						update.role,
 						update.control ?? "none",
 						update.history ?? "none",
+						update.role,
 						memberId,
 						channel,
 						Date.now(),
@@ -289,8 +297,10 @@ export async function ownerDiscussion(
 }
 
 async function guestMember(db: SqliteExecutor, id: string, session: string, require?: "stop") {
-	const member = await db.get<Required<Pick<Member, "name" | "role" | "control" | "history">> & { channel: string }>(
-		"SELECT channel_id AS channel,name,role,control,history FROM tome_app_guest_access WHERE id=? AND session_hash=? AND expires>?",
+	const member = await db.get<
+		Required<Pick<Member, "name" | "role" | "control" | "history">> & { channel: string; resourceOnly: number }
+	>(
+		"SELECT channel_id AS channel,name,role,control,history,resource_extension IS NOT NULL AS resourceOnly FROM tome_app_guest_access WHERE id=? AND session_hash=? AND expires>?",
 		id,
 		session,
 		Date.now(),
@@ -310,48 +320,56 @@ export async function guestDiscussion(
 	resources: Resources,
 	previews: AppContext["previews"] | undefined,
 	wait: GuestWait | undefined,
+	objects?: Pick<NonNullable<AppContext["objects"]>, "invalidate">,
+	policy: RolePolicy = sharingRolePolicy(),
+	endpoint?: string,
+	links?: GuestLinks,
 ) {
 	// Imported conversations have different IDs. Access still requires this invitation's grant and session.
 	const base = url.pathname.replace(/^(\/api\/share\/[a-f0-9-]{36})\/in\/[A-Za-z0-9_-]+(?=\/|$)/, "$1");
 	const selected = base !== url.pathname ? url.pathname.split("/")[5] : undefined;
+	const management = /^(\/api\/share\/[a-f0-9-]{36})\/management(?:\/|$)/.exec(base);
 	const match =
-		/^\/api\/share\/([a-f0-9-]{36})(?:\/(join|messages|presence|stop|notes|agent(?:\/withdraw)?|preview\/[a-f0-9-]{36}|(?:files\/(att-[a-f0-9-]{12})|resources\/([a-z][a-z0-9-]*)\/([a-zA-Z0-9_-]{1,96}))))?$/.exec(
+		/^\/api\/share\/([a-f0-9-]{36})(?:\/(join|messages|presence|stop|notes|agent(?:\/withdraw)?|preview\/[a-f0-9-]{36}|(?:files\/(att-[a-f0-9-]{12})|resources\/([a-z][a-z0-9-]*)\/([a-zA-Z0-9_-]{1,96})(\/widget)?)))?$/.exec(
 			base,
 		);
-	const principal = match?.[1];
+	const principal = match?.[1] ?? management?.[1]?.split("/").at(-1);
 	if (!principal) throw missing();
 	const id = selected ? `${principal}:${selected}` : principal;
 	const cookie = `__Host-tome_app_share_${principal}`;
 	if (!selected && method === "POST" && match?.[2] === "join") {
-		const { token } = parseSchema(JoinSchema, await readJsonBody(req, 256));
-		const lifetime = 7 * day;
-		const joined = await redeemInvitation(
-			db,
-			{ table: "tome_app_members", token, id, lifetimeMs: lifetime * 1000 },
-			async (tx) => {
-				const member = await tx.get<{ channel: string }>(
-					"SELECT channel_id AS channel FROM tome_app_guest_access WHERE id=?",
-					id,
-				);
-				if (!member) throw denied();
-				return member.channel;
-			},
-		);
+		const { token, name } = parseSchema(JoinSchema, await readJsonBody(req, 1024));
+		const joined = await joinSharingInvitation(db, id, token, name, policy, resources);
 		if (!joined) throw denied();
-		const { session } = joined;
+		const member = joined.value.member;
+		if (endpoint && links?.owns(base)) links.invite(endpoint, member);
 		sendJson(
 			res,
 			200,
-			{ ok: true },
+			{ ok: true, ...(member !== principal && { path: `/share/${member}` }) },
 			{
-				"set-cookie": `${cookie}=${session}; Path=/; Max-Age=${lifetime}; Secure; HttpOnly; SameSite=Strict`,
+				"set-cookie": `__Host-tome_app_share_${member}=${joined.session}; Path=/; Max-Age=${Math.floor(joined.value.lifetime / 1000)}; Secure; HttpOnly; SameSite=Strict`,
 			},
 		);
-		return joined.value;
+		return joined.value.channel;
 	}
 	const session = parseCookieHeader(req.headers.cookie)[cookie];
 	if (!session) throw denied();
 	const sessionHash = hash(session);
+	const actor: SharingActor = { kind: "guest", id, sessionHash };
+	if (management) {
+		const member = await guestMember(db, id, sessionHash);
+		return sharingManagement(
+			{ req, res, url, method },
+			db,
+			actor,
+			member.channel,
+			resources,
+			policy,
+			endpoint,
+			links,
+		);
+	}
 	if (!selected && (match?.[2] === "agent" || match?.[2] === "agent/withdraw") && method === "POST")
 		return requestAgent({ req, res, url, method }, db, runtime, id, sessionHash);
 	if (!selected && match?.[2]?.startsWith("preview/")) {
@@ -366,8 +384,20 @@ export async function guestDiscussion(
 		);
 		return;
 	}
-	if (match?.[4] && match[5])
-		return sharedResource({ req, res, url, method }, db, resources, { member: id, sessionHash }, match[4], match[5]);
+	if (match?.[4] && match[5]) {
+		const extension = match[4];
+		const resource = match[5];
+		const widget = extension === "attachments" && resources.get(extension)?.api === widgetResources;
+		const request = { req, res, url, method };
+		const guest = { member: id, sessionHash };
+		if (match[6]) {
+			if (!widget) throw missing();
+			return syncWidget(request, db, guest, resource, attachmentsDir, objects);
+		}
+		await sharedResource(request, db, resources, guest, extension, resource);
+		if (widget && method === "PUT") objects?.invalidate(chatWidget, resource);
+		return;
+	}
 	if (match?.[2] === "notes" && notesEnabled) {
 		await notes({ req, res, method, url }, db, { member: id, sessionHash });
 		return;
@@ -391,7 +421,8 @@ export async function guestDiscussion(
 	if (method === "POST" && match?.[2] === "messages") {
 		const raw = await readJsonBody(req, 40000);
 		const channel = await db.transaction(async (tx) => {
-			const { channel, name, role } = await guestMember(tx, id, sessionHash);
+			const { channel, name, role, resourceOnly } = await guestMember(tx, id, sessionHash);
+			if (resourceOnly) throw new HttpError(403, "This invitation shares one item.");
 			if (role !== "collaborator") throw new HttpError(403, "Only collaborators may post.");
 			await append(tx, channel, id, name, raw);
 			return channel;
@@ -417,7 +448,14 @@ export async function guestDiscussion(
 		const current = selected
 			? { ...(await guestMember(tx, id, sessionHash)), canSteer: false, preview: null }
 			: await sessionAccess(tx, id, sessionHash, previewId);
-		const feed: GuestDiscussion = { name: current.name, role: current.role, posts: await posts(tx, channel) };
+		const feed: GuestDiscussion = {
+			name: current.name,
+			role: current.role,
+			posts: initial.resourceOnly ? [] : await posts(tx, channel),
+			...(initial.resourceOnly && { resourceOnly: true }),
+		};
+		const shared = await available(tx, resources, { member: id, sessionHash });
+		if (await canManageSharing(tx, actor, channel, policy, shared.items)) feed.canManage = true;
 		const discussions = await tx.all<{ id: string; name: string }>(
 			"SELECT CASE WHEN g.id=g.principal THEN '' ELSE c.id END AS id,c.name FROM tome_app_guest_access g JOIN tome_app_channels c ON c.id=g.channel_id WHERE g.principal=? AND g.session_hash=? AND g.expires>? ORDER BY c.name,c.id",
 			principal,
@@ -425,14 +463,8 @@ export async function guestDiscussion(
 			Date.now(),
 		);
 		if (discussions.length > 1 || selected) feed.discussions = discussions;
-		if (resources.size) feed.resources = await available(tx, resources, { member: id, sessionHash });
-		const files = await tx.all<{ id: string; filename: string }>(
-			`SELECT a.id,a.filename ${sharedFiles}`,
-			id,
-			sessionHash,
-			Date.now(),
-		);
-		if (files.length) feed.files = files;
+		if (resources.size) feed.resources = shared.resources;
+		if (shared.files.length) feed.files = shared.files;
 		if (
 			notesEnabled &&
 			(await tx.get(

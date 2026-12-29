@@ -1,6 +1,6 @@
 import type { TSchema } from "typebox";
 import type { EngineJsonValue } from "@tome/core/engine";
-import type { JsonValue } from "@tome/spine/json";
+import type { JsonValue } from "@tome/kit/json";
 import type { AgentState } from "../agents/agent-options.ts";
 import type { Extension } from "./agent-extension.ts";
 import type { PromptSection, Wrap } from "./hooks.ts";

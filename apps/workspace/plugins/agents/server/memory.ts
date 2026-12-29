@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import type { SqliteDatabase, SqliteExecutor } from "@tome/spine/sqlite";
+import type { SqliteDatabase, SqliteExecutor } from "@tome/kit/sqlite";
 import type { AgentMemory } from "@tome/shared";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 
 export async function initializeMemory(tx: SqliteExecutor) {
 	await tx.exec(`CREATE TABLE IF NOT EXISTS tome_app_agent_memory (

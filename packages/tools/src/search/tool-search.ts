@@ -1,4 +1,4 @@
-import { isRecord } from "@tome/spine/json";
+import { isRecord } from "@tome/kit/json";
 import { resolveSchemaRef } from "@tome/codemode/declarations";
 import { defineExtension, defineTool, type ToolRegistration } from "@tome/agent";
 import { Type } from "@tome/ai";

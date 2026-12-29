@@ -2,6 +2,8 @@
 
 tome manages all AI model connections through `@tome/ai` and stores encrypted credentials in `tome.sqlite` in the [host data directory](desktop-and-cli.md#data-and-backup).
 
+The workspace owner can manage connections and prompt cache settings from the host or a paired owner session. Changes apply across the workspace. A guest invitation does not grant access to these controls.
+
 ## Where the model list comes from
 
 The source project can run a weekly [catalog review](../../../packages/ai/docs/catalog.md#review-a-proposed-update) on a separate candidate. A maintainer reviews model removals, pricing and limits before [updating the framework](../README.md#update-the-framework-packages).
@@ -25,6 +27,8 @@ The checked list is encrypted with the saved connection and survives restarts. S
 ## Plugin providers
 
 A trusted [host plugin](app-extensions.md#add-a-model-provider) can supply a model and its connection method. In **Settings → AI Providers**, look for the plugin name under the provider. Enter your key or sign in if required. Models that the plugin can use immediately appear in the picker.
+
+If a plugin cannot read its model list, tome marks that connection unavailable. You can still use other connections. The host checks that session workers agree on the plugin’s model list, recommended model, supported APIs and prompt cache lifetimes.
 
 Disabling or removing the plugin stops new requests to its models and cancels any unanswered sign-in prompts. An unavailable provider with a saved login or default stays visible by ID. You can re-enable the plugin, choose a new default or select **Disconnect** to forget the saved login and clear that default. A plugin using the same ID can use the saved connection when it returns. Disconnect before installing an unrelated plugin with the same name.
 
@@ -122,7 +126,13 @@ To inspect the text and tool names behind those estimates, open [Agent instructi
 
 The first request includes the agent instructions, enabled tool definitions and your message. An agent with many connected apps can send much more than the text you typed. Use **Tool access** to keep only the tools this agent needs. That changes all its conversations. A separate chat-only agent can have no tools. Code Mode stays on for the default agent and looks up script signatures when needed. It can still call the same permitted tools.
 
-Keep using the same conversation for related requests. tome supplies a session identifier to providers that support it. The usual retention preference is short. Set `TOME_CACHE_RETENTION=long` in the host environment before startup to request longer retention on supporting providers. Providers determine eligibility and billing. Changes to the model, instructions or tool list can prevent prefix reuse. tome makes no background requests just to keep the cache warm. Automatic compaction can issue a separate summary request.
+If one of the models available to your account declares a cache lifetime, open **Settings → AI Providers → Prompt cache**. Choose **Off**, **Short** or **Long**. Providers determine eligibility, lifetimes and billing. A short-only model falls back to Short when another model on the same connection supports Long. Before you choose, providers normally request short retention. `TOME_CACHE_RETENTION=long` changes the host default where supported. Changing the model, instructions or tool list can prevent prefix reuse.
+
+**Keep the cache warm** is off by default. With Short retention, eligible Anthropic Messages models can refresh an expensive prompt during a long response and for up to 30 idle minutes. This resends a snapshot of the original chat context and may incur charges. Each refresh requests one output token, runs no tools and adds no messages. tome estimates savings first, so a short prompt may never trigger one.
+
+tome skips a refresh if the entry has expired, an extension changed the outgoing request body or the request used custom credentials, environment variables or headers. A subagent worker stops refreshing when its reply finishes. A new request, compaction, a changed account, a settings change or an idle worker yielding to another chat can also end the refresh cycle.
+
+Reopen provider settings to see refresh counts and estimated costs separately from chat usage. Changing accounts clears the refresh settings and totals. A late result after a settings change can be missing from these estimates. Check your provider’s usage page for actual charges, including requests for automatic compaction.
 
 ## Speech input
 

@@ -96,4 +96,4 @@ export declare function readContext(store: ConversationStore, id: ConversationId
 }, context?: Context): Promise<ContextView>;
 ```
 
-Referenced declarations: [`Context`](../../spine/context/index.md#symbol-context), [`ContextCache`](model-context.md#symbol-contextcache), [`ContextView`](../conversations/conversation-records.md#symbol-contextview), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`ConversationStore`](../store/conversation-store.md#symbol-conversationstore), [`EntryId`](../conversations/record-ids.md#symbol-entryid).
+Referenced declarations: [`Context`](../../kit/context/index.md#symbol-context), [`ContextCache`](model-context.md#symbol-contextcache), [`ContextView`](../conversations/conversation-records.md#symbol-contextview), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`ConversationStore`](../store/conversation-store.md#symbol-conversationstore), [`EntryId`](../conversations/record-ids.md#symbol-entryid).

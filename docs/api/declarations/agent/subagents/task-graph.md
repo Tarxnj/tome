@@ -64,7 +64,7 @@ export type TaskGraphNode<T extends ToolRegistration = ToolRegistration> = {
 };
 ```
 
-Referenced declarations: [`AgentBlueprint`](../extensions/agent-definitions.md#symbol-agentblueprint), [`AgentChange`](../agents/agent-options.md#symbol-agentchange), [`JsonObject`](../../spine/json.md#symbol-jsonobject), [`TaskGraphNodeResult`](task-graph.md#symbol-taskgraphnoderesult), [`ToolRegistration`](../tools/tool-execution.md#symbol-toolregistration), [`UserInput`](../conversations/conversation-records.md#symbol-userinput).
+Referenced declarations: [`AgentBlueprint`](../extensions/agent-definitions.md#symbol-agentblueprint), [`AgentChange`](../agents/agent-options.md#symbol-agentchange), [`JsonObject`](../../kit/json.md#symbol-jsonobject), [`TaskGraphNodeResult`](task-graph.md#symbol-taskgraphnoderesult), [`ToolRegistration`](../tools/tool-execution.md#symbol-toolregistration), [`UserInput`](../conversations/conversation-records.md#symbol-userinput).
 
 ## Symbol `TaskGraphNodeResult`
 
@@ -121,7 +121,7 @@ export type TaskGraphOptions = {
 };
 ```
 
-Referenced declarations: [`Context`](../../spine/context/index.md#symbol-context), [`Conversation`](../runtime/agent-runtime.md#symbol-conversation), [`TaskGraphFailurePolicy`](task-graph.md#symbol-taskgraphfailurepolicy), [`TaskGraphSnapshot`](task-graph.md#symbol-taskgraphsnapshot).
+Referenced declarations: [`Context`](../../kit/context/index.md#symbol-context), [`Conversation`](../runtime/agent-runtime.md#symbol-conversation), [`TaskGraphFailurePolicy`](task-graph.md#symbol-taskgraphfailurepolicy), [`TaskGraphSnapshot`](task-graph.md#symbol-taskgraphsnapshot).
 
 ## Symbol `TaskGraphSnapshot`
 

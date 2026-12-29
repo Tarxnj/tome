@@ -1,4 +1,44 @@
 export default {
+	"Review setup": "Vérifier la configuration",
+	"File tool settings": "Outils de fichiers activés",
+	"Give me a three-item travel checklist here in chat without creating files.":
+		"Propose-moi une liste de trois choses à prévoir pour un voyage dans cette discussion, sans créer de fichier.",
+	"Review the reply": "Vérifiez la réponse",
+	"Ask a follow-up or continue to find this conversation in your history.":
+		"Posez une autre question ou continuez pour retrouver cette discussion dans votre historique.",
+	"Replace {file}?": "Remplacer {file} ?",
+	"Install {file}?": "Installer {file} ?",
+	"Try {number}": "Tentative {number}",
+	"Guided session": "Séance guidée",
+	"End guide": "Quitter le guide",
+	"Finish guide": "Terminer le guide",
+	"Send your first message": "Envoyez votre premier message",
+	"Choose a model below. Review the folder and prompt before sending.":
+		"Choisissez un modèle ci-dessous. Vérifiez le dossier et le message avant l’envoi.",
+	"Insert example": "Insérer l’exemple",
+	"Create a three-item checklist for a trip in a new Markdown file. Leave existing files untouched.":
+		"Crée une liste de trois choses à prévoir pour un voyage dans un nouveau fichier Markdown. Ne modifie aucun fichier existant.",
+	"Chat unavailable": "Discussion indisponible",
+	"Choose a new conversation for this guide.": "Choisissez une nouvelle discussion pour ce guide.",
+	"Restart guide": "Recommencer le guide",
+	"Reopen your conversation": "Rouvrez votre discussion",
+	"You can also find it in your chat history.": "Vous pouvez aussi la retrouver dans l’historique des discussions.",
+	"Reopen chat": "Rouvrir la discussion",
+	"You’re ready": "Tout est prêt",
+	"Continue here or start a new conversation whenever you like.":
+		"Continuez ici ou lancez une nouvelle discussion quand vous le souhaitez.",
+	"Find this chat again": "Retrouvez cette discussion",
+	"Go home, then reopen this conversation.": "Revenez à l’accueil, puis rouvrez cette discussion.",
+	"Try a small edit": "Essayez une petite modification",
+	"Review the file": "Consultez le fichier",
+	"Choose Edit file, change a line and save when the agent is idle.":
+		"Choisissez Modifier le fichier, modifiez une ligne et enregistrez une fois l’agent au repos.",
+	"Check any approval request. Open a text file in Files when it’s ready.":
+		"Vérifiez les demandes d’approbation. Ouvrez un fichier texte dans Fichiers dès qu’il est prêt.",
+	"Skip file step": "Passer le fichier",
+	"Start guided session": "Démarrer la séance guidée",
+	"Guide me through a chat and file edit after connecting":
+		"Me guider dans une discussion et la modification d’un fichier une fois la connexion établie",
 	"This module changed in another tab. Select the file again to review the update.":
 		"Ce module a changé dans un autre onglet. Sélectionnez à nouveau le fichier pour vérifier la mise à jour.",
 	"Add controls only": "Ajouter uniquement les commandes d’interface",
@@ -156,13 +196,11 @@ export default {
 		"Dossier du profil intégré. Les autres profils et projets gardent leurs propres dossiers.",
 	"Used when a profile, project or chat has no model of its own.":
 		"S’applique aux profils, projets et discussions sans modèle spécifique.",
-	"View navigation and approval hotkeys (?)": "Afficher les raccourcis de navigation et d’approbation (?)",
 	"Waiting for connection": "En attente de connexion",
 	"Walk me through this project": "M’expliquer ce projet",
 	"Walk me through this project. Start at the main entry point and trace one feature through the code.":
 		"Explique-moi ce projet. Pars du point d’entrée principal et montre-moi dans le code comment fonctionne une des fonctionnalités.",
 	"Welcome to tome": "Bienvenue dans tome",
-	"What should we build in": "Que voulez-vous créer dans",
 	"What should we work on?": "Sur quoi allons-nous travailler ?",
 	"Workspace is unavailable.": "Espace de travail indisponible.",
 	"Workspace preferences": "Préférences de l’espace",

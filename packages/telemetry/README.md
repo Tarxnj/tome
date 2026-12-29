@@ -1,6 +1,6 @@
 # @tome/telemetry
 
-Explicit spans, diagnostic context, and measurements for agent applications. The package includes an in-memory adapter, disabled adapters, typed schemas, and adapter tests. Applications own export, sampling, and storage policy.
+Explicit spans, diagnostic context, and measurements for agent applications. The package includes in-memory and SQLite recorders, disabled adapters, typed schemas and adapter tests. Applications own export, sampling, and storage policy.
 
 ## Install and choose an entry
 
@@ -12,6 +12,7 @@ The base package has no required npm dependencies. Only the OpenTelemetry adapte
 | ------------------------------- | ------------------------------------------------------------------------- |
 | `@tome/telemetry`               | Record local spans and metrics, define schemas, or use disabled adapters. |
 | `@tome/telemetry/render`        | Format stored spans as text with `renderTrace()`.                         |
+| `@tome/telemetry/sqlite`        | Keep [queryable traces and metric intervals](#record-in-sqlite) on Node.  |
 | `@tome/telemetry/conformance`   | Test a custom adapter against the package contract.                       |
 | `@tome/telemetry/opentelemetry` | Connect to an [application-managed SDK](#opentelemetry-export).           |
 
@@ -57,7 +58,7 @@ Pass the callback span to nested work. There is no global current span and no pu
 
 The callback receives the name supplied at span creation, timing, outcome, identifiers and a snapshot of the attributes. The last explicit status wins, even if the operation rejects. A child started on a completed span still runs without recording.
 
-The reporter calls your sink immediately. If it returns a promise, a rejected delivery reaches `onError`. Await your own sink’s flush during shutdown. Allowlist fields and limit retention before writing them. The [SQLite recorder](../spine/README.md#record-local-diagnostics) provides a bounded local history. The reporter keeps no completed trace list. Use the reporter's `propagation` with an authenticated transport to continue a trace in another process. A trace identifier conveys no authority.
+The reporter calls your sink immediately. If it returns a promise, a rejected delivery reaches `onError`. Await your own sink’s flush during shutdown. Allowlist fields and limit retention before writing them. The [kit recorder](../kit/README.md#record-local-diagnostics) keeps a bounded history of the events you select. The reporter keeps no completed trace list. Use the reporter's `propagation` with an authenticated transport to continue a trace in another process. A trace identifier conveys no authority.
 
 ## Continue work in another process
 
@@ -129,6 +130,35 @@ recorders through the telemetry interfaces. Import `renderTrace` from
 trace as text, including nested spans, events, links, durations, and errors.
 
 Adapters accept trusted typed inputs. Behavior for malformed inputs is unspecified.
+
+## Record in SQLite
+
+Use `SqliteTelemetryContext` to keep completed spans, events, links, errors and measurements across restarts. Pass a dedicated file in a private application directory. This example uses an in-memory SQLite database for one run.
+
+```ts
+import { SqliteTelemetryContext } from "@tome/telemetry/sqlite";
+
+const recorder = new SqliteTelemetryContext(":memory:");
+try {
+	await recorder.startSpan({ name: "refresh" }, (span) => {
+		span.addEvent("loaded");
+		recorder.counter("items").add(3);
+	});
+	console.log((await recorder.findTraces({ name: "refresh" })).traces.length);
+	console.log((await recorder.findMetrics({ name: "items" }))[0]?.sum);
+} finally {
+	recorder.close();
+}
+```
+
+```text
+1
+3
+```
+
+This recorder uses Node's built-in `node:sqlite`. Recording queues data in memory. A timer writes once per second. Queries flush pending data first. Call `close()` on shutdown. Database operations run synchronously on the calling thread. See [buffer limits, retention and failures](docs/spec.md#sqlite-adapter).
+
+Only record data you can store in plain text, including error messages. Remove sensitive fields before recording or importing spans. Choosing this adapter in your application leaves the workspace's opt-in [step timings](../kit/README.md#record-local-diagnostics) unchanged.
 
 ## Retention and failures
 

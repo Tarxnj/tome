@@ -1,6 +1,6 @@
 import type { Message, SystemMessage, Tool, ToolReference } from "@tome/ai";
 import { declarationsEqual, getCurrentTools, toToolDeclaration } from "@tome/ai/utils/transcript";
-import type { Context } from "@tome/spine/context";
+import type { Context } from "@tome/kit/context";
 import { SystemEntry } from "../conversations/entries.ts";
 import type { ContextEdit, ContextView, EntryBody } from "../conversations/conversation-records.ts";
 import type { PromptInput, PromptSection } from "../extensions/hooks.ts";

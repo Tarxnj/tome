@@ -387,7 +387,7 @@ export type NestedToolGate = {
 };
 ```
 
-Referenced declarations: [`GateSleep`](../tools/tool-execution.md#symbol-gatesleep), [`JsonObject`](../../spine/json.md#symbol-jsonobject).
+Referenced declarations: [`GateSleep`](../tools/tool-execution.md#symbol-gatesleep), [`JsonObject`](../../kit/json.md#symbol-jsonobject).
 
 ## Symbol `NestedToolGateInput`
 
@@ -427,7 +427,7 @@ export type NestedToolGateResult = {
 };
 ```
 
-Referenced declarations: [`JsonObject`](../../spine/json.md#symbol-jsonobject), [`JsonRepresentation`](../../ai/json-types.md#symbol-jsonrepresentation), [`NestedToolGate`](workflow-steps.md#symbol-nestedtoolgate), [`ToolExecutionResult`](../tools/tool-execution.md#symbol-toolexecutionresult).
+Referenced declarations: [`JsonObject`](../../kit/json.md#symbol-jsonobject), [`JsonRepresentation`](../../ai/json-types.md#symbol-jsonrepresentation), [`NestedToolGate`](workflow-steps.md#symbol-nestedtoolgate), [`ToolExecutionResult`](../tools/tool-execution.md#symbol-toolexecutionresult).
 
 ## Symbol `NestedToolInput`
 
@@ -458,7 +458,7 @@ export type NestedToolInput = {
 };
 ```
 
-Referenced declarations: [`JsonObject`](../../spine/json.md#symbol-jsonobject), [`NestedToolGate`](workflow-steps.md#symbol-nestedtoolgate).
+Referenced declarations: [`JsonObject`](../../kit/json.md#symbol-jsonobject), [`NestedToolGate`](workflow-steps.md#symbol-nestedtoolgate).
 
 ## Symbol `NestedToolOutput`
 
@@ -476,7 +476,7 @@ export type NestedToolOutput = {
 };
 ```
 
-Referenced declarations: [`BoundedOutput`](../../spine/output.md#symbol-boundedoutput), [`JsonRepresentation`](../../ai/json-types.md#symbol-jsonrepresentation), [`JsonValue`](../../spine/json.md#symbol-jsonvalue), [`ToolDiagnostic`](../tools/tool-execution.md#symbol-tooldiagnostic), [`ToolExecutionResult`](../tools/tool-execution.md#symbol-toolexecutionresult).
+Referenced declarations: [`BoundedOutput`](../../kit/output.md#symbol-boundedoutput), [`JsonRepresentation`](../../ai/json-types.md#symbol-jsonrepresentation), [`JsonValue`](../../kit/json.md#symbol-jsonvalue), [`ToolDiagnostic`](../tools/tool-execution.md#symbol-tooldiagnostic), [`ToolExecutionResult`](../tools/tool-execution.md#symbol-toolexecutionresult).
 
 ## Symbol `NestedToolStepInput`
 
@@ -492,7 +492,7 @@ type NestedToolStepInput = NestedToolInput & {
 };
 ```
 
-Referenced declarations: [`JsonValue`](../../spine/json.md#symbol-jsonvalue), [`NestedToolInput`](workflow-steps.md#symbol-nestedtoolinput), [`ToolWakePayload`](workflow-steps.md#symbol-toolwakepayload).
+Referenced declarations: [`JsonValue`](../../kit/json.md#symbol-jsonvalue), [`NestedToolInput`](workflow-steps.md#symbol-nestedtoolinput), [`ToolWakePayload`](workflow-steps.md#symbol-toolwakepayload).
 
 ## Symbol `NestedToolStepResult`
 

@@ -30,11 +30,12 @@
 		"README.md"
 	],
 	"scripts": {
-		"build": "tsc -p tsconfig.json && esbuild src/node/ssh-worker.ts --bundle --platform=node --target=node22 --conditions=source --minify --legal-comments=inline --outfile=dist/node/ssh-worker.cjs"
+		"build": "tsc -p tsconfig.json && esbuild src/node/ssh-worker.ts --bundle --platform=node --target=node22 --conditions=source --minify --legal-comments=inline --outfile=dist/node/ssh-worker.cjs && node scripts/build-native.mjs --optional",
+		"build:native": "node scripts/build-native.mjs"
 	},
 	"dependencies": {
 		"ignore": "^7.0.17",
-		"@tome/spine": "0.0.1"
+		"@tome/kit": "0.0.1"
 	},
 	"engines": {
 		"node": ">=22.19.0 <26 || >=26.15.1"

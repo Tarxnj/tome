@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { fauxAssistantMessage, fauxToolCall } from "@tome/ai";
-import { collectPage } from "../../../test/browser/browser-host.mjs";
+import { collectPage, visitPage } from "../../../test/browser/browser-host.mjs";
 
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const editor = (page) => page.getByRole("textbox", { name: "Document text" });
@@ -75,8 +75,19 @@ export async function checkDocuments(browser, host, model) {
 		await guest.goto(url);
 		await button(guest, "Join discussion").click();
 		await guest.getByText("Shared notes", { exact: true }).click();
-		await button(guest, "Open Field guide").click();
+		const openGuide = button(guest, "Open Field guide");
+		await openGuide.focus();
+		const notesList = await openGuide.elementHandle();
+		const discussion = guest.getByRole("log", { name: "Shared messages", includeHidden: true });
+		const room = await discussion.evaluate((node) => node.clientHeight);
+		await openGuide.click();
 		await editor(guest).getByText("# Field guide", { exact: true }).waitFor();
+		assert.ok(
+			await notesList.evaluate((node) => node.isConnected),
+			"The guest document overlay must keep its opener mounted",
+		);
+		assert.equal(await discussion.evaluate((node) => node.clientHeight), room);
+		await notesList.dispose();
 		await owner.getByLabel("People in this document").getByText("Maya").waitFor();
 		await guest.getByLabel("People in this document").getByText("Owner").waitFor();
 
@@ -86,7 +97,7 @@ export async function checkDocuments(browser, host, model) {
 			["edit", "tome can edit"],
 		]) {
 			await owner.getByLabel("Agent access", { exact: true }).selectOption(level);
-			await guest.getByText(label, { exact: true }).waitFor();
+			await guest.getByRole("dialog").getByText(label, { exact: true }).waitFor();
 			if (level === "helpers-edit") {
 				await button(owner, "Back to notes").click();
 				const listed = button(owner, "Open Field guide");
@@ -102,14 +113,18 @@ export async function checkDocuments(browser, host, model) {
 		const barrier = new Promise((resolve) => {
 			release = resolve;
 		});
+		const delivered = Promise.withResolvers();
 		let intercepted = false;
 		await guest.route("**/notes?document=*", async (route) => {
 			const packet = route.request().postDataJSON();
 			if (!packet.updates || intercepted) return route.continue();
 			intercepted = true;
 			await barrier;
-			const response = await route.fetch();
-			assert.ok(response.ok());
+			try {
+				delivered.resolve(await route.fetch());
+			} catch (error) {
+				delivered.resolve(error);
+			}
 			await route.abort();
 		});
 		try {
@@ -126,9 +141,12 @@ export async function checkDocuments(browser, host, model) {
 		} finally {
 			release();
 		}
+		assert.equal(intercepted, true);
+		const result = await delivered.promise;
+		if (result instanceof Error) throw result;
+		assert.ok(result.ok(), `${result.status()} ${await result.text()}`);
 		await editor(owner).getByText("# Evening · Field guide · By Maya", { exact: true }).waitFor();
 		await saved(guest);
-		assert.equal(intercepted, true);
 		await guest.unroute("**/notes?document=*");
 		// Local undo must leave the concurrent owner's contribution in place.
 		await editor(guest).press("Control+z");
@@ -145,8 +163,56 @@ export async function checkDocuments(browser, host, model) {
 		const [group] = await request("notes");
 		const doc = group.documents[0];
 		const read = () => request(`notes?document=${doc.id}`, { tab: crypto.randomUUID() });
+		// Both open editors should receive a large document even when one misses the first delta.
+		const replace = async (text) => {
+			const tab = crypto.randomUUID();
+			const route = `notes?document=${doc.id}`;
+			const frame = await request(route, { tab });
+			await request(route, {
+				tab,
+				version: frame.version,
+				token: frame.token,
+				updates: [[{ from: 0, to: frame.text.length, insert: text }]],
+			});
+		};
+		const title = (await read()).text;
+		// The document response can withdraw access before the discussion feed arrives.
+		await guest.route(
+			"**/notes?document=*",
+			(route) => route.fulfill({ status: 404, json: { error: "Document not found." } }),
+			{ times: 1 },
+		);
+		await button(guest, "Reload document").waitFor();
+		assert.equal(await editor(guest).count(), 0);
+		assert.equal(await guest.getByLabel("Unsaved draft").count(), 0);
+		await button(guest, "Reload document").click();
+		await editor(guest).getByText(title, { exact: true }).waitFor();
+		const section = `${"界".repeat(80)}\n`.repeat(9000);
+		await guest.route("**/notes?document=*", (route) => route.abort(), { times: 1 });
+		await replace(`Catalogue\n${section}End of catalogue`);
+		for (const page of [owner, guest]) {
+			await editor(page).press("Control+Home");
+			await editor(page).getByText("Catalogue", { exact: true }).waitFor();
+		}
+		await editor(guest).press("Control+End");
+		await editor(guest).getByText("End of catalogue", { exact: true }).waitFor();
+		await guest.route("**/notes?document=*", (route) => route.abort());
+		await guest.keyboard.insertText(".");
+		await guest.getByText(/Edits are not saved yet/).waitFor();
+		await guest.unroute("**/notes?document=*");
+		await button(guest, "Retry now").click();
+		await saved(guest);
+		assert.ok((await read()).text === `Catalogue\n${section}End of catalogue.`);
+		await replace(title);
+		for (const page of [owner, guest]) await editor(page).getByText(title, { exact: true }).waitFor();
 		const before = await read();
-		const args = { id: doc.id, version: before.version, find: "Field guide", replace: "Night sky" };
+		const args = {
+			id: doc.id,
+			version: before.version,
+			find: "Field guide",
+			replace: "Night sky",
+			additional: [{ find: "Evening", replace: "Dusk" }],
+		};
 		const turn = async (code, id, answer) => {
 			model.setResponses([
 				fauxAssistantMessage([fauxToolCall("codemode", { code }, { id })], { stopReason: "toolUse" }),
@@ -157,7 +223,8 @@ export async function checkDocuments(browser, host, model) {
 		};
 		await turn(`return await tools.edit_document(${JSON.stringify(args)})`, "edit-guide", "I updated the title.");
 		for (const page of [guest, owner])
-			await editor(page).getByText("# Evening · Night sky · By Maya", { exact: true }).waitFor();
+			await editor(page).getByText("# Dusk · Night sky · By Maya", { exact: true }).waitFor();
+		assert.equal((await read()).version, before.version + 1);
 		await editor(guest).press("Control+End");
 		await guest.keyboard.insertText(
 			"\n\n## Observations\n\n**Venus** above the trees.\n\nLook west just after sunset.\n\n## Packing list\n\n- Binoculars\n- Warm gloves\n- Red flashlight",
@@ -315,8 +382,8 @@ export async function checkDocuments(browser, host, model) {
 		await button(owner, "Reload document").click();
 		await editor(owner).getByText("Bring binoculars. Bring water.", { exact: true }).waitFor();
 		await editor(owner).press("Control+End");
-		await owner.keyboard.insertText("x".repeat(65537));
-		await owner.getByText(/65,536/).waitFor();
+		await owner.keyboard.insertText("x".repeat(2 * 1024 * 1024 + 1));
+		await owner.getByText(/2,097,152/).waitFor();
 		assert.equal(await editor(owner).innerText(), "Bring binoculars. Bring water.");
 		await button(owner, "Document options").click();
 		owner.once("dialog", (dialog) => dialog.accept());
@@ -330,4 +397,50 @@ export async function checkDocuments(browser, host, model) {
 		await guest.close();
 		await owner.close();
 	}
+}
+
+export async function checkDocumentPassage({ page, server, faux }) {
+	const agentId = "agent-tome";
+	await server.db.updateAgent(agentId, { enabledTools: ["read_document"] });
+	const chat = await server.runtime.createChannel({ agentId, approvalMode: "auto_approve" });
+	await visitPage(page, `${server.url}/channel/${chat.id}`);
+	const input = page.getByLabel("Message", { exact: true });
+	await input.fill("Discuss");
+	const sidebar = button(page, "Thread sidebar");
+	if ((await sidebar.getAttribute("aria-expanded")) !== "true") await sidebar.click();
+	await button(page, "Open notes").click();
+	await button(page, "New document").click();
+	await page.getByLabel("Document title", { exact: true }).fill("Holiday");
+	await button(page, "Create document").click();
+	const text = editor(page);
+	await text.click();
+	await page.keyboard.insertText("Late. Late.");
+	await saved(page);
+	const attach = button(page, "Attach passage");
+	const select = async () => {
+		await text.press("Control+End");
+		await text.press("ArrowLeft");
+		for (let i = 0; i < 4; i++) await text.press("Shift+ArrowLeft");
+	};
+	await select();
+	assert.equal(await attach.count(), 0);
+	await page.getByLabel("Agent access", { exact: true }).selectOption("read");
+	await text.getByText("Late. Late.").waitFor();
+	await select();
+	await attach.click({ timeout: 4500 });
+	const remove = button(page, "Detach context for Holiday");
+	await remove.waitFor();
+	assert.equal(await input.inputValue(), "Discuss\n\nHoliday (passage)");
+	await visitPage(page);
+	await remove.waitFor();
+	faux.setResponses([fauxAssistantMessage("Passage received.")]);
+	const sent = page.waitForResponse((res) => res.url().endsWith("/messages") && res.request().method() === "POST");
+	await input.press("Enter");
+	const response = await sent;
+	assert.ok(response.ok(), String(response.status()));
+	const [ref] = response.request().postDataJSON().mentions;
+	assert.equal(ref.kind, "Passage");
+	assert.deepEqual(ref.passage, { from: 6, to: 10 });
+	assert.equal(ref.start, 9);
+	await page.getByText("Passage received.", { exact: true }).waitFor();
 }

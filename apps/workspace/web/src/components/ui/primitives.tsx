@@ -211,7 +211,7 @@ export function PageShell({
 						onClick={onBack}
 						type="button"
 					>
-						<HugeiconsIcon icon={ArrowLeft01Icon} size={16} />
+						<HugeiconsIcon icon={ArrowLeft01Icon} className="rtl:-scale-x-100" size={16} />
 						<span>{backLabel ?? "Back"}</span>
 					</button>
 				)}

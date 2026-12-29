@@ -1,4 +1,4 @@
-import { useLabels } from "@/lib/language";
+import { useLanguage, useLabels } from "@/lib/language";
 import { type TranscriptToolCall, SharedFileSchema, trySchema } from "@tome/shared";
 import { useState } from "react";
 import { Type, type Static } from "typebox";
@@ -46,7 +46,7 @@ function ImageTile({ file }: { file: Static<typeof SharedFileSchema> }) {
 					className="mx-auto max-h-[min(44dvh,24rem)] max-w-full object-contain"
 				/>
 			</button>
-			<figcaption className="flex items-center gap-2 p-2 pl-3 text-xs">
+			<figcaption className="flex items-center gap-2 p-2 ps-3 text-xs">
 				<span className="min-w-0 flex-1 truncate">{file.filename}</span>
 				<span className="text-muted-foreground tabular-nums">{formatBytes(file.sizeBytes)}</span>
 				{download}
@@ -60,7 +60,7 @@ function ImageTile({ file }: { file: Static<typeof SharedFileSchema> }) {
 }
 
 export default function ModelResult({ tool }: { tool: TranscriptToolCall }) {
-	const t = useLabels();
+	const { t, locale } = useLanguage();
 
 	const { details } = tool;
 	const source = trySchema(specialist, details?.specialist).data;
@@ -83,7 +83,7 @@ export default function ModelResult({ tool }: { tool: TranscriptToolCall }) {
 			)}
 			{answers && (
 				<div className="rounded-xl border border-border bg-card px-3">
-					<table className="w-full table-fixed text-left text-sm wrap-anywhere">
+					<table className="w-full table-fixed text-start text-sm wrap-anywhere">
 						<thead className="text-xs text-muted-foreground">
 							<tr>
 								<th scope="col" className="w-[35%] py-2 font-normal">
@@ -92,7 +92,7 @@ export default function ModelResult({ tool }: { tool: TranscriptToolCall }) {
 								<th scope="col" className="font-normal">
 									{t("Result")}
 								</th>
-								<th scope="col" className="w-18 text-right font-normal">
+								<th scope="col" className="w-18 text-end font-normal">
 									{t("Confidence")}
 								</th>
 							</tr>
@@ -100,16 +100,16 @@ export default function ModelResult({ tool }: { tool: TranscriptToolCall }) {
 						<tbody>
 							{answers.map(({ name, value, confidence, scale }) => (
 								<tr key={name} className="border-t border-border">
-									<th scope="row" className="py-2.5 pr-2 font-normal text-muted-foreground">
+									<th scope="row" className="py-2.5 pe-2 font-normal text-muted-foreground">
 										{name}
 									</th>
-									<td className="pr-1">
+									<td className="pe-1">
 										<span className="font-medium">{value}</span>
 										{scale && (
-											<span className="ml-1.5 text-xs text-muted-foreground tabular-nums">{scale}</span>
+											<span className="ms-1.5 text-xs text-muted-foreground tabular-nums">{scale}</span>
 										)}
 									</td>
-									<td className="text-right text-xs text-muted-foreground tabular-nums">
+									<td className="text-end text-xs text-muted-foreground tabular-nums">
 										{Math.round(confidence * 100)}%
 									</td>
 								</tr>
@@ -123,7 +123,8 @@ export default function ModelResult({ tool }: { tool: TranscriptToolCall }) {
 					<span className="min-w-0 wrap-anywhere">{model}</span>
 					{cost && (cost.total > 0 || cost.totalFromProvider) && (
 						<span className="shrink-0">
-							{cost.totalFromProvider ? t("Reported cost") : t("Estimated cost")} · {formatCost(cost.total)}
+							{cost.totalFromProvider ? t("Reported cost") : t("Estimated cost")} ·{" "}
+							{formatCost(cost.total, locale)}
 						</span>
 					)}
 				</div>

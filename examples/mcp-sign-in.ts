@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { SignInAttempts } from "@tome/spine/auth/node";
+import { SignInAttempts } from "@tome/kit/auth/node";
 import { readMcpFile } from "@tome/mcp/config";
 import { discoverMcpAuthorization } from "@tome/mcp/client";
 import { beginMcpSignIn, refreshMcpGrant, type McpSignIn } from "@tome/mcp/oauth";

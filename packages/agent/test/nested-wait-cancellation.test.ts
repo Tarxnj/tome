@@ -1,5 +1,5 @@
 import { createModels, fauxAssistantMessage, fauxProvider, fauxToolCall, Type } from "@tome/ai";
-import { withAbortSignal } from "@tome/spine/context";
+import { withAbortSignal } from "@tome/kit/context";
 import { describe, expect, it } from "vitest";
 import { createRuntime, defineExtension, defineTool, type ToolRegistration } from "../src/index.ts";
 

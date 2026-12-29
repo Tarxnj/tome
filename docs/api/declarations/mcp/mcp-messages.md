@@ -365,7 +365,7 @@ export type McpToolCallResult = {
 };
 ```
 
-Referenced declarations: [`JsonValue`](../spine/json.md#symbol-jsonvalue), [`McpContentItem`](mcp-messages.md#symbol-mcpcontentitem).
+Referenced declarations: [`JsonValue`](../kit/json.md#symbol-jsonvalue), [`McpContentItem`](mcp-messages.md#symbol-mcpcontentitem).
 
 ## Symbol `McpToolDefinition`
 

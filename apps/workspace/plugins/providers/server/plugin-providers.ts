@@ -6,7 +6,9 @@ import {
 	type Provider,
 } from "@tome/ai";
 import { isDeepStrictEqual } from "node:util";
-import { isPluginName } from "@tome/spine/plugins";
+import { ModelPromptCacheSchema } from "@tome/ai/providers/model-schema";
+import { Check } from "typebox/value";
+import { isPluginName } from "@tome/kit/plugins";
 import type { ProviderCatalogEntry } from "@tome/shared";
 import type { AgentExtension } from "../../../src/extensions/agent-extension.js";
 
@@ -69,14 +71,18 @@ function describeModel(provider: Provider, model: AnyModel) {
 		typeof model.reasoning === "boolean" &&
 		validWindow(model.contextWindow) &&
 		validWindow(model.maxTokens)
-	)
+	) {
+		if (model.promptCache !== undefined && !Check(ModelPromptCacheSchema, model.promptCache))
+			throw new Error(`Invalid prompt cache lifetime for ${provider.id}.`);
 		return {
 			...summary,
 			contextWindow: model.contextWindow,
 			maxTokens: model.maxTokens,
 			reasoning: model.reasoning,
 			efforts: getSupportedThinkingLevels(model),
+			promptCache: model.promptCache && { short: model.promptCache.short, long: model.promptCache.long },
 		};
+	}
 	throw new Error(`Invalid model capabilities for ${provider.id}.`);
 }
 
@@ -109,6 +115,7 @@ export function providerContract({ name, providers }: AgentExtension) {
 		const chat = provider.getModels();
 		const models = provider.getAllModels?.() ?? chat;
 		const declared = models.map((model) => describeModel(provider, model));
+		const metadata = provider.getMetadata?.();
 		const keys = new Map(declared.map((item) => [`${item.type}\0${item.id}`, item]));
 		if (keys.size !== models.length) throw new Error(`Duplicate model for ${id}.`);
 		for (const item of chat) {
@@ -122,6 +129,10 @@ export function providerContract({ name, providers }: AgentExtension) {
 		return {
 			id,
 			name: provider.name,
+			recommendedModel: metadata?.recommendedModel,
+			chatApis: metadata?.apis.chat,
+			imageApis: metadata?.apis.image,
+			classifierApis: metadata?.apis.classifier,
 			apiKey: !!apiKey,
 			login: !!apiKey?.login,
 			oauth: !!oauth,
@@ -130,8 +141,15 @@ export function providerContract({ name, providers }: AgentExtension) {
 	});
 }
 
-export function providerEntry({ id, name, auth }: Provider): ProviderCatalogEntry {
+export function providerEntry(provider: Provider): ProviderCatalogEntry {
+	const { id, name, auth } = provider;
 	const description = `Provided by the ${id.split(".")[1]} plugin`;
+	let defaultModel = "";
+	try {
+		defaultModel = provider.getMetadata?.().recommendedModel ?? "";
+	} catch {
+		// Keep the connection methods accessible while the model catalog is unavailable.
+	}
 	return {
 		id,
 		name,
@@ -142,6 +160,6 @@ export function providerEntry({ id, name, auth }: Provider): ProviderCatalogEntr
 		interactiveKey: !!auth.apiKey?.login,
 		supportsOAuth: !!auth.oauth,
 		envVars: [],
-		defaultModel: "",
+		defaultModel,
 	};
 }

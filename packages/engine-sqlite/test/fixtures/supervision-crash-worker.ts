@@ -1,6 +1,6 @@
 import { appendFileSync } from "node:fs";
 import type { RunTerminalParticipant } from "@tome/core/engine";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { SqliteDurableEngine } from "../../src/sqlite-engine.ts";
 import { crashWorker } from "../../../../test/fixtures/worker-crash.ts";
 

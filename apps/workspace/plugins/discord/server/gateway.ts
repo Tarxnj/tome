@@ -1,6 +1,6 @@
 import { Type } from "typebox";
 import { DiscordIdSchema, type DiscordBot, trySchema } from "@tome/shared";
-import { parseJson } from "@tome/spine/json";
+import { parseJson } from "@tome/kit/json";
 import { network } from "./network.js";
 
 const Frame = Type.Object({

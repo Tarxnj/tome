@@ -6,11 +6,11 @@ import {
 	listResources,
 	resourceAccess,
 	resourceActions,
-} from "@tome/spine/permissions";
+} from "@tome/kit/permissions";
 import { Check } from "typebox/value";
-import { sendDownloadHeaders } from "./files.js";
+import { sendDownloadHeaders, sharedFiles } from "./files.js";
 import { createHash } from "node:crypto";
-import type { SqliteDatabase, SqliteExecutor } from "@tome/spine/sqlite";
+import type { SqliteDatabase, SqliteExecutor } from "@tome/kit/sqlite";
 import {
 	FileGrantSchema,
 	ResourceGrantSchema,
@@ -21,7 +21,7 @@ import {
 	type GuestDiscussion,
 } from "@tome/shared";
 import type { SharedResources, SharedItem, ResourceRegistry } from "../../../src/extensions/app-registry.js";
-import { HttpError, parseSchema, readJsonBody, sendJson, type ApiRequest } from "@tome/spine/http";
+import { HttpError, parseSchema, readJsonBody, sendJson, type ApiRequest } from "@tome/kit/http";
 
 const grantsTable = resourceGrants("tome_app_resource_grants");
 export type Resources = ResourceRegistry;
@@ -166,26 +166,34 @@ const effective = `SELECT principal,extension,resource,access,channel_id,downloa
 function effectiveAccess(api: SharedResources, item: SharedItem, grant: EffectiveGrantRow) {
 	return resourceAccess(api, item, grant.access, grantActions(grant.actions));
 }
+export type GuestItem = { extension: string; id: string; editable: boolean };
+
+/** Compute the guest view and the maximum item grants they can delegate from the same records. */
 export async function available(tx: SqliteExecutor, apps: Resources, guest: GuestSession) {
+	const now = Date.now();
+	const files = await tx.all<{ id: string; filename: string }>(
+		`SELECT a.id,a.filename ${sharedFiles}`,
+		guest.member,
+		guest.sessionHash,
+		now,
+	);
+	const items: GuestItem[] = files.map(({ id }) => ({ extension: "file", id, editable: false }));
 	const result: NonNullable<GuestDiscussion["resources"]> = [];
-	const grants = await tx.all<EffectiveGrantRow>(effective, guest.member, guest.sessionHash, Date.now());
+	const grants = apps.size ? await tx.all<EffectiveGrantRow>(effective, guest.member, guest.sessionHash, now) : [];
 	for (const [extension, { api }] of apps) {
 		const selected = grants.filter((g) => g.extension === extension);
 		if (!selected[0]) continue;
 		for (const item of await listResources(api, tx, selected[0].channel_id)) {
 			const { id, title, kind } = item;
 			const grant = selected.find((g) => g.resource === id);
-			if (grant && (kind !== "download" || grant.downloads))
-				result.push({
-					extension,
-					id,
-					title,
-					...(kind !== undefined && { kind }),
-					...effectiveAccess(api, item, grant),
-				});
+			if (!grant || (kind === "download" && !grant.downloads)) continue;
+			const access = effectiveAccess(api, item, grant);
+			result.push({ extension, id, title, ...(kind !== undefined && { kind }), ...access });
+			// An item role grants every action. A narrower selection can only be delegated as read access.
+			items.push({ extension, id, editable: access.access === "edit" && grant.actions === null });
 		}
 	}
-	return result;
+	return { resources: result, files, items };
 }
 
 export async function sharedResource(

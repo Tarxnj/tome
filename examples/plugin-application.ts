@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { definePlugin, PluginHost } from "@tome/spine";
-import { createClient } from "@tome/spine/client";
-import { sendJson, listenHttp, closeHttp } from "@tome/spine/http";
-import { successResponse } from "@tome/spine/protocol";
-import { createHostFixture } from "@tome/spine/testing";
+import { definePlugin, PluginHost } from "@tome/kit";
+import { createClient } from "@tome/kit/client";
+import { sendJson, listenHttp, closeHttp } from "@tome/kit/http";
+import { successResponse } from "@tome/kit/protocol";
+import { createHostFixture } from "@tome/kit/testing";
 
 type Request = { request: IncomingMessage; response: ServerResponse };
 

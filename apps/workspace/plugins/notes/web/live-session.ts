@@ -2,7 +2,7 @@ import { sendableUpdates } from "@codemirror/collab";
 import { EditorView } from "@codemirror/view";
 import type { Text } from "@codemirror/state";
 import { DocumentFrameSchema, type DocumentFrame, type DocumentSync } from "@tome/shared";
-import { ResponseError } from "@tome/spine/client";
+import { ResponseError } from "@tome/kit/client";
 import { applyFrame, editorState, pendingEdits, type DocumentWarning } from "./document-editor.js";
 import { notesClient } from "./notes-client.js";
 
@@ -10,6 +10,7 @@ export interface SessionView {
 	frame: DocumentFrame | undefined;
 	text: Text | undefined;
 	pending: boolean;
+	hasSelection: boolean;
 	disconnected: boolean;
 	warning: DocumentWarning | "";
 	blocked: string;
@@ -61,6 +62,7 @@ export function attachDocument(root: HTMLElement, path: string, guest: boolean, 
 			frame,
 			text: editor?.state.doc,
 			pending: dirty,
+			hasSelection: editor?.state.selection.main.empty === false,
 			warning,
 			blocked,
 			disconnected: retry > 0,
@@ -84,12 +86,16 @@ export function attachDocument(root: HTMLElement, path: string, guest: boolean, 
 			parent: root,
 			state,
 			dispatchTransactions(transactions, view) {
+				const empty = view.state.selection.main.empty;
 				view.update(transactions);
 				if (transactions.some((t) => t.docChanged) && pending()) {
 					warning = "";
 					show();
 					if (!retry) schedule(90);
-				} else if (transactions.some((t) => t.selection) && !retry && !pending()) schedule(150);
+				} else if (transactions.some((t) => t.selection) && !retry && !pending()) {
+					if (empty !== view.state.selection.main.empty) show();
+					schedule(150);
+				}
 			},
 		});
 		savedCursors = "";
@@ -194,6 +200,12 @@ export function attachDocument(root: HTMLElement, path: string, guest: boolean, 
 		}
 	}
 	return {
+		selection() {
+			if (!frame || !editor || blocked || closed || retry || pending() || frame.agent === "none") return;
+			const { empty, from, to } = editor.state.selection.main;
+			if (empty) return;
+			return { id: frame.id, title: frame.title, version: frame.version, passage: { from, to } };
+		},
 		retry: wake,
 		discard: () => {
 			discarded = true;

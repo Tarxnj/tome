@@ -4,7 +4,7 @@ import type { AppContext, AppExtensions } from "../../../src/extensions/app-regi
 import { builtinApps } from "../../../src/extensions/builtin-apps.js";
 import type { Builtin, OptionalApp } from "@tome/shared";
 import { Type } from "typebox";
-import { HttpError, parseSchema } from "@tome/spine/http";
+import { HttpError, parseSchema } from "@tome/kit/http";
 import type { CreateServerOptions } from "../../../src/http/http-server.js";
 
 const optIn = new Set(["saved-reports", "discord"]);
@@ -22,6 +22,7 @@ const Change = Type.Object({ name: Type.String(), enabled: Type.Boolean() }, { a
 export function optionalApps(dataDir: string, options: CreateServerOptions) {
 	const disabled = [...(options.disabledApps ?? [])];
 	const fixed = new Set(disabled);
+	const required = new Set<string>();
 	for (const app of options.appExtensions ?? []) {
 		if (disabled.includes(app.name)) continue;
 		fixed.add(app.name);
@@ -32,20 +33,28 @@ export function optionalApps(dataDir: string, options: CreateServerOptions) {
 				!existsSync(join(dataDir, `enabled-app-${dependency}`))
 			)
 				throw new Error(`Enable the optional plugin before requiring it: ${dependency}`);
-			fixed.add(dependency);
+			required.add(dependency);
 		}
 	}
 	const marker = (name: string) => join(dataDir, `${optIn.has(name) ? "enabled" : "disabled"}-app-${name}`);
-	const apps: OptionalApp[] = [];
+	const available: OptionalApp[] = [];
+	const forced = new Set<string>();
 	for (const [name, title] of Object.entries(choices)) {
 		if (fixed.has(name)) continue;
-		const active = existsSync(marker(name)) === optIn.has(name);
-		apps.push({ name, title, active, enabled: active });
+		const saved = existsSync(marker(name)) === optIn.has(name);
+		const active = saved || required.has(name);
+		if (active && !saved) forced.add(name);
+		available.push({ name, title, active, enabled: active });
 		if (!active) disabled.push(name);
 	}
+	const apps = available.filter(({ name }) => !required.has(name));
 	return {
 		disabled,
 		apps,
+		refresh(plugins: AppExtensions["plugins"]) {
+			const visible = available.filter(({ name }) => !plugins.some((plugin) => plugin.requires?.includes(name)));
+			apps.splice(0, apps.length, ...visible);
+		},
 		async change(input: unknown, apply: (name: string, enabled: boolean, save: () => void) => Promise<void>) {
 			const { name, enabled } = parseSchema(Change, input);
 			const app = apps.find((item) => item.name === name);
@@ -53,7 +62,9 @@ export function optionalApps(dataDir: string, options: CreateServerOptions) {
 			if (app.enabled === enabled) return;
 			await apply(name, enabled, () => {
 				if (enabled !== optIn.has(name)) rmSync(marker(name), { force: true });
-				else writeFileSync(marker(name), "", { flag: "wx", mode: 0o600 });
+				else if (!forced.has(name) || !existsSync(marker(name)))
+					writeFileSync(marker(name), "", { flag: "wx", mode: 0o600 });
+				forced.delete(name);
 				if (enabled) disabled.splice(disabled.indexOf(name), 1);
 				else disabled.push(name);
 				app.active = app.enabled = enabled;
@@ -69,6 +80,7 @@ export function featureControl(
 	hiddenTools: Set<Builtin>,
 	skillsDisabled: boolean | undefined,
 ) {
+	apps.subscribe(() => optional.refresh(apps.plugins));
 	return (input: unknown, check: () => void = () => {}) =>
 		optional.change(input, async (name, enabled, save) => {
 			check();

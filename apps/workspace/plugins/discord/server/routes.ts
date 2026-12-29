@@ -1,4 +1,5 @@
-import { HttpError, parseSchema, readJsonBody, sendJson } from "@tome/spine/http";
+import { canAdministerWorkspace } from "../../../src/extensions/app-registry.js";
+import { HttpError, parseSchema, readJsonBody, sendJson } from "@tome/kit/http";
 import { DiscordGrantSchema, DiscordIdSchema, DiscordTokenSchema, DiscordUpdateSchema } from "@tome/shared";
 import type { AppExtension, HostRequest } from "../../../src/extensions/v1.js";
 import { exchangeHistory, prepareDiscord, savedLinks, type StoredBot } from "./archive.js";
@@ -20,8 +21,17 @@ export const discordApp: AppExtension = {
 			await sessions.get(row.id)?.close();
 			sessions.set(row.id, discordSession(context, row, links));
 		}
+		async function close() {
+			stop.abort();
+			await Promise.all(Array.from(sessions.values(), (session) => session.close()));
+		}
 		const saved = await db.all<StoredBot>("SELECT * FROM tome_app_discord_bots");
-		for (const bot of saved) await open(bot);
+		try {
+			for (const bot of saved) await open(bot);
+		} catch (error) {
+			await close();
+			throw error;
+		}
 
 		async function saveBot(token: string, expected?: string) {
 			const { id, username: name } = await verifyBot(token, stop.signal);
@@ -106,15 +116,12 @@ export const discordApp: AppExtension = {
 		}
 
 		return {
-			async close() {
-				stop.abort();
-				await Promise.all(Array.from(sessions.values(), (session) => session.close()));
-			},
+			close,
 			async handle(input) {
-				const { url, device, method } = input;
+				const { url, method } = input;
 				const match = /^\/api\/discord((?:\/[^/]+){0,4})$/.exec(url.pathname);
 				if (!match) return false;
-				if (device) throw new HttpError(403, "Manage Discord on the host.");
+				if (!canAdministerWorkspace(input)) throw new HttpError(403, "Manage Discord on the host.");
 				const parts = match[0].split("/").slice(3);
 				if (method === "GET") await route(input, parts);
 				else {

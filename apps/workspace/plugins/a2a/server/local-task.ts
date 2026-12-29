@@ -1,5 +1,5 @@
 import type { AgentRuntime, SettledSubmissionRecord, SubmissionRecord, SubmissionSettlement } from "@tome/agent";
-import { BACKGROUND_CONTEXT, withCancel } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT, withCancel } from "@tome/kit/context";
 import { settledMessage } from "../../chat/server/message-receipts.js";
 import type { WorkspaceRuntime } from "../../../src/workspace-runtime.js";
 import type { TomeDb } from "../../../src/storage/database.js";

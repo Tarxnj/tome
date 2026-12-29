@@ -4,7 +4,7 @@
 
 Source: [`packages/ai/src/index.ts`](../../../packages/ai/src/index.ts).
 
-300 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+305 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -169,6 +169,9 @@ Source: [`packages/ai/src/index.ts`](../../../packages/ai/src/index.ts).
 | [`OpenAIResponsesCompat`](../declarations/ai/providers/compat-schema.md#symbol-openairesponsescompat) | type | interface | `OpenAIResponsesCompat` |
 | [`OpenAIResponsesOptions`](../declarations/ai/api/shared/options.md#symbol-openairesponsesoptions) | type | interface | `OpenAIResponsesOptions` |
 | [`OpenRouterRouting`](../declarations/ai/providers/compat-schema.md#symbol-openrouterrouting) | type | interface | `OpenRouterRouting` |
+| [`PromptCacheWarmRequest`](../declarations/ai/prompt-cache-warmer.md#symbol-promptcachewarmrequest) | type | interface | `PromptCacheWarmRequest` |
+| [`PromptCacheWarmer`](../declarations/ai/prompt-cache-warmer.md#symbol-promptcachewarmer) | runtime, type | class | `PromptCacheWarmer` |
+| [`PromptCacheWarmerOptions`](../declarations/ai/prompt-cache-warmer.md#symbol-promptcachewarmeroptions) | type | interface | `PromptCacheWarmerOptions` |
 | [`Provider`](../declarations/ai/model-registry.md#symbol-provider) | type | interface | `Provider` |
 | [`ProviderAuth`](../declarations/ai/auth/auth-provider.md#symbol-providerauth) | type | interface | `ProviderAuth` |
 | [`ProviderAuthInteraction`](../declarations/ai/auth/auth-provider.md#symbol-providerauthinteraction) | type | type | `ProviderAuthInteraction` |
@@ -178,6 +181,7 @@ Source: [`packages/ai/src/index.ts`](../../../packages/ai/src/index.ts).
 | [`ProviderId`](../declarations/ai/model-types.md#symbol-providerid) | type | type | `ProviderId` |
 | [`ProviderImages`](../declarations/ai/provider-options.md#symbol-providerimages) | type | interface | `ProviderImages` |
 | [`ProviderImagesOptions`](../declarations/ai/provider-options.md#symbol-providerimagesoptions) | type | type | `ProviderImagesOptions` |
+| [`ProviderMetadata`](../declarations/ai/model-registry.md#symbol-providermetadata) | type | interface | `ProviderMetadata` |
 | [`ProviderRequestOptions`](../declarations/ai/provider-options.md#symbol-providerrequestoptions) | type | interface | `ProviderRequestOptions` |
 | [`ProviderResponse`](../declarations/ai/provider-options.md#symbol-providerresponse) | type | interface | `ProviderResponse` |
 | [`ProviderStreamOptions`](../declarations/ai/provider-options.md#symbol-providerstreamoptions) | type | type | `ProviderStreamOptions` |
@@ -237,8 +241,8 @@ Source: [`packages/ai/src/index.ts`](../../../packages/ai/src/index.ts).
 | [`UserMessage`](../declarations/ai/message-types.md#symbol-usermessage) | type | interface | `UserMessage` |
 | [`VercelGatewayRouting`](../declarations/ai/providers/compat-schema.md#symbol-vercelgatewayrouting) | type | interface | `VercelGatewayRouting` |
 | [`appendAssistantMessageDiagnostic`](../declarations/ai/utils/diagnostics.md#symbol-appendassistantmessagediagnostic) | runtime | function | `appendAssistantMessageDiagnostic` |
-| [`calculateCost`](../declarations/ai/model-registry.md#symbol-calculatecost) | runtime | function | `calculateCost` |
-| [`clampThinkingLevel`](../declarations/ai/model-registry.md#symbol-clampthinkinglevel) | runtime | function | `clampThinkingLevel` |
+| [`calculateCost`](../declarations/ai/internal/usage.md#symbol-calculatecost) | runtime | function | `calculateCost` |
+| [`clampThinkingLevel`](../declarations/ai/internal/thinking.md#symbol-clampthinkinglevel) | runtime | function | `clampThinkingLevel` |
 | [`cleanupSessionResources`](../declarations/ai/session-resources.md#symbol-cleanupsessionresources) | runtime | function | `cleanupSessionResources` |
 | [`collapseSystemMessages`](../declarations/ai/utils/transcript.md#symbol-collapsesystemmessages) | runtime | function | `collapseSystemMessages` |
 | [`contentText`](../declarations/ai/utils/text.md#symbol-contenttext) | runtime | function | `contentText` |
@@ -274,7 +278,7 @@ Source: [`packages/ai/src/index.ts`](../../../packages/ai/src/index.ts).
 | [`getOpenCodeSessionHeaders`](../declarations/ai/utils/client-identity.md#symbol-getopencodesessionheaders) | runtime | function | `getOpenCodeSessionHeaders` |
 | [`getOverflowPatterns`](../declarations/ai/utils/overflow.md#symbol-getoverflowpatterns) | runtime | function | `getOverflowPatterns` |
 | [`getPromptCacheTtlMs`](../declarations/ai/cache-warming.md#symbol-getpromptcachettlms) | runtime | function | `getPromptCacheTtlMs` |
-| [`getSupportedThinkingLevels`](../declarations/ai/model-registry.md#symbol-getsupportedthinkinglevels) | runtime | function | `getSupportedThinkingLevels` |
+| [`getSupportedThinkingLevels`](../declarations/ai/internal/thinking.md#symbol-getsupportedthinkinglevels) | runtime | function | `getSupportedThinkingLevels` |
 | [`getSystemMessageText`](../declarations/ai/utils/text.md#symbol-getsystemmessagetext) | runtime | function | `getSystemMessageText` |
 | [`getToolStateChanges`](../declarations/ai/utils/transcript.md#symbol-gettoolstatechanges) | runtime | function | `getToolStateChanges` |
 | [`hasApi`](../declarations/ai/model-registry.md#symbol-hasapi) | runtime | function | `hasApi` |
@@ -302,6 +306,7 @@ Source: [`packages/ai/src/index.ts`](../../../packages/ai/src/index.ts).
 | [`retryAssistantCall`](../declarations/ai/utils/retry.md#symbol-retryassistantcall) | runtime | function | `retryAssistantCall` |
 | [`retryDelayMs`](../declarations/ai/utils/retry.md#symbol-retrydelayms) | runtime | function | `retryDelayMs` |
 | [`retryLimit`](../declarations/ai/utils/retry.md#symbol-retrylimit) | runtime | function | `retryLimit` |
+| [`supportsPromptCacheWarming`](../declarations/ai/prompt-cache-warmer.md#symbol-supportspromptcachewarming) | runtime | function | `supportsPromptCacheWarming` |
 | [`toToolDeclaration`](../declarations/ai/utils/transcript.md#symbol-totooldeclaration) | runtime | function | `toToolDeclaration` |
 | [`uuidv7`](../declarations/ai/utils/uuid.md#symbol-uuidv7) | runtime | function | `uuidv7` |
 | [`validateToolArguments`](../declarations/ai/utils/tool-validation.md#symbol-validatetoolarguments) | runtime | function | `validateToolArguments` |

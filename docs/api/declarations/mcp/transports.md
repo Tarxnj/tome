@@ -40,9 +40,9 @@ Private members are omitted. Public and protected declarations retain their Type
 | `constructor` | [Source](../../../../packages/mcp/src/transports.ts#L92) |
 | `sessionId` | [Source](../../../../packages/mcp/src/transports.ts#L104) |
 | `start` | [Source](../../../../packages/mcp/src/transports.ts#L108) |
-| `listen` | [Source](../../../../packages/mcp/src/transports.ts#L147) |
-| `send` | [Source](../../../../packages/mcp/src/transports.ts#L174) |
-| `close` | [Source](../../../../packages/mcp/src/transports.ts#L317) |
+| `listen` | [Source](../../../../packages/mcp/src/transports.ts#L149) |
+| `send` | [Source](../../../../packages/mcp/src/transports.ts#L176) |
+| `close` | [Source](../../../../packages/mcp/src/transports.ts#L319) |
 
 Referenced declarations: [`HttpMcpTransportOptions`](transports.md#symbol-httpmcptransportoptions), [`McpToolDefinition`](mcp-messages.md#symbol-mcptooldefinition), [`McpTransport`](mcp-messages.md#symbol-mcptransport), [`McpTransportMessage`](mcp-messages.md#symbol-mcptransportmessage).
 

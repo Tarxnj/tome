@@ -506,6 +506,21 @@ class Invocation {
 export const DEFAULT_CODEMODE_TIMEOUT_MS = 30_000;
 export const DEFAULT_CODEMODE_MEMORY_LIMIT_BYTES = 64 * 1024 * 1024;
 
+function checkDeadline(timeoutMs: number) {
+	if (timeoutMs !== Infinity && (!Number.isFinite(timeoutMs) || timeoutMs <= 0))
+		throw new RangeError("timeoutMs must be positive or Infinity");
+}
+
+export function codemodeLimits({
+	timeoutMs = DEFAULT_CODEMODE_TIMEOUT_MS,
+	memoryLimitBytes = DEFAULT_CODEMODE_MEMORY_LIMIT_BYTES,
+}: Pick<T.CodemodeSandboxBaseOptions, "timeoutMs" | "memoryLimitBytes"> = {}) {
+	checkDeadline(timeoutMs);
+	if (memoryLimitBytes !== Infinity && (!Number.isSafeInteger(memoryLimitBytes) || memoryLimitBytes <= 0))
+		throw new RangeError("memoryLimitBytes must be a positive safe integer or Infinity");
+	return { timeoutMs, memoryLimitBytes };
+}
+
 export class CodemodeSandboxBase {
 	readonly #tools = new Map<string, T.CodemodeTool>();
 	readonly #globals = new Map<string, T.CodemodeTool>();
@@ -515,11 +530,9 @@ export class CodemodeSandboxBase {
 	readonly #launch: VmLauncher;
 	#closed = false;
 	constructor(options: T.CodemodeSandboxBaseOptions, launch: VmLauncher) {
-		this.#timeout = options.timeoutMs ?? DEFAULT_CODEMODE_TIMEOUT_MS;
-		this.#memoryLimit =
-			options.memoryLimitBytes === Infinity
-				? undefined
-				: (options.memoryLimitBytes ?? DEFAULT_CODEMODE_MEMORY_LIMIT_BYTES);
+		const limits = codemodeLimits(options);
+		this.#timeout = limits.timeoutMs;
+		this.#memoryLimit = limits.memoryLimitBytes === Infinity ? undefined : limits.memoryLimitBytes;
 		this.#launch = launch;
 		for (const tool of options.tools ?? []) this.registerTool(tool);
 		validateCodemodeGlobals(options.globals ?? []);
@@ -547,6 +560,7 @@ export class CodemodeSandboxBase {
 		control?: T.CodemodeRunOptions,
 	): Invocation {
 		const timeout = options.timeoutMs ?? this.#timeout;
+		checkDeadline(timeout);
 		const signal = options.signal;
 		const invocation = new Invocation({
 			executePending: options.executePending,
@@ -570,8 +584,8 @@ export class CodemodeSandboxBase {
 		this.#active.add(invocation);
 		return invocation;
 	}
-	execute(code: string, options: T.CodemodeExecuteOptions = {}): Promise<T.CodemodeResult> {
-		if (this.#closed) return Promise.reject(new Error("Sandbox is closed"));
+	async execute(code: string, options: T.CodemodeExecuteOptions = {}): Promise<T.CodemodeResult> {
+		if (this.#closed) throw new Error("Sandbox is closed");
 		const executors = { tool: new Map(this.#tools), global: this.#globals };
 		const invocation = this.#start(
 			code,

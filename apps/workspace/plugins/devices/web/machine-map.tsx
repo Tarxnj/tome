@@ -1,5 +1,6 @@
 import { useLabels } from "@/lib/language";
 import { useMachineList } from "../../execution/web/machine-list";
+import { AddSshMachine, SshDetails } from "../../execution/web/ssh-setup";
 import { MachineWork } from "../../execution/web/machine-work";
 import { OwnerMachines } from "./owner-machines";
 import type { A2aPeerConfig } from "@tome/shared";
@@ -52,24 +53,31 @@ export function MachineMap({
 		})),
 	];
 	const unavailable = targets.isError;
-	if (!rows.length && !network && !unavailable) return null;
+	if (!rows.length && !network && !unavailable && !targets.data?.connections) return null;
 	return (
 		<section className="rounded-xl border border-border p-4 text-sm" aria-label={t("Machine map")}>
-			<div className="mb-3 text-xs font-medium text-muted-foreground">{t("Machine map")}</div>
+			<div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+				<span className="text-xs font-medium text-muted-foreground">{t("Machine map")}</span>
+				{targets.data?.connections && <AddSshMachine />}
+			</div>
 			<h2 className="flex items-center gap-2 font-medium">
 				<span className="size-2 rounded-full bg-primary" />
 				{t("This host")}
 			</h2>
 			{network && <OwnerMachines />}
-			<ul className="ml-1 border-l border-border pl-5">
+			<ul className="ms-1 border-s border-border ps-5">
 				{rows.map((row) => (
 					<li
 						key={row.key}
-						className="relative flex flex-wrap items-center justify-between gap-2 pt-3 before:absolute before:top-7 before:-left-5 before:w-3 before:border-t before:border-border"
+						className="relative flex flex-wrap items-center justify-between gap-2 pt-3 before:absolute before:top-7 before:-start-5 before:w-3 before:border-t before:border-border"
 					>
 						<div className="min-w-0">
 							<div className="break-all font-medium">{row.name}</div>
 							<p className="text-xs text-muted-foreground">{row.description}</p>
+							{row.ssh &&
+								targets.data?.connections
+									?.filter((target) => target.machine === row.ssh)
+									.map((target) => <SshDetails key={target.id} target={target} />)}
 							{row.ssh && targets.data && (
 								<MachineWork
 									key={targets.data.work[row.ssh]?.revision ?? 0}

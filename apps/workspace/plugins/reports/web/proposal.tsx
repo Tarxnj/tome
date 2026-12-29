@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/primitives";
-import { isPairedDevice } from "@/lib/session-token";
 import { useLayout } from "../../workspace/web/layout";
 import { useWorkspaceScope } from "../../agents/web/workspace-scope";
 import { ReportEditor } from "./report-editor";
@@ -8,10 +7,10 @@ import { useReportLabels } from "./messages";
 
 export default function ReportProposal({ content }: { content: string }) {
 	const t = useReportLabels();
-	const { disabled } = useLayout();
+	const { administration, disabled } = useLayout();
 	const { id } = useWorkspaceScope();
 	const [state, setState] = useState<"ready" | "open" | "saved">("ready");
-	if (disabled.includes("saved-reports") || isPairedDevice()) return null;
+	if (disabled.includes("saved-reports") || !administration) return null;
 	const code = /^ {0,3}```tome-report[ \t]*\r?\n([\s\S]{1,16384}?)\r?\n {0,3}```[ \t]*\r?$/m
 		.exec(content)?.[1]
 		?.trim();

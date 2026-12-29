@@ -1,5 +1,4 @@
 import { useLabels } from "@/lib/language";
-import { isPairedDevice } from "@/lib/session-token";
 import { useLayout } from "../../workspace/web/layout";
 import { Usage } from "./usage";
 import { RecordedInstructions } from "./recorded-instructions";
@@ -37,7 +36,7 @@ export function ConversationDetails({
 	const t = useLabels();
 
 	const [open, setOpen] = useState(false);
-	const { disabled } = useLayout();
+	const { administration, disabled } = useLayout();
 	const { agent } = detail;
 	return (
 		<>
@@ -79,7 +78,7 @@ export function ConversationDetails({
 				</div>
 				<Usage {...detail} />
 				<RecordedInstructions channelId={detail.channel.id} />
-				{!isPairedDevice() && !disabled.includes("workspace") && (
+				{administration && !disabled.includes("workspace") && (
 					<ConversationTimings key={detail.channel.id} channelId={detail.channel.id} />
 				)}
 			</Modal>

@@ -1,10 +1,10 @@
-import type { SqliteDatabase } from "@tome/spine/sqlite";
+import type { SqliteDatabase } from "@tome/kit/sqlite";
 import { constants } from "node:fs";
 import { open, realpath } from "node:fs/promises";
 import type { ServerResponse } from "node:http";
 import { sep } from "node:path";
 import { pipeline } from "node:stream/promises";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 
 const missing = () => new HttpError(404, "File unavailable.");
 

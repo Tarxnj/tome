@@ -8,7 +8,7 @@ Source: [`packages/agent/src/runtime/runtime-options.ts`](../../../../../package
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/runtime/runtime-options.ts#L18).
+[Source declaration](../../../../../packages/agent/src/runtime/runtime-options.ts#L19).
 
 ```ts
 export type EnvTarget = {
@@ -23,7 +23,7 @@ Referenced declarations: [`ConversationId`](../conversations/record-ids.md#symbo
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/runtime/runtime-options.ts#L11).
+[Source declaration](../../../../../packages/agent/src/runtime/runtime-options.ts#L12).
 
 ```ts
 export type ReportInfo = {
@@ -48,7 +48,7 @@ Referenced declarations: [`ConversationId`](../conversations/record-ids.md#symbo
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/runtime/runtime-options.ts#L24).
+[Source declaration](../../../../../packages/agent/src/runtime/runtime-options.ts#L25).
 
 ```ts
 export type RuntimeOptions<T extends ToolRegistration = ToolRegistration> = {
@@ -61,10 +61,12 @@ export type RuntimeOptions<T extends ToolRegistration = ToolRegistration> = {
 	readonly settings?: RuntimeSettings | (() => RuntimeSettings | undefined);
 	readonly identity?: ClientIdentity;
 	readonly telemetry?: TelemetryContext;
+	/** Observe a prepared prompt. A failed observer is reported and never retries the model call. */
+	readonly onPrompt?: (observation: PromptObservation) => void | Promise<void>;
 	readonly onReport?: (error: unknown, info: ReportInfo, context?: Context) => void;
 	readonly now?: () => number;
 	readonly trace?: TelemetryCarrier;
 };
 ```
 
-Referenced declarations: [`ClientIdentity`](../../ai/utils/client-identity.md#symbol-clientidentity), [`Context`](../../spine/context/index.md#symbol-context), [`EnvTarget`](runtime-options.md#symbol-envtarget), [`ExecutionEnv`](../../environments/execution-env.md#symbol-executionenv), [`Extension`](../extensions/agent-extension.md#symbol-extension), [`Models`](../../ai/model-registry.md#symbol-models), [`RegistryReader`](../extensions/agent-extension.md#symbol-registryreader), [`ReportInfo`](runtime-options.md#symbol-reportinfo), [`RuntimeSettings`](../agents/agent-options.md#symbol-runtimesettings), [`TelemetryCarrier`](../../telemetry/index.md#symbol-telemetrycarrier), [`TelemetryContext`](../../telemetry/index.md#symbol-telemetrycontext), [`ToolRegistration`](../tools/tool-execution.md#symbol-toolregistration).
+Referenced declarations: [`ClientIdentity`](../../ai/utils/client-identity.md#symbol-clientidentity), [`Context`](../../kit/context/index.md#symbol-context), [`EnvTarget`](runtime-options.md#symbol-envtarget), [`ExecutionEnv`](../../environments/execution-env.md#symbol-executionenv), [`Extension`](../extensions/agent-extension.md#symbol-extension), [`Models`](../../ai/model-registry.md#symbol-models), [`PromptObservation`](../agents/prompt-inspection.md#symbol-promptobservation), [`RegistryReader`](../extensions/agent-extension.md#symbol-registryreader), [`ReportInfo`](runtime-options.md#symbol-reportinfo), [`RuntimeSettings`](../agents/agent-options.md#symbol-runtimesettings), [`TelemetryCarrier`](../../telemetry/index.md#symbol-telemetrycarrier), [`TelemetryContext`](../../telemetry/index.md#symbol-telemetrycontext), [`ToolRegistration`](../tools/tool-execution.md#symbol-toolregistration).

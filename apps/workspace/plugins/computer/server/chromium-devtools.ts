@@ -1,4 +1,4 @@
-import { isRecord } from "@tome/spine/json";
+import { isRecord } from "@tome/kit/json";
 import { type BrowserInput, trySchema } from "@tome/shared";
 import { WebSocket } from "ws";
 

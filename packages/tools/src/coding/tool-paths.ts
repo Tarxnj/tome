@@ -1,5 +1,20 @@
-import type { Context } from "@tome/spine/context";
+import type { Context } from "@tome/kit/context";
 import { type ExecutionEnv, getOrThrow } from "@tome/environments";
+
+export interface FileToolOptions {
+	readonly resolvePath?: (path: string, env: ExecutionEnv, context: Context) => string | Promise<string>;
+}
+
+export async function checkedPath(
+	env: ExecutionEnv,
+	path: string,
+	context: Context,
+	options: FileToolOptions,
+): Promise<string> {
+	context.abortSignal?.throwIfAborted();
+	const absolute = getOrThrow(await env.absolutePath(path, context));
+	return options.resolvePath ? options.resolvePath(absolute, env, context) : absolute;
+}
 
 export async function displayToolPath(env: ExecutionEnv, absolute: string, context: Context): Promise<string> {
 	const cwd = /^(?:[a-z]:)?[\\/]/i.test(env.cwd) ? env.cwd : getOrThrow(await env.absolutePath(".", context));
@@ -10,8 +25,13 @@ export async function displayToolPath(env: ExecutionEnv, absolute: string, conte
 		: absolute;
 }
 
-export async function resolveReadToolPath(env: ExecutionEnv, path: string, context: Context): Promise<string> {
-	const exact = getOrThrow(await env.absolutePath(path, context));
+export async function resolveReadToolPath(
+	env: ExecutionEnv,
+	path: string,
+	context: Context,
+	options: FileToolOptions = {},
+): Promise<string> {
+	const exact = await checkedPath(env, path, context, options);
 	if (getOrThrow(await env.exists(exact, context))) return exact;
 	const supplied = path.startsWith("file://") ? exact : path;
 	const requested = await displayToolPath(env, supplied, context);
@@ -31,7 +51,7 @@ export async function resolveReadToolPath(env: ExecutionEnv, path: string, conte
 	]);
 	candidates.delete(requested);
 	for (const spelling of candidates) {
-		const candidate = getOrThrow(await env.absolutePath(prefix + spelling, context));
+		const candidate = await checkedPath(env, prefix + spelling, context, options);
 		if (candidate !== exact && getOrThrow(await env.exists(candidate, context))) return candidate;
 	}
 	return exact;

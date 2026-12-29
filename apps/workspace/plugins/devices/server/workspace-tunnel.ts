@@ -9,7 +9,7 @@ import {
 	type RelayConnection,
 } from "@tome/tunnel";
 import type { TunnelAction, TunnelSettings } from "@tome/shared";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 import { systemErrorCode } from "../../../src/system-error.js";
 
 export interface TunnelOptions {

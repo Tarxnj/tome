@@ -1,5 +1,7 @@
 export default {
-	". You can remove saved rules in Approvals.": ". Vous pouvez retirer les règles enregistrées dans Approbations.",
+	"Allow once approves this request. A chat or standing approval covers {tool} for {agent} within {scope}. You can remove saved rules in Approvals.":
+		"Autoriser une fois n’approuve que cette demande. Une autorisation de chat ou permanente couvre {tool} pour {agent} dans le cadre de {scope}. Vous pouvez supprimer les règles enregistrées dans Autorisations.",
+	"Enabled only ({count})": "Outils activés uniquement ({count})",
 	"{agent} wants to {action}": "{agent} souhaite {action}",
 	"{mode} (agent default)": "{mode} (par défaut pour l’agent)",
 	"A name like echo covers many commands. Git uses a separate scope for each command.":
@@ -10,8 +12,6 @@ export default {
 	"Allow automatically": "Autoriser automatiquement",
 	"Allow in this chat": "Autoriser ici",
 	"Allow once": "Autoriser une fois",
-	"Allow once approves this request. A chat or standing approval covers":
-		"Autoriser une fois valide cette demande. Une règle de discussion ou une règle permanente couvre",
 	"Always allow for this agent": "Toujours autoriser pour cet agent",
 	"Always ask": "Toujours demander",
 	"Always deny": "Toujours refuser",
@@ -54,6 +54,5 @@ export default {
 	"This rule can’t match a Bash command.": "Cette règle ne correspond à aucune commande Bash.",
 	"Tool name": "Nom de l’outil",
 	"What will my approval cover?": "Que couvre mon approbation ?",
-	within: "dans le périmètre",
 	"Working…": "En cours…",
 };

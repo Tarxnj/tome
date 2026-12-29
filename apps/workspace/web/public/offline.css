@@ -1,0 +1,46 @@
+:root {
+	font: 100%/1.5 system-ui, sans-serif;
+	color-scheme: dark;
+	color: #f7f7f7;
+	background: #111;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main {
+	min-height: 100svh;
+	max-width: 32rem;
+	margin: 0 auto;
+	padding: max(3rem, env(safe-area-inset-top)) 1.5rem max(3rem, env(safe-area-inset-bottom));
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: flex-start;
+	gap: 1rem;
+}
+.mark {
+	display: flex;
+	align-items: center;
+	gap: .3rem;
+	font-weight: 600;
+	font-size: 1.25rem;
+	letter-spacing: -.03em;
+	margin-bottom: 1.5rem;
+}
+h1 { margin: 0; font-size: clamp(1.75rem, 7vw, 2.25rem); line-height: 1.2; font-weight: 500; letter-spacing: -.035em; }
+p { margin: 0; color: #c9c9c9; overflow-wrap: anywhere; }
+button {
+	font: inherit;
+	font-size: .9375rem;
+	font-weight: 600;
+	min-height: 2.875rem;
+	padding: .625rem 1.25rem;
+	border: 0;
+	border-radius: 99rem;
+	color: #111;
+	background: #f8f8f8;
+	cursor: pointer;
+}
+button:focus-visible { outline: 3px solid white; outline-offset: 4px; }
+button:disabled { opacity: .65; cursor: wait; }
+#connection { font-size: .875rem; color: #aaa; min-height: 3lh; }
+@media (forced-colors: active) { button { border: 1px solid ButtonText; } }

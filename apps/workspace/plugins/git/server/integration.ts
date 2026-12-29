@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { posix } from "node:path";
 import type { IntegrationStrategy, Repository, WorktreeReview } from "@tome/shared";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 import type { commands } from "./revision.js";
 
 type Checkout = ReturnType<typeof commands>;

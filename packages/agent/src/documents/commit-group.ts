@@ -1,5 +1,5 @@
-import { scheduleDeadline } from "@tome/spine/platform";
-import { notifyObserver } from "@tome/spine/observer";
+import { scheduleDeadline } from "@tome/kit/platform";
+import { notifyObserver } from "@tome/kit/observer";
 import { useApplicationTransactionScope, type ApplicationTransactionScope } from "@tome/core/engine";
 import type { ConversationStore, ConversationTransaction } from "../store/conversation-store.ts";
 import type { DocumentIdentity, DocumentStorage } from "./document-contracts.ts";

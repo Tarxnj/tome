@@ -58,6 +58,13 @@ it.each([
 	{ kind: "result", id: 1 },
 	{ kind: "error", id: 1, error: {} },
 	{ kind: "output", id: 1, text: "", info: { stream: "other" } },
+	{
+		kind: "output",
+		id: 1,
+		text: "",
+		info: { stream: "stdout", skipped: { bytes: -1, newlines: -1, endsWithNewline: false } },
+	},
+	{ kind: "return", id: 1, value: { ok: true, value: { $bytes: "not-base64" } } },
 	{ kind: "change", id: 2, change: { kind: "paths", paths: [2] } },
 ])("rejects malformed replies", (data) => {
 	expect(() => decodeSshResponse(JSON.stringify(data))).toThrow(TypeError);
@@ -70,7 +77,11 @@ it("checks the result against the original file operation", () => {
 		["info", { path: "p", name: "p", kind: "file", size: 1 }],
 		["listDir", [{ name: "p", path: "p", kind: "other", size: 0, mtimeMs: 0 }]],
 		["listFiles", { entries: [{ path: "p", kind: 1 }], truncated: false }],
+		["query", { matches: [{ dir: 1, path: "p" }], scanned: 1, complete: true, truncated: false }],
 		["query", { matches: [{ dir: false, path: "p", marks: ["0"] }], scanned: 1, complete: true, truncated: false }],
+		["query", { matches: [{ path: "p", dir: false, marks: [-1] }], scanned: 1, complete: true, truncated: false }],
+		["query", { matches: [], scanned: -1, complete: true, truncated: false }],
+		["fileInfo", { name: "p", path: "p", kind: "file", size: -1, mtimeMs: 0 }],
 		["scanLines", {}],
 		["next", { entries: [], done: 0 }],
 		["openBinaryReader", { handle: 2 }],

@@ -1,4 +1,4 @@
-import { BACKGROUND_CONTEXT as context } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as context } from "@tome/kit/context";
 import { describe, expect, it } from "vitest";
 import { formatResult } from "../src/codemode/output.ts";
 import { createCodemodeTool } from "../src/codemode/execute-code.ts";

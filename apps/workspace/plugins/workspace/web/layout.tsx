@@ -34,6 +34,7 @@ export function promotePins(pinned: string[], first: readonly string[]) {
 	return [...first, ...pinned.filter((key) => !first.includes(key))];
 }
 function usePreferences(
+	administration: boolean,
 	disabled: readonly string[],
 	pages: readonly WorkspacePage[],
 	projectId: string | null,
@@ -112,6 +113,7 @@ function usePreferences(
 				})
 			: device;
 	return {
+		administration,
 		disabled,
 		pages,
 		saved,
@@ -127,6 +129,7 @@ function usePreferences(
 }
 const Layout = createContext<ReturnType<typeof usePreferences> | null>(null);
 export function LayoutProvider({
+	administration,
 	children,
 	disabled,
 	pages,
@@ -136,10 +139,15 @@ export function LayoutProvider({
 	projectId: string | null;
 	view: ProjectView;
 	children: ReactNode;
+	administration: boolean;
 	disabled: readonly string[];
 	pages: readonly WorkspacePage[];
 }) {
-	return <Layout.Provider value={usePreferences(disabled, pages, projectId, view)}>{children}</Layout.Provider>;
+	return (
+		<Layout.Provider value={usePreferences(administration, disabled, pages, projectId, view)}>
+			{children}
+		</Layout.Provider>
+	);
 }
 export function useLayout() {
 	const value = useContext(Layout);

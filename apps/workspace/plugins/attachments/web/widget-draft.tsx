@@ -1,8 +1,9 @@
-import { useContext, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useLabels } from "@/lib/language";
-import { Button } from "@/components/ui/primitives";
+import { useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { WidgetReview } from "./widget-review";
+import { WidgetControls } from "./widget-controls";
 import { AnswerDraft } from "../../chat/web/answer-draft";
-import { ExtensionFrame, type FrameState } from "../../extension-manager/web/extension-frame";
+import type { WidgetStorage } from "./widget-bridge";
+import { ExtensionFrame } from "../../extension-manager/web/extension-frame";
 import type { DisplayExtension } from "../../extension-manager/web/ui-extensions";
 
 function draftText(value: unknown) {
@@ -20,66 +21,20 @@ function draftText(value: unknown) {
 	return text;
 }
 
-function Review({ text, add, dismiss }: { text: string; add: () => void; dismiss: () => void }) {
-	const t = useLabels();
-	const hint = useId();
-	const [reviewed, setReviewed] = useState(false);
-	const content = useRef<HTMLTextAreaElement>(null);
-	useLayoutEffect(() => {
-		const node = content.current;
-		if (!node) return;
-		const check = () => {
-			if (node.scrollHeight - node.scrollTop - node.clientHeight <= 2) setReviewed(true);
-		};
-		check();
-		const observer = new ResizeObserver(check);
-		observer.observe(node);
-		return () => observer.disconnect();
-	}, []);
-	return (
-		<section
-			aria-label={t("Widget suggestion")}
-			className="mt-3 flex max-h-[min(35dvh,14rem)] min-h-0 shrink-0 flex-col gap-2 border-t border-border pt-3 text-sm"
-		>
-			<strong className="shrink-0 font-medium">{t("Widget suggestion")}</strong>
-			<textarea
-				ref={content}
-				aria-label={t("Suggested message")}
-				aria-describedby={reviewed ? undefined : hint}
-				readOnly
-				rows={3}
-				value={text}
-				dir="auto"
-				className="min-h-0 resize-none overflow-auto whitespace-pre-wrap bg-transparent text-[13px] [overflow-wrap:anywhere] [unicode-bidi:plaintext] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
-				onScroll={({ currentTarget: node }) => {
-					if (node.scrollHeight - node.scrollTop - node.clientHeight <= 2) setReviewed(true);
-				}}
-			/>
-			{!reviewed && (
-				<p id={hint} className="shrink-0 text-xs text-muted-foreground">
-					{t("Read to the end before adding.")}
-				</p>
-			)}
-			<div className="flex shrink-0 flex-wrap gap-2">
-				<Button size="sm" disabled={!reviewed} aria-describedby={reviewed ? undefined : hint} onClick={add}>
-					{t("Add to draft")}
-				</Button>
-				<Button size="sm" variant="ghost" aria-label={t("Dismiss widget suggestion")} onClick={dismiss}>
-					{t("Dismiss")}
-				</Button>
-			</div>
-		</section>
-	);
-}
-
 export function WidgetDraftFrame({
+	attachment,
 	entry,
 	storage,
 }: {
+	attachment: string;
 	entry: Pick<DisplayExtension, "key" | "html" | "name">;
-	storage: FrameState;
+	storage: WidgetStorage;
 }) {
 	const owner = useContext(AnswerDraft);
+	const [port, connect] = useState<MessagePort>();
+	const linked = useRef<MessagePort>(undefined);
+	const reviewing = useRef(false);
+	useLayoutEffect(() => () => linked.current?.close(), []);
 	const scope = useMemo(() => ({ owner, key: entry.key, html: entry.html }), [owner, entry.key, entry.html]);
 	const activeScope = useRef<typeof scope | undefined>(scope);
 	type Offer = { scope: typeof scope; text: string; returnTo: HTMLElement | null };
@@ -109,11 +64,17 @@ export function WidgetDraftFrame({
 				entry={entry}
 				view="widget"
 				storage={storage}
+				onWidgetPort={(next) => {
+					if (linked.current) return next.close();
+					linked.current = next;
+					connect(next);
+				}}
 				fill
 				{...(owner && {
 					onOfferDraft: (value: unknown) => {
 						if (
 							activeScope.current !== scope ||
+							reviewing.current ||
 							muted.current ||
 							pending.current ||
 							performance.now() - last.current < 1_000
@@ -129,8 +90,17 @@ export function WidgetDraftFrame({
 					},
 				})}
 			/>
+			{port && (
+				<WidgetControls
+					attachment={attachment}
+					port={port}
+					writable={!!owner}
+					busy={!!offer}
+					reviewing={reviewing}
+				/>
+			)}
 			{offer && offer.scope === scope && owner && (
-				<Review
+				<WidgetReview
 					key={offer.text}
 					text={offer.text}
 					add={() => {

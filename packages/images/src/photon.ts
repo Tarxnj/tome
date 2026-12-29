@@ -29,7 +29,7 @@ function encode(
 	image: PhotonImage,
 	width: number,
 	height: number,
-	maxBytes: number,
+	{ maxBytes, jpegQuality = 80 }: ImageLimits,
 	jpegFirst: boolean,
 ): { data: string; mimeType: string } | undefined {
 	const resized =
@@ -37,7 +37,8 @@ function encode(
 			? image
 			: resize(image, width, height, SamplingFilter.Lanczos3);
 	try {
-		const encodings = jpegFirst ? [80, 70, 55, 40, 0] : [0, 80, 70, 55, 40];
+		const jpeg = [jpegQuality, ...[70, 55, 40].filter((quality) => quality < jpegQuality)];
+		const encodings = jpegFirst ? [...jpeg, 0] : [0, ...jpeg];
 		for (const quality of encodings) {
 			const bytes = quality === 0 ? resized.get_bytes() : resized.get_bytes_jpeg(quality);
 			if (base64Length(bytes.length) <= maxBytes)
@@ -51,6 +52,9 @@ function encode(
 
 function prepare(bytes: Uint8Array, mimeType: string, limits: ImageLimits): PreparedImage | undefined {
 	if (!(limits.maxWidth >= 1) || !(limits.maxHeight >= 1) || !(limits.maxBytes > 0)) return undefined;
+	const { jpegQuality } = limits;
+	if (jpegQuality !== undefined && (!Number.isInteger(jpegQuality) || jpegQuality < 1 || jpegQuality > 100))
+		return undefined;
 	let image: PhotonImage | undefined;
 	try {
 		const orientation = exifOrientation(bytes);
@@ -81,7 +85,7 @@ function prepare(bytes: Uint8Array, mimeType: string, limits: ImageLimits): Prep
 		let width = Math.max(1, Math.min(maxWidth, Math.round(from.width * scale)));
 		let height = Math.max(1, Math.min(maxHeight, Math.round(from.height * scale)));
 		for (;;) {
-			const encoded = encode(image, width, height, limits.maxBytes, mimeType === "image/jpeg");
+			const encoded = encode(image, width, height, limits, mimeType === "image/jpeg");
 			if (encoded !== undefined)
 				return {
 					...encoded,

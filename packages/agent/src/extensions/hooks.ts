@@ -1,7 +1,7 @@
 import type { Api, AssistantMessage, Message, Model, Models, ToolReference } from "@tome/ai";
-import type { Context } from "@tome/spine/context";
+import type { Context } from "@tome/kit/context";
 import type { ChildRunOptions, EngineJsonValue, RunOutcome } from "@tome/core/engine";
-import type { JsonValue } from "@tome/spine/json";
+import type { JsonValue } from "@tome/kit/json";
 import type { ExecutionEnv } from "@tome/environments";
 import type { EntryRecord, StateDefinition, UserInput } from "../conversations/conversation-records.ts";
 import type { ConversationAccess } from "../conversations/state.ts";

@@ -13,7 +13,7 @@ import {
 	type ScheduleRecord,
 	type UpdateScheduleOptions,
 } from "@tome/core/engine";
-import type { SqliteDatabase, SqliteValue, SqliteExecutor } from "@tome/spine/sqlite";
+import type { SqliteDatabase, SqliteValue, SqliteExecutor } from "@tome/kit/sqlite";
 
 export async function updateScheduleRow(
 	sql: SqliteExecutor,

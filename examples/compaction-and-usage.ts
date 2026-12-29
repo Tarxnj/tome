@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { CompactionEntry, ConversationTranscript, createRuntime } from "@tome/agent";
 import { createModels, fauxAssistantMessage, fauxProvider, fauxText } from "@tome/ai";
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
 
 const scripted = fauxProvider();
 scripted.setResponses([

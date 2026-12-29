@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createModels, fauxAssistantMessage, fauxProvider } from "@tome/ai";
-import { NodeSqliteDatabase, openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { NodeSqliteDatabase, openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { openNodeSqliteStore } from "../src/store/sqlite/node.ts";
 import { describe, expect, it, vi } from "vitest";
 import {

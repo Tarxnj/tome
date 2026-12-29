@@ -1,7 +1,7 @@
-import { ListenerSet, notifyObserver } from "@tome/spine/observer";
+import { ListenerSet, notifyObserver } from "@tome/kit/observer";
 import { commitGroup, requireOpenWriter, type Checkpoint } from "./commit-group.ts";
 import { documentKey } from "./document-records.ts";
-import { cloneJson, jsonEqual } from "@tome/spine/json";
+import { cloneJson, jsonEqual } from "@tome/kit/json";
 import type { ConversationStore, ConversationTransaction } from "../store/conversation-store.ts";
 import type { DocumentDefinition, DocumentHandle, DocumentValue } from "./document-contracts.ts";
 import { pendingWriter } from "./pending-writes.ts";

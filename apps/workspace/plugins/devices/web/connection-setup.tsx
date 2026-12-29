@@ -19,7 +19,7 @@ export function GetProgram({ program }: { program: keyof typeof installers }) {
 	const { name, href } = installers[program];
 	return (
 		<a href={href} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>
-			{t("Get")} {name}
+			{t("Get {name}", { name })}
 		</a>
 	);
 }

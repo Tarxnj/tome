@@ -1,5 +1,5 @@
-import { isRecord } from "@tome/spine/json";
-import { utf8ByteLength } from "@tome/spine/output";
+import { isRecord } from "@tome/kit/json";
+import { utf8ByteLength } from "@tome/kit/output";
 import { McpError, type McpPage, type McpPageOptions } from "./mcp-messages.ts";
 import { isTool, isResource, isResourceTemplate, isPrompt } from "./result-validation.ts";
 
@@ -44,6 +44,7 @@ export async function collect<Item>(
 	client: Reader,
 	source: Catalog<Item>,
 	limit: number,
+	session: AbortSignal,
 	options?: { readonly signal?: AbortSignal },
 ): Promise<readonly Item[]> {
 	const out: Item[] = [];
@@ -52,6 +53,7 @@ export async function collect<Item>(
 	let request: McpPageOptions | undefined = options;
 	for (;;) {
 		const result = await page(client, source, request);
+		session.throwIfAborted();
 		bytes += utf8ByteLength(JSON.stringify(result));
 		if (bytes > limit) throw new McpError(`MCP ${source.method} catalog exceeds ${limit} bytes`);
 		for (const item of result.items) out.push(item);

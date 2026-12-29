@@ -8,9 +8,9 @@ import {
 	type EngineJsonValue,
 	type WorkflowContext,
 } from "@tome/core/engine";
-import { raceWithAbort } from "@tome/spine/platform";
-import { notifyObserver } from "@tome/spine/observer";
-import { cloneJson } from "@tome/spine/json";
+import { raceWithAbort } from "@tome/kit/platform";
+import { notifyObserver } from "@tome/kit/observer";
+import { cloneJson } from "@tome/kit/json";
 import { readChildResult, type MemoryRun } from "./memory-runs.ts";
 
 interface Attempt {

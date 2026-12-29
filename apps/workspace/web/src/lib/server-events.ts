@@ -1,5 +1,5 @@
 import { draftKey, tabStorage } from "./device-preferences.js";
-import { createEventSubscription } from "@tome/spine/client";
+import { createEventSubscription } from "@tome/kit/client";
 import {
 	previewDraft,
 	ServerEventSchema,
@@ -285,6 +285,10 @@ export function startEventSocket(queryClient: QueryClient, onReconnecting: (pend
 			case "stream.tool_parked":
 			case "stream.tool_progress":
 			case "stream.tool_end": {
+				if (event.type === "stream.tool_end" && event.toolCall.name === "git_review") {
+					refreshSnapshot(["git-review"]);
+					refreshSnapshot(["git-review-history"]);
+				}
 				const key = ["channel", event.channelId];
 				const current = queryClient.getQueryData<ChannelDetail>(key);
 				if (current) {

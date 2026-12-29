@@ -1,8 +1,9 @@
 import { expectPresent } from "../../../../../test/expect-present.ts";
-import { rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { useChatHost } from "../../../test/support/chat-host.js";
+import { toolTurn } from "../../../test/support/tool-turn.js";
 
 describe("project instructions", () => {
 	const { start, currentCapabilities, directory } = useChatHost();
@@ -43,5 +44,22 @@ describe("project instructions", () => {
 		writeFileSync(file, secret);
 		await db.updateAgent(agentId, { enabledTools: ["bash"] });
 		expect(await prompt()).not.toContain(secret);
+	});
+	it("keeps complete quoted guidance closest to the selected file when earlier folders would overflow", async () => {
+		const host = await start();
+		const { runtime, db } = host.live;
+		const agent = expectPresent(await db.getAgent("agent-tome"));
+		const chat = await runtime.createChannel({ agentId: agent.id });
+		const parent = join(agent.workspaceDir, "src");
+		const nested = join(parent, "engine");
+		mkdirSync(nested, { recursive: true });
+		writeFileSync(join(parent, "AGENTS.md"), "P".repeat(8192));
+		writeFileSync(join(nested, "AGENTS.md"), "N".repeat(8192));
+		writeFileSync(join(nested, "notes.txt"), "Check the current configuration.");
+		const answer = await toolTurn(host, chat.id, "read", { path: "src/engine/notes.txt" });
+		expect(answer.isError).toBe(false);
+		expect(answer.text).toContain(join("src", "engine", "AGENTS.md"));
+		expect(answer.text).toContain(JSON.stringify("N".repeat(8192)));
+		expect(answer.text).not.toContain("P".repeat(40));
 	});
 });

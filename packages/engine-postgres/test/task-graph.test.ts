@@ -1,4 +1,4 @@
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
 import { expect, it } from "vitest";
 import { watchTaskGraph } from "@tome/agent";
 import { PostgresDurableEngine } from "../src/index.ts";

@@ -46,8 +46,6 @@ import type {
 	ImagesContext,
 	ImagesOptions,
 	Model,
-	ModelCostRates,
-	ModelThinkingLevel,
 	ModelType,
 	ModelTypeMap,
 	ProviderClassifier,
@@ -57,7 +55,6 @@ import type {
 	ProviderStreams,
 	SimpleStreamOptions,
 	TranscriptContext,
-	Usage,
 } from "./types.ts";
 import { operationSignal, raceWithAbortSignal } from "./utils/abort.ts";
 import {
@@ -71,9 +68,10 @@ import {
 	isModelType,
 } from "./utils/model-operations.ts";
 import { normalizeContext } from "./utils/transcript.ts";
-import { inputTokens } from "./internal/usage.ts";
 import { assertImageInputSupported } from "./internal/image-input.ts";
 export { ModelsError, type ModelsErrorCode } from "./auth/resolve.ts";
+export { calculateCost } from "./internal/usage.ts";
+export { clampThinkingLevel, getSupportedThinkingLevels } from "./internal/thinking.ts";
 export { getModelType, isModelType } from "./utils/model-operations.ts";
 
 export interface ModelsPublication {
@@ -109,12 +107,23 @@ export type ModelsDeferredCancelOptions = DeferredCancelOptions & ModelsRequestT
 export type ModelsImagesOptions = ImagesOptions & ModelsRequestTransforms;
 export type ModelsClassifierOptions = ClassifierOptions & ModelsRequestTransforms;
 type ProviderModel<A extends Api> = Model<A> | ImageModel<ImageApi> | ClassifierModel<ClassifierApi>;
+/** Provider implementations and a model suggestion, available without loading a model catalog. */
+export interface ProviderMetadata<A extends Api = Api> {
+	readonly recommendedModel: string | null;
+	readonly apis: {
+		readonly chat: readonly A[];
+		readonly image: readonly ImageApi[];
+		readonly classifier: readonly ClassifierApi[];
+	};
+}
 export interface Provider<A extends Api = Api> {
 	readonly id: string;
 	readonly name: string;
 	readonly baseUrl?: string;
 	readonly headers?: ProviderHeaders;
 	readonly auth: ProviderAuth;
+	/** Optional for hand-authored providers. createProvider always supplies this snapshot. */
+	getMetadata?(): ProviderMetadata<A>;
 	getModels(): readonly Model<A>[];
 	getAllModels?(): readonly ProviderModel<A>[];
 	refreshModels?(context: RefreshModelsContext): Promise<void>;
@@ -771,6 +780,10 @@ export interface CreateProviderOptions<A extends Api = Api> {
 	headers?: ProviderHeaders;
 	auth: ProviderAuth;
 	models: readonly ProviderModel<A>[];
+	/** A suggestion for hosts. Refreshing the catalog never changes this value or selects a model. */
+	recommendedModel?: string;
+	/** APIs implemented by a shared chat adapter when its initial catalog is empty. Adapter maps use their keys. */
+	chatApis?: readonly A[];
 	fetchModels?: (context: RefreshModelsContext) => Promise<readonly ProviderModel<A>[]>;
 	filterModels?: (models: readonly Model<A>[], credential: Credential | undefined) => readonly Model<A>[];
 	filterAllModels?: (
@@ -802,6 +815,21 @@ export function createProvider<A extends Api = Api>(input: CreateProviderOptions
 	const chats = (models: readonly ProviderModel<A>[]) =>
 		models.filter((model): model is Model<A> => isModelType(model, "chat"));
 	let chatCatalog = chats(catalog);
+	const implemented = <T extends string>(adapters: Partial<Record<T, unknown>> | undefined): readonly T[] => {
+		const apis: T[] = [];
+		for (const key in adapters) if (Object.hasOwn(adapters, key) && adapters[key] !== undefined) apis.push(key);
+		return Object.freeze(apis);
+	};
+	const metadata: ProviderMetadata<A> = Object.freeze({
+		recommendedModel: input.recommendedModel ?? chatCatalog[0]?.id ?? null,
+		apis: Object.freeze({
+			chat: single
+				? Object.freeze([...new Set(input.chatApis ?? chatCatalog.map((model) => model.api))])
+				: implemented<A>(byApi),
+			image: implemented(images),
+			classifier: implemented(classifiers),
+		}),
+	});
 	// Reads share a published snapshot; a refresh builds both lists before exposing them.
 	const publishModels = (overlay: readonly ProviderModel<A>[]) => {
 		const models = [...baselineModels];
@@ -852,6 +880,7 @@ export function createProvider<A extends Api = Api>(input: CreateProviderOptions
 		...(input.baseUrl !== undefined && { baseUrl: input.baseUrl }),
 		...(input.headers !== undefined && { headers: input.headers }),
 		auth: input.auth,
+		getMetadata: () => metadata,
 		getModels: () => chatCatalog,
 		getAllModels: () => catalog,
 		...(fetch && {
@@ -930,50 +959,11 @@ export function createProvider<A extends Api = Api>(input: CreateProviderOptions
 		};
 	return provider;
 }
+
 export function hasApi<A extends Api>(model: AnyModel, api: A): model is Model<A> {
 	return isModelType(model, "chat") && model.api === api;
 }
-export function calculateCost(model: AnyModel, usage: Usage): Usage["cost"] {
-	let rates: ModelCostRates = model.cost,
-		threshold = -Infinity;
-	const tokens = inputTokens(usage);
-	for (const tier of model.cost.tiers ?? [])
-		if (tokens > tier.inputTokensAbove && tier.inputTokensAbove > threshold) {
-			rates = tier;
-			threshold = tier.inputTokensAbove;
-		}
-	usage.cost.input = (rates.input / 1_000_000) * usage.input;
-	const imageRate = model.cost.imageOutput;
-	const imageTokens = imageRate === undefined ? 0 : Math.min(usage.output, usage.imageOutput ?? usage.output);
-	usage.cost.output = (rates.output * (usage.output - imageTokens) + (imageRate ?? 0) * imageTokens) / 1_000_000;
-	usage.cost.cacheRead = (rates.cacheRead / 1_000_000) * usage.cacheRead;
-	const long = Math.max(0, Math.min(usage.cacheWrite, usage.cacheWrite1h ?? 0));
-	usage.cost.cacheWrite = (rates.cacheWrite * (usage.cacheWrite - long) + rates.input * 2 * long) / 1_000_000;
-	usage.cost.total = usage.cost.input + usage.cost.output + usage.cost.cacheRead + usage.cost.cacheWrite;
-	usage.cost.totalFromProvider = false;
-	return usage.cost;
-}
-const levels: ModelThinkingLevel[] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
-export function getSupportedThinkingLevels<A extends Api>(model: Model<A>): ModelThinkingLevel[] {
-	return !model.reasoning
-		? ["off"]
-		: levels.filter((level) => {
-				const mapped = model.thinkingLevelMap?.[level];
-				return mapped !== null && ((level !== "xhigh" && level !== "max") || mapped !== undefined);
-			});
-}
-export function clampThinkingLevel<A extends Api>(model: Model<A>, level: ModelThinkingLevel): ModelThinkingLevel {
-	const supported = getSupportedThinkingLevels(model);
-	if (supported.includes(level)) return level;
-	const index = levels.indexOf(level);
-	if (index < 0) return supported[0] ?? "off";
-	return (
-		levels.find((candidate, position) => position > index && supported.includes(candidate)) ??
-		levels.findLast((candidate, position) => position < index && supported.includes(candidate)) ??
-		supported[0] ??
-		"off"
-	);
-}
+
 export function modelsAreEqual(a: AnyModel | null | undefined, b: AnyModel | null | undefined): boolean {
 	return !!a && !!b && getModelType(a) === getModelType(b) && a.id === b.id && a.provider === b.provider;
 }

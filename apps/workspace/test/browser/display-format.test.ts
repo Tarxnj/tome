@@ -1,4 +1,4 @@
-import { createLabels } from "@tome/spine/messages";
+import { createLabels } from "@tome/kit/messages";
 import { PROVIDER_CATALOG } from "../../plugins/providers/provider-catalog.js";
 import catalogue from "../../web/src/languages/fr/catalogue.js";
 import fr from "../../web/src/languages/fr.js";
@@ -26,12 +26,19 @@ it("covers the provider choices and descriptions shown by the app", () => {
 });
 
 it("shows replies billed without token counts and preserves small charges", () => {
+	expect(formatCost(1020.1, "de")).toMatch(/^1\.020,10\s\$/);
+	expect(formatCost(0.0000002, "fr")).toMatch(/^<0,000001\s\$US$/);
 	expect(hasUsage({ totalTokens: 0, cost: 0 })).toBe(false);
 	expect(hasUsage({ totalTokens: 17, cost: 0 })).toBe(true);
 	expect(hasUsage({ totalTokens: 0, cost: 0.13 })).toBe(true);
 	expect([0, 1, 2].map((n) => formatTokens(n, en.t))).toEqual(["0 tokens", "1 token", "2 tokens"]);
 	expect([1, 2].map((n) => formatTokens(n, french.t))).toEqual(["1 jeton", "2 jetons"]);
-	expect([0, 0.0000002, 0.000003, 0.13].map(formatCost)).toEqual(["$0.00", "<$0.000001", "$0.000003", "$0.13"]);
+	expect([0, 0.0000002, 0.000003, 0.13].map((cost) => formatCost(cost, "en-US"))).toEqual([
+		"$0.00",
+		"<$0.000001",
+		"$0.000003",
+		"$0.13",
+	]);
 });
 
 it("uses the expected file size units at each boundary", () => {

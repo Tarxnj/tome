@@ -1,0 +1,142 @@
+# packages/kit/src/transport/protocol.ts
+
+[API index](../../../README.md)
+
+Source: [`packages/kit/src/transport/protocol.ts`](../../../../../packages/kit/src/transport/protocol.ts).
+
+## Symbol `ModuleAction`
+
+Kind: value.
+
+[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L4).
+
+```ts
+declare const ModuleAction: Type.TEnum<["install", "update", "enable", "disable", "rollback", "remove"]>;
+
+export type ModuleAction = Static<typeof ModuleAction>;
+```
+
+## Symbol `ModuleChange`
+
+Kind: value.
+
+[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L17).
+
+```ts
+declare const ModuleChange: Type.TObject<{
+	number: Type.TInteger;
+	at: Type.TInteger;
+	action: Type.TEnum<["install", "update", "enable", "disable", "rollback", "remove"]>;
+	outcome: Type.TEnum<["applied", "failed"]>;
+	revision: Type.TOptional<Type.TString>;
+	version: Type.TOptional<Type.TString>;
+	reason: Type.TOptional<Type.TString>;
+}>;
+
+export type ModuleChange = Static<typeof ModuleChange>;
+```
+
+## Symbol `ModuleRequest`
+
+Kind: value.
+
+[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L7).
+
+```ts
+declare const ModuleRequest: Type.TObject<{
+	id: Type.TString;
+	action: Type.TEnum<["install", "update", "enable", "disable", "rollback", "remove"]>;
+	sourceRevision: Type.TOptional<Type.TString>;
+	lastChange: Type.TOptional<Type.TInteger>;
+}>;
+
+export type ModuleRequest = Static<typeof ModuleRequest>;
+```
+
+## Symbol `ModuleRevision`
+
+Kind: value.
+
+[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L6).
+
+```ts
+declare const ModuleRevision: Type.TString;
+```
+
+## Symbol `ProcessSample`
+
+Kind: value.
+
+[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L31).
+
+```ts
+declare const ProcessSample: Type.TObject<{
+	pid: Type.TInteger;
+	rss: Type.TInteger;
+	heap: Type.TInteger;
+	cpuMs: Type.TInteger;
+	uptimeMs: Type.TInteger;
+}>;
+
+export type ProcessSample = Static<typeof ProcessSample>;
+```
+
+## Symbol `SessionInfo`
+
+Kind: value.
+
+[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L36).
+
+```ts
+declare const SessionInfo: Type.TObject<{
+	id: Type.TInteger;
+	phase: Type.TEnum<["queued", "starting", "running", "idle", "stopping", "recovering"]>;
+	since: Type.TInteger;
+	sample: Type.TOptional<Type.TObject<{
+		pid: Type.TInteger;
+		rss: Type.TInteger;
+		heap: Type.TInteger;
+		cpuMs: Type.TInteger;
+		uptimeMs: Type.TInteger;
+	}>>;
+}>;
+```
+
+## Symbol `SessionReport`
+
+Kind: value.
+
+[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L45).
+
+```ts
+declare const SessionReport: Type.TObject<{
+	capacity: Type.TInteger;
+	updating: Type.TBoolean;
+	workers: Type.TArray<Type.TObject<{
+		id: Type.TInteger;
+		phase: Type.TEnum<["queued", "starting", "running", "idle", "stopping", "recovering"]>;
+		since: Type.TInteger;
+		sample: Type.TOptional<Type.TObject<{
+			pid: Type.TInteger;
+			rss: Type.TInteger;
+			heap: Type.TInteger;
+			cpuMs: Type.TInteger;
+			uptimeMs: Type.TInteger;
+		}>>;
+	}>>;
+}>;
+
+export type SessionReport = Static<typeof SessionReport>;
+```
+
+## Symbol `successResponse`
+
+Kind: value.
+
+[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L28).
+
+```ts
+declare const successResponse: Type.TObject<{
+	ok: Type.TLiteral<true>;
+}>;
+```

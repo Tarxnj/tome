@@ -8,7 +8,7 @@ Source: [`packages/agent/src/store/archive.ts`](../../../../../packages/agent/sr
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/store/archive.ts#L31).
+[Source declaration](../../../../../packages/agent/src/store/archive.ts#L32).
 
 ```ts
 export type ArchivedConversation = {
@@ -25,7 +25,7 @@ Referenced declarations: [`ArchivedConversationState`](archive.md#symbol-archive
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/store/archive.ts#L25).
+[Source declaration](../../../../../packages/agent/src/store/archive.ts#L26).
 
 ```ts
 export type ArchivedConversationState = {
@@ -34,13 +34,13 @@ export type ArchivedConversationState = {
 };
 ```
 
-Referenced declarations: [`JsonValue`](../../spine/json.md#symbol-jsonvalue).
+Referenced declarations: [`JsonValue`](../../kit/json.md#symbol-jsonvalue).
 
 ## Symbol `ExportConversationStoreOptions`
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/store/archive.ts#L48).
+[Source declaration](../../../../../packages/agent/src/store/archive.ts#L49).
 
 ```ts
 export type ExportConversationStoreOptions = {
@@ -59,7 +59,7 @@ Referenced declarations: [`ConversationId`](../conversations/record-ids.md#symbo
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/store/archive.ts#L58).
+[Source declaration](../../../../../packages/agent/src/store/archive.ts#L59).
 
 ```ts
 export type ImportConversationStoreOptions = {
@@ -77,7 +77,7 @@ export type ImportConversationStoreOptions = {
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/store/archive.ts#L69).
+[Source declaration](../../../../../packages/agent/src/store/archive.ts#L70).
 
 ```ts
 export type ImportConversationStoreResult = {
@@ -95,7 +95,7 @@ Referenced declarations: [`ConversationId`](../conversations/record-ids.md#symbo
 
 Kind: value.
 
-[Source declaration](../../../../../packages/agent/src/store/archive.ts#L22).
+[Source declaration](../../../../../packages/agent/src/store/archive.ts#L23).
 
 ```ts
 declare const TOME_STORE_ARCHIVE_FORMAT: "tome-store-archive-v1";
@@ -105,7 +105,7 @@ declare const TOME_STORE_ARCHIVE_FORMAT: "tome-store-archive-v1";
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/store/archive.ts#L39).
+[Source declaration](../../../../../packages/agent/src/store/archive.ts#L40).
 
 ```ts
 export type TomeStoreArchiveV1 = {
@@ -123,7 +123,7 @@ Referenced declarations: [`ArchivedConversation`](archive.md#symbol-archivedconv
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/archive.ts#L84).
+[Source declaration](../../../../../packages/agent/src/store/archive.ts#L85).
 
 ```ts
 export declare function computeArchiveChecksum(conversations: readonly ArchivedConversation[]): Promise<string>;
@@ -135,7 +135,7 @@ Referenced declarations: [`ArchivedConversation`](archive.md#symbol-archivedconv
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/archive.ts#L118).
+[Source declaration](../../../../../packages/agent/src/store/archive.ts#L119).
 
 ```ts
 export declare function exportConversationStore(store: ConversationStore, options?: ExportConversationStoreOptions): Promise<TomeStoreArchiveV1>;
@@ -147,7 +147,7 @@ Referenced declarations: [`ConversationStore`](conversation-store.md#symbol-conv
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/archive.ts#L339).
+[Source declaration](../../../../../packages/agent/src/store/archive.ts#L340).
 
 ```ts
 export declare function importConversationStore(store: ConversationStore, source: TomeStoreArchiveV1, { verifyChecksum, idempotencyPrefix }?: ImportConversationStoreOptions): Promise<ImportConversationStoreResult>;
@@ -159,7 +159,7 @@ Referenced declarations: [`ConversationStore`](conversation-store.md#symbol-conv
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/archive.ts#L236).
+[Source declaration](../../../../../packages/agent/src/store/archive.ts#L237).
 
 ```ts
 export declare function parseStoreArchive(text: string): TomeStoreArchiveV1;
@@ -171,7 +171,7 @@ Referenced declarations: [`TomeStoreArchiveV1`](archive.md#symbol-tomestorearchi
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/archive.ts#L198).
+[Source declaration](../../../../../packages/agent/src/store/archive.ts#L199).
 
 ```ts
 export declare function parseStoreArchiveJsonl(text: string): TomeStoreArchiveV1;
@@ -183,7 +183,7 @@ Referenced declarations: [`TomeStoreArchiveV1`](archive.md#symbol-tomestorearchi
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/archive.ts#L176).
+[Source declaration](../../../../../packages/agent/src/store/archive.ts#L177).
 
 ```ts
 export declare function serializeStoreArchive(archive: TomeStoreArchiveV1, options?: {
@@ -197,7 +197,7 @@ Referenced declarations: [`TomeStoreArchiveV1`](archive.md#symbol-tomestorearchi
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/archive.ts#L181).
+[Source declaration](../../../../../packages/agent/src/store/archive.ts#L182).
 
 ```ts
 export declare function serializeStoreArchiveJsonl(archive: TomeStoreArchiveV1): string;

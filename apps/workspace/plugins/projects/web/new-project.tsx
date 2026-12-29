@@ -31,6 +31,7 @@ export function NewProject({
 	const targets = useMachineList();
 	const base = active.find((a) => a.id === defaultAgentId) ?? active[0];
 	if (!base) return null;
+	const rule = targets.data?.work[machine];
 	const suggestedName = machine ? "" : (folder.trim().split(/[\\/]/).filter(Boolean).at(-1)?.slice(0, 80) ?? "");
 	return (
 		<Modal
@@ -107,9 +108,16 @@ export function NewProject({
 								: t("Commands run in the remote account. File tools and local terminals stay off.")}
 						</p>
 					)}
+					{machine && rule && (rule.agents !== "all" || rule.projects) && (
+						<p className="text-sm text-muted-foreground">
+							{t(
+								"After creating the project, check Agent access for this machine in Settings → Devices before starting a chat.",
+							)}
+						</p>
+					)}
 					{machine && base.id === defaultAgentId && !base.enabledTools.includes("remote_command") && (
 						<p className="text-sm text-muted-foreground">
-							{t("Enable Remote command for")} {base.name} {t("to run commands on")} {machine}.
+							{t("Enable Remote command for {name} to run commands on {machine}.", { name: base.name, machine })}
 						</p>
 					)}
 					<label className="block text-sm" htmlFor="project-name">

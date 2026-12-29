@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { StepTiming } from "@tome/shared";
 import { createSpanReporter, type TelemetryContext } from "@tome/telemetry";
 
-function label(activity: unknown): StepTiming["activity"] {
+export function stepActivity(activity: unknown): StepTiming["activity"] {
 	switch (activity) {
 		case "turn.callModel":
 			return "Model";
@@ -73,7 +73,7 @@ export function stepTelemetry(
 				trace: timingKey(event.trace),
 				span: timingKey(event.id),
 				...(event.parent ? { parent: timingKey(event.parent) } : {}),
-				activity: submit ? "Submit" : label(attributes.activity),
+				activity: submit ? "Submit" : stepActivity(attributes.activity),
 				attempt,
 				elapsedMs: event.elapsedMs,
 				at: event.at,

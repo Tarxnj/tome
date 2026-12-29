@@ -1,7 +1,8 @@
 import { expect, it, vi } from "vitest";
-import { fauxAssistantMessage, fauxToolCall } from "@tome/ai";
-import { conversationId, UserEntry } from "@tome/agent";
+import { fauxAssistantMessage, fauxText, fauxThinking, fauxToolCall } from "@tome/ai";
+import { AssistantEntry, CompactionEntry, conversationId, UserEntry } from "@tome/agent";
 import { useChatHost } from "../../../test/support/chat-host.js";
+import { toolTurn } from "../../../test/support/tool-turn.js";
 
 const { start } = useChatHost();
 
@@ -143,3 +144,105 @@ it("recalls other private chats only within the requested profile and project an
 		if (target === active) expect(next).not.toContain("topaz current");
 	}
 }, 20000);
+
+it("quotes visible originals by hit, range and pre-compaction tail within this private conversation", async () => {
+	const host = await start();
+	const { runtime } = host.live;
+	const chat = await runtime.createChannel({ agentId: "agent-tome" });
+	const other = await runtime.createChannel({ agentId: "agent-tome" });
+	const id = conversationId(chat.runtimeConversationId);
+	const [foreign] = await runtime.store.appendEntries(conversationId(other.runtimeConversationId), [
+		{ kind: UserEntry.kind, data: { displayText: "other chat" } },
+	]);
+	const quote = `Question\n${"z".repeat(5990)}🪴end`;
+	const [first, second, kept] = await runtime.store.appendEntries(id, [
+		{ kind: UserEntry.kind, data: { displayText: quote, note: "hidden note" } },
+		{
+			kind: AssistantEntry.kind,
+			model: [fauxAssistantMessage([fauxText("Early answer"), fauxThinking("hidden reasoning")])],
+		},
+		{ kind: UserEntry.kind, data: { displayText: "In context" } },
+	]);
+	if (!first || !second || !kept || !foreign) throw new Error("Missing chat history");
+	const tail = await toolTurn(host, chat.id, "search_history", { read: { beforeContext: true } });
+	expect(tail.isError, tail.text).toBe(false);
+	expect(JSON.parse(tail.text).entries).toEqual([]);
+	await runtime.store.appendEntries(id, [
+		{
+			kind: CompactionEntry.kind,
+			head: kept.id,
+			model: [{ role: "user", content: "Summary only", timestamp: 1 }],
+			data: { reason: "manual" },
+		},
+	]);
+	const lookup = async (args: Parameters<typeof toolTurn>[3]) => {
+		const result = await toolTurn(host, chat.id, "search_history", args);
+		expect(result.isError, result.text).toBe(false);
+		expect(result.text).not.toMatch(/hidden|other chat|Summary only/);
+		return JSON.parse(result.text);
+	};
+	const { hits } = await lookup({ query: "Question" });
+	expect(hits).toMatchObject([{ entryId: first.id, role: "user" }]);
+	const { entries } = await lookup({ read: { entries: [hits[0].entryId] } });
+	expect(entries[0].nextStart).toBe(6000);
+	expect(entries[0].text).toBe(quote.slice(0, -3));
+	const rest = await lookup({ read: { entries: [first.id], start: entries[0].nextStart } });
+	expect(entries[0].text + rest.entries[0].text).toBe(quote);
+	expect(await lookup({ read: { entries: [second.id, foreign.id, second.id] } })).toMatchObject({
+		entries: [{ entryId: second.id, role: "assistant", text: "Early answer" }],
+	});
+	const range = await lookup({ read: { from: first.id, through: kept.id }, limit: 2 });
+	expect(range.entries.map((item: { entryId: number }) => item.entryId)).toEqual([first.id, second.id]);
+	expect(range.nextEntryId).toBe(kept.id);
+	const next = await lookup({ read: { from: range.nextEntryId, through: kept.id } });
+	expect(next.entries).toMatchObject([{ entryId: kept.id, text: "In context" }]);
+	expect(next.nextEntryId).toBeUndefined();
+	const prior = await lookup({ read: { beforeContext: true }, limit: 1 });
+	expect(prior.entries).toMatchObject([{ entryId: second.id, text: "Early answer" }]);
+	for (const args of [
+		{ read: { from: kept.id, through: first.id } },
+		{ read: { entries: [first.id] }, scope: "workspace" },
+		{ read: { entries: [first.id] }, query: "Question" },
+		{ read: { entries: [first.id, second.id], start: 1 } },
+		{ read: { entries: [] } },
+		{},
+	])
+		expect((await toolTurn(host, chat.id, "search_history", args)).isError).toBe(true);
+});
+
+it("rechecks private access when a guest is invited after history was offered", async () => {
+	const { live, faux, call } = await start({
+		phone: { origin: "https://owner.example.test", port: 0, sharing: true },
+	});
+	const chat = await live.runtime.createChannel({ agentId: "agent-tome" });
+	const [entry] = await live.runtime.store.appendEntries(conversationId(chat.runtimeConversationId), [
+		{ kind: UserEntry.kind, data: { displayText: "private quotation" } },
+	]);
+	if (!entry) throw new Error("Missing chat history");
+	let invited = false;
+	let result: { failed: boolean; content: string } | undefined;
+	faux.setResponses([
+		async () => {
+			const invitation = await call(`/api/channels/${chat.id}/sharing`, {
+				method: "POST",
+				body: JSON.stringify({ role: "viewer", name: "Reviewer" }),
+			});
+			invited = invitation.ok;
+			return fauxAssistantMessage(
+				[fauxToolCall("search_history", { read: { entries: [entry.id] } }, { id: "quote" })],
+				{ stopReason: "toolUse" },
+			);
+		},
+		(ctx) => {
+			const answer = ctx.messages.findLast((m) => m.role === "toolResult");
+			if (answer?.role === "toolResult")
+				result = { failed: answer.isError, content: JSON.stringify(answer.content) };
+			return fauxAssistantMessage("Done");
+		},
+	]);
+	await live.runtime.sendMessage(chat.id, { content: "Quote the original." });
+	await expect.poll(() => live.runtime.isChannelRunning(chat.id)).toBe(false);
+	expect(invited).toBe(true);
+	expect(result?.failed).toBe(true);
+	expect(result?.content).not.toContain("private quotation");
+});

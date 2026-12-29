@@ -1,4 +1,5 @@
-import { useLabels } from "@/lib/language";
+import { InvitationLink, useInvitationLink } from "./invitation-link";
+import { useLabels, useLanguage } from "@/lib/language";
 import {
 	SharedDiscussionSchema,
 	DiscussionReaderSchema,
@@ -10,14 +11,15 @@ import {
 import { Type } from "typebox";
 import { InheritedAccess } from "./inherited-access";
 import { SessionPermissions } from "./session-permissions";
-import { ResponseError } from "@tome/spine/client";
+import { ResponseError } from "@tome/kit/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useState } from "react";
+import { lazy, Suspense, useCallback, useState } from "react";
 import { requestJson, requestData } from "@/lib/http-client";
 import { type DiscussionDraft, Discussion } from "./discussion";
 import { Button, Input, Modal } from "@/components/ui/primitives";
 import { WorkspaceOutlet } from "@/extensions/workspace-parts";
 import { isPairedDevice } from "@/lib/session-token";
+const SharingManagementPanel = lazy(() => import("./sharing-management"));
 
 function Role({
 	role,
@@ -113,8 +115,6 @@ export default function SharingPanel({ saved, channelId, answer, addToChat, mana
 	);
 }
 
-type CopyResult = "copied" | "failed";
-
 export function ShareDialog({
 	channelId,
 	close,
@@ -124,7 +124,7 @@ export function ShareDialog({
 	close: () => void;
 	discuss: () => void;
 }) {
-	const t = useLabels();
+	const { t, locale } = useLanguage();
 
 	const path = `/api/channels/${encodeURIComponent(channelId)}/sharing`;
 	const { data, error, refetch } = useDiscussion(channelId, true);
@@ -136,26 +136,12 @@ export function ShareDialog({
 	const [role, setRole] = useState<Invite["role"]>("viewer");
 	const [online, setOnline] = useState(false);
 	const temporary = data?.guestLinks === "only" || online;
-	const [link, setLink] = useState<{ url: string; feedback?: CopyResult }>();
-	const [copying, setCopying] = useState(false);
-	const feedback = copying ? undefined : link?.feedback;
+	const invitation = useInvitationLink();
+	const { link, setLink } = invitation;
 	const [scope, setScope] = useState<"workspace" | "project" | "conversation">("project");
 	const [limits, setLimits] = useState<SharedDiscussion["project"]>();
 	const [busy, setBusy] = useState(false);
 	const [problem, setProblem] = useState("");
-	async function copyLink() {
-		if (!link || copying) return;
-		setCopying(true);
-		let result: CopyResult;
-		try {
-			await navigator.clipboard.writeText(link.url);
-			result = "copied";
-		} catch {
-			result = "failed";
-		}
-		setLink((current) => (current === link ? { ...link, feedback: result } : current));
-		setCopying(false);
-	}
 	async function toggleAccess(member: string, id: string, access: string, actions?: string[]) {
 		const grant = access !== "none";
 		if (busy) return;
@@ -262,9 +248,7 @@ export function ShareDialog({
 							</label>
 							{actions && access === "edit" && (
 								<fieldset className="space-y-1 text-xs" disabled={busy}>
-									<legend>
-										{t("Allowed actions for")} {member.name}
-									</legend>
+									<legend>{t("Allowed actions for {name}", { name: member.name })}</legend>
 									{actions.map(({ id, label }) => (
 										<label className="flex gap-2" key={id}>
 											<input
@@ -302,9 +286,7 @@ export function ShareDialog({
 				})}
 				{data?.files?.length ? (
 					<details className="w-full text-xs">
-						<summary className="cursor-pointer py-1">
-							{t("Files for")} {member.name}
-						</summary>
+						<summary className="cursor-pointer py-1">{t("Files for {name}", { name: member.name })}</summary>
 						<p className="my-2 text-muted-foreground">
 							{t("Allow downloads of selected attachments. Removing access cannot recall a saved copy.")}
 						</p>
@@ -313,7 +295,7 @@ export function ShareDialog({
 								<label key={file.id} className="flex gap-2 py-2">
 									<span className="truncate">{file.filename}</span>
 									<select
-										className="ml-auto rounded-md border bg-background px-2 py-1"
+										className="ms-auto rounded-md border bg-background px-2 py-1"
 										disabled={busy}
 										value={
 											file.blocked.includes(member.id)
@@ -446,23 +428,7 @@ export function ShareDialog({
 									"Send this one-use link privately. It expires in 24 hours. Guest access lasts up to seven days.",
 								)}
 							</p>
-							<div className="mt-2 flex gap-2">
-								<Input
-									readOnly
-									aria-label={t("Invitation link")}
-									value={link.url}
-									onFocus={(e) => e.target.select()}
-									className="min-w-0 flex-1"
-								/>
-								<Button disabled={copying} onClick={copyLink}>
-									{feedback === "copied" ? t("Copied") : t("Copy link")}
-								</Button>
-							</div>
-							{feedback === "failed" && (
-								<p role="alert" className="mt-2 text-destructive">
-									{t("Select the link and copy it manually.")}
-								</p>
-							)}
+							<InvitationLink label={t("Invitation link")} invitation={invitation} />
 						</div>
 					)}
 				</div>
@@ -485,7 +451,7 @@ export function ShareDialog({
 						<div key={member.id} className="border-t border-border">
 							<button
 								type="button"
-								className="w-full flex items-center gap-3 py-3 text-left rounded-md hover:bg-muted focus-visible:outline-ring"
+								className="w-full flex items-center gap-3 py-3 text-start rounded-md hover:bg-muted focus-visible:outline-ring"
 								aria-expanded={expanded}
 								disabled={busy}
 								onClick={() => {
@@ -507,7 +473,7 @@ export function ShareDialog({
 									</span>
 									<span className="block text-xs text-muted-foreground">
 										{member.online && (
-											<span aria-hidden className="mr-1 inline-block size-1.5 rounded-full bg-emerald-500" />
+											<span aria-hidden className="me-1 inline-block size-1.5 rounded-full bg-emerald-500" />
 										)}
 										{blocked
 											? t("Blocked")
@@ -520,7 +486,7 @@ export function ShareDialog({
 									</span>
 								</span>
 								{!blocked && (
-									<span className="text-xs text-right text-muted-foreground">
+									<span className="text-xs text-end text-muted-foreground">
 										{steer
 											? posting && data.effective.history
 												? t("Can steer")
@@ -545,20 +511,27 @@ export function ShareDialog({
 								<div className="space-y-3 pb-4 text-xs">
 									{inherited ? (
 										<p className="text-muted-foreground">
-											{t("Invited in")} {member.source || "another chat"}
-											{t(". Change the rule under People and groups.")}
+											{t("Invited in {source}. Change the rule under People and groups.", {
+												source: member.source || t("another chat"),
+											})}
 										</p>
+									) : member.resourceOnly ? (
+										<p>{t("Only the linked item is shared. Change its role under Manage invitations.")}</p>
 									) : (
 										<>
-											<div className="flex items-center justify-between">
-												{t("Role")}
-												<Role
-													label={t("Role for {name}", { name: member.name })}
-													disabled={busy}
-													role={member.role}
-													onChange={(next) => void change(member, next, member.control, member.history)}
-												/>
-											</div>
+											{member.managed ? (
+												<p>{t("Manage the role for this link under Manage invitations.")}</p>
+											) : (
+												<div className="flex items-center justify-between">
+													{t("Role")}
+													<Role
+														label={t("Role for {name}", { name: member.name })}
+														disabled={busy}
+														role={member.role}
+														onChange={(next) => void change(member, next, member.control, member.history)}
+													/>
+												</div>
+											)}
 											<label className="flex items-center justify-between">
 												{t("Chat history")}
 												<select
@@ -604,7 +577,7 @@ export function ShareDialog({
 											/>
 										</>
 									)}
-									{data.resources?.length || data.files.length ? (
+									{(inherited || !member.resourceOnly) && (data.resources?.length || data.files.length) ? (
 										<details>
 											<summary className="cursor-pointer py-2 font-medium">
 												{t("Files and shared items")}
@@ -615,7 +588,7 @@ export function ShareDialog({
 									{!inherited && (
 										<div className="flex items-center justify-between">
 											<span className="text-muted-foreground">
-												{t("Expires")} {new Date(member.expires).toLocaleDateString()}
+												{t("Expires {date}", { date: new Date(member.expires).toLocaleDateString(locale) })}
 											</span>
 											<Button
 												size="sm"
@@ -634,6 +607,19 @@ export function ShareDialog({
 					);
 				})}
 			<div className="pt-2 mt-1 border-t border-border">
+				{data && (
+					<Suspense fallback={null}>
+						<SharingManagementPanel
+							path={path}
+							temporary={data.guestLinks === "only"}
+							request={requestJson}
+							refresh={() => {
+								void refetch();
+								void client.invalidateQueries({ queryKey: ["bootstrap"] });
+							}}
+						/>
+					</Suspense>
+				)}
 				{data && <InheritedAccess data={data} path={path} refresh={() => refetch({ throwOnError: true })} />}
 				{data?.project && (
 					<details className="text-xs text-muted-foreground py-2">

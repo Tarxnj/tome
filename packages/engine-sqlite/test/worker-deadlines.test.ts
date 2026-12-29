@@ -1,5 +1,5 @@
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { expect, it, vi } from "vitest";
 import { claimableWorkflows } from "../src/run-eligibility.ts";
 import { SqliteDurableEngine } from "../src/sqlite-engine.ts";

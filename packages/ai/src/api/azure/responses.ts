@@ -1,7 +1,7 @@
 import { sdkFetch } from "../../internal/stream-cleanup.ts";
 import { AzureOpenAI } from "openai";
 import type { ResponseCreateParamsStreaming } from "openai/resources/responses/responses.js";
-import { clampThinkingLevel } from "../../model-registry.ts";
+import { clampThinkingLevel } from "../../internal/thinking.ts";
 import type { Model, SimpleStreamOptions, StreamFunction, TranscriptContext } from "../../types.ts";
 import { getDeclaredTools, resolveTranscript } from "../../utils/transcript.ts";
 import { getIdentityHeaders } from "../../utils/client-identity.ts";

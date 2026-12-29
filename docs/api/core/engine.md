@@ -4,7 +4,7 @@
 
 Source: [`packages/core/src/engine/index.ts`](../../../packages/core/src/engine/index.ts).
 
-137 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+140 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -50,6 +50,8 @@ Source: [`packages/core/src/engine/index.ts`](../../../packages/core/src/engine/
 | [`RunId`](../declarations/core/engine/durable-engine.md#symbol-runid) | type | type | `RunId` |
 | [`RunOutcome`](../declarations/core/engine/durable-engine.md#symbol-runoutcome) | type | type | `RunOutcome` |
 | [`RunRecord`](../declarations/core/engine/durable-engine.md#symbol-runrecord) | type | type | `RunRecord` |
+| [`RunSession`](../declarations/core/engine/durable-engine.md#symbol-runsession) | type | interface | `RunSession` |
+| [`RunSessionKey`](../declarations/core/engine/run-session.md#symbol-runsessionkey) | type | type | `RunSessionKey` |
 | [`RunStartTransition`](../declarations/core/engine/durable-engine.md#symbol-runstarttransition) | type | type | `RunStartTransition` |
 | [`RunState`](../declarations/core/engine/durable-engine.md#symbol-runstate) | type | type | `RunState` |
 | [`RunSummaryRow`](../declarations/core/engine/run-record.md#symbol-runsummaryrow) | type | type | `RunSummaryRow` |
@@ -91,6 +93,7 @@ Source: [`packages/core/src/engine/index.ts`](../../../packages/core/src/engine/
 | [`compareRecordKeys`](../declarations/core/engine/run-record.md#symbol-comparerecordkeys) | runtime | function | `compareRecordKeys` |
 | [`createActivityChildren`](../declarations/core/engine/activity-children.md#symbol-createactivitychildren) | runtime | function | `createActivityChildren` |
 | [`createApplicationTransactionScope`](../declarations/core/engine/transactions.md#symbol-createapplicationtransactionscope) | runtime | function | `createApplicationTransactionScope` |
+| [`createRunSession`](../declarations/core/engine/run-session.md#symbol-createrunsession) | runtime | function | `createRunSession` |
 | [`createScheduleRecord`](../declarations/core/engine/schedule-record.md#symbol-createschedulerecord) | runtime | function | `createScheduleRecord` |
 | [`decodeCancellationRequest`](../declarations/core/engine/persisted-records.md#symbol-decodecancellationrequest) | runtime | function | `decodeCancellationRequest` |
 | [`decodeCandidateOutcome`](../declarations/core/engine/run-record.md#symbol-decodecandidateoutcome) | runtime | function | `decodeCandidateOutcome` |

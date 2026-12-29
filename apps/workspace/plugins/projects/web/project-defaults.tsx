@@ -49,9 +49,7 @@ export function ProjectDefaults({
 					<dt>{t("Instructions")}</dt>
 					<dd>{defaults.instructions ? t("From {name}", { name: source }) : t("This project")}</dd>
 					<dt>{t("Tools")}</dt>
-					<dd>
-						{t("Restricted by")} {source}
-					</dd>
+					<dd>{t("Restricted by {source}", { source })}</dd>
 				</dl>
 				{parent && !disabled.includes("agents") && options.length > 0 && (
 					<div className="flex flex-wrap gap-2">

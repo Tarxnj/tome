@@ -46,7 +46,7 @@ export function OpenNavigation({ menu }: { menu: NavigationProps }) {
 		>
 			<HugeiconsIcon icon={Menu02Icon} size={20} />
 			{pending && (
-				<span className="absolute top-1 right-1 rounded-full bg-warning px-1 text-[10px] font-semibold text-warning-foreground">
+				<span className="absolute top-1 end-1 rounded-full bg-warning px-1 text-[10px] font-semibold text-warning-foreground">
 					{pending}
 				</span>
 			)}
@@ -124,7 +124,7 @@ function MobileTabs({ items, pinnedCount, close, session }: MobileProps) {
 						<span className="relative">
 							<HugeiconsIcon icon={item.icon} size={20} strokeWidth={item.active ? 2 : 1.5} />
 							{Boolean(item.badge) && (
-								<span className="absolute -right-3 -top-1 min-w-4 rounded-full bg-warning px-1 text-[10px] text-warning-foreground">
+								<span className="absolute -end-3 -top-1 min-w-4 rounded-full bg-warning px-1 text-[10px] text-warning-foreground">
 									{item.badge}
 								</span>
 							)}

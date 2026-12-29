@@ -1,4 +1,4 @@
-import { useLabels } from "@/lib/language";
+import { useLanguage } from "@/lib/language";
 import { CopyButton } from "@/components/copy-button";
 import { RemoteTask } from "../../a2a/web/remote-task";
 import { ChangeSignIn, useAppSignIn } from "./app-authentication";
@@ -36,7 +36,7 @@ export function AppsPage({
 	apps: McpServerConfig[];
 	a2aPeers: A2aPeerConfig[];
 }) {
-	const t = useLabels();
+	const { t, locale } = useLanguage();
 
 	const queryClient = useQueryClient();
 	const [activeTab, setActiveTab] = useState<"mcp" | "a2a">("mcp");
@@ -284,7 +284,10 @@ export function AppsPage({
 												<>
 													{" "}
 													{t("Retrying at")}{" "}
-													<time dateTime={app.retryAt}>{new Date(app.retryAt).toLocaleTimeString()}</time>.
+													<time dateTime={app.retryAt}>
+														{new Date(app.retryAt).toLocaleTimeString(locale)}
+													</time>
+													.
 												</>
 											)}
 										</p>

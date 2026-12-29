@@ -2,7 +2,7 @@ import { startsWithBom, StreamDecoder } from "../src/text-decoder.ts";
 import { mkdir, stat, chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@tome/kit/context";
 import { expect, test, vi } from "vitest";
 import { getOrThrow, NodeExecutionEnv, toError } from "../src/index.ts";
 

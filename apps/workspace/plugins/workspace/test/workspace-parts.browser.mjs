@@ -1,6 +1,6 @@
 import { workspaceModules } from "../../../test/browser/workspace-modules.mjs";
 import assert from "node:assert/strict";
-import { visitPage } from "../../../test/browser/browser-host.mjs";
+import { collectPage, visitPage } from "../../../test/browser/browser-host.mjs";
 
 function controls(label, order = 0) {
 	return `
@@ -70,6 +70,7 @@ export async function checkWorkspaceParts({ page, server }) {
 		await enabled.check();
 		await visible(["M", "A", "Z"]);
 		assert.equal(await draft.inputValue(), "Draft Z A");
+		await collectPage(other);
 	} finally {
 		await other.close();
 	}

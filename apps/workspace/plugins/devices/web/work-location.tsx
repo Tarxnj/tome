@@ -60,7 +60,7 @@ export function WorkLocation({
 					{access.data?.granted && (
 						<span
 							aria-hidden="true"
-							className="absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full bg-success ring-1 ring-background"
+							className="absolute -end-0.5 -bottom-0.5 size-1.5 rounded-full bg-success ring-1 ring-background"
 						/>
 					)}
 				</span>

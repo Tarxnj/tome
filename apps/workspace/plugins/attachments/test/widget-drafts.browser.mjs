@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { fauxAssistantMessage, fauxToolCall } from "@tome/ai";
+import { readFile } from "node:fs/promises";
+import { contentText, fauxAssistantMessage, fauxToolCall } from "@tome/ai";
 import { conversationId } from "@tome/agent";
-import { visitPage } from "../../../test/browser/browser-host.mjs";
+import { collectPage, visitPage } from "../../../test/browser/browser-host.mjs";
 
 const suggestion = "Use the flexible plan with two seats.";
 
@@ -85,6 +86,21 @@ export async function checkWidgetDrafts({ page, server, faux }) {
 	);
 	await frame.getByRole("button", { name: "Save selection" }).click();
 	await page.getByText("Saved · 1", { exact: true }).waitFor();
+	await checkWidgetDownload(page, frame);
+	await checkWidgetActions(page, frame, chat, server, faux);
+	const large = frame.locator("body");
+	assert.deepEqual(
+		await large.evaluate(async () => {
+			const padding = "\\".repeat(524287);
+			return [await tome.save(padding), await tome.save(padding), await tome.save({ seats: 4 })];
+		}),
+		[true, true, true],
+	);
+	await page.getByText("Saved · 5", { exact: true }).waitFor();
+	await assert.rejects(
+		large.evaluate(() => tome.save("多".repeat(350000))),
+		/1048576/,
+	);
 	await button("Stop widget").click();
 	await button("Run widget").click();
 	await frame.getByRole("button", { name: "Suggest this message" }).click();
@@ -104,6 +120,199 @@ export async function checkWidgetDrafts({ page, server, faux }) {
 	assert.equal(await review.count(), 0);
 	await button("Close preview").click();
 	assert.equal(await input.inputValue(), `Keep my note.\n\n${suggestion}`);
+}
+
+async function checkWidgetDownload(page, frame) {
+	const body = frame.locator("body");
+	const review = page.getByRole("region", { name: "Widget download" });
+	const downloads = [];
+	page.on("download", (file) => downloads.push(file));
+	assert.equal(await body.evaluate(() => tome.offerDownload("../seats.json", 1)), false);
+	assert.equal(await body.evaluate(() => tome.offerDownload("seats.json", "x".repeat(16384))), false);
+	const data = { seats: Array.from({ length: 100 }, (_, i) => `window ${i}`) };
+	const offered = body.evaluate((_, value) => tome.offerDownload("seats.json", value), data);
+	await review.waitFor();
+	const preview = review.getByLabel("JSON to download");
+	assert.equal(await preview.inputValue(), JSON.stringify(data));
+	const save = review.getByRole("button", { name: "Download JSON" });
+	assert.equal(await save.isDisabled(), true);
+	assert.equal(await body.evaluate(() => tome.offerDownload("other.json", 2)), false);
+	assert.equal(downloads.length, 0);
+	await preview.evaluate((node) => {
+		node.scrollTop = node.scrollHeight;
+	});
+	const [file] = await Promise.all([page.waitForEvent("download"), save.click()]);
+	assert.equal(await offered, true);
+	assert.equal(file.suggestedFilename(), "seats.json");
+	assert.equal(await readFile(await file.path(), "utf8"), JSON.stringify(data));
+	await file.delete();
+	// Keep file bytes on the device and require a separate decision on every export.
+	for (const name of [
+		"../sales.csv",
+		"sales.csv.txt",
+		"sales.html",
+		"sales.json",
+		"CON.csv",
+		"name\u202ereport.csv",
+	]) {
+		const response = await body.evaluate(
+			(_, name) =>
+				Promise.race([
+					tome.offerDownload(name, new Blob(["bad"])),
+					new Promise((resolve) => setTimeout(() => resolve("unanswered"), 3000)),
+				]),
+			name,
+		);
+		assert.equal(response, false, name);
+		assert.equal(await review.count(), 0);
+	}
+	const fileRequest = body.evaluate(() => {
+		const bytes = new Uint8Array(1024 * 1024);
+		bytes.set([0, 3, 4, 0xff], bytes.length - 4);
+		return tome.offerDownload("Report 2026.bin", new File([bytes], "ignored.bin", { type: "text/html" }));
+	});
+	await review.getByText("Report 2026.bin", { exact: true }).waitFor();
+	assert.equal(downloads.length, 1);
+	assert.equal(await body.evaluate(() => tome.offerDownload("late.txt", new Blob(["late"]))), false);
+	assert.equal(await preview.count(), 0);
+	const [binary] = await Promise.all([
+		page.waitForEvent("download"),
+		review.getByRole("button", { name: "Download file" }).click(),
+	]);
+	assert.equal(await fileRequest, true);
+	assert.equal(binary.suggestedFilename(), "Report 2026.bin");
+	const saved = await readFile(await binary.path());
+	assert.equal(saved.length, 1024 * 1024);
+	assert.deepEqual([...saved.subarray(-4)], [0, 3, 4, 255]);
+	await binary.delete();
+
+	const dismissed = body.evaluate(() => tome.offerDownload("seats.csv", new Blob(["seat,position\n1,window"])));
+	await review.getByRole("button", { name: "Dismiss download" }).click();
+	assert.equal(await dismissed, false);
+	assert.equal(await body.evaluate(() => tome.offerDownload("seats.json", 4)), false);
+	assert.equal(downloads.length, 2);
+}
+
+async function checkWidgetActions(page, frame, chat, server, faux) {
+	const body = frame.locator("body");
+	await body.evaluate(() => {
+		window.calls = [];
+		window.unregister = tome.registerAction("double", { input: "number", output: "number" }, (value) => {
+			window.calls.push(value);
+			return 2 * value;
+		});
+	});
+	const button = (name) => page.getByRole("button", { name, exact: true });
+	const packet = (action) =>
+		page.waitForResponse(
+			(res) => res.url().endsWith("/widget/actions") && res.request().postDataJSON().action === action,
+		);
+	const activate = () => Promise.all([packet("enable"), button("Enable widget actions").click()]);
+	const access = { enabledTools: ["write", "send_file", "codemode", "widget_action"] };
+	await server.db.updateAgent("agent-tome", access);
+	const [blocked] = await activate();
+	assert.equal(blocked.status(), 403);
+	await page.getByText(/Widget actions stopped/).waitFor();
+	await server.db.updateAgent(chat.agentId, access);
+	const [enabled] = await activate();
+	assert.equal(enabled.status(), 200, await enabled.text());
+	const review = page.getByRole("region", { name: "Widget action", exact: true });
+	const tool = (id, args) =>
+		fauxAssistantMessage([fauxToolCall("widget_action", args, { id })], { stopReason: "toolUse" });
+	const result = (ctx) =>
+		ctx.messages.findLast((message) => message.role === "toolResult" && message.toolName === "widget_action");
+	let listed, denied, accepted;
+	const request = { name: "double", value: 4 };
+	faux.setResponses([
+		tool("list", {}),
+		(ctx) => {
+			listed = JSON.parse(contentText(result(ctx).content));
+			request.widget = listed[0].widget;
+			return tool("decline", { request });
+		},
+		(ctx) => {
+			denied = result(ctx);
+			return tool("run", { request: { ...request, value: 6 } });
+		},
+		(ctx) => {
+			accepted = result(ctx);
+			return fauxAssistantMessage("The widget answered.");
+		},
+	]);
+	await server.runtime.sendMessage(chat.id, { content: "Try the widget twice." });
+	const input = review.getByLabel("Requested widget input");
+	await input.waitFor();
+	assert.deepEqual(listed[0].actions, [{ name: "double", input: "number", output: "number" }]);
+	assert.deepEqual(JSON.parse(await input.inputValue()), { name: "double", value: 4 });
+	await Promise.all([packet("decline"), button("Decline action").click()]);
+	await input.waitFor();
+	assert.deepEqual(JSON.parse(await input.inputValue()), { name: "double", value: 6 });
+	assert.equal(denied.isError, true);
+	assert.deepEqual(await body.evaluate(() => window.calls), []);
+	await postOffers(page, frame, ["Do not replace the current action review."]);
+	assert.equal(await page.getByRole("region", { name: "Widget suggestion" }).count(), 0);
+	await button("Run action").click();
+	await page.getByText("The widget answered.", { exact: true }).first().waitFor();
+	assert.equal(accepted.isError, false);
+	assert.deepEqual(JSON.parse(contentText(accepted.content)), { name: "double", value: 12 });
+	assert.deepEqual(await body.evaluate(() => window.calls), [6]);
+
+	const { widget } = request;
+	const inspect = (read) => tool(`see-${read}`, { request: { widget, read } });
+	const read = (ctx) => JSON.parse(contentText(result(ctx).content));
+	const edits = [["set", ["seats"], 3]];
+	let display, saved, changed, withheld;
+	await body.evaluate(() => window.dispatchEvent(new ErrorEvent("error", { message: "Seat selection incomplete" })));
+	faux.setResponses([
+		inspect("display"),
+		(ctx) => {
+			display = read(ctx);
+			return inspect("state");
+		},
+		(ctx) => {
+			saved = read(ctx);
+			return inspect("source");
+		},
+		(ctx) => {
+			withheld = result(ctx);
+			return tool("change", { request: { widget, revision: saved.revision, edits: JSON.stringify(edits) } });
+		},
+		(ctx) => {
+			changed = read(ctx);
+			return fauxAssistantMessage("Saved the selection.");
+		},
+	]);
+	await server.runtime.sendMessage(chat.id, { content: "Check that widget and add a seat." });
+	const approve = async (label, name = "Send to agent") => {
+		await review.getByText(label, { exact: true }).waitFor();
+		const text = await input.inputValue();
+		await input.evaluate((el) => {
+			el.scrollTop = el.scrollHeight;
+		});
+		await review.getByRole("button", { name, exact: true }).click();
+		return JSON.parse(text);
+	};
+	const report = await approve("Share this view’s size and recent errors with the agent?");
+	assert.ok(report.width > 0 && report.height > 0);
+	assert.match(report.errors.at(-1), /Seat selection incomplete/);
+	const previous = await approve("Share this saved widget data with the agent?");
+	assert.deepEqual(display, report);
+	assert.deepEqual(JSON.parse(previous.text), { seats: 2 });
+	const source = await approve("Share this widget source with the agent?", "Decline action");
+	assert.ok(source.text.includes("Choose a plan"));
+	assert.deepEqual(saved, previous);
+	const proposal = await approve("This will update the saved data for everyone using this widget.", "Save changes");
+	assert.deepEqual(proposal, { revision: 1, edits });
+	assert.equal(withheld.isError, true);
+	await page.getByText("Saved the selection.", { exact: true }).first().waitFor();
+	assert.deepEqual(changed, { revision: 2 });
+	const [stopped] = await Promise.all([packet("stop"), body.evaluate(() => window.unregister())]);
+	assert.equal(stopped.status(), 200);
+	assert.equal(await button("Disable widget actions").count(), 0);
+	await page.getByText("New changes saved. Reload to see them.").waitFor();
+	await button("Reload").click();
+	await page.getByText("Saved · 2", { exact: true }).waitFor();
+	await frame.getByText("function", { exact: true }).waitFor();
 }
 
 async function postOffers(page, frame, values) {
@@ -285,4 +494,143 @@ export async function checkWidgetDraftIsolation({ page, server, faux }) {
 	]);
 	await visitPage(page, `${server.url}/`);
 	await page.frameLocator('iframe[title="Installed plan widget"]').getByText("undefined", { exact: true }).waitFor();
+}
+
+export async function checkWidgetCollaboration(browser, server, faux) {
+	const page = await browser.newPage({ viewport: { width: 1260, height: 824 } });
+	const guest = await browser.newPage({ ignoreHTTPSErrors: true, viewport: { width: 375, height: 812 } });
+	const errors = [];
+	for (const tab of [page, guest]) {
+		tab.setDefaultTimeout(9000);
+		tab.on("pageerror", (error) => errors.push(error.message));
+	}
+	const button = (tab, name) => tab.getByRole("button", { name, exact: true });
+	const frame = (tab) => tab.frameLocator('iframe[title="Plan chooser widget"]');
+	try {
+		await server.db.updateAgent("agent-tome", {
+			toolPolicy: "auto_approve",
+			enabledTools: ["write", "codemode", "send_file"],
+		});
+		const { chat } = await savedWidget({ page, server, faux });
+		const request = async (suffix = "", method = "GET", body) => {
+			const res = await fetch(`${server.url}/api/channels/${chat.id}/sharing${suffix}`, {
+				method,
+				body: JSON.stringify(body),
+				headers: { "x-tome-token": server.token, "content-type": "application/json" },
+			});
+			assert.ok(res.ok, `${method} ${suffix} ${res.status}`);
+			return res.json();
+		};
+		const { url } = await request("", "POST", { name: "Remy", role: "collaborator" });
+		const member = new URL(url).pathname.split("/").at(-1);
+		const choice = (await request()).resources.find((r) => r.extension === "attachments");
+		assert.ok(choice);
+		const grant = `/members/${member}/resources/attachments/${choice.id}`;
+		await request(grant, "PUT", { access: "edit" });
+		await page.getByLabel("Message", { exact: true }).fill("Private owner text");
+		await button(page, "Preview plans.html").click();
+		await button(page, "Work together").click();
+		await frame(page).getByText("function", { exact: true }).waitFor();
+		await guest.goto(url);
+		await button(guest, "Join discussion").click();
+		const open = button(guest, `Run ${choice.title}`);
+		await open.waitFor();
+		assert.equal(await guest.locator("iframe").count(), 0);
+		await guest.route("**/resources/attachments/*/widget", (route) => route.fulfill({ status: 503 }), { times: 1 });
+		await open.click();
+		const stopped = guest.getByRole("alert").filter({ hasText: "The widget stopped" });
+		await stopped.waitFor();
+		assert.equal(await guest.locator("iframe").count(), 0);
+		await stopped.getByRole("button", { name: "Reload" }).click();
+		await frame(guest).getByText("undefined", { exact: true }).waitFor();
+		assert.equal(
+			await frame(guest)
+				.locator("body")
+				.evaluate(() => "offerDownload" in tome || "registerAction" in tome),
+			false,
+		);
+		await guest.getByLabel("People in this widget").getByText("Owner").waitFor();
+		await page.getByLabel("People in this widget").getByText("Remy").waitFor();
+		await frame(guest)
+			.locator("body")
+			.evaluate(() => {
+				const view = document.createElement("div");
+				view.id = "watched";
+				document.body.append(view);
+				window.tome.watch(({ state, people }) => {
+					view.textContent = JSON.stringify({ state, people });
+				});
+				window.tome.setPresence({ data: { seat: "A" }, selection: "window" });
+			});
+		await frame(guest).getByRole("button", { name: "Save selection" }).hover();
+		await page.locator("[data-widget-cursor]").waitFor();
+		await frame(page)
+			.locator("body")
+			.evaluate(() => {
+				const output = document.createElement("p");
+				document.body.append(output);
+				const stop = window.tome.watch(({ people }) => {
+					output.textContent = people.find((p) => p.name === "Remy")?.presence.data?.seat || "";
+				});
+				if (typeof stop !== "function") throw Error("Missing unsubscribe");
+			});
+		await frame(page).getByText("A", { exact: true }).waitFor();
+		await frame(page)
+			.locator("body")
+			.evaluate(() => {
+				window.beforeMovement = tome.state;
+			});
+		await frame(guest)
+			.locator("body")
+			.evaluate(() => {
+				tome.setPresence({ data: { seat: "B", caption: "é".repeat(2000) } });
+			});
+		await frame(page).getByText("B", { exact: true }).waitFor();
+		assert.equal(
+			await frame(page)
+				.locator("body")
+				.evaluate(() => tome.state === window.beforeMovement),
+			true,
+		);
+		await frame(page).getByRole("button", { name: "Save selection" }).click();
+		await frame(guest).locator("#watched").filter({ hasText: '"seats":2' }).waitFor();
+		await frame(page).getByRole("button", { name: "Suggest this message" }).click();
+		await page.getByRole("region", { name: "Widget suggestion" }).waitFor();
+		assert.doesNotMatch(
+			await frame(guest).locator("#watched").textContent(),
+			/Private owner|flexible plan|token|sessionHash/,
+		);
+		assert.equal(await page.getByLabel("Message", { exact: true }).inputValue(), "Private owner text");
+		assert.ok(
+			await frame(guest)
+				.locator("body")
+				.evaluate(() => window.tome.save({ seats: 5 })),
+		);
+		await page.getByText("Saved · 2", { exact: true }).waitFor();
+		const saves = await frame(guest)
+			.locator("body")
+			.evaluate(() => Promise.all([6, 7, 8, 9].map((seats) => window.tome.save({ seats }))));
+		assert.deepEqual(saves, [true, true, true, true]);
+		await page.getByText("Saved · 6", { exact: true }).waitFor();
+		await frame(guest).locator("#watched").filter({ hasText: '"seats":9' }).waitFor();
+		await request(grant, "PUT", { access: "read" });
+		await guest.locator("iframe").waitFor({ state: "detached" });
+		await page.locator("iframe").waitFor({ state: "detached" });
+		await open.click();
+		await frame(guest).getByText("undefined", { exact: true }).waitFor();
+		assert.equal(
+			await frame(guest)
+				.locator("body")
+				.evaluate(() => window.tome.save({ seats: 9 })),
+			false,
+		);
+		await request(grant, "DELETE");
+		await guest.locator("iframe").waitFor({ state: "detached" });
+		assert.deepEqual(errors, []);
+		await collectPage(page);
+		await collectPage(guest);
+	} finally {
+		await page.close();
+		await guest.close();
+	}
 }

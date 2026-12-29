@@ -1,5 +1,5 @@
 import type { AuthOperationOptions, Credential, CredentialInfo, CredentialStore } from "@tome/ai";
-import type { SqliteDatabase } from "@tome/spine/sqlite";
+import type { SqliteDatabase } from "@tome/kit/sqlite";
 import { keyFingerprint, openWorkspaceKey } from "./workspace-key.js";
 import { SecretBox } from "../security.js";
 import { Type } from "typebox";

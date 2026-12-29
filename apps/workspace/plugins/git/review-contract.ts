@@ -1,3 +1,4 @@
+import type { StructuredPatchHunk } from "diff";
 import { Type, type Static } from "typebox";
 
 const commit = Type.String({ pattern: "^(?:[a-f0-9]{40}|[a-f0-9]{64})$" });
@@ -11,15 +12,27 @@ export const ReviewSelectionSchema = Type.Union([
 	Type.Object({ kind: Type.Literal("working"), snapshot, staged: Type.Boolean() }, { additionalProperties: false }),
 ]);
 export type ReviewSelection = Static<typeof ReviewSelectionSchema>;
+export const ReviewLineSchema = Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER });
 const ReviewAnchorSchema = Type.Object(
 	{
 		side: Type.Union([Type.Literal("old"), Type.Literal("new")]),
-		line: Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER }),
+		line: ReviewLineSchema,
+		endLine: Type.Optional(ReviewLineSchema),
 	},
 	{ additionalProperties: false },
 );
 export type ReviewAnchor = Static<typeof ReviewAnchorSchema>;
-const post = Type.Object({ id, body, at: Type.Integer() });
+
+export function reviewHunk(hunks: readonly StructuredPatchHunk[], { side, line }: ReviewAnchor) {
+	for (const hunk of hunks) {
+		const start = side === "old" ? hunk.oldStart : hunk.newStart;
+		const end = start + (side === "old" ? hunk.oldLines : hunk.newLines) - 1;
+		if (line >= start && line <= end) return { hunk, start, end };
+	}
+	return undefined;
+}
+
+const post = Type.Object({ id, body, at: Type.Integer(), author: Type.Optional(Type.Literal("agent")) });
 export const ReviewThreadSchema = Type.Object({
 	id,
 	anchor: ReviewAnchorSchema,
@@ -54,7 +67,18 @@ export const ReviewHistorySchema = Type.Array(
 		total: Type.Integer(),
 	}),
 );
+const SendReviewSchema = Type.Object(
+	{
+		kind: Type.Literal("send"),
+		requestId: id,
+		review: id,
+		threads: Type.Array(Type.Object({ id, version }, { additionalProperties: false }), { minItems: 1, maxItems: 32 }),
+	},
+	{ additionalProperties: false },
+);
+export type SendReview = Static<typeof SendReviewSchema>;
 export const ReviewActionSchema = Type.Union([
+	SendReviewSchema,
 	Type.Object(
 		{
 			kind: Type.Literal("comment"),

@@ -1,7 +1,7 @@
-import { createClient } from "@tome/spine/client";
+import { createClient } from "@tome/kit/client";
 import { clearSessionToken, ensureSessionToken } from "./session-token.js";
 
-export { successResponse } from "@tome/spine/protocol";
+export { successResponse } from "@tome/kit/protocol";
 
 export const { requestJson, requestData } = createClient({
 	async authorize(headers) {

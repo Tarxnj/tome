@@ -8,7 +8,23 @@ Choose **tome → Agent settings → Manage tools**. In a conversation, `/tools`
 
 ## Install from GitHub
 
-Use a Linux or macOS user account with Git, npm and [Node.js 22.19 or later](../../../docs/install.md#nodejs-versions). Node 26 requires 26.15.1 or later. The installer builds the browser workspace and local host. On Linux, it also builds the native app with Cargo and adds an app menu entry. [Install the build tools](#prerequisites-linux) first. The first native build can take several minutes. Use the [source workflow](../README.md) on Windows. The workspace terminal there uses Command Prompt with standard input and output. Interactive programs that need a resizable pseudoterminal require a Linux or macOS host.
+Use a regular account with Git, npm and [Node.js 22.19 or later](../../../docs/install.md#nodejs-versions). Node 26 requires 26.15.1 or later. The installer builds the local host and browser workspace. For the desktop window, install Rust with Cargo and the build tools for your system. Allow several minutes for the first build. For the browser alone use `--web` on Linux and macOS or `-Web` on Windows.
+
+### Install on Windows
+
+For the desktop app, install the MSVC Rust toolchain, Visual Studio Build Tools with **Desktop development with C++** and the Windows SDK, and Microsoft Edge WebView2 Runtime. In a PowerShell terminal that allows local scripts, download and [review the installer](../../../scripts/install.ps1), then run it.
+
+```powershell
+Invoke-WebRequest https://raw.githubusercontent.com/Tarxnj/tome/main/scripts/install.ps1 -OutFile .\install-tome.ps1
+Get-Content .\install-tome.ps1
+.\install-tome.ps1
+```
+
+Use `.\install-tome.ps1 -Web` for the browser alone. Open **tome** from Start or use `& "$env:LOCALAPPDATA\tome\bin\tome.cmd" --open`. Add `%LOCALAPPDATA%\tome\bin` to your user PATH to use `tome` from another terminal. The installation stores its active version in `%LOCALAPPDATA%\tome\current.json` and its data in `%LOCALAPPDATA%\tome\data`. The workspace terminal uses Command Prompt with standard input and output. For interactive programs that require a resizable pseudoterminal, use Linux or macOS.
+
+### Install on Linux or macOS
+
+On Linux, install the [GTK and WebKitGTK prerequisites](#prerequisites-linux). On macOS, use `xcode-select --install` to add the Xcode Command Line Tools.
 
 [Review the installer](../../../scripts/install.sh) and use curl to run it as your normal user. It downloads the current `main` branch into a temporary directory.
 
@@ -16,11 +32,11 @@ Use a Linux or macOS user account with Git, npm and [Node.js 22.19 or later](../
 curl -fsSL https://raw.githubusercontent.com/Tarxnj/tome/main/scripts/install.sh | sh
 ```
 
-Watch the current step and elapsed time in an interactive terminal. The desktop and workspace build in parallel on Linux. tome checks the command before creating the launchers. Redirecting output or setting `NO_COLOR=1` gives you plain progress lines.
+Watch the current step and elapsed time in an interactive terminal. The desktop and workspace build in parallel. tome checks the command before creating the launchers. Redirecting output or setting `NO_COLOR=1` gives you plain progress lines.
 
 If **Getting source** fails, check your connection to GitHub. If **Preparing source** or a build command fails, the installer prints the path to a private temporary log. Check the log before sharing any of it. Successful steps remove their logs. For the full output, run `curl -fsSL https://raw.githubusercontent.com/Tarxnj/tome/main/scripts/install.sh | TOME_INSTALL_VERBOSE=1 sh`. This prints build output directly without saving a separate log.
 
-On Linux open **tome** from the app menu or run `~/.local/bin/tome-desktop`. On macOS run `~/.local/bin/tome --open`. [Connect a model](desktop.md#try-a-first-task) on first use. The installer leaves background startup off until you [turn it on](#run-the-host-in-the-background).
+Open **tome** from the app menu on Linux or from `~/Applications` on macOS. Both also accept `~/.local/bin/tome-desktop`. [Connect a model](desktop.md#try-a-first-task) on first use. The installer leaves background startup off until you [turn it on](#run-the-host-in-the-background).
 
 For a Linux server or a browser-only workspace, skip the Rust and GTK build with this command.
 
@@ -29,7 +45,7 @@ curl -fsSL https://raw.githubusercontent.com/Tarxnj/tome/main/scripts/install.sh
 "$HOME/.local/bin/tome" --open
 ```
 
-To inspect the full source first, clone `https://github.com/Tarxnj/tome.git` and run `npm run install:app` from the checkout. Both paths use committed files and the dependency lockfile. After building, the installer removes development dependencies and keeps the committed lockfile unchanged. Only the one-line installer removes its temporary checkout. The launcher at `~/.local/bin/tome` follows the active release in `~/.local/share/tome`. Add `~/.local/bin` to your PATH to use the short commands. Managed app data lives in `~/.local/share/tome/data`. A standalone source checkout defaults to `~/.tome-workspace`. Neither mode moves the other's files.
+To inspect the full source first, clone `https://github.com/Tarxnj/tome.git` and run `npm run install:app` from the checkout. Both paths use committed files and the dependency lockfile. After building, the installer removes development dependencies and keeps the committed lockfile unchanged. Only the one-line installer removes its temporary checkout. On Linux and macOS the launcher at `~/.local/bin/tome` follows the active release in `~/.local/share/tome`. Add `~/.local/bin` to your PATH to use the short commands. Managed app data lives in `~/.local/share/tome/data`. A standalone source checkout defaults to `~/.tome-workspace`. Neither mode moves the other's files.
 
 If another program uses the `tome` command, run `type -a tome` to see which executable your shell selects. Use `"$HOME/.local/bin/tome" status` for a managed installation or `npm exec --no -- tome status` from a built checkout. The installer refuses to overwrite an existing command or app shortcut. A managed Linux desktop install adds `~/.local/bin/tome-desktop` and `tome.desktop` under the user applications directory. Use `npm run install:app -- --web` from a checkout to skip these launchers.
 
@@ -45,9 +61,9 @@ A paired phone chooses folders on the host. A guest invitation does not grant ac
 
 ### Restart, update or remove
 
-Before updating, finish active work. For a managed Linux desktop install, turn off **Keep running in background** if enabled and close the window. If you might need to [roll back](#roll-back-a-managed-update), save the old source and data first.
+Before updating, finish active work. Turn off **Keep running in background** on a managed Linux desktop if enabled and close the window. [Keep a pre-update copy](#roll-back-a-managed-update) in case the new host migrates the database.
 
-Run `~/.local/bin/tome update` in a terminal. Updates build the window and host together before switching versions. Reopen **tome** afterward and turn background startup back on if needed. An uninstall removes the managed desktop command and menu shortcut too. To switch between web-only and desktop installs, use `tome uninstall` to keep the data, then reinstall with the desired command.
+Run `tome update` in a terminal using your installation's command directory. Updates build the host, interface and any installed desktop window together. Reopen **tome** afterward and turn background startup back on if needed. To switch between web-only and desktop installs, run `tome uninstall` to keep the data, then reinstall with the desired command.
 
 In a managed session started in an interactive terminal, open **Settings → Data & Backup → Manage installation** on the host. Choose an action, then select **Review in terminal**. Check the operation and data path in the original terminal. Type the displayed phrase within 60 seconds to confirm or press Enter alone to cancel. Approval closes the host and disconnects other devices. To check the running host, run `tome status`. Run `tome restart` in a second terminal to request a restart. Both commands accept `--port <number>`. Confirm the restart in the original host terminal.
 
@@ -59,11 +75,12 @@ The installer checks the new CLI with `--help` before switching releases. If you
 | --------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Restart tome                | `tome restart`            | Requests a restart of a running managed host.                                                                                                      |
 | Restart to update           | `tome update`             | Settings restarts after building the original repository's default branch. Use the standalone command with a stopped host, then run `tome --open`. |
-| Remove app only             | `tome uninstall`          | Removes the managed release and launcher. Reinstall to use the same data.                                                                          |
-| Remove and keep a backup    | `tome uninstall --backup` | Moves the complete managed data directory to a private local folder under `~/.local/share/tome/saved-…/data`. The terminal prints the path.        |
+| Roll back update            | `tome rollback`           | Returns to the previous verified build if the database schema still matches.                                                                       |
+| Remove app only             | `tome uninstall`          | Removes both managed builds and the launcher. Reinstall to use the same data.                                                                      |
+| Remove and keep a backup    | `tome uninstall --backup` | Moves the complete managed data directory to a private local folder under `saved-…/data` in the installation folder. The terminal prints the path. |
 | Remove and erase local data | `tome uninstall --erase`  | Permanently removes the active managed data folder, including keys, local snapshots, attachments and managed workspaces.                           |
 
-When the key is in the system keychain, unlock that store before choosing backup or erase. Keeping the data in place also keeps its keychain entry. A saved folder includes the key. Anyone who can read it may be able to use saved credentials. Move a protected copy off the computer for disaster recovery. To use a saved folder again, reinstall, stop tome, keep the new data directory separately and move the saved `data` folder back into `~/.local/share/tome` before starting tome. Keep the hidden files. Never merge two active database directories.
+When the key is in the system keychain, unlock that store before choosing backup or erase. Keeping the data in place also keeps its keychain entry. A saved folder includes the key. Anyone who can read it may be able to use saved credentials. Move a protected copy off the computer for disaster recovery. To use a saved folder again, reinstall, stop tome, keep the new data directory separately and move the saved `data` folder back into the installation folder before starting tome. Keep the hidden files. Never merge two active database directories.
 
 The managed Linux launcher keeps its WebKit cookies, site data and cache in `data/desktop-webview`. Removing only the app preserves this folder. Saving the installation moves it with your other private data. Erasing the installation deletes it. Workspace copies omit it.
 
@@ -71,15 +88,15 @@ These commands leave external projects, custom data directories, previous saved 
 
 ### Roll back a managed update
 
-A successful switch removes the old build. Older hosts reject newer database schemas. [Migration 25](../src/storage/workspace-schema.ts) adds chat search text and an index for recent attachments. Migration 26 tracks pending device confirmations.
+With the host stopped, run `tome rollback` and confirm in the terminal. Reopen tome. A rollback switches the two builds and keeps your current data. A later successful upgrade replaces the saved build.
 
-Before updating, run `git -C "$HOME/.local/share/tome/current" rev-parse HEAD` and keep a separate source checkout at that commit. Stop the host and other writers. Back up the entire `~/.local/share/tome/data` folder privately, including hidden files such as `.tome-data`. Preserve file permissions. [Export the workspace key](credential-storage.md#before-switching) separately if you use the system keychain.
+Check `tome --help` before updating. If it omits `rollback`, that installer removes the previous build on success. Keep a copy of the original checkout with your backup. Updates made with an installer that supports rollback retain one previous build.
 
-To return to the previous version after the switch, follow these steps.
+Before upgrading, save a complete private copy of the stopped installation’s `data` folder. Include hidden files such as `.tome-data` and preserve file permissions. [Export the workspace key](credential-storage.md#before-switching) separately if you use a system keychain. Keep an independent copy of any external project folders.
 
-1. Disable the background service if enabled and stop the host. Run `tome uninstall --backup` and keep the newer backup separate.
-2. Restore the complete pre-update `data` folder to its original path. Run `npm run install:app` from the old checkout. Add `-- --web` for a browser-only installation.
-3. If the restored key file contains a keychain reference, [recover the exported key](credential-storage.md#if-the-host-cannot-unlock-the-key) before starting the host.
+The installer checks the previous build’s recorded files, tests its CLI and compares database schemas and migration records for the host and additional owners. It refuses a rollback if any of these checks fail. The inventory detects local changes. It cannot authenticate the original source or prove that changed data is readable by older code.
+
+If the new version migrated a database, stop all writers, save the current data separately and restore the complete pre-update `data` folder before trying again. If its key file contains a keychain reference, [recover the exported key](credential-storage.md#if-the-host-cannot-unlock-the-key) before starting the host. A fresh installation has no rollback target.
 
 ## Data and backup
 
@@ -87,10 +104,11 @@ For encrypted revisions of the workspace, follow [Set up automatic backups](reco
 
 The host reads and writes one data directory at a time. The project folder only controls where the agent works.
 
-| How you start tome                        | Default data directory     |
-| ----------------------------------------- | -------------------------- |
-| Installed desktop launcher or managed CLI | `~/.local/share/tome/data` |
-| Directly from a source checkout           | `~/.tome-workspace`        |
+| How you start tome                  | Default data directory     |
+| ----------------------------------- | -------------------------- |
+| Managed Linux or macOS installation | `~/.local/share/tome/data` |
+| Managed Windows installation        | `%LOCALAPPDATA%\tome\data` |
+| Directly from a source checkout     | `~/.tome-workspace`        |
 
 `--data-dir` overrides `TOME_DATA_DIR`. Either takes precedence over the default. An empty chat list after switching launchers can mean the host opened another folder. Check the directory and port before importing anything. For a move, use [Copy a stopped workspace](#copy-a-stopped-workspace). In system keychain mode the file beside the database is only a reference. See [credential storage and key export](credential-storage.md).
 
@@ -116,6 +134,8 @@ Use a dedicated folder for `--data-dir`, such as `~/.tome-workspace`. tome keeps
 
 | Flag                       | Env var                     | Default                         | Description                                                                                                                            |
 | -------------------------- | --------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `--policy-file <path>`     | `TOME_POLICY_FILE`          | unset                           | Absolute path to shared settings and locks                                                                                             |
+| `--shortcuts-file <path>`  | `TOME_SHORTCUTS_FILE`       | unset                           | Absolute path to installation shortcut defaults                                                                                        |
 | `--port <n>`               | `TOME_PORT`                 | `4188`                          | Loopback HTTP/WebSocket port                                                                                                           |
 | `--data-dir <path>`        | `TOME_DATA_DIR`             | [By launcher](#data-and-backup) | SQLite, master key, attachments and managed workspaces                                                                                 |
 | `--open`                   | -                           | `false`                         | Open the host in your browser. If launch fails, the host stays running. Open the address printed in the terminal.                      |
@@ -128,13 +148,51 @@ Use a dedicated folder for `--data-dir`, such as `~/.tome-workspace`. tome keeps
 | `--isolate-workspaces`     | `TOME_ISOLATE_WORKSPACES=1` | off for new hosts               | On Linux, enable workers with separate chat folders and terminals. The choice persists for this data directory.                        |
 | `--watch-extensions`       | `TOME_WATCH_EXTENSIONS=1`   | off                             | Reload configured entries and their relative ESM imports on file changes.                                                              |
 
+### Manage several installations
+
+An administrator can distribute one read-only JSON file to multiple hosts. Use UTF-8 and keep each policy or shortcuts file at or below 128 KiB. Set `TOME_POLICY_FILE` or pass `--policy-file /etc/tome/policy.json` on each host. Set the same environment for any service that starts the host. Keep write access outside the workspace and the host account. An optional `--shortcuts-file` supplies [installation defaults](desktop.md#share-shortcut-choices).
+
+```json
+{
+	"version": 1,
+	"label": "Studio",
+	"scopes": {
+		"workspace": {
+			"defaults": { "conversationView": "compact" },
+			"locks": { "askFirst": true }
+		},
+		"plugin:approvals": {
+			"defaults": { "maxAuditRows": 100 },
+			"locks": { "allowAuditExport": false }
+		},
+		"shortcuts": {
+			"locks": { "palette": "Alt+G" }
+		}
+	}
+}
+```
+
+Available workspace fields are `userName`, `theme`, `conversationView`, `askFirst`, `codeSeconds` and `codeMemoryMiB`. See the [Code Mode limits](connections-and-skills.md#code-mode) for allowed values. Workspace paths and provider credentials stay local. Locks take priority over personal settings, policy defaults, installation defaults and built-in values, in that order. Existing preferences count as personal when upgrading. Settings introduced by the upgrade follow policy defaults until you choose a value. Locking `askFirst` to true requires an individual decision for tools outside the read-only set, including in chats set to auto-approve. Ordinary denials still apply. These settings govern this host. They do not restrict programs run directly under the same OS account.
+
+Use `plugin:<name>` for [declared host plugin settings](app-extensions.md#declare-managed-settings). In this example, **Activity** shows up to 100 rows unless the user sets another limit. The host refuses CSV exports while the lock is active. The built-in `approvals` plugin accepts `maxAuditRows` from 1 to 1,000 and a boolean `allowAuditExport`. These settings affect activity responses and exports. Stored events remain intact.
+
+**Settings → Preferences → Plugin settings** shows the current values. The local owner or a phone with workspace administration can change unlocked fields. Choose **Use default** to clear a personal choice. Removing a lock restores an earlier personal choice if one exists.
+
+Replace files atomically. The host checks for updates every second. In **Settings → Preferences** or **Keyboard shortcuts**, choose **Reload managed settings** to check immediately. A malformed replacement keeps the last valid settings and displays a warning. A missing or invalid file at startup stops the host. To remove locks, supply a valid document with an empty `scopes` object.
+
+The host sends the workspace rules from its last accepted policy to each local session worker and forwards updates to running workers. Shortcut bindings stay on the host. Private workspace folders need no access to the policy or shortcut files.
+
 ## Use the terminal
 
 Start the host once. Use another terminal for messages. If a desktop host is already listening, use its port. These commands also work from a built checkout without installing a launcher.
 
 Run `tome tui` in an interactive terminal to follow a conversation on this host. Use `tome tui --chat ID` to open an existing chat. Use `--agent ID` or `--read-only` to start a new one. The screen refreshes about once a second and shows recent messages, active tools, subagents and requests for approval. Review approvals in the workspace.
 
-Type `/chats` and start typing to filter recent conversations. Use ↑ and ↓ to move, Enter to open or Esc to return. Use `/tasks` to see active work and each conversation’s full ID, even in a narrow terminal. Use `/open ID` to select one, `/back` to return or `/new` to start another. Press Page Up and Page Down to scroll. Ctrl+U clears the input. Type `/stop` to stop the displayed turn. If it has finished, a newer turn keeps running. Use `/quit` or Ctrl+C to leave work running. Type `/help` for the full list.
+Start a command with `/` and press Tab to see matching commands. For `/open ID`, type `/op` and press Tab. Type part of the ID and press Tab again to extend it to the common prefix of matching chat IDs. Enter opens the selected chat. In a terminal reporting `TERM=xterm-kitty`, Shift+Enter inserts a line and holding Enter down sends the message once. Releasing a key leaves the draft alone. Type `/help` for the full list.
+
+- Type `/chats` and start typing to filter recent conversations. Use ↑ and ↓ to move, Enter to open or Esc to return. Use `/tasks` to see active work and each conversation’s full ID, even in a narrow terminal. Use `/back` to return or `/new` to start another chat.
+- Press Page Up and Page Down to scroll. Hold Shift while pressing an arrow key to select text. Type or paste to replace it. Ctrl+O adds a line, Ctrl+U clears the input and Ctrl+Z undoes an edit.
+- Type `/stop` to stop the displayed turn. If it has finished, a newer turn keeps running. Use `/quit` or Ctrl+C to leave work running.
 
 After a connection error, check the conversation. Resubmitting the same line immediately in the same terminal reuses its request ID. Closing the terminal drops this retry information.
 
@@ -185,10 +243,11 @@ To keep shell and browser tools out of this host’s model registry, start it wi
 | `manuals`         | [Guide and API lookup](model-context.md#ask-tome-to-look-up-a-guide) with `lookup_docs`                                                 |
 | `models`          | [Specialist models](providers-and-auth.md#generate-images-and-classify-information) with `list_models`, `generate_image` and `classify` |
 | `documents`       | [Live documents](sharing.md#edit-a-document-together) with `read_document`, `create_document` and `edit_document`                       |
+| `widgets`         | [Owner-reviewed actions](ui-extensions.md#register-an-action-for-the-agent) in running chat widgets with `widget_action`                |
 | `history`         | Private conversation search with `search_history`                                                                                       |
 | `files`           | Workspace reads, searches, edits, file sharing, project instructions and file mentions                                                  |
 | `shell`           | Single workspace commands                                                                                                               |
-| `terminals`       | [Named tmux sessions](app-extensions.md#work-on-a-project) scoped to one chat                                                           |
+| `terminals`       | [Named terminal sessions](app-extensions.md#work-on-a-project) scoped to one chat                                                       |
 | `machines`        | [Commands over OpenSSH](app-extensions.md#run-a-command-on-another-machine) on configured aliases                                       |
 | `connections`     | MCP tools and remote A2A calls. Calling an agent also requires delegation                                                               |
 | `browser`, `web`  | Interactive browser control and URL fetching, respectively                                                                              |
@@ -240,7 +299,7 @@ If you normally load modules, keep the same `--extension` arguments. Desktop, CL
 
 A session worker handles one tome conversation, including its tool steps and compaction. A subagent has a separate conversation and can run in a different process. Up to four workers run concurrently to bound memory use. Additional chats stay in SQLite until a slot opens. A worker that has no runnable work for about three seconds can exit. An approval, timer or child completion can wake the chat later. The host keeps the browser and connected apps open and handles account renewal. It also runs jobs with no conversation ID.
 
-Each local worker has 30 seconds to load extensions and initialize the runtime. The host stops an unready process and gives waiting chats a turn before retrying that conversation. A ready worker can run a longer model request.
+Each local worker has 30 seconds to load extensions and initialize the runtime. After startup, the host checks the worker every 30 seconds. The host stops a worker that misses startup or leaves two consecutive checks unanswered. Waiting chats get a turn before the host retries that conversation. A long model request can continue while the worker answers these checks.
 
 If a worker dies, the host starts a replacement for pending work. A previous lease can take about five seconds to expire. tome retries eligible work and reports an interrupted unsafe tool as uncertain. Check the external result before trying that action again. [Recovery after a host restart](#resume-work-after-a-power-outage) still requires the host to start.
 
@@ -312,7 +371,9 @@ The `tome background disable` command stops and removes the service. It keeps yo
 
 Linux uses a systemd user unit named `run.tome.host.service`. macOS uses the `run.tome.host` login agent. Login services need a user session. For unattended Linux startup, configure lingering for the service account or use the [dedicated host guide](hosting.md). Windows requires a separately managed host.
 
-Enable captures the Node executable, PATH, the SQLite sync setting, selected phone and relay paths, the optional named tunnel token file path, phone origin and port, sharing and worker flags. Use absolute paths and keep certificate keys private. It excludes account credentials. Disable and enable again to change settings. For extra startup options use the manual unit below. A service cannot resume work on a powered-off machine.
+The service saves the Node executable, PATH, the SQLite sync setting, selected phone and relay paths, the optional named tunnel token file path, phone origin and port, sharing and worker flags. Use absolute paths and keep certificate keys private. It excludes account credentials. Disable and enable again to change settings. For extra startup options use the manual unit below. A service cannot resume work on a powered-off machine.
+
+For [managed settings](#manage-several-installations), set `TOME_POLICY_FILE` and `TOME_SHORTCUTS_FILE` as needed before running `tome background enable`. Enabling background startup in Settings saves the active paths, including any command-line overrides.
 
 The login service also saves `TOME_OUTBOX_FILE` for [delivery](background-tasks.md#optional-delivery-to-another-service), `TOME_BACKUP_DIR` for [daily backups](hosting.md), and `TOME_MACHINE_GATEWAY` for [machine enrollment](machines.md). Use a separate private backup directory that is available at login.
 
@@ -432,7 +493,7 @@ The command verifies the database and references to local projects and attachmen
 
 ## Tauri 2 Desktop App
 
-tome Desktop opens the workspace in a native window. The [Linux installer](#install-from-github) builds it automatically. Follow the manual build steps below only for a standalone checkout.
+tome Desktop opens the workspace in a native window. The [source installer](#install-from-github) builds it automatically. Follow the manual build steps below only for a standalone checkout.
 
 ### Prerequisites (Linux)
 
@@ -465,22 +526,22 @@ For a [local updater rehearsal](local-verification.md#phone-and-desktop), run `n
 
 Ordinary builds never poll a release server. For a packaged distribution, use a protected signing key and a release feed that you operate. Set `TOME_UPDATE_FEED` to the HTTPS manifest URL and `TOME_UPDATE_PUBKEY` to the public key contents at compile time. Supply `TAURI_SIGNING_PRIVATE_KEY` and the signing password through the release environment only. Never place them in the app, the feed or Git.
 
-Build the workspace first. For a Linux AppImage, put a version-signing Tauri 2 CLI (`tauri`) on PATH. Use a clean build directory and an HTTPS feed ending in `/latest.json`. Run from the repository root with the signing environment already set.
+Build the workspace first. On each target OS, use a Tauri 2 CLI that supports signing the release version. Put `tauri` on PATH on Linux or macOS. On Windows use `cargo tauri`, or specify the absolute path to the JavaScript CLI in `TOME_TAURI_CLI`. Include the license from the bundled Node.js distribution. Set `TOME_NODE_LICENSE_FILE` if the script cannot find it. Use a clean build directory and an HTTPS feed ending in `/latest.json`. Run from the repository root with the signing environment already set.
 
 ```sh
 node apps/workspace/scripts/desktop-release.mjs 1.0.1
 ```
 
-The script passes matching public updater settings to the compiler and bundler. It packages readable copies of the icon and license notices. The source files keep their original permissions, including in a private checkout. It writes the AppImage, signature and a single-architecture `latest.json` under `release/bundle/appimage` in the Cargo target directory. The manifest expects the image beside it on the release server. Merge platform entries before publishing a shared feed. Check the release with a previous installer that already trusts your public key. The launcher looks for `TOME_SERVER_ENTRY` first, then the managed host under `~/.local/share/tome/current`, then a checkout beside the executable. A packaged launcher needs an installed host or a running local server.
+The [packaging script](../scripts/desktop-release.mjs) stages a copy of Node.js, production dependencies, built host, workspace interface, icon and notices. It starts the staged host, fetches the health endpoint and web client and checks shutdown before packaging. The build directory under `release/bundle` contains an AppImage in `appimage` on Linux, an app archive in `macos` on macOS or an NSIS installer in `nsis` on Windows. Each build produces a signature and a single-platform `latest.json` for one architecture. Sign and notarize the macOS app and sign Windows installers with the appropriate platform identities before distribution. The updater key verifies updates separately.
 
 Publish the platform artifacts first. Use their HTTPS URLs and signature file contents in the [updater manifest](https://v2.tauri.app/plugin/updater/). Publish the manifest last. Test from an older installed build on each platform. Keep the previous installer available for manual recovery. A raw Cargo binary has no packaged installer.
 
-The native window checks at startup and every six hours. It downloads a newer release, verifies the signature and the signed version and offers **Install and restart** or **Later**. Later skips that version for the current process. The desktop update covers the native window. A separately installed host and its web assets follow the [launcher update procedure](#restart-update-or-remove).
+The native window checks at startup and every six hours. It downloads a newer release, verifies the signature and the signed version and offers **Install and restart** or **Later**. Later skips that version for the current process. The update replaces the window, bundled runtime, workspace host and web client together. Separately installed hosts follow the [managed update procedure](#restart-update-or-remove).
 
 ### Runtime Behavior
 
-- The window connects to `127.0.0.1` on `TOME_PORT` (default `4188`). When the port is free the launcher looks for `TOME_SERVER_ENTRY`, the managed host under `~/.local/share/tome/current`, then a built host near its executable. Debug builds also look in the working directory.
-- When you quit, the launcher stops its foreground host. On Unix it waits up to five seconds before forcing the host to exit. The launcher also releases a host process that exits while the window is open, including after switching to background mode. A background service or a separately started host keeps running.
+- The window connects to `127.0.0.1` on `TOME_PORT` (default `4188`). When the port is free a signed bundle starts its own host. A locally built launcher looks for `TOME_SERVER_ENTRY`, the managed host under `~/.local/share/tome/current`, then a built host near its executable. Debug builds also look in the working directory.
+- When you quit, the launcher stops its foreground host. On Unix it requests termination. On Windows it closes the control pipe. It allows up to five seconds for a clean shutdown before forcing the host to exit. The launcher also releases a host process that exits while the window is open, including after switching to background mode. A background service or a separately started host keeps running.
 - The launcher waits up to 12 seconds for `/api/health` before opening the window. An existing tome host must return `ok` set to `true` and `service` set to `tome`. If startup times out, the launcher stops any host it started. Check `tome status` on the same port. If a different program uses that port, choose another `TOME_PORT`. After upgrading an older checkout, restart the host to load the new health response.
 - Clicking external `http://` or `https://` links (including OAuth sign-in pages) opens them in your default system browser while keeping local tome navigation inside the app window.
 

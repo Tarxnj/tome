@@ -96,7 +96,7 @@ type ScopeBackend = {
 };
 ```
 
-Referenced declarations: [`PostgresExecutor`](transactions.md#symbol-postgresexecutor), [`SqliteExecutor`](../../spine/sqlite/database.md#symbol-sqliteexecutor).
+Referenced declarations: [`PostgresExecutor`](transactions.md#symbol-postgresexecutor), [`SqliteExecutor`](../../kit/sqlite/database.md#symbol-sqliteexecutor).
 
 ## Symbol `ScopeHooks`
 
@@ -164,7 +164,7 @@ Referenced declarations: [`ApplicationTransactionScope`](transactions.md#symbol-
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/transactions.ts#L136).
+[Source declaration](../../../../../packages/core/src/engine/transactions.ts#L144).
 
 ```ts
 export declare function useApplicationTransactionScope(scope: ApplicationTransactionScope): ActiveScope;

@@ -63,7 +63,7 @@ function Exchanges({ path }: { path: string }) {
 					</div>
 					<p className="whitespace-pre-wrap">{item.question}</p>
 					{item.answer && (
-						<p className="whitespace-pre-wrap border-l-2 border-border pl-3 text-muted-foreground">
+						<p className="whitespace-pre-wrap border-s-2 border-border ps-3 text-muted-foreground">
 							{item.answer}
 						</p>
 					)}

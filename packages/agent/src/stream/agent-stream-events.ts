@@ -1,5 +1,5 @@
 import type { AssistantMessageEvent } from "@tome/ai";
-import type { JsonValue } from "@tome/spine/json";
+import type { JsonValue } from "@tome/kit/json";
 import type { RunSummary } from "../extensions/hooks.ts";
 import type { ToolDiagnostic } from "../tools/tool-execution.ts";
 import type { EntryRecord, SettledSubmissionRecord } from "../conversations/conversation-records.ts";

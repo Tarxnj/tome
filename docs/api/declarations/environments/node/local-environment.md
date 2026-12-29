@@ -8,7 +8,7 @@ Source: [`packages/environments/src/node/local-environment.ts`](../../../../../p
 
 Kind: class.
 
-[Source declaration](../../../../../packages/environments/src/node/local-environment.ts#L53).
+[Source declaration](../../../../../packages/environments/src/node/local-environment.ts#L55).
 
 ```ts
 export declare class NodeExecutionEnv implements ExecutionEnv {
@@ -33,6 +33,7 @@ export declare class NodeExecutionEnv implements ExecutionEnv {
 	openBinaryReader(path: string, options: {
 		noFollow?: boolean;
 	} | undefined, context: Context): Promise<Result<BinaryReader, FileError>>;
+	createFile(path: string, content: string | Uint8Array, context: Context): Promise<Result<boolean, FileError>>;
 	writeFile(path: string, content: string | Uint8Array, context: Context): Promise<Result<void, FileError>>;
 	appendFile(path: string, content: string | Uint8Array, context: Context): Promise<Result<void, FileError>>;
 	truncateFile(path: string, size: number, context: Context): Promise<Result<void, FileError>>;
@@ -70,36 +71,37 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `id` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L54) |
-| `cwd` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L55) |
-| `constructor` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L63) |
-| `absolutePath` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L89) |
-| `joinPath` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L92) |
-| `pathCaseSensitive` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L95) |
-| `readTextFile` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L98) |
-| `readBinaryFile` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L103) |
-| `openTextLineReader` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L108) |
-| `readTextLines` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L111) |
-| `openBinaryReader` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L135) |
-| `writeFile` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L142) |
-| `appendFile` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L149) |
-| `truncateFile` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L153) |
-| `flushFile` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L167) |
-| `flushDir` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L171) |
-| `renameFile` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L191) |
-| `fileInfo` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L197) |
-| `openFileSearch` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L205) |
-| `listFiles` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L213) |
-| `listDir` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L221) |
-| `openDirReader` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L240) |
-| `watch` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L243) |
-| `canonicalPath` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L262) |
-| `exists` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L266) |
-| `createDir` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L271) |
-| `remove` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L281) |
-| `createTempDir` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L291) |
-| `createTempFile` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L310) |
-| `exec` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L348) |
-| `cleanup` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L369) |
+| `id` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L56) |
+| `cwd` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L57) |
+| `constructor` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L65) |
+| `absolutePath` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L92) |
+| `joinPath` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L95) |
+| `pathCaseSensitive` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L98) |
+| `readTextFile` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L101) |
+| `readBinaryFile` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L106) |
+| `openTextLineReader` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L111) |
+| `readTextLines` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L114) |
+| `openBinaryReader` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L138) |
+| `createFile` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L145) |
+| `writeFile` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L152) |
+| `appendFile` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L159) |
+| `truncateFile` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L163) |
+| `flushFile` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L177) |
+| `flushDir` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L181) |
+| `renameFile` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L201) |
+| `fileInfo` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L207) |
+| `openFileSearch` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L215) |
+| `listFiles` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L223) |
+| `listDir` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L231) |
+| `openDirReader` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L250) |
+| `watch` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L253) |
+| `canonicalPath` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L272) |
+| `exists` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L276) |
+| `createDir` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L281) |
+| `remove` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L291) |
+| `createTempDir` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L301) |
+| `createTempFile` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L320) |
+| `exec` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L358) |
+| `cleanup` | [Source](../../../../../packages/environments/src/node/local-environment.ts#L379) |
 
-Referenced declarations: [`BinaryReader`](../filesystem.md#symbol-binaryreader), [`Context`](../../spine/context/index.md#symbol-context), [`DirReader`](../filesystem.md#symbol-dirreader), [`ExecutionEnv`](../execution-env.md#symbol-executionenv), [`ExecutionError`](../shell.md#symbol-executionerror), [`FileChange`](../filesystem.md#symbol-filechange), [`FileError`](../filesystem.md#symbol-fileerror), [`FileInfo`](../filesystem.md#symbol-fileinfo), [`FileListing`](../filesystem.md#symbol-filelisting), [`FileSearch`](../filesystem.md#symbol-filesearch), [`FileSearchOptions`](../filesystem.md#symbol-filesearchoptions), [`FileWatcher`](../filesystem.md#symbol-filewatcher), [`ListFilesOptions`](../filesystem.md#symbol-listfilesoptions), [`NodeWatchOptions`](file-watcher.md#symbol-nodewatchoptions), [`Result`](../result.md#symbol-result), [`ShellExecOptions`](../shell.md#symbol-shellexecoptions), [`ShellExecResult`](../shell.md#symbol-shellexecresult), [`TextLineReader`](../filesystem.md#symbol-textlinereader), [`WatchTarget`](../filesystem.md#symbol-watchtarget).
+Referenced declarations: [`BinaryReader`](../filesystem.md#symbol-binaryreader), [`Context`](../../kit/context/index.md#symbol-context), [`DirReader`](../filesystem.md#symbol-dirreader), [`ExecutionEnv`](../execution-env.md#symbol-executionenv), [`ExecutionError`](../shell.md#symbol-executionerror), [`FileChange`](../filesystem.md#symbol-filechange), [`FileError`](../filesystem.md#symbol-fileerror), [`FileInfo`](../filesystem.md#symbol-fileinfo), [`FileListing`](../filesystem.md#symbol-filelisting), [`FileSearch`](../filesystem.md#symbol-filesearch), [`FileSearchOptions`](../filesystem.md#symbol-filesearchoptions), [`FileWatcher`](../filesystem.md#symbol-filewatcher), [`ListFilesOptions`](../filesystem.md#symbol-listfilesoptions), [`NodeWatchOptions`](file-watcher.md#symbol-nodewatchoptions), [`Result`](../result.md#symbol-result), [`ShellExecOptions`](../shell.md#symbol-shellexecoptions), [`ShellExecResult`](../shell.md#symbol-shellexecresult), [`TextLineReader`](../filesystem.md#symbol-textlinereader), [`WatchTarget`](../filesystem.md#symbol-watchtarget).

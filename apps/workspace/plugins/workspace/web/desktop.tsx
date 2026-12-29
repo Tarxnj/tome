@@ -67,7 +67,7 @@ export function Desktop({
 	const t = useLabels();
 	const shortcuts = useShortcuts();
 
-	const { pinned, more, disabled } = useLayout();
+	const { pinned, more, disabled, administration } = useLayout();
 	const selection = useWorkspaceScope();
 	const projects = disabled.includes("projects") ? [] : selection.projects;
 	const [automations, setAutomations] = useState(false);
@@ -156,10 +156,10 @@ export function Desktop({
 					className="mx-1.5 mt-2 hidden size-9 shrink-0 cursor-pointer items-center justify-center self-start rounded-lg text-muted-foreground hover:bg-sidebar-accent hover:text-foreground md:flex"
 					onClick={toggleSidebar}
 				>
-					<HugeiconsIcon icon={SidebarLeft01Icon} size={17} />
+					<HugeiconsIcon icon={SidebarLeft01Icon} className="rtl:-scale-x-100" size={17} />
 				</button>
 			)}
-			{automations && schedulingAvailable(disabled) && (
+			{automations && schedulingAvailable(disabled, administration) && (
 				<Automations
 					key={selection.id}
 					close={() => setAutomations(false)}
@@ -224,7 +224,7 @@ export function Desktop({
 						style={{ width }}
 						className={cn(
 							!drawer && "max-md:hidden",
-							"fixed inset-y-0 left-0 z-30 flex max-md:w-[min(21rem,90vw)]! max-md:pt-[max(env(safe-area-inset-top),0.5rem)] max-md:pb-[max(env(safe-area-inset-bottom),0.5rem)] shrink-0 flex-col border-r border-sidebar-border/55 bg-sidebar px-2.5 pb-2 pt-2 shadow-xl md:relative md:z-auto md:max-w-[42vw] md:shadow-none max-md:motion-safe:animate-in slide-in-from-left-6 fade-in-0 max-md:motion-safe:duration-150",
+							"fixed inset-y-0 start-0 z-30 flex max-md:w-[min(21rem,90vw)]! max-md:pt-[max(env(safe-area-inset-top),0.5rem)] max-md:pb-[max(env(safe-area-inset-bottom),0.5rem)] shrink-0 flex-col border-e border-sidebar-border/55 bg-sidebar px-2.5 pb-2 pt-2 shadow-xl md:relative md:z-auto md:max-w-[42vw] md:shadow-none max-md:motion-safe:animate-in ltr:slide-in-from-left-6 rtl:slide-in-from-right-6 fade-in-0 max-md:motion-safe:duration-150",
 						)}
 					>
 						<ResizeHandle
@@ -257,7 +257,7 @@ export function Desktop({
 								size="icon-sm"
 								variant="ghost"
 							>
-								<HugeiconsIcon icon={SidebarLeft01Icon} size={16} />
+								<HugeiconsIcon icon={SidebarLeft01Icon} className="rtl:-scale-x-100" size={16} />
 							</Button>
 						</div>
 						<nav aria-label={t("Primary navigation")} className="mb-2 flex flex-col md:mb-4">
@@ -265,6 +265,7 @@ export function Desktop({
 								type="button"
 								className="nav-action group"
 								aria-keyshortcuts={shortcuts.aria("newChat")}
+								title={shortcuts.text("newChat") || undefined}
 								onClick={() => {
 									onNewChat(project?.id);
 									closePanelOnMobile();
@@ -274,15 +275,17 @@ export function Desktop({
 								{t("New chat")}
 								<kbd
 									aria-hidden
-									className="ml-auto hidden text-[11px] text-muted-foreground lg:group-hover:inline lg:group-focus-visible:inline"
+									dir="ltr"
+									className="ms-auto hidden min-w-0 max-w-[55%] truncate text-[11px] text-muted-foreground lg:group-hover:inline lg:group-focus-visible:inline"
 								>
-									{shortcuts.text("newChat")}
+									{shortcuts.hint("newChat")}
 								</kbd>
 							</button>
 							<button
 								type="button"
 								className="nav-action group"
 								aria-keyshortcuts={shortcuts.aria("palette")}
+								title={shortcuts.text("palette") || undefined}
 								onClick={() => {
 									closePanelOnMobile();
 									onOpenPalette();
@@ -291,9 +294,10 @@ export function Desktop({
 								<HugeiconsIcon icon={Search01Icon} size={17} /> {t("Search")}
 								<kbd
 									aria-hidden
-									className="ml-auto hidden text-[11px] text-muted-foreground lg:group-hover:inline lg:group-focus-visible:inline"
+									dir="ltr"
+									className="ms-auto hidden min-w-0 max-w-[55%] truncate text-[11px] text-muted-foreground lg:group-hover:inline lg:group-focus-visible:inline"
 								>
-									{shortcuts.text("palette")}
+									{shortcuts.hint("palette")}
 								</kbd>
 							</button>
 							<button
@@ -304,7 +308,7 @@ export function Desktop({
 							>
 								<HugeiconsIcon icon={PuzzleIcon} size={17} /> {t("Plugins")}
 							</button>
-							{schedulingAvailable(disabled) && (
+							{schedulingAvailable(disabled, administration) && (
 								<button
 									type="button"
 									className="nav-action"
@@ -329,7 +333,7 @@ export function Desktop({
 									onClick={() => setProjectFilter("")}
 								>
 									<HugeiconsIcon icon={Folder01Icon} size={15} />
-									<span className="flex-1 truncate text-left">{project.name}</span>×
+									<span className="flex-1 truncate text-start">{project.name}</span>×
 								</button>
 							)}
 							<ThreadList
@@ -342,7 +346,7 @@ export function Desktop({
 												className="flex h-8 flex-1 cursor-pointer items-center gap-1.5 rounded-lg px-1 text-xs font-medium text-muted-foreground hover:text-foreground max-md:h-11"
 												onClick={() => route("/projects")}
 											>
-												{t("Projects")} <HugeiconsIcon className="ml-auto" icon={Folder01Icon} size={15} />
+												{t("Projects")} <HugeiconsIcon className="ms-auto" icon={Folder01Icon} size={15} />
 											</button>
 											{projects.length > 0 && (
 												<label

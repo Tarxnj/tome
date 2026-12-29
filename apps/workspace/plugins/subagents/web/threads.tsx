@@ -95,7 +95,7 @@ function ThreadList({ runs, queues, onOpen, label }: Threads & { label: "active"
 					className="min-w-0 flex-1 text-base sm:text-sm"
 				/>
 				<span role="status" className="shrink-0 text-xs tabular-nums text-muted-foreground">
-					{matches.length} {t("of")} {runs.length}
+					{t("{count} of {total}", { count: matches.length, total: runs.length })}
 				</span>
 			</div>
 			<div className="max-h-[min(34dvh,22rem)] space-y-2 overflow-y-auto">
@@ -128,7 +128,7 @@ export function SubagentThreads({ runs, queues, onOpen }: Threads) {
 						"Ask in chat to delegate a separate task. Each subagent gets its own thread, and its progress and result appear here.",
 					)}
 				</p>
-				<blockquote className="mt-4 border-l-2 border-primary pl-3 text-sm">
+				<blockquote className="mt-4 border-s-2 border-primary ps-3 text-sm">
 					{t("Ask a subagent to check the test failures while you read the code.")}
 				</blockquote>
 				{additions}

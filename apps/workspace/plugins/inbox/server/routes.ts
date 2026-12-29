@@ -1,8 +1,9 @@
+import { canAdministerWorkspace } from "../../../src/extensions/app-registry.js";
 import { randomUUID } from "node:crypto";
 import { Type } from "typebox";
 import { definePlugin } from "../../../src/extensions/v1.js";
-import { HttpError, parseSchema, readJsonBody, sendJson } from "@tome/spine/http";
-import type { SqliteExecutor } from "@tome/spine/sqlite";
+import { HttpError, parseSchema, readJsonBody, sendJson } from "@tome/kit/http";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
 import { destinations } from "./delivery.js";
 import { startInboxWorker } from "./inbox-worker.js";
 
@@ -55,12 +56,13 @@ export const inboxApp = definePlugin({
 		const worker = startInboxWorker(context, targets);
 		return {
 			close: worker.close,
-			async handle({ url, method, req, res, device }) {
+			async handle(request) {
+				const { req, res, url, method } = request;
 				const match = /^\/api\/channels\/([a-z0-9-]+)\/inbox(?:\/([a-zA-Z0-9_.-]+)(?:\/(cancel|retry))?)?$/.exec(
 					url.pathname,
 				);
 				if (!match) return false;
-				if (device) throw new HttpError(403, "Manage the inbox on the host.");
+				if (!canAdministerWorkspace(request)) throw new HttpError(403, "Manage the inbox on the host.");
 				const [, channel, id, action] = match;
 				const chat = channel ? await db.getChannel(channel) : undefined;
 				if (!channel || chat?.startedBy !== "user") throw new HttpError(404, "Conversation unavailable.");

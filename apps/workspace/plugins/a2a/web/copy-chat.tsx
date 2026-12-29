@@ -35,9 +35,7 @@ export function CopyChat({
 	const field = "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm";
 	return (
 		<section className="space-y-3">
-			<h3 className="font-medium">
-				{t("Copy an idle chat to")} {peer.name}
-			</h3>
+			<h3 className="font-medium">{t("Copy an idle chat to {name}", { name: peer.name })}</h3>
 			<select
 				aria-label={t("Source chat")}
 				className={field}

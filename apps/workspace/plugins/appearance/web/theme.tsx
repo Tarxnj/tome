@@ -1,5 +1,6 @@
+import { useManagedPolicy } from "@/lib/use-managed-policy";
 import { useMutation } from "@tanstack/react-query";
-import { watchColorScheme, preferredColorScheme } from "@tome/spine/web";
+import { watchColorScheme, preferredColorScheme } from "@tome/kit/web";
 import { readPreference, writePreference } from "@/lib/device-preferences";
 import {
 	type AppearanceProposal,
@@ -145,6 +146,8 @@ export function ThemeProvider({
 	onPersist: (theme: ThemePreference) => Promise<unknown>;
 	children: ReactNode;
 }) {
+	const { policy, settings } = useManagedPolicy();
+	const lockedTheme = policy?.workspace.theme?.locked ? settings?.theme : undefined;
 	const [preview, setPreview] = useState<AppearanceProposal>();
 	const appearance = useAppearance(preview);
 	const [hostTheme, syncInitialTheme] = useState<ThemePreference>("dark");
@@ -153,8 +156,8 @@ export function ThemeProvider({
 		return stored === "light" || stored === "dark" || stored === "system" ? stored : null;
 	});
 
-	const theme = deviceTheme ?? hostTheme;
-	const effectiveTheme = preview?.theme ?? theme;
+	const theme = lockedTheme ?? deviceTheme ?? hostTheme;
+	const effectiveTheme = lockedTheme ?? preview?.theme ?? theme;
 	const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">(() => preferredColorScheme(effectiveTheme));
 	const {
 		mutate: persist,
@@ -175,16 +178,21 @@ export function ThemeProvider({
 		[effectiveTheme],
 	);
 
-	const setDeviceTheme = useCallback((next: ThemePreference | null) => {
-		setDeviceThemeState(next);
-		writePreference(STORAGE_KEY, next);
-	}, []);
+	const setDeviceTheme = useCallback(
+		(next: ThemePreference | null) => {
+			if (lockedTheme !== undefined) return;
+			setDeviceThemeState(next);
+			writePreference(STORAGE_KEY, next);
+		},
+		[lockedTheme],
+	);
 	const setTheme = useCallback(
 		(next: ThemePreference) => {
+			if (lockedTheme !== undefined) return;
 			setDeviceTheme(next);
 			persist(next);
 		},
-		[persist, setDeviceTheme],
+		[persist, setDeviceTheme, lockedTheme],
 	);
 
 	const applyAppearance = (change: AppearanceProposal) => {

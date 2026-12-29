@@ -1,11 +1,15 @@
-import { serveObjects, socketChannel } from "@tome/spine/objects";
+import type { WorkspaceOwners } from "../../plugins/devices/server/owners.js";
+import { upgradeOwner } from "../../plugins/devices/server/owner-transport.js";
+import { workspaceObjectLimits } from "@tome/shared";
+import { serveObjects, socketChannel } from "@tome/kit/objects";
 import type { Server } from "node:http";
-import type { WebSocketServer } from "ws";
+import type { WebSocket, WebSocketServer } from "ws";
 import type { PhoneAccess } from "../../plugins/devices/server/phone-access.js";
 import { chatTerminals } from "../../plugins/execution/server/terminals.js";
 import type { AppContext, AppExtensions } from "../extensions/app-registry.js";
 import type { RequestAuth } from "../security.js";
-import { safeDecodeParam } from "@tome/spine/http";
+import { safeDecodeParam } from "@tome/kit/http";
+import { upgradePlugin } from "./plugin-socket.js";
 
 export function socketHandler({
 	wss,
@@ -26,11 +30,23 @@ export function socketHandler({
 	terminalsDisabled: boolean;
 	dataDir: string;
 }) {
-	return (listener: Server, access?: PhoneAccess) =>
+	return (listener: Server, access?: PhoneAccess, owners?: WorkspaceOwners) =>
 		listener.on("upgrade", async (req, socket, head) => {
 			socket.on("error", () => socket.destroy());
+			const unauthorized = () => {
+				socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
+				socket.destroy();
+			};
 			try {
-				const device = access?.originAllowed(req) ? await access.identify(req) : undefined;
+				if (owners && access?.originAllowed(req)) {
+					const target = await owners.resolve(req, access.origin);
+					if (target) {
+						upgradeOwner(req, socket, head, target);
+						return;
+					}
+				}
+				const session = access?.originAllowed(req) ? await access.identify(req) : undefined;
+				const device = session?.device;
 				if (
 					access
 						? !device
@@ -38,19 +54,16 @@ export function socketHandler({
 							requestAuth.isCrossSiteFetch(req) ||
 							!requestAuth.isOriginAllowed(req) ||
 							!requestAuth.hasValidToken(req)
-				) {
-					socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
-					socket.destroy();
-					return;
-				}
+				)
+					return unauthorized();
 				const url = new URL(req.url ?? "/", "http://localhost");
 				if (url.pathname === "/ws/objects") {
 					wss.handleUpgrade(req, socket, head, (ws) => {
-						if (device) access?.track(ws, device);
+						if (session) access?.track(ws, session.device, session.administration);
 						if (ws.readyState !== ws.OPEN) return;
 						events.monitor(ws, { heartbeat: url.searchParams.get("heartbeat") === "1" });
 						if (ws.readyState !== ws.OPEN) return;
-						serveObjects(apps.connectObjects(device ? { device } : {}), socketChannel(ws));
+						serveObjects(apps.connectObjects(session ?? {}), socketChannel(ws, workspaceObjectLimits));
 					});
 					return;
 				}
@@ -64,10 +77,25 @@ export function socketHandler({
 					});
 					return;
 				}
+				if (url.pathname.startsWith("/api/plugins/")) {
+					if (access) {
+						socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+						return;
+					}
+					await upgradePlugin(apps, wss, req, socket, head);
+					return;
+				}
 				if (!apps.usesBuiltin("computer")) {
 					socket.destroy();
 					return;
 				}
+				const openComputer = async (attach: (ws: WebSocket) => void) => {
+					if (access && (await access.identify(req))?.device !== device) return unauthorized();
+					wss.handleUpgrade(req, socket, head, (ws) => {
+						if (device) access?.track(ws, device);
+						attach(ws);
+					});
+				};
 				const termMatch = url.pathname.match(/^\/ws\/computers\/([^/]+)\/terminal$/);
 				if (termMatch) {
 					const chatId = url.searchParams.get("channelId") ?? "";
@@ -79,9 +107,17 @@ export function socketHandler({
 						return;
 					}
 					const named = url.searchParams.get("session");
+					const offset = Number(url.searchParams.get("offset"));
+					const resume =
+						url.searchParams.get("stream") === "bytes"
+							? {
+									id: url.searchParams.get("instance"),
+									offset: Number.isSafeInteger(offset) && offset >= 0 ? offset : 0,
+								}
+							: undefined;
 
 					const remote = await runtime.remoteWorkspace(agent, chatId);
-					let attach = remote?.attach;
+					let attach: Parameters<typeof computer.attachTerminalSocket>[4] = remote?.attach;
 					if (named) {
 						if (
 							remote ||
@@ -101,14 +137,14 @@ export function socketHandler({
 						}
 						attach = sessions.attach(named);
 					}
-					wss.handleUpgrade(req, socket, head, (ws) => {
-						if (device) access?.track(ws, device);
+					await openComputer((ws) => {
 						computer.attachTerminalSocket(
 							agent.id,
 							agent.workspaceDir,
 							ws,
 							named ? JSON.stringify([chatId, agent.workspaceDir, named]) : (remote?.session ?? channelId),
 							attach,
+							resume,
 						);
 					});
 					return;
@@ -121,8 +157,7 @@ export function socketHandler({
 						socket.destroy();
 						return;
 					}
-					wss.handleUpgrade(req, socket, head, (ws) => {
-						if (device) access?.track(ws, device);
+					await openComputer((ws) => {
 						void computer.attachScreenSocket(agent.id, agent.workspaceDir, ws);
 					});
 					return;

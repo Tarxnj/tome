@@ -13,8 +13,8 @@ import {
 	SqliteConversationStore,
 } from "@tome/agent";
 import type { RunTerminalParticipant } from "@tome/core/engine";
-import { applySqliteMigrations, openObservedSqliteDatabase } from "@tome/spine/sqlite";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { applySqliteMigrations, openObservedSqliteDatabase } from "@tome/kit/sqlite";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { Type } from "typebox";
 import { describe, expect, it } from "vitest";
 import { sqliteStoreMigrations } from "../../agent/src/store/sqlite/conversation-schema.ts";

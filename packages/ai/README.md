@@ -162,11 +162,17 @@ The [API contracts](docs/spec.md) describe collection methods, events, transcrip
 
 Simple requests estimate the prompt before choosing a maximum output length. For models with a known context window, the baseline margin is one eighth of the window, rounded up and capped at 4,096 tokens. A long prompt can leave extra space for tokenizer differences. This is an estimate. The provider may count the same input differently. [Budget examples](test/request-budget.test.ts)
 
+## Discover provider capabilities
+
+Call `provider.getMetadata?.()` to read the recommended chat model and implemented chat, image and classifier APIs. A provider built with `createProvider` exposes this snapshot before any network refresh. A hand-written adapter can omit it. Check the current model list and account access before making a request.
+
 ## Prompt cache warming
 
 The package exports cache-warming policy helpers. `getPromptCacheTtlMs()` reads the request's retention and the model's cache lifetime. `getCacheWarmingDelayMs()` chooses a refresh delay. `isCacheWarmingReplayable()` checks whether a one-token replay can preserve the cache. `evaluateCacheWarming()` estimates the refresh cost and expected saving in USD.
 
-Your application owns timers, request history, cancellation and sending refreshes. Check the lifetime, replay eligibility and economic decision before sending. Use `getCacheWarmingRequestOptions(options, signal)` to preserve request settings while limiting output to one token, disabling retries and avoiding changes to continuation checkpoints. Stop or replace a pending refresh when its conversation changes. See [cache-warming contracts](docs/spec.md#prompt-cache-warming) for the limits and calculations.
+For managed timers, create a `PromptCacheWarmer` per active session. Supply `request` and set `enabled: true` only after the user opts in to additional provider charges. Call `start` with the request context and prompt token count. If you wait for the response before calling `start`, pass the original request's start time in epoch milliseconds as `requestedAt`. This keeps a slow response from extending the cache lifetime. On success, call `idle` with measured usage. Call `cancel` when replacing a prompt. Await `close` before releasing credentials so usage from requests already sent is recorded. A cancellation before dispatch prevents the pending request. The warmer saves no history or raw answers.
+
+For custom scheduling, check lifetime, replay eligibility and projected savings before sending. Use `getCacheWarmingRequestOptions(options, signal)` to preserve request settings while limiting output to one token, disabling retries and avoiding changes to continuation checkpoints. Stop or replace a pending refresh when its conversation changes. See [cache-warming contracts](docs/spec.md#prompt-cache-warming) for the limits and calculations.
 
 ## Request telemetry
 

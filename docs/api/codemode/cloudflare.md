@@ -4,7 +4,7 @@
 
 Source: [`packages/codemode/src/cloudflare.ts`](../../../packages/codemode/src/cloudflare.ts).
 
-47 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+48 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -52,6 +52,7 @@ Source: [`packages/codemode/src/cloudflare.ts`](../../../packages/codemode/src/c
 | [`VmStartData`](../declarations/codemode/worker-messages.md#symbol-vmstartdata) | type | interface | `VmStartData` |
 | [`WorkerToHostMessage`](../declarations/codemode/worker-messages.md#symbol-workertohostmessage) | type | type | `WorkerToHostMessage` |
 | [`cloudflareQuickJSWasm`](../declarations/codemode/cloudflare.md#symbol-cloudflarequickjswasm) | runtime | value | `cloudflareQuickJSWasm` |
+| [`codemodeLimits`](../declarations/codemode/vm-execution.md#symbol-codemodelimits) | runtime | function | `codemodeLimits` |
 | [`createInlineCodemodeSandbox`](../declarations/codemode/cloudflare.md#symbol-createinlinecodemodesandbox) | runtime | function | `createInlineCodemodeSandbox` |
 | [`serveCodemodeRemote`](../declarations/codemode/executors/remote.md#symbol-servecodemoderemote) | runtime | function | `serveCodemodeRemote` |
 | [`toCodemodeIdentifier`](../declarations/codemode/identifier.md#symbol-tocodemodeidentifier) | runtime | function | `toCodemodeIdentifier` |

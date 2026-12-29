@@ -1,5 +1,5 @@
 import { fauxText, fauxAssistantMessage, fauxToolCall, Type } from "@tome/ai";
-import { BACKGROUND_CONTEXT as context } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as context } from "@tome/kit/context";
 import { it, expect, vi } from "vitest";
 import { expectPresent } from "../../../test/expect-present.ts";
 import type { ToolRegistration, ToolExecutionResult } from "../src/index.ts";
@@ -120,6 +120,7 @@ async function prepared(
 	await using f = await turnWorker(options.replace ? { afterTool: () => options.replace } : {});
 	const final = await prepareToolResult({
 		host: f.host,
+		agent: await f.chat.agent(),
 		conversationId: f.chat.id,
 		runId: f.context.runId,
 		signal: f.context.signal,

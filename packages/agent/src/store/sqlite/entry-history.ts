@@ -1,6 +1,6 @@
 import { requireStored } from "../require-stored.ts";
 import { readRecordCursor, recordPage, recordPageSize } from "../record-page.ts";
-import { BOUND_LIMIT, type SqliteExecutor } from "@tome/spine/sqlite";
+import { BOUND_LIMIT, type SqliteExecutor } from "@tome/kit/sqlite";
 import { entryId as parseEntryId, type ConversationId, type EntryId } from "../../conversations/record-ids.ts";
 import type { Cursor, EntryQuery, EntryRecord, Page } from "../../conversations/conversation-records.ts";
 import { decodeEntry, type EntryRow } from "./conversation-schema.ts";

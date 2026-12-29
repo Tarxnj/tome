@@ -60,6 +60,26 @@ pub fn wait_for_host(port: u16, timeout: Duration) -> bool {
 
 pub struct ForegroundHost(pub Child);
 
+#[derive(Clone)]
+pub struct DesktopHost(std::sync::Arc<std::sync::Mutex<Option<ForegroundHost>>>);
+
+impl DesktopHost {
+    pub fn new(child: Option<ForegroundHost>) -> Self {
+        Self(std::sync::Arc::new(std::sync::Mutex::new(child)))
+    }
+
+    pub fn reap(&self) {
+        if let Ok(mut child) = self.0.try_lock() {
+            reap_finished(&mut child);
+        }
+    }
+
+    pub fn stop(&self) {
+        let child = self.0.lock().unwrap_or_else(|e| e.into_inner()).take();
+        drop(child);
+    }
+}
+
 pub fn reap_finished(child: &mut Option<ForegroundHost>) {
     drop(child.take_if(|host| matches!(host.0.try_wait(), Ok(Some(_)))));
 }
@@ -72,7 +92,7 @@ impl Drop for ForegroundHost {
     }
 }
 
-fn terminate(child: &mut Child, _grace: Duration) -> io::Result<()> {
+fn terminate(child: &mut Child, grace: Duration) -> io::Result<()> {
     if child.try_wait()?.is_some() {
         return Ok(());
     }
@@ -84,17 +104,20 @@ fn terminate(child: &mut Child, _grace: Duration) -> io::Result<()> {
             Err(rustix::io::Errno::SRCH) => return child.wait().map(|_| ()),
             Err(error) => return Err(error.into()),
         }
-        let deadline = Instant::now() + _grace;
-        loop {
-            if child.try_wait()?.is_some() {
-                return Ok(());
-            }
-            let remaining = deadline.saturating_duration_since(Instant::now());
-            if remaining.is_zero() {
-                break;
-            }
-            thread::sleep(remaining.min(Duration::from_millis(25)));
+    }
+    // Closing the private lifetime pipe lets the host drain on Windows too.
+    #[cfg(windows)]
+    drop(child.stdin.take());
+    let deadline = Instant::now() + grace;
+    loop {
+        if child.try_wait()?.is_some() {
+            return Ok(());
         }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            break;
+        }
+        thread::sleep(remaining.min(Duration::from_millis(25)));
     }
     child.kill()?;
     child.wait().map(|_| ())

@@ -1,6 +1,6 @@
 import { emitToolDelta } from "../../internal/assistant-message.ts";
 import { optionalJson } from "../../internal/optional-json.ts";
-import { tokenCount, usageFromTokens } from "../../internal/usage.ts";
+import { calculateCost, tokenCount, usageFromTokens } from "../../internal/usage.ts";
 import type {
 	CustomTool,
 	FunctionTool,
@@ -13,7 +13,6 @@ import type {
 } from "openai/resources/responses/responses.js";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
-import { calculateCost } from "../../model-registry.ts";
 import type {
 	Api,
 	AssistantMessage,

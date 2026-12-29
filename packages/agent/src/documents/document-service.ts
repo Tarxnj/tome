@@ -1,4 +1,4 @@
-import { copyJson, type JsonValue } from "@tome/spine/json";
+import { copyJson, type JsonValue } from "@tome/kit/json";
 import type { Static, TSchema } from "typebox";
 import { Compile } from "typebox/compile";
 import type { ConversationStore } from "../store/conversation-store.ts";

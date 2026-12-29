@@ -1,6 +1,6 @@
 import { useLabels } from "@/lib/language";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { ResponseError } from "@tome/spine/client";
+import { ResponseError } from "@tome/kit/client";
 import { Button } from "./ui/primitives";
 
 type PageRequestProps = {

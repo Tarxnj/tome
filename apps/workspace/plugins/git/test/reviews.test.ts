@@ -1,17 +1,23 @@
+import { fauxProvider, fauxAssistantMessage, fauxToolCall, getCurrentTools } from "@tome/ai";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { writeFile, readFile, unlink, mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, onTestFinished, vi } from "vitest";
+import { changeDuringGit } from "./change-during-git.js";
+import { reviews } from "../server/reviews.js";
 import { createTestHost } from "../../../src/extensions/testing.js";
 import { createTomeServer } from "../../../src/http/http-server.js";
 
-async function project() {
+async function project(autoApprove = false) {
 	const { host, request, dispose } = await createTestHost();
 	onTestFinished(dispose);
 	const project = await host.db.createProject({ name: "Review", projectMachine: "" });
-	const chat = await host.runtime.createChannel({ agentId: project.id });
+	const chat = await host.runtime.createChannel({
+		agentId: project.id,
+		...(autoApprove && { approvalMode: "auto_approve" }),
+	});
 	const root = project.workspaceDir;
 	const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 	git("init", "-b", "main");
@@ -316,7 +322,9 @@ it("recovers stored patches, threads and accepted request receipts after the hos
 	}
 	const [result] = await (await request(endpoint)).json();
 	await host.close();
-	await writeFile(join(project.workspaceDir, "notes.txt"), "after restart\n");
+	await writeFile(join(project.workspaceDir, "notes.txt"), "new first line\ndurable\n");
+	git("add", "notes.txt");
+	git("commit", "-m", "Move the reviewed line");
 	host = await createTomeServer({ dataDir, port: 0, webDistDir: null });
 	const saved = await (await request(`${endpoint}&id=${result.id}`)).json();
 	expect(saved).toMatchObject({
@@ -327,6 +335,28 @@ it("recovers stored patches, threads and accepted request receipts after the hos
 	const retry = await request(endpoint, { method: "POST", body: JSON.stringify(action) });
 	expect(retry.status).toBe(200);
 	expect((await retry.json()).threads).toHaveLength(1);
+	const reply = await request(endpoint, {
+		method: "POST",
+		body: JSON.stringify({
+			kind: "reply",
+			requestId: randomUUID(),
+			review: saved.id,
+			thread: saved.threads[0].id,
+			body: "This moved to line two.",
+		}),
+	});
+	expect(reply.status).toBe(200);
+	expect(await reply.json()).toMatchObject({
+		outdated: true,
+		threads: [
+			{
+				anchor: { side: "new", line: 1 },
+				quote: "durable",
+				posts: [{ body: "Keep this wording?" }, { body: "This moved to line two." }],
+			},
+		],
+	});
+	expect(git("show", "HEAD:notes.txt")).toBe("new first line\ndurable");
 });
 
 it.each([true, false])(
@@ -446,32 +476,214 @@ it.skipIf(process.platform === "win32")(
 	async () => {
 		const { request, url, root, base, head, post, project: current, chat } = await project();
 		await writeFile(join(root, "notes.txt"), "reviewed\nkept\n");
-		const { snapshot } = await (await request(`/api/projects/${current.id}/git?channel=${chat.id}`)).json();
+		const repoUrl = `/api/projects/${current.id}/git?channel=${chat.id}`;
+		const { snapshot } = await (await request(repoUrl)).json();
 		const index = await readFile(join(root, ".git", "index"));
-		const executableDir = await mkdtemp(join(tmpdir(), "review-git-"));
-		onTestFinished(() => rm(executableDir, { recursive: true, force: true }));
-		await writeFile(
-			join(executableDir, "git"),
-			`#!${process.execPath}
-const {spawnSync}=require("node:child_process");
-const args=process.argv.slice(2);
-const result=spawnSync("git",args,{encoding:"utf8",env:{...process.env,PATH:${JSON.stringify(process.env.PATH)}}});
-if(args.includes("--src-prefix=a/")) require("node:fs").writeFileSync("notes.txt","changed during capture\\n");
-process.stdout.write(result.stdout ?? "");
-process.stderr.write(result.stderr ?? "");
-process.exit(result.status ?? 1);
-`,
-			{ mode: 0o700 },
-		);
-		vi.stubEnv("PATH", executableDir);
-		try {
+		await changeDuringGit("--src-prefix=a/", "notes.txt", "changed during capture\n", async () => {
 			const response = await post(comment(base, head, { selection: { kind: "working", snapshot, staged: false } }));
 			expect(response.status).toBe(409);
 			expect((await response.json()).error).toMatch(/Revision changed/);
-		} finally {
-			vi.unstubAllEnvs();
-		}
+			await writeFile(join(root, "notes.txt"), "reviewed\nkept\n");
+			const preview = await request(`${repoUrl}&file=notes.txt&snapshot=${snapshot}`);
+			expect(preview.status).toBe(409);
+			expect((await preview.json()).error).toMatch(/Revision changed/);
+		});
 		expect(await (await request(url)).json()).toEqual([]);
 		expect(await readFile(join(root, ".git", "index"))).toEqual(index);
 	},
 );
+
+async function reviewChat() {
+	const fixture = await project(true);
+	const model = fauxProvider({ provider: "code-feedback", models: [{ id: "model", name: "Review" }] });
+	fixture.host.auth.models.setProvider(model.provider);
+	await fixture.host.db.updateSettings({
+		defaultProvider: "code-feedback",
+		defaultModel: "model",
+		onboardingCompleted: true,
+	});
+	return { ...fixture, model };
+}
+
+it("keeps a resent review accessible after an agent reply until another private comment", async () => {
+	const { host, request, url, base, head, post, chat, root, project: current, model } = await reviewChat();
+	const saved = await (await post(comment(base, head))).json();
+	const review = saved.id,
+		thread = saved.threads[0].id;
+	const answer = async (call: string, version: number, body: string) => {
+		model.setResponses([
+			fauxAssistantMessage(
+				[
+					fauxToolCall(
+						"git_review",
+						{ action: "reply", review, thread, version: version || 1, body },
+						{ id: call },
+					),
+				],
+				{ stopReason: "toolUse" },
+			),
+			fauxAssistantMessage("Reviewed."),
+		]);
+		const action = { kind: "send", requestId: randomUUID(), review, threads: [{ id: thread, version }] };
+		if (version === 0) await host.runtime.sendMessage(chat.id, { content: "Check this." });
+		else expect((await post(action)).status).toBe(200);
+		await vi.waitFor(async () => expect(await host.runtime.isChannelRunning(chat.id)).toBe(false), { timeout: 8000 });
+		const result = await (await request(`${url}&id=${review}`)).json();
+		return result.threads[0];
+	};
+	expect((await answer("before", 0, "Not shared")).version).toBe(1);
+	expect((await answer("first", 1, "First reply")).version).toBe(2);
+	expect((await answer("second", 2, "Second reply")).posts).toMatchObject([
+		{ body: "Keep this wording?" },
+		{ body: "First reply" },
+		{ body: "Second reply" },
+	]);
+	await post({ kind: "reply", thread, review, requestId: randomUUID(), body: "Private follow-up" });
+	const store = reviews(host.db.sqlite, { project: current.id, channel: chat.id, folder: root });
+	await expect(
+		store.act({ kind: "reply", thread, review, requestId: randomUUID(), body: "No" }, { version: 3 }),
+	).rejects.toMatchObject({ status: 409 });
+	expect((await answer("third", 4, "Third reply")).version).toBe(5);
+	const retry = { kind: "reply" as const, thread, review, requestId: randomUUID(), body: "Crash retry" };
+	for (let index = 0; index < 2; index++) {
+		const after = await store.act(retry, { version: 5 });
+		expect(after.threads[0]?.version).toBe(6);
+		expect(after.threads[0]?.posts.filter((post) => post.body === retry.body)).toHaveLength(1);
+	}
+});
+
+it("rejects a selection over 64 KiB without granting or submitting any thread", async () => {
+	const { host, post, base, head, chat } = await reviewChat();
+	const body = "é".repeat(7900);
+	const {
+		id: review,
+		threads: [{ id: thread }],
+	} = await (await post(comment(base, head, { body }))).json();
+	for (let index = 0; index < 4; index++)
+		expect((await post({ kind: "reply", review, thread, body, requestId: randomUUID() })).status).toBe(200);
+	const response = await post({
+		kind: "send",
+		requestId: randomUUID(),
+		review,
+		threads: [{ id: thread, version: 5 }],
+	});
+	expect(response.status).toBe(413);
+	expect((await host.runtime.getChannelDetail(chat.id))?.messages).toHaveLength(0);
+});
+
+it("sends only selected posts once and lets the agent reply and resolve without exposing unsent comments", async () => {
+	const { host, request, url, base, head, post, chat, root, model } = await reviewChat();
+	await writeFile(join(root, "not-sent.txt"), "Unsaved reference text.", "utf8");
+	const first = await (
+		await post(
+			comment(base, head, { anchor: { side: "new", line: 1, endLine: 2 }, body: "Please reconsider @not-sent.txt" }),
+		)
+	).json();
+	const thread = first.threads[0].id,
+		review = first.id;
+	const other = await (await post(comment(base, head, { body: "Not for the agent." }))).json();
+	const send = { kind: "send", requestId: randomUUID(), review, threads: [{ id: thread, version: 1 }] };
+	const call = (id: string, action: object) =>
+		fauxAssistantMessage([fauxToolCall("git_review", { review, ...action }, { id })], { stopReason: "toolUse" });
+	const observed: string[] = [];
+	let declared = false;
+	model.setResponses([
+		(ctx) => {
+			observed.push(JSON.stringify(ctx.messages));
+			declared = getCurrentTools(ctx.messages).some((t) => t.name === "git_review");
+			return call("list", { action: "list" });
+		},
+		(ctx) => {
+			observed.push(JSON.stringify(ctx.messages));
+			return call("wrong", { action: "reply", thread: other.threads[1].id, version: 1, body: "Wrong" });
+		},
+		call("reply", { action: "reply", thread, version: 1, body: "I suggest a clearer label." }),
+		call("resolve", { action: "resolve", thread, version: 2, resolved: true }),
+		call("other-line", { action: "comment", side: "old", line: 1, endLine: 2, body: "Also check the old line." }),
+		(ctx) => {
+			observed.push(JSON.stringify(ctx.messages));
+			return fauxAssistantMessage("Reviewed.");
+		},
+	]);
+	expect((await post({ ...send, threads: [{ id: thread, version: 9 }] })).status).toBe(409);
+	expect((await post({ ...send, threads: [...send.threads, ...send.threads] })).status).toBe(400);
+	const sent = await post(send);
+	expect(sent.status, await sent.clone().text()).toBe(200);
+	await vi.waitFor(
+		async () => {
+			expect(await host.runtime.isChannelRunning(chat.id)).toBe(false);
+			expect(observed).toHaveLength(3);
+		},
+		{ timeout: 8000 },
+	);
+	expect(declared).toBe(true);
+	expect(observed[0]).toContain("Please reconsider @not-sent.txt");
+	expect(observed[0]).toContain("after\\\\nkept");
+	expect(observed.join("\n")).not.toMatch(/Not for the agent|Unsaved reference text/);
+	const result = await (await request(`${url}&id=${review}`)).json();
+	expect(result.threads).toMatchObject([
+		{
+			id: thread,
+			resolved: true,
+			version: 3,
+			posts: [{ body: "Please reconsider @not-sent.txt" }, { author: "agent", body: "I suggest a clearer label." }],
+		},
+		{ version: 1, posts: [{ body: "Not for the agent." }] },
+		{
+			anchor: { side: "old", line: 1, endLine: 2 },
+			quote: "before\nkept",
+			posts: [{ author: "agent", body: "Also check the old line." }],
+		},
+	]);
+	expect((await post(send)).status).toBe(200);
+	expect((await post({ ...send, threads: [{ id: thread, version: 3 }] })).status).toBe(409);
+	expect((await host.runtime.getChannelDetail(chat.id))?.messages.filter((m) => m.role === "user")).toHaveLength(1);
+	await post({ kind: "reply", thread, review, requestId: randomUUID(), body: "Private after delivery" });
+	model.setResponses([
+		call("list-again", { action: "list" }),
+		call("stale", { action: "reply", thread, version: 4, body: "New" }),
+		(ctx) => {
+			observed.push(JSON.stringify(ctx.messages));
+			return fauxAssistantMessage("Done");
+		},
+	]);
+	await host.runtime.sendMessage(chat.id, { content: "Check again." });
+	await vi.waitFor(
+		async () => {
+			expect(await host.runtime.isChannelRunning(chat.id)).toBe(false);
+			expect(observed).toHaveLength(4);
+		},
+		{ timeout: 8000 },
+	);
+	expect(observed.at(-1)).not.toContain("Private after delivery");
+	expect((await (await request(`${url}&id=${review}`)).json()).threads[0].posts).toHaveLength(3);
+});
+
+it("quotes consecutive visible lines on one side and binds the whole range to the retry", async () => {
+	const { base, head, post, root, git } = await project();
+	const range = comment(base, head, { anchor: { side: "new", line: 1, endLine: 2 } });
+	const saved = await post(range);
+	expect(saved.status).toBe(200);
+	expect((await saved.json()).threads).toMatchObject([
+		{ anchor: { side: "new", line: 1, endLine: 2 }, quote: "after\nkept" },
+	]);
+	expect((await (await post(range)).json()).threads).toHaveLength(1);
+	expect((await post({ ...range, anchor: { side: "new", line: 1 } })).status).toBe(409);
+	const prior = await post(comment(base, head, { anchor: { side: "old", line: 1, endLine: 2 } }));
+	expect((await prior.json()).threads[1].quote).toBe("before\nkept");
+	for (const [line, endLine] of [
+		[2, 1],
+		[2, 3],
+	]) {
+		expect((await post(comment(base, head, { anchor: { side: "old", line, endLine } }))).status).toBe(409);
+	}
+	const notes = join(root, "notes.txt");
+	const gap = "same\n".repeat(12);
+	await writeFile(notes, `a\n${gap}b\n`);
+	git("commit", "-qam", "More context");
+	const longBase = git("rev-parse", "HEAD");
+	await writeFile(notes, `first\n${gap}last\n`);
+	git("commit", "-qam", "Separate changes");
+	const across = comment(longBase, git("rev-parse", "HEAD"), { anchor: { side: "new", line: 1, endLine: 14 } });
+	expect((await post(across)).status).toBe(409);
+});

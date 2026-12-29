@@ -4,12 +4,12 @@ A React Native app can own its conversation history and work queue on the device
 
 ## Open one runtime per database
 
-Install `expo-sqlite` in the app and use the same tome release for `@tome/agent`, `@tome/ai`, `@tome/spine`, `@tome/core` and `@tome/engine-sqlite`. Use a dedicated connection. Do all database access through the adapter so an unrelated query cannot enter a transaction while its callback awaits.
+Install `expo-sqlite` in the app and use the same tome release for `@tome/agent`, `@tome/ai`, `@tome/kit`, `@tome/core` and `@tome/engine-sqlite`. Use a dedicated connection. Do all database access through the adapter so an unrelated query cannot enter a transaction while its callback awaits.
 
 ```js
 import { openDatabaseAsync } from "expo-sqlite";
-import { openExpoSqliteDatabase } from "@tome/spine/sqlite/expo";
-import { openObservedSqliteDatabase } from "@tome/spine/sqlite";
+import { openExpoSqliteDatabase } from "@tome/kit/sqlite/expo";
+import { openObservedSqliteDatabase } from "@tome/kit/sqlite";
 import { documentLifecycle } from "@tome/agent/documents";
 import { createRuntime, SqliteConversationStore } from "@tome/agent";
 import { SqliteDurableEngine } from "@tome/engine-sqlite";

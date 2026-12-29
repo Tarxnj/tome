@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { bindReact } from "@tome/spine/react";
-import { openHttpObject, type ObjectView } from "@tome/spine/objects";
+import { bindReact } from "@tome/kit/react";
+import { openHttpObject, type ObjectView } from "@tome/kit/objects";
 import {
 	chatWidget,
 	parseUiExtensionFile,
@@ -10,9 +10,10 @@ import {
 } from "@tome/shared";
 import { Button } from "@/components/ui/primitives";
 import { sessionObjects } from "@/lib/object-session";
-import { requestJson } from "@/lib/http-client";
+import { LiveWidget } from "./live-widget";
+import { requestJson, requestData } from "@/lib/http-client";
 import { useLanguage, useLabels } from "@/lib/language";
-import type { FrameState } from "../../extension-manager/web/extension-frame";
+import type { WidgetStorage } from "./widget-bridge.js";
 import { WidgetDraftFrame } from "./widget-draft";
 import type { PreviewFile } from "./document-preview";
 
@@ -99,7 +100,7 @@ function Interactive({
 	const [failed, setFailed] = useState(false);
 	const [from, setFrom] = useState(0);
 	const [restoring, setRestoring] = useState(false);
-	const [storage] = useState<FrameState>(() => {
+	const [storage] = useState<WidgetStorage>(() => {
 		let expected = value.revision;
 		let previous = value.json;
 		let queued = 0;
@@ -148,7 +149,7 @@ function Interactive({
 	return (
 		<>
 			<div className="flex h-[55dvh] min-h-40 flex-auto flex-col overflow-hidden rounded-lg border border-border bg-card p-3">
-				<WidgetDraftFrame entry={{ ...entry, key: file.id }} storage={storage} />
+				<WidgetDraftFrame attachment={file.id} entry={{ ...entry, key: file.id }} storage={storage} />
 			</div>
 			<div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
 				{failed || stale ? (
@@ -159,7 +160,7 @@ function Interactive({
 							<span role="status">
 								{value.revision === revision
 									? t("Changes merged. Reload to see them.")
-									: t("Another window saved changes.")}
+									: t("New changes saved. Reload to see them.")}
 							</span>
 						)}
 						<Button size="sm" variant="outline" disabled={busy} onClick={reload}>
@@ -218,6 +219,7 @@ type Props = {
 };
 export default function WidgetPreview({ file, html, select, open, onOpenChange }: Props) {
 	const [session, setSession] = useState(0);
+	const [together, setTogether] = useState(false);
 	const [copy, setCopy] = useState<"idle" | "pending" | "done" | "failed">("idle");
 	const t = useLabels();
 	const widget = useMemo(
@@ -256,16 +258,32 @@ export default function WidgetPreview({ file, html, select, open, onOpenChange }
 	return (
 		<>
 			<div className="flex flex-wrap items-center gap-2">
-				<span className="mr-auto wrap-anywhere font-medium">{entry.name}</span>
+				<span className="me-auto wrap-anywhere font-medium">{entry.name}</span>
 				<Versions file={file} widget={widget} value={value} select={select} />
 				<Button
 					size="sm"
 					variant={open ? "outline" : "default"}
 					disabled={copy === "pending"}
-					onClick={() => onOpenChange(!open)}
+					onClick={() => {
+						setTogether(false);
+						onOpenChange(!open);
+					}}
 				>
 					{open ? t("Stop widget") : t("Run widget")}
 				</Button>
+				{!open && (
+					<Button
+						size="sm"
+						variant="outline"
+						disabled={copy === "pending"}
+						onClick={() => {
+							setTogether(true);
+							onOpenChange(true);
+						}}
+					>
+						{t("Work together")}
+					</Button>
+				)}
 			</div>
 			{!open && prior && (
 				<div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -295,7 +313,14 @@ export default function WidgetPreview({ file, html, select, open, onOpenChange }
 					{t("Open in {count} connections", { count: value.viewers })}
 				</p>
 			)}
-			{open ? (
+			{open && together ? (
+				<LiveWidget
+					key={file.id}
+					path={`/api/attachments/${encodeURIComponent(file.id)}/widget/live`}
+					title={entry.name}
+					owner={{ id: file.id, html, request: requestData }}
+				/>
+			) : open ? (
 				<Interactive
 					key={session}
 					file={file}
@@ -306,7 +331,8 @@ export default function WidgetPreview({ file, html, select, open, onOpenChange }
 				/>
 			) : (
 				<p className="text-xs text-muted-foreground">
-					{t("Run a trusted widget here without installing it. Its saved state stays with this file.")}
+					{t("Run a trusted widget here without installing it. Its saved state stays with this file.")}{" "}
+					{t("Work together shares your cursor with people who have access to this widget.")}
 				</p>
 			)}
 		</>

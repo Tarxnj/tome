@@ -58,7 +58,7 @@ export function ShareButton({
 							className="grid size-5 place-items-center rounded-full border border-background bg-muted text-[10px] font-semibold before:content-[attr(data-initial)]"
 						/>
 					))}
-					{more > 0 && <span className="pl-2 text-xs before:content-[attr(data-more)]" data-more={`+${more}`} />}
+					{more > 0 && <span className="ps-2 text-xs before:content-[attr(data-more)]" data-more={`+${more}`} />}
 				</span>
 			)}
 			<span aria-hidden className={here.length ? "flex items-center gap-1 @md/chat:hidden" : "flex"}>

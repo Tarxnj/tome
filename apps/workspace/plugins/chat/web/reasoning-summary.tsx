@@ -51,8 +51,10 @@ export const SummaryText = memo(function SummaryText({ text, live = false }: { t
 	);
 });
 
-export function elapsed(seconds: number) {
-	return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+export function elapsed(seconds: number, t: ReturnType<typeof useLabels>) {
+	return seconds < 60
+		? t("{seconds}s", { seconds })
+		: t("{minutes}m {seconds}s", { minutes: Math.floor(seconds / 60), seconds: seconds % 60 });
 }
 
 function useElapsedSeconds(active: boolean) {
@@ -84,7 +86,7 @@ export function RetryStatus({ retryAt }: { retryAt: number }) {
 	}, [retryAt]);
 	return (
 		<span role="timer" aria-label={t("Waiting to retry")} className="tabular-nums text-sm text-muted-foreground">
-			{seconds ? t("Retrying in {time}", { time: elapsed(seconds) }) : t("Retrying…")}
+			{seconds ? t("Retrying in {time}", { time: elapsed(seconds, t) }) : t("Retrying…")}
 		</span>
 	);
 }
@@ -112,7 +114,7 @@ function StandardReplyStatus({ seconds, phase }: ReplyStatusProps) {
 					role="timer"
 					aria-label={waiting ? t("Response wait") : t("Thinking time")}
 				>
-					{elapsed(seconds)}
+					{elapsed(seconds, t)}
 				</span>
 			)}
 			{phase === "thinking" && seconds >= 5 && (

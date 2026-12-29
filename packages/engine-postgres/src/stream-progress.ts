@@ -1,6 +1,6 @@
 import type { ConversationId, SignalBufferOutcome, StreamProgressPayload, StreamProgressRecord } from "@tome/agent";
 import { type PgProgressRow, decodeProgress } from "./conversation-records.ts";
-import { parseJson, copyJson, type JsonValue } from "@tome/spine/json";
+import { parseJson, copyJson, type JsonValue } from "@tome/kit/json";
 import {
 	snapshotProgress,
 	captureSignalTargets,

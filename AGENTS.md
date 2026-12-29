@@ -6,8 +6,8 @@ Start at the repository root. Use the npm workspaces and the root lockfile. Chec
 
 - For an app change, open the [feature index](apps/workspace/docs/source-layout.md#feature-index). Keep the request schema, server handler, view and tests with the feature under `apps/workspace/plugins/`.
 - For reusable behavior, use the [framework map](docs/layout.md). Packages under `packages/` must work in a separate application. Keep imports from the workspace out of them.
-- For shared state, database adapters or client synchronization, start in [spine](packages/spine/README.md). For workflow execution, checkpoints and engine factories, start in [core](packages/core/README.md). Keep workspace credentials, routes and access decisions in the app.
-- For an extension, [choose the extension point](docs/layout.md#choose-an-extension-point). A [plugin definition](packages/spine/src/host/plugins.ts) declares behavior. The [host](packages/spine/src/host/index.ts) coordinates changes. A [service](packages/spine/src/host/plugin-service.ts) runs one revision and drains requests when it closes.
+- For shared state, database adapters or client synchronization, start in [kit](packages/kit/README.md). For workflow execution, checkpoints and engine factories, start in [core](packages/core/README.md). Keep workspace credentials, routes and access decisions in the app.
+- For an extension, [choose the extension point](docs/layout.md#choose-an-extension-point). A [plugin definition](packages/kit/src/host/plugins.ts) declares behavior. The [host](packages/kit/src/host/index.ts) coordinates changes. A [service](packages/kit/src/host/plugin-service.ts) runs one revision and drains requests when it closes.
 - For a bug, follow one request from the caller to the code that owns the state. Check the reader, writer and failure path before changing a shared contract.
 
 ## Keep the change small

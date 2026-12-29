@@ -14,7 +14,7 @@ const examples = path.join(consumer, "node_modules/@tome/codemode/examples/cloud
 const persistence = mkdtempSync(path.join(tmpdir(), "tome-workers-"));
 const dataWorker = `
 import { DurableObject } from "cloudflare:workers";
-import { createDurableObjectAlarmScheduler, DurableObjectSqliteDatabase } from "@tome/spine/sqlite/cloudflare";
+import { createDurableObjectAlarmScheduler, DurableObjectSqliteDatabase } from "@tome/kit/sqlite/cloudflare";
 import { SqliteConversationStore } from "@tome/agent/store";
 import { createOwnedConversation } from "@tome/agent";
 import { defineTable } from "@tome/tables";

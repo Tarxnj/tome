@@ -42,7 +42,7 @@ export async function getRunRecord(host: PostgresEngineHost, runId: string): Pro
 
 export async function listRunRecords(host: PostgresEngineHost): Promise<readonly RunRecord[]> {
 	const { rows } = await host.db.query<RunSummaryRow>(
-		`SELECT run_id, workflow, status, parent_run_id, parent_close_policy, supervision,
+		`SELECT run_id, workflow, status, parent_run_id, parent_close_policy, supervision, session_name,
 			        completion_json, output_json, error_json, cancel_reason
 			   FROM ${host.prefix}runs ORDER BY created_at ASC, run_id ASC`,
 	);

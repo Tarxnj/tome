@@ -3,13 +3,13 @@ import { restoreUploads } from "../../plugins/devices/server/transfer-uploads.js
 import { legacyGrants } from "../support/legacy-sharing.js";
 import { fork, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { setImmediate } from "node:timers/promises";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { TomeDb, DEFAULT_AGENT_ID } from "../../src/storage/database.js";
 
 it("initializes one database for two simultaneous callers", async () => {
@@ -69,6 +69,38 @@ it("opens a new workspace with automatic local tools and normal WAL sync", async
 		} finally {
 			await reopened.close();
 		}
+	} finally {
+		await db.close();
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+it("upgrades personal settings without overriding policy defaults for fields added later", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "tome-settings-upgrade-"));
+	let db = await TomeDb.open(dir);
+	try {
+		await db.updateSettings({ theme: "dark", userName: "Sam" });
+		await db.sqlite.exec(`
+			DROP TABLE tome_app_setting_preferences;
+			ALTER TABLE tome_app_settings DROP COLUMN code_seconds;
+			ALTER TABLE tome_app_settings DROP COLUMN code_memory_mib;
+			DELETE FROM tome_app_migrations WHERE id>=29;
+		`);
+		await db.close();
+		const policyFile = join(dir, "policy.json");
+		const defaults = { theme: "light", userName: "Studio", codeSeconds: 75, codeMemoryMiB: 128 };
+		await writeFile(policyFile, JSON.stringify({ version: 1, scopes: { workspace: { defaults } } }));
+		db = await TomeDb.open(dir, false, undefined, { policyFile });
+		expect(await db.getSettings()).toMatchObject({
+			theme: "dark",
+			userName: "Sam",
+			codeSeconds: 75,
+			codeMemoryMiB: 128,
+		});
+		await db.updateSettings({ codeSeconds: 45 });
+		await db.close();
+		db = await TomeDb.open(dir, false, undefined, { policyFile });
+		expect(await db.getSettings()).toMatchObject({ codeSeconds: 45, codeMemoryMiB: 128 });
 	} finally {
 		await db.close();
 		await rm(dir, { recursive: true, force: true });

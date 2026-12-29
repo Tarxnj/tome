@@ -1,6 +1,12 @@
-import { HttpError, parseSchema, readJsonBody, sendJson, type ApiRequest } from "@tome/spine/http";
-import type { SqliteDatabase, SqliteExecutor } from "@tome/spine/sqlite";
-import { DocumentSyncSchema, type DocumentPeer, type DocumentFrame, type NoteGroup } from "@tome/shared";
+import { HttpError, parseSchema, readJsonBody, sendJson, type ApiRequest } from "@tome/kit/http";
+import type { SqliteDatabase, SqliteExecutor } from "@tome/kit/sqlite";
+import {
+	documentRequestLimit,
+	DocumentSyncSchema,
+	type DocumentPeer,
+	type DocumentFrame,
+	type NoteGroup,
+} from "@tome/shared";
 import { authorizeNotes, describeAudience, type NoteScope } from "./note-access.js";
 import { missingDocument, type StoredDocument } from "./documents.js";
 import { fingerprint, proof, synchronize } from "./document-history.js";
@@ -33,7 +39,7 @@ function attend(db: SqliteDatabase, document: string, member: string, version: n
 
 export async function syncDocument({ req, res, method }: ApiRequest, db: SqliteDatabase, scope: NoteScope, id: string) {
 	if (method !== "POST") throw new HttpError(405, "Method not allowed.");
-	const input = parseSchema(DocumentSyncSchema, await readJsonBody(req, 512 * 1024));
+	const input = parseSchema(DocumentSyncSchema, await readJsonBody(req, documentRequestLimit));
 	const delta = "version" in input ? input : undefined;
 	const write = !!delta?.updates;
 	const sync = async (tx: SqliteExecutor) => {

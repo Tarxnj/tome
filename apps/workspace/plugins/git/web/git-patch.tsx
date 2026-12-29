@@ -31,7 +31,7 @@ export function GitPatch({ patch, path }: { patch: string; path?: string }) {
 					<div key={heading}>
 						{(!path || blocks.length > 1) && (
 							<div className="flex items-center gap-2 py-2 font-mono text-xs">
-								<span className="mr-auto min-w-0 break-all">{file}</span>
+								<span className="me-auto min-w-0 break-all">{file}</span>
 								<span className="text-success">+{changes.added}</span>
 								<span className="text-destructive">−{changes.removed}</span>
 							</div>

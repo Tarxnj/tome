@@ -8,7 +8,7 @@ Source: [`packages/browser/src/sqlite-connection.ts`](../../../../packages/brows
 
 Kind: class.
 
-[Source declaration](../../../../packages/browser/src/sqlite-connection.ts#L4).
+[Source declaration](../../../../packages/browser/src/sqlite-connection.ts#L10).
 
 ```ts
 export declare class BrowserDatabaseBusyError extends Error {
@@ -22,13 +22,13 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `constructor` | [Source](../../../../packages/browser/src/sqlite-connection.ts#L5) |
+| `constructor` | [Source](../../../../packages/browser/src/sqlite-connection.ts#L11) |
 
 ## Symbol `BrowserSqliteOptions`
 
 Kind: type.
 
-[Source declaration](../../../../packages/browser/src/sqlite-connection.ts#L11).
+[Source declaration](../../../../packages/browser/src/sqlite-connection.ts#L17).
 
 ```ts
 export type BrowserSqliteOptions = {

@@ -8,7 +8,7 @@ Source: [`packages/engine-cloudflare/src/cloudflare-workflows.ts`](../../../../p
 
 Kind: class.
 
-[Source declaration](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L791).
+[Source declaration](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L652).
 
 ```ts
 export declare class CloudflareWorkflowsEngine implements DurableEngine {
@@ -44,21 +44,21 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `buffersSignals` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L792) |
-| `validatesSignals` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L793) |
-| `supportsSignalBufferCallback` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L794) |
-| `durableStartIds` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L795) |
-| `canOwnConversation` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L799) |
-| `taskGraphSource` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L800) |
-| `startRunForOwner` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L801) |
-| `constructor` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L807) |
-| `register` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L837) |
-| `startRun` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L845) |
-| `sendSignal` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L917) |
-| `getRun` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L944) |
-| `waitForRun` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L950) |
-| `cancelRun` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L965) |
-| `close` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L980) |
+| `buffersSignals` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L653) |
+| `validatesSignals` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L654) |
+| `supportsSignalBufferCallback` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L655) |
+| `durableStartIds` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L656) |
+| `canOwnConversation` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L660) |
+| `taskGraphSource` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L661) |
+| `startRunForOwner` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L662) |
+| `constructor` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L668) |
+| `register` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L698) |
+| `startRun` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L706) |
+| `sendSignal` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L778) |
+| `getRun` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L803) |
+| `waitForRun` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L809) |
+| `cancelRun` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L824) |
+| `close` | [Source](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L839) |
 
 Referenced declarations: [`ActivityMap`](../core/engine/durable-engine.md#symbol-activitymap), [`CloudflareWorkflowsEngineOptions`](workflow-bindings.md#symbol-cloudflareworkflowsengineoptions), [`DurableEngine`](../core/engine/durable-engine.md#symbol-durableengine), [`EngineJsonValue`](../core/engine/durable-engine.md#symbol-enginejsonvalue), [`RunId`](../core/engine/durable-engine.md#symbol-runid), [`RunOutcome`](../core/engine/durable-engine.md#symbol-runoutcome), [`SendSignalOptions`](../core/engine/durable-engine.md#symbol-sendsignaloptions), [`StartRunOptions`](../core/engine/durable-engine.md#symbol-startrunoptions), [`WorkflowDefinition`](../core/engine/durable-engine.md#symbol-workflowdefinition).
 
@@ -66,7 +66,7 @@ Referenced declarations: [`ActivityMap`](../core/engine/durable-engine.md#symbol
 
 Kind: value.
 
-[Source declaration](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L986).
+[Source declaration](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L845).
 
 ```ts
 declare const cloudflareWorkflowsEngineFactory: import("@tome/core/engine").EngineFactory<CloudflareWorkflowsEngineOptions, CloudflareWorkflowsEngine>;
@@ -78,20 +78,10 @@ Referenced declarations: [`CloudflareWorkflowsEngine`](cloudflare-workflows.md#s
 
 Kind: function.
 
-[Source declaration](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L274).
+[Source declaration](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L216).
 
 ```ts
 export declare function createCloudflareWorkflowHandler(options: CloudflareWorkflowHandlerOptions): (event: CloudflareWorkflowEvent<CloudflareWorkflowPayload>, step: CloudflareWorkflowStep, overrides?: CloudflareWorkflowRunOverrides) => Promise<EngineJsonValue>;
 ```
 
 Referenced declarations: [`CloudflareWorkflowEvent`](workflow-bindings.md#symbol-cloudflareworkflowevent), [`CloudflareWorkflowHandlerOptions`](workflow-bindings.md#symbol-cloudflareworkflowhandleroptions), [`CloudflareWorkflowPayload`](workflow-bindings.md#symbol-cloudflareworkflowpayload), [`CloudflareWorkflowRunOverrides`](workflow-bindings.md#symbol-cloudflareworkflowrunoverrides), [`CloudflareWorkflowStep`](workflow-bindings.md#symbol-cloudflareworkflowstep), [`EngineJsonValue`](../core/engine/durable-engine.md#symbol-enginejsonvalue).
-
-## Symbol `encodeCloudflareEventType`
-
-Kind: function.
-
-[Source declaration](../../../../packages/engine-cloudflare/src/cloudflare-workflows.ts#L79).
-
-```ts
-export declare function encodeCloudflareEventType(signal: string, key: string): string;
-```

@@ -1,8 +1,8 @@
 import type { WakeData } from "../tools/tool-input.ts";
 import type { JsonRepresentation } from "@tome/ai";
 import type { ActivityContext, EngineJsonValue, SignalSubscription } from "@tome/core/engine";
-import type { JsonValue, JsonObject } from "@tome/spine/json";
-import type { BoundedOutput } from "@tome/spine/output";
+import type { JsonValue, JsonObject } from "@tome/kit/json";
+import type { BoundedOutput } from "@tome/kit/output";
 import type { UserInput } from "../conversations/conversation-records.ts";
 import type { GateSleep, ToolControl, ToolDiagnostic, ToolExecutionResult, ToolPark } from "../tools/tool-execution.ts";
 import type { ConversationRetryPolicy, ModelRef } from "../agents/agent-options.ts";

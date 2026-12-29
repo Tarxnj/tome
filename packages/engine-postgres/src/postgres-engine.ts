@@ -1,4 +1,4 @@
-import { cloneJson } from "@tome/spine/json";
+import { cloneJson } from "@tome/kit/json";
 import {
 	LeaseLostError,
 	EngineShutdownError,
@@ -28,14 +28,14 @@ import {
 	type UpdateScheduleOptions,
 	type WorkflowDefinition,
 } from "@tome/core/engine";
-import { closeOnce, notifyObserver } from "@tome/spine/observer";
+import { closeOnce, notifyObserver } from "@tome/kit/observer";
 import { claimNextRun, releaseClaim, workerFilter, type ClaimedRun } from "./run-claim.ts";
 import { childLoans } from "./child-runs.ts";
 import type { ActiveExecution, PostgresEngineHost } from "./run-host.ts";
 import { executeRun } from "./execute-run.ts";
 import { PostgresScheduleStore } from "./schedule-store.ts";
 
-import { createAsyncScope, raceWithAbort, randomUUID, scheduleDeadline } from "@tome/spine/platform";
+import { createAsyncScope, raceWithAbort, randomUUID, scheduleDeadline } from "@tome/kit/platform";
 import {
 	applyPostgresMigrations,
 	toNullableNumber,
@@ -47,6 +47,7 @@ import {
 } from "./database.ts";
 import { postgresEngineMigrations } from "./store-schema.ts";
 import type { PgRunRow, PostgresJournalEntry, PostgresRunRecord, ListPostgresRunsOptions } from "./engine-records.ts";
+import { openRunSession } from "./run-session.ts";
 import {
 	admitRunTx,
 	migrateRun,
@@ -271,6 +272,11 @@ export class PostgresDurableEngine implements DurableEngine {
 
 	startRunForOwner<I extends EngineJsonValue>(ownerRunId: string, options: StartRunOptions<I>) {
 		return startRunForOwner<I>(this.#runHost, ownerRunId, options);
+	}
+
+	/** Replace previous temporary work for this caller before registering workers. */
+	openRunSession(name: string) {
+		return openRunSession(this.#runHost, name);
 	}
 
 	startRun<I extends EngineJsonValue>(

@@ -1,4 +1,4 @@
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
 import { describe, expect, it, vi } from "vitest";
 import { conversationId, entryId } from "../src/conversations/record-ids.ts";
 import { ConversationTranscript, type TranscriptView } from "../src/conversations/transcript.ts";
@@ -48,9 +48,21 @@ describe("ConversationTranscript reconnects", () => {
 		expect(missing).toEqual({ kind: "gap", after: 3, upTo: 9 });
 		const tail = history.merge({ before: entryId(12), entries: [] });
 		const next = history.merge({ before: entryId(12), entries: [entry(14)] });
-		expect(next.items.at(-2)).toEqual(tail.items.at(-1));
+		expect(next.items.at(-2)).toBe(tail.items.at(-1));
+		expect(gap(next)).toBe(missing);
 		await history.fillGap(missing, BACKGROUND_CONTEXT);
 		expect(load).toHaveBeenCalledWith({ minEntryId: 4, maxEntryId: 5, order: "ascending" }, 50, BACKGROUND_CONTEXT);
+	});
+
+	it("keeps the rendered view when a wider scan rules out only unused IDs", async () => {
+		const load = vi.fn(async () => ({ items: [entry(4)] }));
+		const history = new ConversationTranscript(load);
+		history.merge({ entries: [entry(2)] });
+		const first = history.merge({ before: entryId(8), entries: [entry(10)] });
+		expect(history.merge({ before: entryId(4), entries: [entry(10)] })).toBe(first);
+		const filled = await history.fillGap(gap(first), BACKGROUND_CONTEXT);
+		expect(load).toHaveBeenCalledWith({ minEntryId: 3, maxEntryId: 4, order: "ascending" }, 50, BACKGROUND_CONTEXT);
+		expect(filled.items.map((item) => item.kind === "entry" && item.entry.id)).toEqual([2, 4, 10]);
 	});
 
 	it("keeps existing entry objects across a larger overlapping snapshot", () => {

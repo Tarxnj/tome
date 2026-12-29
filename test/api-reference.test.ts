@@ -8,7 +8,7 @@ function declaration(name: string) {
 test("each overload points to its own source signature", () => {
 	for (const [name, member] of [
 		["agent/runtime/agent-runtime", "startWorkflow"],
-		["spine/host/index", "constructor"],
+		["kit/host/index", "constructor"],
 	] as const) {
 		const rows = declaration(name)
 			.split("\n")
@@ -34,7 +34,7 @@ test.each([
 });
 
 test("a public type and the local schema it references are both documented", () => {
-	const doc = declaration("spine/host/revision-store");
+	const doc = declaration("kit/host/revision-store");
 	expect(doc.match(/export type BuildInputs = Static<typeof BuildInputs>/g)).toHaveLength(1);
 	expect(doc).toContain("declare const BuildInputs:");
 	expect(doc).toContain("directFiles:");

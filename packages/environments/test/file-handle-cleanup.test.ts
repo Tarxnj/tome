@@ -1,8 +1,8 @@
 import type { Dir, Dirent } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile, type FileHandle } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, realpath, rm, writeFile, type FileHandle } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { BACKGROUND_CONTEXT as context, withAbortSignal, type Context } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as context, withAbortSignal, type Context } from "@tome/kit/context";
 import { afterEach, expect, test, vi } from "vitest";
 import {
 	getOrThrow,
@@ -14,6 +14,7 @@ import {
 	type TextLineReader,
 } from "../src/execution-env.ts";
 import { NodeExecutionEnv } from "../src/node/index.ts";
+import { backupOperation } from "../src/node/ssh-backup.ts";
 
 const boundary = vi.hoisted(
 	(): {
@@ -73,6 +74,35 @@ function failingClose(resource: { close(): Promise<void> }) {
 		throw new Error("Close acknowledgement failed");
 	});
 }
+test.each(["", "saved data grew"])(
+	"discards a changed backup object and closes its handle after replacement with %j",
+	async (replacement) => {
+		const { cwd } = await fixture();
+		const root = await realpath(cwd);
+		let file: FileHandle | undefined;
+		boundary.file = (handle) => {
+			file = handle;
+			const stat = handle.stat.bind(handle);
+			vi.spyOn(handle, "stat").mockImplementationOnce(async () => {
+				const initial = await stat();
+				await writeFile(join(root, "data"), replacement);
+				return initial;
+			});
+		};
+		await expect(backupOperation(root, ["read", "data", 100], new AbortController().signal)).rejects.toThrow(
+			/changed/,
+		);
+		expect(file?.fd).toBe(-1);
+	},
+);
+
+test("reports a failed atomic publish and removes the staged copy", async () => {
+	const { cwd, env } = await fixture();
+	const path = "x".repeat(320);
+	expect(await env.createFile(path, "text", context)).toMatchObject({ ok: false });
+	expect(await readdir(cwd)).toEqual(["data"]);
+});
+
 const kinds = ["lines", "bytes", "directory"] as const;
 type Kind = (typeof kinds)[number];
 function reader(

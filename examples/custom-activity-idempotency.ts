@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RuntimeClosedError } from "@tome/agent";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { openNodeSqliteEngine } from "@tome/engine-sqlite/node";
 
 const directory = await mkdtemp(join(tmpdir(), "tome-activity-idempotency-"));

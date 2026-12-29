@@ -1,4 +1,4 @@
-import type { SqliteExecutor } from "@tome/spine/sqlite";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
 
 export async function initializeDiscussionAccess(tx: SqliteExecutor) {
 	await tx.exec(`

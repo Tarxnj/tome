@@ -80,7 +80,7 @@ Scripts also have `ALL_TOOLS`, `console`, `image()` and `exit()`. Globals expose
 
 The [Cloudflare example](examples/cloudflare/README.md) runs the VM in a separate Worker. The `/cloudflare` entry supplies a deployable Durable Object and a compiled QuickJS module.
 
-`execute()` and `start()` default to a 30-second deadline and a 64 MiB heap limit. Set `timeoutMs` to `Infinity` to disable the deadline. Cancellation settles the caller's result and requests shutdown. A worker may still be exiting. Use `acquireWorker()` and `onWorkerStarted(exited)` to track actual capacity. Inline computation blocks its thread until it yields or exhausts its interrupt budget.
+`execute()` and `start()` default to a 30-second deadline and a 64 MiB heap limit. Call `codemodeLimits(options)` to validate and resolve these defaults before starting a VM. A timeout must be positive and a heap limit must be a positive safe integer. Either accepts `Infinity` to disable that limit. A remote host can still impose its own limits. Cancellation settles the caller's result and requests shutdown. A worker may still be exiting. Use `acquireWorker()` and `onWorkerStarted(exited)` to track actual capacity. Inline computation blocks its thread until it yields or exhausts its interrupt budget.
 
 Set constructor `tools`, `globals`, `timeoutMs`, and `memoryLimitBytes` for defaults. Per-call `execute(source, { signal, timeoutMs, store })` can set cancellation, deadline, and a store snapshot. Always await `close()` when the sandbox is no longer needed. A new VM runs each script; only supplied host functions and store snapshots connect executions.
 

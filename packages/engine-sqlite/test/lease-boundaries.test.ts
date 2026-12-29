@@ -1,6 +1,6 @@
 import type { ActivityContext } from "@tome/core/engine";
 import { watchTaskTree } from "@tome/agent";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { expect, it, vi } from "vitest";
 import { SqliteDurableEngine } from "../src/sqlite-engine.ts";
 import { EngineInfrastructureError } from "../src/suspension-reason.ts";

@@ -2,7 +2,8 @@ import { useLabels } from "@/lib/language";
 import { Alert02Icon, ArrowDown01Icon, ArrowTurnForwardIcon, Clock01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { AgentRequest, ChannelDetail } from "@tome/shared";
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
+import { useFollowLatest } from "@/lib/use-follow-latest";
 import { sendingDraft, type useConversationDraft } from "./conversation-draft";
 import { Button } from "@/components/ui/primitives";
 import { CopyButton } from "@/components/copy-button";
@@ -59,18 +60,7 @@ export function MessageQueue<T extends QueuedInput | AgentRequest>({
 }) {
 	const t = useLabels();
 
-	const scroll = useRef<HTMLElement>(null);
-	const following = useRef(true);
-	const tail = messages?.at(-1);
-	const latest = tail && queueKey(tail);
-	useLayoutEffect(() => {
-		const node = scroll.current;
-		if (latest === undefined) {
-			following.current = true;
-			return;
-		}
-		if (node && following.current && !node.querySelector("details[open]")) node.scrollTop = node.scrollHeight;
-	}, [latest]);
+	const { contentRef } = useFollowLatest({ pause: "details[open]" });
 	if (!messages?.length) return null;
 	const name = messages.every((message) => "status" in message && message.status === "unanswered")
 		? t("Unsent messages")
@@ -79,13 +69,9 @@ export function MessageQueue<T extends QueuedInput | AgentRequest>({
 		<section
 			aria-label={role ? t("{queue} for {role}", { queue: name, role }) : name}
 			aria-live="polite"
-			ref={scroll}
-			onScroll={({ currentTarget: node }) => {
-				following.current = node.scrollHeight - node.scrollTop - node.clientHeight < 2;
-			}}
-			className="my-1.5 max-h-[min(22dvh,10rem)] overflow-y-auto overscroll-contain rounded-xl border border-border/70 bg-secondary/45 px-3 text-[13px]"
+			className="[overflow-anchor:none] my-1.5 max-h-[min(22dvh,10rem)] overflow-y-auto overscroll-contain rounded-xl border border-border/70 bg-secondary/45 px-3 text-[13px]"
 		>
-			<ol className="divide-y divide-border/60">
+			<ol ref={contentRef} className="divide-y divide-border/60">
 				{messages.map((message) => (
 					<li key={queueKey(message)}>
 						<QueueItem
@@ -141,7 +127,7 @@ function QueueItem({
 				</span>
 				<span className="min-w-0 flex-1 truncate group-open/queue:whitespace-pre-wrap [overflow-wrap:anywhere]">
 					{guestName && <span className="text-muted-foreground">{guestName} · </span>}
-					{skillSlug && <span className="mr-1 font-medium">/{skillSlug}</span>}
+					{skillSlug && <span className="me-1 font-medium">/{skillSlug}</span>}
 					{content || (filename ? t("Attached {file}", { file: filename }) : !skillSlug && t("Message"))}
 				</span>
 				<HugeiconsIcon
@@ -169,7 +155,7 @@ function QueueItem({
 							: t("The agent will read this after the current reply.")}
 				</span>
 				{withdraw && !stopped && (
-					<div className="ml-auto flex gap-1">
+					<div className="ms-auto flex gap-1">
 						<Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => void takeBack(true)}>
 							{t("Edit")}
 						</Button>

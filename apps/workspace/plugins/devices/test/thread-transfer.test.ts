@@ -5,7 +5,7 @@ import { conversationId, UserEntry } from "@tome/agent";
 import { expect, it, vi } from "vitest";
 import { expectPresent } from "../../../../../test/expect-present.ts";
 import { startServer } from "../../../test/host/fixtures/test-server.js";
-import { parseSchema } from "@tome/spine/http";
+import { parseSchema } from "@tome/kit/http";
 import { AgentContextState } from "../../../src/agent-context.js";
 import { sha256Hex } from "../../../src/security.js";
 import { ImportRequest, moveThread, reviewMove, acceptMove } from "../server/thread-transfer.js";
@@ -33,8 +33,24 @@ async function project() {
 	};
 	const review = () => reviewMove(db, runtime, chat.id);
 	const transfer = (digest: string) => moveThread(db, runtime, network, chat.id, "mini", digest, "enrollment");
-	return { review, transfer, append, runtime, db, chat, network };
+	return { review, transfer, append, runtime, db, chat, network, cwd, git };
 }
+
+it.each(["assume-unchanged", "skip-worktree"])(
+	"keeps the source editable when --%s hides a change after review",
+	async (flag) => {
+		const { review, transfer, db, chat, network, cwd, git } = await project();
+		git("add", "index.html");
+		const { digest } = await review();
+		git("update-index", `--${flag}`, "index.html");
+		await writeFile(join(cwd, "index.html"), "local changes");
+		await expect(transfer(digest)).rejects.toMatchObject({ status: 409 });
+		expect(network.call).not.toHaveBeenCalled();
+		expect((await db.getChannel(chat.id))?.movedTo).toBeUndefined();
+		git("update-index", `--no-${flag}`, "index.html");
+		expect((await review()).digest).not.toBe(digest);
+	},
+);
 
 it("keeps a provisional transfer private until the final idle check succeeds", async () => {
 	const { review, transfer, runtime, db, chat, network } = await project();

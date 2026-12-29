@@ -3,6 +3,7 @@ import { useLabels, useLanguage } from "@/lib/language";
 import { useMachineList } from "../../execution/web/machine-list";
 import { OptionalAppSchema, AppServiceSchema, type BootstrapData, type OptionalApp } from "@tome/shared";
 import { Type } from "typebox";
+import { PackageInstaller } from "./package-installer";
 import { TrustedModules } from "./trusted-modules";
 import { useLayout } from "../../workspace/web/layout";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -59,12 +60,12 @@ function OptionalFeatures({ navigate }: { navigate: Navigate }) {
 							)}
 						</div>
 						{enabled && name === "discord" && (
-							<Button className="ml-auto" size="sm" variant="outline" onClick={() => navigate("/discord")}>
+							<Button className="ms-auto" size="sm" variant="outline" onClick={() => navigate("/discord")}>
 								{t("Open Discord")}
 							</Button>
 						)}
 						{enabled && name === "saved-reports" && (
-							<Button className="ml-auto" size="sm" variant="outline" onClick={() => navigate("/reports")}>
+							<Button className="ms-auto" size="sm" variant="outline" onClick={() => navigate("/reports")}>
 								{t("Open reports")}
 							</Button>
 						)}
@@ -140,7 +141,10 @@ export function HostSettings({ navigate }: { navigate: Navigate }) {
 				</details>
 			)}
 			{!disabled.includes("modules") && (
-				<TrustedModules isolated={!!cache.getQueryData<BootstrapData>(["bootstrap"])?.isolateWorkspaces} />
+				<>
+					{!cache.getQueryData<BootstrapData>(["bootstrap"])?.isolateWorkspaces && <PackageInstaller />}
+					<TrustedModules isolated={!!cache.getQueryData<BootstrapData>(["bootstrap"])?.isolateWorkspaces} />
+				</>
 			)}
 			{!!machines.data?.machines.length && <PortForwards targets={machines.data} />}
 		</div>

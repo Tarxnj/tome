@@ -4,7 +4,7 @@ import { updateSubmissionState, withBorrowedMethods } from "../transaction-views
 import { parseAppendedEntries } from "../history-validation.ts";
 import { copyMetadata, readForkPolicy } from "../record-validation.ts";
 import { requireStored } from "../require-stored.ts";
-import { detachOnce, ListenerSet, notifyObserver } from "@tome/spine/observer";
+import { detachOnce, ListenerSet, notifyObserver } from "@tome/kit/observer";
 import { admitSubmission, settleConversationRun, writeHistory } from "./submissions.ts";
 import type { Usage } from "@tome/ai";
 import {
@@ -22,7 +22,7 @@ import {
 	validateSqliteSchemaPrefix,
 	type SqliteDatabase,
 	type SqliteExecutor,
-} from "@tome/spine/sqlite";
+} from "@tome/kit/sqlite";
 import { transactionDocuments, flushDeferredDocuments } from "../../documents/commit-group.ts";
 import { SqliteDocumentStorage } from "../../documents/sqlite-document-storage.ts";
 import { documentReader } from "../../documents/document-records.ts";
@@ -41,8 +41,8 @@ import type {
 	SettleRunResult,
 	SignalBufferOutcome,
 } from "../conversation-store.ts";
-import { parseJson, copyJson, type JsonValue } from "@tome/spine/json";
-import type { SnapshotSource } from "@tome/spine/state";
+import { parseJson, copyJson, type JsonValue } from "@tome/kit/json";
+import type { SnapshotSource } from "@tome/kit/state";
 import { ConversationNotFound, EntryNotVisible } from "../../errors.ts";
 import {
 	entryId as parseEntryId,
@@ -353,6 +353,7 @@ export class SqliteConversationStore implements ConversationStore {
 		let result: T;
 		try {
 			result = await this.#db.transaction(async (sql) => {
+				control?.rollback();
 				control = createApplicationTransactionScope({
 					kind: "sqlite",
 					owner: sqliteDatabaseIdentity(this.#db),
@@ -726,8 +727,6 @@ export class SqliteConversationStore implements ConversationStore {
 		input?: AppendEntriesOptions,
 	): Promise<readonly EntryRecord[]> {
 		const { drafts, options } = snapshotAppend(entriesToAppend, input);
-		if (options?.idempotencyKey !== undefined) validateStorageKey(options.idempotencyKey, "Idempotency key");
-		if (options?.memo) validateStorageKey(options.memo.scopeKey, "Memo scope key");
 		return this.#write(async (tx) => {
 			await this.#requireConvRow(tx, conversationId);
 			if (options?.idempotencyKey !== undefined) {

@@ -3,10 +3,10 @@ import type { ImageContent, UserMessage } from "@tome/ai";
 import { fileExcerpt } from "../../../src/file-excerpt.js";
 import type { StoredAttachment } from "../../../src/storage/database.js";
 import { isUtf8 } from "node:buffer";
-import { readStableFile } from "@tome/spine/files";
+import { readStableFile } from "@tome/kit/files";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { basename, join, relative } from "node:path";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 
 export function supportsWorkingCopy(filename: string) {
 	return /\.(?:docx|xlsx)$/i.test(filename);
@@ -31,8 +31,9 @@ export async function messageWithAttachments(
 	skillPrefix: string,
 	attachments: readonly StoredAttachment[],
 	workspace: string | undefined,
+	contextImages: readonly ImageContent[] = [],
 ): Promise<UserMessage["content"]> {
-	const parts: ImageContent[] = [];
+	const parts = [...contextImages];
 	const docNotes = [content.trim()];
 	const copies: string[] = [];
 

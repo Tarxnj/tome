@@ -59,11 +59,11 @@ export async function checkHomeDrafts(browser) {
 		await page.getByRole("button", { name: /^Reviewer/ }).click();
 		await input.fill("Review the file");
 		const upload = await hold("/api/attachments", () =>
-			page.locator('[data-slot="message-input"] input[type=file]').setInputFiles({
-				name: "record.txt",
-				mimeType: "text/plain",
-				buffer: Buffer.from("Notes"),
-			}),
+			page.locator('[data-slot="message-input"] input[type=file]').setInputFiles([
+				{ name: "record.txt", mimeType: "text/plain", buffer: Buffer.from("Notes") },
+				{ name: "extra.txt", mimeType: "text/plain", buffer: Buffer.from("Continued") },
+				{ name: "empty.txt", mimeType: "text/plain", buffer: Buffer.alloc(0) },
+			]),
 		);
 		await input.fill("Review the latest file");
 		await change("tome", "Editor");
@@ -73,10 +73,20 @@ export async function checkHomeDrafts(browser) {
 		assert.ok(await button("Field notes").isDisabled());
 		assert.ok(await button("Send message").isDisabled());
 		await change("tome", "Editor");
+		const extra = page.waitForResponse(
+			(response) =>
+				response.url() === `${host.url}/api/attachments` &&
+				response.request().postDataJSON().filename === "extra.txt",
+		);
 		const attachment = await (await upload.finish()).json();
+		await (await extra).finished();
 		assert.equal(await input.inputValue(), "My own draft");
 		assert.equal(await button("Remove record.txt").count(), 0);
+		assert.equal(await button("Remove extra.txt").count(), 0);
+		assert.equal(await page.getByRole("alert").count(), 0);
 		await change("Editor", "tome");
+		await page.getByText(/empty.txt: Choose a nonempty file/).waitFor();
+		await button("Remove extra.txt").click();
 		await button("Remove record.txt").waitFor();
 		const send = () => hold("/api/channels", () => input.press("Enter"));
 		const refused = await send();

@@ -1,3 +1,4 @@
+import { utf8ByteLength } from "@tome/kit/output";
 import { collab, sendableUpdates, receiveUpdates, getSyncedVersion } from "@codemirror/collab";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { ChangeSet, EditorState, StateEffect, StateField, Transaction, type Text } from "@codemirror/state";
@@ -12,8 +13,9 @@ import {
 } from "@tome/shared";
 
 const warnings = {
-	length: "A document can contain up to 65,536 characters.",
+	length: "A document can contain up to 2,097,152 UTF-16 units.",
 	characters: "Select whole characters and try again.",
+	nul: "Paste plain text without null characters.",
 	splices: `Edit up to ${documentSpliceLimit} places at a time.`,
 } as const;
 export type DocumentWarning = (typeof warnings)[keyof typeof warnings];
@@ -76,21 +78,23 @@ function localEdit(transaction: Transaction, warn: (message: DocumentWarning) =>
 	const before = transaction.startState.doc;
 	const changes: TextChanges = [];
 	let expanded = false;
-	let invalid = false;
+	let invalid: DocumentWarning | undefined;
 	transaction.changes.iterChanges((from, to, start, end, text) => {
 		const left = insidePair(before, from) ? 1 : 0;
 		const right = insidePair(before, to) ? 1 : 0;
 		let insert = text.toString();
 		if (left || right) {
-			if (!insert || from - left < (changes.at(-1)?.to ?? 0)) invalid = true;
+			if (!insert || from - left < (changes.at(-1)?.to ?? 0)) invalid = warnings.characters;
 			insert = transaction.newDoc.sliceString(start - left, end + right);
 			expanded = true;
 		}
-		if (/[\uD800-\uDFFF]/u.test(insert)) invalid = true;
+		if (/[\uD800-\uDFFF]/u.test(insert)) invalid = warnings.characters;
+		if (insert.includes("\0")) invalid = warnings.nul;
 		changes.push({ from: from - left, to: to + right, insert });
 	}, true);
-	if (invalid) warn(warnings.characters);
+	if (invalid) warn(invalid);
 	else if (changes.length > documentSpliceLimit) warn(warnings.splices);
+	else if (transaction.changes.newLength > documentLimit) warn(warnings.length);
 	else return expanded ? { ...transaction, changes, selection: transaction.newSelection } : transaction;
 	return [];
 }
@@ -119,9 +123,7 @@ export function editorState(frame: DocumentFrame, warn: (message: DocumentWarnin
 			cursors,
 			EditorState.transactionFilter.of((transaction) => {
 				if (!transaction.docChanged || transaction.annotation(Transaction.remote)) return transaction;
-				if (transaction.newDoc.length <= documentLimit) return localEdit(transaction, warn);
-				warn(warnings.length);
-				return [];
+				return localEdit(transaction, warn);
 			}),
 		],
 	});
@@ -134,7 +136,7 @@ export function pendingEdits(state: EditorState) {
 	for (const { changes } of sendableUpdates(state).slice(0, documentBatch)) {
 		const patches: TextChanges = [];
 		changes.iterChanges((from, to, _start, _end, text) => patches.push({ from, to, insert: text.toString() }), true);
-		const bytes = JSON.stringify(patches).length;
+		const bytes = utf8ByteLength(JSON.stringify(patches));
 		if (size + bytes > 100_000 && updates.length) break;
 		updates.push(patches);
 		size += bytes;

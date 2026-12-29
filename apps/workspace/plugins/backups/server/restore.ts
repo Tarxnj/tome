@@ -1,12 +1,14 @@
-import { readMasterKey } from "../../../src/storage/workspace-key.js";
+import { DatabaseSync } from "node:sqlite";
+import { randomBytes } from "node:crypto";
+import { readMasterKey, keyFingerprint } from "../../../src/storage/workspace-key.js";
 import { lstat, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { restoreReplica, verifyReplica } from "@tome/spine/backup/node";
-import { isRecord, parseJson } from "@tome/spine/json";
+import { restoreReplica, verifyReplica } from "@tome/kit/backup/node";
+import { isRecord, parseJson } from "@tome/kit/json";
 import { isPathInside } from "../../../src/security.js";
-import { readStableFile } from "@tome/spine/files";
-import { installRecoveredWorkspace, portableEntries } from "./workspace-copy.js";
+import { readStableFile } from "@tome/kit/files";
+import { installRecoveredWorkspace, portableEntries, sourceFingerprint } from "./workspace-copy.js";
 
 export const replicaFolder = "tome-recovery";
 
@@ -35,16 +37,47 @@ export function isWorkspaceDatabase(path: string, folder: boolean) {
 	return false;
 }
 
-export async function restoreWorkspace(options: {
+type RestoreOptions = {
 	folder: string;
-	keyFile: string;
 	destination: string;
 	projects: unknown;
 	revision?: number;
-	review?: { receipt: string; protectedPaths: string[]; signal: AbortSignal };
-}) {
-	const { folder, keyFile, destination, revision, review } = options;
-	const key = readMasterKey(keyFile);
+	review?: { receipt: string; protectedPaths: string[]; signal: AbortSignal; runningFingerprint: string };
+};
+
+async function restoreWorkspace(options: RestoreOptions & { keyFile: string }) {
+	const key = readMasterKey(options.keyFile);
+	return installRevision({ ...options, key, credentials: { key, file: options.keyFile } });
+}
+
+type Keys = { key: Buffer; file: string } | null;
+function credentialKey(source: string, credentials: Keys, runningFingerprint?: string) {
+	const saved = new DatabaseSync(source);
+	try {
+		const expected = sourceFingerprint(saved, runningFingerprint);
+		if (credentials) {
+			if (expected !== keyFingerprint(credentials.key))
+				throw new Error("The original master.key does not match the saved workspace.");
+			return credentials.key;
+		}
+		const fresh = randomBytes(32);
+		saved.exec(`PRAGMA foreign_keys=ON; BEGIN IMMEDIATE;
+			DELETE FROM tome_app_credentials;
+			UPDATE tome_app_custom_providers SET api_key_enc=NULL;
+			UPDATE tome_app_mcp_servers SET env_enc=NULL,enabled=0;
+			UPDATE tome_app_a2a_peers SET auth_token_enc=NULL,enabled=0,status='disconnected',last_error=NULL;`);
+		if (saved.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tome_app_discord_bots'").get())
+			saved.exec("DELETE FROM tome_app_discord_bots");
+		saved.prepare("INSERT OR REPLACE INTO tome_app_key_identity VALUES(1,?)").run(keyFingerprint(fresh));
+		saved.exec("COMMIT");
+		return fresh;
+	} finally {
+		saved.close();
+	}
+}
+
+export async function installRevision(options: RestoreOptions & { key: Buffer; credentials: Keys }) {
+	const { folder, key, destination, revision, review, credentials } = options;
 	const directory = await realpath(folder);
 	const parent = await realpath(dirname(resolve(destination)));
 	const target = join(parent, basename(resolve(destination)));
@@ -72,10 +105,11 @@ export async function restoreWorkspace(options: {
 			restored.origin,
 			staging,
 			target,
-			await realpath(keyFile),
+			...(credentials ? [await realpath(credentials.file)] : []),
 			...(review?.protectedPaths ?? []),
 		]);
-		await writeFile(join(incoming, "master.key"), `${key.toString("base64")}\n`, {
+		const master = credentialKey(join(incoming, "tome.sqlite"), credentials, review?.runningFingerprint);
+		await writeFile(join(incoming, "master.key"), `${master.toString("base64")}\n`, {
 			mode: 0o600,
 			flag: "wx",
 			flush: true,

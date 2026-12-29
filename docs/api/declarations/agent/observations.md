@@ -8,7 +8,7 @@ Source: [`packages/agent/src/observations.ts`](../../../../packages/agent/src/ob
 
 Kind: type.
 
-[Source declaration](../../../../packages/agent/src/observations.ts#L156).
+[Source declaration](../../../../packages/agent/src/observations.ts#L151).
 
 ```ts
 export type CompactionProgress = {
@@ -23,7 +23,7 @@ export type CompactionProgress = {
 
 Kind: type.
 
-[Source declaration](../../../../packages/agent/src/observations.ts#L27).
+[Source declaration](../../../../packages/agent/src/observations.ts#L22).
 
 ```ts
 export type DocumentWatchOptions = SnapshotWatchOptions & {
@@ -31,13 +31,13 @@ export type DocumentWatchOptions = SnapshotWatchOptions & {
 };
 ```
 
-Referenced declarations: [`SnapshotWatchOptions`](../spine/state/index.md#symbol-snapshotwatchoptions).
+Referenced declarations: [`SnapshotWatchOptions`](../kit/state/index.md#symbol-snapshotwatchoptions).
 
 ## Symbol `TaskGraphView`
 
 Kind: type.
 
-[Source declaration](../../../../packages/agent/src/observations.ts#L124).
+[Source declaration](../../../../packages/agent/src/observations.ts#L119).
 
 ```ts
 export type TaskGraphView = {
@@ -53,7 +53,7 @@ Referenced declarations: [`TaskGraph`](../core/engine/task-tree.md#symbol-taskgr
 
 Kind: type.
 
-[Source declaration](../../../../packages/agent/src/observations.ts#L20).
+[Source declaration](../../../../packages/agent/src/observations.ts#L15).
 
 ```ts
 export type TaskTreeView = TaskTree & {
@@ -71,7 +71,7 @@ Referenced declarations: [`ConversationId`](conversations/record-ids.md#symbol-c
 
 Kind: function.
 
-[Source declaration](../../../../packages/agent/src/observations.ts#L164).
+[Source declaration](../../../../packages/agent/src/observations.ts#L159).
 
 ```ts
 export declare function compactionMode(reason: CompactionReason, blocking: boolean): CompactionProgress["mode"];
@@ -83,7 +83,7 @@ Referenced declarations: [`CompactionProgress`](observations.md#symbol-compactio
 
 Kind: function.
 
-[Source declaration](../../../../packages/agent/src/observations.ts#L169).
+[Source declaration](../../../../packages/agent/src/observations.ts#L164).
 
 ```ts
 export declare function readActiveCompactions(engine: DurableEngine, context?: Context): Promise<readonly (CompactionProgress & {
@@ -91,64 +91,64 @@ export declare function readActiveCompactions(engine: DurableEngine, context?: C
 })[]>;
 ```
 
-Referenced declarations: [`CompactionProgress`](observations.md#symbol-compactionprogress), [`Context`](../spine/context/index.md#symbol-context), [`ConversationId`](conversations/record-ids.md#symbol-conversationid), [`DurableEngine`](../core/engine/durable-engine.md#symbol-durableengine).
+Referenced declarations: [`CompactionProgress`](observations.md#symbol-compactionprogress), [`Context`](../kit/context/index.md#symbol-context), [`ConversationId`](conversations/record-ids.md#symbol-conversationid), [`DurableEngine`](../core/engine/durable-engine.md#symbol-durableengine).
 
 ## Symbol `readTaskGraph`
 
 Kind: function.
 
-[Source declaration](../../../../packages/agent/src/observations.ts#L149).
+[Source declaration](../../../../packages/agent/src/observations.ts#L144).
 
 ```ts
 export declare function readTaskGraph(engine: DurableEngine, context?: Context): Promise<TaskGraphView>;
 ```
 
-Referenced declarations: [`Context`](../spine/context/index.md#symbol-context), [`DurableEngine`](../core/engine/durable-engine.md#symbol-durableengine), [`TaskGraphView`](observations.md#symbol-taskgraphview).
+Referenced declarations: [`Context`](../kit/context/index.md#symbol-context), [`DurableEngine`](../core/engine/durable-engine.md#symbol-durableengine), [`TaskGraphView`](observations.md#symbol-taskgraphview).
 
 ## Symbol `watchDocument`
 
 Kind: function.
 
-[Source declaration](../../../../packages/agent/src/observations.ts#L30).
+[Source declaration](../../../../packages/agent/src/observations.ts#L25).
 
 ```ts
 export declare function watchDocument(store: ConversationStore, identity: DocumentIdentity, options?: DocumentWatchOptions, context?: Context): Promise<NativeWatchHandle<ObservationFrame<ObservedDocument | undefined>>>;
 ```
 
-Referenced declarations: [`Context`](../spine/context/index.md#symbol-context), [`ConversationStore`](store/conversation-store.md#symbol-conversationstore), [`DocumentIdentity`](documents/document-contracts.md#symbol-documentidentity), [`DocumentWatchOptions`](observations.md#symbol-documentwatchoptions), [`NativeWatchHandle`](../spine/state/watch.md#symbol-nativewatchhandle), [`ObservationFrame`](../spine/state/index.md#symbol-observationframe), [`ObservedDocument`](documents/pending-writes.md#symbol-observeddocument).
+Referenced declarations: [`Context`](../kit/context/index.md#symbol-context), [`ConversationStore`](store/conversation-store.md#symbol-conversationstore), [`DocumentIdentity`](documents/document-contracts.md#symbol-documentidentity), [`DocumentWatchOptions`](observations.md#symbol-documentwatchoptions), [`NativeWatchHandle`](../kit/state/watch.md#symbol-nativewatchhandle), [`ObservationFrame`](../kit/state/index.md#symbol-observationframe), [`ObservedDocument`](documents/pending-writes.md#symbol-observeddocument).
 
 ## Symbol `watchDocuments`
 
 Kind: function.
 
-[Source declaration](../../../../packages/agent/src/observations.ts#L58).
+[Source declaration](../../../../packages/agent/src/observations.ts#L53).
 
 ```ts
 export declare function watchDocuments(store: ConversationStore, query?: DocumentQuery, options?: DocumentWatchOptions, context?: Context): Promise<NativeWatchHandle<ObservationFrame<readonly ObservedDocument[]>>>;
 ```
 
-Referenced declarations: [`Context`](../spine/context/index.md#symbol-context), [`ConversationStore`](store/conversation-store.md#symbol-conversationstore), [`DocumentQuery`](documents/document-contracts.md#symbol-documentquery), [`DocumentWatchOptions`](observations.md#symbol-documentwatchoptions), [`NativeWatchHandle`](../spine/state/watch.md#symbol-nativewatchhandle), [`ObservationFrame`](../spine/state/index.md#symbol-observationframe), [`ObservedDocument`](documents/pending-writes.md#symbol-observeddocument).
+Referenced declarations: [`Context`](../kit/context/index.md#symbol-context), [`ConversationStore`](store/conversation-store.md#symbol-conversationstore), [`DocumentQuery`](documents/document-contracts.md#symbol-documentquery), [`DocumentWatchOptions`](observations.md#symbol-documentwatchoptions), [`NativeWatchHandle`](../kit/state/watch.md#symbol-nativewatchhandle), [`ObservationFrame`](../kit/state/index.md#symbol-observationframe), [`ObservedDocument`](documents/pending-writes.md#symbol-observeddocument).
 
 ## Symbol `watchTaskGraph`
 
 Kind: function.
 
-[Source declaration](../../../../packages/agent/src/observations.ts#L198).
+[Source declaration](../../../../packages/agent/src/observations.ts#L193).
 
 ```ts
 export declare function watchTaskGraph(engine: DurableEngine, options?: SnapshotWatchOptions, context?: Context): Promise<NativeWatchHandle<ObservationFrame<TaskGraphView>>>;
 ```
 
-Referenced declarations: [`Context`](../spine/context/index.md#symbol-context), [`DurableEngine`](../core/engine/durable-engine.md#symbol-durableengine), [`NativeWatchHandle`](../spine/state/watch.md#symbol-nativewatchhandle), [`ObservationFrame`](../spine/state/index.md#symbol-observationframe), [`SnapshotWatchOptions`](../spine/state/index.md#symbol-snapshotwatchoptions), [`TaskGraphView`](observations.md#symbol-taskgraphview).
+Referenced declarations: [`Context`](../kit/context/index.md#symbol-context), [`DurableEngine`](../core/engine/durable-engine.md#symbol-durableengine), [`NativeWatchHandle`](../kit/state/watch.md#symbol-nativewatchhandle), [`ObservationFrame`](../kit/state/index.md#symbol-observationframe), [`SnapshotWatchOptions`](../kit/state/index.md#symbol-snapshotwatchoptions), [`TaskGraphView`](observations.md#symbol-taskgraphview).
 
 ## Symbol `watchTaskTree`
 
 Kind: function.
 
-[Source declaration](../../../../packages/agent/src/observations.ts#L109).
+[Source declaration](../../../../packages/agent/src/observations.ts#L104).
 
 ```ts
 export declare function watchTaskTree(engine: DurableEngine, rootRunId: string, options?: SnapshotWatchOptions, context?: Context): Promise<NativeWatchHandle<ObservationFrame<TaskTreeView>>>;
 ```
 
-Referenced declarations: [`Context`](../spine/context/index.md#symbol-context), [`DurableEngine`](../core/engine/durable-engine.md#symbol-durableengine), [`NativeWatchHandle`](../spine/state/watch.md#symbol-nativewatchhandle), [`ObservationFrame`](../spine/state/index.md#symbol-observationframe), [`SnapshotWatchOptions`](../spine/state/index.md#symbol-snapshotwatchoptions), [`TaskTreeView`](observations.md#symbol-tasktreeview).
+Referenced declarations: [`Context`](../kit/context/index.md#symbol-context), [`DurableEngine`](../core/engine/durable-engine.md#symbol-durableengine), [`NativeWatchHandle`](../kit/state/watch.md#symbol-nativewatchhandle), [`ObservationFrame`](../kit/state/index.md#symbol-observationframe), [`SnapshotWatchOptions`](../kit/state/index.md#symbol-snapshotwatchoptions), [`TaskTreeView`](observations.md#symbol-tasktreeview).

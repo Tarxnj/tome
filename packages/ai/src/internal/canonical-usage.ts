@@ -1,7 +1,6 @@
-import { calculateCost } from "../model-registry.ts";
 import type { AnyModel, Usage } from "../types.ts";
 import { isRecord } from "./is-record.ts";
-import { isTokenCount, isUsageNumber, tokenCount, usageFromTokens } from "./usage.ts";
+import { calculateCost, isTokenCount, isUsageNumber, tokenCount, usageFromTokens } from "./usage.ts";
 
 function amount(value: unknown): number {
 	return isUsageNumber(value) ? value : 0;

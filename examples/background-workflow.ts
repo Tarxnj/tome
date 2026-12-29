@@ -11,7 +11,7 @@ import {
 	SqliteConversationStore,
 } from "@tome/agent";
 import { createModels, fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall, Type } from "@tome/ai";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { SqliteDurableEngine } from "@tome/engine-sqlite";
 
 const Todos = defineState<{ readonly items: readonly string[] }>({

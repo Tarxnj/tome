@@ -93,12 +93,12 @@ export function PreviewScreen({ frame, send }: { frame: AppFrame; send?: (input:
 	async function dispatch(input: PreviewInput) {
 		const pending = queue.current;
 		const last = pending.at(-1);
-		if (last?.action === "scroll" && input.action === "scroll") {
+		if (last?.action === "scroll" && last.viewportId === frame.viewportId && input.action === "scroll") {
 			last.deltaX = Math.max(-2000, Math.min(2000, (last.deltaX ?? 0) + (input.deltaX ?? 0)));
 			last.delta = Math.max(-2000, Math.min(2000, last.delta + input.delta));
 			return;
 		}
-		pending.push(input);
+		pending.push({ ...input, viewportId: frame.viewportId });
 		if (busy.current) return;
 		busy.current = true;
 		try {
@@ -107,7 +107,8 @@ export function PreviewScreen({ frame, send }: { frame: AppFrame; send?: (input:
 			busy.current = false;
 		}
 	}
-	const image = (
+	// A resize can change the dimensions before its picture arrives. Keep keyboard focus and queued input.
+	const image = frame.image ? (
 		<img
 			draggable={false}
 			alt={frame.title || t("Running app")}
@@ -116,12 +117,14 @@ export function PreviewScreen({ frame, send }: { frame: AppFrame; send?: (input:
 			src={`data:image/jpeg;base64,${frame.image}`}
 			className="block w-full"
 		/>
+	) : (
+		<span role="status">{t("Loading preview…")}</span>
 	);
 	const { point, gestures } = useScreenPointer(
 		screen,
 		frame.width,
 		frame.height,
-		send ? (input) => void dispatch({ action: "scroll", ...input }) : undefined,
+		send && frame.image ? (input) => void dispatch({ action: "scroll", ...input }) : undefined,
 	);
 	const size = {
 		width: frame.viewport === "desktop" ? "100%" : frame.width,
@@ -133,10 +136,12 @@ export function PreviewScreen({ frame, send }: { frame: AppFrame; send?: (input:
 			ref={screen}
 			type="button"
 			aria-label={t("Interact with app")}
+			aria-busy={!frame.image}
 			className="touch-pinch-zoom rounded-md overflow-hidden outline-ring focus-visible:outline-2 cursor-pointer"
 			style={size}
 			{...gestures}
 			onClick={(e) => {
+				if (!frame.image) return;
 				e.currentTarget.focus();
 				void dispatch({ action: "click", ...point(e) });
 			}}

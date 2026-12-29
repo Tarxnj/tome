@@ -1,7 +1,7 @@
 import { resolveWakeAt } from "./step-options.ts";
 import { isEngineKey } from "./run-record.ts";
 import { extractErrorMeta } from "./execution-errors.ts";
-import { cloneJson, isRecord, parseJson } from "@tome/spine/json";
+import { cloneJson, isRecord, parseJson } from "@tome/kit/json";
 import type { EngineJsonValue, SendSignalOptions, SignalSubscription } from "./durable-engine.ts";
 
 /** Validate a named signal before accepting its payload. */

@@ -11,8 +11,8 @@ import {
 	SignalValidationError,
 } from "@tome/agent";
 import { createModels, Type } from "@tome/ai";
-import { createDurableObjectAlarmScheduler } from "@tome/spine/sqlite/cloudflare";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { createDurableObjectAlarmScheduler } from "@tome/kit/sqlite/cloudflare";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { describe, expect, it, vi } from "vitest";
 import { SqliteDurableEngine } from "../src/sqlite-engine.ts";
 import type { EngineWakeSchedule } from "../src/engine-api.ts";

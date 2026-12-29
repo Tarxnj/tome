@@ -2,12 +2,13 @@ import { saveStreamProgress } from "../store/stream-checkpoints.ts";
 import { publishSettlement, settleConversationTurn, tryContinuation } from "./turn-admission.ts";
 import type { AssistantMessage, Message, SimpleStreamOptions, ToolCall } from "@tome/ai";
 import { getCurrentTools } from "@tome/ai/utils/transcript";
-import { withoutAbortSignal, type Context } from "@tome/spine/context";
-import { cloneJson } from "@tome/spine/json";
-import { Progress, utf8ByteLength } from "@tome/spine/output";
+import { withoutAbortSignal, type Context } from "@tome/kit/context";
+import { cloneJson } from "@tome/kit/json";
+import { Progress, utf8ByteLength } from "@tome/kit/output";
 import type { ExecutionEnv } from "@tome/environments";
 import { readContext } from "../agents/model-context.ts";
 import { directTools, planSystemEntries, renderSections, replaySections } from "../agents/prompt-builder.ts";
+import { describePrompt } from "../agents/prompt-inspection.ts";
 import { compactionPolicy, sectionExtension } from "../agents/resolve-agent.ts";
 import { AssistantEntry, SystemEntry, ToolResultEntry, UserEntry } from "../conversations/entries.ts";
 import { readDefinedState } from "../conversations/state.ts";
@@ -227,7 +228,7 @@ export function createTurnActivities(
 					},
 					shown,
 					(error, sec) => {
-						const extension = sectionExtension(sec);
+						const extension = sectionExtension(agent, sec.key);
 						host.report(error, { kind: "extension_error", ...(extension ? { extension } : {}) }, context);
 					},
 					context,
@@ -364,6 +365,24 @@ export function createTurnActivities(
 					actCtx.signal,
 					context,
 				);
+				if (host.onPrompt) {
+					try {
+						await host.onPrompt({
+							conversationId: convId,
+							composition: describePrompt(messages, agent),
+							provider: model.provider,
+							modelId: model.id,
+							thinkingLevel: agent.thinkingLevel,
+							runId: actCtx.runId,
+							stepKey: actCtx.stepKey,
+							attempt: input.attempt,
+							at: host.now(),
+						});
+					} catch (error) {
+						host.report(error, { kind: "host_error", callback: "onPrompt" }, context);
+					}
+					actCtx.signal.throwIfAborted();
+				}
 
 				const options: SimpleStreamOptions = {
 					...settings.stream,

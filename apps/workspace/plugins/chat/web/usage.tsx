@@ -25,19 +25,20 @@ export function Usage({ usage, messages, channel, earlierThrough }: ChannelDetai
 				].map(({ label, count }) => (
 					<div key={label}>
 						<dt className="text-xs text-muted-foreground">{label}</dt>
-						<dd className="mt-1 break-words font-medium">{count.toLocaleString()}</dd>
+						<dd className="mt-1 break-words font-medium">{count.toLocaleString(locale)}</dd>
 					</div>
 				))}
 			</dl>
 			{latest && input > 0 && (
 				<p className="mt-2 text-xs text-muted-foreground">
-					{t("Last request ·")} {Math.round((100 * latest.cacheRead) / input)}
-					{t("% of input read from cache")}
+					{t("Last request · {percent} of input read from cache", {
+						percent: (latest.cacheRead / input).toLocaleString(locale, { style: "percent" }),
+					})}
 				</p>
 			)}
 			{usage.cost > 0 && (
 				<p className="mt-2 text-xs">
-					{t("Estimated cost")} {formatCost(usage.cost)}
+					{t("Estimated cost")} {formatCost(usage.cost, locale)}
 				</p>
 			)}
 			<details onToggle={(e) => setOpen(e.currentTarget.open)} className="mt-3">
@@ -64,21 +65,22 @@ export function Usage({ usage, messages, channel, earlierThrough }: ChannelDetai
 							<li className="py-2" key={item.id}>
 								<div className="flex justify-between gap-3">
 									{earlierThrough === undefined ? (
-										<span>
-											{t("Response")} {index + 1}
-										</span>
+										<span>{t("Response {number}", { number: index + 1 })}</span>
 									) : (
 										<time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString(locale)}</time>
 									)}
 									<span>
 										{formatTokens(item.totalTokens, t)}
-										{item.cost > 0 && ` · ${formatCost(item.cost)}`}
+										{item.cost > 0 && ` · ${formatCost(item.cost, locale)}`}
 									</span>
 								</div>
 								<p className="mt-1 text-muted-foreground">
-									{item.input.toLocaleString()} {t("uncached ·")} {item.cacheRead.toLocaleString()}{" "}
-									{t("read ·")} {item.cacheWrite.toLocaleString()} {t("written ·")}{" "}
-									{item.output.toLocaleString()} {t("out")}
+									{t("{input} uncached · {read} read · {written} written · {output} out", {
+										input: item.input,
+										read: item.cacheRead,
+										written: item.cacheWrite,
+										output: item.output,
+									})}
 								</p>
 							</li>
 						))}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@tome/ai";
-import { selectPanel, visitPage } from "../../../test/browser/browser-host.mjs";
+import { selectPanel, collectPage, visitPage } from "../../../test/browser/browser-host.mjs";
 
 const labels = {
 	palette: "Open command palette & global message search",
@@ -37,6 +37,16 @@ async function assign(page, id, binding) {
 		"saving returns focus to the action",
 	);
 }
+async function addSequence(page, id, first, second) {
+	await button(page, `Add ${labels[id]} shortcut`).click();
+	await recorder(page).press(first);
+	await button(page, "Add step").click();
+	assert.equal(await button(page, "Save shortcut").isDisabled(), true);
+	assert.equal(await recorder(page).evaluate((node) => node === document.activeElement), true);
+	await recorder(page).press(second);
+	await button(page, "Save shortcut").click();
+	await recorder(page).waitFor({ state: "hidden" });
+}
 async function settings(page, server) {
 	await visitPage(page, `${server.url}/settings/shortcuts`);
 	await page.getByRole("heading", { name: "Keyboard shortcuts", exact: true }).waitFor();
@@ -68,7 +78,7 @@ export async function checkKeyboardShortcuts({ page, server }) {
 		"cancelling never persists a draft",
 	);
 	await assign(page, "palette", "Control+Shift+k");
-	await page.reload();
+	await visitPage(page);
 	await button(page, `Reset ${labels.palette} shortcut`).waitFor();
 	await page.getByRole("heading", { name: "Keyboard shortcuts", exact: true }).click();
 	await page.keyboard.press("Control+k");
@@ -184,6 +194,131 @@ export async function checkKeyboardShortcuts({ page, server }) {
 	assert.equal(await button(page, `Change ${labels.palette} shortcut`).isVisible(), true);
 }
 
+export async function checkShortcutSequences({ page, server, faux }) {
+	await settings(page, server);
+	const first = "Control+Shift+g";
+	const heading = page.getByRole("heading", { name: "Keyboard shortcuts", exact: true });
+	const palette = page.getByRole("dialog", { name: "Command palette", exact: true });
+	await addSequence(page, "palette", first, "h");
+	await button(page, `Add ${labels.palette} shortcut`).click();
+	await recorder(page).press("Alt+b");
+	await button(page, "Add step").click();
+	await button(page, "Remove step").click();
+	assert.equal(await recorder(page).inputValue(), "Alt + B");
+	await button(page, "Add step").click();
+	await recorder(page).press("Escape");
+	assert.equal(await button(page, `Reset ${labels.palette} shortcut`).isVisible(), true);
+	await button(page, `Add ${labels.palette} shortcut`).click();
+	await recorder(page).press("Alt+b");
+	await button(page, "Save shortcut").click();
+	await edit(page, "settings");
+	await recorder(page).press(first);
+	assert.equal(await button(page, "Save shortcut").isDisabled(), true, "a single key cannot occupy a prefix");
+	await button(page, "Add step").click();
+	await recorder(page).press("h");
+	assert.equal(await button(page, "Save shortcut").isDisabled(), true, "the whole sequence is already taken");
+	await recorder(page).press("s");
+	await button(page, "Save shortcut").click();
+	await addSequence(page, "sendMessage", "Control+Shift+m", "Control+Shift+i");
+	await visitPage(page);
+	const find = page.getByRole("searchbox", { name: "Find a shortcut", exact: true });
+	await find.fill("open palette");
+	await button(page, `Change ${labels.palette} shortcut`).waitFor();
+	assert.equal(await button(page, `Change ${labels.terminal} shortcut`).count(), 0);
+	await find.fill("ctrl + shift + g → h");
+	await button(page, `Remove Ctrl + Shift + G → H from ${labels.palette}`).waitFor();
+	assert.equal(await button(page, `Change ${labels.settings} shortcut`).count(), 0);
+	await find.press("Enter");
+	await recorder(page).waitFor();
+	await recorder(page).press("Escape");
+	assert.equal(await find.evaluate((node) => node === document.activeElement), true);
+	await find.fill("no such action");
+	await page.getByText("No matching shortcuts.", { exact: true }).waitFor();
+	await find.press("Escape");
+	assert.equal(await find.inputValue(), "");
+	await button(page, `Change ${labels.terminal} shortcut`).waitFor();
+	await heading.click();
+	await page.keyboard.press(first);
+	await page.keyboard.press("Escape");
+	await page.keyboard.press("h");
+	await settled(page);
+	assert.equal(await palette.count(), 0, "Escape cancels the pending first step");
+	await settings(page, server);
+	await heading.click();
+	await page.keyboard.press(first);
+	await page.keyboard.press("j");
+	await page.keyboard.press("h");
+	assert.equal(await palette.count(), 0, "a different key cancels the pending first step");
+	await page.keyboard.press(first);
+	await button(page, "Export shortcuts").focus();
+	await page.keyboard.press("h");
+	assert.equal(await palette.count(), 0, "moving focus cancels the pending first step");
+	await heading.click();
+	await page.clock.install();
+	await page.keyboard.press(first);
+	await page.clock.fastForward(1600);
+	await page.keyboard.press("h");
+	assert.equal(await palette.count(), 0, "an expired first step does not run a command");
+	await page.keyboard.press(first);
+	await page.evaluate(() =>
+		document.activeElement.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "h", bubbles: true, isComposing: true }),
+		),
+	);
+	await page.keyboard.press("h");
+	await settled(page);
+	assert.equal(await palette.count(), 0, "an IME event consumes no command and cancels the sequence");
+	await page.keyboard.press(first);
+	await page.keyboard.press("h");
+	await palette.waitFor();
+	await page.keyboard.press("Escape");
+	await palette.waitFor({ state: "hidden" });
+	await heading.click();
+	await page.keyboard.press(first);
+	await page.keyboard.press("s");
+	await page.waitForURL(`${server.url}/settings`);
+	await visitPage(page, `${server.url}/`);
+	const search = button(page, "Search");
+	await search.waitFor();
+	assert.equal(await search.getAttribute("aria-keyshortcuts"), "Control+K Alt+B");
+	assert.equal(await search.getAttribute("title"), "Ctrl + K / Ctrl + Shift + G → H / Alt + B");
+	assert.equal(await search.locator("kbd").textContent(), "Ctrl+K +2");
+	const message = page.getByRole("textbox", { name: "Message", exact: true });
+	await message.fill("Typing ");
+	await message.press(first);
+	await message.press("h");
+	assert.equal(await message.inputValue(), "Typing h");
+	assert.equal(await palette.count(), 0, "the second letter stayed in the draft");
+	await message.press("Control+Shift+m");
+	await message.press("i");
+	assert.equal(await message.inputValue(), "Typing hi");
+	await message.press("Control+Shift+m");
+	await message.dispatchEvent("keydown", { key: "i", ctrlKey: true, shiftKey: true, isComposing: true });
+	await message.press("Control+Shift+i");
+	await settled(page);
+	assert.equal(await message.inputValue(), "Typing hi", "composition cancels the pending send");
+	assert.equal(faux.state.callCount, 0);
+	faux.setResponses([fauxAssistantMessage("Delivered one sequence.")]);
+	await message.press("Control+Shift+m");
+	await message.press("Control+Shift+i");
+	await page.getByText("Delivered one sequence.", { exact: true }).waitFor();
+	assert.equal(faux.state.callCount, 1);
+	await settings(page, server);
+	await button(page, `Remove Ctrl + Shift + G → H from ${labels.palette}`).click();
+	await visitPage(page);
+	await heading.click();
+	await page.keyboard.press(first);
+	await page.keyboard.press("h");
+	assert.equal(await palette.count(), 0);
+	await page.keyboard.press("Alt+b");
+	await palette.waitFor();
+	await page.keyboard.press("Escape");
+	await palette.waitFor({ state: "hidden" });
+	await button(page, `Remove Alt + B from ${labels.palette}`).click();
+	await page.keyboard.press("Control+k");
+	await palette.waitFor();
+}
+
 export async function checkShortcutPreferences({ page, server, browser }) {
 	await settings(page, server);
 	const second = await page.context().newPage();
@@ -191,9 +326,13 @@ export async function checkShortcutPreferences({ page, server, browser }) {
 		await settings(second, server);
 		await assign(page, "palette", "Control+Shift+k");
 		await button(second, `Reset ${labels.palette} shortcut`).waitFor();
+		await addSequence(page, "palette", "Control+Shift+g", "h");
+		const remove = `Remove Ctrl + Shift + G → H from ${labels.palette}`;
+		await button(second, remove).click();
+		await button(page, remove).waitFor({ state: "hidden" });
 		await assign(second, "newChat", "Control+Shift+b");
 		await button(page, `Reset ${labels.newChat} shortcut`).waitFor();
-		await page.reload();
+		await visitPage(page);
 		await button(page, `Reset ${labels.palette} shortcut`).waitFor();
 		await button(page, `Reset ${labels.newChat} shortcut`).waitFor();
 		await edit(second, "terminal");
@@ -216,7 +355,7 @@ export async function checkShortcutPreferences({ page, server, browser }) {
 			"ambiguous stored shortcuts do not dispatch",
 		);
 		await button(second, `Reset ${labels.newChat} shortcut`).click();
-		await page.reload();
+		await visitPage(page);
 		await page.getByRole("heading", { name: "Keyboard shortcuts", exact: true }).waitFor();
 		await page.keyboard.press("Control+Shift+k");
 		await page.getByRole("dialog", { name: "Command palette" }).waitFor();
@@ -225,11 +364,12 @@ export async function checkShortcutPreferences({ page, server, browser }) {
 			localStorage.setItem("tome.shortcuts.v1.palette", "{");
 			localStorage.setItem("tome.shortcuts.v1.newChat", JSON.stringify("Mod+L"));
 		});
-		await page.reload();
+		await visitPage(page);
 		await page.getByRole("heading", { name: "Keyboard shortcuts", exact: true }).waitFor();
 		await page.keyboard.press("Control+k");
 		await page.getByRole("dialog", { name: "Command palette" }).waitFor();
 		await page.keyboard.press("Escape");
+		await collectPage(second);
 	} finally {
 		await second.close();
 	}
@@ -243,6 +383,7 @@ export async function checkShortcutPreferences({ page, server, browser }) {
 			true,
 			"another device context has its own defaults",
 		);
+		await collectPage(fresh);
 	} finally {
 		await isolated.close();
 	}
@@ -262,6 +403,7 @@ export async function checkShortcutPreferences({ page, server, browser }) {
 		await fresh.getByRole("status").filter({ hasText: "could not save" }).waitFor();
 		await fresh.keyboard.press("Control+Shift+k");
 		await fresh.getByRole("dialog", { name: "Command palette" }).waitFor();
+		await collectPage(fresh);
 	} finally {
 		await denied.close();
 	}
@@ -280,19 +422,40 @@ export async function checkShortcutPreferences({ page, server, browser }) {
 		assert.equal(await fresh.getByText("Cmd + Shift + K", { exact: true }).count(), 1);
 		await fresh.keyboard.press("Meta+Shift+k");
 		await fresh.getByRole("dialog", { name: "Command palette" }).waitFor();
+		await closePalette(fresh);
+		await assign(fresh, "palette", "Alt+b");
+		await visitPage(fresh, `${server.url}/`);
+		const message = fresh.getByRole("textbox", { name: "Message", exact: true });
+		await message.fill("Type an Option character");
+		const unhandled = await message.evaluate((input) =>
+			input.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "∫", code: "KeyB", altKey: true, cancelable: true, bubbles: true }),
+			),
+		);
+		assert.equal(unhandled, true, "Option input stays available to the text field on a Mac");
+		assert.equal(await fresh.getByRole("dialog", { name: "Command palette" }).count(), 0);
+		await collectPage(fresh);
 	} finally {
 		await mac.close();
 	}
 }
 
+async function closePalette(page) {
+	const dialog = page.getByRole("dialog", { name: "Command palette", exact: true });
+	await dialog.locator("input").press("Escape");
+	await dialog.waitFor({ state: "hidden" });
+}
+
 export async function checkContextualShortcuts({ page, server, faux }) {
 	await settings(page, server);
 	await assign(page, "palette", "Control+Shift+k");
+	await addSequence(page, "palette", "Control+Shift+d", "Control+Shift+h");
 	await assign(page, "terminal", "Control+Shift+g");
 	await assign(page, "sendMessage", "Control+Shift+m");
 	await assign(page, "followUp", "Control+Shift+i");
 	await assign(page, "quote", "Alt+Shift+q");
 	await assign(page, "saveFile", "Control+Shift+s");
+	await addSequence(page, "saveFile", "Control+Shift+d", "Control+Shift+i");
 	const chat = await server.runtime.createChannel({ agentId: "agent-tome" });
 	const agent = await server.db.getAgent("agent-tome", chat.id);
 	const path = join(agent.workspaceDir, "shortcut-note.txt");
@@ -424,7 +587,12 @@ export async function checkContextualShortcuts({ page, server, faux }) {
 	await term.press("Control+Shift+k");
 	await page.getByRole("dialog", { name: "Command palette" }).waitFor();
 	assert.equal(sent.length, before, "local command bindings are not sent to the terminal");
-	await page.keyboard.press("Escape");
+	await closePalette(page);
+	await term.press("Control+Shift+d");
+	await term.press("Control+Shift+h");
+	await page.getByRole("dialog", { name: "Command palette" }).waitFor();
+	assert.equal(sent.length, before, "neither step of a local command reaches the terminal");
+	await closePalette(page);
 	await message.focus();
 	await message.press("Control+Shift+g");
 	await page.getByText("Interactive shell ready", { exact: true }).waitFor({ state: "hidden" });
@@ -443,6 +611,12 @@ export async function checkContextualShortcuts({ page, server, faux }) {
 	await editor.press("Control+Shift+s");
 	await editor.waitFor({ state: "hidden" });
 	assert.equal(await readFile(path, "utf8"), "Saved through the remapped shortcut");
+	await button(page, "Edit file").click();
+	await editor.fill("Saved through a sequence");
+	await editor.press("Control+Shift+d");
+	await editor.press("Control+Shift+i");
+	await editor.waitFor({ state: "hidden" });
+	assert.equal(await readFile(path, "utf8"), "Saved through a sequence");
 	const screenReady = Promise.withResolvers();
 	const remoteKeys = [];
 	await page.routeWebSocket(/\/ws\/computers\/.+\/screen/, (socket) => {
@@ -489,7 +663,16 @@ export async function checkContextualShortcuts({ page, server, faux }) {
 		false,
 		"a local remapped command is not forwarded to the embedded browser",
 	);
-	await page.keyboard.press("Escape");
+	await closePalette(page);
+	await canvas.press("Control+Shift+d");
+	await canvas.press("Control+Shift+h");
+	await page.getByRole("dialog", { name: "Command palette" }).waitFor();
+	assert.equal(
+		remoteKeys.some((key) => ["d", "h"].includes(key.toLowerCase())),
+		false,
+		"local sequences stay off the remote keyboard",
+	);
+	await closePalette(page);
 	await canvas.press("Control+k");
 	await settled(page);
 	assert.equal(await page.getByRole("dialog", { name: "Command palette" }).count(), 0);

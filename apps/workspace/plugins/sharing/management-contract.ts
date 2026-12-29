@@ -1,0 +1,117 @@
+import { Type, type Static } from "typebox";
+
+const strict = { additionalProperties: false };
+const id = Type.String({ pattern: "^[a-f0-9-]{36}$" });
+export const SharingNameSchema = Type.String({
+	trim: true,
+	minLength: 1,
+	maxLength: 48,
+	pattern: "^[^\\p{Cc}\\p{Cf}]+$",
+});
+export const SharingRoleIdSchema = Type.String({ pattern: "^[a-z][a-z0-9:._-]{0,127}$" });
+export const SharingTargetSchema = Type.Union([
+	Type.Object({ scope: Type.Enum(["workspace", "project", "conversation"]) }, strict),
+	Type.Object(
+		{
+			scope: Type.Literal("resource"),
+			extension: Type.String({ pattern: "^(?:[a-z][a-z0-9-]{0,63}|file)$" }),
+			id: Type.String({ pattern: "^[a-zA-Z0-9_-]{1,96}$" }),
+		},
+		strict,
+	),
+]);
+export type SharingTarget = Static<typeof SharingTargetSchema>;
+export const InvitationOptions = {
+	maxUses: Type.Optional(Type.Integer({ minimum: 1, maximum: 1000 })),
+	expiresInMs: Type.Optional(Type.Integer({ minimum: 60_000, maximum: 30 * 86400_000 })),
+	sessionLifetimeMs: Type.Optional(Type.Integer({ minimum: 60_000, maximum: 30 * 86400_000 })),
+	target: Type.Optional(SharingTargetSchema),
+	accessRole: Type.Optional(SharingRoleIdSchema),
+	group: Type.Optional(id),
+};
+const subject = Type.Object({ kind: Type.Enum(["member", "group"]), id }, strict);
+const delegation = Type.Optional(Type.Object({ groups: Type.Boolean(), links: Type.Boolean() }, strict));
+export const AssignSharingRoleSchema = Type.Object(
+	{ target: SharingTargetSchema, subject, role: SharingRoleIdSchema, delegation },
+	strict,
+);
+export const SharingGroupSchema = Type.Object(
+	{
+		name: SharingNameSchema,
+		target: SharingTargetSchema,
+		members: Type.Array(id, { maxItems: 1000, uniqueItems: true }),
+		expected: Type.Optional(Type.Integer({ minimum: 1 })),
+	},
+	strict,
+);
+export const RevokeInvitationSchema = Type.Object({ removeAccess: Type.Boolean() }, strict);
+export const SharingManagementSchema = Type.Object({
+	local: Type.Boolean(),
+	targets: Type.Array(SharingTargetSchema),
+	groupTargets: Type.Optional(Type.Array(Type.Integer({ minimum: 0 }))),
+	roles: Type.Array(
+		Type.Object({
+			id: SharingRoleIdSchema,
+			label: Type.String(),
+			allowed: Type.Array(Type.Integer({ minimum: 0 })),
+			permissions: Type.Array(Type.String()),
+		}),
+	),
+	assignments: Type.Array(
+		Type.Object({
+			id: Type.String(),
+			target: SharingTargetSchema,
+			subject,
+			role: Type.String(),
+			source: Type.String(),
+			delegation,
+		}),
+	),
+	groups: Type.Array(
+		Type.Object({
+			id,
+			name: Type.String(),
+			target: SharingTargetSchema,
+			members: Type.Array(id),
+			revision: Type.Integer(),
+			canDelete: Type.Optional(Type.Boolean()),
+		}),
+	),
+	invitations: Type.Array(
+		Type.Object({
+			id,
+			name: Type.String(),
+			role: Type.Enum(["viewer", "collaborator"]),
+			accessRole: Type.Optional(Type.String()),
+			target: SharingTargetSchema,
+			group: Type.Optional(id),
+			expires: Type.Number(),
+			maxUses: Type.Number(),
+			uses: Type.Number(),
+			revoked: Type.Boolean(),
+			members: Type.Number(),
+			sessionLifetimeMs: Type.Number(),
+		}),
+	),
+	members: Type.Array(
+		Type.Object({
+			id,
+			name: Type.String(),
+			role: Type.Enum(["viewer", "collaborator"]),
+			joined: Type.Boolean(),
+			target: Type.Optional(SharingTargetSchema),
+		}),
+	),
+	audit: Type.Array(
+		Type.Object({
+			id: Type.Number(),
+			actor: Type.String(),
+			action: Type.String(),
+			outcome: Type.Enum(["allowed", "denied"]),
+			target: Type.String(),
+			subject: Type.Union([Type.String(), Type.Null()]),
+			at: Type.String(),
+		}),
+	),
+});
+export type SharingManagement = Static<typeof SharingManagementSchema>;

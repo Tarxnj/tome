@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { fauxProvider } from "@tome/ai";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -20,6 +21,9 @@ it("denies paired devices and real guest sessions every review read and write wh
 		await host.close();
 		await rm(dataDir, { recursive: true, force: true });
 	});
+	const model = fauxProvider({ provider: "owner-review", models: [{ id: "test", name: "Test" }] });
+	host.auth.models.setProvider(model.provider);
+	await host.db.updateSettings({ defaultProvider: "owner-review", defaultModel: "test" });
 	const local = await host.db.createProject({ name: "Private review", projectMachine: "" });
 	const project = { ...local, id: "Studio.private_2" };
 	await host.db.sqlite.run("UPDATE tome_app_agents SET id=? WHERE id=?", project.id, local.id);
@@ -71,6 +75,16 @@ it("denies paired devices and real guest sessions every review read and write wh
 		body: JSON.stringify({ token: link.hash.slice(1) }),
 	});
 	expect(session.status).toBe(200);
+	expect(
+		(
+			await owner(endpoint, {
+				kind: "send",
+				requestId: randomUUID(),
+				review: review.id,
+				threads: [{ id: review.threads[0].id, version: 1 }],
+			})
+		).status,
+	).toBe(403);
 	const guestCookie = expectPresent(expectPresent(session.headers.get("set-cookie")).split(";")[0]);
 	for (const path of [endpoint, `${endpoint}&id=${review.id}`, `${endpoint}&snapshot=${snapshot}&file=private.txt`]) {
 		for (const method of ["GET", "POST"]) {

@@ -4,7 +4,7 @@
 
 Source: [`packages/agent/src/store/submission-admission.ts`](../../../../packages/agent/src/store/submission-admission.ts).
 
-49 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+50 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -14,10 +14,11 @@ Source: [`packages/agent/src/store/submission-admission.ts`](../../../../package
 | [`admitNewSubmission`](../../declarations/agent/store/submission-admission.md#symbol-admitnewsubmission) | runtime | function | `admitNewSubmission` |
 | [`blocksContinuation`](../../declarations/agent/store/submission-admission.md#symbol-blockscontinuation) | runtime | function | `blocksContinuation` |
 | [`buildInputEntry`](../../declarations/agent/store/submission-admission.md#symbol-buildinputentry) | runtime | function | `buildInputEntry` |
+| [`captureDocumentPage`](../../declarations/agent/documents/document-records.md#symbol-capturedocumentpage) | runtime | function | `captureDocumentPage` |
 | [`captureSignalTargets`](../../declarations/agent/store/record-validation.md#symbol-capturesignaltargets) | runtime | function | `captureSignalTargets` |
 | [`checkedBody`](../../declarations/agent/documents/document-records.md#symbol-checkedbody) | runtime | function | `checkedBody` |
 | [`checkedSequence`](../../declarations/agent/documents/document-records.md#symbol-checkedsequence) | runtime | function | `checkedSequence` |
-| [`cloneJson`](../../declarations/spine/json.md#symbol-clonejson) | runtime | function | `cloneJson` |
+| [`cloneJson`](../../declarations/kit/json.md#symbol-clonejson) | runtime | function | `cloneJson` |
 | [`copyMetadata`](../../declarations/agent/store/record-validation.md#symbol-copymetadata) | runtime | function | `copyMetadata` |
 | [`documentKey`](../../declarations/agent/documents/document-records.md#symbol-documentkey) | runtime | function | `documentKey` |
 | [`documentReader`](../../declarations/agent/documents/document-records.md#symbol-documentreader) | runtime | function | `documentReader` |

@@ -3,7 +3,7 @@ import { requireStored } from "../require-stored.ts";
 import { snapshotProgress } from "../history-validation.ts";
 import { captureSignalTargets, validateProgressAddress, validateSignalAddress } from "../record-validation.ts";
 import type { SignalBufferOutcome } from "../conversation-store.ts";
-import { parseJson, copyJson, type JsonValue } from "@tome/spine/json";
+import { parseJson, copyJson, type JsonValue } from "@tome/kit/json";
 import type { ConversationId } from "../../conversations/record-ids.ts";
 import type { StreamProgressPayload, StreamProgressRecord } from "../../conversations/conversation-records.ts";
 import { decodeProgress, type ProgressRow } from "./conversation-schema.ts";

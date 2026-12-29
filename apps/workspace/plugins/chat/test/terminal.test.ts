@@ -1,5 +1,5 @@
 import { ActiveWorkSchema, ChannelDetailSchema, SubagentRunSummarySchema } from "@tome/shared";
-import { renderTerminal } from "@tome/spine/terminal";
+import { renderTerminal, TerminalEditor, type TerminalScreen } from "@tome/kit/terminal";
 import { Create } from "typebox/value";
 import { it, expect, vi } from "vitest";
 import { chatTerminal } from "../server/terminal.js";
@@ -48,6 +48,38 @@ it("uses the same receipt after a lost reply and a new one after acknowledgement
 it("rejects batch options before connecting the interactive terminal", async () => {
 	for (const args of [["--json"], ["--skill", "x"], ["prompt"]])
 		await expect(chatCli("tui", args)).rejects.toThrow(/Use tui/);
+});
+
+it("offers only supported slash commands and leaves room for a chat ID on Tab", async () => {
+	const host = { initial: "", readOnly: false, recent: vi.fn(), load: vi.fn(), send: vi.fn(), stop: vi.fn() };
+	const app = chatTerminal(host);
+	const signal = new AbortController().signal;
+	const choices = async (prefix: string, target = app) => {
+		const source = target.completions;
+		return typeof source === "function" ? source(prefix, signal) : (source ?? []);
+	};
+	const editor = new TerminalEditor();
+	editor.insert("/op");
+	editor.complete(await choices(editor.text));
+	expect(editor.text).toBe("/open ");
+	expect(await choices("/")).not.toContain("/tasks");
+	expect(await choices("/")).toContain("/help");
+	expect(await choices("/", chatTerminal({ ...host, active: async () => [] }))).toContain("/tasks");
+	expect(host.recent).not.toHaveBeenCalled();
+	host.recent.mockResolvedValue([{ id: "chat-123" }, { id: "chat-456" }, { id: "other" }]);
+	editor.insert("chat-12");
+	editor.complete(await choices(editor.text));
+	expect(host.recent).toHaveBeenCalledWith(signal);
+	expect(editor.text).toBe("/open chat-123");
+	editor.reset();
+	editor.insert("/open chat-");
+	host.recent.mockResolvedValue([...Array.from({ length: 100 }, (_, i) => ({ id: `chat-f${i}` })), { id: "chat-b" }]);
+	editor.complete(await choices(editor.text));
+	expect(editor.text).toBe("/open chat-");
+	expect(host.send).not.toHaveBeenCalled();
+	expect(host.load).not.toHaveBeenCalled();
+	await app.submit("/help", signal);
+	expect((await app.read(signal)).lines.join(" ")).toContain("Tab");
 });
 
 it("keeps a read-only terminal on its selected chat when a switch fails", async () => {
@@ -157,6 +189,35 @@ it("shows complete IDs for opening active chats with the same title", async () =
 	expect((await terminal.read(signal)).title).toContain("ch-12345678-b");
 });
 
+it("keeps assistant blocks separate from the speaker label and formats streamed lists", async () => {
+	const detail = Create(ChannelDetailSchema);
+	detail.messages.push({
+		id: "reply",
+		role: "assistant",
+		createdAt: "",
+		content:
+			"---\n\n~~~ts\nconst ready = true;\n~~~\n\nName | Score\n--- | ---:\nAda | 42\n\n[Guide](https://example.test/)",
+	});
+	detail.streaming.text = "- [x] Build\n  - [ ] Publish";
+	const app = chatTerminal({
+		initial: "demo",
+		readOnly: false,
+		load: async () => detail,
+		recent: vi.fn(),
+		send: vi.fn(),
+		stop: vi.fn(),
+	});
+	const size = { columns: 50, rows: 30 };
+	const screen = await app.read(new AbortController().signal, size);
+	const text = renderTerminal(screen, size).join("\n");
+	expect(text).toContain("tome\n────────");
+	expect(text).toContain("  const ready = true;");
+	expect(text).toMatch(/Ada +42/);
+	expect(text).toContain("Guide (https://example.test/)");
+	expect(text).toContain("• [x] Build\n  • [ ] Publish");
+	expect(text).not.toContain("\x1b");
+});
+
 it("shows tool progress and gives waiting subagents priority over active streaming", async () => {
 	const signal = new AbortController().signal;
 	const detail = Create(ChannelDetailSchema);
@@ -165,7 +226,7 @@ it("shows tool progress and gives waiting subagents priority over active streami
 		{
 			id: "reply",
 			role: "assistant",
-			content: "Checking",
+			content: "**Checking**",
 			createdAt: "",
 			toolCalls: [{ id: "r", name: "read", arguments: { path: "app.ts" }, status: "done" }],
 		},
@@ -194,8 +255,10 @@ it("shows tool progress and gives waiting subagents priority over active streami
 			throw new Error("Unexpected stop");
 		},
 	});
+	const rendered = (screen: TerminalScreen) =>
+		renderTerminal(screen, { columns: 100, rows: 50 }).slice(1, -1).filter(Boolean);
 	const working = await terminal.read(signal);
-	expect(working.lines).toEqual([
+	expect(rendered(working)).toEqual([
 		"You   Review",
 		"tome   Checking",
 		"  read  done  app.ts",
@@ -204,7 +267,7 @@ it("shows tool progress and gives waiting subagents priority over active streami
 	]);
 	expect(working.status).toContain("Thinking");
 	detail.streaming.toolCalls.push({ id: "r", name: "read", arguments: { path: "new.ts" }, status: "preparing" });
-	expect((await terminal.read(signal)).lines.filter((line) => line.startsWith("  "))).toEqual([
+	expect(rendered(await terminal.read(signal)).filter((line) => line.startsWith("  "))).toEqual([
 		"  read  done  app.ts",
 		"  bash  running  npm test",
 		"  read  preparing  new.ts",
@@ -231,7 +294,7 @@ it("shows tool progress and gives waiting subagents priority over active streami
 		status: "running",
 		parked: "wait",
 	};
-	expect((await terminal.read(signal)).lines.filter((line) => line.startsWith("  "))).toEqual([
+	expect(rendered(await terminal.read(signal)).filter((line) => line.startsWith("  "))).toEqual([
 		"  read  done  app.ts",
 		"  bash  error  npm test",
 		"  read  waiting  new.ts",
@@ -239,6 +302,6 @@ it("shows tool progress and gives waiting subagents priority over active streami
 	expect((await terminal.read(signal)).status).toContain("Working");
 	detail.subagents.push({ ...Create(SubagentRunSummarySchema), role: "Reviewer", status: "waiting_approval" });
 	const waiting = await terminal.read(signal);
-	expect(waiting.lines.at(-1)).toContain("Reviewer   waiting_approval");
+	expect(rendered(waiting).at(-1)).toContain("Reviewer   waiting_approval");
 	expect(waiting.status).toContain("Approval needed");
 });

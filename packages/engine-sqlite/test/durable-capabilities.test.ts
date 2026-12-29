@@ -6,7 +6,7 @@ import { createRuntime, defineExtension, defineTool, SqliteConversationStore, To
 import type { EngineJsonValue, WorkflowDefinition } from "@tome/agent/engine";
 import { openNodeSqliteStore } from "@tome/agent/store/sqlite/node";
 import { createModels, fauxAssistantMessage, fauxProvider, fauxToolCall, Type } from "@tome/ai";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { describe, expect, it } from "vitest";
 import { SqliteDurableEngine } from "../src/sqlite-engine.ts";
 import { openNodeSqliteEngine } from "../src/node.ts";

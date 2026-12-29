@@ -1,0 +1,18 @@
+import { parsePromptArguments, renderPromptTemplate } from "@tome/agent/prompts";
+import { mentionLabel, type ContextMention } from "@tome/shared";
+import { fileMentionRanges, maxFileMentions } from "../coding/file-mentions.js";
+
+/** Keep selected labels intact in both the preview and the model request. */
+export function renderMessagePrompt(template: string, text: string, mentions: readonly ContextMention[] = []) {
+	const selections = mentions.map((ref) => ({ start: ref.start, text: mentionLabel(ref) }));
+	const input = mentions.length ? text.trim() : text;
+	if (input.includes("@")) {
+		let files = 0;
+		for (const { start, text } of fileMentionRanges(input)) {
+			if (++files > maxFileMentions) break;
+			selections.push({ start, text });
+		}
+		selections.sort((a, b) => a.start - b.start);
+	}
+	return renderPromptTemplate(template, parsePromptArguments(input, selections));
+}

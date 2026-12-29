@@ -1,5 +1,5 @@
-import type { Context } from "@tome/spine/context";
-import { raceWithAbort } from "@tome/spine/platform";
+import type { Context } from "@tome/kit/context";
+import { raceWithAbort } from "@tome/kit/platform";
 import { type ExecutionEnv, getOrThrow } from "@tome/environments";
 
 const tails = new Map<string, Promise<void>>();

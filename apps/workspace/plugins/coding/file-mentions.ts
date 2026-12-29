@@ -11,7 +11,12 @@ export function mentionPath(path: string, directory = false) {
 }
 
 export function* fileMentions(text: string) {
-	const authored = text.replace(/^[ \t]*>.*$/gm, "");
+	for (const { name, from, to } of fileMentionRanges(text)) yield { name, from, to };
+}
+
+/** Include the original selection and UTF-16 offset, skipping blockquotes without shifting later ranges. */
+export function* fileMentionRanges(text: string) {
+	const authored = text.replace(/^[ \t]*>.*$/gm, (line) => " ".repeat(line.length));
 	const files =
 		/(?:^|\s)@(?:"([^"\r\n]{1,256})"|([\w-][\w./-]{0,240}\.[\w-]+))(?:#L(\d+)(?:-L?(\d+))?)?(?=\s|$|[,;?!]|\.(?:\s|$))/g;
 	for (const match of authored.matchAll(files)) {
@@ -21,6 +26,7 @@ export function* fileMentions(text: string) {
 			to = Number(match[4] ?? match[3] ?? Infinity);
 		if (!Number.isSafeInteger(from) || from < 1 || from > to || (to !== Infinity && !Number.isSafeInteger(to)))
 			continue;
-		yield { name, from, to };
+		const label = match[0].trimStart();
+		yield { name, from, to, start: match.index + match[0].length - label.length, text: label };
 	}
 }

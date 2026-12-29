@@ -1,4 +1,4 @@
-import { watchColorScheme } from "@tome/spine/web";
+import { watchColorScheme } from "@tome/kit/web";
 import { LanguageProvider } from "./lib/language";
 import { createRoot } from "react-dom/client";
 import { Guest } from "../../plugins/sharing/web/guest";

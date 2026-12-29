@@ -216,7 +216,7 @@ export function ChangeSignIn({
 				</a>{" "}
 				{google ? t("for an AI agent with this callback address.") : t("with this callback address.")}
 			</p>
-			<div className="flex items-center gap-2 rounded-md bg-muted py-1 pl-2 pr-1">
+			<div className="flex items-center gap-2 rounded-md bg-muted py-1 ps-2 pe-1">
 				<code className="min-w-0 flex-1 select-all wrap-anywhere text-xs">{callbackUrl(google)}</code>
 				<CopyButton text={callbackUrl(google)} label={t("Copy callback address")} compact />
 			</div>
@@ -418,7 +418,7 @@ function SignInLink({
 	const destination = new URL(url);
 	const scope = destination.searchParams.get("scope");
 	return (
-		<div className="flex flex-wrap items-center justify-between gap-3 border-l-2 border-foreground/40 py-1 pl-3">
+		<div className="flex flex-wrap items-center justify-between gap-3 border-s-2 border-foreground/40 py-1 ps-3">
 			<div className="min-w-0 flex-1 basis-48 text-xs leading-relaxed">
 				<p role="status" className="font-medium">
 					{opened ? t("Finish signing in with your browser") : t("Ready to sign in")}

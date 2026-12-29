@@ -14,4 +14,4 @@ Kind: function.
 export declare function openIndexedDbSqlite(sqlite: Sqlite3Static, options: BrowserSqliteOptions): Promise<SqliteDatabase>;
 ```
 
-Referenced declarations: [`BrowserSqliteOptions`](sqlite-connection.md#symbol-browsersqliteoptions), [`SqliteDatabase`](../spine/sqlite/database.md#symbol-sqlitedatabase).
+Referenced declarations: [`BrowserSqliteOptions`](sqlite-connection.md#symbol-browsersqliteoptions), [`SqliteDatabase`](../kit/sqlite/database.md#symbol-sqlitedatabase).

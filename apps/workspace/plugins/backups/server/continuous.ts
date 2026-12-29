@@ -4,13 +4,13 @@ import { lstat, mkdir, mkdtemp, readdir, realpath, rename, rm, writeFile } from 
 import { isAbsolute, join } from "node:path";
 
 import { Type, type Static } from "typebox";
-import { pruneReplicas, readReplica, verifyReplica, writeReplica, type ReplicaFile } from "@tome/spine/backup/node";
-import { backupNodeSqliteDatabase } from "@tome/spine/sqlite/node";
-import { parseJson } from "@tome/spine/json";
+import { pruneReplicas, readReplica, verifyReplica, writeReplica, type ReplicaFile } from "@tome/kit/backup/node";
+import { backupNodeSqliteDatabase } from "@tome/kit/sqlite/node";
+import { parseJson } from "@tome/kit/json";
 import { readSchema, type RecoveryAction, type RecoveryStatus } from "@tome/shared";
 import { isPathInside } from "../../../src/security.js";
 import type { TomeDb } from "../../../src/storage/database.js";
-import { readStableFile } from "@tome/spine/files";
+import { readStableFile } from "@tome/kit/files";
 import { systemErrorCode } from "../../../src/system-error.js";
 import { worktreeLinks } from "./restore-worktrees.js";
 import { replicaFolder } from "./restore.js";
@@ -31,7 +31,7 @@ async function load(path: string) {
 		throw error;
 	}
 }
-async function persist(path: string, value: Preferences) {
+export async function persistBackupOptions(path: string, value: object) {
 	const tmp = `${path}.${randomUUID()}`;
 	try {
 		await writeFile(tmp, JSON.stringify(value), { mode: 0o600, flag: "wx", flush: true });
@@ -68,7 +68,7 @@ async function* entries(root: string, path: string, optional = false): AsyncGene
 		throw new Error(changedFile);
 }
 
-async function* snapshot(db: TomeDb, projectFolders: string[], directory: string) {
+export async function* recoverySnapshot(db: TomeDb, projectFolders: string[], directory: string) {
 	const temp = await mkdtemp(join(db.backupsDir, ".snapshot-"));
 	try {
 		const source = join(temp, "tome.sqlite");
@@ -113,7 +113,7 @@ async function save(db: TomeDb, location: string, writer: string, initialize = f
 		...destination,
 		origin: db.dataDir,
 		after: head?.revision ?? 0,
-		files: snapshot(db, projectFolders, directory),
+		files: recoverySnapshot(db, projectFolders, directory),
 	});
 	await pruneReplicas({ ...destination, keep: 48 });
 	return { directory: root, revision, createdAt, bytesSent, projectFolders };
@@ -134,7 +134,7 @@ export async function continuousBackups(db: TomeDb, intervalMs = 5 * 60 * 1000) 
 	const apply = async (action: RecoveryAction) => {
 		const { writer, directory } = preference;
 		if (action.action === "disable") {
-			await persist(file, { writer, directory: null });
+			await persistBackupOptions(file, { writer, directory: null });
 			preference.directory = null;
 			status = { enabled: false, running: false };
 			return;
@@ -171,10 +171,10 @@ export async function continuousBackups(db: TomeDb, intervalMs = 5 * 60 * 1000) 
 		status = { ...status, running: true };
 		try {
 			// A crash between publishing the first revision and saving its location must leave the writer reusable.
-			if (action.action === "enable") await persist(file, preference);
+			if (action.action === "enable") await persistBackupOptions(file, preference);
 			const info = await save(db, target, writer, action.action === "enable");
 			if (action.action === "enable") {
-				await persist(file, { writer, directory: info.directory });
+				await persistBackupOptions(file, { writer, directory: info.directory });
 				preference.directory = info.directory;
 			}
 			const verifiedAt = status.revision === info.revision ? status.verifiedAt : undefined;

@@ -253,17 +253,22 @@ An `onPayload` callback does not replace the authentication operation. In the bu
 
 ## Prompt cache warming
 
-These helpers calculate policy. They do not start timers, make requests or modify session state.
+The following functions calculate policy without starting timers or making requests.
 
 - `getPromptCacheTtlMs(model, options)` converts the selected `model.promptCache` lifetime from seconds to milliseconds. An explicit `cacheRetention` takes precedence. Otherwise, `TOME_CACHE_RETENTION=long` selects long retention; other values select short retention. Request `env` values take precedence over the process environment when nonempty. `none` or an unknown lifetime returns `undefined`.
 - `getCacheWarmingDelayMs(ttlMs)` returns `undefined` for a lifetime of at most 10 seconds. Otherwise it returns the earlier of 90% of the lifetime and 10 seconds before expiry, rounded down to milliseconds, with a minimum of 1 millisecond.
 - `isCacheWarmingReplayable(model, options)` rejects Anthropic Messages requests with reasoning unless `compat.forceAdaptiveThinking` is true. Budget-based thinking can change the cached request when the output limit changes. Other requests are replayable.
+- `supportsPromptCacheWarming(model, options)` also requires a non-deferred Anthropic Messages request and a retention tier with enough time for a refresh before the session limit. It does not estimate savings.
 - `getCacheWarmingRequestOptions(options, signal)` returns a new options object with `maxTokens: 1`, `maxRetries: 0`, `disableContinuation: true` and the supplied cancellation signal. Other fields keep their values.
 - `evaluateCacheWarming(model, promptTokens, phase)` returns costs, a continuation estimate, expected savings, whether economics are available and a `warm` or `stop` action. All costs use `calculateCost()`, including model pricing tiers.
 
 A refresh costs one cache read plus one output token. The miss cost is the extra cost of a future cache miss over a cache hit, with a minimum of zero. It uses cache-write pricing when positive and input pricing otherwise. The continuation probability is 1 for `streaming` and 0.15 for `idle`. Expected savings equal continuation probability times miss cost, minus refresh cost. Savings of at least USD 0.05 select `warm`. Economics are available only with a positive prompt size and a positive cache-hit or cache-miss price.
 
-Applications schedule and cancel refreshes. The exported limits are `CACHE_WARMING_MAX_AGE_MS` (one hour), `CACHE_WARMING_MAX_IDLE_AGE_MS` (30 minutes), `CACHE_WARMING_MINIMUM_EXPECTED_SAVINGS` (USD 0.05), and `CACHE_WARMING_IDLE_CONTINUATION_PROBABILITY` (0.15). The helpers do not enforce the age limits; an application must apply them to its timers and stop warming when the request is replaced or the conversation ends.
+Applications may schedule their own refreshes. The exported limits are `CACHE_WARMING_MAX_AGE_MS` (one hour), `CACHE_WARMING_MAX_IDLE_AGE_MS` (30 minutes), `CACHE_WARMING_MINIMUM_EXPECTED_SAVINGS` (USD 0.05), and `CACHE_WARMING_IDLE_CONTINUATION_PROBABILITY` (0.15). Manual callers enforce those limits and cancel pending requests when the conversation changes.
+
+`PromptCacheWarmer` enforces the limits for a single replaceable session. It requires explicit enablement and an eligible non-deferred Anthropic Messages request with a cloneable transcript. Calling `cancel` or `start` while the snapshot is being captured invalidates the prior request, even if its replacement cannot be warmed. The provider callback receives an isolated snapshot with tools disabled and a one-token output limit. It must honor the abort signal. A refresh has at most 30 seconds and must finish before the cache or session expires. A failed refresh ends the session.
+
+`requestedAt` records when the original request started in epoch milliseconds. It defaults to the time of `start()`. The warmer rejects future, nonfinite or expired timestamps. It measures each cache lifetime from the start of the request that refreshed the entry. Late timers check the expiry again before sending. `onUsage` can record late usage after cancellation. `onIdleUntil` requests an optional worker hold in epoch milliseconds and receives zero to release the hold. The hold starts when the session goes idle, even during a pending refresh. The host may cancel from inside the callback. Cancellation detaches the original signal and stops the active refresh without starting a second timer.
 
 ## Authentication and storage
 
@@ -317,6 +322,8 @@ A custom provider's `refreshModels()` receives the stored snapshot, resolved cre
 The build-time catalog generator accepts token prices with an omitted unit or the unit `token`. Other units are ignored. An output-price override creates a context tier only when it supplies a price; input cache overrides can create a tier without replacing the token price.
 
 ## Provider composition
+
+`getMetadata()` on a created provider exposes a frozen recommendation and the implemented API names by operation. A shared chat adapter can declare `chatApis` before its model list loads. A recommendation is a hint, independent of account authorization and subsequent catalog refreshes.
 
 `createProvider()` accepts a provider identity, authentication methods, model definitions, and operation adapters. Supply a shared chat adapter or an API-keyed adapter map. Image and classifier adapters use separate maps. At least one operation adapter is required.
 

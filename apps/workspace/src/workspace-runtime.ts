@@ -1,3 +1,4 @@
+import { savePrompt } from "../plugins/chat/server/prompt-history.js";
 import type { Management } from "../plugins/extension-manager/server/management-tools.js";
 import { chatEngine, chatModels } from "../plugins/chat/server/model-deadlines.js";
 import { type QueueSender, withdrawInput } from "../plugins/chat/server/message-queue.js";
@@ -7,35 +8,26 @@ import type { TelemetryContext } from "@tome/telemetry";
 import { closeInOrder } from "./shutdown.js";
 import { runLocalTask, type LocalTask } from "../plugins/a2a/server/local-task.js";
 import { randomUUID } from "node:crypto";
-import { onMachine, remoteRoot, WorkspaceUnavailable } from "../plugins/execution/server/remote-workspace.js";
-import { assignedMachines, requireWork } from "../plugins/execution/server/machine-work.js";
-import { machines } from "../plugins/execution/server/machines.js";
 import { removeWithTerminals } from "../plugins/execution/server/terminals.js";
-import { chatFolder, IsolatedEnvironment } from "./workers/workspace-isolation.js";
-import type { SqliteExecutor } from "@tome/spine/sqlite";
-import { SessionPool, type SessionSource } from "@tome/spine/workers";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
+import { SessionPool, type SessionSource } from "@tome/kit/workers";
 import { launchLocalSession, type SessionHost, type SessionLauncher } from "./workers/session-workers.js";
+import { listContextSuggestions } from "../plugins/chat/server/context-sources.js";
 import { type AgentExtension, extensionViews } from "./extensions/agent-extension.js";
 import { bundleContract } from "./extensions/extension-bundle.js";
-import {
-	AgentContextState,
-	type AgentContextValue,
-	type DocumentAssignment,
-	type ResolvedToolContext,
-} from "./agent-context.js";
+import type { DocumentAssignment } from "./agent-context.js";
+import { createToolSelector } from "./extensions/available-tools.js";
+import { createWorkspaceEnvironments } from "./workers/workspace-environments.js";
 import { builtinExtensions } from "./extensions/tool-groups.js";
 import {
 	builtinName,
-	isManagementTool,
-	managementTools,
-	builtins,
 	type Builtin,
 	readUiExtensions,
 	type UiExtension,
 	type SavedTool,
+	type Agent,
 	type ApprovalDecision,
 	type ApprovalRequest,
-	type Agent,
 	type ChannelDetail,
 	type ChannelSummary,
 	type SendMessageInput,
@@ -58,9 +50,7 @@ import {
 	SAVED_TOOLS_EXTENSION,
 } from "../plugins/authoring/server/saved-tools.js";
 import { buildTranscript } from "../plugins/chat/server/transcript.js";
-import { READ_ONLY_TOOLS } from "../plugins/approvals/server/policy.js";
-import { hasGuestAccess } from "../plugins/sharing/server/inherited-access.js";
-import { mkdirSync } from "node:fs";
+import type { ReviewDelivery } from "../plugins/git/server/agent-review.js";
 import {
 	type AgentRuntime,
 	AGENT_STATE_NS,
@@ -68,28 +58,25 @@ import {
 	createRegistry,
 	createRuntime,
 	type Extension,
-	type HookApi,
 	type Registry,
 	SqliteConversationStore,
-	type ToolExecutionApi,
 	type ToolRegistration,
 } from "@tome/agent";
 import { sqliteEngineFactory } from "@tome/engine-sqlite/node";
-import { NodeExecutionEnv, type ExecutionEnv } from "@tome/environments";
 import { CODEMODE_TOOL_NAME } from "@tome/tools";
 import type { A2aManager } from "../plugins/a2a/server/agent-bridge.js";
 import type { AuthManager } from "../plugins/providers/server/auth-manager.js";
-import { type OpenPreview, previewWrites } from "../plugins/preview/server/output-watcher.js";
+import type { OpenPreview } from "../plugins/preview/server/output-watcher.js";
+import { type RequestWidget, widgetActions } from "../plugins/attachments/server/widget-actions.js";
 import type { ToolComputer } from "./workers/session-services.js";
 import { initializeHistory } from "../plugins/workspace/server/history-index.js";
 import type { TomeDb } from "./storage/database.js";
 import { requireConnected } from "../plugins/connections/server/app-access.js";
 import type { McpManager } from "../plugins/connections/server/mcp-connections.js";
-import { scrubbedChildEnv, sha256Hex } from "./security.js";
 import type { EventHub } from "./http/websocket-events.js";
 import { installTools } from "./extensions/install-tools.js";
 import { ChannelStreams } from "../plugins/chat/server/channel-streams.js";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 import {
 	type ChannelHost,
 	type CreateChannelOptions,
@@ -122,6 +109,7 @@ type SessionBinding =
 /** Connect the workspace database, active sessions and tools to the framework runtime. */
 export class WorkspaceRuntime {
 	readonly #management: Management | undefined;
+	readonly #requestWidget: RequestWidget;
 	readonly #session: SessionBinding | undefined;
 	#workers?: SessionPool<SessionHost>;
 	#savedTools: SavedTool[] = [];
@@ -136,7 +124,8 @@ export class WorkspaceRuntime {
 	readonly #a2a: A2aManager;
 	readonly #events: EventHub;
 	readonly #registry = createRegistry<ToolRegistration>();
-	readonly #envs = new Map<string, ExecutionEnv>();
+	readonly #environments: ReturnType<typeof createWorkspaceEnvironments>;
+	readonly #selectTools: ReturnType<typeof createToolSelector>;
 	readonly #streams: ChannelStreams;
 	readonly #subagents: SubagentRuns;
 	#store: SqliteConversationStore | undefined;
@@ -160,6 +149,7 @@ export class WorkspaceRuntime {
 		events: EventHub;
 		maxSubagentDepth?: number;
 		preview?: OpenPreview;
+		requestWidget?: RequestWidget;
 		git?: boolean;
 		memory?: boolean;
 		disabledExtensions?: readonly Builtin[];
@@ -168,6 +158,7 @@ export class WorkspaceRuntime {
 	}) {
 		this.#session = options.session;
 		this.#management = options.management;
+		this.#requestWidget = options.requestWidget ?? widgetActions(options.db).request;
 		this.#workspaceGuide = options.workspaceGuide;
 		this.#maxSubagentDepth = options.maxSubagentDepth ?? 3;
 		if (!Number.isSafeInteger(this.#maxSubagentDepth) || this.#maxSubagentDepth < 1)
@@ -179,6 +170,21 @@ export class WorkspaceRuntime {
 		this.#mcp = options.mcp;
 		this.#a2a = options.a2a;
 		this.#events = options.events;
+		this.#environments = createWorkspaceEnvironments(this.#db, {
+			store: () => this.store,
+			machinesEnabled: () => !this.#tools.disabled.has("machines"),
+			previewEnabled: () => !!this.#tools.preview,
+		});
+		this.#selectTools = createToolSelector({
+			db: this.#db,
+			registry: this.#registry,
+			signal: this.#stopping.signal,
+			management: this.#management,
+			a2a: this.#a2a,
+			mcp: this.#mcp,
+			connectionsEnabled: () => !this.#tools.disabled.has("connections"),
+			savedTools: () => this.#savedTools,
+		});
 		this.#streams = new ChannelStreams(
 			this.#db,
 			this.#events,
@@ -208,7 +214,7 @@ export class WorkspaceRuntime {
 			events: this.#events,
 			internalDataScope: this.#internalDataScope.bind(this),
 			mcp: this.#mcp,
-			resolveToolContext: this.#resolveToolContext.bind(this),
+			resolveToolContext: this.#environments.resolveToolContext,
 			isSandboxed: (name, agentId) =>
 				name === CODEMODE_TOOL_NAME
 					? !this.#tools.disabled.has("codemode") &&
@@ -404,6 +410,7 @@ export class WorkspaceRuntime {
 
 		const chat = chatEngine(engine);
 		this.#activeRuntime = createRuntime({
+			onPrompt: (prompt) => savePrompt(this.#db.sqlite, prompt),
 			...(worker
 				? { telemetry: worker.telemetry }
 				: this.diagnostics
@@ -411,34 +418,21 @@ export class WorkspaceRuntime {
 					: {}),
 			onReport(_error, info) {
 				if (info.kind !== "host_error") return;
+				if (info.callback === "onPrompt")
+					process.emitWarning("The recorded prompt is unavailable for this request.");
 				if (info.callback === "store.putProgress")
 					process.emitWarning("Final progress could not be saved. Recovery may show an earlier draft.");
 				if (info.callback === "store.deleteProgress")
 					process.emitWarning("Saved progress could not be cleared. The committed result is available.");
 			},
-			models: chatModels(this.#auth.models),
+			models: chatModels(this.#auth.models, this.#auth.cache),
 			registry: this.#registry,
 			prepareTools: (tools) => this.#mcp.waitForTools(tools),
 			store: this.#store,
 			engine: chat.engine,
 			ownsStore: false,
 			ownsEngine: true,
-			env: async (target) => {
-				const ch = await this.#db.getChannelByRuntimeId(Number(target.conversationId));
-				if (this.#db.isolateWorkspaces) {
-					if (!ch || worker?.id !== ch.runtimeConversationId)
-						throw new Error("Private work requires an assigned conversation.");
-					return this.#getExecutionEnv(chatFolder(this.#db.workspacesDir, ch.runtimeConversationId));
-				}
-				const agent = ch ? await this.#db.getAgent(ch.agentId, ch.id) : undefined;
-				if (agent) {
-					const remote = await this.#machine(agent, Number(target.conversationId));
-					if (remote) return remote.env;
-				}
-				const settings = await this.#db.getSettings();
-				const workspaceDir = agent?.workspaceDir || settings.defaultWorkspaceDir;
-				return this.#getExecutionEnv(workspaceDir);
-			},
+			env: (target) => this.#environments.forConversation(Number(target.conversationId), worker?.id),
 			settings: {
 				toolExecution: "parallel",
 				steeringMode: "all",
@@ -460,9 +454,12 @@ export class WorkspaceRuntime {
 			this.#workers = new SessionPool<SessionHost>(
 				{
 					...(this.diagnostics && { diagnostics: this.diagnostics }),
+					...(this.#db.policy.file && { policy: this.#db.policy.file }),
 					...(session.checkIdleModules && { checkIdleModules: session.checkIdleModules }),
 					settings: {
 						dataDir: this.#db.dataDir,
+						...(this.#db.policy.file && { policyFile: this.#db.policy.file.path }),
+						...(this.#db.policy.installation && { shortcutsFile: this.#db.policy.installation.path }),
 						...(this.#workspaceGuide !== undefined && { workspaceGuide: this.#workspaceGuide }),
 						isolate: this.#db.isolateWorkspaces,
 						files: session.files,
@@ -477,6 +474,7 @@ export class WorkspaceRuntime {
 					apps: this.#mcp,
 					...(this.#management && { management: this.#management }),
 					...(this.#tools.preview !== undefined && { openPreview: this.#tools.preview }),
+					requestWidget: this.#requestWidget,
 					renew: async (provider, signal) => {
 						await this.#auth.models.getAuth(provider, { ...(signal !== undefined && { signal }) });
 					},
@@ -601,145 +599,18 @@ export class WorkspaceRuntime {
 		return removed;
 	}
 
-	async #canOfferPrivateTools(channelId: string) {
-		try {
-			return !(await hasGuestAccess(this.#db.sqlite, channelId));
-		} catch {
-			this.#stopping.signal.throwIfAborted();
-			process.emitWarning("Could not verify chat permissions. Private tools were omitted.");
-			return false;
-		}
-	}
-
-	async availableTools(
+	availableTools(
 		agent: Agent,
 		readOnly: boolean,
 		ownerChat = false,
 		assignedDocument?: DocumentAssignment,
 		channelId?: string,
 	): Promise<string[]> {
-		agent = onMachine(agent);
-		if (agent.projectMachine) await requireWork(this.#db, agent.id, agent.projectMachine);
-		const tools = this.#registry.snapshot().tools();
-		const registered = new Set(tools.map(({ tool }) => tool.name));
-		const selected = new Set(
-			agent.enabledTools.filter(
-				(name) =>
-					registered.has(name) &&
-					!name.startsWith("mcp__") &&
-					!isManagementTool(name) &&
-					(!readOnly || READ_ONLY_TOOLS.has(name)),
-			),
-		);
-		if (!ownerChat) {
-			for (const name of builtins.documents) {
-				if (name === "read_document" && assignedDocument) continue;
-				if (name === "edit_document" && assignedDocument?.access === "edit") continue;
-				selected.delete(name);
-			}
-		}
-		if (agent.projectMachine || this.#db.isolateWorkspaces) selected.delete("search_history");
-		if (!ownerChat || agent.projectMachine || !selected.has("bash")) selected.delete("preview_app");
-		if (!agent.allowSubagents) {
-			selected.delete("spawn_subagent");
-			selected.delete("message_subagent");
-		}
-		if (!agent.allowDelegation) selected.delete("delegate_to_agent");
-
-		const connected =
-			!readOnly &&
-			!this.#tools.disabled.has("connections") &&
-			tools.some(({ tool }) => tool.name.startsWith("mcp__"));
-		const [apps, peers, skills, remote, privateTools] = await Promise.all([
-			connected ? this.#db.listMcpServersRaw() : [],
-			selected.has("a2a_call_agent") ? this.#a2a.listPeers() : [],
-			ownerChat && selected.has("load_skill") ? this.#db.skills.hasDiscoverable(agent.id) : false,
-			selected.has("remote_command") ? assignedMachines(this.#db, agent.id, [...machines().keys()]) : [],
-			ownerChat && (!channelId || this.#canOfferPrivateTools(channelId)),
-		]);
-		if (!privateTools) {
-			selected.delete("app_access");
-			selected.delete("search_history");
-		}
-		if (!skills) selected.delete("load_skill");
-		if (!peers.some((peer) => peer.enabled)) selected.delete("a2a_call_agent");
-		if (agent.kind === "profile" ? !remote.length : !remote.some((machine) => machine === agent.projectMachine))
-			selected.delete("remote_command");
-		for (const tool of this.#savedTools) if (tool.agentId !== agent.id) selected.delete(tool.name);
-
-		if (
-			channelId &&
-			privateTools &&
-			!readOnly &&
-			!agent.projectMachine &&
-			(await this.#management?.allowed(channelId))
-		)
-			for (const name of managementTools) if (registered.has(name)) selected.add(name);
-		if (apps.length)
-			for (const name of [...this.#mcp.allowedMcpTools(agent, apps).keys()].sort())
-				if (registered.has(name)) selected.add(name);
-		return [...selected];
+		return this.#selectTools(agent, readOnly, ownerChat, assignedDocument, channelId);
 	}
 
-	async #machine(agent: Agent, id?: number, caller: "agent" | "owner" = "agent") {
-		const state =
-			id === undefined
-				? undefined
-				: await this.store.getState<AgentContextValue>(conversationId(id), AgentContextState.namespace);
-		const machine = state?.machine || agent.projectMachine;
-		if (!machine) return;
-		if (caller === "agent") await requireWork(this.#db, agent.id, machine);
-		const target = !this.#tools.disabled.has("machines") && machines().get(machine);
-		if (!target) throw new WorkspaceUnavailable("Assigned machine is unavailable.");
-		const cwd = remoteRoot(machine);
-		if (!cwd) return { env: undefined };
-		const key = JSON.stringify([machine, cwd]);
-		let env = this.#envs.get(key);
-		if (!env) {
-			env = target.environment(cwd);
-			this.#envs.set(key, env);
-		}
-		return { env, target };
-	}
-
-	async remoteWorkspace(agent: Agent, chatId: string) {
-		if (this.#db.isolateWorkspaces) return;
-		const chat = chatId ? await this.#db.getChannel(chatId) : undefined;
-		if (chatId && chat?.agentId !== agent.id) throw new Error("Conversation not found.");
-		const remote = await this.#machine(agent, chat?.runtimeConversationId, "owner");
-		if (!remote) return;
-		if (!remote.env) throw new WorkspaceUnavailable("This machine has no configured workspace folder.");
-		const session = JSON.stringify([chatId, remote.env.id, remote.env.cwd]);
-		const tmux =
-			chat && process.env.TOME_REMOTE_TMUX === "1"
-				? { tmuxSession: `tome_app_${sha256Hex(JSON.stringify([this.#db.dataDir, session])).slice(0, 32)}` }
-				: undefined;
-		return { env: remote.env, attach: remote.target.terminal(remote.env.cwd, tmux), session };
-	}
-
-	#getExecutionEnv(workspaceDir: string): ExecutionEnv {
-		mkdirSync(workspaceDir, { recursive: true });
-		let env = this.#envs.get(workspaceDir);
-		if (!env) {
-			const ExecutionEnv = this.#db.isolateWorkspaces ? IsolatedEnvironment : NodeExecutionEnv;
-			env = new ExecutionEnv({
-				cwd: workspaceDir,
-				shellEnv: scrubbedChildEnv(),
-			});
-			env.writeFile = previewWrites(env.writeFile.bind(env), () => !!this.#tools.preview);
-			this.#envs.set(workspaceDir, env);
-		}
-		return env;
-	}
-
-	async #resolveToolContext(api: ToolExecutionApi | HookApi): Promise<ResolvedToolContext> {
-		const ctx = await api.readState(AgentContextState);
-		const profile = ctx.agentId ? await this.#db.getAgent(ctx.agentId, ctx.channelId) : undefined;
-		if (!profile && (ctx.agentId || this.#db.isolateWorkspaces))
-			throw new Error("The assigned workspace is unavailable.");
-		const localWorkspaceDir = profile?.workspaceDir || (await this.#db.getSettings()).defaultWorkspaceDir;
-		const agent = profile ? onMachine(profile, ctx.machine) : undefined;
-		return { ctx, agent, localWorkspaceDir, workspaceDir: agent?.workspaceDir || localWorkspaceDir };
+	remoteWorkspace(agent: Agent, chatId: string) {
+		return this.#environments.remoteWorkspace(agent, chatId);
 	}
 
 	#buildTools(git: boolean, preview: OpenPreview | undefined, disabled: ReadonlySet<Builtin>): WorkspaceTools {
@@ -770,13 +641,14 @@ export class WorkspaceRuntime {
 				git,
 				memory: this.#memory,
 				...(preview && { preview: { events: this.#events, open: preview } }),
+				requestWidget: this.#requestWidget,
 				launchSubagent: this.#subagents.launch.bind(this.#subagents),
 				registerSavedTool: (tool, write) =>
 					this.#registerSavedTools((reserve) => {
 						reserve(tool);
 						return write();
 					}),
-				resolveToolContext: this.#resolveToolContext.bind(this),
+				resolveToolContext: this.#environments.resolveToolContext,
 				runtime: () => this.#runtime,
 				waitForSubagent: this.#subagents.wait.bind(this.#subagents),
 				extensionTools: () => this.extensionTools,
@@ -822,6 +694,7 @@ export class WorkspaceRuntime {
 
 	#chat(): ChannelHost {
 		return {
+			extensions: () => this.#hostExtensions,
 			workspace: this,
 			db: this.#db,
 			auth: this.#auth,
@@ -829,6 +702,9 @@ export class WorkspaceRuntime {
 			events: this.#events,
 			streams: this.#streams,
 		};
+	}
+	contextSuggestions(channelId: string) {
+		return listContextSuggestions(this.#chat(), channelId);
 	}
 	createChannel(input: CreateChannelOptions): Promise<ChannelSummary> {
 		return createChannel(this.#chat(), input);
@@ -890,7 +766,24 @@ export class WorkspaceRuntime {
 		return submissionId;
 	}
 
-	async #submitMessage(channelId: string, input: SendMessageInput, origin: MessageOrigin, requestId?: string) {
+	async sendReview(channelId: string, review: ReviewDelivery) {
+		const { requestId } = review.action;
+		return this.#submitMessage(
+			channelId,
+			{ content: "", requestId, delivery: "reject" },
+			"user",
+			`review:${requestId}`,
+			review,
+		);
+	}
+
+	async #submitMessage(
+		channelId: string,
+		input: SendMessageInput,
+		origin: MessageOrigin,
+		requestId?: string,
+		review?: ReviewDelivery,
+	) {
 		if (origin !== "user") this.#management?.revoke?.(channelId);
 		this.#submitting.set(channelId, (this.#submitting.get(channelId) ?? 0) + 1);
 		try {
@@ -899,12 +792,13 @@ export class WorkspaceRuntime {
 					...this.#chat(),
 					restartSubagent: this.#subagents.restart.bind(this.#subagents),
 					disabled: this.#tools.disabled,
-					remote: async (agent, id) => (await this.#machine(agent, id))?.env,
+					remote: this.#environments.remoteAgent,
 				},
 				channelId,
 				input,
 				origin,
 				requestId,
+				review,
 			);
 		} finally {
 			const count = (this.#submitting.get(channelId) ?? 1) - 1;
@@ -982,13 +876,7 @@ export class WorkspaceRuntime {
 			this.#streams.forget(ch.runtimeConversationId);
 			this.#streams.active.delete(ch.id);
 		}
-		if (!agent?.workspaceDir || !this.#envs.has(agent.workspaceDir)) return;
-		const agents = await this.#db.listAgents(true);
-		if (agents.some((other) => other.id !== agentId && other.workspaceDir === agent.workspaceDir)) return;
-		const env = this.#envs.get(agent.workspaceDir);
-		if (!env) return;
-		await env.cleanup();
-		this.#envs.delete(agent.workspaceDir);
+		if (agent?.workspaceDir) await this.#environments.release(agent.workspaceDir, agentId);
 	}
 
 	async transcriptPage(channelId: string, through?: number) {
@@ -1078,8 +966,7 @@ export class WorkspaceRuntime {
 			() => this.#activeRuntime?.close(),
 			() => this.diagnostics?.close(),
 			() => Promise.allSettled(this.#subagents.pending.values()),
-			() => closeInOrder(Array.from(this.#envs.values(), (env) => () => env.cleanup())),
-			() => this.#envs.clear(),
+			this.#environments.close,
 		]);
 	}
 }

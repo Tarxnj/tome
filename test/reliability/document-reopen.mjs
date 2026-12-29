@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 
 import assert from "node:assert/strict";
 import { createDocuments, defineDocument, SqliteConversationStore } from "@tome/agent";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { Type } from "typebox";
 
 const text = defineDocument({

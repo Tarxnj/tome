@@ -4,7 +4,7 @@
 
 Source: [`packages/ai/src/model-registry.ts`](../../../packages/ai/src/model-registry.ts).
 
-28 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+29 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -26,13 +26,14 @@ Source: [`packages/ai/src/model-registry.ts`](../../../packages/ai/src/model-reg
 | [`ModelsSimpleStreamOptions`](../declarations/ai/model-registry.md#symbol-modelssimplestreamoptions) | type | type | `ModelsSimpleStreamOptions` |
 | [`MutableModels`](../declarations/ai/model-registry.md#symbol-mutablemodels) | type | interface | `MutableModels` |
 | [`Provider`](../declarations/ai/model-registry.md#symbol-provider) | type | interface | `Provider` |
+| [`ProviderMetadata`](../declarations/ai/model-registry.md#symbol-providermetadata) | type | interface | `ProviderMetadata` |
 | [`RefreshModelsContext`](../declarations/ai/model-registry.md#symbol-refreshmodelscontext) | type | interface | `RefreshModelsContext` |
-| [`calculateCost`](../declarations/ai/model-registry.md#symbol-calculatecost) | runtime | function | `calculateCost` |
-| [`clampThinkingLevel`](../declarations/ai/model-registry.md#symbol-clampthinkinglevel) | runtime | function | `clampThinkingLevel` |
+| [`calculateCost`](../declarations/ai/internal/usage.md#symbol-calculatecost) | runtime | function | `calculateCost` |
+| [`clampThinkingLevel`](../declarations/ai/internal/thinking.md#symbol-clampthinkinglevel) | runtime | function | `clampThinkingLevel` |
 | [`createModels`](../declarations/ai/model-registry.md#symbol-createmodels) | runtime | function | `createModels` |
 | [`createProvider`](../declarations/ai/model-registry.md#symbol-createprovider) | runtime | function | `createProvider` |
 | [`getModelType`](../declarations/ai/utils/model-operations.md#symbol-getmodeltype) | runtime | function | `getModelType` |
-| [`getSupportedThinkingLevels`](../declarations/ai/model-registry.md#symbol-getsupportedthinkinglevels) | runtime | function | `getSupportedThinkingLevels` |
+| [`getSupportedThinkingLevels`](../declarations/ai/internal/thinking.md#symbol-getsupportedthinkinglevels) | runtime | function | `getSupportedThinkingLevels` |
 | [`hasApi`](../declarations/ai/model-registry.md#symbol-hasapi) | runtime | function | `hasApi` |
 | [`isModelType`](../declarations/ai/utils/model-operations.md#symbol-ismodeltype) | runtime | function | `isModelType` |
 | [`modelsAreEqual`](../declarations/ai/model-registry.md#symbol-modelsareequal) | runtime | function | `modelsAreEqual` |

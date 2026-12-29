@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import {
 	copyFileSync,
 	cpSync,
@@ -16,6 +15,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { mapLinks, markdownFiles } from "./markdown.mjs";
+import { releaseChecksums } from "./release-checksums.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const manifest = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
@@ -216,9 +216,5 @@ writeFileSync(
 		2,
 	)}\n`,
 );
-const checksums = filesIn(destination).map((file) => {
-	const name = path.relative(destination, file).split(path.sep).join("/");
-	return `${createHash("sha256").update(readFileSync(file)).digest("hex")}  ${name}`;
-});
-writeFileSync(path.join(destination, "SHA256SUMS"), `${checksums.sort().join("\n")}\n`);
+writeFileSync(path.join(destination, "SHA256SUMS"), `${releaseChecksums(destination).join("\n")}\n`);
 console.log(destination);

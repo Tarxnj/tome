@@ -8,7 +8,7 @@ Source: [`packages/tools/src/codemode/tool-catalog.ts`](../../../../../packages/
 
 Kind: type.
 
-[Source declaration](../../../../../packages/tools/src/codemode/tool-catalog.ts#L125).
+[Source declaration](../../../../../packages/tools/src/codemode/tool-catalog.ts#L128).
 
 ```ts
 type ApiCatalog = {
@@ -21,6 +21,8 @@ type ApiCatalog = {
 	readonly namespaces: readonly {
 		readonly name: string;
 		readonly tools: readonly string[];
+		readonly description?: string;
+		readonly instructions?: string;
 		readonly pending?: boolean;
 	}[];
 };
@@ -44,8 +46,11 @@ Kind: type.
 
 ```ts
 export type DiscoverySelector = string | {
+	readonly namespace: string;
+} | {
 	readonly query: string;
 	readonly namespace?: string;
+	readonly limit?: number;
 };
 ```
 
@@ -53,7 +58,7 @@ export type DiscoverySelector = string | {
 
 Kind: function.
 
-[Source declaration](../../../../../packages/tools/src/codemode/tool-catalog.ts#L151).
+[Source declaration](../../../../../packages/tools/src/codemode/tool-catalog.ts#L174).
 
 ```ts
 export declare function describeApi(catalog: ApiCatalog, ...selectors: readonly DiscoverySelector[]): string;

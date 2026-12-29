@@ -5,7 +5,7 @@ import {
 	type CodemodeRun,
 	type CodemodeRunOptions,
 } from "@tome/codemode";
-import { BACKGROUND_CONTEXT as context } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as context } from "@tome/kit/context";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { createCodemodeTool } from "../src/index.ts";
 import { scriptHost } from "./fixtures/script-host.ts";

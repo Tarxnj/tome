@@ -1,3 +1,4 @@
+import { checkQueuedBindings } from "../../../test/sqlite-bindings.ts";
 import { createModels } from "@tome/ai";
 import { worker } from "./sqlite-worker.ts";
 import { afterEach, expect, it, vi } from "vitest";
@@ -346,4 +347,9 @@ it("invalidates the transaction if SQLite disposes the handle mid-call", async (
 	} finally {
 		await db.close();
 	}
+});
+
+it("captures queued byte bindings before the caller reuses a view", async () => {
+	const { sqlite } = await worker();
+	await checkQueuedBindings(await openOpfsSqlite(sqlite, { name: "queued" }));
 });

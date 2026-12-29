@@ -9,5 +9,5 @@
 		}
 	},
 	"exclude": ["test/types"],
-	"include": ["test/**/*.ts", "plugins/*/test/**/*.ts", "tokens/test/**/*.ts", "examples/**/*.ts"]
+	"include": ["scripts/*.ts", "test/**/*.ts", "plugins/*/test/**/*.ts", "tokens/test/**/*.ts", "examples/**/*.ts"]
 }

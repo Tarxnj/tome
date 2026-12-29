@@ -2,10 +2,10 @@ import { mkdtemp, rm, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { watchSnapshots } from "@tome/spine/state";
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { watchSnapshots } from "@tome/kit/state";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
 import { openNodeSqliteStore } from "../src/store/sqlite/node.ts";
-import type { NodeSqliteDatabaseOptions } from "@tome/spine/sqlite/node";
+import type { NodeSqliteDatabaseOptions } from "@tome/kit/sqlite/node";
 
 async function until(check: () => boolean): Promise<void> {
 	for (let n = 0; n < 1000; n++) {

@@ -2,11 +2,14 @@ import { Type, type Static } from "typebox";
 const coordinate = Type.Integer({ minimum: 0, maximum: 1920 });
 const delta = Type.Number({ minimum: -2000, maximum: 2000 });
 const strict = { additionalProperties: false };
+const viewportId = Type.Integer({ minimum: 1 });
+const target = { viewportId: Type.Optional(viewportId) };
 export const PreviewInputSchema = Type.Union([
-	Type.Object({ action: Type.Literal("click"), x: coordinate, y: coordinate }, strict),
+	Type.Object({ action: Type.Literal("click"), ...target, x: coordinate, y: coordinate }, strict),
 	Type.Object(
 		{
 			action: Type.Literal("scroll"),
+			...target,
 			x: coordinate,
 			y: coordinate,
 			delta,
@@ -14,13 +17,12 @@ export const PreviewInputSchema = Type.Union([
 		},
 		strict,
 	),
-	Type.Object({ action: Type.Literal("key"), key: Type.String({ minLength: 1, maxLength: 24 }) }, strict),
-	Type.Object({ action: Type.Literal("text"), text: Type.String({ maxLength: 4096 }) }, strict),
+	Type.Object({ action: Type.Literal("key"), ...target, key: Type.String({ minLength: 1, maxLength: 24 }) }, strict),
+	Type.Object({ action: Type.Literal("text"), ...target, text: Type.String({ maxLength: 4096 }) }, strict),
 ]);
 export type PreviewInput = Static<typeof PreviewInputSchema>;
 const viewportMode = Type.Enum(["phone", "desktop"]);
 const viewport = Type.Optional(viewportMode);
-const viewportId = Type.Integer({ minimum: 1 });
 export const previewLimits = { minEdge: 120, maxWidth: 1920, maxHeight: 1200 } as const;
 export const PreviewActionSchema = Type.Union([
 	Type.Object(

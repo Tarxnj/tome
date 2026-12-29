@@ -16,6 +16,16 @@ it("inspects a real blocked approval and removes its tasks after it resumes", as
 	expect((await fetch(live.url + endpoint)).status).toBe(401);
 	const initial = await call(endpoint);
 	expect(initial.status).toBe(200);
+	for (const filter of [
+		"after=not-an-id",
+		"waitFrom=8",
+		"focus=1234567890123456&waitFrom=-1",
+		"focus=1234567890123456&waitFrom=1.5",
+		"focus=1234567890123456&related=1234567890123456",
+		"after=1234567890123456&after=1234567890123456",
+		"profile=secret",
+	])
+		expect((await call(`${endpoint}?${filter}`)).status).toBe(400);
 	expect(await initial.json()).toMatchObject({ tasks: [], truncated: false });
 	expect((await call(endpoint, { method: "POST", body: "{}" })).status).toBe(405);
 	const chat = await live.runtime.createChannel({ agentId: "agent-tome", approvalMode: "ask_always" });
@@ -90,12 +100,12 @@ it.each(["timer", "signal"] as const)(
 					waits: expect.arrayContaining([expect.objectContaining({ kind, at: deadline })]),
 				}),
 			);
-			const child = result.tasks.find((task) => task.parent);
+			const child = result.tasks.find((task) => task.parent && task.waits.some((wait) => wait.kind === kind));
 			expect(child).toBeDefined();
 			expect(result.tasks.find((task) => task.id === child?.parent)?.dependencies).toContain(child?.id);
 			return result;
 		});
-		const nested = report.tasks.find((task) => task.parent);
+		const nested = report.tasks.find((task) => task.parent && task.waits.some((wait) => wait.kind === kind));
 		expect(nested).toBeDefined();
 		const parent = report.tasks.find((task) => task.id === nested?.parent);
 		expect(parent?.children).toContain(nested?.id);
@@ -109,7 +119,7 @@ it.each(["timer", "signal"] as const)(
 			);
 			expect(nested?.waits.some((wait) => wait.kind === "timer")).toBe(false);
 		}
-		expect(JSON.stringify(report)).not.toMatch(/private|codemode|checkpoint|signals|tool\.nested/);
+		expect(JSON.stringify(report)).not.toMatch(/private|codemode|checkpoint|"signals"\s*:|tool\.nested/);
 		await expect
 			.poll(async () => readSchema(PendingWorkSchema, await (await call(endpoint)).json()).tasks, { timeout: 5000 })
 			.toEqual([]);

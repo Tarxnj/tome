@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import type { SqliteExecutor } from "@tome/spine/sqlite";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
 import type { NoteGroup } from "@tome/shared";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 
 export type NoteReader = { id: string; channel: string; name: string };
 export type NoteScope = { channel: string } | { member: string; sessionHash: string };

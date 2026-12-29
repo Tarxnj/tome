@@ -1,6 +1,6 @@
 import type { WorkflowSignals } from "./signal-queue.ts";
-import { cloneJson } from "@tome/spine/json";
-import { scheduleDeadline, raceWithAbort } from "@tome/spine/platform";
+import { cloneJson } from "@tome/kit/json";
+import { scheduleDeadline, raceWithAbort } from "@tome/kit/platform";
 import {
 	prepareMemoryTerminal,
 	readChildOutcome,
@@ -11,7 +11,7 @@ import {
 	type RunTerminalParticipant,
 	type TaskBlockedReason,
 } from "@tome/core/engine";
-import { notifyObserver } from "@tome/spine/observer";
+import { notifyObserver } from "@tome/kit/observer";
 
 function cloneOutcome<R extends EngineJsonValue>(outcome: RunOutcome): RunOutcome<R> {
 	return readChildOutcome<R>(cloneJson(outcome));

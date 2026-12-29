@@ -4,11 +4,19 @@ import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createRuntime, ToolResultEntry } from "@tome/agent";
 import { fauxAssistantMessage, fauxToolCall } from "@tome/ai";
-import { DEFAULT_MAX_BYTES } from "@tome/spine/output";
-import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@tome/spine/context";
+import { DEFAULT_MAX_BYTES } from "@tome/kit/output";
+import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@tome/kit/context";
 import { ExecutionError, FileError, getOrThrow, NodeExecutionEnv } from "@tome/environments";
 import { describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
-import { CodingTools, createEditTool, createWriteTool, type EditToolDetails } from "../src/index.ts";
+import {
+	CodingTools,
+	createCodingTools,
+	createReadOnlyTools,
+	createPowerShellTool,
+	createEditTool,
+	createWriteTool,
+	type EditToolDetails,
+} from "../src/index.ts";
 import { resultText, scriptedProvider } from "./fixtures/tool-run.ts";
 import { applyEdits } from "../src/coding/edit-diff.ts";
 import { withFileMutationQueue } from "../src/coding/file-mutation-queue.ts";
@@ -217,11 +225,11 @@ describe("coding tool file operations", () => {
 	});
 });
 
-async function codingSession() {
+async function codingSession(extension = CodingTools) {
 	const cwd = await mkdtemp(join(tmpdir(), "tome-tool-session-"));
 	const env = new NodeExecutionEnv({ cwd });
 	const { scripted, models, selected } = scriptedProvider();
-	const runtime = createRuntime({ models, env, extensions: [CodingTools] });
+	const runtime = createRuntime({ models, env, extensions: [extension] });
 	onTestFinished(async () => {
 		await runtime.close();
 		await env.cleanup(context);
@@ -238,6 +246,39 @@ async function codingSession() {
 	}
 	return { cwd, env, execute, results };
 }
+
+it("keeps the start of a file and the end of a command under the same line budget", async () => {
+	const { cwd, results } = await codingSession(createCodingTools({ maxLines: 2 }));
+	await writeFile(join(cwd, "report.txt"), "one\ntwo\nthree\n");
+	const [file, shell] = await results(
+		fauxToolCall("read", { path: "report.txt" }),
+		fauxToolCall("bash", { command: "cat report.txt" }),
+	);
+	expect(file?.model?.[0]?.content[0]).toEqual({ type: "text", text: "one\ntwo" });
+	expect(file?.data?.diagnostics[0]?.message).toContain("Use offset=3");
+	expect(shell?.model?.[0]?.content[0]).toEqual({ type: "text", text: "two\nthree\n" });
+	expect(shell?.data?.diagnostics).toContainEqual(expect.objectContaining({ code: "full_output" }));
+});
+
+it("counts UTF-8 preview bytes and resumes at the next source byte in a read-only agent", async () => {
+	const { cwd, results } = await codingSession(createReadOnlyTools({ maxBytes: 5 }));
+	await writeFile(join(cwd, "wide.txt"), "文字");
+	await writeFile(join(cwd, "malformed.txt"), Uint8Array.of(255, 255, 255));
+	const [wide, malformed] = await results(
+		fauxToolCall("read", { path: "wide.txt" }),
+		fauxToolCall("read", { path: "malformed.txt" }),
+	);
+	expect(wide?.model?.[0]?.content[0]).toEqual({ type: "text", text: "文" });
+	expect(wide?.data?.diagnostics[0]?.message).toContain("tail -c +4");
+	expect(malformed?.model?.[0]?.content[0]).toEqual({ type: "text", text: "\ufffd" });
+	expect(malformed?.data?.diagnostics[0]?.message).toContain("tail -c +2");
+});
+
+it("rejects invalid preview limits before opening a file or starting a shell", () => {
+	expect(() => createCodingTools({ maxBytes: 0 })).toThrow(/maxBytes/);
+	expect(() => createReadOnlyTools({ maxLines: -1 })).toThrow(/maxLines/);
+	expect(() => createPowerShellTool({ maxLines: 0.5 })).toThrow(/maxLines/);
+});
 
 it("limits mutation subjects to the path and preserves a successful edit through invalid follow-ups", async () => {
 	const { cwd, execute } = await codingSession();

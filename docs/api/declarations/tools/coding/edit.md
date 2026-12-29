@@ -44,10 +44,10 @@ export declare function createEditTool(): import("@tome/agent").ToolRegistration
 		oldText: Type.TString;
 		newText: Type.TString;
 	}>>;
-}>, EditToolDetails, import("@tome/spine/json").JsonValue, Type.TSchema>;
+}>, EditToolDetails, import("@tome/kit/json").JsonValue, Type.TSchema>;
 ```
 
-Referenced declarations: [`EditToolDetails`](edit.md#symbol-edittooldetails), [`JsonValue`](../../spine/json.md#symbol-jsonvalue), [`ToolRegistration`](../../agent/tools/tool-execution.md#symbol-toolregistration).
+Referenced declarations: [`EditToolDetails`](edit.md#symbol-edittooldetails), [`JsonValue`](../../kit/json.md#symbol-jsonvalue), [`ToolRegistration`](../../agent/tools/tool-execution.md#symbol-toolregistration).
 
 ## Symbol `parameters`
 

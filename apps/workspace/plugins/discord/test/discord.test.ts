@@ -374,6 +374,34 @@ it("rejects bad routes, mismatched models, and provider failures without posting
 	}
 });
 
+it("leaves no bot connected when loading another bot fails during activation", async () => {
+	const { api, server, connect } = await setup();
+	await connect();
+	expect((await api("/api/optional-apps", enable(false))).status).toBe(200);
+	const gateway = await import("../server/gateway.js");
+	const connected = new Set<string>();
+	vi.spyOn(gateway, "listenForMentions").mockImplementation((id) => {
+		connected.add(id);
+		return {
+			state: "online",
+			close: () => {
+				connected.delete(id);
+			},
+		};
+	});
+	const db = server.db.sqlite;
+	await db.run("INSERT INTO tome_app_discord_bots SELECT ?,name,token,paused FROM tome_app_discord_bots", user);
+	await db.run("INSERT INTO tome_app_discord_links VALUES(?,?,'{')", channel, user);
+	expect((await api("/api/optional-apps", enable(true))).status).toBeGreaterThanOrEqual(400);
+	expect((await api(base)).status).toBe(404);
+	expect(connected.size).toBe(0);
+	await db.run("DELETE FROM tome_app_discord_bots WHERE id=?", user);
+	expect((await api("/api/optional-apps", enable(true))).status).toBe(200);
+	expect([...connected]).toEqual([bot]);
+	expect((await api("/api/optional-apps", enable(false))).status).toBe(200);
+	expect(connected.size).toBe(0);
+});
+
 it("keeps a bot with an unreadable token offline until its owner repairs the credential", async () => {
 	const { api, server, connect, bots, request, connections } = await setup();
 	await connect();

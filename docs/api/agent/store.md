@@ -4,7 +4,7 @@
 
 Source: [`packages/agent/src/store/index.ts`](../../../packages/agent/src/store/index.ts).
 
-29 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+33 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -12,6 +12,9 @@ Source: [`packages/agent/src/store/index.ts`](../../../packages/agent/src/store/
 | [`AppendEntriesOptions`](../declarations/agent/store/conversation-store.md#symbol-appendentriesoptions) | type | type | `AppendEntriesOptions` |
 | [`ArchivedConversation`](../declarations/agent/store/archive.md#symbol-archivedconversation) | type | type | `ArchivedConversation` |
 | [`ArchivedConversationState`](../declarations/agent/store/archive.md#symbol-archivedconversationstate) | type | type | `ArchivedConversationState` |
+| [`ConversationCopy`](../declarations/agent/store/offline-conversation.md#symbol-conversationcopy) | type | type | `ConversationCopy` |
+| [`ConversationHistory`](../declarations/agent/store/offline-conversation.md#symbol-conversationhistory) | type | interface | `ConversationHistory` |
+| [`ConversationHistoryOptions`](../declarations/agent/store/offline-conversation.md#symbol-conversationhistoryoptions) | type | type | `ConversationHistoryOptions` |
 | [`ConversationReadStore`](../declarations/agent/store/conversation-store.md#symbol-conversationreadstore) | type | type | `ConversationReadStore` |
 | [`ConversationStore`](../declarations/agent/store/conversation-store.md#symbol-conversationstore) | type | interface | `ConversationStore` |
 | [`ConversationTransaction`](../declarations/agent/store/conversation-store.md#symbol-conversationtransaction) | type | type | `ConversationTransaction` |
@@ -33,6 +36,7 @@ Source: [`packages/agent/src/store/index.ts`](../../../packages/agent/src/store/
 | [`computeArchiveChecksum`](../declarations/agent/store/archive.md#symbol-computearchivechecksum) | runtime | function | `computeArchiveChecksum` |
 | [`exportConversationStore`](../declarations/agent/store/archive.md#symbol-exportconversationstore) | runtime | function | `exportConversationStore` |
 | [`importConversationStore`](../declarations/agent/store/archive.md#symbol-importconversationstore) | runtime | function | `importConversationStore` |
+| [`openConversationHistory`](../declarations/agent/store/offline-conversation.md#symbol-openconversationhistory) | runtime | function | `openConversationHistory` |
 | [`parseStoreArchive`](../declarations/agent/store/archive.md#symbol-parsestorearchive) | runtime | function | `parseStoreArchive` |
 | [`parseStoreArchiveJsonl`](../declarations/agent/store/archive.md#symbol-parsestorearchivejsonl) | runtime | function | `parseStoreArchiveJsonl` |
 | [`serializeStoreArchive`](../declarations/agent/store/archive.md#symbol-serializestorearchive) | runtime | function | `serializeStoreArchive` |

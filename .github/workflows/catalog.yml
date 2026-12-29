@@ -10,11 +10,12 @@ permissions:
 jobs:
    candidate:
       runs-on: ubuntu-24.04
-      timeout-minutes: 25
+      timeout-minutes: 40
       steps:
          - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
            with:
               persist-credentials: false
+              fetch-depth: 2
          - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
            with:
               node-version-file: .node-version
@@ -39,6 +40,8 @@ jobs:
                  ${{ runner.temp }}/catalog/review.json
                  ${{ runner.temp }}/catalog/catalog.patch
               if-no-files-found: error
+         - name: Select system Chrome
+           run: bash .github/use-chrome.sh
          - run: npm run verify
          - run: npm run pack -- release/package
          - run: npm run verify:packages -- release/package

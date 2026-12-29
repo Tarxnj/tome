@@ -1,8 +1,10 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BACKGROUND_CONTEXT as context } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as context } from "@tome/kit/context";
 import { expect, test } from "vitest";
+import { outputWindowStart } from "@tome/kit/output";
+import { LiveOutputWindow } from "../src/node/command-window.ts";
 import { getOrThrow, NodeExecutionEnv } from "../src/index.ts";
 
 test("Node shell honors options.window by skipping excess live output with exact byte and newline accounting", async () => {
@@ -148,4 +150,41 @@ test.each([
 	} finally {
 		await env.cleanup(context);
 	}
+});
+
+test("a burst of mixed output keeps its original streams, byte boundary and skipped counts", () => {
+	const parts = ["x🌱", "🌱\né", "a\n", "文", "ab\n🦉\n", "\n", "\\", "y\n", "hello"];
+	for (const maxLines of [0, 1, 2, 6])
+		for (const maxBytes of [0, 1, 3, 4, 8, 12, 20, 128]) {
+			const events: { text: string; stream: string; skipped?: unknown }[] = [];
+			const w = new LiveOutputWindow(
+				{ maxLines, maxBytes, minIntervalMs: 1, bytesPerSecond: 0 },
+				(text, stream, skipped) => events.push({ text, stream, ...(skipped && { skipped }) }),
+			);
+			const all = Buffer.from(parts.join(""));
+			const start = outputWindowStart(all, maxBytes, maxLines);
+			const streams: string[] = [];
+			for (const [i, part] of parts.entries()) {
+				const stream = (i & 2) === 0 ? "stdout" : "stderr";
+				w.push(part, stream, false);
+				streams.push(...Array<string>(Buffer.byteLength(part)).fill(stream));
+			}
+			w.finish();
+			expect(events.map((x) => x.text).join("")).toBe(all.subarray(start).toString());
+			expect(events.flatMap(({ text, stream }) => Array<string>(Buffer.byteLength(text)).fill(stream))).toEqual(
+				streams.slice(start),
+			);
+			expect(events.filter((e) => e.skipped).map((e) => e.skipped)).toEqual(
+				start === 0
+					? []
+					: [
+							{
+								bytes: start,
+								newlines: all.subarray(0, start).toString().split("\n").length - 1,
+								endsWithNewline: all[start - 1] === 10,
+							},
+						],
+			);
+			for (let i = 1; i < events.length; i++) expect(events[i]?.stream).not.toBe(events[i - 1]?.stream);
+		}
 });

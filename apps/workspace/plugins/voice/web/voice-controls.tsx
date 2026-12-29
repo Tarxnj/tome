@@ -116,7 +116,7 @@ export function VoiceControls({
 	useEffect(() => {
 		if (!ready || mode !== "call" || !reply?.text || spoken.current === reply.id) return;
 		spoken.current = reply.id;
-		input.current?.speak(reply.text.slice(0, 3000));
+		input.current?.speak(reply.text.slice(0, 3000).replace(/[\uD800-\uDBFF]$/u, ""));
 	}, [ready, mode, reply?.id, reply?.text]);
 	return (
 		<Popover.Root open={open} onOpenChange={setOpen}>

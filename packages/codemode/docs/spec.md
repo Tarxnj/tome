@@ -32,7 +32,7 @@ Successful results contain `ok`, `value`, ordered `output`, tool `calls`, and `s
 
 Error kinds are `script`, `timeout`, `aborted` and `sandbox`. Script errors include their name and stack when available. Script line numbers are preserved; wrapper text shifts the first line's columns. Output produced before a failure remains available.
 
-Both `execute()` and `start()` default to a 30,000 ms deadline and a 64 MiB heap limit. A per-run deadline overrides the sandbox default. Set `timeoutMs` to `Infinity` to disable the deadline. A signal or `close()` cancels pending calls and requests VM shutdown. Script failures resolve as results. After close, `execute()` rejects and `start()` throws. Closing is idempotent.
+A signal or `close()` cancels pending calls and requests VM shutdown. Script failures resolve as results. After close, `execute()` rejects and `start()` throws. Closing is idempotent.
 
 On Node, each run has a worker thread. `acquireWorker()` reserves capacity after WASM loading and before construction. Its returned callback runs once on actual worker exit or constructor failure. `onWorkerStarted(exited)` receives the exit promise. Settled results and `close()` do not wait for worker exit. A throwing lifetime hook requests termination and still releases capacity when the worker exits.
 
@@ -46,11 +46,15 @@ Bundled applications can supply `workerUrl` and a compiled `wasm` module. `loadQ
 | Total stored keys and JSON    | 1024 × 1024 characters      |
 | Output text and base64        | 16 × 1024 × 1024 characters |
 | Output items                  | 100,000                     |
+| Default deadline              | 30 seconds                  |
+| Default heap limit            | 64 MiB per VM               |
 | Inline interrupt budget       | 100,000 polls by default    |
 | Inline stack guard            | 256 KiB                     |
 | Cloudflare default memory cap | 32 MiB per VM               |
 
-Output beyond either limit fails the run even if the script catches the error. `memoryLimitBytes` caps the VM heap. Exhausting an inline interrupt budget fails as a timeout; it spans the entire run, including computation separated by host calls. Inline execution blocks its caller, so timers cannot interrupt synchronous computation there.
+`codemodeLimits()` resolves the defaults for both `execute()` and `start()`. An invalid timeout or heap size raises `RangeError` before VM startup. A per-run deadline overrides the sandbox default. A timeout must be positive and finite. A heap size must be a positive safe integer. Either may be set explicitly to `Infinity` to disable it. Remote caps still apply.
+
+A run fails when it exceeds either output limit, even if the script catches the error. `memoryLimitBytes` caps the VM heap. Exhausting an inline interrupt budget fails as a timeout; it spans the entire run, including computation separated by host calls. Inline execution blocks its caller, so timers cannot interrupt synchronous computation there.
 
 QuickJS reports heap exhaustion to the host instead of allowing the script to catch it. The adapter returns a `script` failure with the memory error, retains earlier output, discards store writes and releases the VM. This also applies when exhaustion follows a host call. A later invocation uses a fresh VM. Other failed native cleanup jobs remain `sandbox` failures.
 

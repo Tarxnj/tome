@@ -116,7 +116,7 @@ export function ModelSettings({ model }: { model: EndpointModel }) {
 				</label>
 			</div>
 			<fieldset className="border-t border-border pt-3">
-				<legend className="pr-2 text-muted-foreground">{t("USD per million tokens")}</legend>
+				<legend className="pe-2 text-muted-foreground">{t("USD per million tokens")}</legend>
 				<div className="grid grid-cols-2 gap-3">
 					{numeric("input", t("Input"), model.cost.input, true)}
 					{numeric("output", t("Output"), model.cost.output, true)}

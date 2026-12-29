@@ -7,7 +7,7 @@ import { clientKey } from "../../internal/openai-client-key.ts";
 import { inputTokens, tokenCount } from "../../internal/usage.ts";
 import OpenAI from "openai";
 import { streamCounters, streamUsage } from "../../internal/stream-usage.ts";
-import { clampThinkingLevel } from "../../model-registry.ts";
+import { clampThinkingLevel } from "../../internal/thinking.ts";
 import type {
 	AssistantMessage,
 	Model,

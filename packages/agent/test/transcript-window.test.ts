@@ -1,7 +1,8 @@
-import { createModels } from "@tome/ai";
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
-import type { NativeWatchHandle } from "@tome/spine/watch";
+import { createModels, fauxAssistantMessage, fauxProvider } from "@tome/ai";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
+import type { NativeWatchHandle } from "@tome/kit/watch";
 import { expect, it, vi } from "vitest";
+import { expectPresent } from "../../../test/expect-present.ts";
 import {
 	ConversationTranscript,
 	MemoryConversationStore,
@@ -57,6 +58,52 @@ it("bounds reconnect windows without narrowing the existing loader page-size opt
 
 it.each([0, 1.5])("rejects an unusable transcript page size (%s)", (pageSize) => {
 	expect(() => new ConversationTranscript(async () => ({ items: [] }), { pageSize })).toThrow(RangeError);
+});
+
+it("rejects a history scan that promises another page without returning a row", async () => {
+	const store = new MemoryConversationStore();
+	const runtime = createRuntime({ models: createModels(), store });
+	try {
+		const chat = await runtime.createConversation();
+		vi.spyOn(store, "scanEntries").mockResolvedValueOnce({ items: [], next: "again" });
+		await expect(chat.snapshot()).rejects.toThrow(/did not advance/);
+		expect((await chat.snapshot()).entries).toEqual([]);
+	} finally {
+		await runtime.close();
+	}
+});
+
+it("retains the history boundary when a store caps each scan below the requested window", async () => {
+	class CappedStore extends MemoryConversationStore {
+		override scanEntries(...[query, limit, cursor]: Parameters<MemoryConversationStore["scanEntries"]>) {
+			return super.scanEntries(query, Math.min(limit, 2), cursor);
+		}
+	}
+	const store = new CappedStore();
+	const runtime = createRuntime({ models: createModels(), store });
+	try {
+		const chat = await runtime.createConversation();
+		await store.appendEntries(
+			chat.id,
+			Array.from({ length: 7 }, () => ({ kind: "note" })),
+		);
+		const transcript = new ConversationTranscript(
+			(query, limit, context) => chat.entries(query, limit, undefined, context),
+			{ pageSize: 4 },
+		);
+		const watch = await chat.watchView(transcript.window);
+		expect(watch.value.before).toBe(3);
+		let view = transcript.merge(watch.value);
+		expect(ids(view)).toEqual([4, 5, 6, 7]);
+		while (view.items[0]?.kind === "earlier") view = await transcript.loadEarlier(BACKGROUND_CONTEXT);
+		expect(ids(view)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+		await watch.stop();
+		const resumed = await chat.snapshot({ after: entryId(2), limit: 4 });
+		expect(resumed.entries.map((row) => row.id)).toEqual([3, 4, 5, 6]);
+		expect(resumed.hasMore).toBe(true);
+	} finally {
+		await runtime.close();
+	}
 });
 
 it.each(["memory", "sqlite"] as const)(
@@ -273,6 +320,134 @@ it("keeps live tool updates after reconnecting past a full page, including park 
 		expect(ids(view)).toEqual([1, 2, 3, 4, 5, 6]);
 	} finally {
 		await watch?.stop();
+		await runtime.close();
+	}
+});
+
+it("lets each watch grow to its limit and then retain its chosen number of recent entries", async () => {
+	const runtime = createRuntime({ models: createModels() });
+	try {
+		const chat = await runtime.createConversation();
+		const append = (count: number) =>
+			runtime.store.appendEntries(
+				chat.id,
+				Array.from({ length: count }, () => ({ kind: "note" })),
+			);
+		await append(5);
+		const watch = await chat.watchView({ limit: 4, retain: 2, pollIntervalMs: 0 });
+		const fixed = await chat.watchView({ limit: 3, pollIntervalMs: 0 });
+		let frame = watch.value;
+		const visible = () => frame.entries.map((row) => row.id);
+		expect(visible()).toEqual([4, 5]);
+		expect(frame.before).toBe(3);
+		watch.start(async (call) => {
+			if (call.kind === "value") frame = call.value;
+		});
+		fixed.start(async () => {});
+		await append(2);
+		await expect.poll(visible).toEqual([4, 5, 6, 7]);
+		await append(1);
+		await expect.poll(visible).toEqual([7, 8]);
+		expect(frame.before).toBe(6);
+		await append(7);
+		await expect.poll(visible).toEqual([14, 15]);
+		expect(frame.before).toBe(13);
+		await expect.poll(() => fixed.value.entries.map((row) => row.id)).toEqual([13, 14, 15]);
+		await Promise.all([watch.stop(), fixed.stop()]);
+		const resumed = await chat.watchView({ after: entryId(5), limit: 4, retain: 2, pollIntervalMs: 0 });
+		const unread = () => resumed.value.entries.map((row) => row.id);
+		expect(unread()).toEqual([6, 7, 8, 9]);
+		expect(resumed.value.hasMore).toBe(true);
+		resumed.start(async () => {});
+		await expect.poll(unread).toEqual([14, 15]);
+		expect(resumed.value.before).toBe(13);
+		await append(1);
+		await expect.poll(unread).toEqual([14, 15, 16]);
+		await resumed.stop();
+		for (const retain of [0, 1.5, 5, Number.NaN]) {
+			await expect(chat.watchView({ limit: 4, retain })).rejects.toThrow(RangeError);
+		}
+	} finally {
+		await runtime.close();
+	}
+});
+
+it.each(["memory", "sqlite"] as const)(
+	"restores a %s transcript after disconnecting during a streamed reply and compacting offline",
+	async (kind) => {
+		const models = createModels();
+		const source = fauxProvider({ tokenSize: { min: 1, max: 1 } });
+		models.setProvider(source.provider);
+		const model = source.getModel();
+		source.setResponses(
+			["Before", "A streamed reply", "Offline", "Summary"].map((text) => fauxAssistantMessage(text)),
+		);
+		const store = kind === "memory" ? new MemoryConversationStore() : await openNodeSqliteStore(":memory:");
+		const runtime = createRuntime({ models, store, ownsStore: true });
+		try {
+			const chat = await runtime.createConversation({
+				agent: { model: { provider: model.provider, modelId: model.id }, compaction: { keepRecentTokens: 1 } },
+			});
+			await chat.prompt("Start");
+			const transcript = new ConversationTranscript(
+				(query, limit, context) => chat.entries(query, limit, undefined, context),
+				{ pageSize: 1 },
+			);
+			const initial = await chat.watchView(transcript.window);
+			let view = transcript.merge(initial.value);
+			const anchor = expectPresent(view.items.at(-1));
+			const disconnect = chat.subscribe((update) => {
+				if (update.type === "assistant_event" && update.event.type === "text_delta") {
+					disconnect();
+					void initial.stop();
+				}
+			});
+			initial.start(async (call) => {
+				if (call.kind === "value") view = transcript.merge(call.value);
+			});
+			const reply = await chat.prompt("Stream this");
+			expect(await initial.closed).toMatchObject({ kind: "stopped" });
+			expect(ids(view)).not.toContain(reply.answerEntryId);
+			await chat.prompt("Continue");
+			await expect(chat.compact()).resolves.toMatchObject({ value: { status: "compacted" } });
+			const resumed = await chat.watchView(transcript.window);
+			expect(resumed.value.live.generation).toBeUndefined();
+			view = transcript.merge(resumed.value);
+			resumed.start(async (call) => {
+				if (call.kind === "value") view = transcript.merge(call.value);
+			});
+			await expect.poll(() => view.items.some((row) => row.kind === "gap")).toBe(true);
+			view = await fillGaps(transcript, view);
+			while (view.items[0]?.kind === "earlier") view = await transcript.loadEarlier(BACKGROUND_CONTEXT);
+			expect(ids(view)).toEqual((await chat.entries({ order: "ascending" })).items.map((row) => row.id));
+			expect(ids(view)).toContain(reply.answerEntryId);
+			expect(view.items.includes(anchor)).toBe(true);
+			await resumed.stop();
+		} finally {
+			await runtime.close();
+		}
+	},
+);
+
+it("keeps the original view live after a second watch asks for an invalid tail", async () => {
+	const runtime = createRuntime({ models: createModels() });
+	try {
+		const chat = await runtime.createConversation();
+		await expect(chat.watchView({ retain: 0 })).rejects.toThrow("retain");
+		const watch = await chat.watchView({ retain: 2, pollIntervalMs: 0 });
+		try {
+			expect(watch.value.entries).toEqual([]);
+			watch.start(async () => {});
+			await expect(chat.watchView({ retain: 51 })).rejects.toThrow("retain");
+			await runtime.store.appendEntries(chat.id, [{ kind: "first" }]);
+			await expect.poll(() => watch.value.entries.map((e) => e.kind)).toEqual(["first"]);
+			await runtime.store.appendEntries(chat.id, [{ kind: "second" }]);
+			await expect.poll(() => watch.value.entries.map((e) => e.kind)).toEqual(["first", "second"]);
+			expect(watch.value.before).toBeUndefined();
+		} finally {
+			await watch.stop();
+		}
+	} finally {
 		await runtime.close();
 	}
 });

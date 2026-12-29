@@ -1,4 +1,41 @@
 export default {
+	"Merge {file} into this workspace, including saved tools and skills.":
+		"Fusionner {file} avec cet espace de travail, y compris les outils et les compétences enregistrés.",
+	"WebDAV folder URL": "URL du dossier WebDAV",
+	"WebDAV username": "Identifiant WebDAV",
+	"WebDAV password": "Mot de passe WebDAV",
+	"Backup machine": "Machine de sauvegarde",
+	"Select an SSH machine": "Choisir une machine SSH",
+	"Configure an SSH machine on this computer first.": "Configurez d’abord une machine SSH sur cet ordinateur.",
+	"Remote folder": "Dossier distant",
+	"Backup source": "Source de la sauvegarde",
+	"Remote destination": "Destination distante",
+	"Local folder": "Dossier local",
+	"Cloud folder (WebDAV)": "Dossier en ligne (WebDAV)",
+	"SSH machine": "Machine SSH",
+	"Remote backups": "Sauvegardes distantes",
+	"Save an encrypted copy in a private cloud folder or on another computer. Use Restore a workspace to recover it.":
+		"Conservez une copie chiffrée dans un dossier privé en ligne ou sur un autre ordinateur. Récupérez-la via « Restaurer un espace de travail ».",
+	"Every {minutes} min · Keep {count} revisions": "Toutes les {minutes} min · Conserver {count} versions",
+	"Change schedule": "Modifier la planification",
+	"Turn off remote backups": "Désactiver les sauvegardes distantes",
+	"Use a dedicated, private folder that already exists. Back up external project folders separately.":
+		"Utilisez un dossier privé dédié existant. Sauvegardez séparément les projets externes.",
+	"Recovery passphrase": "Phrase secrète de récupération",
+	"Repeat passphrase": "Confirmer la phrase secrète",
+	"Use at least 16 characters. Save the passphrase offline. You need it to recover your files. Keep master.key separately to recover saved sign-ins.":
+		"Prévoyez au moins 16 caractères. Conservez cette phrase hors ligne pour récupérer vos fichiers. Gardez master.key séparément pour restaurer les identifiants enregistrés.",
+	"The passphrases do not match.": "Les phrases secrètes ne correspondent pas.",
+	"Minutes between backups": "Intervalle entre les sauvegardes en minutes",
+	"Revisions to keep": "Versions à conserver",
+	"After a successful save, tome verifies the latest revision before removing older revisions beyond this limit.":
+		"Après une sauvegarde réussie, tome vérifie la dernière version avant de supprimer les plus anciennes au-delà de cette limite.",
+	"Start remote backups": "Démarrer les sauvegardes distantes",
+	"Save schedule": "Enregistrer la planification",
+	"Set up remote backups": "Configurer les sauvegardes distantes",
+	"Restore without saved sign-ins": "Restaurer sans identifiants enregistrés",
+	"The new copy will use a fresh master.key. Sign in again and reconnect your apps. Encrypted bot links and exchanges will be removed from the copy.":
+		"La copie utilisera une nouvelle clé master.key. Reconnectez-vous à vos comptes et applications. Les liens et échanges chiffrés des bots seront retirés de la copie.",
 	"Credential storage": "Stockage des identifiants",
 	"The system keychain holds the key that unlocks saved sign-ins on this computer.":
 		"Le trousseau du système conserve la clé qui déverrouille les identifiants sur cet ordinateur.",
@@ -57,8 +94,6 @@ export default {
 	"Import archive": "Importer l’archive",
 	"Import complete. Added {conversations} conversations and {agents} agents.":
 		"Importation terminée. Conversations ajoutées : {conversations}. Agents ajoutés : {agents}.",
-	"into this workspace, including saved tools and skills.":
-		"dans cet espace, y compris les outils et compétences enregistrés.",
 	"Locate your backup": "Localiser votre sauvegarde",
 	Merge: "Fusionner",
 	"Move conversations, agents, tools and skills as JSON. Store exports privately. Only import files you trust.":

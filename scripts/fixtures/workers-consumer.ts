@@ -6,7 +6,7 @@ import {
 	type WorkflowStep,
 } from "cloudflare:workers";
 import { CodemodeSandboxDurableObject } from "@tome/codemode/cloudflare";
-import { createDurableObjectAlarmScheduler, DurableObjectSqliteDatabase } from "@tome/spine/sqlite/cloudflare";
+import { createDurableObjectAlarmScheduler, DurableObjectSqliteDatabase } from "@tome/kit/sqlite/cloudflare";
 import {
 	CloudflareWorkflowsEngine,
 	createCloudflareWorkflowHandler,

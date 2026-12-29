@@ -1,4 +1,4 @@
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { expect, it, vi } from "vitest";
 import { expectPresent } from "../../../test/expect-present.ts";
 import { MemoryConversationStore } from "../src/index.ts";

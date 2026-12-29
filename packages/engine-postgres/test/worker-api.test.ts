@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
 import { PostgresConversationStore, PostgresDurableEngine } from "../src/index.ts";
 import { withDatabase } from "./database-fixture.ts";
 

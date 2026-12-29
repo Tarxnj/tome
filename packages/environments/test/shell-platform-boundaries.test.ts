@@ -4,10 +4,10 @@ import { PassThrough } from "node:stream";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, expect, test, vi } from "vitest";
-import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@tome/kit/context";
 import { NodeExecutionEnv } from "../src/node/index.ts";
 import { TerminalSessions } from "../src/node/terminals.ts";
-import { terminate } from "../src/node/run-command.ts";
+import { terminate } from "../src/node/process-tree.ts";
 import { getOrThrow } from "../src/execution-env.ts";
 
 vi.mock("node:child_process", async (importOriginal) => {

@@ -1,33 +1,36 @@
 import { expect, it, onTestFinished, vi } from "vitest";
 
+const origin = "https://home.example";
+
+async function loadWorker(self: object) {
+	const handlers = new Map<string, (event: object) => void>();
+	vi.stubGlobal("self", { ...self, addEventListener: handlers.set.bind(handlers), location: { origin } });
+	onTestFinished(() => {
+		vi.unstubAllGlobals();
+	});
+	vi.resetModules();
+	const url = new URL("../../../web/public/phone-worker.js", import.meta.url);
+	await import(url.href);
+	return async (type: string, event: object = {}) => {
+		const handler = handlers.get(type);
+		if (!handler) throw new Error(`Missing ${type} handler`);
+		const pending: Promise<unknown>[] = [];
+		handler({ ...event, waitUntil: (promise: Promise<unknown>) => pending.push(promise) });
+		await Promise.all(pending);
+	};
+}
+
 it("opens a notification in the matching chat window and ignores damaged payloads", async () => {
-	const origin = "https://home.example";
 	const path = "/channel/chat-1";
 	const focus = vi.fn();
 	const openWindow = vi.fn();
 	const showNotification = vi.fn();
 	const close = vi.fn();
 	const windows = [{ url: `${origin}/channel/other`, focus }];
-	const handlers = new Map<string, (event: object) => void>();
-	vi.stubGlobal("self", {
-		addEventListener: handlers.set.bind(handlers),
-		location: { origin },
+	const dispatch = await loadWorker({
 		registration: { showNotification },
 		clients: { matchAll: async () => windows, openWindow },
 	});
-	onTestFinished(() => {
-		vi.unstubAllGlobals();
-	});
-	const url = new URL("../../../web/public/phone-worker.js", import.meta.url);
-	await import(url.href);
-
-	async function dispatch(type: string, event: object) {
-		const handler = handlers.get(type);
-		if (!handler) throw new Error(`Missing ${type} handler`);
-		const pending: Promise<unknown>[] = [];
-		handler({ ...event, waitUntil: (promise: Promise<unknown>) => pending.push(promise) });
-		await Promise.all(pending);
-	}
 	const push = (text: string) => dispatch("push", { data: { json: () => JSON.parse(text) } });
 	const click = (data: string) => dispatch("notificationclick", { notification: { data, close } });
 	const notice = { title: "Your task is ready", tag: "task-1", path };
@@ -49,4 +52,126 @@ it("opens a notification in the matching chat window and ignores damaged payload
 	expect(focus).toHaveBeenCalledOnce();
 	expect(openWindow).toHaveBeenCalledOnce();
 	expect(close).toHaveBeenCalledTimes(3);
+});
+
+async function shell() {
+	const claim = vi.fn();
+	const activate = vi.fn();
+	const dispatch = await loadWorker({ clients: { claim }, skipWaiting: activate });
+	const previous = "tome-phone-shell-prior";
+	const keys = new Set([previous, "unrelated"]);
+	const assets = new Map<string, Response>();
+	vi.stubGlobal("caches", {
+		open: async (name: string) => {
+			keys.add(name);
+			return { put: assets.set.bind(assets), match: assets.get.bind(assets) };
+		},
+		keys: async () => [...keys],
+		delete: (name: string) => keys.delete(name),
+	});
+	const mime = new Map([
+		["/offline.html", "text/html; charset=utf-8"],
+		["/offline.css", "text/css"],
+		["/offline.js", "text/javascript"],
+		["/tome-icon.png", "image/png"],
+	]);
+	const network = vi.fn(async (request: Request) => {
+		const path = new URL(request.url).pathname;
+		return new Response(path, { headers: { "content-type": mime.get(path) ?? "text/html", "x-tome-offline": "1" } });
+	});
+	vi.stubGlobal("fetch", network);
+	const visit = async (path: string, extra: object = {}) => {
+		const request = {
+			method: "GET",
+			url: new URL(path, origin).href,
+			mode: "navigate",
+			headers: new Headers(),
+			...extra,
+		};
+		const respondWith = vi.fn<(response: Promise<Response>) => void>();
+		await dispatch("fetch", { request, respondWith });
+		return respondWith.mock.calls[0]?.[0];
+	};
+	return { dispatch, visit, network, activate, keys, claim, assets, previous, mime };
+}
+
+it("keeps only public shell files and falls back on failed navigations, never on API calls or individual downloads", async () => {
+	const { dispatch, visit, network, activate, keys, claim, assets, previous, mime } = await shell();
+	await dispatch("install");
+	expect([...assets.keys()]).toEqual([...mime.keys()]);
+	for (const [request] of network.mock.calls) {
+		expect(request.credentials).toBe("omit");
+		expect(request.cache).toBe("reload");
+	}
+	expect(activate).toHaveBeenCalledOnce();
+	expect(keys.has(previous)).toBe(true);
+	await dispatch("activate");
+	expect(keys.has(previous)).toBe(false);
+	expect(keys.has("unrelated")).toBe(true);
+	expect(claim).toHaveBeenCalledOnce();
+	network.mockClear();
+	expect(await visit("/offline.css", { mode: "no-cors" })).toBe(assets.get("/offline.css"));
+	expect(network).not.toHaveBeenCalled();
+	const channel = "/channel/abc-123";
+	expect(await (await visit(channel))?.text()).toBe(channel);
+	network.mockRejectedValue(new Error("No network"));
+	expect(await visit(channel)).toBe(assets.get("/offline.html"));
+	expect(await visit("/")).toBe(assets.get("/offline.html"));
+	for (const path of [
+		"/api/channels",
+		"/ws",
+		"/share/abc",
+		"/pair",
+		"/oauth",
+		"/assets/a",
+		"/?token=one",
+		"https://elsewhere.example/",
+	]) {
+		expect(await visit(path)).toBeUndefined();
+	}
+	expect(await visit(channel, { method: "POST" })).toBeUndefined();
+	expect(await visit(channel, { mode: "same-origin" })).toBeUndefined();
+	expect(await visit(channel, { headers: new Headers({ range: "bytes=1-3" }) })).toBeUndefined();
+	assets.clear();
+	expect((await visit(channel))?.type).toBe("error");
+	await expect(visit("/offline.js")).rejects.toThrow("No network");
+});
+
+it("discards incomplete shell revisions when an asset is missing, mislabeled or not public", async () => {
+	const { dispatch, keys, previous, activate, network } = await shell();
+	for (const response of [
+		new Response("server error", { status: 500 }),
+		new Response("incomplete", { status: 206, headers: { "content-type": "text/html", "x-tome-offline": "1" } }),
+		new Response("wrong subtype", { headers: { "content-type": "text/htmlx", "x-tome-offline": "1" } }),
+		new Response("wrong type", { headers: { "content-type": "application/json", "x-tome-offline": "1" } }),
+		new Response("login page", { headers: { "content-type": "text/html" } }),
+	]) {
+		network.mockResolvedValueOnce(response);
+		await expect(dispatch("install")).rejects.toThrow("Disconnected shell is unavailable");
+		expect([...keys]).toEqual([previous, "unrelated"]);
+	}
+	expect(activate).not.toHaveBeenCalled();
+});
+
+it("repairs a cleared cache on an active registration without downloading complete shells or mixing private responses", async () => {
+	const { dispatch, network, assets, mime, activate } = await shell();
+	await dispatch("install");
+	network.mockClear();
+	const check = () => dispatch("message", { data: "check-shell" });
+	await check();
+	expect(network).not.toHaveBeenCalled();
+	assets.clear();
+	await dispatch("message", { data: "other" });
+	expect(network).not.toHaveBeenCalled();
+	await Promise.all([check(), check()]);
+	expect(network).toHaveBeenCalledTimes(mime.size);
+	expect([...assets.keys()]).toEqual([...mime.keys()]);
+	expect(activate).toHaveBeenCalledOnce();
+	assets.delete("/offline.css");
+	network.mockResolvedValueOnce(new Response("login", { headers: { "content-type": "text/css" } }));
+	await expect(check()).rejects.toThrow("Disconnected shell is unavailable");
+	expect(assets.has("/offline.css")).toBe(false);
+	await check();
+	expect(assets.size).toBe(mime.size);
+	expect(network).toHaveBeenCalledTimes(mime.size + 2);
 });

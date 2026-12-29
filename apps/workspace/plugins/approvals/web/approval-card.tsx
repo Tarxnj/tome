@@ -1,6 +1,6 @@
-import { shortcutDefinition, type ShortcutAction } from "@/lib/keyboard-shortcuts";
+import { shortcutDefinition, type ShortcutAction } from "@tome/shared";
 import { useShortcuts } from "@/lib/use-shortcuts";
-import { useLabels } from "@/lib/language";
+import { RichLabel, useLabels } from "@/lib/language";
 import {
 	APP_SIGN_IN_SCOPE,
 	type ApprovalDecision,
@@ -150,7 +150,7 @@ function ToolApproval({ approval, onDecide, enableShortcuts = false, className }
 				{enableShortcuts && (
 					<span
 						aria-hidden="true"
-						className="hidden md:inline ml-1 rounded bg-black/10 dark:bg-white/10 px-1 py-0.5 text-[10px] font-mono"
+						className="hidden md:inline ms-1 rounded bg-black/10 dark:bg-white/10 px-1 py-0.5 text-[10px] font-mono"
 					>
 						{shortcuts.text(item.shortcut)}
 					</span>
@@ -232,18 +232,25 @@ function ToolApproval({ approval, onDecide, enableShortcuts = false, className }
 				<details ref={scopeDetails} className="text-xs text-muted-foreground">
 					<summary className="w-fit cursor-pointer font-medium">{t("What will my approval cover?")}</summary>
 					<p className="mt-1.5">
-						{t("Allow once approves this request. A chat or standing approval covers")}{" "}
-						<strong>{approval.toolName}</strong> {t("for")} {approval.agentName} {t("within")}{" "}
-						<code className="break-all">
-							{approval.scope.startsWith("bash:sha256:") || approval.scope.startsWith("powershell:sha256:")
-								? t("this exact command")
-								: approval.scope.startsWith("codemode:sha256:")
-									? t("this exact script")
-									: approval.scope === "*"
-										? t("any request to this tool")
-										: approval.scope}
-						</code>
-						{t(". You can remove saved rules in Approvals.")}
+						<RichLabel
+							message="Allow once approves this request. A chat or standing approval covers {tool} for {agent} within {scope}. You can remove saved rules in Approvals."
+							parts={{
+								tool: <strong dir="auto">{approval.toolName}</strong>,
+								agent: <bdi>{approval.agentName}</bdi>,
+								scope: (
+									<code dir="auto" className="break-all">
+										{approval.scope.startsWith("bash:sha256:") ||
+										approval.scope.startsWith("powershell:sha256:")
+											? t("this exact command")
+											: approval.scope.startsWith("codemode:sha256:")
+												? t("this exact script")
+												: approval.scope === "*"
+													? t("any request to this tool")
+													: approval.scope}
+									</code>
+								),
+							}}
+						/>
 					</p>
 					<div className="mt-3 flex flex-wrap gap-2">
 						{decisions.filter((item) => !ONE_TIME_DECISIONS.includes(item)).map(choice)}

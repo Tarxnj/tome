@@ -1,10 +1,12 @@
 import { PhotonImage } from "@silvia-odwyer/photon/photon_rs.js";
+import { fauxProvider } from "@tome/ai";
 import { expect, it, vi } from "vitest";
 import {
 	detectSupportedImageMimeType,
 	detectSupportedImageMimeTypeOf,
 	fromBase64,
 	imageDimensions,
+	imageLimits,
 } from "../src/index.ts";
 import { fitImage, fitImages } from "../src/fit.ts";
 import { createNodePhotonImages } from "../src/node.ts";
@@ -15,10 +17,17 @@ it("recognizes split file signatures and animation markers with short range read
 	);
 	const animated = png.slice();
 	animated.set(new TextEncoder().encode("acTL"), 37);
-	for (const bytes of [png, animated, new TextEncoder().encode("GIF89a"), new TextEncoder().encode("RIFF0000WEBP")]) {
+	for (const bytes of [
+		new Uint8Array(),
+		png,
+		animated,
+		new TextEncoder().encode("GIF89a"),
+		new TextEncoder().encode("RIFF0000WEBP"),
+	]) {
 		const type = await detectSupportedImageMimeTypeOf({
 			size: bytes.length,
 			async read(at, length) {
+				if (at + length > bytes.length) throw new RangeError("Read past the advertised image size");
 				return bytes.subarray(at, at + Math.min(length, 3));
 			},
 		});
@@ -107,6 +116,30 @@ it("normalizes image orientation before scaling and enforces the encoded byte bu
 	expect(await images.prepare(jpeg, "image/jpeg", { ...limits, maxBytes: 1 })).toBeUndefined();
 });
 
+it("uses the model's JPEG quality when it must resize a photograph", async () => {
+	const processor = await createNodePhotonImages({ worker: false });
+	const image = new PhotonImage(
+		Uint8Array.from({ length: 64 * 48 * 4 }, (_, index) => (index * 29) % 251),
+		64,
+		48,
+	);
+	const photo = image.get_bytes_jpeg(95);
+	image.free();
+	const fit = (jpegQuality: number) => {
+		const model = fauxProvider({
+			models: [{ id: "fixture", inputLimits: { images: { resize: { maxWidth: 32, jpegQuality } } } }],
+		}).getModel();
+		return processor.prepare(photo, "image/jpeg", imageLimits(model));
+	};
+	const low = await fit(25);
+	const high = await fit(95);
+	expect(low).toMatchObject({ mimeType: "image/jpeg", resized: { to: { width: 32 } } });
+	expect(high).toMatchObject({ mimeType: "image/jpeg", resized: { to: { width: 32 } } });
+	expect(low?.data.length).toBeLessThan(high?.data.length ?? 0);
+	for (const jpegQuality of [0, 2.5, 101])
+		expect(await processor.prepare(photo, "image/jpeg", { ...imageLimits(undefined), jpegQuality })).toBeUndefined();
+});
+
 it("decodes WebP canvas dimensions for lossy and extended headers with nonzero byte offsets", () => {
 	const bytes = new Uint8Array(40).subarray(10);
 	bytes.set(new TextEncoder().encode("RIFF0000WEBPVP8 "));
@@ -128,7 +161,19 @@ it("distinguishes core and extended BMP headers from impossible layouts", () => 
 		const planes = header === 12 ? 22 : 26;
 		bytes.writeUInt16LE(1, planes);
 		bytes.writeUInt16LE(24, planes + 2);
+		if (header === 12) {
+			bytes.writeUInt16LE(4, 18);
+			bytes.writeUInt16LE(2, 20);
+		} else {
+			bytes.writeInt32LE(4, 18);
+			bytes.writeInt32LE(-2, 22);
+		}
 		expect(detectSupportedImageMimeType(bytes)).toBe("image/bmp");
+		expect(imageDimensions(bytes, "image/bmp")).toEqual({ width: 4, height: 2 });
+		expect(imageDimensions(bytes.subarray(0, planes - 1), "image/bmp")).toBeUndefined();
+		bytes.writeUInt16LE(0, 18);
+		expect(imageDimensions(bytes, "image/bmp")).toBeUndefined();
+		bytes.writeUInt16LE(4, 18);
 		bytes.writeUInt16LE(0, planes);
 		expect(detectSupportedImageMimeType(bytes)).toBeUndefined();
 		bytes.writeUInt16LE(1, planes);

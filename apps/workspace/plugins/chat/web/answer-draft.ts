@@ -1,6 +1,6 @@
 import { createContext, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { channelIdFromPath } from "@/lib/workspace-routes";
-import type { useConversationDraft } from "./conversation-draft";
+import type { AppendDraft, useConversationDraft } from "./conversation-draft";
 
 type Append = (body: string) => void;
 export const AnswerDraft = createContext<Append | null>(null);
@@ -40,9 +40,14 @@ export function useAnswerDraft(
 	}, [root, writable, appendDraft]);
 
 	const add = useCallback(
-		(body: string) => {
+		(body: Parameters<AppendDraft>[0]) => {
 			const field = target.current;
-			if (!body.trim() || !appendDraft.current || channelIdFromPath(window.location.pathname) !== channelId) return;
+			if (
+				(typeof body === "string" && !body.trim()) ||
+				!appendDraft.current ||
+				channelIdFromPath(window.location.pathname) !== channelId
+			)
+				return;
 			if (!field?.isConnected || field.matches(":disabled") || field.readOnly) return;
 			if (window.innerWidth < 768) closePanel.current(null);
 			appendDraft.current(body);

@@ -8,7 +8,7 @@ Source: [`packages/mcp/src/mcp-extension.ts`](../../../../packages/mcp/src/mcp-e
 
 Kind: type.
 
-[Source declaration](../../../../packages/mcp/src/mcp-extension.ts#L18).
+[Source declaration](../../../../packages/mcp/src/mcp-extension.ts#L19).
 
 ```ts
 export type CreateMcpExtensionOptions = {
@@ -22,6 +22,8 @@ export type CreateMcpExtensionOptions = {
 	readonly callers?: readonly ("model" | "tools")[];
 	/** Replay policy for remote MCP tools (defaults to `"unsafe"` unless `annotations.readOnlyHint` is true). */
 	readonly replay?: "safe" | "unsafe" | "auto";
+	/** Set "protocol" to pass public content blocks, structured content and error status to nested callers. */
+	readonly nestedResults?: "auto" | "protocol";
 	readonly includeTools?: readonly string[];
 	readonly excludeTools?: readonly string[];
 	/** Expose `list_resources` / `read_resource` tools when server advertises resources capability (default true). */
@@ -37,7 +39,7 @@ export type CreateMcpExtensionOptions = {
 
 Kind: function.
 
-[Source declaration](../../../../packages/mcp/src/mcp-extension.ts#L48).
+[Source declaration](../../../../packages/mcp/src/mcp-extension.ts#L67).
 
 ```ts
 export declare function createMcpExtension(client: McpClient, options?: CreateMcpExtensionOptions): Promise<{

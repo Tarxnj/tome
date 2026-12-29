@@ -1,3 +1,13 @@
+import { ContextMentionsSchema } from "./context-mentions.js";
+export {
+	ExtensionSuggestionSchema,
+	type ExtensionSuggestion,
+	ContextMentionsSchema,
+	type ContextMention,
+	mentionName,
+	mentionLabel,
+	mentionLimit,
+} from "./context-mentions.js";
 import { GuestAuthorSchema } from "../sharing/contract.js";
 import { Type, type Static } from "typebox";
 import { ChannelStarterSchema } from "./channel-starter.js";
@@ -58,9 +68,11 @@ export const ChatFileSchema = Type.Object({
 export type ChatFile = Static<typeof ChatFileSchema>;
 
 const messageOptions = {
+	mentions: Type.Optional(ContextMentionsSchema),
 	requestId: Type.Optional(Type.String({ minLength: 1, maxLength: 128, pattern: "^[a-zA-Z0-9_-]+$" })),
 	attachmentIds: Type.Optional(Type.Array(Type.String())),
 	skillSlug: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+	templateRevision: Type.Optional(Type.String({ pattern: "^[0-9a-f]{64}$" })),
 	provider: Type.Optional(Type.Union([Type.String(), Type.Null()])),
 	modelId: Type.Optional(Type.Union([Type.String(), Type.Null()])),
 	thinkingLevel: Type.Optional(Type.Union([Type.Enum(THINKING_LEVELS), Type.Null()])),
@@ -190,6 +202,9 @@ export const TranscriptMessageSchema = Type.Object({
 	forkEntryId: Type.Optional(Type.Number()),
 	skillSlug: Type.Optional(Type.String()),
 	skillTitle: Type.Optional(Type.String()),
+	mentions: messageOptions.mentions,
+	templateRevision: Type.Optional(Type.String()),
+	renderedPrompt: Type.Optional(Type.String()),
 	attachments: Type.Optional(Type.Array(AttachmentSummarySchema)),
 	toolCalls: Type.Optional(Type.Array(TranscriptToolCallSchema)),
 	errorMessage: Type.Optional(Type.String()),
@@ -222,6 +237,8 @@ const QueuedInputSchema = Type.Object({
 	delivery: Type.Enum(["steer", "followUp"]),
 	content: Type.String(),
 	guestName: Type.Optional(Type.String()),
+	templateRevision: messageOptions.templateRevision,
+	mentions: messageOptions.mentions,
 	skillSlug: Type.Optional(Type.String()),
 	attachments: Type.Optional(Type.Array(AttachmentSummarySchema)),
 	fromOwner: Type.Optional(Type.Boolean()),
@@ -277,9 +294,40 @@ export const ChannelDetailSchema = Type.Object({
 });
 export type ChannelDetail = Static<typeof ChannelDetailSchema>;
 
-export const RecordedInstructionsSchema = Type.Object({
+const promptSize = { bytes: Type.Integer({ minimum: 0 }), tokens: Type.Integer({ minimum: 0 }) };
+const promptText = { ...promptSize, redacted: Type.Boolean(), extension: Type.String() };
+const PromptRequestSchema = Type.Object({
+	id: Type.Integer({ minimum: 1 }),
+	at: Type.Number(),
+	provider: Type.String(),
+	modelId: Type.String(),
+	thinkingLevel: Type.String(),
+	attempt: Type.Integer({ minimum: 1 }),
+});
+export const PromptCompositionSchema = Type.Object({
 	prompt: Type.String(),
+	...promptSize,
+	redacted: Type.Boolean(),
+	sections: Type.Array(Type.Object({ key: Type.String(), text: Type.String(), ...promptText })),
+	tools: Type.Array(
+		Type.Object({ name: Type.String(), nested: Type.Boolean(), declaration: Type.String(), ...promptText }),
+	),
+	extensions: Type.Array(
+		Type.Object({
+			name: Type.String(),
+			tools: Type.Array(Type.String()),
+			sections: Type.Array(Type.String()),
+			hooks: Type.Array(Type.String()),
+			wraps: Type.Array(Type.Object({ kind: Type.Enum(["tool", "section"]), target: Type.String() })),
+		}),
+	),
+});
+export const RecordedInstructionsSchema = Type.Object({
+	...PromptCompositionSchema.properties,
 	toolMenu: Type.String(),
+	request: Type.Union([PromptRequestSchema, Type.Null()]),
+	requests: Type.Array(PromptRequestSchema),
+	next: Type.Union([Type.Integer({ minimum: 1 }), Type.Null()]),
 });
 export type RecordedInstructions = Static<typeof RecordedInstructionsSchema>;
 

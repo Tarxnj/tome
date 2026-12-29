@@ -1,3 +1,4 @@
+import { ManagedPolicyInfoSchema } from "./managed-policy.js";
 import { BuiltinSchema } from "../tools/contract.js";
 import { ComputerControlStateSchema } from "../computer/contract.js";
 import { Type, type Static } from "typebox";
@@ -63,7 +64,15 @@ export const TomeImportSummarySchema = Type.Object({
 });
 export type TomeImportSummary = Static<typeof TomeImportSummarySchema>;
 
+export const scriptLimitBounds = {
+	codeSeconds: { minimum: 1, maximum: 600 },
+	codeMemoryMiB: { minimum: 8, maximum: 256 },
+} as const;
+const codeSeconds = Type.Integer(scriptLimitBounds.codeSeconds);
+const codeMemoryMiB = Type.Integer(scriptLimitBounds.codeMemoryMiB);
 export const UserSettingsSchema = Type.Object({
+	codeSeconds,
+	codeMemoryMiB,
 	userName: Type.String(),
 	askFirst: Type.Boolean(),
 	defaultWorkspaceDir: Type.String(),
@@ -74,6 +83,8 @@ export const UserSettingsSchema = Type.Object({
 export type UserSettings = Static<typeof UserSettingsSchema>;
 
 export const UpdateSettingsSchema = Type.Object({
+	codeSeconds: Type.Optional(codeSeconds),
+	codeMemoryMiB: Type.Optional(codeMemoryMiB),
 	userName: Type.Optional(Type.String({ trim: true, minLength: 1, maxLength: 80 })),
 	askFirst: Type.Optional(Type.Boolean()),
 	defaultWorkspaceDir: Type.Optional(Type.String({ trim: true, minLength: 1, maxLength: 500 })),
@@ -91,7 +102,9 @@ export const DiscussionSummarySchema = Type.Object({
 export type DiscussionSummary = Static<typeof DiscussionSummarySchema>;
 
 export const BootstrapDataSchema = Type.Object({
+	managedPolicy: Type.Optional(ManagedPolicyInfoSchema),
 	managedInstallation: Type.Optional(Type.Boolean()),
+	administration: Type.Optional(Type.Boolean()),
 	backgroundHost: Type.Optional(Type.Enum(["desktop", "service"])),
 	disabledApps: Type.Optional(Type.Immutable(Type.Array(Type.String()))),
 	isolateWorkspaces: Type.Boolean(),
@@ -117,3 +130,6 @@ export const BootstrapDataSchema = Type.Object({
 export type BootstrapData = Static<typeof BootstrapDataSchema>;
 export * from "./diagnostics.js";
 export * from "./pending-work.js";
+
+export * from "./managed-policy.js";
+export * from "./shortcuts.js";

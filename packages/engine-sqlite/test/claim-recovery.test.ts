@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { checkCancelledLease, sqlWorkerRecoveryCases } from "../../../test/sql-worker-recovery.ts";
 import { checkSignalConsumption } from "../../../test/sql-signal-consumption.ts";
 import { EngineShutdownError } from "@tome/core/engine";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { expect, it, vi } from "vitest";
 import { sqliteEngineFactory } from "../src/node.ts";
 import { SqliteDurableEngine } from "../src/sqlite-engine.ts";
@@ -456,5 +456,22 @@ it("preserves cancellation when the current lease exhausts the restart budget", 
 		await checkCancelledLease(engine, (sql) => db.exec(sql));
 	} finally {
 		await engine.close();
+	}
+});
+
+it("leaves the prior run session in charge when SQLite skips a handover", async () => {
+	const db = await openNodeSqliteDatabase(":memory:");
+	const engine = await SqliteDurableEngine.open(db, { ...options, prefix: "first_" });
+	try {
+		engine.register({ workflows: [latest], activities: {} });
+		const prior = await engine.openRunSession("viewer");
+		await db.exec("CREATE TRIGGER ignore_claim BEFORE UPDATE ON first_run_sessions BEGIN SELECT RAISE(IGNORE); END;");
+		await expect(engine.openRunSession("viewer")).rejects.toThrow(/session/);
+		expect(await prior.startRun(run)).toMatchObject({ created: true });
+		await prior.close();
+		expect(await engine.getRun(run.runId)).toMatchObject({ status: "cancelled" });
+	} finally {
+		await engine.close();
+		await db.close();
 	}
 });

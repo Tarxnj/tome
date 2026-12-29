@@ -1,6 +1,6 @@
 import { assertRunId, readTrace } from "@tome/core/engine";
-import { cloneJson, parseJson, isRecord } from "@tome/spine/json";
-import type { SqliteDatabase, SqliteExecutor } from "@tome/spine/sqlite";
+import { cloneJson, parseJson, isRecord } from "@tome/kit/json";
+import type { SqliteDatabase, SqliteExecutor } from "@tome/kit/sqlite";
 import type { CloudflareWorkflowPayload } from "./workflow-bindings.ts";
 
 type Admission = { readonly runId: string; readonly pending?: CloudflareWorkflowPayload };

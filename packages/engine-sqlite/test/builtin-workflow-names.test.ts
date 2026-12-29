@@ -1,6 +1,6 @@
 import { agentLoop, contextCompaction } from "@tome/agent/workflows";
-import { applySqliteMigrations } from "@tome/spine/sqlite";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { applySqliteMigrations } from "@tome/kit/sqlite";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { expect, it } from "vitest";
 import { SqliteDurableEngine } from "../src/sqlite-engine.ts";
 import { engineMigrations } from "../src/engine-schema.ts";

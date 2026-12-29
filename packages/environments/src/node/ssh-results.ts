@@ -1,4 +1,4 @@
-import { isRecord } from "@tome/spine/json";
+import { isRecord } from "@tome/kit/json";
 import {
 	err,
 	ok,
@@ -20,8 +20,8 @@ import {
 } from "../execution-env.ts";
 
 type Operations = ExecutionEnv & BinaryReader & DirReader & FileSearch & TextLineReader;
-export type SshMethod = Exclude<keyof Operations, "id" | "cwd"> | "stop";
-export type FileMethod = Exclude<SshMethod, "stop" | "close" | "cleanup" | "exec">;
+export type SshMethod = Exclude<keyof Operations, "id" | "cwd"> | "stop" | "backup";
+export type FileMethod = Exclude<SshMethod, "backup" | "stop" | "close" | "cleanup" | "exec">;
 export type OpenMethod = Extract<FileMethod, `open${string}`>;
 type FileValues = {
 	[M in FileMethod]: M extends OpenMethod
@@ -39,23 +39,24 @@ function isEntry(value: unknown): value is FileListEntry {
 	);
 }
 
+export function isCount(value: unknown): value is number {
+	return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
 function isInfo(value: unknown): value is FileInfo {
 	return (
 		isRecord(value) &&
 		isEntry(value) &&
 		typeof value.name === "string" &&
-		Number.isSafeInteger(value.size) &&
+		isCount(value.size) &&
 		Number.isFinite(value.mtimeMs)
 	);
 }
 
 function isMatch(value: unknown): value is FileSearchMatch {
-	return (
-		isRecord(value) &&
-		typeof value.path === "string" &&
-		typeof value.dir === "boolean" &&
-		(value.marks === undefined || (Array.isArray(value.marks) && value.marks.every(Number.isSafeInteger)))
-	);
+	if (!isRecord(value) || typeof value.path !== "string" || typeof value.dir !== "boolean") return false;
+	const { path, marks } = value;
+	return marks === undefined || (Array.isArray(marks) && marks.every((n: unknown) => isCount(n) && n < path.length));
 }
 
 function isOpened(value: unknown, id: number): value is { handle: number } {
@@ -79,6 +80,7 @@ const fileValues: { [K in FileMethod]: (value: unknown, id: number) => value is 
 	readTextLines: (value): value is string[] => Array.isArray(value) && value.every(isString),
 	readBinaryFile: isBytes,
 	read: isBytes,
+	createFile: (value) => typeof value === "boolean",
 	writeFile: isEmpty,
 	appendFile: isEmpty,
 	truncateFile: isEmpty,
@@ -116,12 +118,12 @@ const fileValues: { [K in FileMethod]: (value: unknown, id: number) => value is 
 			value.lastLineStart,
 			value.selectedBytes,
 			value.firstLineBytes,
-		].every(Number.isSafeInteger),
+		].every(isCount),
 	query: (value): value is FileValues["query"] =>
 		isRecord(value) &&
 		Array.isArray(value.matches) &&
 		value.matches.every(isMatch) &&
-		Number.isSafeInteger(value.scanned) &&
+		isCount(value.scanned) &&
 		typeof value.complete === "boolean" &&
 		typeof value.truncated === "boolean",
 };
@@ -129,7 +131,12 @@ const fileValues: { [K in FileMethod]: (value: unknown, id: number) => value is 
 export function isSshMethod(op: unknown): op is SshMethod {
 	return (
 		typeof op === "string" &&
-		(Object.hasOwn(fileValues, op) || op === "exec" || op === "cleanup" || op === "close" || op === "stop")
+		(Object.hasOwn(fileValues, op) ||
+			op === "exec" ||
+			op === "cleanup" ||
+			op === "close" ||
+			op === "stop" ||
+			op === "backup")
 	);
 }
 

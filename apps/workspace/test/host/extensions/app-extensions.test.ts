@@ -444,7 +444,7 @@ it("replaces only compatible services, drains in-flight requests and keeps worki
 		await replacing;
 		expect(retired).toEqual(["one"]);
 		await expect(host.reloadApp(service("broken"))).rejects.toThrow(/Missing template/);
-		await expect(host.reloadApp({ ...service("three"), requires: [] })).rejects.toThrow(/restart/);
+		await expect(host.reloadApp({ ...service("three"), requires: ["missing"] })).rejects.toThrow(/requires/);
 		await expect(host.reloadApp({ name: "chat" })).rejects.toThrow(/restart/);
 		expect(await (await request("/api/echo")).text()).toBe("two");
 		expect(await (await request("/api/app-services")).json()).toContainEqual(
@@ -559,6 +559,59 @@ it("opens an inherited project independently of unrelated damaged profiles", asy
 			parent.id,
 		);
 		expect(await db.getAgent(child.id)).toMatchObject({ paused: true, enabledTools: [] });
+	} finally {
+		await dispose();
+	}
+});
+
+it("updates the optional switches when a live service changes its dependencies", async () => {
+	const recorder = (version: string, requires: string[]) =>
+		definePlugin({
+			name: "recorder",
+			version,
+			requires,
+			reload: "live",
+			start: () => ({}),
+		});
+	const { host, request, dispose } = await setup({
+		appExtensions: [recorder("1", ["voice"])],
+		disabledApps: ["git"],
+	});
+	const path = "/api/optional-apps";
+	const switches = async () => ((await (await request(path)).json()) as { name: string }[]).map((app) => app.name);
+	const disable = (name: string) => request(path, { method: "POST", body: JSON.stringify({ name, enabled: false }) });
+	try {
+		expect(await switches()).not.toContain("voice");
+		await expect(host.reloadApp(recorder("2", ["missing"]))).rejects.toThrow(/requires/);
+		expect(await switches()).not.toContain("voice");
+		await host.reloadApp(recorder("3", ["notes"]));
+		const refreshed = await switches();
+		expect(refreshed).toContain("voice");
+		expect(refreshed).not.toContain("git");
+		expect(refreshed).not.toContain("notes");
+		expect((await disable("notes")).status).toBe(400);
+		expect((await disable("voice")).status).toBe(200);
+		await expect(host.reloadApp(recorder("4", ["voice"]))).rejects.toThrow(/requires/);
+		expect(await switches()).not.toContain("notes");
+		const dataDir = host.db.dataDir;
+		await host.close();
+		const next = await createTomeServer({
+			port: 0,
+			webDistDir: null,
+			dataDir,
+			appExtensions: [recorder("5", ["voice"])],
+		});
+		try {
+			await next.reloadApp(recorder("6", []));
+			const result = await fetch(next.url + path, {
+				method: "POST",
+				headers: { "x-tome-token": next.token },
+				body: JSON.stringify({ name: "voice", enabled: false }),
+			});
+			expect(await result.json()).toContainEqual(expect.objectContaining({ name: "voice", active: false }));
+		} finally {
+			await next.close();
+		}
 	} finally {
 		await dispose();
 	}

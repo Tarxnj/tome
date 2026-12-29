@@ -1,4 +1,5 @@
-import { HttpError, parseSchema, readJsonBody, safeDecodeParam, sendJson } from "@tome/spine/http";
+import { canAdministerWorkspace } from "../../../src/extensions/app-registry.js";
+import { HttpError, parseSchema, readJsonBody, safeDecodeParam, sendJson } from "@tome/kit/http";
 import {
 	EditReportSchema,
 	ReportDefinitionSchema,
@@ -8,7 +9,15 @@ import {
 } from "@tome/shared";
 import type { AppExtension } from "../../../src/extensions/app-registry.js";
 import { evaluateReport, reportInput } from "./evaluate.js";
-import { definitionFor, deleteReport, prepareReports, recordReport, reportDetail, reports } from "./store.js";
+import {
+	definitionFor,
+	deleteReport,
+	latestSnapshot,
+	prepareReports,
+	recordReport,
+	reportDetail,
+	reports,
+} from "./store.js";
 
 type ReportInput = Awaited<ReturnType<typeof reportInput>>;
 type Refresh = Map<string, ReportInput>;
@@ -31,7 +40,7 @@ export const reportsApp: AppExtension = {
 			}
 		}
 		async function run(id: string, trigger: number | Refresh) {
-			const { definition, revision, fingerprint, updated } = await definitionFor(db, id);
+			const { definition, revision, fingerprint, serial } = await definitionFor(db, id);
 			const automatic = typeof trigger !== "number";
 			if (!automatic && revision !== trigger) throw new HttpError(409, "Refresh the report before running it.");
 			if (automatic && !definition.automatic) return;
@@ -48,17 +57,17 @@ export const reportsApp: AppExtension = {
 			} catch (failure) {
 				if (!signal.aborted && failure instanceof HttpError) {
 					await db.run(
-						"UPDATE tome_app_reports SET error=?,fingerprint=? WHERE id=? AND revision=? AND updated=?",
+						`UPDATE tome_app_reports SET error=?,fingerprint=? WHERE id=? AND revision=? AND ${latestSnapshot} IS ?`,
 						failure.message,
 						failure.status === 400 && input ? input.fingerprint : "",
 						id,
 						revision,
-						updated,
+						serial,
 					);
 				}
 				throw failure;
 			}
-			return recordReport(db, { kind: "run", id, revision }, definition, input.fingerprint, snapshot);
+			return recordReport(db, { kind: "run", id, revision, serial }, definition, input.fingerprint, snapshot);
 		}
 		let timer: NodeJS.Timeout | undefined;
 		let pending: Promise<void> | undefined;
@@ -74,6 +83,7 @@ export const reportsApp: AppExtension = {
 					await run(id, inputs);
 				} catch (error) {
 					if (!(error instanceof HttpError)) throw error;
+					if (error.status === 409) dirty = true;
 				}
 			}
 		}
@@ -116,10 +126,11 @@ export const reportsApp: AppExtension = {
 				stop.abort();
 				await pending;
 			},
-			async handle({ url, method, req, res, device }) {
+			async handle(request) {
+				const { req, res, url, method } = request;
 				const match = /^\/api\/reports(?:\/([^/]+)(\/run)?)?$/.exec(url.pathname);
 				if (!match) return false;
-				if (device) throw new HttpError(403, "Manage reports on the host.");
+				if (!canAdministerWorkspace(request)) throw new HttpError(403, "Manage reports on the host.");
 				const id = match[1] && safeDecodeParam(match[1]);
 				if (id === "preview" && (method !== "POST" || match[2]))
 					throw new HttpError(405, "Preview takes a new report definition.");
@@ -128,7 +139,8 @@ export const reportsApp: AppExtension = {
 					if (!profile) throw new HttpError(400, "Select a profile.");
 					sendJson(res, 200, await reports(db, profile));
 				} else if (method === "GET" && id && !match[2]) {
-					sendJson(res, 200, await reportDetail(db, id));
+					const read = db.readTransaction?.bind(db) ?? db.transaction.bind(db);
+					sendJson(res, 200, await read((tx) => reportDetail(tx, id)));
 				} else if (method === "POST" && id && match[2]) {
 					const { revision } = parseSchema(RunReportSchema, await readJsonBody(req, 512));
 					sendJson(res, 200, await run(id, revision));

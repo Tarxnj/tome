@@ -2,7 +2,6 @@ import { useLabels } from "@/lib/language";
 import { lazy, Suspense, useState } from "react";
 import type { ChannelSummary } from "@tome/shared";
 import { chatTitle } from "@/lib/display-format";
-import { isPairedDevice } from "@/lib/session-token";
 import { Button, Input, Modal } from "@/components/ui/primitives";
 import { useWorkspaceScope } from "../../agents/web/workspace-scope";
 
@@ -16,8 +15,8 @@ export function canSchedule(channel: ChannelSummary) {
 	return canReviewSchedule(channel) && !channel.movedTo;
 }
 
-export function schedulingAvailable(disabled: readonly string[]) {
-	return !disabled.includes("inbox") && !isPairedDevice();
+export function schedulingAvailable(disabled: readonly string[], administration: boolean) {
+	return !disabled.includes("inbox") && administration;
 }
 
 export function Automations({ close, newChat }: { close: () => void; newChat: () => void }) {
@@ -77,7 +76,7 @@ export function Automations({ close, newChat }: { close: () => void; newChat: ()
 								key={chat.id}
 								type="button"
 								onClick={() => select(chat.id)}
-								className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+								className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-start text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
 							>
 								<span className="min-w-0">
 									<span className="block truncate">{chatTitle(chat, t("Untitled chat"))}</span>

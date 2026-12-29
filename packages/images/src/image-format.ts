@@ -38,8 +38,10 @@ export function detectSupportedImageMimeType(bytes: Uint8Array): string | undefi
 }
 
 async function readHeader(source: ByteSource, offset: number, length: number, minimum: number): Promise<Uint8Array> {
-	let bytes = await source.read(offset, length);
-	const required = Math.min(minimum, source.size - offset);
+	const available = source.size - offset;
+	if (available <= 0) return new Uint8Array();
+	let bytes = await source.read(offset, Math.min(length, available));
+	const required = Math.min(minimum, available);
 	while (bytes.length < required) {
 		const more = await source.read(offset + bytes.length, required - bytes.length);
 		if (!more.length) break;
@@ -79,6 +81,13 @@ export function imageDimensions(
 ): { readonly width: number; readonly height: number } | undefined {
 	const view = viewOf(bytes);
 	switch (mimeType) {
+		case "image/bmp": {
+			if (detectSupportedImageMimeType(bytes) !== mimeType) return undefined;
+			const core = view.getUint32(14, true) === 12;
+			const width = core ? view.getUint16(18, true) : view.getInt32(18, true);
+			const height = core ? view.getUint16(20, true) : Math.abs(view.getInt32(22, true));
+			return width > 0 && height > 0 ? { width, height } : undefined;
+		}
 		case "image/png":
 			return bytes.length < 24 ? undefined : { width: view.getUint32(16), height: view.getUint32(20) };
 		case "image/gif":

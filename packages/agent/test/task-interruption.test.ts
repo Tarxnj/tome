@@ -1,5 +1,5 @@
 import { createModels, fauxProvider, fauxAssistantMessage } from "@tome/ai";
-import { BACKGROUND_CONTEXT, withAbortSignal } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT, withAbortSignal } from "@tome/kit/context";
 import { expect, it, vi, onTestFinished } from "vitest";
 import { createRuntime, runTaskGraph, TaskGraphContextState } from "../src/index.ts";
 

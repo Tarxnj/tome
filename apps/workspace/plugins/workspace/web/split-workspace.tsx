@@ -31,7 +31,9 @@ function Split({
 	label: string;
 }) {
 	return (
-		<div className={`flex min-h-0 min-w-0 flex-1 overflow-hidden ${across ? "flex-row" : "flex-col"}`}>
+		<div
+			className={`flex min-h-0 min-w-0 flex-1 overflow-hidden ${across ? "flex-row rtl:flex-row-reverse" : "flex-col"}`}
+		>
 			<div
 				className="flex min-h-0 min-w-0 flex-col overflow-hidden"
 				style={{ flex: second ? `0 0 ${percent}%` : 1 }}
@@ -167,7 +169,7 @@ export function SplitWorkspace({
 							open.length === 1 ? (across ? t("Right panel") : t("Lower panel")) : t("Panel · {name}", { name })
 						}
 						value={group}
-						className="mr-auto min-w-14 rounded-md bg-background px-2 py-1 text-xs font-medium"
+						className="me-auto min-w-14 rounded-md bg-background px-2 py-1 text-xs font-medium"
 						onChange={(event) => {
 							const to = options.find((item) => item.id === event.target.value)?.id;
 							if (!to || to === group) return;

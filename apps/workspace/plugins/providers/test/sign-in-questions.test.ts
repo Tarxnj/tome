@@ -1,5 +1,5 @@
 import { fauxProvider } from "@tome/ai";
-import { parseSchema } from "@tome/spine/http";
+import { parseSchema } from "@tome/kit/http";
 import { expect, it, vi } from "vitest";
 import { createTestHost } from "../../../src/extensions/testing.js";
 import { OAuthSessionStateSchema } from "../contract.js";
@@ -113,7 +113,25 @@ it("refuses missing and stale question IDs without consuming the current answer"
 		expect(auth.getOAuthSession(session.id)).toBe(second);
 		expect((await send({ code: "second", promptId: second?.promptId })).status).toBe(200);
 		await expect.poll(() => auth.getOAuthSession(session.id)?.status).toBe("completed");
+		expect((await send({ code: "duplicate", promptId: second?.promptId })).status).toBe(409);
 		expect(answers).toEqual(["first", "second"]);
+	} finally {
+		await app.dispose();
+	}
+});
+
+it("reports expired attempts and unavailable sign-in methods to the caller", async () => {
+	const app = await createTestHost();
+	const send = (path: string, body: object) =>
+		app.request(`/api/ai/${path}`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify(body),
+		});
+	try {
+		expect((await send("oauth/expired/submit", { promptId: "unused", code: "fixture" })).status).toBe(404);
+		expect((await send("oauth/start", { provider: "unknown" })).status).toBe(400);
+		expect((await send("endpoint", { id: "openai", name: "Taken", baseUrl: "http://localhost" })).status).toBe(400);
 	} finally {
 		await app.dispose();
 	}

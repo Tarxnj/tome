@@ -1,4 +1,4 @@
-import { notifyObserver } from "@tome/spine/observer";
+import { notifyObserver } from "@tome/kit/observer";
 import { messageLimit, readMcpLines } from "./message-reader.ts";
 import { McpError, transportError, type McpTransport, type McpTransportMessage } from "./mcp-messages.ts";
 

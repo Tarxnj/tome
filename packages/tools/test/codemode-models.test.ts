@@ -1,5 +1,5 @@
 import { createModels, createProvider, fauxProvider } from "@tome/ai";
-import { BACKGROUND_CONTEXT as context } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as context } from "@tome/kit/context";
 import { expect, it, vi } from "vitest";
 import { expectPresent } from "../../../test/expect-present.ts";
 import { catalogCall, createModelTools, GENERATE_IMAGES_TOOL } from "../src/codemode/models.ts";

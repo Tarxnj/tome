@@ -12,7 +12,7 @@ import {
 	type AssistantMessage,
 	type AssistantMessageEvent,
 } from "@tome/ai";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { describe, expect, it, vi } from "vitest";
 import { createAgentActivities } from "../src/activities/index.ts";
 import {

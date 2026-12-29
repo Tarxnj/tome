@@ -115,8 +115,7 @@ export function WorkspacePicker() {
 			{pending ? (
 				<div className="space-y-2 rounded-xl border border-border bg-background p-3 text-sm">
 					<h3 className="font-semibold break-all">
-						{pending.replacing ? t("Replace") : t("Install")} {pending.name}
-						.mjs?
+						{t(pending.replacing ? "Replace {file}?" : "Install {file}?", { file: `${pending.name}.mjs` })}
 					</h3>
 					<p>
 						{t(

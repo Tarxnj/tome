@@ -1,7 +1,18 @@
 import type { ImageContent, TextContent } from "@tome/ai/types";
-import type { McpToolCallResult, McpToolDefinition } from "./mcp-messages.ts";
+import type { McpContentItem, McpToolCallResult, McpToolDefinition } from "./mcp-messages.ts";
 
-/** Keep images out of prompt text. Pass typed data to nested callers only under a declared schema. */
+function publicFields<T extends object>(value: T) {
+	const fields = { ...value };
+	Reflect.deleteProperty(fields, "_meta");
+	return fields;
+}
+
+export function publicContent(item: McpContentItem) {
+	const block = publicFields(item);
+	return block.type === "resource" ? { ...block, resource: publicFields(block.resource) } : block;
+}
+
+/** Render media and pass typed data to nested callers under a declared schema. */
 export function mcpToolOutput(tool: McpToolDefinition, result: McpToolCallResult) {
 	const out: Array<TextContent | ImageContent> = [];
 	for (const item of result.content) {

@@ -1,5 +1,16 @@
 export default {
+	"Export shortcuts": "Exporter les raccourcis",
+	"Import shortcuts": "Importer les raccourcis",
+	"Apply shortcuts": "Appliquer les raccourcis",
+	"Shortcuts imported.": "Raccourcis importés.",
+	"No shortcuts changed. Check the file for invalid, conflicting or managed bindings.":
+		"Aucun raccourci modifié. Vérifiez si le fichier contient des raccourcis non valides, en conflit ou gérés.",
+	"Replace personal shortcuts on this device? Omitted actions return to their defaults. Managed shortcuts stay in place.":
+		"Remplacer les raccourcis personnels sur cet appareil ? Les actions omises reprennent leur raccourci par défaut. Les raccourcis gérés sont conservés.",
+	"Blocked by {action}.": "Bloqué par {action}.",
 	Change: "Modifier",
+	"Find a shortcut": "Rechercher un raccourci",
+	"No matching shortcuts.": "Aucun raccourci correspondant.",
 	"Focus message input": "Activer le champ de message",
 	"Send follow-up": "Envoyer un suivi",
 	"Send with {shortcut}.": "Envoyer avec {shortcut}.",
@@ -7,6 +18,12 @@ export default {
 	"Shortcuts apply on this device. Changes take effect when you save.":
 		"Les raccourcis s’appliquent sur cet appareil. Les modifications prennent effet après l’enregistrement.",
 	"Change {action} shortcut": "Modifier le raccourci {action}",
+	Add: "Ajouter",
+	"Add {action} shortcut": "Ajouter un raccourci pour {action}",
+	"Remove {shortcut} from {action}": "Supprimer le raccourci {shortcut} pour {action}",
+	"Add step": "Ajouter une étape",
+	"Remove step": "Supprimer l’étape",
+	"Press the second step. Escape cancels.": "Tapez la deuxième combinaison. Échap annule.",
 	"Reset {action} shortcut": "Réinitialiser le raccourci {action}",
 	"Disable {action} shortcut": "Désactiver le raccourci {action}",
 	"Record shortcut": "Enregistrer un raccourci",

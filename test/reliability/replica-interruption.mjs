@@ -5,7 +5,7 @@ import { once } from "node:events";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readReplica, restoreReplica, writeReplica } from "@tome/spine/backup/node";
+import { readReplica, restoreReplica, writeReplica } from "@tome/kit/backup/node";
 
 function location(root, key) {
 	return {

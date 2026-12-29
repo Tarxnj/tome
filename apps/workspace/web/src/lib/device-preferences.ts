@@ -34,4 +34,5 @@ export const {
 } = preferences(() => localStorage);
 const tabPreferences = preferences(() => sessionStorage);
 export const tabStorage = { read: tabPreferences.read, write: tabPreferences.write };
+export const languagePreference = "tome.language";
 export const draftKey = (channelId: string) => `tome.draft.${channelId}`;

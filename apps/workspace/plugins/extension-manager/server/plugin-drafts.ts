@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { isPluginName } from "@tome/spine/plugins";
+import { isPluginName } from "@tome/kit/plugins";
 import { isBuiltin } from "node:module";
 import { sha256Hex } from "../../../src/security.js";
 

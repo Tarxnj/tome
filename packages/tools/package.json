@@ -53,7 +53,7 @@
 		"@tome/images": "0.0.1",
 		"diff": "9.0.0",
 		"typebox": "1.4.9",
-		"@tome/spine": "0.0.1"
+		"@tome/kit": "0.0.1"
 	},
 	"engines": {
 		"node": ">=22.19.0 <26 || >=26.15.1"

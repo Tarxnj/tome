@@ -1,5 +1,5 @@
 import { parseJsonStringArray } from "../../../src/storage/database-records.js";
-import type { SqliteExecutor } from "@tome/spine/sqlite";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
 import { type Agent, type ProjectAccess, parentAllowsTool } from "@tome/shared";
 
 // A project may narrow its parent's tools. New parent grants never expand the original selection.

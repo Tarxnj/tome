@@ -1,19 +1,33 @@
-import { LeaseLostError, type ActivityContext, type DurableEngine, type WorkflowDefinition } from "@tome/core/engine";
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
+import {
+	LeaseLostError,
+	type ActivityContext,
+	type DurableEngine,
+	type RunTerminalParticipant,
+	type WorkflowDefinition,
+} from "@tome/core/engine";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
 import { expect, it } from "vitest";
 import { expectCapability } from "./expect-present.ts";
+import { runSessionCases } from "./run-sessions.ts";
 
-type Worker = DurableEngine & { recover(): Promise<number> };
+type Worker = DurableEngine &
+	Required<Pick<DurableEngine, "openRunSession" | "getRunRecord" | "listRunRecords">> & {
+		recover(): Promise<number>;
+		requeueFailedRun(runId: string): Promise<boolean>;
+	};
 
-type Open = (options: {
+export type OpenSqlWorker = (options: {
 	now?(): number;
 	leaseMs?: number;
 	maxReclaims?: number;
+	worker?: boolean;
+	terminalParticipants?: readonly RunTerminalParticipant[];
 	concurrency?: number;
 	pollIntervalMs: number;
 }) => Promise<Worker>;
 
-export function sqlWorkerRecoveryCases(withDatabase: (check: (open: Open) => Promise<void>) => Promise<void>) {
+export function sqlWorkerRecoveryCases(withDatabase: (check: (open: OpenSqlWorker) => Promise<void>) => Promise<void>) {
+	runSessionCases(withDatabase);
 	it("rejects invalid interruption budgets before they can silently disable recovery limits", () =>
 		withDatabase(async (open) => {
 			for (const maxReclaims of [NaN, -Infinity, -1, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
@@ -41,7 +55,7 @@ export function sqlWorkerRecoveryCases(withDatabase: (check: (open: Open) => Pro
 		}));
 }
 
-async function checkRetryRecovery(open: Open) {
+async function checkRetryRecovery(open: OpenSqlWorker) {
 	let now = 100;
 	const options = { now: () => now, leaseMs: 60_000, concurrency: 1, pollIntervalMs: 10 };
 	const release = Promise.withResolvers<void>();
@@ -78,7 +92,7 @@ async function checkRetryRecovery(open: Open) {
 		first.register({ workflows: [workflow], activities });
 		await first.startRun(run);
 		await expect
-			.poll(() => expectCapability(first, "getRunRecord").getRunRecord(run.runId), { timeout: 5000 })
+			.poll(() => first.getRunRecord(run.runId), { timeout: 5000 })
 			.toMatchObject({ status: "suspended", wakeAt: 5100 });
 	} finally {
 		await first.close();
@@ -116,7 +130,7 @@ async function checkRetryRecovery(open: Open) {
 	}
 }
 
-async function checkSelectionRecovery(open: Open) {
+async function checkSelectionRecovery(open: OpenSqlWorker) {
 	const gate = { signal: "release", key: "go" };
 	const finishOrder = ["fast", "slow", "last"];
 	const worker: WorkflowDefinition = {
@@ -141,9 +155,7 @@ async function checkSelectionRecovery(open: Open) {
 		first.register({ workflows: [worker, observer], activities: {} });
 		for (const runId of finishOrder) await first.startRun({ runId, workflow: worker.name, input: null });
 		await first.startRun({ runId: "observer", workflow: observer.name, input: null });
-		await expect
-			.poll(() => expectCapability(first, "getRunRecord").getRunRecord("observer"), { timeout: 5000 })
-			.toMatchObject({ status: "suspended" });
+		await expect.poll(() => first.getRunRecord("observer"), { timeout: 5000 }).toMatchObject({ status: "suspended" });
 	} finally {
 		await first.close();
 	}

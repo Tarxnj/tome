@@ -14,7 +14,7 @@ for (const name of ["@tome/agent", "@tome/ai"]) {
 	assert.throws(() => import.meta.resolve(name), { code: "ERR_MODULE_NOT_FOUND" });
 }
 const installed = JSON.parse(readFileSync("node_modules/@tome/engine-sqlite/package.json", "utf8"));
-assert.deepEqual(Object.keys(installed.dependencies).sort(), ["@tome/core", "@tome/spine"]);
+assert.deepEqual(Object.keys(installed.dependencies).sort(), ["@tome/core", "@tome/kit"]);
 
 let calls = 0;
 const activities = {

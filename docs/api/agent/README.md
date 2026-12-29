@@ -10,16 +10,17 @@ General-purpose TypeScript AI agent framework with a pluggable durable execution
 
 | Import | Named exports | Reference |
 | --- | --- | --- |
-| `@tome/agent` | 342 | [Reference](index.md) |
+| `@tome/agent` | 356 | [Reference](index.md) |
 | `@tome/agent/activities` | 9 | [Reference](activities.md) |
 | `@tome/agent/cli` | 1 | [Reference](cli.md) |
 | `@tome/agent/conformance` | 4 | [Reference](conformance.md) |
-| `@tome/agent/documents` | 24 | [Reference](documents.md) |
-| `@tome/agent/engine` | 64 | [Reference](engine.md) |
+| `@tome/agent/documents` | 25 | [Reference](documents.md) |
+| `@tome/agent/engine` | 65 | [Reference](engine.md) |
 | `@tome/agent/hot-reload/node` | 4 | [Reference](hot-reload/node.md) |
 | `@tome/agent/package.json` | Package metadata | [Reference](package.json.md) |
-| `@tome/agent/store` | 29 | [Reference](store.md) |
-| `@tome/agent/store/records` | 49 | [Reference](store/records.md) |
+| `@tome/agent/prompts` | 4 | [Reference](prompts.md) |
+| `@tome/agent/store` | 33 | [Reference](store.md) |
+| `@tome/agent/store/records` | 50 | [Reference](store/records.md) |
 | `@tome/agent/store/sqlite/node` | 1 | [Reference](store/sqlite/node.md) |
 | `@tome/agent/stream` | 2 | [Reference](stream.md) |
 | `@tome/agent/subagents` | 27 | [Reference](subagents.md) |
@@ -104,6 +105,12 @@ The manifest defines the following export rules. Wildcard rules expand to the en
 		"default": "./dist/extensions/watch-node.js"
 	},
 	"./package.json": "./package.json",
+	"./prompts": {
+		"source": "./src/prompts.ts",
+		"types": "./dist/prompts.d.ts",
+		"import": "./dist/prompts.js",
+		"default": "./dist/prompts.js"
+	},
 	"./cli": {
 		"source": "./src/cli.ts",
 		"types": "./dist/cli.d.ts",

@@ -1,9 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod host;
+mod runtime;
 mod updates;
 
-use host::{wait_for_host, ForegroundHost};
+use host::wait_for_host;
 use std::net::TcpStream;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -219,22 +220,29 @@ fn main() {
         .and_then(|v| v.parse().ok())
         .unwrap_or(4188);
 
-    let mut child = if TcpStream::connect(("127.0.0.1", port)).is_err() {
-        match find_server_entry() {
-            Some(entry) => Command::new("node")
-                .env("TOME_HOST_LAUNCH", "desktop")
-                .env_remove("TOME_DESKTOP_WEBVIEW")
-                .arg(entry)
-                .arg("--port")
-                .arg(port.to_string())
-                .stdout(Stdio::null())
-                .stderr(Stdio::inherit())
-                .spawn()
-                .ok()
-                .map(ForegroundHost),
-            None => {
-                eprintln!("Install the tome host or set TOME_SERVER_ENTRY to its launcher.");
-                None
+    let child = if TcpStream::connect(("127.0.0.1", port)).is_err() {
+        let runtime = if updates_enabled {
+            let resources = tauri::utils::platform::resource_dir(
+                context.package_info(),
+                &tauri::utils::Env::default(),
+            )
+            .expect("Cannot locate the desktop installation");
+            runtime::Runtime::bundled(&resources, &context.package_info().version.to_string())
+        } else {
+            find_server_entry()
+                .map(runtime::Runtime::local)
+                .ok_or_else(|| {
+                    std::io::Error::new(
+                        std::io::ErrorKind::NotFound,
+                        "Install the tome host or set TOME_SERVER_ENTRY to its launcher.",
+                    )
+                })
+        };
+        match runtime.and_then(|runtime| runtime.launch(port)) {
+            Ok(child) => Some(child),
+            Err(error) => {
+                eprintln!("Could not launch the tome host: {error}");
+                std::process::exit(1);
             }
         }
     } else {
@@ -247,11 +255,13 @@ fn main() {
         std::process::exit(1);
     }
 
+    let host = host::DesktopHost::new(child);
+    let on_update = host.clone();
     let app = builder
         .setup(move |app| {
             let url: Url = format!("http://127.0.0.1:{port}").parse()?;
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.clone()));
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", windows))]
             let window = match std::env::var_os("TOME_DESKTOP_WEBVIEW").map(PathBuf::from) {
                 Some(path) if path.is_absolute() => window.data_directory(path),
                 _ => window,
@@ -321,7 +331,7 @@ fn main() {
                 }
             })?;
             if updates_enabled {
-                updates::start(app.handle().clone());
+                updates::start(app.handle().clone(), on_update);
             }
             Ok(())
         })
@@ -329,8 +339,8 @@ fn main() {
         .expect("failed to build tome desktop app");
 
     app.run(move |_, event| match event {
-        RunEvent::MainEventsCleared => host::reap_finished(&mut child),
-        RunEvent::Exit => drop(child.take()),
+        RunEvent::MainEventsCleared => host.reap(),
+        RunEvent::Exit => host.stop(),
         _ => (),
     });
 }

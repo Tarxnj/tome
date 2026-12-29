@@ -28,14 +28,16 @@ function TurnActivity({
 				aria-expanded={expanded}
 				title={t("Time from the first tool request to the saved reply, including waits")}
 				onClick={() => setExpanded(!expanded)}
-				className="flex min-h-8 w-full cursor-pointer items-center gap-1.5 text-left text-[13px] text-muted-foreground hover:text-foreground max-md:min-h-10"
+				className="flex min-h-8 w-full cursor-pointer items-center gap-1.5 text-start text-[13px] text-muted-foreground hover:text-foreground max-md:min-h-10"
 			>
 				<span>
-					{t("Worked for")} {duration < 1000 ? t("less than a second") : elapsed(Math.floor(duration / 1000))} ·{" "}
-					{count === 1 ? t("1 step") : t("{count} steps", { count })}
+					{t("Worked for {time}", {
+						time: duration < 1000 ? t("less than a second") : elapsed(Math.floor(duration / 1000), t),
+					})}{" "}
+					· {count === 1 ? t("1 step") : t("{count} steps", { count })}
 				</span>
-				<HugeiconsIcon icon={ArrowRight01Icon} size={13} className={expanded ? "rotate-90" : ""} />
-				<span className="ml-1 h-px flex-1 bg-border" />
+				<HugeiconsIcon icon={ArrowRight01Icon} size={13} className={expanded ? "rotate-90" : "rtl:-scale-x-100"} />
+				<span className="ms-1 h-px flex-1 bg-border" />
 			</button>
 		</div>
 	);

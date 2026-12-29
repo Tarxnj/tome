@@ -1,12 +1,12 @@
 import type { Agent } from "@tome/shared";
 import { carryReport } from "./handoff.js";
 import { expectReply, prepareReview } from "./replies.js";
-import { machines } from "../../execution/server/machines.js";
 import { onMachine } from "../../execution/server/remote-workspace.js";
 import { answer, assignment, resultSchema, repair, reviewOf } from "./results.js";
 import {
 	AssistantEntry,
 	type Cursor,
+	type Conversation,
 	type ToolExecutionApi,
 	conversationId,
 	defineState,
@@ -24,15 +24,31 @@ export const namedSubagents = defineState<NamedSubagent[]>({
 	initial: () => [],
 });
 
+/** Deleting a helper cascades its workspace record but leaves the parent's conversation state. */
+export async function namedTeam(db: ExtensionHost["db"], parent: Conversation) {
+	const team = await parent.readState(namedSubagents);
+	if (!team.length) return team;
+	const missing = new Set(team.map((item) => item.id));
+	const records = await db.sqlite.all<{ id: string }>(
+		`SELECT s.id FROM tome_app_subagents s JOIN tome_app_channels c ON c.id=s.parent_channel_id
+		WHERE c.runtime_conversation_id=?`,
+		Number(parent.id),
+	);
+	for (const record of records) missing.delete(record.id);
+	return missing.size
+		? parent.updateState(namedSubagents, (rows) => rows.filter((row) => !missing.has(row.id)))
+		: team;
+}
+
 export const subagentName = Type.String({ pattern: "^[a-zA-Z][a-zA-Z0-9_-]{0,47}$" });
 export const allowedTools = Type.Array(Type.String({ minLength: 1, maxLength: 180 }), {
 	maxItems: 128,
 	description: "Limit the helper to exact tool names it can already use. An empty list disables all tools.",
 });
-export function checkMachine(agent: Agent, machine: string, allowed: string[]) {
+export function checkMachine(db: ExtensionHost["db"], agent: Agent, machine: string, allowed: string[]) {
 	if (
 		!allowed.includes("remote_command") ||
-		!machines().has(machine) ||
+		!db.ssh.targets().has(machine) ||
 		(agent.kind === "project" && agent.projectMachine !== machine)
 	)
 		throw new Error("Machine is not available for this assignment.");
@@ -70,10 +86,9 @@ export function subagentControl(host: ExtensionHost) {
 				ctx.helperOwner ? conversationId(ctx.helperOwner) : api.conversationId,
 			);
 			if (!directory) throw new Error("The team conversation is unavailable.");
-			const team = await directory.readState(namedSubagents);
 			const reply = (text: string) => ({ output: [{ type: "text" as const, text }] });
-			if (action === "list") return reply(JSON.stringify(team));
-			const item = team.find((row) => row.name === name);
+			if (action === "list") return reply(JSON.stringify(await namedTeam(host.db, directory)));
+			const item = (await directory.readState(namedSubagents)).find((row) => row.name === name);
 			const record = item && (await host.db.getSubagent(item.id));
 			if (!item || !record || record.targetAgentId !== agent.id) throw new Error("Unknown helper in this chat.");
 			const channel = await host.db.getChannel(record.childChannelId);
@@ -110,7 +125,7 @@ export function subagentControl(host: ExtensionHost) {
 			if (machine) {
 				if (state.assignedDocument) throw new Error("A document helper must remain on this host.");
 				const permitted = restrictTools(await host.availableTools(agent, ctx.readOnly), ctx.allowedTools);
-				checkMachine(agent, machine, permitted);
+				checkMachine(host.db, agent, machine, permitted);
 				if (args.carryFile && !["read", "write"].every((tool) => permitted.includes(tool)))
 					throw new Error("Transferring a report requires read and write access.");
 				if (active || !record.finishedAt || api.wake?.kind === "children") {
@@ -124,7 +139,7 @@ export function subagentControl(host: ExtensionHost) {
 			}
 			const profile = await host.db.getAgent(record.targetAgentId, channel.id);
 			if (!profile || profile.paused) throw new Error("Helper profile unavailable.");
-			const assigned = onMachine(profile, machine ?? state.machine);
+			const assigned = onMachine(host.db, profile, machine ?? state.machine);
 			const available = restrictTools(
 				await host.availableTools(assigned, state.readOnly, false, state.assignedDocument),
 				state.allowedTools,
@@ -135,7 +150,13 @@ export function subagentControl(host: ExtensionHost) {
 				if (args.carryFile && machine) {
 					if (!available.includes("read") || !available.includes("write"))
 						throw new Error("The helper must have read and write access.");
-					await carryReport(host.db, onMachine(profile, state.machine), channel.id, machine, args.carryFile);
+					await carryReport(
+						host.db,
+						onMachine(host.db, profile, state.machine),
+						channel.id,
+						machine,
+						args.carryFile,
+					);
 				}
 				if (modelId) await host.changeSubagentModel(channel.id, modelId);
 				if (tools || machine)

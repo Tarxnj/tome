@@ -131,11 +131,13 @@ Open **Tools → Created by this agent → View definition** to inspect the sour
 
 **Code Mode is on by default.** Ask “Use Code Mode to calculate the total of 19.95, 4.50 and 8.25, then add 5% tax.” The agent can run a short JavaScript program and return the answer, **34.34**. It can also call enabled tools from the same script. For example, it can list files, read two reports and compare their totals.
 
-In a new local personal chat, the agent can read, write and edit files, run a shell command, [search chat history](model-context.md#history-search), start a subagent and run Code Mode directly. It can use scripts for tools such as file search, browser control and connected apps. The list depends on permissions and where the chat runs. Turn Code Mode off to offer enabled tools directly.
+In a new local personal chat, the agent can read, write and edit files, run a shell command, look up local tome help, [search chat history](model-context.md#history-search), start a subagent and run Code Mode directly. It can use scripts for tools such as file search, browser control and connected apps. The list depends on permissions and where the chat runs. Turn Code Mode off to offer enabled tools directly.
 
 Open **Conversation details → [Agent instructions](chat-and-voice.md#inspect-agent-instructions)** after a reply to see the tool names offered on that request. Use **Tool access** in settings to change what the agent can use.
 
-A script can use `await describeTool("find")` to check arguments. This example reads two files concurrently. A change that depends on a read must wait for that read.
+A script can use `await api({ query: "search", limit: 3 })` to discover up to three matching tools, then `await describeTool("grep")` to check arguments. For example, `await tools.grep({ pattern: "1.2", literal: true, glob: "*.md", contextLines: 1 })` finds the text “1.2” in Markdown files and shows a line on either side of each match.
+
+This example reads two files concurrently. A change that depends on a read must wait for that read.
 
 ```js
 return await Promise.all([
@@ -149,7 +151,7 @@ The host can run independent direct inspections together. A direct batch contain
 Type `/tools` and find **Run Code Mode**, change the switch and select **Save tools**. The setting applies to this agent across chats and survives a restart. tome updates the available tools when you send the next message.
 
 - The default tool set includes `codemode`. An upgrade adds it once to the visible built-in agent if its tool list still matches the old default exactly. Existing custom lists stay as configured.
-- A script runs in QuickJS with a 30-second deadline and a 64 MiB memory limit. It has no direct file, process or network access. It can use the tools this agent may call. Read-only subagents cannot use Code Mode.
+- By default a script runs in QuickJS with a 30-second deadline and a 64 MiB memory limit. In **Settings → Permissions → Code Mode**, set the time to 1–600 seconds and the memory to 8–256 MiB. Choose **Save limits**. These settings apply to new scripts. A paused script keeps its original deadline and memory cap across restarts. It has no direct file, process or network access. It can use the tools this agent may call. Read-only subagents cannot use Code Mode.
 - **Ask for actions** checks each tool the script requests. The built-in script itself runs without a second prompt. **Ask each time** also checks the script. Saved script approvals match the exact code. A script can time out while waiting on an action. [How approvals work](security.md#code-mode)
 - To keep a calculation for later, ask the agent to [save a tool](#create-a-tool-from-chat). A saved tool takes JSON input and cannot call other tools.
 
@@ -177,6 +179,28 @@ In **Skills**, open a command with **Edit**. Both options start off. Leave them 
 **Save skill** updates the fields you changed. If you edit only **Short summary** while someone turns off peer sharing in another tab, saving your summary keeps sharing off.
 
 You can turn either option off later. tome checks access when loading the skill. Information already sent can remain in conversation history or a peer's cached list. Skills saved by an agent and commands brought in through a portable archive start with both options off. A complete database restore retains the saved options.
+
+## Prompt templates
+
+For a reusable slash command with arguments, put a Markdown file in `.tome/prompts` inside a local workspace. For example, save this as `.tome/prompts/briefing.md`.
+
+```markdown
+---
+
+title: Prepare a briefing
+description: Choose a topic and audience.
+---
+
+Review {{1}} for {{audience|the team}}. Include {{2..|the recent changes}}.
+```
+
+In that workspace type `/briefing "mobile search" tests risks audience=editors`. Open **Prompt preview** to check the wording before sending. The model receives “Review mobile search for editors. Include tests risks.” After sending, open **Sent prompt** on the message to see the accepted text.
+
+Use `{{1}}` for the first positional argument, `{{2..4}}` for arguments two through four, `{{2..}}` for the rest after the first, and `{{*}}` for all positional arguments. Write `name=value` for a named argument. Use single or double quotes to group words. A single quote opens a group at the start of an argument or after `=`. In `don't` or `author=O'Neil` the apostrophe stays in the word. Use double quotes around `"Sam's notes"` to pass it as one argument. A backslash escapes the following character outside single quotes. A fallback after `|` fills in a missing argument. Values are plain text. No shell command runs when tome expands a template.
+
+Selecting a chat, project, profile or helper keeps its full label together as one argument, even when the name contains spaces or quotes. File references such as `@"release plan.md"#L1` also stay together. For example, type `/briefing @` and select a chat named **Mobile search**. Its label fills `{{1}}`. A template must use every argument with attached context. If the preview reports an omitted selection, move it into a parameter the template uses, remove the file reference or choose **Detach context** on the chip.
+
+Templates are owner commands. The host checks workspace read access when listing the commands and again on send. An always-ask reading policy, disabled file access or an SSH workspace makes these local templates unavailable. Saved skills take precedence over matching template names. If a file changes, review the new template and select it again. If tome can’t reload a draft’s template, it keeps the selection and pauses sending. Choose **Try again** to reload the template or **Remove skill** to use the draft as ordinary text. Use 2–40 lowercase letters, digits or hyphens in a file name, starting with a letter or digit. tome checks the first 32 eligible files in name order. Each file must be at most 16 KiB with up to 16,000 characters of instructions.
 
 ## Project skills
 

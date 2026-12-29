@@ -13,7 +13,7 @@ import {
 } from "@tome/shared";
 import type { WorkspaceRuntime } from "../../../src/workspace-runtime.js";
 import { DEFAULT_AGENT_ID, type TomeDb } from "../../../src/storage/database.js";
-import { HttpError, parseSchema } from "@tome/spine/http";
+import { HttpError, parseSchema } from "@tome/kit/http";
 import { acceptMove, moveThread, reviewMove, Digest, ImportRequest, Receipt } from "./thread-transfer.js";
 
 const id = Type.String({ minLength: 1, maxLength: 128 });

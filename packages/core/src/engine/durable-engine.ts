@@ -5,8 +5,8 @@ import type {
 	ScheduleTriggerResult,
 	UpdateScheduleOptions,
 } from "./schedules.ts";
-import type { SqliteExecutor } from "@tome/spine/sqlite";
-import type { SnapshotSource } from "@tome/spine/state";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
+import type { SnapshotSource } from "@tome/kit/state";
 import type { SignalValidator } from "./signal-validation.ts";
 import type { TaskTree, TaskGraph } from "./task-tree.ts";
 import type { ApplicationTransactionScope, PostgresExecutor } from "./transactions.ts";
@@ -191,6 +191,8 @@ export type RunRecord = RunState & {
 	readonly parentClosePolicy?: "cancel" | "abandon";
 	readonly supervision?: "drain";
 	readonly candidateOutcome?: RunOutcome;
+	/** Roots admitted through a replaceable run session carry its logical name. */
+	readonly sessionName?: string;
 };
 
 /** Identifies a run whose resources are about to be created or reopened. */
@@ -325,6 +327,13 @@ export type SendSignalOptions<T extends EngineJsonValue = EngineJsonValue> = {
 	readonly buffer?: (payload: EngineJsonValue) => Promise<"delivered" | "duplicate">;
 };
 
+/** Only runs admitted through this handle end when the caller replaces or closes its session. */
+export interface RunSession {
+	readonly startRun: DurableEngine["startRun"];
+	/** Request cancellation of current roots and their owned work. A stale handle does nothing. */
+	close(): Promise<void>;
+}
+
 /** Execution contract implemented by built-in engines and any adapters supplied by an application. */
 export interface DurableEngine {
 	readonly buffersSignals?: boolean;
@@ -340,6 +349,8 @@ export interface DurableEngine {
 	startRun<I extends EngineJsonValue>(
 		options: StartRunOptions<I>,
 	): Promise<{ readonly runId: string; readonly created: boolean }>;
+	/** Call before starting workers to cancel the previous caller's transient work under this name. */
+	openRunSession?(name: string): Promise<RunSession>;
 	/** Start a conversation turn under its live owner, or independently after the owner has settled. */
 	startRunForOwner?<I extends EngineJsonValue>(
 		ownerRunId: string,

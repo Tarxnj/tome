@@ -4,7 +4,7 @@
 
 Source: [`packages/mcp/src/client-entry.ts`](../../../packages/mcp/src/client-entry.ts).
 
-49 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+50 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -28,6 +28,7 @@ Source: [`packages/mcp/src/client-entry.ts`](../../../packages/mcp/src/client-en
 | [`McpError`](../declarations/mcp/mcp-messages.md#symbol-mcperror) | runtime, type | class | `McpError` |
 | [`McpGetPromptResult`](../declarations/mcp/mcp-messages.md#symbol-mcpgetpromptresult) | type | type | `McpGetPromptResult` |
 | [`McpInitializeResult`](../declarations/mcp/mcp-messages.md#symbol-mcpinitializeresult) | type | type | `McpInitializeResult` |
+| [`McpInputHandler`](../declarations/mcp/interactions.md#symbol-mcpinputhandler) | type | type | `McpInputHandler` |
 | [`McpInputHandlers`](../declarations/mcp/interactions.md#symbol-mcpinputhandlers) | type | type | `McpInputHandlers` |
 | [`McpInteractionOptions`](../declarations/mcp/interactions.md#symbol-mcpinteractionoptions) | type | type | `McpInteractionOptions` |
 | [`McpPage`](../declarations/mcp/mcp-messages.md#symbol-mcppage) | type | type | `McpPage` |

@@ -187,7 +187,11 @@ export async function checkSettingsNavigation(browser) {
 		await page.getByRole("heading", { name: "Keyboard shortcuts" }).waitFor();
 		await page.setViewportSize({ width: 320, height: 530 });
 		await button("Done").press("Tab");
-		assert.ok(await details.evaluate((element) => document.activeElement === element));
+		assert.ok(
+			await details.evaluate(
+				(element) => document.activeElement === element && getComputedStyle(element).outlineStyle !== "none",
+			),
+		);
 		await page.keyboard.press("PageDown");
 		await page.waitForFunction(() => document.querySelector(".settings-detail")?.scrollTop > 0);
 		await page.setViewportSize({ width: 1400, height: 820 });
@@ -280,6 +284,19 @@ export async function checkSettingsNavigation(browser) {
 		await button("Save changes").click();
 		await button("Saved").waitFor();
 		assert.equal((await host.db.getAgent("agent-tome")).workspaceDir, next);
+		await page.setViewportSize({ width: 390, height: 844 });
+		await visitPage(page, `${host.url}/settings/devices`);
+		await page.getByRole("heading", { name: "Devices", exact: true }).waitFor();
+		assert.ok(
+			await details.evaluate((element) => element !== document.activeElement),
+			"Direct links leave focus at the start of the page",
+		);
+		await button("Done").press("Tab");
+		assert.ok(
+			await details.evaluate(
+				(element) => element === document.activeElement && getComputedStyle(element).outlineStyle !== "none",
+			),
+		);
 		assert.deepEqual(errors, []);
 		await collectPage(page);
 	} finally {

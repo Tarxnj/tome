@@ -1,3 +1,4 @@
+import { changeDuringGit } from "./change-during-git.js";
 import { expectPresent } from "../../../../../test/expect-present.ts";
 import { execFileSync } from "node:child_process";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -271,3 +272,114 @@ it.each(["ignored file", "untracked file", "unreadable index", "saved project"])
 		else expect((await host.db.listAgents()).find((p) => p.workspaceDir === folder)?.name).toBe("keep");
 	},
 );
+
+async function conflict(kind: "both" | "deleted") {
+	const fixture = await project();
+	const { initialize, git, root } = fixture;
+	initialize();
+	const file = join(root, "note");
+	await writeFile(file, "original\n");
+	git("add", "note");
+	git("commit", "-m", "Original");
+	git("switch", "-q", "-c", "draft");
+	if (kind === "deleted") git("rm", "note");
+	else await writeFile(file, "proposal\n");
+	git("commit", "-am", "Proposal");
+	const incoming = git("rev-parse", "HEAD");
+	git("switch", "-q", "main");
+	await writeFile(file, "local\n");
+	git("commit", "-am", "Local");
+	expect(() => git("merge", "draft")).toThrow();
+	return { ...fixture, file, incoming };
+}
+
+it("keeps a modify/delete conflict tied to the actual worktree bytes and can finish an unchanged merge", async () => {
+	const { status, act, git, file, incoming } = await conflict("deleted");
+	const first = await status();
+	await writeFile(file, "other\n");
+	const next = await status();
+	expect(next.snapshot).not.toBe(first.snapshot);
+	expect(next.files).toEqual([{ path: "note", conflict: "UD", index: ".", worktree: "U" }]);
+	expect((await act({ kind: "stage", path: "note", snapshot: first.snapshot })).status).toBe(409);
+	expect(git("ls-files", "-u")).not.toBe("");
+	await writeFile(file, "local\n");
+	expect((await act({ kind: "stage", path: "note" })).status).toBe(200);
+	expect(await status()).toMatchObject({ files: [], merging: true });
+	expect((await act({ kind: "commit", message: "Keep local version" })).status).toBe(200);
+	expect(git("rev-parse", "HEAD^2")).toBe(incoming);
+	expect(git("show", "HEAD:note")).toBe("local");
+});
+
+it("shows the unresolved patch once and protects conflict markers and index stages until resolution", async () => {
+	const { host, base, status, act, git, request, url, file } = await conflict("both");
+	const channel = await host.runtime.createChannel({ agentId: base.id });
+	const first = await status();
+	expect(first.files).toMatchObject([{ path: "note", conflict: "UU" }]);
+	const review = await request(`${url}/reviews?channel=${channel.id}&snapshot=${first.snapshot}&file=note`);
+	expect(review.status).toBe(200);
+	expect((await review.json()).patch).toContain("+<<<<<<< HEAD");
+	const index = git("ls-files", "-u");
+	for (const action of [
+		{ kind: "unstage", path: "note" },
+		{ kind: "stage", path: "note" },
+		{ kind: "commit", message: "Unfinished" },
+	]) {
+		expect((await act(action)).status).toBe(409);
+		expect(git("ls-files", "-u")).toBe(index);
+	}
+	await writeFile(file, "local and proposal\n");
+	expect((await act({ kind: "stage", path: "note" })).status).toBe(200);
+	expect(git("show", ":note")).toBe("local and proposal");
+	expect(git("ls-files", "-u")).toBe("");
+});
+
+it.skipIf(process.platform === "win32")(
+	"leaves conflicted stages intact when a resolution changes during the final check",
+	async () => {
+		const { act, git, file } = await conflict("both");
+		const index = git("ls-files", "--unmerged");
+		await writeFile(file, "Reviewed result\n");
+		await changeDuringGit("--check", file, "Changed after review\n", async () => {
+			const response = await act({ kind: "stage", path: "note" });
+			expect(response.status).toBe(409);
+			expect((await response.json()).error).toMatch(/Repository changed/);
+		});
+		expect(git("ls-files", "--unmerged")).toBe(index);
+		expect(await readFile(file, "utf8")).toBe("Changed after review\n");
+	},
+);
+
+it("can stage a deletion chosen to resolve a content conflict", async () => {
+	const { status, act, git, file } = await conflict("both");
+	await rm(file);
+	expect((await status()).files).toMatchObject([{ path: "note", conflict: "UU" }]);
+	expect((await act({ kind: "stage", path: "note" })).status).toBe(200);
+	expect(git("diff", "--cached", "--name-status")).toBe("D\tnote");
+});
+
+it("keeps all pending parents in a multi-branch merge snapshot", async () => {
+	const { initialize, git, status, act, root } = await project();
+	initialize();
+	for (const name of ["front", "back", "alternate"]) {
+		git("switch", "-q", "-c", name, "main");
+		const path = name === "front" ? "front" : "back";
+		await writeFile(join(root, path), path);
+		git("add", path);
+		git("commit", "-qm", name);
+	}
+	git("switch", "-q", "main");
+	git("commit", "--allow-empty", "-qm", "Parent");
+	const local = git("rev-parse", "HEAD");
+	git("merge", "--no-commit", "front", "back");
+	const first = await status();
+	git("merge", "--abort");
+	git("merge", "--no-commit", "front", "alternate");
+	const second = await status();
+	expect(first.files).toEqual(second.files);
+	expect(second.snapshot).not.toBe(first.snapshot);
+	expect((await act({ kind: "commit", message: "Old merge", snapshot: first.snapshot })).status).toBe(409);
+	expect((await act({ kind: "commit", message: "New merge" })).status).toBe(200);
+	expect(git("rev-parse", "HEAD^1")).toBe(local);
+	expect(git("rev-parse", "HEAD^2")).toBe(git("rev-parse", "front"));
+	expect(git("rev-parse", "HEAD^3")).toBe(git("rev-parse", "alternate"));
+});

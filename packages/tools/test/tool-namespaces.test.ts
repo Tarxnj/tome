@@ -339,6 +339,9 @@ it("resolves script identifiers without revealing hidden, ambiguous or unrelated
 	};
 	const ask = (name: string, ...args: unknown[]) => discover(catalog, { id: 4, target: "global", name, args });
 	expect(ask("api", "sales.export")).toBe("Export this report");
+	expect(ask("api", { namespace: "missing" })).toBe("");
+	expect(() => ask("api", 2)).toThrow(/tool names/i);
+	expect(() => ask("api", { query: "export", limit: "all" })).toThrow(/limit must be a positive integer/i);
 	expect(ask("api", { query: "export" })).toBe("events is connecting.\nExport this report");
 	expect(ask("api", { query: "export", namespace: "events" })).toBe("events is connecting.");
 	expect(ask("api", { query: "export", namespace: "reports" })).toBe("Export this report");
@@ -366,4 +369,30 @@ it("shows the wire name with its script identifier only when the sample fits the
 	});
 	expect(codemodeSection([daily], [], 1)).not.toContain("daily-report");
 	expect(codemodeSection([daily], [], 1500)).toContain("`daily_report` (`daily-report`)");
+});
+
+it("searches namespace descriptions consistently and lets a script ask for one match or a specific group", () => {
+	const catalog = {
+		tools: [
+			{ name: "reports", jsName: "reports", description: "Print reports" },
+			{ name: "fetch", jsName: "fetch", description: "Read reports" },
+			{ name: "export", jsName: "export", description: "Export reports" },
+		],
+		namespaces: [{ name: "reports", tools: ["fetch", "export"], description: "Analytics" }],
+	};
+	const ask = (selector: unknown) => discover(catalog, { id: 4, target: "global", name: "api", args: [selector] });
+	expect(ask({ query: "reports", namespace: "reports", limit: 1 })).toBe("Read reports");
+	expect(ask({ query: "analytics" })).toBe("Read reports\nExport reports");
+	expect(ask({ query: "analytics", namespace: "reports" })).toBe("");
+	expect(
+		discover(catalog, {
+			id: 5,
+			target: "global",
+			name: "searchTools",
+			args: ["analytics", { namespace: "reports" }],
+		}),
+	).toEqual([]);
+	expect(ask({ namespace: "reports" })).toBe("Read reports\nExport reports");
+	expect(ask("reports")).toBe("Print reports");
+	expect(() => ask({ query: "reports", limit: -1 })).toThrow(/limit/);
 });

@@ -1,10 +1,5 @@
 import { type Change, Diff } from "diff";
-
-function countLineBreaks(text: string): number {
-	let count = 0;
-	for (let at = text.indexOf("\n"); at >= 0; at = text.indexOf("\n", at + 1)) count++;
-	return count;
-}
+import { countLines } from "@tome/kit/output";
 
 class LineIndex {
 	readonly text: string;
@@ -12,7 +7,7 @@ class LineIndex {
 	private readonly boundaries: DataView;
 	constructor(text: string) {
 		this.text = text;
-		this.count = text.length === 0 ? 0 : countLineBreaks(text) + Number(!text.endsWith("\n"));
+		this.count = countLines(text);
 		this.boundaries = new DataView(new ArrayBuffer((this.count + 1) * 4));
 		let line = 0;
 		for (let at = text.indexOf("\n"); at >= 0; at = text.indexOf("\n", at + 1))

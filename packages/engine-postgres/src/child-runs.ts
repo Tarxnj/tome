@@ -1,5 +1,5 @@
 import { writeOne } from "./database.ts";
-import { parseJson } from "@tome/spine/json";
+import { parseJson } from "@tome/kit/json";
 import {
 	recordStepKey,
 	snapshotRunOptions,

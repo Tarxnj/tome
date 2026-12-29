@@ -82,13 +82,13 @@ export function WorkInProgress({
 						<button
 							type="button"
 							onClick={() => navigate(channelPath(row.channelId))}
-							className="block w-full min-w-0 rounded-lg py-2.5 px-2 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+							className="block w-full min-w-0 rounded-lg py-2.5 px-2 text-start hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
 						>
 							<span
 								className={cn(
 									"grid min-w-0 gap-1 @md:grid-cols-[minmax(0,1fr)_auto] @md:items-center",
-									depth > 0 && "border-l border-border pl-3",
-									["", "ml-2", "ml-5", "ml-8"][Math.min(depth, 3)],
+									depth > 0 && "border-s border-border ps-3",
+									["", "ms-2", "ms-5", "ms-8"][Math.min(depth, 3)],
 								)}
 							>
 								<span className="min-w-0">

@@ -3,16 +3,16 @@ import { CALL_IDENTITY, callMemoKey, needsCallIdentity, toolMemoKey } from "./to
 import { NestedCallConflict } from "../errors.ts";
 import { nestedSubject } from "./nested-subject.ts";
 import { resolveNestedTool } from "./resolve-nested-tool.ts";
-import { raceWithAbort, randomUUID } from "@tome/spine/platform";
+import { raceWithAbort, randomUUID } from "@tome/kit/platform";
 import {
 	runtimeToolError,
 	buildInterruptedToolResult,
 	resolveOutputLimits,
 	prepareToolResult,
 } from "./tool-results.ts";
-import { withAbortSignal, withoutAbortSignal, type Context } from "@tome/spine/context";
-import { copyJson, jsonEqual, type JsonValue, type JsonObject } from "@tome/spine/json";
-import type { BoundedOutput } from "@tome/spine/output";
+import { withAbortSignal, withoutAbortSignal, type Context } from "@tome/kit/context";
+import { copyJson, jsonEqual, type JsonValue, type JsonObject } from "@tome/kit/json";
+import type { BoundedOutput } from "@tome/kit/output";
 import type { ExecutionEnv } from "@tome/environments";
 import type { ChildRunHandle, EngineJsonValue } from "@tome/core/engine";
 import { isEngineInterruption } from "../execution/interruption.ts";
@@ -139,6 +139,7 @@ export async function runNested(
 	): Promise<NestedToolExecutionResult> => {
 		const prepared = await prepareToolResult({
 			host,
+			agent: currentAgent,
 			conversationId,
 			runId: executionRunId,
 			signal: childSignal,

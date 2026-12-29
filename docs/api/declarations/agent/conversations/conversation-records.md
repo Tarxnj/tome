@@ -107,7 +107,7 @@ export type ConversationRecord = {
 };
 ```
 
-Referenced declarations: [`ConversationId`](record-ids.md#symbol-conversationid), [`EntryId`](record-ids.md#symbol-entryid), [`JsonObject`](../../spine/json.md#symbol-jsonobject).
+Referenced declarations: [`ConversationId`](record-ids.md#symbol-conversationid), [`EntryId`](record-ids.md#symbol-entryid), [`JsonObject`](../../kit/json.md#symbol-jsonobject).
 
 ## Symbol `Cursor`
 
@@ -141,7 +141,7 @@ Private members are omitted. Public and protected declarations retain their Type
 | `kind` | [Source](../../../../../packages/agent/src/conversations/conversation-records.ts#L46) |
 | `is` | [Source](../../../../../packages/agent/src/conversations/conversation-records.ts#L47) |
 
-Referenced declarations: [`EntryRecord`](conversation-records.md#symbol-entryrecord), [`JsonValue`](../../spine/json.md#symbol-jsonvalue).
+Referenced declarations: [`EntryRecord`](conversation-records.md#symbol-entryrecord), [`JsonValue`](../../kit/json.md#symbol-jsonvalue).
 
 ## Symbol `EntryBody`
 
@@ -153,7 +153,7 @@ Kind: type.
 export type EntryBody<Data extends JsonValue = JsonValue> = Omit<EntryDraft<Data>, "kind">;
 ```
 
-Referenced declarations: [`EntryDraft`](conversation-records.md#symbol-entrydraft), [`JsonValue`](../../spine/json.md#symbol-jsonvalue).
+Referenced declarations: [`EntryDraft`](conversation-records.md#symbol-entrydraft), [`JsonValue`](../../kit/json.md#symbol-jsonvalue).
 
 ## Symbol `EntryDraft`
 
@@ -172,7 +172,7 @@ export type EntryDraft<Data extends JsonValue = JsonValue> = {
 };
 ```
 
-Referenced declarations: [`ContextEdit`](conversation-records.md#symbol-contextedit), [`EntryId`](record-ids.md#symbol-entryid), [`JsonValue`](../../spine/json.md#symbol-jsonvalue), [`Message`](../../ai/message-types.md#symbol-message).
+Referenced declarations: [`ContextEdit`](conversation-records.md#symbol-contextedit), [`EntryId`](record-ids.md#symbol-entryid), [`JsonValue`](../../kit/json.md#symbol-jsonvalue), [`Message`](../../ai/message-types.md#symbol-message).
 
 ## Symbol `EntryQuery`
 
@@ -211,7 +211,7 @@ export type EntryRecord<Data extends JsonValue = JsonValue> = {
 };
 ```
 
-Referenced declarations: [`ContextEdit`](conversation-records.md#symbol-contextedit), [`ConversationId`](record-ids.md#symbol-conversationid), [`EntryId`](record-ids.md#symbol-entryid), [`JsonValue`](../../spine/json.md#symbol-jsonvalue), [`Message`](../../ai/message-types.md#symbol-message).
+Referenced declarations: [`ContextEdit`](conversation-records.md#symbol-contextedit), [`ConversationId`](record-ids.md#symbol-conversationid), [`EntryId`](record-ids.md#symbol-entryid), [`JsonValue`](../../kit/json.md#symbol-jsonvalue), [`Message`](../../ai/message-types.md#symbol-message).
 
 ## Symbol `ForkStatePolicy`
 
@@ -329,7 +329,7 @@ export type StateDefinition<T = JsonValue> = {
 };
 ```
 
-Referenced declarations: [`ForkStatePolicy`](conversation-records.md#symbol-forkstatepolicy), [`JsonValue`](../../spine/json.md#symbol-jsonvalue).
+Referenced declarations: [`ForkStatePolicy`](conversation-records.md#symbol-forkstatepolicy), [`JsonValue`](../../kit/json.md#symbol-jsonvalue).
 
 ## Symbol `StreamProgressPayload`
 
@@ -489,7 +489,7 @@ export type ToolProgressPayload = {
 };
 ```
 
-Referenced declarations: [`JsonValue`](../../spine/json.md#symbol-jsonvalue), [`ToolDiagnostic`](../tools/tool-execution.md#symbol-tooldiagnostic).
+Referenced declarations: [`JsonValue`](../../kit/json.md#symbol-jsonvalue), [`ToolDiagnostic`](../tools/tool-execution.md#symbol-tooldiagnostic).
 
 ## Symbol `UsageState`
 

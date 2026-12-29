@@ -12,7 +12,7 @@ On the host, choose **Automations** from the sidebar or **⋯ → Scheduled work
 
 ## Try a first request
 
-If no provider is connected, choose **Connect AI** on Home. On first use you can sign in or choose **Skip for now** to explore. If saving fails, the setup screen stays open so you can retry. After setup, **Connect AI** opens provider settings directly.
+If no provider is connected, choose **Connect AI** on Home. On first use you can sign in or choose **Skip for now** to explore. If saving fails, the setup screen stays open so you can retry. After setup, **Connect AI** opens provider settings directly. To try a real chat, review a file and reopen the conversation, start a [guided session](desktop.md#try-a-guided-session).
 
 Try “Make a simple monthly budget as a single HTML page. Show the first draft before adding totals.” Open **Preview** to inspect the saved draft. Ask for a change in the same chat. If a step needs permission, check the requested action and the project folder before accepting.
 

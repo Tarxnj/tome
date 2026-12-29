@@ -27,9 +27,12 @@ jobs:
                - os: windows-2025
                  node: "22.19.0"
       runs-on: ${{ matrix.os }}
-      timeout-minutes: ${{ matrix.os == 'macos-15-intel' && 60 || matrix.os == 'ubuntu-24.04' && 30 || 40 }}
+      # macOS and Windows build two isolated installs, including a cold Rust launcher build.
+      timeout-minutes: ${{ matrix.os == 'macos-15-intel' && 90 || matrix.os == 'ubuntu-24.04' && 40 || 65 }}
       steps:
          - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+           with:
+              fetch-depth: 2
          - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
            with:
               node-version: ${{ matrix.node != '26' && matrix.node || '' }}
@@ -39,9 +42,9 @@ jobs:
            if: matrix.node == '26'
            run: npm install --global --ignore-scripts "$(node -p 'require("./package.json").packageManager')"
          - run: npm ci --ignore-scripts
-         - name: Use the system Chrome paired with ChromeDriver
+         - name: Select system Chrome
            if: runner.os == 'Linux'
-           run: echo "TOME_BROWSER_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
+           run: bash .github/use-chrome.sh
          - run: npm run lint
          - run: npm run build
          - run: npm run check:framework
@@ -55,6 +58,16 @@ jobs:
          - run: npm run examples
          - run: npm run pack -- release/package
          - run: npm run verify:packages -- release/package
+         - name: Verify native installation, upgrade, rollback and removal
+           if: runner.os != 'Linux'
+           run: npm run test:desktop:install
+         - name: Check the native SSH worker
+           if: runner.os != 'Linux' || matrix.node == '26'
+           working-directory: packages/environments/native
+           shell: bash
+           run: |
+              go vet ./...
+              go test ${{ runner.os == 'Linux' && '-race' || '' }} ./...
          - name: Exercise retention and recovery under load
            if: matrix.os == 'ubuntu-24.04' && matrix.node == '26'
            run: npm run test:reliability
@@ -70,7 +83,7 @@ jobs:
 
    workspace:
       runs-on: ubuntu-24.04
-      timeout-minutes: 35
+      timeout-minutes: 55
       steps:
          - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
          - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -79,13 +92,11 @@ jobs:
               cache: npm
          - run: npm ci && npm run build
          - run: npx playwright-core install --with-deps webkit
-         - name: Select the same system Chrome for the app and browser tests
-           run: |
-              chrome=$(command -v google-chrome)
-              echo "TOME_BROWSER_PATH=$chrome" >> "$GITHUB_ENV"
-              echo "CHROMIUM_BIN=$chrome" >> "$GITHUB_ENV"
+         - name: Select system Chrome
+           run: bash .github/use-chrome.sh
          - name: Measure chat responsiveness and tab memory
            run: node apps/workspace/test/browser/chat-benchmark.mjs
          - run: npm run test:app:browser && npm run test:webkit
          - run: sudo apt-get install -y build-essential pkg-config libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev
          - run: cargo test --locked --manifest-path apps/workspace/desktop/src-tauri/Cargo.toml
+         - run: npm run test:desktop:install

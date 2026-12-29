@@ -1,15 +1,16 @@
 import type { appPreviews } from "../../plugins/preview/server/app-preview.js";
-import { PluginHost, type PluginHandlers } from "@tome/spine";
-import { selectPlugins, type PluginDefinition } from "@tome/spine/plugins";
-import type { SharedResources as HostResources, ResourceRegistry as HostRegistry } from "@tome/spine/permissions";
-export type { SharedItem } from "@tome/spine/permissions";
-import type { SqliteExecutor } from "@tome/spine/sqlite";
+import { sharingRolePolicy } from "../../plugins/sharing/server/sharing-roles.js";
+import { PluginHost, type PluginHandlers, type PluginReplacement } from "@tome/kit";
+import { selectPlugins, type PluginDefinition } from "@tome/kit/plugins";
+import type { SharedResources as HostResources, ResourceRegistry as HostRegistry } from "@tome/kit/permissions";
+export type { SharedItem } from "@tome/kit/permissions";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
 import type { SessionLauncher } from "../workers/session-workers.js";
 import type { AgentExtension } from "./agent-extension.js";
 import { trackedAgent } from "./extension-bundle.js";
 import type { HostModules } from "./host-modules.js";
 import type { AppService, Builtin } from "@tome/shared";
-import { HttpError, type ApiRequest } from "@tome/spine/http";
+import { HttpError, type ApiRequest } from "@tome/kit/http";
 import type { TomeServerInstance, CreateServerOptions } from "../http/http-server.js";
 import type { EventHub } from "../http/websocket-events.js";
 import type { SecretBox } from "../security.js";
@@ -18,7 +19,7 @@ import type { SecretBox } from "../security.js";
 export type AppContext = Pick<TomeServerInstance, "db" | "runtime" | "auth" | "computer" | "mcp" | "a2a"> & {
 	readonly previews?: ReturnType<typeof appPreviews>;
 	readonly events: EventHub;
-	readonly objects?: Pick<AppExtensions, "presence" | "invalidate" | "catalog">;
+	readonly objects?: Pick<AppExtensions, "presence" | "invalidate" | "catalog" | "registry" | "pluginData">;
 	readonly secrets: SecretBox;
 	readonly options: Readonly<CreateServerOptions>;
 };
@@ -27,8 +28,13 @@ export type AppContext = Pick<TomeServerInstance, "db" | "runtime" | "auth" | "c
 export type SharedResources = HostResources<SqliteExecutor>;
 export type ResourceRegistry = HostRegistry<SqliteExecutor>;
 /** An authenticated workspace request. The device field identifies a paired owner session. */
-export type HostSession = { readonly device?: string };
+export type HostSession = { readonly device?: string; readonly administration?: boolean };
 export type HostRequest = ApiRequest & HostSession;
+
+/** For authenticated workspace requests only. Local machine controls still require a host session. */
+export function canAdministerWorkspace(session: HostSession): boolean {
+	return session.device === undefined || session.administration === true;
+}
 /** Request, resource and cleanup handlers returned by a workspace plugin. */
 export type AppHandlers = PluginHandlers<HostRequest, SqliteExecutor, HostSession>;
 
@@ -65,38 +71,69 @@ export class AppExtensions extends PluginHost<AppContext, HostRequest, SqliteExe
 		for (const plugin of this.plugins) {
 			if (plugin.agent) agents.push(plugin.reload === "live" ? this.#bind(plugin.agent, 1) : plugin.agent);
 		}
-		if (launch !== undefined) this.launch = launch;
+		if (launch !== undefined)
+			this.launch = (id, host) => {
+				const active = this.plugins.find((p) => p.launchSession)?.launchSession;
+				if (!active) throw new Error("Worker launcher unavailable.");
+				return active(id, host);
+			};
 		this.options = { ...options, extensions: agents, disabledExtensions: [...disabled] };
 	}
 
+	protected override routeBase(plugin: string) {
+		return `/api/plugins/${plugin}`;
+	}
 	protected override canReload(app: AppExtension) {
-		return (
-			super.canReload(app) &&
-			!app.launchSession &&
-			!app.toolGroups?.length &&
-			(!app.agent || (app.agent.name === app.name && !app.agent.bundle))
-		);
+		return super.canReload(app) && (!app.agent || (app.agent.name === app.name && !app.agent.bundle));
 	}
 
 	#bind(agent: AgentExtension, revision: number) {
 		return trackedAgent(agent, (run) => this.track(agent.name, revision, run));
 	}
 
-	protected override async replaceAgent(
+	protected override async coordinateReload(
 		context: AppContext,
-		agent: AgentExtension,
-		revision: number,
+		changes: readonly PluginReplacement<AppExtension>[],
 		publish: () => void,
 	) {
-		const next = this.#bind(agent, revision);
-		await this.#modules.replaceAgent(context, next, () => {
+		const replacements = new Map(changes.map(({ plugin }) => [plugin.name, plugin]));
+		const proposed = this.plugins.map((plugin) => replacements.get(plugin.name) ?? plugin);
+		sharingRolePolicy(proposed);
+		for (const { plugin } of changes) context.db.policy.plugins.checkReplacement(plugin);
+		const launcher = changes.some(({ previous, plugin }) => previous.launchSession || plugin.launchSession);
+		if (launcher && proposed.filter((p) => p.launchSession).length !== (this.launch ? 1 : 0))
+			throw new Error("Changing the worker transport requires a host restart.");
+		const select = () => {
+			if (launcher && !context.runtime.readyForPluginChange)
+				throw new Error("Wait for active sessions to finish before changing the worker launcher.");
 			publish();
-			this.options.extensions =
-				this.options.extensions?.map((agent) => (agent.name === next.name ? next : agent)) ?? [];
 			if (this.options.appExtensions)
-				this.options.appExtensions = this.options.appExtensions.map(
-					(config) => this.plugins.find((entry) => entry.name === config.name) ?? config,
-				);
+				this.options.appExtensions = this.options.appExtensions.map((p) => replacements.get(p.name) ?? p);
+		};
+		if (!changes.some(({ plugin, previous }) => previous.agent || plugin.agent)) {
+			select();
+			return;
+		}
+		if (this.launch || this.options.sessionWorkers || context.db.isolateWorkspaces)
+			throw new Error("Use an offered file to update agents in separate session workers.");
+		const removed = new Set(changes.flatMap(({ previous }) => (previous.agent ? [previous.agent.name] : [])));
+		const additions = changes.flatMap(({ plugin, revision }) =>
+			plugin.agent ? [this.#bind(plugin.agent, revision)] : [],
+		);
+		const apply = (agents: readonly AgentExtension[]) => {
+			const writes = new Map(additions.map((agent) => [agent.name, agent]));
+			const next = agents.flatMap((agent) => {
+				if (!removed.has(agent.name)) return [agent];
+				const replacement = writes.get(agent.name);
+				writes.delete(agent.name);
+				return replacement ? [replacement] : [];
+			});
+			return [...next, ...writes.values()];
+		};
+		const extensions = apply(this.options.extensions ?? []);
+		await this.#modules.replaceAgents(context, apply, () => {
+			select();
+			this.options.extensions = extensions;
 		});
 	}
 	usesBuiltin(name: string) {

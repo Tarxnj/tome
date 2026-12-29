@@ -1,3 +1,4 @@
+import { GuideHint } from "../../home/web/session-guide";
 import { WorkspaceOutlet } from "@/extensions/workspace-parts";
 import { useLabels } from "@/lib/language";
 import { Schedule, canSchedule, schedulingAvailable } from "../../inbox/web/automations";
@@ -26,6 +27,8 @@ import { readPreference, writePreference } from "@/lib/device-preferences";
 import { QuoteSelection } from "./quote-selection";
 import { WorkLocation } from "../../devices/web/work-location";
 import { groupMessages, MessageQueue, SendingMessage } from "./message-queue";
+import { editMentions } from "./mention-ranges";
+import type { MessagePayload } from "./opening-input";
 import { AgentBar } from "../../subagents/web/agent-bar";
 import { mergeLiveReply, unreadReplyAt } from "./live-reply";
 import { useReplySteps } from "./reply-steps";
@@ -33,18 +36,13 @@ import { useReadReceipt } from "./use-read-receipt";
 import { exportTranscript, previousInput, prependHistory, refreshHistory } from "./transcript-history";
 import { availablePanels } from "../../workspace/web/project-view";
 import { useLayout } from "../../workspace/web/layout";
-import {
-	ArrowLeft01Icon,
-	ComputerIcon,
-	SidebarRight01Icon,
-	CommandLineIcon,
-	TimelineIcon,
-} from "@hugeicons/core-free-icons";
+import { ComputerIcon, SidebarRight01Icon, CommandLineIcon, TimelineIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { NavigationMenu, OpenNavigation, MobileNavigation } from "../../workspace/web/mobile-navigation";
-import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useMessageRequest } from "./use-message-request";
+import { useWorkspaceScope } from "../../agents/web/workspace-scope";
 import { useConversationDraft } from "./conversation-draft";
 import { AnswerDraft, useAnswerDraft } from "./answer-draft";
 import { useCompaction } from "./compaction";
@@ -52,11 +50,12 @@ import { useCompaction } from "./compaction";
 import { SubagentThreads } from "../../subagents/web/threads";
 import { RepositoryMenu } from "../../git/web/repository-menu";
 import { ThreadSidebar } from "../../workspace/web/thread-sidebar";
-import { OpenDocument } from "../../attachments/web/document-preview";
+import { OpenDocument, WidgetToolsEnabled } from "../../attachments/web/document-preview";
 import { ApprovalCard } from "../../approvals/web/approval-card";
+import { ConversationHeading } from "./conversation-heading";
 import { ConversationDetails } from "./conversation-details";
 import { useWorkspace, WorkspaceView } from "@/extensions/workspace-context";
-import { Badge, Button } from "@/components/ui/primitives";
+import { Button } from "@/components/ui/primitives";
 import { api } from "@/lib/workspace-api";
 import { requestData } from "@/lib/http-client";
 import { isPairedDevice } from "@/lib/session-token";
@@ -117,11 +116,6 @@ export function ChannelPage({
 	const view = useRef<HTMLDivElement>(null);
 	const [forking, setForking] = useState(false);
 	const [scheduling, setScheduling] = useState(false);
-	const [editingTitle, setEditingTitle] = useState(false);
-	const [titleDraft, setTitleDraft] = useState("");
-	const titleInputRef = useRef<HTMLInputElement>(null);
-	const titleButtonRef = useRef<HTMLButtonElement>(null);
-	const restoreTitleFocus = useRef(false);
 	const {
 		mutate: updateSettings,
 		isPending: savingSettings,
@@ -133,14 +127,6 @@ export function ChannelPage({
 		onSettled: () => queryClient.invalidateQueries({ queryKey: ["channel", channelId] }),
 		onError: (error) => setStreamError(error.message),
 	});
-
-	useLayoutEffect(() => {
-		if (editingTitle) titleInputRef.current?.focus();
-		else if (restoreTitleFocus.current) {
-			restoreTitleFocus.current = false;
-			titleButtonRef.current?.focus();
-		}
-	}, [editingTitle]);
 
 	const readingHistory = useRef(false);
 	const readingSteps = useRef(false);
@@ -192,7 +178,7 @@ export function ChannelPage({
 	const steps = useReplySteps(detail?.messages);
 	const reply = detail && latestReply(detail.messages);
 
-	const { disabled, openingPanel } = useLayout();
+	const { disabled, openingPanel, administration } = useLayout();
 	const sidebarKey = "tome.thread-sidebar";
 	const [showSidebar, setShowSidebar] = useState(false);
 	useEffect(() => {
@@ -263,15 +249,29 @@ export function ChannelPage({
 		[queryClient, fileAgentId, channelId],
 	);
 	const notesEnabled = detail?.channel.startedBy === "user" && !disabled.includes("notes");
+	const answerDraft = useAnswerDraft(
+		channelId,
+		!!detail && !detail.readOnly && !detail.channel.movedTo,
+		inputDraft,
+		workspace.select,
+	);
+	const { isolateWorkspaces } = useWorkspaceScope();
+	const attachPassage =
+		!discussion &&
+		!isolateWorkspaces &&
+		!detail?.agent.projectMachine &&
+		detail?.agent.enabledTools.includes("read_document")
+			? answerDraft.add
+			: null;
 	const activeViews = useMemo(
 		() => ({
 			views: active,
 			select: workspace.select,
 			tab: workspace.tab,
 			files: { root, location, go: browse },
-			documents: notesEnabled ? { id: documentId, choose: setDocumentId } : undefined,
+			documents: notesEnabled ? { id: documentId, choose: setDocumentId, attach: attachPassage } : undefined,
 		}),
-		[active, workspace.select, workspace.tab, root, location, browse, notesEnabled, documentId],
+		[active, workspace.select, workspace.tab, root, location, browse, notesEnabled, documentId, attachPassage],
 	);
 	const { openDocument, preview, showDraft } = workspace;
 	const liveEnabled = !disabled.includes("preview") && !disabled.includes("computer");
@@ -295,12 +295,6 @@ export function ChannelPage({
 		if (workspace.tab?.startsWith("view:") && !panes.some((pane) => pane.tab === workspace.tab))
 			workspace.select(null);
 	}, [panes, workspace.tab, workspace.select]);
-	const answerDraft = useAnswerDraft(
-		channelId,
-		!!detail && !detail.readOnly && !detail.channel.movedTo,
-		inputDraft,
-		workspace.select,
-	);
 
 	if (!detail) return <PageRequest subject="conversation" query={detailQuery} home={() => onNavigate("/")} />;
 
@@ -323,9 +317,8 @@ export function ChannelPage({
 			: [];
 	const canShowThreads =
 		subagents.length > 0 || (agent.allowSubagents && agent.enabledTools.includes("spawn_subagent"));
-	const scheduleEnabled = schedulingAvailable(disabled) && canSchedule(channel);
+	const scheduleEnabled = schedulingAvailable(disabled, administration) && canSchedule(channel);
 	const project = agent.kind === "project" && !disabled.includes("projects");
-	const { parentChannelId } = channel;
 	const displayTitle = chatTitle(channel, t("Untitled chat"));
 	const { provider, modelId } = modelSelection(
 		catalogue,
@@ -340,9 +333,13 @@ export function ChannelPage({
 	const reportError = (error: unknown) => setStreamError(error instanceof Error ? error.message : String(error));
 	const refresh = (cancelRefetch = true) =>
 		queryClient.invalidateQueries({ queryKey: ["channel", channelId] }, { cancelRefetch });
-	const messageData = (message: TranscriptMessage) => ({
+	const messageData = (message: TranscriptMessage, replacement?: string) => ({
+		...(message.mentions && {
+			mentions: editMentions(message.content, replacement?.trim() ?? message.content, message.mentions),
+		}),
 		attachmentIds: message.attachments?.map((a) => a.id) ?? [],
 		skillSlug: message.skillSlug ?? null,
+		...(message.templateRevision && { templateRevision: message.templateRevision }),
 	});
 
 	const quote = channel.movedTo
@@ -351,12 +348,7 @@ export function ChannelPage({
 				onQuote: (text: string) =>
 					appendDraft.current?.(`> ${text.split(/\r\n?|\n|\u2028|\u2029/).join("\n> ")}\n\n`),
 			};
-	const handleSend = async (payload: {
-		content: string;
-		attachmentIds: string[];
-		skillSlug: string | null;
-		delivery?: "steer" | "followUp";
-	}) => {
+	const handleSend = async (payload: MessagePayload) => {
 		if (compaction.sendPaused) throw new Error(t("Keep typing. You can send when it finishes."));
 		if (entryId) onNavigate(channelPath(channelId));
 		setStreamError(null);
@@ -366,9 +358,7 @@ export function ChannelPage({
 		await send(
 			channelId,
 			{
-				content: payload.content,
-				attachmentIds: payload.attachmentIds,
-				skillSlug: payload.skillSlug,
+				...payload,
 				...model,
 				delivery: payload.delivery ?? "followUp",
 			},
@@ -396,7 +386,7 @@ export function ChannelPage({
 	const branch = async (original: TranscriptMessage, atEntryId?: number, replacement?: string) => {
 		setStreamError(null);
 		const boundary = atEntryId ?? 0;
-		const input = { ...messageData(original), ...model, content: replacement ?? original.content };
+		const input = { ...messageData(original, replacement), ...model, content: replacement ?? original.content };
 		await sendBranch(`${channelId}/${boundary}`, input, async (request) => {
 			const { id } = await api.forkChannel(channelId, boundary, request.requestId);
 			await api.sendMessage(id, request);
@@ -447,12 +437,6 @@ export function ChannelPage({
 					},
 				}
 			: undefined;
-	const saveTitle = () => {
-		setEditingTitle(false);
-		const trimmed = titleDraft.trim();
-		if (trimmed && trimmed !== displayTitle) updateSettings({ summary: trimmed });
-	};
-
 	const panelButtons = shortcuts.map(({ tab, icon, label, description, detail: counts }) => (
 		<button
 			type="button"
@@ -490,97 +474,22 @@ export function ChannelPage({
 							slot="TitleBar"
 							value={{ channelId, title: displayTitle, phone: viewport === "phone", navigate: onNavigate }}
 						>
-							<header className="chat-header flex h-13 shrink-0 items-center justify-between gap-1 pl-1 pr-2 sm:gap-3 sm:px-4 md:px-5">
+							<header className="chat-header flex h-13 shrink-0 items-center justify-between gap-1 ps-1 pe-2 sm:gap-3 sm:px-4 md:px-5">
 								{mobile && !workspace.tab && <OpenNavigation menu={mobile} />}
-								<div className="chat-heading flex min-w-0 flex-1 items-center gap-1.5 md:gap-2.5">
-									{parentChannelId && (
-										<Button
-											aria-label={t("Back to parent conversation")}
-											onClick={() => onNavigate(channelPath(parentChannelId))}
-											size="icon-sm"
-											title={t("Back to parent conversation")}
-											variant="ghost"
-										>
-											<HugeiconsIcon icon={ArrowLeft01Icon} size={15} />
-										</Button>
-									)}
-									{(pendingApprovals.length > 0 || channel.busy || streaming.active) && (
-										<span
-											className={
-												"size-2 shrink-0 rounded-full " +
-												(pendingApprovals.length ? "bg-warning" : "motion-safe:animate-pulse bg-primary")
-											}
-											role="status"
-											aria-label={pendingApprovals.length ? t("Waiting for approval") : t("Working")}
-										/>
-									)}
-									<div className={editingTitle ? "chat-title flex-1" : "chat-title"}>
-										<h1 className={editingTitle ? "min-w-0 flex-1" : "min-w-0 max-w-full"}>
-											{editingTitle ? (
-												<input
-													aria-label={t("Conversation name")}
-													className="w-full max-w-md rounded border border-ring bg-card px-1.5 py-0.5 text-sm font-medium text-foreground outline-none"
-													onBlur={saveTitle}
-													onChange={(e) => setTitleDraft(e.target.value)}
-													onKeyDown={(e) => {
-														if (e.nativeEvent.isComposing || (e.key !== "Enter" && e.key !== "Escape"))
-															return;
-														e.preventDefault();
-														if (e.key === "Enter") e.currentTarget.blur();
-														else setEditingTitle(false);
-														restoreTitleFocus.current = true;
-													}}
-													ref={titleInputRef}
-													value={titleDraft}
-												/>
-											) : (
-												<button
-													className="block min-h-8 w-full truncate text-left text-[14px] font-semibold tracking-[-0.01em] text-foreground hover:underline cursor-pointer"
-													onClick={() => {
-														setTitleDraft(displayTitle);
-														setEditingTitle(true);
-													}}
-													ref={titleButtonRef}
-													title={t("Rename conversation")}
-													type="button"
-												>
-													{displayTitle}
-												</button>
-											)}
-										</h1>
-										<div className="chat-context flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground empty:hidden">
-											{project && (
-												<button
-													className="min-h-9 min-w-0 cursor-pointer truncate rounded-sm text-left hover:text-foreground hover:underline"
-													type="button"
-													title={agent.name}
-													aria-label={t("Back to {name} project", { name: agent.name })}
-													onClick={() => onNavigate(`/projects/${agent.id}`)}
-												>
-													{agent.name}
-												</button>
-											)}
-											{!project && !agent.builtIn && channel.startedBy !== "subagent" && (
-												<span className="truncate" title={agent.name}>
-													{agent.name}
-												</span>
-											)}
-											{channel.startedBy === "subagent" && (
-												<Badge className="block min-w-0 truncate" variant="in-progress">
-													{channel.subagentRole || "Subagent"}
-												</Badge>
-											)}
-											{channel.startedBy === "a2a" && (
-												<Badge className="block min-w-0 truncate" variant="secondary">
-													A2A
-												</Badge>
-											)}
-										</div>
-									</div>
+								<div
+									key={channelId}
+									className="chat-heading flex min-w-0 flex-1 items-center gap-1.5 md:gap-2.5"
+								>
+									<ConversationHeading
+										detail={detail}
+										displayTitle={displayTitle}
+										project={project}
+										onNavigate={onNavigate}
+										onRename={(summary) => updateSettings({ summary })}
+									/>
 									<ConversationDetails
 										triggerRef={detailsTrigger}
 										openSettings={() => workspace.select("settings")}
-										key={channelId}
 										detail={detail}
 										{...(canShowThreads && { openAgents: () => workspace.select("subagents") })}
 										{...(contextApps.length > 0 && { openContext: () => setPickingContext(true) })}
@@ -707,6 +616,13 @@ export function ChannelPage({
 					}
 					messageInput={
 						<>
+							{workspace.tab !== "files" && (
+								<GuideHint
+									page="chat"
+									chat={channelId}
+									openFiles={root ? () => workspace.select("files") : undefined}
+								/>
+							)}
 							{pendingApprovals.length > 0 && (
 								<section
 									ref={approvals}
@@ -805,7 +721,9 @@ export function ChannelPage({
 													),
 													...subagents.map((task) => ({
 														kind: "Subagent" as const,
+														id: task.id,
 														name: task.role || task.targetAgentName,
+														detail: task.task,
 													})),
 													...contextApps.map((app) => ({ kind: "App" as const, name: app.name })),
 													...(disabled.includes("tools")
@@ -1053,5 +971,14 @@ export function ChannelPage({
 			)}
 		</ActiveViews.Provider>
 	);
-	return <AnswerDraft.Provider value={answerDraft.add}>{content}</AnswerDraft.Provider>;
+	const widgets =
+		channel.startedBy === "user" &&
+		!agent.projectMachine &&
+		!disabled.includes("widgets") &&
+		agent.enabledTools.includes("widget_action");
+	return (
+		<AnswerDraft.Provider value={answerDraft.add}>
+			<WidgetToolsEnabled.Provider value={widgets}>{content}</WidgetToolsEnabled.Provider>
+		</AnswerDraft.Provider>
+	);
 }

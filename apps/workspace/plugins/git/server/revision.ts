@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import type { Repository } from "@tome/shared";
 import type { TomeDb } from "../../../src/storage/database.js";
 import { scrubbedChildEnv } from "../../../src/security.js";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 
 async function digest(root: string, name: string) {
 	const path = join(root, name);
@@ -73,13 +73,22 @@ export function commands(cwd: string) {
 		git("ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "--no-empty-directory", "-z");
 	const mergeTree = async (parent: string, child: string) =>
 		(await invoke(["merge-tree", "--write-tree", "--no-messages", parent, child], "merge")).trim();
-	function diff(file: Repository["files"][number], staged: boolean) {
+	function patch(file: Repository["files"][number], staged: boolean) {
 		// An untracked file has no index entry. A successful no-index diff exits 1 when the files differ.
 		if (!staged && file.worktree === "?") {
 			const path = file.path === "-" ? "./-" : file.path;
 			return invoke(["diff", "--no-index", ...patchOptions, "--", "/dev/null", path], "newFile");
 		}
-		return git("diff", ...patchOptions, ...(staged ? ["--cached"] : []), "--", file.path);
+		return git(
+			"--no-replace-objects",
+			"diff",
+			...patchOptions,
+			...(file.conflict
+				? ["HEAD"]
+				: [...(staged ? ["--cached"] : []), `--diff-filter=${staged ? file.index : file.worktree}`]),
+			"--",
+			file.path,
+		);
 	}
 	async function head() {
 		try {
@@ -91,25 +100,39 @@ export function commands(cwd: string) {
 		}
 	}
 	async function status(): Promise<Repository> {
-		if ((await git("rev-parse", "--show-prefix")).trim())
-			throw new HttpError(409, "Open the repository root as a project.");
+		const location = await git("rev-parse", "--show-prefix", "--absolute-git-dir");
+		if (!location.startsWith("\n")) throw new HttpError(409, "Open the repository root as a project.");
 		const [raw, index] = await Promise.all([
 			git("status", "--porcelain=v2", "-z", "--branch", "--no-renames", "--untracked-files=all"),
 			git("diff", "--cached", "--raw", "--no-abbrev", "--no-ext-diff", "--no-textconv", "-z"),
 		]);
 		const hash = createHash("sha256").update(raw).update(index);
 		const repo: Repository = { branch: "", head: "", files: [], snapshot: "" };
+		const gitDir = location.slice(1, -1);
+		if (existsSync(join(gitDir, "MERGE_HEAD"))) {
+			repo.merging = true;
+			hash.update(JSON.stringify(await digest(gitDir, "MERGE_HEAD")));
+		}
 		for (const line of raw.split("\0")) {
 			if (line.startsWith("# branch.head ")) repo.branch = line.slice(14);
 			if (line.startsWith("# branch.oid ")) repo.head = line.slice(13);
 			if (line.startsWith("# branch.upstream ")) repo.upstream = line.slice(18);
 			if (line.startsWith("? ")) repo.files.push({ path: line.slice(2), index: ".", worktree: "?" });
-			if (line.startsWith("1 ") || line.startsWith("u ")) {
-				const path = line
-					.split(" ")
-					.slice(line[0] === "1" ? 8 : 10)
-					.join(" ");
-				repo.files.push({ path, index: line.charAt(2), worktree: line.charAt(3) });
+			if (line.startsWith("1 ")) {
+				repo.files.push({
+					path: line.split(" ").slice(8).join(" "),
+					index: line.charAt(2),
+					worktree: line.charAt(3),
+				});
+			}
+			if (line.startsWith("u ")) {
+				const fields = line.split(" ");
+				repo.files.push({
+					path: fields.slice(10).join(" "),
+					index: ".",
+					worktree: fields[6] === "000000" ? "D" : "U",
+					conflict: line.slice(2, 4),
+				});
 			}
 		}
 		const dirty = repo.files.filter((f) => f.worktree !== "." && f.worktree !== "D");
@@ -122,6 +145,17 @@ export function commands(cwd: string) {
 		}
 		repo.snapshot = hash.digest("hex");
 		return repo;
+	}
+	async function diff(path: string, staged: boolean, snapshot: string | null) {
+		const repo = await status();
+		if (snapshot !== null && repo.snapshot !== snapshot)
+			throw new HttpError(409, "Revision changed. Refresh the file list.");
+		const file = repo.files.find((file) => file.path === path && (staged ? file.index : file.worktree) !== ".");
+		if (!file) throw new HttpError(404, "Change no longer available.");
+		const result = await patch(file, staged);
+		if (snapshot !== null && (await status()).snapshot !== snapshot)
+			throw new HttpError(409, "Revision changed. Refresh the file list.");
+		return result;
 	}
 	return { git, head, status, mergeTree, diff, ignored };
 }

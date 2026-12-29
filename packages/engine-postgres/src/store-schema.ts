@@ -120,6 +120,15 @@ export function postgresEngineMigrations(p: string): readonly PostgresMigration[
 					ALTER COLUMN max_runs TYPE BIGINT`,
 			],
 		},
+		{
+			version: 4,
+			statements: [
+				`CREATE TABLE ${p}run_sessions (name TEXT PRIMARY KEY, token TEXT NOT NULL)`,
+				`ALTER TABLE ${p}runs ADD COLUMN session_name TEXT`,
+				`CREATE INDEX ${p}runs_session ON ${p}runs (session_name, run_id)
+				 WHERE session_name IS NOT NULL AND status IN ('queued','running','suspended','completing')`,
+			],
+		},
 	];
 }
 
@@ -238,6 +247,14 @@ export function postgresStoreMigrations(p: string): readonly PostgresMigration[]
             )`,
 				`CREATE INDEX ${p}documents_scope ON ${p}documents (scope_kind,scope_id,seq)`,
 				`CREATE TABLE ${p}document_tasks (run_id TEXT PRIMARY KEY, retired BOOLEAN NOT NULL)`,
+			],
+		},
+		{
+			version: 5,
+			statements: [
+				`CREATE INDEX ${p}documents_page ON ${p}documents (
+					scope_kind, scope_id, (document_key::json->>2), ((document_key::json->>3) COLLATE "C")
+				)`,
 			],
 		},
 	];

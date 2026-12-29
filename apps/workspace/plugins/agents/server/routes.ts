@@ -1,5 +1,5 @@
 import type { AppExtension } from "../../../src/extensions/app-registry.js";
-import { safeDecodeParam, HttpError, sendJson, readJsonBody, parseSchema } from "@tome/spine/http";
+import { safeDecodeParam, HttpError, sendJson, readJsonBody, parseSchema } from "@tome/kit/http";
 import { DEFAULT_AGENT_ID } from "../../../src/storage/database.js";
 import { assertSafeWorkspaceDir } from "../../../src/security.js";
 import { removeWithTerminals } from "../../execution/server/terminals.js";

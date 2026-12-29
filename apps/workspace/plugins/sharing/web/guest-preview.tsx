@@ -42,7 +42,7 @@ export default function GuestPreview({ path, access }: { path: string; access: R
 					{failure && (
 						<button
 							type="button"
-							className="ml-2 underline"
+							className="ms-2 underline"
 							onClick={() => {
 								setError("");
 								retry((n) => n + 1);
@@ -53,9 +53,9 @@ export default function GuestPreview({ path, access }: { path: string; access: R
 					)}
 				</p>
 			) : null}
-			{frame?.image ? (
+			{frame ? (
 				<div className="flex flex-1 min-h-32 items-start justify-center [container-type:size]">
-					<PreviewScreen frame={frame} {...(access === "edit" && { send })} />
+					<PreviewScreen key={frame.viewportId} frame={frame} {...(access === "edit" && { send })} />
 				</div>
 			) : (
 				!failure && <p role="status">{t("Loading preview…")}</p>
@@ -65,8 +65,8 @@ export default function GuestPreview({ path, access }: { path: string; access: R
 					className="flex gap-2"
 					onSubmit={(event) => {
 						event.preventDefault();
-						if (text) {
-							void send({ action: "text", text });
+						if (text && frame.image) {
+							void send({ action: "text", text, viewportId: frame.viewportId });
 						}
 					}}
 				>
@@ -80,7 +80,7 @@ export default function GuestPreview({ path, access }: { path: string; access: R
 					/>
 					<button
 						type="submit"
-						disabled={!text}
+						disabled={!text || !frame.image}
 						className="px-3 text-sm rounded-lg bg-primary text-primary-foreground disabled:opacity-50"
 					>
 						{t("Insert")}

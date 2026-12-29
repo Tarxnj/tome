@@ -31,7 +31,7 @@ type MemoValue<T> = T extends null | boolean | number | string ? T : [T] extends
 } : never;
 ```
 
-Referenced declarations: [`JsonValue`](../../spine/json.md#symbol-jsonvalue).
+Referenced declarations: [`JsonValue`](../../kit/json.md#symbol-jsonvalue).
 
 ## Symbol `NestedCallOptions`
 
@@ -61,7 +61,7 @@ export type NestedToolCall = {
 };
 ```
 
-Referenced declarations: [`Context`](../../spine/context/index.md#symbol-context), [`NestedToolExecutionResult`](tool-execution.md#symbol-nestedtoolexecutionresult).
+Referenced declarations: [`Context`](../../kit/context/index.md#symbol-context), [`NestedToolExecutionResult`](tool-execution.md#symbol-nestedtoolexecutionresult).
 
 ## Symbol `NestedToolExecutionResult`
 
@@ -81,7 +81,7 @@ export type NestedToolExecutionResult = ToolExecutionResult & {
 };
 ```
 
-Referenced declarations: [`JsonObject`](../../spine/json.md#symbol-jsonobject), [`ToolDiagnostic`](tool-execution.md#symbol-tooldiagnostic), [`ToolExecutionResult`](tool-execution.md#symbol-toolexecutionresult).
+Referenced declarations: [`JsonObject`](../../kit/json.md#symbol-jsonobject), [`ToolDiagnostic`](tool-execution.md#symbol-tooldiagnostic), [`ToolExecutionResult`](tool-execution.md#symbol-toolexecutionresult).
 
 ## Symbol `ToolArgs`
 
@@ -179,7 +179,7 @@ export type ToolExecutionApi<D = unknown, C = unknown> = ConversationAccess & {
 };
 ```
 
-Referenced declarations: [`ChildRunOptions`](../../core/engine/durable-engine.md#symbol-childrunoptions), [`Context`](../../spine/context/index.md#symbol-context), [`ConversationAccess`](../conversations/state.md#symbol-conversationaccess), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`EngineJsonValue`](../../core/engine/durable-engine.md#symbol-enginejsonvalue), [`ExecutionEnv`](../../environments/execution-env.md#symbol-executionenv), [`ForkStatePolicy`](../conversations/conversation-records.md#symbol-forkstatepolicy), [`JsonObject`](../../spine/json.md#symbol-jsonobject), [`JsonValue`](../../spine/json.md#symbol-jsonvalue), [`MemoValue`](tool-execution.md#symbol-memovalue), [`Models`](../../ai/model-registry.md#symbol-models), [`NestedCallOptions`](tool-execution.md#symbol-nestedcalloptions), [`NestedToolCall`](tool-execution.md#symbol-nestedtoolcall), [`NestedToolExecutionResult`](tool-execution.md#symbol-nestedtoolexecutionresult), [`RegistrySnapshot`](../extensions/agent-extension.md#symbol-registrysnapshot), [`ResolvedAgent`](../extensions/agent-extension.md#symbol-resolvedagent), [`RunOutcome`](../../core/engine/durable-engine.md#symbol-runoutcome), [`ShellOutputSkip`](../../environments/shell.md#symbol-shelloutputskip), [`ShellOutputWindow`](../../environments/shell.md#symbol-shelloutputwindow), [`ToolDiagnostic`](tool-execution.md#symbol-tooldiagnostic), [`ToolWake`](tool-input.md#symbol-toolwake).
+Referenced declarations: [`ChildRunOptions`](../../core/engine/durable-engine.md#symbol-childrunoptions), [`Context`](../../kit/context/index.md#symbol-context), [`ConversationAccess`](../conversations/state.md#symbol-conversationaccess), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`EngineJsonValue`](../../core/engine/durable-engine.md#symbol-enginejsonvalue), [`ExecutionEnv`](../../environments/execution-env.md#symbol-executionenv), [`ForkStatePolicy`](../conversations/conversation-records.md#symbol-forkstatepolicy), [`JsonObject`](../../kit/json.md#symbol-jsonobject), [`JsonValue`](../../kit/json.md#symbol-jsonvalue), [`MemoValue`](tool-execution.md#symbol-memovalue), [`Models`](../../ai/model-registry.md#symbol-models), [`NestedCallOptions`](tool-execution.md#symbol-nestedcalloptions), [`NestedToolCall`](tool-execution.md#symbol-nestedtoolcall), [`NestedToolExecutionResult`](tool-execution.md#symbol-nestedtoolexecutionresult), [`RegistrySnapshot`](../extensions/agent-extension.md#symbol-registrysnapshot), [`ResolvedAgent`](../extensions/agent-extension.md#symbol-resolvedagent), [`RunOutcome`](../../core/engine/durable-engine.md#symbol-runoutcome), [`ShellOutputSkip`](../../environments/shell.md#symbol-shelloutputskip), [`ShellOutputWindow`](../../environments/shell.md#symbol-shelloutputwindow), [`ToolDiagnostic`](tool-execution.md#symbol-tooldiagnostic), [`ToolWake`](tool-input.md#symbol-toolwake).
 
 ## Symbol `ToolExecutionResult`
 
@@ -200,7 +200,7 @@ export type ToolExecutionResult<D = JsonValue, Output = JsonValue> = {
 };
 ```
 
-Referenced declarations: [`JsonValue`](../../spine/json.md#symbol-jsonvalue), [`ToolControl`](tool-execution.md#symbol-toolcontrol), [`ToolDiagnostic`](tool-execution.md#symbol-tooldiagnostic), [`ToolResultMessage`](../../ai/message-types.md#symbol-toolresultmessage), [`Usage`](../../ai/message-types.md#symbol-usage).
+Referenced declarations: [`JsonValue`](../../kit/json.md#symbol-jsonvalue), [`ToolControl`](tool-execution.md#symbol-toolcontrol), [`ToolDiagnostic`](tool-execution.md#symbol-tooldiagnostic), [`ToolResultMessage`](../../ai/message-types.md#symbol-toolresultmessage), [`Usage`](../../ai/message-types.md#symbol-usage).
 
 ## Symbol `ToolHookCall`
 
@@ -259,7 +259,7 @@ export type ToolPark<C = JsonValue> = {
 };
 ```
 
-Referenced declarations: [`JsonValue`](../../spine/json.md#symbol-jsonvalue), [`ToolSignalSubscription`](tool-execution.md#symbol-toolsignalsubscription).
+Referenced declarations: [`JsonValue`](../../kit/json.md#symbol-jsonvalue), [`ToolSignalSubscription`](tool-execution.md#symbol-toolsignalsubscription).
 
 ## Symbol `ToolRegistration`
 
@@ -289,7 +289,7 @@ export type ToolRegistration<P extends object = object, D = unknown, C = unknown
 };
 ```
 
-Referenced declarations: [`Context`](../../spine/context/index.md#symbol-context), [`JsonObject`](../../spine/json.md#symbol-jsonobject), [`Tool`](../../ai/message-types.md#symbol-tool), [`ToolArgs`](tool-execution.md#symbol-toolargs), [`ToolExecutionApi`](tool-execution.md#symbol-toolexecutionapi), [`ToolExecutionMode`](../agents/agent-options.md#symbol-toolexecutionmode), [`ToolExecutionResult`](tool-execution.md#symbol-toolexecutionresult), [`ToolNamespace`](tool-execution.md#symbol-toolnamespace), [`ToolPark`](tool-execution.md#symbol-toolpark).
+Referenced declarations: [`Context`](../../kit/context/index.md#symbol-context), [`JsonObject`](../../kit/json.md#symbol-jsonobject), [`Tool`](../../ai/message-types.md#symbol-tool), [`ToolArgs`](tool-execution.md#symbol-toolargs), [`ToolExecutionApi`](tool-execution.md#symbol-toolexecutionapi), [`ToolExecutionMode`](../agents/agent-options.md#symbol-toolexecutionmode), [`ToolExecutionResult`](tool-execution.md#symbol-toolexecutionresult), [`ToolNamespace`](tool-execution.md#symbol-toolnamespace), [`ToolPark`](tool-execution.md#symbol-toolpark).
 
 ## Symbol `ToolSignalSubscription`
 

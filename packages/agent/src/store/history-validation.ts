@@ -5,7 +5,7 @@ import type {
 	StreamProgressPayload,
 	StreamProgressRecord,
 } from "../conversations/conversation-records.ts";
-import { cloneJson, parseJson, isJsonValue } from "@tome/spine/json";
+import { cloneJson, parseJson, isJsonValue } from "@tome/kit/json";
 import { Type, type TSchema } from "typebox";
 import { Check } from "typebox/value";
 import type { ConversationId } from "../conversations/record-ids.ts";

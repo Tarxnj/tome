@@ -1,5 +1,5 @@
-import type { SqliteDatabase } from "@tome/spine/sqlite";
-import { parseJson } from "@tome/spine/json";
+import type { SqliteDatabase } from "@tome/kit/sqlite";
+import { parseJson } from "@tome/kit/json";
 import { DiscordLinkSchema, readSchema, type DiscordExchange, type DiscordLink } from "@tome/shared";
 import type { SecretBox } from "../../../src/security.js";
 

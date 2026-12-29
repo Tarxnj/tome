@@ -7,6 +7,7 @@ export function googleProvider(): Provider<"google-generative-ai"> {
 	const auth = envApiKeyAuth("Gemini API key", ["GEMINI_API_KEY"]);
 	return createProvider({
 		id: "google",
+		recommendedModel: "gemini-2.5-pro",
 		name: "Google",
 		baseUrl: "https://generativelanguage.googleapis.com/v1beta",
 		models: Object.values(GOOGLE_MODELS),

@@ -92,4 +92,4 @@ Kind: function.
 export declare function defineEntry<Value extends JsonValue = never>(kind: string): Entry<Value>;
 ```
 
-Referenced declarations: [`Entry`](conversation-records.md#symbol-entry), [`JsonValue`](../../spine/json.md#symbol-jsonvalue).
+Referenced declarations: [`Entry`](conversation-records.md#symbol-entry), [`JsonValue`](../../kit/json.md#symbol-jsonvalue).

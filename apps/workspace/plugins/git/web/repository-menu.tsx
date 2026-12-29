@@ -4,7 +4,6 @@ import { ArrowDown01Icon, GitBranchIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { ChannelDetail, ModelCatalogue } from "@tome/shared";
 import { lazy, Suspense } from "react";
-import { isPairedDevice } from "@/lib/session-token";
 import { useLayout } from "../../workspace/web/layout";
 
 const RepositoryActions = lazy(() =>
@@ -24,12 +23,12 @@ export function RepositoryMenu({
 }) {
 	const t = useLabels();
 
-	const { disabled } = useLayout();
+	const { administration, disabled } = useLayout();
 	const { agent, channel } = detail;
 	if (
 		agent.kind !== "project" ||
 		agent.projectMachine !== "" ||
-		isPairedDevice() ||
+		!administration ||
 		disabled.includes("projects") ||
 		disabled.includes("git")
 	)

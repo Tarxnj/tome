@@ -22,8 +22,9 @@ export function ActivityPage({ data, navigate }: { data: BootstrapData; navigate
 	const [exporting, setExporting] = useState(false);
 	const [exportError, setExportError] = useState<string | null>(null);
 
+	const settings = data.managedPolicy?.plugins?.approvals;
 	const auditQuery = useQuery({
-		queryKey: ["audit", agentFilter === "all" ? undefined : agentFilter],
+		queryKey: ["audit", agentFilter === "all" ? undefined : agentFilter, settings?.maxAuditRows?.value],
 		queryFn: () => api.listAudit(agentFilter === "all" ? undefined : agentFilter),
 	});
 
@@ -61,7 +62,11 @@ export function ActivityPage({ data, navigate }: { data: BootstrapData; navigate
 			lang={locale}
 			className="@container"
 			action={
-				<Button disabled={exporting} onClick={() => void handleExport()} variant="outline">
+				<Button
+					disabled={exporting || settings?.allowAuditExport?.value === false}
+					onClick={() => void handleExport()}
+					variant="outline"
+				>
 					<HugeiconsIcon icon={Download01Icon} size={14} />
 					<span>{text(exporting ? "exporting" : "export")}</span>
 				</Button>
@@ -149,7 +154,7 @@ export function ActivityPage({ data, navigate }: { data: BootstrapData; navigate
 				</div>
 			) : (
 				<div className="overflow-hidden rounded-xl border border-border bg-card">
-					<table className="w-full table-fixed text-left text-xs">
+					<table className="w-full table-fixed text-start text-xs">
 						<thead className="@max-3xl:sr-only">
 							<tr className="border-b border-border bg-secondary/40 text-muted-foreground">
 								<th className="w-24 px-3 py-2.5 font-medium">{text("time")}</th>
@@ -166,7 +171,7 @@ export function ActivityPage({ data, navigate }: { data: BootstrapData; navigate
 									className="hover:bg-secondary/25 @max-3xl:grid @max-3xl:grid-cols-[minmax(0,1fr)_auto] @max-3xl:gap-x-3 @max-3xl:gap-y-1 @max-3xl:p-3 @max-3xl:[&>td]:p-0"
 									key={row.id}
 								>
-									<td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground @max-3xl:col-start-2 @max-3xl:row-start-1 @max-3xl:text-right">
+									<td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground @max-3xl:col-start-2 @max-3xl:row-start-1 @max-3xl:text-end">
 										{formatRelativeTime(row.createdAt, language)}
 									</td>
 									<td className="truncate px-3 py-2.5 font-medium text-foreground @max-3xl:col-start-1 @max-3xl:row-start-1 @max-3xl:text-muted-foreground">
@@ -181,7 +186,7 @@ export function ActivityPage({ data, navigate }: { data: BootstrapData; navigate
 									>
 										{row.subject}
 									</td>
-									<td className="whitespace-nowrap px-3 py-2.5 @max-3xl:col-start-2 @max-3xl:row-start-2 @max-3xl:text-right">
+									<td className="whitespace-nowrap px-3 py-2.5 @max-3xl:col-start-2 @max-3xl:row-start-2 @max-3xl:text-end">
 										<Badge
 											variant={
 												row.outcome === "allowed"

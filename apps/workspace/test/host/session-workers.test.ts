@@ -5,6 +5,7 @@ import { SqliteCredentialStore } from "../../src/storage/credential-store.js";
 import { SecretBox } from "../../src/security.js";
 import { expectPresent } from "../../../../test/expect-present.ts";
 import { launchLocalSession } from "../../src/workers/session-workers.js";
+import { saveAttachment } from "../../plugins/attachments/server/save-attachment.js";
 import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { once } from "node:events";
@@ -127,6 +128,10 @@ async function fixture(isolateWorkspaces = false, standardLauncher = false) {
 					: [
 							{
 								name: "metered-runner",
+								apiVersion: 1,
+								version: "1",
+								reload: "live",
+								start: () => ({}),
 								launchSession(id, host) {
 									launches.push(id);
 									const worker = launchLocalSession(id, host);
@@ -202,6 +207,31 @@ async function fixture(isolateWorkspaces = false, standardLauncher = false) {
 		},
 	};
 }
+
+it("switches an idle launcher without disturbing a running worker", async () => {
+	const { host, send, complete, launches } = await fixture();
+	const started: number[] = [];
+	const next = {
+		name: "metered-runner",
+		version: "2",
+		apiVersion: 1,
+		reload: "live",
+		start: () => ({}),
+		launchSession: (id: number, context: Parameters<typeof launchLocalSession>[1]) => {
+			started.push(id);
+			return launchLocalSession(id, context);
+		},
+	} as const;
+	const { launchSession, ...withoutLauncher } = next;
+	await expect(host.reloadApp(withoutLauncher)).rejects.toThrow(/worker transport/);
+	await expect(host.reloadApp({ ...next, agent: { name: next.name } })).rejects.toThrow(/offered file/);
+	await host.reloadApp(next);
+	const id = await send("use replacement");
+	await expect.poll(() => started.length, workerPoll()).toBe(1);
+	await expect(host.reloadApp({ ...next, version: "3" })).rejects.toThrow(/active sessions/);
+	await complete(id);
+	expect(launches).toEqual([]);
+}, 45_000);
 
 it("checks device work on the host while a worker requests a tool change", async () => {
 	const app = await fixture(false, true);
@@ -425,6 +455,44 @@ it.runIf(process.platform === "linux" && existsSync("/usr/bin/bwrap"))(
 	60000,
 );
 
+it("routes a worker's typed widget request to its own chat and returns the reviewed result", async () => {
+	const { host, agentId, tools, complete, outputs, launches } = await fixture();
+	await host.db.updateAgent(agentId, { enabledTools: ["widget_action"] });
+	const { id } = await host.runtime.createChannel({ agentId, approvalMode: "auto_approve" });
+	const file = await saveAttachment(
+		host.db,
+		{ channelId: id, origin: "artifact", filename: "chart.html", mimeType: "text/html" },
+		Buffer.from('<!-- tome {"id":"chart","name":"Chart","views":["widget"]} --><h1>Chart</h1>'),
+	);
+	const session = crypto.randomUUID();
+	const post = async (body: object) => {
+		const response = await fetch(`${host.url}/api/attachments/${file.id}/widget/actions`, {
+			method: "POST",
+			body: JSON.stringify({ session, ...body }),
+			headers: { "x-tome-token": host.token, "content-type": "application/json" },
+		});
+		expect(response.status).toBe(200);
+		return response.json();
+	};
+	await post({ action: "enable", actions: [{ name: "average", input: "null", output: "number" }] });
+	tools.set("widget list", ["widget_action", {}]);
+	await host.runtime.sendMessage(id, { content: "widget list" });
+	await complete(id);
+	expect(launches.length).toBeGreaterThan(0);
+	const widget = expectPresent(outputs.get("widget list")?.match(/[a-f0-9-]{36}/)?.[0]);
+	tools.set("widget average", ["widget_action", { request: { widget, name: "average", value: null } }]);
+	await host.runtime.sendMessage(id, { content: "widget average" });
+	const request = await vi.waitFor(async () => {
+		const { request } = await post({ action: "poll" });
+		expect(request).toMatchObject({ name: "average", running: false, value: null });
+		return request;
+	}, workerPoll());
+	await post({ action: "run", id: request.id });
+	await post({ action: "result", id: request.id, value: 4593 });
+	await complete(id);
+	expect(outputs.get("widget average")).toContain("4593");
+});
+
 it("opens a worker preview on the host only after the owner approves it", async () => {
 	const { host, agentId, tools, send, complete, outputs } = await fixture();
 	await host.db.updateAgent(agentId, { enabledTools: ["bash", "preview_app"] });
@@ -540,6 +608,70 @@ it("refreshes approval settings and the model endpoint between turns in a warm w
 	expect(outputLimits.slice(before)).toEqual([733, 733]);
 	expect(launches).toHaveLength(1);
 }, 20000);
+
+async function approvalPolicy() {
+	const dir = await mkdtemp(join(tmpdir(), "tome-worker-policy-"));
+	const path = join(dir, "policy.json");
+	vi.stubEnv("TOME_POLICY_FILE", path);
+	onTestFinished(async () => {
+		vi.unstubAllEnvs();
+		await rm(dir, { recursive: true, force: true });
+	});
+	const replace = (askFirst: boolean) =>
+		writeFile(
+			path,
+			JSON.stringify({
+				version: 1,
+				scopes: {
+					workspace: { locks: { askFirst } },
+					"plugin:approvals": { locks: { allowAuditExport: !askFirst } },
+				},
+			}),
+		);
+	await replace(true);
+	return { path, replace };
+}
+
+it("keeps the host's last accepted policy in new workers and follows lock changes between turns", async () => {
+	const { path, replace } = await approvalPolicy();
+	const { host, calls, send, complete, launches } = await fixture();
+	await writeFile(path, "{");
+	host.db.policy.reload();
+	expect(await host.db.managedPolicy()).toMatchObject({
+		status: "stale",
+		plugins: { approvals: { allowAuditExport: { value: false, locked: true } } },
+	});
+	const chat = await send("held");
+	const pending = async () => (await host.db.approvals.list({ status: "pending", channelId: chat }))[0];
+	await expect.poll(pending, workerPoll()).toMatchObject({ reason: expect.stringMatching(/administrator/) });
+	expect(await calls()).toHaveLength(0);
+	await host.runtime.decideApproval(expectPresent(await pending()).id, "deny");
+	await complete(chat);
+	await replace(false);
+	host.db.policy.reload();
+	expect(await host.db.pluginSettings("approvals")).toMatchObject({ allowAuditExport: true });
+	await host.runtime.sendMessage(chat, { content: "released" });
+	await complete(chat);
+	expect(await calls()).toEqual([expect.stringMatching(/^released /)]);
+	expect(launches).toHaveLength(1);
+}, 60_000);
+
+it.runIf(process.platform === "linux" && existsSync("/usr/bin/bwrap"))(
+	"enforces managed approvals in a private worker without mounting the policy file",
+	async () => {
+		const { path } = await approvalPolicy();
+		const { host, agentId, tools, send, complete, outputs } = await fixture(true);
+		await host.db.updateAgent(agentId, { enabledTools: ["bash"] });
+		tools.set("managed", ["bash", { command: `test ! -e "${path}" && echo private` }]);
+		const chat = await send("managed");
+		const pending = async () => (await host.db.approvals.list({ status: "pending", channelId: chat }))[0];
+		await expect.poll(pending, workerPoll()).toMatchObject({ reason: expect.stringMatching(/administrator/) });
+		await host.runtime.decideApproval(expectPresent(await pending()).id, "allow_once");
+		await complete(chat);
+		expect(outputs.get("managed")).toContain("private");
+	},
+	45_000,
+);
 
 it("a running worker respects inherited project tool revocation on the next turn", async () => {
 	const { host, calls, complete, prompts, launches } = await fixture();

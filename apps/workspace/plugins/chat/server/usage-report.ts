@@ -7,13 +7,12 @@ import {
 	resolveSettings,
 	estimateContext,
 	readContext,
-	replaySections,
 } from "@tome/agent";
-import { getCurrentSystemPrompt, getSystemMessageText, type Message } from "@tome/ai";
+import { getSystemMessageText, type Message } from "@tome/ai";
 import { estimateMessageTokens, estimateTextTokens } from "@tome/ai/utils/token-estimates";
-import type { RecordedInstructions, UsageReport } from "@tome/shared";
+import type { UsageReport } from "@tome/shared";
 import type { AppContext } from "../../../src/extensions/app-registry.js";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 
 function contextParts(messages: readonly Message[], used: number) {
 	const counts = new Map<string, number>();
@@ -73,18 +72,6 @@ async function savedContext({ db, runtime }: Pick<AppContext, "db" | "runtime">,
 	if (!chat) throw new HttpError(404, "Conversation not found.");
 	const view = await readContext(runtime.store, conversationId(chat.runtimeConversationId));
 	return { chat, view };
-}
-
-// Read the saved system entries. Rendering again would show later changes to files and settings.
-export async function recordedInstructions(
-	host: Pick<AppContext, "db" | "runtime">,
-	id: string,
-): Promise<RecordedInstructions> {
-	const { view } = await savedContext(host, id);
-	return {
-		prompt: getCurrentSystemPrompt(view.messages),
-		toolMenu: replaySections(view.messages).get("tome-tools") ?? "",
-	};
 }
 
 export async function usageReport(

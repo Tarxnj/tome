@@ -2,24 +2,55 @@ import { once } from "node:events";
 import { readSchema, TerminalUpdateSchema } from "@tome/shared";
 import { expectPresent } from "../../../../../test/expect-present.ts";
 import { WebSocket, WebSocketServer } from "ws";
-import { expect, it, vi } from "vitest";
+import { expect, it, vi, onTestFinished } from "vitest";
 import { join } from "node:path";
 import { startServer } from "../../../test/host/fixtures/test-server.js";
-import { terminalInput, openTerminal, attachTerminalClient, type TerminalState } from "../server/terminal-sessions.js";
+import { terminalInput } from "@tome/environments/node";
+import { openTerminal, attachTerminalClient, type TerminalState } from "../server/terminal-sessions.js";
 
-it("publishes the failed launch and releases the input stream after a lost terminal", async () => {
-	const { dataDir } = await startServer();
+async function sockets() {
 	const host = new WebSocketServer({ host: "127.0.0.1", port: 0 });
 	await once(host, "listening");
 	const address = host.address();
 	if (!address || typeof address === "string") throw new Error("Missing address.");
 	const connected = once(host, "connection");
 	const client = new WebSocket(`ws://127.0.0.1:${address.port}`);
+	onTestFinished(async () => {
+		client.terminate();
+		for (const socket of host.clients) socket.terminate();
+		await new Promise<void>((resolve) => host.close(() => resolve()));
+	});
+	const [socket] = await connected;
+	if (!(socket instanceof WebSocket)) throw new Error("Missing terminal connection.");
+	return { client, socket };
+}
+
+it("releases a late SSH launch after a terminal closes during setup", async () => {
+	const { server, dataDir } = await startServer();
+	const { client, socket } = await sockets();
+	const pending = Promise.withResolvers<void>();
+	const dispose = vi.fn(async () => {});
+	const launch = vi.fn(async () => {
+		await pending.promise;
+		return { argv: [process.execPath, "--version"], environment: {}, close: dispose, signal: undefined };
+	});
+	const closed = once(client, "close", { signal: AbortSignal.timeout(4000) });
+	server.computer.attachTerminalSocket("agent-tome", dataDir, socket, "deferred", launch);
+	expect(launch).toHaveBeenCalledOnce();
+	await server.computer.closeTerminal("deferred");
+	pending.resolve();
+	const [code] = await closed;
+	expect(code).toBe(1011);
+	expect(dispose).toHaveBeenCalledOnce();
+	expect(server.computer.getStatus("agent-tome", dataDir).terminalRunning).toBe(false);
+});
+
+it("publishes the failed launch and releases the input stream after a lost terminal", async () => {
+	const { dataDir } = await startServer();
+	const { client, socket } = await sockets();
 	const state: TerminalState = { terminal: null, terminalClients: new Set() };
 	const changes: boolean[] = [];
 	try {
-		const [socket] = await connected;
-		if (!(socket instanceof WebSocket)) throw new Error("Missing terminal connection.");
 		const output: string[] = [];
 		client.on("message", (raw) => output.push(String(raw)));
 		vi.stubEnv("PATH", dataDir);
@@ -42,9 +73,6 @@ it("publishes the failed launch and releases the input stream after a lost termi
 		await expect.poll(() => state.terminalClients.size).toBe(0);
 	} finally {
 		vi.unstubAllEnvs();
-		client.terminate();
-		for (const ws of host.clients) ws.terminate();
-		await new Promise<void>((resolve) => host.close(() => resolve()));
 	}
 });
 
@@ -111,7 +139,7 @@ it("drains the final output when the program exits with unread bytes on its pipe
 	await once(session.child, "exit", { signal: AbortSignal.timeout(4000) });
 	output.resume();
 	await closed;
-	expect(session.scrollback.toString("utf8")).toContain("final words");
+	expect(session.output.read().bytes.toString("utf8")).toContain("final words");
 });
 
 it.skipIf(process.platform === "win32")(
@@ -129,7 +157,7 @@ it.skipIf(process.platform === "win32")(
 			setTimeout(()=>process.exit(),5000).unref();
 		`,
 		]);
-		await expect.poll(() => session.scrollback.toString()).toBe("ready");
+		await expect.poll(() => session.output.read().bytes.toString()).toBe("ready");
 		const paste = Buffer.from("🪐".repeat(65536));
 		const output: Buffer[] = [];
 		expectPresent(session.child.stdout).on("data", (chunk: Buffer) => output.push(chunk));
@@ -138,3 +166,55 @@ it.skipIf(process.platform === "win32")(
 		expect(Buffer.concat(output).equals(paste)).toBe(true);
 	},
 );
+
+it("resumes one shell by byte count and reports missed bytes after a large output burst", async () => {
+	const { server } = await startServer();
+	const { id, workspaceDir } = expectPresent(await server.db.getAgent("agent-tome"));
+	const terminal = server.computer.ensureTerminal(id, workspaceDir, 80, 24, undefined, [
+		process.execPath,
+		"-e",
+		"setInterval(()=>{},1000)",
+	]);
+	const output = expectPresent(terminal.child.stdout);
+	const replay = async (instance: string, offset: number) => {
+		const url = new URL(`/ws/computers/${id}/terminal`, server.url);
+		url.protocol = "ws:";
+		url.search = new URLSearchParams({ stream: "bytes", instance, offset: String(offset) }).toString();
+		const ws = new WebSocket(url, [`tome-token.${server.token}`]);
+		const chunks: Buffer[] = [];
+		try {
+			const report = await new Promise<object>((resolve, reject) => {
+				let header: object | undefined;
+				ws.on("error", reject);
+				ws.on("message", (data, binary) => {
+					if (binary && Buffer.isBuffer(data)) return void chunks.push(data);
+					const ack = readSchema(TerminalUpdateSchema, JSON.parse(String(data)));
+					if (ack.type === "scrollback") header = ack;
+					if (ack.type === "ready") {
+						if (!header) return reject(new Error("Missing terminal replay position"));
+						resolve(header);
+					}
+				});
+			});
+			return { report, bytes: Buffer.concat(chunks) };
+		} finally {
+			ws.terminate();
+		}
+	};
+	const input = Buffer.from("abc🏝️abc");
+	output.emit("data", input.subarray(0, 4));
+	const first = await replay("", 0);
+	expect(first.report).toMatchObject({ id: terminal.id, offset: 0, end: 4, cols: 80, rows: 24, skipped: 0 });
+	output.emit("data", input.subarray(4));
+	const resumed = await replay(terminal.id, 4);
+	expect(resumed.report).toMatchObject({ offset: 4, end: input.length, skipped: 0 });
+	expect(Buffer.concat([first.bytes, resumed.bytes])).toEqual(input);
+	expect((await replay("different", 4)).bytes).toEqual(input);
+	expect((await replay(terminal.id, input.length)).bytes).toHaveLength(0);
+	expect((await replay(terminal.id, input.length + 1)).bytes).toEqual(input);
+	const limit = 128 * 1024;
+	output.emit("data", Buffer.from(`🪐${"y".repeat(limit - 2)}`));
+	const overflow = await replay(terminal.id, input.length);
+	expect(overflow.report).toMatchObject({ offset: input.length + 4, skipped: 4 });
+	expect(overflow.bytes.equals(Buffer.alloc(limit - 2, 121))).toBe(true);
+});

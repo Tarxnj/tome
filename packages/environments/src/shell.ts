@@ -1,4 +1,4 @@
-import type { Context } from "@tome/spine/context";
+import type { Context } from "@tome/kit/context";
 import type { Result } from "./result.ts";
 
 export type ExecutionErrorCode =

@@ -1,7 +1,7 @@
 import { readToolRecord } from "./tool-receipts.ts";
 import { copyArguments } from "./tool-input.ts";
-import type { Context } from "@tome/spine/context";
-import { copyJson, type JsonObject } from "@tome/spine/json";
+import type { Context } from "@tome/kit/context";
+import { copyJson, type JsonObject } from "@tome/kit/json";
 import type { ActivityHost } from "../runtime/activity-host.ts";
 import type { ToolDiagnostic, ToolRegistration } from "./tool-execution.ts";
 

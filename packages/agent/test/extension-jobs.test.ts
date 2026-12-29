@@ -1,4 +1,4 @@
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { SqliteDurableEngine } from "@tome/engine-sqlite";
 import { createModels } from "@tome/ai";
 import { describe, expect, it, vi } from "vitest";

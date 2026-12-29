@@ -110,6 +110,7 @@ export async function personalizeOpenRouterCatalog(
 export function openrouterProvider(): Provider<"anthropic-messages" | "openai-completions"> {
 	return createProvider<"anthropic-messages" | "openai-completions">({
 		id: "openrouter",
+		recommendedModel: "anthropic/claude-sonnet-4.5",
 		name: "OpenRouter",
 		baseUrl,
 		models: [

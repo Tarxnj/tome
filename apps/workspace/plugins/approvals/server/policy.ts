@@ -1,5 +1,6 @@
 import { basename, relative, isAbsolute, sep } from "node:path";
 import type { ApprovalRule, ToolPolicyMode } from "@tome/shared";
+import type { WorkspacePolicy } from "../../workspace/server/managed-policy.js";
 import { EXACT_SCOPE_BASH_BINS } from "../command-scope.js";
 import { hasShellMetacharacters, sha256Hex } from "../../../src/security.js";
 
@@ -30,7 +31,9 @@ export function approvalScope(
 			"generate_image",
 			"create_document",
 			"edit_document",
+			"widget_action",
 			"manage_plugin",
+			"git_review",
 		].includes(toolName)
 	)
 		return `${toolName}:sha256:${sha256Hex(JSON.stringify([workspaceDir, args]))}`;
@@ -107,7 +110,7 @@ export function matchesApprovalRule(
 	if (
 		rule.scopeMatch === "exact" ||
 		(rule.decision === "allow" &&
-			/^(?:remote:|(?:bash|powershell|codemode|terminal|preview_app|remote_command|message_subagent|spawn_subagent|generate_image|classify|create_document|edit_document|manage_plugin):sha256:)/.test(
+			/^(?:remote:|(?:bash|powershell|codemode|terminal|preview_app|remote_command|message_subagent|spawn_subagent|generate_image|classify|create_document|edit_document|widget_action|manage_plugin|git_review):sha256:)/.test(
 				scope,
 			))
 	)
@@ -133,6 +136,10 @@ export const READ_ONLY_TOOLS = new Set([
 	"check_subagent",
 	"propose_appearance",
 ]);
+
+export function requiresManagedConfirmation(policy: WorkspacePolicy, tool: string) {
+	return !READ_ONLY_TOOLS.has(tool) && policy.document.scopes.workspace?.locks?.askFirst === true;
+}
 
 export function approvalReason(
 	tool: string,

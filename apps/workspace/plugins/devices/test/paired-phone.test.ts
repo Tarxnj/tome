@@ -1,5 +1,5 @@
 import { workerActivity, DeviceSettingsSchema, PairingCodeSchema, readSchema } from "@tome/shared";
-import { openObject, connectObjects, socketChannel } from "@tome/spine/objects";
+import { openObject, connectObjects, socketChannel } from "@tome/kit/objects";
 import { expectPresent } from "../../../../../test/expect-present.ts";
 import { once } from "node:events";
 import { mkdtemp, realpath, rm, readFile, writeFile } from "node:fs/promises";
@@ -91,12 +91,16 @@ it("pairs a phone once, keeps its workspace after restart, and disconnects it on
 			"/api/diagnostics/traces",
 			"/api/diagnostics/workers",
 			"/api/backups/continuous",
+			"/api/backups/remote",
+			"/api/backups/restore/remote",
 			"/api/backups/restore",
 			"/api/backups/key-storage",
 		]) {
 			expect((await access(path)).status).toBe(403);
 		}
 		expect((await access("/api/backups/continuous", "POST")).status).toBe(403);
+		for (const path of ["/api/backups/restore/remote", "/api/backups/remote"])
+			expect((await access(path, "POST")).status).toBe(403);
 		expect((await access("/api/backups/key-storage", "POST")).status).toBe(403);
 		expect((await access("/api/backups/restore", "POST")).status).toBe(403);
 		expect((await access("/api/apps/requests/pending", "POST")).status).toBe(403);
@@ -192,6 +196,11 @@ it("pairs a phone once, keeps its workspace after restart, and disconnects it on
 		expect((await session("PUT", "/notifications")).status).toBe(405);
 		expect((await session("DELETE", "/notifications")).status).toBe(200);
 		expect((await fetch(`${phone()}/api/machines/work`, { method: "PUT", headers: signed })).status).toBe(403);
+		for (const operation of ["fingerprint", "identity", "connect", "connection"]) {
+			expect((await fetch(`${phone()}/api/machines/${operation}`, { method: "POST", headers: signed })).status).toBe(
+				403,
+			);
+		}
 		expect((await fetch(`${phone()}/api/devices/network`, { method: "POST", headers: signed })).status).toBe(403);
 		const chat = await app.runtime.createChannel({ agentId: "agent-tome" });
 		const previewUrl = `/api/channels/${chat.id}/preview/app`;
@@ -202,7 +211,19 @@ it("pairs a phone once, keeps its workspace after restart, and disconnects it on
 		});
 		expect(fit.status).toBe(403);
 		const instructions = () => fetch(`${phone()}/api/channels/${chat.id}/instructions`, { headers: signed });
-		expect(await (await instructions()).json()).toEqual({ prompt: "", toolMenu: "" });
+		expect(await (await instructions()).json()).toEqual({
+			prompt: "",
+			toolMenu: "",
+			bytes: 0,
+			extensions: [],
+			next: null,
+			redacted: false,
+			request: null,
+			requests: [],
+			sections: [],
+			tokens: 0,
+			tools: [],
+		});
 		const signedOut = await session("DELETE");
 		expect(signedOut.status).toBe(200);
 		expect(signedOut.headers.get("set-cookie")).toContain("Max-Age=0");

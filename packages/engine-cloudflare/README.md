@@ -2,7 +2,7 @@
 
 Cloudflare Workflows adapter (`CloudflareWorkflowsEngine`, `createCloudflareWorkflowHandler`) and Durable Object SQLite/alarm helpers for running tome workflows and agents natively on Cloudflare Workers.
 
-If a workflow instance disappears during lookup or a status check, `getRun()` returns `undefined` and `sendSignal()` and `cancelRun()` return `not_found`. Other service errors propagate to the caller.
+If a workflow instance disappears during lookup or a status check, `getRun()` returns `undefined` and `sendSignal()` and `cancelRun()` return `not_found`. This includes a status check after the service reports that an instance stopped running. Other service errors propagate to the caller. [Lifecycle tests](test/instance-lifecycle.test.ts)
 
 For a failed workflow, the adapter preserves the message and any specific error name from the instance status. The binding does not supply the original application error code. If a caller needs a stable rejection code on every backend, return it in a structured workflow result.
 

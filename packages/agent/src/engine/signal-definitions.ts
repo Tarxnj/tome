@@ -5,7 +5,7 @@ import {
 	type SignalSubscription,
 	type SignalValidator,
 } from "@tome/core/engine";
-import { copyJson } from "@tome/spine/json";
+import { copyJson } from "@tome/kit/json";
 import type { Static, TSchema } from "typebox";
 import { Compile } from "typebox/compile";
 

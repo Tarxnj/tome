@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { Type } from "typebox";
-import { readSchema, trySchema } from "@tome/spine/schema";
+import { readSchema, trySchema } from "@tome/kit/schema";
 import { CreateSkillSchema } from "../../plugins/skills/contract.ts";
 
 it("normalizes a request without mutating it and gives each request its own defaults", () => {

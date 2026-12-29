@@ -1,3 +1,9 @@
+export {
+	openConversationHistory,
+	type ConversationHistory,
+	type ConversationCopy,
+	type ConversationHistoryOptions,
+} from "./offline-conversation.ts";
 export { MemoryConversationStore } from "./memory-conversation-store.ts";
 export { SqliteConversationStore, type SqliteStoreOptions } from "./sqlite/conversation-store.ts";
 export {

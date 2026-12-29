@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { expect, test, vi } from "vitest";
-import { BACKGROUND_CONTEXT as context } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as context } from "@tome/kit/context";
 import { NodeExecutionEnv } from "../src/node/index.ts";
 import type { BinaryReader, FileChange } from "../src/execution-env.ts";
 import { createEnvConformance, createExpectAssertions } from "../src/conformance/index.ts";

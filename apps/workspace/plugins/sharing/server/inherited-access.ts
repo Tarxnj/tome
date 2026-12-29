@@ -1,7 +1,7 @@
 import { projectLineage } from "../../projects/server/inheritance.js";
-import type { SqliteExecutor, SqliteDatabase } from "@tome/spine/sqlite";
+import type { SqliteExecutor, SqliteDatabase } from "@tome/kit/sqlite";
 import { AccessRuleSchema, AudienceSchema, type AccessRule, type Audience, type SharedDiscussion } from "@tome/shared";
-import { HttpError, parseSchema, readJsonBody, sendJson, type ApiRequest } from "@tome/spine/http";
+import { HttpError, parseSchema, readJsonBody, sendJson, type ApiRequest } from "@tome/kit/http";
 import { canGrant, type Resources } from "./resources.js";
 
 export async function initializeInheritedAccess(tx: SqliteExecutor) {
@@ -81,9 +81,21 @@ export async function initializeAccessScopes(tx: SqliteExecutor) {
 	await tx.run("INSERT INTO tome_app_migrations VALUES(18,'access-scopes',?)", new Date().toISOString());
 }
 
+// Reusable links have no membership row until someone joins. They still end a chat's private status.
+export const guestChannels = `(
+ SELECT channel_id,expires FROM tome_app_guest_access
+ UNION ALL
+ SELECT c.id,t.expires FROM tome_app_invitation_tokens t
+ JOIN tome_app_invitations i ON i.id=t.id
+ JOIN tome_app_channels c ON c.started_by='user' AND (
+ c.id=i.channel OR i.resource='workspace' OR i.resource IN
+ (SELECT 'project:'||ancestor FROM tome_app_lineage WHERE project=c.agent_id))
+ WHERE t.max_uses>1 AND t.uses<t.max_uses AND NOT t.revoked
+)`;
+
 export async function hasGuestAccess(db: SqliteExecutor, channel: string) {
 	return !!(await db.get(
-		"SELECT 1 FROM tome_app_guest_access WHERE channel_id=? AND expires>? LIMIT 1",
+		`SELECT 1 FROM ${guestChannels} WHERE channel_id=? AND expires>? LIMIT 1`,
 		channel,
 		Date.now(),
 	));

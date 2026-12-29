@@ -1,9 +1,11 @@
+import { stopSsh } from "./ssh-access.ts";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
-import { isRecord } from "@tome/spine/json";
-import { notifyObserver } from "@tome/spine/observer";
+import { isRecord } from "@tome/kit/json";
+import { notifyObserver } from "@tome/kit/observer";
 import { readFileResult, readCommandResult, type SshMethod, type FileMethod, type OpenMethod } from "./ssh-results.ts";
-import { BACKGROUND_CONTEXT, type Context } from "@tome/spine/context";
+import { sshReplicaStore } from "./ssh-backup.ts";
+import { BACKGROUND_CONTEXT, withAbortSignal, type Context } from "@tome/kit/context";
 import {
 	err,
 	ok,
@@ -17,7 +19,12 @@ import {
 } from "../execution-env.ts";
 import { decodeSshResponse, encodeSshMessage, type SshResponse } from "./ssh-protocol.ts";
 
-type Transport = { id: string; cwd: string; start: () => ChildProcessWithoutNullStreams };
+type Transport = {
+	id: string;
+	lifetime?: AbortSignal | undefined;
+	cwd: string;
+	start: (signal: AbortSignal) => ChildProcessWithoutNullStreams | Promise<ChildProcessWithoutNullStreams>;
+};
 type PendingRequest = {
 	receive: (response: Exclude<SshResponse, { kind: "change" }>) => void;
 	reject: (error: Error) => void;
@@ -36,13 +43,29 @@ export function startWorker(body: Uint8Array, launch: (loader: string) => ChildP
 	return child;
 }
 
-export function connectEnvironment({ id, cwd, start }: Transport): ExecutionEnv {
+export function connectEnvironment(config: Transport): ExecutionEnv {
+	return session(config).env;
+}
+
+export function connectBackup(config: Transport) {
+	const { env, request } = session(config);
+	return {
+		...sshReplicaStore((args, signal) =>
+			request("backup", args, withAbortSignal(signal, BACKGROUND_CONTEXT), (value) => value),
+		),
+		close: () => env.cleanup(),
+	};
+}
+
+function session({ id, cwd, start, lifetime }: Transport) {
 	const pending = new Map<number, PendingRequest>();
 	const watchers = new Map<number, (change: FileChange) => void>();
 	let connection: ChildProcessWithoutNullStreams | undefined;
+	let connecting: Promise<ChildProcessWithoutNullStreams> | undefined;
+	let opening: AbortController | undefined;
 	let serial = 0;
-	function connect() {
-		const child = start();
+	let disconnectedThrough = 0;
+	function connect(child: ChildProcessWithoutNullStreams) {
 		let diagnostics = "";
 		child.stderr.on("data", (data) => {
 			diagnostics = (diagnostics + data).slice(-2048);
@@ -50,7 +73,8 @@ export function connectEnvironment({ id, cwd, start }: Transport): ExecutionEnv 
 		const fail = (error: Error) => {
 			if (connection !== child) return;
 			connection = undefined;
-			child.kill();
+			disconnectedThrough = serial;
+			stopSsh(child);
 			for (const work of pending.values()) work.reject(error);
 			pending.clear();
 			const disconnected = [...watchers.values()];
@@ -73,9 +97,37 @@ export function connectEnvironment({ id, cwd, start }: Transport): ExecutionEnv 
 				fail(toError(error));
 			}
 		});
+		// An asynchronous launch can hand back a process whose close event already fired.
+		if (child.exitCode === null && child.signalCode === null) connection = child;
 		return child;
 	}
 
+	function connected() {
+		if (connection) return connection;
+		if (connecting) return connecting;
+		const controller = new AbortController();
+		const child = start(controller.signal);
+		if (!(child instanceof Promise)) return connect(child);
+		opening = controller;
+		connecting = child.then(connect).finally(() => {
+			connecting = undefined;
+			opening = undefined;
+		});
+		return connecting;
+	}
+
+	async function waitForStart(child: Promise<ChildProcessWithoutNullStreams>, signal?: AbortSignal) {
+		if (!signal) return child;
+		signal.throwIfAborted();
+		const cancelled = Promise.withResolvers<never>();
+		const abort = () => cancelled.reject(signal.reason);
+		signal.addEventListener("abort", abort, { once: true });
+		try {
+			return await Promise.race([child, cancelled.promise]);
+		} finally {
+			signal.removeEventListener("abort", abort);
+		}
+	}
 	async function request<T>(
 		op: SshMethod,
 		args: unknown[],
@@ -86,11 +138,14 @@ export function connectEnvironment({ id, cwd, start }: Transport): ExecutionEnv 
 		notify?: (change: FileChange) => void,
 	): Promise<T> {
 		ctx.abortSignal?.throwIfAborted();
-		connection ??= connect();
-		const child = connection;
+		lifetime?.throwIfAborted();
+		const target = connected();
+		const child = target instanceof Promise ? await waitForStart(target, ctx.abortSignal) : target;
+		if (connection !== child) throw new Error("Remote worker disconnected while starting.");
 		const id = ++serial;
 		const frame = encodeSshMessage({ id, op, cwd: env.cwd, ...(handle === undefined ? {} : { handle }), args });
 		ctx.abortSignal?.throwIfAborted();
+		lifetime?.throwIfAborted();
 		const { promise, resolve, reject } = Promise.withResolvers<T>();
 		let cancelTimer: ReturnType<typeof setTimeout> | undefined;
 		const abort = () => {
@@ -152,9 +207,15 @@ export function connectEnvironment({ id, cwd, start }: Transport): ExecutionEnv 
 		handle?: number,
 		notify?: (change: FileChange) => void,
 	) {
+		if (handle !== undefined && handle <= disconnectedThrough)
+			return {
+				ok: false,
+				error: new FileError("invalid", "Remote reader disconnected. Reopen it on the new connection."),
+			} as const;
 		try {
 			return await request(op, args, ctx, (reply, id) => readFileResult(op, reply, id), handle, undefined, notify);
 		} catch (error) {
+			if (error instanceof FileError) return { ok: false, error } as const;
 			return {
 				ok: false,
 				error: new FileError(ctx.abortSignal?.aborted ? "aborted" : "unknown", toError(error).message),
@@ -163,13 +224,13 @@ export function connectEnvironment({ id, cwd, start }: Transport): ExecutionEnv 
 	}
 
 	function closer(handle: number, op: "stop" | "close") {
-		const original = connection;
 		let closed = false;
 		return async () => {
 			if (closed) return;
 			closed = true;
 			watchers.delete(handle);
-			if (connection === original) await request(op, [], BACKGROUND_CONTEXT, () => undefined, handle);
+			if (connection && handle > disconnectedThrough)
+				await request(op, [], BACKGROUND_CONTEXT, () => undefined, handle);
 		};
 	}
 
@@ -191,8 +252,12 @@ export function connectEnvironment({ id, cwd, start }: Transport): ExecutionEnv 
 		joinPath: (parts, c) => file("joinPath", [parts], c),
 		pathCaseSensitive: (p, c) => file("pathCaseSensitive", [p], c),
 		readTextFile: (p, c) => file("readTextFile", [p], c),
-		readTextLines: (p, o, c) => file("readTextLines", [p, o], c),
+		async readTextLines(p, o, c) {
+			if (o?.maxLines !== undefined && o.maxLines <= 0) return ok([]);
+			return file("readTextLines", [p, o?.maxLines === Infinity ? undefined : o], c);
+		},
 		readBinaryFile: (p, c) => file("readBinaryFile", [p], c),
+		createFile: (p, v, c) => file("createFile", [p, v], c),
 		writeFile: (p, v, c) => file("writeFile", [p, v], c),
 		appendFile: (p, v, c) => file("appendFile", [p, v], c),
 		truncateFile: (p, v, c) => file("truncateFile", [p, v], c),
@@ -215,7 +280,8 @@ export function connectEnvironment({ id, cwd, start }: Transport): ExecutionEnv 
 				close,
 				info: (ctx) => file("info", [], ctx, h),
 				read: (offset, length, ctx) => file("read", [offset, length], ctx, h),
-				scanLines: (lines, ctx) => file("scanLines", [lines], ctx, h),
+				scanLines: (lines, ctx) =>
+					file("scanLines", [lines.endLine === Infinity ? { startLine: lines.startLine } : lines], ctx, h),
 			})),
 		openDirReader: (p, c) =>
 			open("openDirReader", [p], c, (h, close) => ({ close, next: (max, ctx) => file("next", [max], ctx, h) })),
@@ -232,6 +298,9 @@ export function connectEnvironment({ id, cwd, start }: Transport): ExecutionEnv 
 		},
 		async exec(command, options, ctx) {
 			try {
+				ctx.abortSignal?.throwIfAborted();
+				if (options?.timeout !== undefined && !Number.isFinite(options.timeout))
+					return err(new ExecutionError("timeout", "Expected a finite timeout in seconds."));
 				return await request("exec", [command, options], ctx, readCommandResult, undefined, options?.onOutput);
 			} catch (error) {
 				return err(
@@ -242,8 +311,9 @@ export function connectEnvironment({ id, cwd, start }: Transport): ExecutionEnv 
 			}
 		},
 		async cleanup() {
-			const child = connection;
-			if (!child) return;
+			opening?.abort();
+			const child = connection ?? (await connecting?.catch(() => undefined));
+			if (!child || connection !== child) return;
 			const ended = new Promise<void>((resolve) => child.once("close", () => resolve()));
 			const timer = setTimeout(() => child.kill("SIGKILL"), 3000);
 			child.stdin.end();
@@ -251,5 +321,5 @@ export function connectEnvironment({ id, cwd, start }: Transport): ExecutionEnv 
 			clearTimeout(timer);
 		},
 	};
-	return env;
+	return { env, request };
 }

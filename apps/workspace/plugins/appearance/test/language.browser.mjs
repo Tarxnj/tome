@@ -2,13 +2,13 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@tome/ai";
 import assert from "node:assert/strict";
-import { collectPage, visitPage } from "../../../test/browser/browser-host.mjs";
+import { clickToReload, collectPage, visitPage } from "../../../test/browser/browser-host.mjs";
 
 export async function checkLanguage({ page, server, faux }) {
 	const second = await page.context().newPage();
 	try {
 		await page.addInitScript(() =>
-			Object.defineProperty(navigator, "languages", { value: ["de-DE"], configurable: true }),
+			Object.defineProperty(navigator, "languages", { value: ["it-IT"], configurable: true }),
 		);
 		await page.route(/\/assets\/fr-[^/]+\.js$/, (route) => route.abort(), { times: 1 });
 		await visitPage(page, `${server.url}/settings/appearance`);
@@ -20,6 +20,33 @@ export async function checkLanguage({ page, server, faux }) {
 		assert.equal(await page.locator("html").getAttribute("lang"), "en");
 		await locale.selectOption("en");
 		await page.getByRole("alert").filter({ hasText: "Couldn’t load Français" }).waitFor({ state: "hidden" });
+		await page.route(
+			/\/assets\/de-[^/]+\.js$/,
+			(route) =>
+				route.fulfill({
+					contentType: "application/javascript",
+					body: 'export default {};export const books={pending:{task:"Aufgabe {wrong}"}}',
+				}),
+			{ times: 1 },
+		);
+		await locale.selectOption("de");
+		await page.getByRole("alert").filter({ hasText: "Couldn’t load Deutsch" }).waitFor({ timeout: 3500 });
+		await page.route(
+			/\/assets\/fr-[^/]+\.js$/,
+			(route) =>
+				route.fulfill({
+					contentType: "application/javascript",
+					body: 'export default {"Review {name}":"Vérifier {wrong}"}',
+				}),
+			{ times: 1 },
+		);
+		await locale.selectOption("fr");
+		await page.getByRole("alert").filter({ hasText: "Couldn’t load Français" }).waitFor({ timeout: 3500 });
+		assert.equal(await page.locator("html").getAttribute("lang"), "en");
+		await clickToReload(page, page.getByRole("button", { name: "Reload tome" }));
+		await page.getByRole("heading", { name: "Apparence", exact: true }).waitFor({ timeout: 3500 });
+		await page.getByRole("combobox", { name: "Langue de l’interface" }).selectOption("en");
+		await locale.waitFor();
 		await visitPage(second, `${server.url}/activity`);
 		const filters = second.getByRole("textbox", { name: "Filter activity" });
 		await filters.fill("No results here");

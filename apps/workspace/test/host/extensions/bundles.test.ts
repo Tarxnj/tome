@@ -2,6 +2,7 @@ import { bundleContract, trackedAgent } from "../../../src/extensions/extension-
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { fork } from "node:child_process";
+import { connectHostObjects } from "../../support/host-objects.js";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -612,11 +613,11 @@ it("includes a tool's caller restriction in its worker contract even when declar
 
 it("keeps a live file service active across a rejected update, restart, rollback and removal", async () => {
 	const { Type } = await import("typebox");
-	const { connectObjects, defineObject, openObject, socketChannel } = await import("@tome/spine/objects");
-	const { WebSocket } = await import("ws");
+	const { defineObject, openObject } = await import("@tome/kit/objects");
 	const f = await fixture();
 	const contract = defineObject({
 		name: "summary.live",
+		fields: { version: { value: Type.String() } },
 		version: 1,
 		key: Type.Null(),
 		view: Type.String(),
@@ -625,16 +626,12 @@ it("keeps a live file service active across a rejected update, restart, rollback
 	const install = async (version: string, action: string, duplicate = false) => {
 		await f.offer(
 			version,
-			`const service={contract:${JSON.stringify(contract)},canRead:async()=>true,bind(){return {read:async()=>version,change:async()=>{},close:async()=>{}}}};return {objects:[service${duplicate ? ",service" : ""}]};`,
+			`const service={contract:${JSON.stringify(contract)},canRead:async()=>true,canMember:async(_principal,_key,member)=>member.name==="version",bind(){return {readMember:async()=>version,read:async()=>version,change:async()=>{},close:async()=>{}}}};return {objects:[service${duplicate ? ",service" : ""}]};`,
 		);
 		return f.change(action);
 	};
 	const open = async () => {
-		const socket = new WebSocket(`${f.host.url.replace("http://", "ws://")}/ws/objects`, [
-			`tome-token.${f.host.token}`,
-		]);
-		await once(socket, "open", { signal: AbortSignal.timeout(3000) });
-		const client = connectObjects(socketChannel(socket));
+		const client = await connectHostObjects(f.host);
 		onTestFinished(() => client.close());
 		return openObject(client, contract, null);
 	};
@@ -647,6 +644,19 @@ it("keeps a live file service active across a rejected update, restart, rollback
 	expect(first.ok).toBe(true);
 	let view = await open();
 	expect(view.getSnapshot()).toEqual({ status: "ready", value: "1" });
+	const channel = await connectHostObjects(f.host);
+	try {
+		const ref = await channel.call({
+			op: "observe",
+			type: contract.name,
+			version: 1,
+			key: null,
+			member: { kind: "field", name: "version" },
+		});
+		expect(typeof ref).toBe("string");
+	} finally {
+		channel.close();
+	}
 	expect((await install("2", "update", true)).ok).toBe(false);
 	await view.refresh();
 	expect(view.getSnapshot()).toEqual({ status: "ready", value: "1" });
@@ -662,3 +672,48 @@ it("keeps a live file service active across a rejected update, restart, rollback
 	await expect.poll(() => view.getSnapshot().status).not.toBe("ready");
 	await expect(open()).rejects.toThrow();
 });
+
+it.each(["bundle", "context"])(
+	"checks plain module declarations alongside a %s plugin before switching an idle worker pool",
+	async (kind) => {
+		const dataDir = await mkdtemp(join(tmpdir(), "tome-approval-check-"));
+		const offer = join(dataDir, "guide.mjs");
+		const fixed = join(dataDir, "policy.mjs");
+		await writeFile(fixed, 'export default {name:"policy",approvalPolicy:()=>undefined}');
+		const host = await createTomeServer({
+			port: 0,
+			dataDir,
+			webDistDir: null,
+			sessionWorkers: true,
+			extensionFiles: [fixed],
+			offeredExtensions: [offer],
+		});
+		const url = `${host.url}/api/host-modules`;
+		const headers = { "x-tome-token": host.token, "content-type": "application/json" };
+		async function change(action: string, version: string) {
+			const contents =
+				kind === "bundle"
+					? `bundle:{apiVersion:1, version:"${version}"}`
+					: `tools:[{name:"read_guide", description:"Read guide ${version}",parameters:{type:"object",properties:{}},execute:async()=>({output:[]})}],contextSource:{tool:"read_guide",list:()=>[],read:()=>undefined}`;
+			await writeFile(offer, `export default {name:"guide",${contents}}`);
+			const [{ id, sourceRevision }] = await (await fetch(url, { headers })).json();
+			return fetch(url, { method: "POST", headers, body: JSON.stringify({ action, id, sourceRevision }) });
+		}
+		try {
+			const installed = await change("install", "1");
+			expect(installed.status, await installed.text()).toBe(200);
+			await writeFile(fixed, 'export default {name:"policy"}');
+			expect((await change("update", "2")).status).toBe(400);
+			if (kind === "bundle") expect(host.runtime.views.bundles).toEqual([{ name: "guide", version: "1" }]);
+			else expect(host.runtime.extensionTools).toContain("read_guide");
+			await writeFile(fixed, 'export default {name:"policy",approvalPolicy:()=>undefined}');
+			expect((await change("update", "2")).status).toBe(200);
+			if (kind === "bundle") expect(host.runtime.views.bundles).toEqual([{ name: "guide", version: "2" }]);
+			else expect(host.runtime.extensionTools).toContain("read_guide");
+		} finally {
+			await host.close();
+			await rm(dataDir, { recursive: true, force: true });
+		}
+	},
+	45_000,
+);

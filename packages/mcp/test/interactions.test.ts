@@ -147,7 +147,7 @@ it("limits a server that keeps asking for more exchanges and rejects unsupported
 			: { resultType: "input_required" },
 	);
 	await expect(client.callTool("repeat")).rejects.toThrow(/too many/i);
-	expect(calls.length).toBeLessThanOrEqual(10);
+	expect(calls).toHaveLength(17);
 	await expect(client.callTool("empty")).rejects.toThrow(/Invalid MCP input/);
 });
 it("refreshes routing after an explicit metadata mismatch and retries just once", async () => {
@@ -364,4 +364,237 @@ it("routes unsupported requests before and after initialization without revealin
 it.each([null, { content: [null] }])("rejects invalid remote tool output %j", async (result) => {
 	const { client } = await remote(() => result);
 	await expect(client.callTool("echo")).rejects.toThrow("tools/call");
+});
+
+it("negotiates a custom input method and completes on the sixteenth stateless round", async () => {
+	const method = "survey/pick";
+	const respond = vi.fn(({ page }) => ({ page, choice: "yes" }));
+	const { client, calls } = await remote(
+		({ params }) => {
+			const page = Number(params?.requestState ?? 0);
+			if (page > 0) expect(params?.inputResponses).toEqual({ survey: { page, choice: "yes" } });
+			if (page === 15) return text;
+			return {
+				resultType: "input_required",
+				requestState: String(page + 1),
+				inputRequests: { survey: { method, params: { page: page + 1 } } },
+			};
+		},
+		{
+			clientCapabilities: { extensions: { [extension]: {} } },
+			inputHandlers: { custom: { [method]: { extension, respond } } },
+		},
+	);
+	await expect(client.callTool("survey")).resolves.toEqual(text);
+	expect(respond).toHaveBeenCalledTimes(15);
+	expect(calls).toHaveLength(17);
+});
+it("declines unnegotiated methods before any answer and ignores inherited names", async () => {
+	const answer = vi.fn(() => ({ ok: true }));
+	let method = "survey/pick";
+	const { client, calls } = await remote(() => ({ ...ask, inputRequests: { ...ask.inputRequests, b: { method } } }), {
+		clientCapabilities: { extensions: { "other.test/survey": {} } },
+		inputHandlers: {
+			"roots/list": answer,
+			custom: { "survey/pick": { extension: "other.test/survey", respond: answer } },
+		},
+	});
+	for (method of ["survey/pick", "constructor", "toString", "__proto__"]) {
+		await expect(client.callTool("survey")).rejects.toMatchObject({ code: -32601 });
+	}
+	expect(answer).not.toHaveBeenCalled();
+	expect(calls).toHaveLength(5);
+});
+it("dispatches a negotiated custom request on a session connection", async () => {
+	const [transport, server] = createInMemoryMcpPair();
+	const observed = Promise.withResolvers<unknown>();
+	server.onmessage = (msg) => {
+		if (msg.method === "initialize" && msg.id !== undefined)
+			void server.send({
+				jsonrpc: "2.0",
+				id: msg.id,
+				result: {
+					protocolVersion: "2025-03-26",
+					serverInfo: { name: "cli" },
+					capabilities: discovery.capabilities,
+				},
+			});
+		if (msg.id === "choose") observed.resolve(msg);
+	};
+	const client = new McpClient({
+		transport,
+		clientCapabilities: { extensions: { [extension]: {} } },
+		inputHandlers: {
+			custom: { "survey/pick": { extension, respond: ({ item }, signal) => ({ item, cancelled: signal.aborted }) } },
+		},
+	});
+	onTestFinished(() => client.close());
+	await client.connect();
+	await server.send({ jsonrpc: "2.0", id: "choose", method: "survey/pick", params: { item: 5 } });
+	await expect(observed.promise).resolves.toEqual({
+		jsonrpc: "2.0",
+		id: "choose",
+		result: { item: 5, cancelled: false },
+	});
+});
+
+it("permits a custom method on a trusted peer without declaring a protocol extension", async () => {
+	const { client, calls } = await remote(
+		({ params }) =>
+			params?.inputResponses
+				? text
+				: {
+						resultType: "input_required",
+						inputRequests: { document: { method: "docs/current" } },
+					},
+		{
+			inputHandlers: { custom: { "docs/current": () => ({ id: "guide" }) } },
+		},
+	);
+	await expect(client.callTool("select")).resolves.toEqual(text);
+	expect(calls.at(-1)?.params).toMatchObject({ inputResponses: { document: { id: "guide" } } });
+});
+
+it("withdraws unfinished input before a new handshake can reuse its server request ID", async () => {
+	const [transport, server] = createInMemoryMcpPair();
+	const waiting = Promise.withResolvers<AbortSignal>();
+	const reply = Promise.withResolvers<Record<string, unknown>>();
+	const received: unknown[] = [];
+	server.onmessage = (message) => {
+		if (message.method === "initialize" && message.id !== undefined)
+			void server.send({
+				jsonrpc: "2.0",
+				id: message.id,
+				result: { protocolVersion: "2025-03-26", serverInfo: { name: "cli" }, capabilities: {} },
+			});
+		if (message.method === undefined) received.push(message.result);
+	};
+	const client = new McpClient({
+		transport,
+		inputHandlers: {
+			"roots/list": (_, signal) => {
+				waiting.resolve(signal);
+				return reply.promise;
+			},
+			"elicitation/create": () => ({ action: "decline" }),
+		},
+	});
+	onTestFinished(() => client.close());
+	await client.connect();
+	await server.send({ jsonrpc: "2.0", id: 7, method: "roots/list" });
+	const signal = await waiting.promise;
+	await client.connect();
+	await server.send({ jsonrpc: "2.0", id: 7, method: "elicitation/create" });
+	reply.resolve(selected);
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	expect(received).toEqual([{ action: "decline" }]);
+	expect(signal.aborted).toBe(true);
+});
+
+it("ends an outstanding stateless exchange when the client reconnects", async () => {
+	const waiting = Promise.withResolvers<AbortSignal>();
+	const reply = Promise.withResolvers<Record<string, unknown>>();
+	const { client, calls } = await remote(({ params }) => (params?.inputResponses ? text : ask), {
+		inputHandlers: {
+			"roots/list": (_, signal) => {
+				waiting.resolve(signal);
+				return reply.promise;
+			},
+		},
+	});
+	const old = client.callTool("review").catch((error: unknown) => error);
+	const signal = await waiting.promise;
+	await client.connect();
+	reply.resolve(selected);
+	expect(await old).toBeInstanceOf(Error);
+	expect(signal.aborted).toBe(true);
+	expect(calls.map((call) => call.method)).toEqual(["server/discover", "tools/call", "server/discover"]);
+});
+
+it("drops obsolete HTTP parameter routes when reconnecting to a stateless server", async () => {
+	const routed: (string | null)[] = [];
+	const { client } = await remote(({ method }, headers) => {
+		if (method === "tools/list")
+			return {
+				tools: [
+					{ name: "find", inputSchema: { properties: { scope: { type: "string", "x-mcp-header": "scope" } } } },
+				],
+			};
+		routed.push(headers.get("mcp-param-scope"));
+		return text;
+	});
+	await client.listTools();
+	await client.callTool("find", { scope: "first" });
+	await client.connect();
+	await client.callTool("find", { scope: "second" });
+	expect(routed).toEqual(["first", null]);
+});
+
+it("releases the old HTTP session before negotiating a replacement without stale headers", async () => {
+	const observed: unknown[] = [];
+	const transport = new HttpMcpTransport({
+		url: "https://example.test",
+		fetch: async (_url, init) => {
+			const headers = new Headers(init?.headers);
+			const message = JSON.parse(String(init?.body ?? "{}"));
+			observed.push([
+				message.method ?? init?.method,
+				headers.get("mcp-session-id"),
+				headers.get("mcp-protocol-version"),
+			]);
+			if (message.method !== "initialize") return new Response(null, { status: 204 });
+			return Response.json(
+				{
+					jsonrpc: "2.0",
+					id: message.id,
+					result: { protocolVersion: "1", serverInfo: { name: "Docs" }, capabilities: {} },
+				},
+				{ headers: { "mcp-session-id": observed.length === 1 ? "first" : "second" } },
+			);
+		},
+	});
+	const client = new McpClient({ transport });
+	onTestFinished(() => client.close());
+	await client.connect();
+	await client.connect();
+	expect(observed).toEqual([
+		["initialize", null, null],
+		["notifications/initialized", "first", "1"],
+		["DELETE", "first", "1"],
+		["initialize", null, null],
+		["notifications/initialized", "second", "1"],
+	]);
+	expect(client.connected).toBe(true);
+});
+
+it("stops catalog pagination when a new session opens between pages", async () => {
+	const [transport, server] = createInMemoryMcpPair();
+	const client = new McpClient({ transport });
+	onTestFinished(() => client.close());
+	const cursors: unknown[] = [];
+	const connected = Promise.withResolvers<unknown>();
+	server.onmessage = async (message) => {
+		if (message.id === undefined) return;
+		if (message.method === "initialize")
+			return server.send({
+				jsonrpc: "2.0",
+				id: message.id,
+				result: { protocolVersion: "2025-03-26", serverInfo: { name: "Books" }, capabilities: { tools: {} } },
+			});
+		if (message.method === "tools/list") {
+			const cursor = message.params?.cursor;
+			cursors.push(cursor);
+			await server.send({
+				jsonrpc: "2.0",
+				id: message.id,
+				result: { tools: [], ...(cursor === undefined && { nextCursor: "page-two" }) },
+			});
+			if (cursor === undefined) connected.resolve(client.connect());
+		}
+	};
+	await client.connect();
+	const catalog = client.listTools().catch((error: unknown) => error);
+	await connected.promise;
+	expect(cursors).toEqual([undefined]);
+	expect(await catalog).toMatchObject({ message: "MCP session replaced" });
 });

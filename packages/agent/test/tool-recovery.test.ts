@@ -3,7 +3,7 @@ import { expectPresent } from "../../../test/expect-present.ts";
 import assert from "node:assert/strict";
 import { createModels, fauxAssistantMessage, fauxProvider, fauxToolCall, Type } from "@tome/ai";
 import { parseToolCallArguments } from "@tome/ai/utils/json-parse";
-import { BACKGROUND_CONTEXT, withAbortSignal } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT, withAbortSignal } from "@tome/kit/context";
 import { describe, expect, it, vi } from "vitest";
 import {
 	createRuntime,

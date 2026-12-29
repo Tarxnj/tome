@@ -39,3 +39,4 @@ export default {
 	...tasks,
 	...workspace,
 };
+export { default as books } from "./fr/books.js";

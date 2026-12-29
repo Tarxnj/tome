@@ -56,6 +56,25 @@ const slowSafeTool = defineTool({
 	},
 });
 
+if (mode === "session-queue") {
+	const queue = await openNodeSqliteEngine(dbPath, { worker: false });
+	queue.register({
+		workflows: [
+			{
+				name: "work",
+				async run(_ctx, input) {
+					return input;
+				},
+			},
+		],
+		activities: {},
+	});
+	const session = await queue.openRunSession("screen");
+	await session.startRun({ runId: "preview", workflow: "work", input: "preview" });
+	await queue.startRun({ runId: "publish", workflow: "work", input: "publish" });
+	crashWorker();
+}
+
 const store = await openNodeSqliteStore(dbPath);
 const engine = await openNodeSqliteEngine(dbPath, {
 	leaseMs: mode === "start-handoff" ? 60_000 : 500,

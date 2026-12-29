@@ -18,7 +18,7 @@ import {
 	type StartRunOptions,
 	type WorkflowDefinition,
 } from "@tome/core/engine";
-import { type SqliteExecutor, sqliteDatabaseIdentity } from "@tome/spine/sqlite";
+import { type SqliteExecutor, sqliteDatabaseIdentity } from "@tome/kit/sqlite";
 import type { MigrateRunOptions } from "./engine-api.ts";
 
 export async function migrateRun(host: SqliteEngineHost, runId: string, options: MigrateRunOptions): Promise<boolean> {
@@ -145,6 +145,7 @@ export async function admitRun<I extends EngineJsonValue>(
 	sql: SqliteExecutor,
 	options: StartRunOptions<I>,
 	owner?: RunRow,
+	sessionName?: string,
 ): Promise<boolean> {
 	if (host.isClosing()) throw new Error("Engine is closed");
 	if (await sql.get(`SELECT 1 FROM ${host.prefix}runs WHERE run_id = ?`, options.runId)) return false;
@@ -163,7 +164,15 @@ export async function admitRun<I extends EngineJsonValue>(
 			(owner.completion_json !== null &&
 				cancelsOwnedChildren(owner, decodeCandidateOutcome(owner.completion_json))));
 	const reason = cancelling ? (owner.cancel_reason ?? "Owner run ended") : null;
-	return insertRun(host, sql, options, def, now, owner ? { row: owner, policy: "cancel", reason } : undefined);
+	return insertRun(
+		host,
+		sql,
+		options,
+		def,
+		now,
+		owner ? { row: owner, policy: "cancel", reason } : undefined,
+		sessionName,
+	);
 }
 
 export async function insertRun(
@@ -173,14 +182,15 @@ export async function insertRun(
 	def: WorkflowDefinition,
 	now: number,
 	parent?: { row: RunRow; policy: "cancel" | "abandon"; reason?: string | null },
+	sessionName?: string,
 ) {
 	const reason = parent?.reason ?? null;
 	const cancelling = reason !== null;
 	const changes = await sql.runCounted(
 		`INSERT OR IGNORE INTO ${host.prefix}runs (
 				run_id, workflow, version, concurrency_key, status, input_json, trace_json, supervision,
-				signal_schemas_json, definition_revision, cancel_requested, created_at, updated_at, parent_run_id, parent_close_policy, cancel_reason, completion_json
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				signal_schemas_json, definition_revision, cancel_requested, created_at, updated_at, parent_run_id, parent_close_policy, cancel_reason, completion_json, session_name
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		options.runId,
 		options.workflow,
 		def.version ?? 1,
@@ -198,6 +208,7 @@ export async function insertRun(
 		parent?.policy ?? null,
 		reason,
 		cancelling ? JSON.stringify({ status: "cancelled", reason }) : null,
+		sessionName ?? null,
 	);
 	if (changes === 0) {
 		if (await sql.get(`SELECT 1 FROM ${host.prefix}runs WHERE run_id = ?`, options.runId)) return false;
@@ -250,9 +261,9 @@ export async function requeueFailedRun(
 			);
 		}
 		await tx.run(`DELETE FROM ${host.prefix}step_attempts WHERE run_id = ?`, runId);
-		await tx.run(
+		const requeued = await tx.runCounted(
 			`UPDATE ${host.prefix}runs
-				 SET status = 'queued', output_json = NULL, error_json = NULL, completion_json = NULL,
+				 SET status = 'queued', output_json = NULL, error_json = NULL, completion_json = NULL, session_name = NULL,
 				     reclaim_count = 0, concurrency_acquired = 0,
 				     cancel_requested = 0, cancel_reason = NULL,
 				     lease_owner = NULL, lease_expires_at = NULL,
@@ -262,6 +273,7 @@ export async function requeueFailedRun(
 			now,
 			runId,
 		);
+		if (!requeued) throw new Error("Could not requeue run");
 		await host.beforeStartTx(tx, runId, row.workflow, row.parent_run_id ?? undefined, true);
 		return true;
 	});

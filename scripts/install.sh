@@ -27,6 +27,14 @@ install_tome() {
                     echo 'See https://github.com/Tarxnj/tome/blob/main/apps/workspace/docs/desktop-and-cli.md#prerequisites-linux or use sh -s -- --web for the browser workspace.' >&2
                     return 1
                 }
+            elif [ "$(uname -s)" = Darwin ]; then
+                command -v cargo >/dev/null && command -v rustc >/dev/null && xcrun --find clang >/dev/null || {
+                    echo 'macOS desktop builds need Rust, Cargo and Xcode Command Line Tools. Use --web for the browser workspace.' >&2
+                    return 1
+                }
+            else
+                echo 'Use the Windows installer in PowerShell or a Linux or macOS host.' >&2
+                return 1
             fi ;;
         1:--web) ;;
         *) echo 'Usage: install.sh [--web]' >&2; return 1 ;;

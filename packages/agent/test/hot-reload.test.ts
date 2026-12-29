@@ -12,6 +12,7 @@ import {
 	requireConversation,
 	createRegistry,
 	createRuntime,
+	describePrompt,
 	defineAgent,
 	defineExtension,
 	defineTool,
@@ -31,6 +32,36 @@ afterEach(() => {
 });
 
 describe("Extension and agent hot reload", () => {
+	it("keeps prompt attribution with each agent when two extensions share registrations", () => {
+		const registry = createRegistry();
+		const tool = defineTool({
+			name: "lookup",
+			description: "Look up a title",
+			parameters: Type.Object({}),
+			async execute() {
+				return { output: [] };
+			},
+		});
+		const common = { tools: [tool], sections: [section("banner", () => "Library")] };
+		registry.install({ name: "local", ...common });
+		const original = resolveAgent({}, registry.snapshot());
+		registry.reload([{ name: "remote", ...common }], { replaceAll: true });
+		const current = resolveAgent({}, registry.snapshot());
+		for (const [agent, extension] of [
+			[original, "local"],
+			[current, "remote"],
+		] as const) {
+			const prompt = describePrompt(
+				[{ role: "system", content: "", timestamp: 0, sections: { banner: "Library" }, toolsAdded: [tool] }],
+				agent,
+			);
+			expect(prompt).toMatchObject({
+				sections: [{ key: "banner", extension }],
+				tools: [{ name: "lookup", extension }],
+			});
+		}
+	});
+
 	it("serializes changes requested inside the loader and only publishes the newest revision last", async () => {
 		const registry = createRegistry();
 		const published: string[] = [];

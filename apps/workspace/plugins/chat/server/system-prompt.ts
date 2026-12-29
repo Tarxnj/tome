@@ -1,6 +1,5 @@
-import { onMachine, remoteRoot } from "../../execution/server/remote-workspace.js";
+import { onMachine } from "../../execution/server/remote-workspace.js";
 import { assignedMachines } from "../../execution/server/machine-work.js";
-import { machines } from "../../execution/server/machines.js";
 import { defineExtension, type PromptInput, type ToolRegistration } from "@tome/agent";
 import { approvalLabels, isCommandTool, type BootstrapData } from "@tome/shared";
 import { appVersion } from "../../../src/app-paths.js";
@@ -55,15 +54,15 @@ export function createCoreExtension(host: ExtensionHost) {
 		]);
 		if (!agent) return undefined;
 		const tools = input.agent.tools.map((tool) => tool.name);
-		const assigned = onMachine(agent, ctx.machine);
+		const assigned = onMachine(host.db, agent, ctx.machine);
 		const choices =
 			tools.includes("spawn_subagent") && tools.includes("remote_command") && !assigned.projectMachine
-				? await assignedMachines(host.db, agent.id, [...machines().keys()])
+				? await assignedMachines(host.db, agent.id, [...host.db.ssh.targets().keys()])
 				: [];
 		let instructions =
 			agentInstructions(agent, assigned, ctx, tools, !!host.preview) +
 			(choices.length ? `\nConfigured helper machines: ${choices.join(", ")}. Set machine on spawn_subagent.` : "") +
-			(assigned.projectMachine && remoteRoot(assigned.projectMachine)
+			(assigned.projectMachine && host.db.ssh.root(assigned.projectMachine)
 				? `\nAll file tools and bash use the remote workspace on ${assigned.projectMachine}.`
 				: "");
 		if (tools.includes("lookup_docs"))

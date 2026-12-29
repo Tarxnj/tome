@@ -108,3 +108,23 @@ it.each(["finish", "cancel"])("tracks one manual compaction per chat through %s"
 		ws.close();
 	}
 });
+
+it("does not start a manual model request while the selected profile is paused", async () => {
+	const { server, faux, api } = await startServer();
+	const profile = await server.db.createProfile({ name: "Reports" });
+	const project = await server.db.createProject({ name: "News", projectMachine: "" });
+	const chat = await server.runtime.createChannel({ agentId: project.id, profileId: profile.id });
+	await server.runtime.store.appendEntries(conversationId(chat.runtimeConversationId), [
+		{ kind: UserEntry.kind, model: [{ role: "user", content: "Remember June.", timestamp: 1 }] },
+		{ kind: AssistantEntry.kind, model: [fauxAssistantMessage("past reports ".repeat(9000))] },
+	]);
+	const report = vi.fn(() => fauxAssistantMessage("Ready for June."));
+	faux.setResponses([report]);
+	const compact = () => api(`/api/channels/${chat.id}/compact`, { method: "POST", body: "{}" });
+	await server.db.updateAgent(profile.id, { paused: true });
+	expect((await compact()).status).toBe(409);
+	expect(report).not.toHaveBeenCalled();
+	await server.db.updateAgent(profile.id, { paused: false });
+	expect((await compact()).data).toMatchObject({ status: "compacted" });
+	expect(report).toHaveBeenCalledOnce();
+});

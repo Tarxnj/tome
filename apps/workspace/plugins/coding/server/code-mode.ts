@@ -1,3 +1,4 @@
+import type { TomeDb } from "../../../src/storage/database.js";
 import { type Extension, wrapSection } from "@tome/agent";
 import { commandTools } from "@tome/shared";
 import { createCodemodeExtension } from "@tome/tools";
@@ -10,6 +11,8 @@ const direct = new Set([
 	...commandTools,
 	"spawn_subagent",
 	"search_history",
+	"git_review",
+	"widget_action",
 	"lookup_docs",
 	"codemode",
 ]);
@@ -25,9 +28,13 @@ function scriptMenu(tools: Names, callable: Names) {
 	return { names, exposed: (tool: { name: string }) => !scripted.has(tool.name) };
 }
 
-export function codeMode(): Extension {
+export function codeMode(db: Pick<TomeDb, "getSettings">): Extension {
 	const extension = createCodemodeExtension({
 		models: false,
+		async getLimits() {
+			const { codeSeconds, codeMemoryMiB } = await db.getSettings();
+			return { timeoutMs: codeSeconds * 1000, memoryLimitBytes: codeMemoryMiB * 1024 * 1024 };
+		},
 		inlineBudget: 0,
 		includeDetails: [
 			"send_file",

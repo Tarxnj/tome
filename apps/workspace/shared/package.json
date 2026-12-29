@@ -18,7 +18,7 @@
 	},
 	"dependencies": {
 		"@tome/mcp": "0.0.1",
-		"@tome/spine": "0.0.1",
+		"@tome/kit": "0.0.1",
 		"typebox": "1.4.9"
 	}
 }

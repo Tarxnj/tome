@@ -12,8 +12,8 @@ import {
 	type EndpointModel,
 	type EndpointModels,
 } from "@tome/shared";
-import { HttpError } from "@tome/spine/http";
-import { isRecord } from "@tome/spine/json";
+import { HttpError } from "@tome/kit/http";
+import { isRecord } from "@tome/kit/json";
 import type { SecretBox } from "../../../src/security.js";
 import type { CustomProviderRecord } from "./custom-provider-store.js";
 

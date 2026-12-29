@@ -1,10 +1,10 @@
-import { cloneJson, parseJson } from "@tome/spine/json";
+import { cloneJson, parseJson } from "@tome/kit/json";
 import { insertRun } from "./run-admission.ts";
 import { createStep } from "./execute-step.ts";
-import { assertNoWaitCycle } from "./child-waits.ts";
+import { findWaitCycle } from "./child-waits.ts";
 import { takeSignal } from "./signal-delivery.ts";
 import { applyRunMigration, InvalidWorkflowMigration } from "./run-migration.ts";
-import { runCleanup, scheduleDeadline } from "@tome/spine/platform";
+import { runCleanup, scheduleDeadline } from "@tome/kit/platform";
 import {
 	EngineShutdownError,
 	LeaseLostError,
@@ -17,6 +17,7 @@ import {
 	snapshotSignalWait,
 	readTrace,
 	SignalValidationError,
+	WaitCycleError,
 	decodeRunOutcome,
 	snapshotRunOptions,
 	selectWorkflowVersion,
@@ -32,7 +33,7 @@ import {
 	type SignalWake,
 	type WorkflowContext,
 } from "@tome/core/engine";
-import type { SqliteExecutor } from "@tome/spine/sqlite";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
 import type { JournalRow, RunRow } from "./engine-records.ts";
 import { EngineInfrastructureError, type SuspendReason } from "./suspension-reason.ts";
 import type { ActiveExecution, ExecutionHost } from "./run-host.ts";
@@ -267,6 +268,11 @@ export async function executeRun(host: ExecutionHost, row: RunRow, exec: ActiveE
 		const error = new EngineInfrastructureError(cause);
 		abortPassInfra(error);
 		throw error;
+	};
+
+	const assertNoWaitCycle = async (runIds: readonly string[]) => {
+		const target = await findWaitCycle(host.db, host.prefix, row.run_id, runIds).catch(storageFailure);
+		if (target !== undefined) throw new WaitCycleError(row.run_id, target);
 	};
 
 	const readJournal = async (jk: string): Promise<JournalRow | undefined> => {
@@ -610,10 +616,10 @@ export async function executeRun(host: ExecutionHost, row: RunRow, exec: ActiveE
 					if (!target) throw new Error(`Unknown run: ${targetRunId}`);
 					const targetOutcome = decodeRunOutcome<R>(target);
 					if (targetOutcome) {
-						await writeJournal(jk, "wait_child", "ok", targetOutcome);
-						return targetOutcome;
+						const saved = await writeJournal(jk, "wait_child", "ok", targetOutcome);
+						return readChildOutcome<R>(parseJson(saved.value_json));
 					}
-					await assertNoWaitCycle(host.db, host.prefix, row.run_id, [targetRunId]);
+					await assertNoWaitCycle([targetRunId]);
 					return parkOp(
 						{
 							kind: "child",
@@ -674,7 +680,7 @@ export async function executeRun(host: ExecutionHost, row: RunRow, exec: ActiveE
 					}
 					ensurePassActive();
 					currentSignal().throwIfAborted();
-					await assertNoWaitCycle(host.db, host.prefix, row.run_id, runIds);
+					await assertNoWaitCycle(runIds);
 					const nonCancellable = currentSignal() !== passController.signal;
 					for (const runId of restRunIds) {
 						suspensions.push({ kind: "child", targetRunId: runId, stepKey: jk, nonCancellable });

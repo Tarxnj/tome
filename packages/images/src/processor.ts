@@ -1,6 +1,11 @@
 import type { Api, Model } from "@tome/ai/types";
 
-export type ImageLimits = { readonly maxWidth: number; readonly maxHeight: number; readonly maxBytes: number };
+export type ImageLimits = {
+	readonly maxWidth: number;
+	readonly maxHeight: number;
+	readonly maxBytes: number;
+	readonly jpegQuality?: number;
+};
 export const DEFAULT_IMAGE_LIMITS: ImageLimits = { maxWidth: 2000, maxHeight: 2000, maxBytes: 4.5 * 1024 * 1024 };
 export function imageLimits(model: Model<Api> | undefined): ImageLimits {
 	const selected = model?.inputLimits?.images?.resize;
@@ -8,6 +13,7 @@ export function imageLimits(model: Model<Api> | undefined): ImageLimits {
 		maxWidth: selected?.maxWidth ?? DEFAULT_IMAGE_LIMITS.maxWidth,
 		maxHeight: selected?.maxHeight ?? DEFAULT_IMAGE_LIMITS.maxHeight,
 		maxBytes: selected?.maxBytes ?? DEFAULT_IMAGE_LIMITS.maxBytes,
+		...(selected?.jpegQuality !== undefined && { jpegQuality: selected.jpegQuality }),
 	};
 }
 export type PreparedImage = {

@@ -1,112 +1,42 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { PendingWorkSchema, type PendingTask, type PendingWait } from "@tome/shared";
+import { PendingWorkSchema, type PendingTask, type TaskPage, type PendingWait } from "@tome/shared";
 import { Button } from "@/components/ui/primitives";
+import { formatBytes } from "@/lib/display-format";
 import { requestData } from "@/lib/http-client";
-import { useMessages } from "@/lib/language";
+import { useLabels, usePluginMessages } from "@/lib/language";
 
-const catalog = {
-	language: "en",
-	messages: {
-		title: "Live chat tasks",
-		loading: "Loading tasks…",
-		error: "Task inspection unavailable.",
-		retry: "Retry tasks",
-		refresh: "Refresh tasks",
-		empty: "No active chat tasks.",
-		task: "Task #{id}",
-		chat: "Chat {id}",
-		open: "Open chat",
-		checked: "Checked {time}",
-		hint: "Updates every 2 seconds. Expand a task and select a dependency to see what’s holding it up.",
-		limited: "Some tasks or dependencies are omitted to keep this view small.",
-		queued: "Queued",
-		running: "Running",
-		suspended: "Suspended",
-		completing: "Finishing",
-		approval: "Needs approval",
-		signal: "Waiting for a signal",
-		timer: "Waiting for a timer",
-		children: "Waiting for tasks",
-		retryWait: "Waiting to retry",
-		worker: "Waiting for a compatible worker",
-		capacity: "Waiting for capacity",
-		unknown: "Wait reason unavailable",
-		profile: "Profile",
-		workspace: "Workspace",
-		childWait: "Child task",
-		state: "Status",
-		parent: "Parent task",
-		child: "Child tasks",
-		dependencies: "Waiting on tasks",
-		step: "Waiting step",
-		saved: "Last saved step",
-		changed: "Task updated",
-		deadline: "Signal deadline {time}",
-		wake: "Timer at {time}",
-		retryAt: "Retry at {time}",
-	},
-	translations: {
-		fr: {
-			title: "Tâches en cours",
-			loading: "Chargement des tâches…",
-			error: "Inspection des tâches indisponible.",
-			retry: "Réessayer les tâches",
-			refresh: "Actualiser les tâches",
-			empty: "Aucune tâche de discussion en cours.",
-			task: "Tâche nº {id}",
-			chat: "Discussion {id}",
-			open: "Ouvrir la discussion",
-			checked: "Vérifié à {time}",
-			hint: "Actualisation toutes les 2 secondes. Développez une tâche et sélectionnez une dépendance pour examiner le blocage.",
-			limited: "Certaines tâches ou dépendances sont omises pour limiter la taille de cette vue.",
-			queued: "En file",
-			running: "En cours",
-			suspended: "En pause",
-			completing: "Finalisation",
-			approval: "Approbation requise",
-			signal: "En attente d’un signal",
-			timer: "En attente d’une minuterie",
-			children: "En attente de tâches",
-			retryWait: "Nouvelle tentative en attente",
-			worker: "En attente d’un processus compatible",
-			capacity: "En attente de capacité",
-			unknown: "Motif d’attente indisponible",
-			profile: "Profil",
-			workspace: "Espace de travail",
-			childWait: "Tâche enfant",
-			state: "État",
-			parent: "Tâche parente",
-			child: "Tâches enfants",
-			dependencies: "Tâches attendues",
-			step: "Étape en attente",
-			saved: "Dernière étape enregistrée",
-			changed: "Tâche mise à jour",
-			deadline: "Échéance du signal : {time}",
-			wake: "Minuterie : {time}",
-			retryAt: "Nouvelle tentative : {time}",
-		},
-	},
-} as const;
-
-function TaskList({ tasks }: { tasks: PendingTask[] }) {
+function TaskList({
+	tasks,
+	inspect,
+	focus,
+}: {
+	tasks: PendingTask[];
+	inspect: (target: TaskPage) => void;
+	focus: string | undefined;
+}) {
 	const prefix = useId();
-	const { text, locale } = useMessages(catalog);
+	const t = useLabels();
+	const { text, locale } = usePluginMessages("pending");
 	const clock = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "medium" });
 	const reason = (wait: PendingWait) => text(wait.kind === "retry" ? "retryWait" : wait.kind);
 	const status = (task: PendingTask) => (task.waits[0] ? reason(task.waits[0]) : text(task.status));
 	const byId = new Map(tasks.map((task) => [task.id, task]));
 	function related(id: string, child = false) {
 		const target = byId.get(id);
-		if (!target) return null;
+
 		const control = prefix + id;
 		return (
 			<button
 				type="button"
 				key={id}
-				aria-controls={control}
-				className="flex min-h-9 w-full flex-wrap items-center gap-x-2 rounded-md px-2 py-1 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+				aria-controls={target ? control : undefined}
+				className="flex min-h-9 w-full flex-wrap items-center gap-x-2 rounded-md px-2 py-1 text-start hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
 				onClick={() => {
+					if (!target) {
+						inspect({ focus: id });
+						return;
+					}
 					const panel = document.getElementById(control);
 					if (panel instanceof HTMLDetailsElement) {
 						panel.open = true;
@@ -116,7 +46,7 @@ function TaskList({ tasks }: { tasks: PendingTask[] }) {
 					}
 				}}
 			>
-				<span className="underline underline-offset-4">{status(target)}</span>
+				<span className="underline underline-offset-4">{target ? status(target) : text("view")}</span>
 				<span className="font-mono text-muted-foreground">
 					{child && `${text("childWait")} `}#{id}
 				</span>
@@ -129,10 +59,11 @@ function TaskList({ tasks }: { tasks: PendingTask[] }) {
 			className="max-h-96 min-w-0 overflow-y-auto divide-y divide-border rounded-md border border-border bg-card"
 		>
 			{tasks.map((task) => {
+				const nextWait = task.nextWait;
 				const otherChildren = task.children.filter((id) => !task.dependencies.includes(id));
 				return (
 					<li key={task.id} className="min-w-0">
-						<details id={prefix + task.id}>
+						<details id={prefix + task.id} open={task.id === focus || undefined}>
 							<summary className="cursor-pointer py-3 px-2 focus-visible:outline-2 focus-visible:outline-ring [overflow-wrap:anywhere]">
 								<span className={task.waits[0]?.kind === "approval" ? "text-warning" : "font-medium"}>
 									{status(task)}
@@ -174,6 +105,29 @@ function TaskList({ tasks }: { tasks: PendingTask[] }) {
 											<dd className="font-mono">#{task.lastStep}</dd>
 										</>
 									)}
+									<dt>{text("totalSteps")}</dt>
+									<dd>
+										{task.steps.toLocaleString(locale)}
+										{task.lastActivity && ` · ${t(task.lastActivity)}`}
+									</dd>
+									{task.startedAt !== undefined && (
+										<>
+											<dt>{text("created")}</dt>
+											<dd>{clock.format(task.startedAt)}</dd>
+										</>
+									)}
+									{task.leaseUntil !== undefined && (
+										<>
+											<dt>{text("lease")}</dt>
+											<dd>{clock.format(task.leaseUntil)}</dd>
+										</>
+									)}
+									{!!task.reclaims && (
+										<>
+											<dt>{text("reclaims")}</dt>
+											<dd>{task.reclaims.toLocaleString(locale)}</dd>
+										</>
+									)}
 									<dt>{text("changed")}</dt>
 									<dd>
 										<time dateTime={new Date(task.updatedAt).toISOString()}>
@@ -181,10 +135,19 @@ function TaskList({ tasks }: { tasks: PendingTask[] }) {
 										</time>
 									</dd>
 								</dl>
+								{task.hasMoreLinks && (
+									<Button
+										variant="outline"
+										className="justify-self-start"
+										onClick={() => inspect({ related: task.id })}
+									>
+										{text("links")}
+									</Button>
+								)}
 								{task.waits.map((wait, index) => (
 									<div
 										key={`${wait.kind}-${wait.step ?? index}`}
-										className="border-l-2 border-border pl-3 [overflow-wrap:anywhere]"
+										className="border-s-2 border-border ps-3 [overflow-wrap:anywhere]"
 									>
 										<p className="font-medium">{reason(wait)}</p>
 										{wait.step && (
@@ -210,6 +173,15 @@ function TaskList({ tasks }: { tasks: PendingTask[] }) {
 										)}
 									</div>
 								))}
+								{nextWait && (
+									<Button
+										variant="outline"
+										className="justify-self-start"
+										onClick={() => inspect({ focus: task.id, waitFrom: nextWait })}
+									>
+										{text("moreWaits")}
+									</Button>
+								)}
 								<a
 									href={`/channel/${encodeURIComponent(task.channelId)}`}
 									className="w-fit rounded-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
@@ -226,14 +198,20 @@ function TaskList({ tasks }: { tasks: PendingTask[] }) {
 }
 
 export function PendingWorkView() {
-	const { text, locale } = useMessages(catalog);
+	const { text, locale } = usePluginMessages("pending");
+	const [trail, setTrail] = useState<TaskPage[]>([]);
+	const page = trail.at(-1) ?? {};
+	const inspect = (next: TaskPage) => setTrail((previous) => [...previous, next]);
+	const params = new URLSearchParams(page);
 	const query = useQuery({
-		queryKey: ["pending-work"],
-		queryFn: ({ signal }) => requestData(PendingWorkSchema, "/api/diagnostics/tasks", { signal }),
+		queryKey: ["pending-work", page],
+		queryFn: ({ signal }) =>
+			requestData(PendingWorkSchema, `/api/diagnostics/tasks${params.size ? `?${params}` : ""}`, { signal }),
 		gcTime: 0,
 		retry: false,
 		refetchInterval: 2000,
 	});
+	const { summary, nextAfter } = query.data ?? {};
 	return (
 		<section aria-label={text("title")} className="mt-4 grid min-w-0 gap-2 border-t border-border pt-4" lang={locale}>
 			<div className="flex flex-wrap items-center justify-between gap-2">
@@ -243,6 +221,36 @@ export function PendingWorkView() {
 				</Button>
 			</div>
 			<p className="text-xs text-muted-foreground">{text("hint")}</p>
+			{summary && (
+				<dl aria-label={text("overview")} className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-3">
+					{(["running", "queued", "suspended", "completing", "database", "wal"] as const).map((key) => {
+						const value =
+							key === "database" ? summary.databaseBytes : key === "wal" ? summary.walBytes : summary[key];
+						return (
+							value !== undefined && (
+								<div key={key} className="flex min-w-0 flex-wrap justify-between gap-x-1">
+									<dt className="text-muted-foreground">{text(key)}</dt>
+									<dd className="tabular-nums">
+										{key === "database" || key === "wal" ? formatBytes(value) : value.toLocaleString(locale)}
+									</dd>
+								</div>
+							)
+						);
+					})}
+				</dl>
+			)}
+			{!!trail.length && (
+				<div className="flex flex-wrap gap-2">
+					<Button variant="outline" onClick={() => setTrail((items) => items.slice(0, -1))}>
+						{text("back")}
+					</Button>
+					{trail.length > 1 && (
+						<Button variant="outline" onClick={() => setTrail([])}>
+							{text("all")}
+						</Button>
+					)}
+				</div>
+			)}
 			{query.isError ? (
 				<p role="alert">{text("error")}</p>
 			) : !query.data ? (
@@ -251,12 +259,21 @@ export function PendingWorkView() {
 				<>
 					{!query.data.tasks.length ? (
 						<p role="status" className="text-xs text-muted-foreground">
-							{text("empty")}
+							{text(page.focus ? "closed" : trail.length ? "none" : "empty")}
 						</p>
 					) : (
-						<TaskList tasks={query.data.tasks} />
+						<TaskList tasks={query.data.tasks} inspect={inspect} focus={page.focus} />
 					)}
-					{query.data.truncated && (
+					{nextAfter && (
+						<Button
+							variant="outline"
+							className="justify-self-start"
+							onClick={() => inspect({ ...page, after: nextAfter })}
+						>
+							{text("next")}
+						</Button>
+					)}
+					{query.data.truncated && !nextAfter && (
 						<p role="status" className="text-xs text-muted-foreground">
 							{text("limited")}
 						</p>

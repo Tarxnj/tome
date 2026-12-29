@@ -122,12 +122,22 @@ export function suspendRun(
 		}
 
 		for (const wait of childWaits) {
-			await tx.run(
+			const inserted = await tx.runCounted(
 				`INSERT OR IGNORE INTO ${prefix}waiters (target_run_id, waiter_run_id, step_key) VALUES (?, ?, ?)`,
 				wait.targetRunId,
 				runId,
 				wait.stepKey,
 			);
+			if (
+				!inserted &&
+				!(await tx.get(
+					`SELECT 1 FROM ${prefix}waiters WHERE target_run_id = ? AND waiter_run_id = ? AND step_key = ?`,
+					wait.targetRunId,
+					runId,
+					wait.stepKey,
+				))
+			)
+				throw new Error("Could not register child wait");
 		}
 
 		if (activeSignalStepKeys.size === 0) {

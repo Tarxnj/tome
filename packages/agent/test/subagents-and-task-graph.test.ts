@@ -1,6 +1,6 @@
 import { assertPresent, expectPresent } from "../../../test/expect-present.ts";
 import { strict as assert } from "node:assert";
-import { BACKGROUND_CONTEXT, withAbortSignal } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT, withAbortSignal } from "@tome/kit/context";
 import {
 	contentText,
 	createModels,

@@ -1,4 +1,4 @@
-import { useLabels } from "@/lib/language";
+import { useLanguage } from "@/lib/language";
 import { UsageReportSchema, type UsageReport } from "@tome/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -15,7 +15,7 @@ const groups = [
 ] as const;
 
 function Spending({ rows }: { rows: UsageReport["workspace"] }) {
-	const t = useLabels();
+	const { t, locale } = useLanguage();
 
 	const [by, setBy] = useState<(typeof groups)[number][0]>("scope");
 	const values = new Map<string, { cost: number; tokens: number; replies: number; unpriced: number }>();
@@ -68,7 +68,7 @@ function Spending({ rows }: { rows: UsageReport["workspace"] }) {
 						<div className="flex justify-between gap-3">
 							<span className="break-all">{key}</span>
 							<span className="shrink-0">
-								{row.unpriced === row.replies ? t("Price unavailable") : formatCost(row.cost)}
+								{row.unpriced === row.replies ? t("Price unavailable") : formatCost(row.cost, locale)}
 							</span>
 						</div>
 						{max > 0 && (
@@ -80,7 +80,7 @@ function Spending({ rows }: { rows: UsageReport["workspace"] }) {
 							</div>
 						)}
 						<div className="text-xs text-muted-foreground">
-							{row.tokens.toLocaleString()} {t("tokens")}
+							{row.tokens.toLocaleString(locale)} {t("tokens")}
 							{row.unpriced > 0 && row.unpriced < row.replies && ` ${t("· Some prices unavailable")}`}
 						</div>
 					</li>
@@ -91,7 +91,7 @@ function Spending({ rows }: { rows: UsageReport["workspace"] }) {
 }
 
 export default function ContextSpending({ channelId }: { channelId: string }) {
-	const t = useLabels();
+	const { t, locale } = useLanguage();
 
 	const query = useQuery({
 		queryKey: ["usage", channelId],
@@ -107,8 +107,11 @@ export default function ContextSpending({ channelId }: { channelId: string }) {
 			{context.window ? (
 				<>
 					<div>
-						{context.used.toLocaleString()} {t("of")} {context.window.toLocaleString()} {t("tokens ·")}{" "}
-						{Math.max(0, context.window - context.used).toLocaleString()} {t("remaining")}
+						{t("{used} of {total} tokens · {remaining} remaining", {
+							used: context.used,
+							total: context.window,
+							remaining: Math.max(0, context.window - context.used),
+						})}
 					</div>
 					<meter
 						className="my-2 block h-1.5 w-full overflow-hidden rounded-full bg-muted [&::-webkit-meter-bar]:border-0 [&::-webkit-meter-bar]:bg-muted [&::-webkit-meter-optimum-value]:bg-primary [&::-moz-meter-bar]:bg-primary"
@@ -122,20 +125,18 @@ export default function ContextSpending({ channelId }: { channelId: string }) {
 							{t("Compaction thresholds for older messages")}
 							{context.background !== null &&
 								` ${t("· Background above {count}", { count: context.background })}`}{" "}
-							{t("· Before sending above")} {context.blocking.toLocaleString()}
+							{t("· Before sending above {count}", { count: context.blocking })}
 						</p>
 					)}
 				</>
 			) : (
-				<p>
-					{context.used.toLocaleString()} {t("tokens · Model limit unavailable")}
-				</p>
+				<p>{t("{count} tokens · Model limit unavailable", { count: context.used })}</p>
 			)}
 			<dl className="mt-3 grid grid-cols-[1fr_auto] gap-1 text-xs">
 				{context.parts.map((p) => (
 					<div key={p.label} className="contents">
 						<dt className="break-all">{p.label}</dt>
-						<dd>≈ {p.tokens.toLocaleString()}</dd>
+						<dd>≈ {p.tokens.toLocaleString(locale)}</dd>
 					</div>
 				))}
 			</dl>

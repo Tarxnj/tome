@@ -1,4 +1,4 @@
-import { notifyObserver } from "@tome/spine/observer";
+import { notifyObserver } from "@tome/kit/observer";
 import { mcpTimeout } from "./mcp-messages.ts";
 
 export type McpProgress = {

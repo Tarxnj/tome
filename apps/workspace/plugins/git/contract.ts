@@ -1,10 +1,16 @@
 import { Type, type Static } from "typebox";
 
-export const GitFileSchema = Type.Object({ path: Type.String(), index: Type.String(), worktree: Type.String() });
+export const GitFileSchema = Type.Object({
+	path: Type.String(),
+	index: Type.String(),
+	worktree: Type.String(),
+	conflict: Type.Optional(Type.String()),
+});
 
 export const RepositorySchema = Type.Object({
 	branch: Type.String(),
 	head: Type.String(),
+	merging: Type.Optional(Type.Literal(true)),
 	snapshot: Type.String(),
 	files: Type.Array(GitFileSchema),
 	upstream: Type.Optional(Type.String()),

@@ -1,15 +1,47 @@
 import type { AppExtension } from "../../../src/extensions/app-registry.js";
-import { safeDecodeParam, HttpError, sendJson, readJsonBody, parseSchema } from "@tome/spine/http";
+import { safeDecodeParam, HttpError, sendJson, readJsonBody, parseSchema } from "@tome/kit/http";
+import { conversationId } from "@tome/agent";
+import { AgentContextState, type AgentContextValue } from "../../../src/agent-context.js";
+import { DEFAULT_AGENT_ID } from "../../../src/storage/database.js";
+import { bindProfile } from "../../agents/server/profile.js";
 import { reviewSkills } from "./project-skills.js";
+import { listPromptTemplates } from "./project-prompts.js";
 import { ProjectSkillChoice, CreateSkillSchema, UpdateSkillSchema } from "@tome/shared";
 export const skillsApp: AppExtension = {
 	name: "skills",
 	toolGroups: ["skills"],
-	start({ db, events }) {
+	start({ db, events, runtime, options }) {
 		const changed = () => events.emit({ type: "skills.updated" });
 		return {
 			async handle({ req, res, method, url }) {
 				const path = url.pathname;
+				const templates = /^\/api\/skills\/templates\/([^/]+)$/.exec(path);
+				if (method === "GET" && templates) {
+					const channelId = url.searchParams.get("channelId");
+					const id = safeDecodeParam(templates[1]);
+					const profileId = url.searchParams.get("profileId");
+					let readable = !options.disabledExtensions?.includes("files");
+					if (channelId !== null) {
+						const channel = await db.getChannel(channelId);
+						if (!channel || channel.agentId !== id || (profileId && channel.profileId !== profileId))
+							throw new HttpError(403, "Choose the conversation's workspace.");
+						const context = await runtime.store.getState<AgentContextValue>(
+							conversationId(channel.runtimeConversationId),
+							AgentContextState.namespace,
+						);
+						readable =
+							readable &&
+							!!context &&
+							!context.machine &&
+							(!context.allowedTools || context.allowedTools.includes("read"));
+					}
+					let agent = await db.getAgent(id, channelId ?? undefined);
+					if (agent?.kind === "project" && !channelId)
+						agent = bindProfile(agent, await db.getAgent(profileId ?? DEFAULT_AGENT_ID));
+					if (!agent || agent.hidden || agent.paused) throw new HttpError(404, "Workspace unavailable.");
+					sendJson(res, 200, readable ? await listPromptTemplates(db, agent, channelId) : []);
+					return true;
+				}
 				if (method === "GET" && path === "/api/skills") {
 					sendJson(res, 200, await db.skills.list());
 					return true;

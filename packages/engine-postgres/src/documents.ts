@@ -1,7 +1,8 @@
-import { cloneJson, parseJson, isRecord } from "@tome/spine/json";
+import { cloneJson, parseJson, isRecord } from "@tome/kit/json";
 import {
 	conversationId as parseConversationId,
 	type ConversationId,
+	type DocumentKeyPage,
 	type DocumentReader,
 	type DocumentScope,
 	type DocumentStorage,
@@ -10,6 +11,7 @@ import {
 import {
 	type HistorySegment,
 	readForkDocuments,
+	captureDocumentPage,
 	checkedBody,
 	checkedSequence,
 	documentKey,
@@ -62,7 +64,41 @@ async function records(sql: PostgresExecutor, p: string, scope?: DocumentScope, 
 	return result.rows.map(decode);
 }
 
-export function postgresDocumentReader(sql: PostgresExecutor, p: string): DocumentReader {
+type ReadPage = (read: (tx: PostgresExecutor) => Promise<StoredDocument[]>) => Promise<StoredDocument[]>;
+
+// Read only the address as SQL JSON. Document text may contain escaped NUL, which PostgreSQL cannot decode as text.
+async function readPage(sql: PostgresExecutor, p: string, { scope, name, after, limit }: DocumentKeyPage) {
+	const found: StoredDocument[] = [];
+	const id = documentScopeId(scope);
+	const query = { scope, name, includeRetired: true };
+	let batch = limit;
+	for (;;) {
+		const { rows } = await sql.query<DocumentRow>(
+			`SELECT d.document_key, d.seq, d.record_json FROM ${p}documents d
+			WHERE d.scope_kind=$1 AND d.scope_id=$2 AND (d.document_key::json->>2)=$3
+			  AND (d.document_key::json->>3) COLLATE "C" ${after === undefined ? ">=" : ">"} $4
+			  AND d.seq=(SELECT MAX(h.seq) FROM ${p}documents h WHERE h.document_key=d.document_key)
+			ORDER BY (d.document_key::json->>3) COLLATE "C" LIMIT $5`,
+			[scope.kind, id, name, after ?? "", batch],
+		);
+		for (const row of rows) {
+			const record = decode(row);
+			if (!matchesDocument(record, query)) throw new TypeError("Stored document scope does not match the page");
+			if (!record.retired) found.push(record);
+			if (found.length === limit) return found;
+			after = record.identity.key;
+		}
+		if (rows.length < batch) return found;
+		// Avoid a round trip per deleted key for a small page. Bound the extra lookahead.
+		batch = Math.max(limit - found.length, Math.min(64, batch * 2));
+	}
+}
+
+export function postgresDocumentReader(
+	sql: PostgresExecutor,
+	p: string,
+	read: ReadPage = (load) => load(sql),
+): DocumentReader {
 	return {
 		async snapshot(identity, { atSequence = Number.MAX_SAFE_INTEGER, expectedIncarnation } = {}) {
 			checkedSequence(atSequence);
@@ -84,6 +120,10 @@ ORDER BY seq DESC`,
 				throw new Error(`Document handle expired: ${name}`);
 			if (selected) return decode(selected);
 			return current && current.sequence <= atSequence ? current : undefined;
+		},
+		async scanPage(request) {
+			const page = captureDocumentPage(request);
+			return read((tx) => readPage(tx, p, page));
 		},
 		async scan(input = {}) {
 			const query = cloneJson(input);
@@ -121,6 +161,7 @@ export function postgresDocuments(
 	db: PostgresDatabase,
 	p: string,
 	context: {
+		read: ReadPage;
 		sequence: (sql: PostgresExecutor) => Promise<number>;
 		conversation: (sql: PostgresExecutor, id: ConversationId) => Promise<unknown>;
 		revision: (sql: PostgresExecutor) => Promise<number>;
@@ -128,7 +169,7 @@ export function postgresDocuments(
 	},
 ): DocumentStorage {
 	return {
-		...postgresDocumentReader(db, p),
+		...postgresDocumentReader(db, p, context.read),
 		async mutate(address, change) {
 			const identity = cloneJson(address);
 			documentKey(identity);

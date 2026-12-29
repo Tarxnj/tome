@@ -10,6 +10,7 @@ const WidgetPreview = lazy(() => import("./widget-preview"));
 const Markdown = lazy(() => import("../../chat/web/message-markdown"));
 const FilePreview = lazy(() => import("./file-preview"));
 export type PreviewFile = { id: string; filename: string };
+export const WidgetToolsEnabled = createContext(false);
 export const OpenDocument = createContext<((file: PreviewFile) => void) | null>(null);
 
 export function DocumentPreview({ file }: { file: PreviewFile }) {

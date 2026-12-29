@@ -1,7 +1,11 @@
 import { messageResult } from "../../plugins/chat/server/message-receipts.js";
 import { join } from "node:path";
 import { writeFile } from "node:fs/promises";
-import { fauxAssistantMessage, fauxToolCall } from "@tome/ai";
+import { existsSync } from "node:fs";
+import { defineExtension, defineTool } from "@tome/agent";
+import { getOrThrow } from "@tome/environments";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
+import { fauxAssistantMessage, fauxToolCall, Type } from "@tome/ai";
 import { expect, it, vi } from "vitest";
 import { WorkspaceRuntime } from "../../src/workspace-runtime.js";
 import { TomeDb } from "../../src/storage/database.js";
@@ -103,4 +107,48 @@ it("does not run a tool in the default workspace when the assigned profile disap
 		profile.mockRestore();
 		read.mockRestore();
 	}
+});
+
+it("keeps a folder's temporary files until the last project using that folder is removed", async () => {
+	let scratch = "";
+	const files = defineExtension({
+		name: "scratch",
+		tools: [
+			defineTool({
+				name: "scratch_file",
+				description: "Create a temporary file",
+				parameters: Type.Object({}),
+				async execute(_args, api) {
+					if (!api.env) throw new Error("Expected project folder");
+					scratch = getOrThrow(await api.env.createTempFile(undefined, BACKGROUND_CONTEXT));
+					return { output: [] };
+				},
+			}),
+		],
+	});
+	const {
+		server: { runtime, db },
+		faux,
+		api,
+	} = await startServer(false, { extensions: [files] });
+	await db.updateSettings({ askFirst: false });
+	await db.changeTools("agent-tome", { scratch_file: true });
+	const first = await db.createProject({ name: "Writing", enabledTools: ["scratch_file"] });
+	const second = await db.createProject({ name: "Review", workspaceDir: first.workspaceDir });
+	const chat = await runtime.createChannel({ agentId: first.id, approvalMode: "auto_approve" });
+	faux.setResponses([
+		fauxAssistantMessage([fauxToolCall("scratch_file", {})], { stopReason: "toolUse" }),
+		fauxAssistantMessage("Done"),
+	]);
+	const receipt = await runtime.sendMessage(chat.id, { content: "Make scratch file" });
+	await expect
+		.poll(() => messageResult({ db, runtime }, chat.id, receipt.submissionId))
+		.toMatchObject({ status: "done" });
+	expect(existsSync(scratch)).toBe(true);
+	const remove = async (id: string) => (await api(`/api/agents/${id}`, { method: "DELETE" })).status;
+	expect(await remove(first.id)).toBe(200);
+	expect(existsSync(scratch)).toBe(true);
+	expect(await remove(second.id)).toBe(200);
+	expect(existsSync(scratch)).toBe(false);
+	expect(existsSync(first.workspaceDir)).toBe(true);
 });

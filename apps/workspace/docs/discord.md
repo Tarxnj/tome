@@ -2,7 +2,7 @@
 
 **Discord** is an optional host plugin. It lets selected people ask questions in a server channel while tome is running. You choose the bot, channel, allowed people or roles, and reply model. Other people need Discord access to that channel. They do not need a tome account, a workspace invitation or a route to your computer.
 
-The bot connects out to Discord. You can leave phone access and guest links off. A bot token is required. Never send the token in chat or put it in a project file.
+The bot connects out to Discord. You can leave phone access and guest links off. You can manage bots from the host or a paired phone with [workspace administration](phone.md#grant-workspace-administration). A bot token is required. Never send the token in chat or put it in a project file.
 
 ## Connect a bot
 
@@ -29,6 +29,7 @@ The agent runs without workspace tools, personal memory, private chats or projec
 - **Bot settings → Pause bot** stops the connection while keeping the token and links. **Resume bot** connects again. Use **Replace token** for a new token from the same Discord application.
 - **Unlink** stops new work and removes the channel's local history. **Remove bot** also deletes its token and links. Neither action erases messages already posted in Discord. Remove the bot from the server or reset its token in Discord to end access there.
 - Switching the plugin off stops every bot on the host and keeps its settings. A copied or restored workspace keeps bots paused. Review each link before resuming on a new host.
+- If the plugin fails to load a saved bot, it disconnects any bots it already opened during that attempt.
 
 After a temporary network interruption, the host asks Discord to resume the same connection. If Discord accepts, tome processes replayed mentions under the current access rules and skips message IDs already recorded. A full restart or an expired session can miss messages. Check **Recent messages** before asking again.
 

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { serveWebPage, webMimeTypes } from "@tome/spine/http";
+import { serveWebPage, webMimeTypes } from "@tome/kit/http";
 import { inlineImageFormats } from "@tome/shared";
 import { lstatSync, statSync, readFileSync, constants, openSync, closeSync, fstatSync } from "node:fs";
 import type { ServerResponse } from "node:http";
@@ -43,10 +43,21 @@ export function serveGuest(res: ServerResponse, webDistDir: string | null) {
 		directory: webDistDir,
 		entry: "guest.html",
 		head: `<meta name="tome-style" nonce="${nonce}">`,
-		policy: `default-src 'none'; script-src 'self'; style-src 'self' 'nonce-${nonce}'; font-src 'self'; img-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
+		policy: `default-src 'none'; script-src 'self'; style-src 'self' 'nonce-${nonce}'; font-src 'self'; img-src data:; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
 	});
 }
 export function serveWebApp(res: ServerResponse, url: URL, webDistDir: string | null, requestAuth?: RequestAuth): void {
+	if (["/offline.html", "/offline.css", "/offline.js", "/tome-icon.png"].includes(url.pathname))
+		res.setHeader("x-tome-offline", "1");
+	if (url.pathname === "/offline.html") {
+		serveWebPage(res, {
+			directory: webDistDir,
+			entry: "offline.html",
+			policy:
+				"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+		});
+		return;
+	}
 	serveWebPage(
 		res,
 		{
@@ -58,4 +69,28 @@ export function serveWebApp(res: ServerResponse, url: URL, webDistDir: string | 
 		},
 		url,
 	);
+}
+
+// Keep the guest page's strict script policy. Only this opaque, empty document accepts widget code.
+export function serveWidgetFrame(res: ServerResponse) {
+	res.writeHead(200, {
+		"content-type": "text/html; charset=utf-8",
+		"cache-control": "no-store",
+		"x-content-type-options": "nosniff",
+		"referrer-policy": "no-referrer",
+		"content-security-policy":
+			"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'self'; form-action 'none'",
+	});
+	res.end(`<!doctype html><meta charset=utf-8><script>
+ if (parent!==window) {
+   const channel=new MessageChannel();
+   channel.port1.onmessage=({data})=>{
+     channel.port1.close();
+     document.open();
+     document.write(data);
+     document.close();
+   };
+   parent.postMessage({type:"tome.widget.ready"},"*",[channel.port2]);
+ }
+ </script>`);
 }

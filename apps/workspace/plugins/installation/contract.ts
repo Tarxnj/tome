@@ -6,7 +6,7 @@ export const HostActionSchema = Type.Object(
 export type HostAction = Static<typeof HostActionSchema>["action"];
 
 export const MaintenanceSchema = Type.Object(
-	{ action: Type.Enum(["restart", "update", "remove", "backup", "erase"]) },
+	{ action: Type.Enum(["restart", "update", "rollback", "remove", "backup", "erase"]) },
 	{ additionalProperties: false },
 );
 export type MaintenanceAction = Static<typeof MaintenanceSchema>["action"];
@@ -21,6 +21,12 @@ export const maintenance = {
 		detail:
 			"Build the latest version from the original GitHub repository. If the build fails, tome restarts the previous version.",
 		command: "tome update",
+	},
+	rollback: {
+		title: "Roll back update",
+		detail:
+			"Restore the previous verified build if your database schema is unchanged. Keep current chats and settings.",
+		command: "tome rollback",
 	},
 	remove: {
 		title: "Remove app only",

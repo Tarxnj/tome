@@ -1,7 +1,7 @@
 import { systemErrorCode } from "../../../src/system-error.js";
 import { HostActionSchema, type BootstrapData } from "@tome/shared";
 import type { AppExtension } from "../../../src/extensions/app-registry.js";
-import { HttpError, parseSchema, readJsonBody, sendJson } from "@tome/spine/http";
+import { HttpError, parseSchema, readJsonBody, sendJson } from "@tome/kit/http";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -24,6 +24,8 @@ export function serviceDefinition(platform: "linux" | "darwin", bin: string, por
 	const args = [process.execPath, bin, "--port", String(port)];
 	const vars = [
 		"PATH",
+		"TOME_POLICY_FILE",
+		"TOME_SHORTCUTS_FILE",
 		"TOME_RELAY_FILE",
 		"TOME_OUTBOX_FILE",
 		"TOME_BACKUP_DIR",
@@ -79,6 +81,7 @@ function location() {
 		: join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "systemd/user", unit);
 }
 export function backgroundEnabled() {
+	if (process.platform === "win32") return false;
 	try {
 		const text = readFileSync(location(), "utf8");
 		if (!text.split("\n", 2).some((line) => line === `# ${marker}` || line === `<!-- ${marker} -->`))
@@ -94,7 +97,7 @@ function systemd(...command: string[]) {
 	execFileSync("systemctl", ["--user", ...command], { stdio: "inherit", timeout: 30_000 });
 }
 
-export function backgroundCommand(args: string[], fromHost = false) {
+export function backgroundCommand(args: string[], hostEnv?: NodeJS.ProcessEnv) {
 	const [action, flag, raw] = args;
 	if (
 		!action ||
@@ -121,12 +124,15 @@ export function backgroundCommand(args: string[], fromHost = false) {
 		if (!installedAt(paths, appRoot)) throw new Error("Background mode requires the managed installation.");
 		if (active) throw new Error("Disable the current service first.");
 		mkdirSync(dirname(file), { recursive: true });
-		writeFileSync(file, serviceDefinition(platform, paths.bin, port, process.env), { flag: "wx", mode: 0o600 });
+		writeFileSync(file, serviceDefinition(platform, paths.bin, port, hostEnv ?? process.env), {
+			flag: "wx",
+			mode: 0o600,
+		});
 		try {
 			if (platform === "linux") {
 				systemd("daemon-reload");
 				systemd("enable", unit);
-				if (!fromHost) systemd("start", unit);
+				if (!hostEnv) systemd("start", unit);
 			} else launchctl("bootstrap", domain, file);
 		} catch (error) {
 			if (platform === "linux") {
@@ -143,7 +149,7 @@ export function backgroundCommand(args: string[], fromHost = false) {
 		if (action === "restart" || action === "start") throw new Error("Enable the service first.");
 		console.log("Background service is disabled.");
 	} else if (action === "disable") {
-		if (platform === "linux") systemd("disable", ...(fromHost ? [] : ["--now"]), unit);
+		if (platform === "linux") systemd("disable", ...(hostEnv ? [] : ["--now"]), unit);
 		else launchctl("bootout", target);
 		unlinkSync(file);
 		if (platform === "linux") systemd("daemon-reload");
@@ -161,7 +167,7 @@ export function hostControls(
 ): AppExtension {
 	return {
 		name: "background-host",
-		start() {
+		start({ db }) {
 			let stopping = false;
 			return {
 				async handle({ url, method, device, req, res }) {
@@ -172,7 +178,11 @@ export function hostControls(
 					if (action !== "stop") {
 						if ((action === "enable") !== (mode === "desktop") || backgroundEnabled() !== (mode === "service"))
 							throw new HttpError(409, "The background setting changed. Reopen tome.");
-						backgroundCommand(action === "enable" ? ["enable", "--port", String(port())] : ["disable"], true);
+						backgroundCommand(action === "enable" ? ["enable", "--port", String(port())] : ["disable"], {
+							...process.env,
+							TOME_POLICY_FILE: db.policy.file?.path,
+							TOME_SHORTCUTS_FILE: db.policy.installation?.path,
+						});
 					}
 					stopping = true;
 					sendJson(res, 202, { restarting: action === "enable" });

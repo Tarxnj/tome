@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { registerEngineConformance } from "@tome/agent/conformance";
-import { openNodeJsonlDatabase } from "@tome/spine/sqlite/jsonl/node";
+import { openNodeJsonlDatabase } from "@tome/kit/sqlite/jsonl/node";
 import { describe, it } from "vitest";
 import { SqliteDurableEngine } from "../src/sqlite-engine.ts";
 

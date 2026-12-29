@@ -29,6 +29,44 @@ try {
 
 Choose a stable, application-qualified table name without surrounding whitespace. Use nonempty Unicode text without NUL for names and keys. The schema validates JSON on writes and reads. `get` returns the value or `undefined`. `list` returns current rows in ascending Unicode code point order by key, with each row’s commit sequence. `delete` returns whether a live row existed. Use `tx.store` for every operation that belongs in the same commit. Use `store.observationSource(read => tickets.list(read))` to build a committed view on stores that support observation.
 
-Memory, SQLite and PostgreSQL conversation stores supply the document operations used by tables. Browser SQLite uses the same representation. A complete SQLite backup includes rows, task history, transcript entries and their original identifiers. Use `backupNodeSqliteDatabase` from `@tome/spine/sqlite/node` or `tome-store backup` on a Node host. The transcript JSON/JSONL export has a narrower scope.
+Memory, SQLite and PostgreSQL conversation stores supply the document operations used by tables. Browser SQLite uses the same representation. A complete SQLite backup includes rows, task history, transcript entries and their original identifiers. Use `backupNodeSqliteDatabase` from `@tome/kit/sqlite/node` or `tome-store backup` on a Node host. The transcript JSON/JSONL export has a narrower scope.
 
 [Task ownership and application tables](../../docs/task-owned-conversations.md) · [Runnable support ticket example](../../examples/task-owned-conversation.ts) · [API reference](../../docs/api/tables/index.md)
+
+## Read a live page across tables
+
+Define one query plan for the caller. Filter both sides of a join before selecting the visible columns. Carry the same filters and ordering into each subsequent request.
+
+```ts
+import { createQueryProjection } from "@tome/tables";
+
+const openTickets = tickets
+	.query()
+	.where(({ value }) => value.title, { op: "startsWith", value: "Invoice" })
+	.innerJoin(
+		owners.query(),
+		({ key }) => key,
+		({ value }) => value.ticketId,
+	)
+	.select(({ value }) => ({ title: value.left.title, owner: value.right.name }))
+	.orderBy(({ value }) => value.title);
+
+const page = createQueryProjection(store, {
+	query: openTickets,
+	page: { limit: 20 },
+	authorize: async (read) => (await rights.get(read, userId))?.canRead === true,
+});
+const view = page.live();
+const stop = view.subscribe(() => render(view.getSnapshot()));
+// Call stop() when the screen closes.
+```
+
+Here `owners` stores a string ticket ID and a name. `rights` stores a boolean per user. The host supplies the authenticated user ID and decides which rows, keys and sort values may leave the process. The authorization callback must return true in the same committed snapshot as the read. Denied reads clear the mounted data. Recheck grants when paging.
+
+- Chain `where` to require every condition. Use `eq`, `ne`, `in`, `notIn`, `isNull` or `isNotNull`. Strings and numbers also support ordered comparisons. Strings support `contains`, `startsWith` and `endsWith`. Text and ordered comparisons skip missing or null values.
+- `innerJoin` omits unmatched rows. `leftJoin` supplies a null right side. A null key on either side never matches. Duplicate keys yield one row per pair.
+- Each join or `select` starts a new ordering. Call `orderBy` on the result. Use `thenBy` for a second sort key. Ascending order puts null first, then booleans (false before true), numbers and strings in Unicode code point order. Row identity breaks ties. Pass the returned `next` cursor as `after` for another page. Changing the criteria requires a fresh first page.
+- Request 1 to 1,000 results. For an unfiltered page in row key order, use `tickets.query().page(store, { limit: 20 })`. The built-in stores fetch the requested rows and one extra live row to decide whether a next page exists. SQLite and PostgreSQL use indexed keys. Memory sorts the matching keys and copies only the page.
+- Filters, joins, projections, custom orderings and stores without `scanPage` use a full scan of each source in the snapshot. The default `maxRows` is 100,000 per materialized relation, including intermediate joins and the extra row used to detect another page. The reader checks a relation after loading it. Use a server-side index and projection for a large filtered collection.
+
+Use `page.read()` for a single result. Call `view.refresh()` after changing application inputs such as sorting. A local write triggers a fresh read. Stores with an observation cursor check its position every 200 ms by default so other writers become visible without rerunning an unchanged query. Set `pollIntervalMs` explicitly to recheck external grants too. See the [query tests](test/query.test.ts).

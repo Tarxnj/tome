@@ -3,6 +3,7 @@ import {
 	UserSettingsSchema,
 	ModelCatalogueSchema,
 	type EndpointApi,
+	type PromptCachePreference,
 	type EndpointEdit,
 	type EndpointModels,
 	OAuthSessionStateSchema,
@@ -30,6 +31,7 @@ import {
 	A2aPeerConfigSchema,
 	ComputerControlStateSchema,
 	ComputerActivityEntrySchema,
+	ExtensionSuggestionSchema,
 	WorkspaceFileEntrySchema,
 	WorkspaceFilePreviewSchema,
 	type CreateProfileInput,
@@ -88,6 +90,11 @@ export const api = {
 		}),
 	bootstrap: () => requestData(BootstrapDataSchema, "/api/bootstrap"),
 	updateSettings: (patch: UpdateSettingsInput) => patchJson(UserSettingsSchema, "/api/settings", patch),
+	promptTemplates: (agentId: string, channelId: string | null, profileId: string) =>
+		requestData(
+			Type.Array(SkillSchema),
+			`/api/skills/templates/${encodeURIComponent(agentId)}?${new URLSearchParams({ profileId, ...(channelId && { channelId }) })}`,
+		),
 
 	saveApiKey: (provider: string, apiKey: string) =>
 		postJson(ModelCatalogueSchema, "/api/ai/api-key", { provider, apiKey }),
@@ -111,6 +118,8 @@ export const api = {
 		postJson(ModelCatalogueSchema, "/api/ai/default", { provider, modelId, thinking }),
 	removeConnection: (providerId: string) =>
 		deleteJson(ModelCatalogueSchema, `/api/ai/connections/${encodeURIComponent(providerId)}`),
+	setPromptCache: (provider: string, preference: PromptCachePreference) =>
+		postJson(ModelCatalogueSchema, "/api/ai/prompt-cache", { provider, ...preference }),
 	setAccountModels: (enabled: boolean) =>
 		enabled
 			? postJson(ModelCatalogueSchema, "/api/ai/connections/openrouter/models")
@@ -265,6 +274,8 @@ export const api = {
 		requestData(ComputerControlStateSchema, `/api/computers/${encodeURIComponent(agentId)}/status`),
 	getComputerActivity: (agentId: string) =>
 		requestData(Type.Array(ComputerActivityEntrySchema), `/api/computers/${encodeURIComponent(agentId)}/activity`),
+	contextSuggestions: (channelId: string) =>
+		requestData(Type.Array(ExtensionSuggestionSchema), `/api/channels/${encodeURIComponent(channelId)}/context`),
 	listWorkspaceFiles: (agentId: string, path: string, channelId: string, page = 1) =>
 		requestData(
 			Type.Object({

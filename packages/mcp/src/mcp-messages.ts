@@ -1,5 +1,5 @@
-import { isRecord, type JsonValue } from "@tome/spine/json";
-import { isTimerInterval } from "@tome/spine/platform";
+import { isRecord, type JsonValue } from "@tome/kit/json";
+import { isTimerInterval } from "@tome/kit/platform";
 
 /** Revision offered when opening a connection with a session handshake. */
 export const MCP_PROTOCOL_VERSION = "2025-03-26";

@@ -1,7 +1,71 @@
-import { BACKGROUND_CONTEXT } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT } from "@tome/kit/context";
 import { expect, it, vi } from "vitest";
-import { PostgresConversationStore } from "../src/index.ts";
-import { withDatabase } from "./database-fixture.ts";
+import { PostgresConversationStore, PostgresDurableEngine } from "../src/index.ts";
+import { suppressWrite, withDatabase } from "./database-fixture.ts";
+
+it("keeps a timed-out signal closed until the operator resets its checkpoint", async () => {
+	await withDatabase(async (db) => {
+		const worker = await PostgresDurableEngine.open(db);
+		try {
+			worker.register({
+				workflows: [
+					{
+						name: "deadline",
+						async run(wf) {
+							await wf.waitForSignal("decide", [{ signal: "approve", key: "one" }], { deadlineMs: 0 });
+							throw new Error("decision expired");
+						},
+					},
+				],
+				activities: {},
+			});
+			for (const runId of ["keep", "reset"]) {
+				await worker.startRun({ runId, workflow: "deadline", input: null });
+				expect(await worker.waitForRun(runId, AbortSignal.timeout(3000))).toMatchObject({
+					status: "failed",
+					error: { message: "decision expired" },
+				});
+			}
+		} finally {
+			await worker.close();
+		}
+		const client = await PostgresDurableEngine.open(db, { worker: false });
+		try {
+			const answer = (runId: string) => client.sendSignal({ runId, signal: "approve", key: "one", payload: true });
+			expect(await client.requeueFailedRun("keep")).toBe(true);
+			expect(await client.requeueFailedRun("reset", { resetJournal: true })).toBe(true);
+			expect(await answer("reset")).toBe("delivered");
+			expect(await answer("keep")).toBe("closed");
+		} finally {
+			await client.close();
+		}
+	});
+});
+
+it("rolls back a signal when its suspended run cannot wake", async () => {
+	await withDatabase(async (db) => {
+		const worker = await PostgresDurableEngine.open(db, { notifyChannel: false });
+		const answer = { runId: "run", signal: "ready", key: "one", payload: 42 };
+		try {
+			worker.register({
+				workflows: [{ name: "hold", run: (wf) => wf.waitForSignal("read", [{ signal: "ready", key: "one" }]) }],
+				activities: {},
+			});
+			await worker.startRun({ runId: "run", workflow: "hold", input: null });
+			await expect.poll(() => worker.getRunRecord("run")).toMatchObject({ status: "suspended" });
+			const restore = await suppressWrite(db, "tome_engine_runs", "UPDATE");
+			await expect(worker.sendSignal(answer)).rejects.toThrow(/signal/i);
+			await restore();
+			expect(await worker.sendSignal(answer)).toBe("delivered");
+			expect(await worker.waitForRun("run", AbortSignal.timeout(3000))).toMatchObject({
+				status: "completed",
+				value: { value: 42 },
+			});
+		} finally {
+			await worker.close();
+		}
+	});
+});
 
 it.each([false, true])("rejects a suppressed buffered signal in a transaction: %s", async (transaction) => {
 	await withDatabase(async (db) => {

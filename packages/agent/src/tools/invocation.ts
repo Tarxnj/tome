@@ -1,9 +1,9 @@
 import { saveStreamProgress } from "../store/stream-checkpoints.ts";
-import { raceWithAbort } from "@tome/spine/platform";
+import { raceWithAbort } from "@tome/kit/platform";
 import { runtimeToolError, resolveOutputLimits } from "./tool-results.ts";
-import { withAbortSignal, withoutAbortSignal, type Context } from "@tome/spine/context";
-import { cloneJson, copyJson, jsonEqual, type JsonValue, type JsonObject } from "@tome/spine/json";
-import { OutputBuffer, PROGRESS_BYTES_PER_SECOND, Progress, type BoundedOutput } from "@tome/spine/output";
+import { withAbortSignal, withoutAbortSignal, type Context } from "@tome/kit/context";
+import { cloneJson, copyJson, jsonEqual, type JsonValue, type JsonObject } from "@tome/kit/json";
+import { OutputBuffer, PROGRESS_BYTES_PER_SECOND, Progress, type BoundedOutput } from "@tome/kit/output";
 import { invalidPark, isToolPark, parkOrigins, type ParkCarrier } from "../agents/tool-suspension.ts";
 import { conversationAccess } from "../conversations/state.ts";
 import { errorMessage } from "../errors.ts";
@@ -24,6 +24,7 @@ import {
 	type SingleInvocationOutcome,
 	ToolParkUnwindError,
 	cleanupFailedChildRun,
+	toolLifetime,
 	toolProgressKeyForStep,
 	validateAndPrepareArgs,
 } from "./tool-preparation.ts";
@@ -32,10 +33,7 @@ import { runNested } from "./nested-invocation.ts";
 
 export async function executeSingleInvocation(params: SingleInvocationParams): Promise<SingleInvocationOutcome> {
 	const { host, conversationId, runId, call, tool, args, emitProgress, signal, context } = params;
-	let ended = false;
-	const ensureOpen = () => {
-		if (ended) throw new Error(`Tool call ${call.id} has settled`);
-	};
+	const { ensureOpen, settle } = toolLifetime(call.id);
 	const memoStepKey = params.memoStepKey ?? params.stepKey;
 	const memoRunId = params.memoRunId ?? runId;
 	const readCallMemo = async <T>(prefix: string, key: string, ctx: Context): Promise<T | undefined> => {
@@ -402,6 +400,7 @@ export async function executeSingleInvocation(params: SingleInvocationParams): P
 				env,
 				durationMs: 0,
 			};
+		signal.throwIfAborted();
 		const raw = await tool.execute(checked.args, api, withAbortSignal(signal, context));
 		const durationMs = Math.round(performance.now() - startedAt);
 		if (raw && isToolPark(raw)) {
@@ -449,7 +448,7 @@ export async function executeSingleInvocation(params: SingleInvocationParams): P
 			durationMs: Math.round(performance.now() - startedAt),
 		};
 	} finally {
-		ended = true;
+		settle();
 		const drained = progress.stop();
 		const unwindReason = parked
 			? new ToolParkUnwindError(`Parent tool call ${call.id} parked`)

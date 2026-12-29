@@ -1,10 +1,15 @@
-import { objectInbox } from "@tome/spine/objects";
-import { serveProcessSamples } from "@tome/spine/workers";
+import { objectInbox } from "@tome/kit/objects";
+import { serveProcessSamples } from "@tome/kit/workers";
 import { EventEmitter } from "node:events";
 import { it, expect, vi, afterEach } from "vitest";
 import { expectPresent } from "../../../../test/expect-present.ts";
-import { localSessionLauncher, type SessionEvent, type SessionCommand } from "../../src/workers/session-workers.js";
-import { createCallClient } from "@tome/spine/calls";
+import {
+	localSessionLauncher,
+	type SessionEvent,
+	type SessionCommand,
+	type SessionHost,
+} from "../../src/workers/session-workers.js";
+import { createCallClient } from "@tome/kit/calls";
 import { sessionComputer, type HostCall } from "../../src/workers/session-services.js";
 
 const fork = vi.hoisted(() => vi.fn());
@@ -13,7 +18,7 @@ vi.mock("node:child_process", async (importOriginal) => ({
 	fork,
 }));
 
-function workerPair() {
+function workerPair(policy?: SessionHost["policy"]) {
 	const child = Object.assign(new EventEmitter(), {
 		connected: true,
 		kill: vi.fn(),
@@ -25,7 +30,9 @@ function workerPair() {
 	const sessionKey = Buffer.alloc(32, 7);
 	const launch = localSessionLauncher(sessionKey);
 	const worker = launch(51, {
+		...(policy && { policy }),
 		settings: {
+			...(policy && { policyFile: "policy.json", shortcutsFile: "keys.json" }),
 			dataDir: "unused",
 			files: [],
 			isolate: false,
@@ -76,6 +83,38 @@ it("sends the unlocked key only at startup and keeps it out of shared settings",
 	} finally {
 		stop();
 	}
+});
+
+it("sends only workspace rules to the worker and releases the policy subscription on exit", () => {
+	const observers = new Set<() => void>();
+	let askFirst = true;
+	const { child, stop } = workerPair({
+		read: () => ({
+			version: 1,
+			label: "Studio",
+			scopes: { workspace: { locks: { askFirst } }, shortcuts: { locks: { palette: "Alt+G" } } },
+		}),
+		subscribe(changed) {
+			observers.add(changed);
+			return () => observers.delete(changed);
+		},
+	});
+	try {
+		const start = expectPresent(child.send.mock.calls[0])[0];
+		if (start.kind !== "start") throw new Error("Expected a startup message");
+		expect(start.settings).not.toHaveProperty("policyFile");
+		expect(start.settings).not.toHaveProperty("shortcutsFile");
+		expect(start.policy).toEqual({ version: 1, scopes: { workspace: { locks: { askFirst } } } });
+		askFirst = false;
+		for (const notify of observers) notify();
+		expect(child.send).toHaveBeenLastCalledWith(
+			{ kind: "policy", document: { version: 1, scopes: { workspace: { locks: { askFirst } } } } },
+			expect.any(Function),
+		);
+	} finally {
+		stop();
+	}
+	expect(observers.size).toBe(0);
 });
 
 it("keeps the first update pending when a second caller attempts an overlapping change", async () => {
@@ -129,6 +168,9 @@ it("only forwards device work and permission checks for the worker's own convers
 	try {
 		await expect(allowed(52)).rejects.toThrow("another conversation");
 		await expect(manage(52)).rejects.toThrow("another conversation");
+		await expect(client.call({ method: "widget", request: { conversation: 52, channel } })).rejects.toThrow(
+			"another conversation",
+		);
 		expect(management.allowed).not.toHaveBeenCalled();
 		expect(management.invoke).not.toHaveBeenCalled();
 		await expect(allowed(51)).resolves.toBe(true);
@@ -245,15 +287,41 @@ it("gives a requested shutdown its usual grace even just before the startup dead
 	expect(child.kill).not.toHaveBeenCalled();
 });
 
+it("replaces a ready worker that stops answering without abandoning its slot before exit", async () => {
+	vi.useFakeTimers();
+	const warning = vi.spyOn(process, "emitWarning").mockImplementation(() => {});
+	const { child, worker, receive, stop } = workerPair();
+	const exited = vi.fn();
+	void worker.done.then(exited);
+	try {
+		receive({ kind: "ready" });
+		await vi.advanceTimersByTimeAsync(89_999);
+		expect(child.kill).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(1);
+		expect(child.kill).toHaveBeenCalledExactlyOnceWith("SIGKILL");
+		expect(warning).toHaveBeenCalledWith(expect.stringContaining("stopped responding"));
+		expect(exited).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(90_000);
+		expect(child.kill).toHaveBeenCalledTimes(1);
+	} finally {
+		stop(0);
+	}
+	expect(await worker.done).toBe(true);
+});
+
 it("keeps a ready worker's active host call alive past the startup deadline", async () => {
 	vi.useFakeTimers();
 	const { child, renew, receive, stop } = workerPair();
 	const service = Promise.withResolvers<void>();
 	renew.mockImplementation(() => service.promise);
 	try {
+		child.send.mockImplementation((frame) => {
+			if (frame.kind === "heartbeat") receive({ kind: "heartbeat" });
+		});
 		receive({ kind: "ready" });
 		receive({ kind: "call", seq: 1, request: { method: "renew", provider: "local-test" } });
-		await vi.advanceTimersByTimeAsync(60_000);
+		await vi.advanceTimersByTimeAsync(180_000);
+		expect(child.send.mock.calls.filter(([message]) => message.kind === "heartbeat").length).toBeGreaterThan(1);
 		expect(renew).toHaveBeenCalledOnce();
 		expect(child.kill).not.toHaveBeenCalled();
 		service.resolve();

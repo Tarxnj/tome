@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { AuthInteraction } from "@tome/ai";
 import type { OAuthSessionState } from "@tome/shared";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 
 interface ActiveOAuthFlow {
 	session: OAuthSessionState;
@@ -161,8 +161,8 @@ export class ProviderSignIns {
 
 	submitOAuthCode(id: string, code: string, promptId: string | null): OAuthSessionState {
 		const flow = this.#flows.get(id);
-		if (!flow) throw new Error("Sign-in session not found or already finished.");
-		if (!flow.submit) throw new Error("This sign-in flow is not waiting for input.");
+		if (!flow) throw new HttpError(404, "Sign-in session not found or already finished.");
+		if (!flow.submit) throw new HttpError(409, "This sign-in flow is not waiting for input.");
 		if (flow.session.promptId !== promptId)
 			throw new HttpError(409, "The sign-in question changed. Answer the current question.");
 		const answer = code.trim();

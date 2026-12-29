@@ -1,9 +1,9 @@
-import { readStableFile } from "@tome/spine/files";
+import { readStableFile } from "@tome/kit/files";
 import { basename, resolve } from "node:path";
 import { isUtf8 } from "node:buffer";
 import { previewDraft, type ServerEvent } from "@tome/shared";
 import type { AppExtension } from "../../../src/extensions/app-registry.js";
-import { HttpError, sendJson, safeDecodeParam } from "@tome/spine/http";
+import { HttpError, sendJson, safeDecodeParam } from "@tome/kit/http";
 import { assertWithinWorkspace } from "../../../src/security.js";
 import { visualFile } from "./output-watcher.js";
 

@@ -7,7 +7,8 @@ import { Verification, useRepository } from "./verification";
 import { ParallelThreads } from "./parallel-threads";
 import { GitBranchIcon, GitCommitIcon, Add01Icon, RefreshIcon, File02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useState } from "react";
+import { useContext, useState } from "react";
+import { ActiveViews } from "@/extensions/conversation-views";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { Button, Input, Modal } from "@/components/ui/primitives";
 import { api } from "@/lib/workspace-api";
@@ -83,6 +84,7 @@ export function RepositoryActions({
 	const t = useLabels();
 
 	const { id: profileId } = useWorkspaceScope();
+	const workspace = useContext(ActiveViews);
 	const cache = useQueryClient();
 	const [mode, open] = useState<RepositoryMode | null>(null);
 	const { url, queryKey, query } = useRepository(id, channel, busy, !mode);
@@ -107,7 +109,7 @@ export function RepositoryActions({
 				return;
 			}
 			cache.setQueryData(queryKey, response);
-			void cache.invalidateQueries({ queryKey: ["repository", url], refetchType: "none" });
+			void cache.invalidateQueries({ queryKey: ["repository", id], refetchType: "none" });
 			select(null);
 			if (action.kind === "commit") open(null);
 		},
@@ -145,7 +147,14 @@ export function RepositoryActions({
 		void query.refetch();
 	}
 	const staged = repo.files.filter((file) => file.index !== ".");
-	const unstaged = repo.files.filter((file) => file.worktree !== ".");
+	const conflicts = repo.files.filter((file) => file.conflict);
+	const unstaged = repo.files.filter((file) => !file.conflict && file.worktree !== ".");
+	const sections = [
+		{ label: t("Conflicts"), files: conflicts, isStaged: false },
+		{ label: t("Staged"), files: staged, isStaged: true },
+		{ label: t("Unstaged"), files: unstaged, isStaged: false },
+	];
+
 	return (
 		<div className="p-1.5">
 			<div className="flex items-center">
@@ -183,12 +192,12 @@ export function RepositoryActions({
 			)}
 			<button type="button" className="dock-row" onClick={() => show("commit")}>
 				<HugeiconsIcon icon={GitCommitIcon} size={15} />
-				{t("Commit")} <span className="ml-auto text-muted-foreground">{staged.length || ""}</span>
+				{t("Commit")} <span className="ms-auto text-muted-foreground">{staged.length || ""}</span>
 			</button>
 			<button type="button" className="dock-row" onClick={() => show("changes")}>
 				<HugeiconsIcon icon={File02Icon} size={15} />
 				{t("Git changes")}
-				<span className="ml-auto text-primary">{repo.files.length}</span>
+				<span className="ms-auto text-primary">{repo.files.length}</span>
 			</button>
 			<Modal
 				maxWidth={mode === "worktree" ? "max-w-lg" : "max-w-3xl"}
@@ -228,16 +237,21 @@ export function RepositoryActions({
 								onSelect={() => select(null)}
 							/>
 						)}
-						{repo.files.length === 0 && (
+						{repo.merging && <p className="mb-2 text-sm text-warning">{t("Merge in progress")}</p>}
+						{conflicts.length > 0 && (
+							<p className="mb-2 text-sm">
+								{t("Resolve each file in Files or Terminal, then stage the resolution.")}
+							</p>
+						)}
+						{!repo.merging && repo.files.length === 0 && (
 							<p className="text-sm text-muted-foreground">{t("Working tree clean")}</p>
 						)}
-						{[true, false].map((isStaged) => {
-							const files = isStaged ? staged : unstaged;
+						{sections.map(({ label, files, isStaged }) => {
 							if (!files.length) return null;
 							return (
-								<section key={String(isStaged)} className="mb-4">
+								<section key={label} className="mb-4">
 									<h3 className="mb-1 text-xs text-muted-foreground">
-										{isStaged ? t("Staged") : t("Unstaged")} · {files.length}
+										{label} · {files.length}
 									</h3>
 									{files.map((file) => (
 										<div className="flex items-center gap-1" key={file.path}>
@@ -248,12 +262,35 @@ export function RepositoryActions({
 												onClick={() => select({ path: file.path, staged: isStaged })}
 											>
 												<span className="font-mono text-primary">
-													{isStaged ? file.index : file.worktree}
+													{file.conflict ?? (isStaged ? file.index : file.worktree)}
 												</span>
 												<span className="truncate">{file.path}</span>
 											</button>
+											{workspace?.files.root &&
+												!isStaged &&
+												file.worktree !== "D" &&
+												!file.path.includes("\\") && (
+													<Button
+														variant="ghost"
+														size="icon-sm"
+														className="shrink-0 pointer-coarse:size-11"
+														disabled={updating}
+														aria-label={t("Open {file} in Files", { file: file.path })}
+														title={t("Open {file} in Files", { file: file.path })}
+														onClick={() => {
+															show(null);
+															workspace.files.go({
+																folder: file.path.split("/").slice(0, -1).join("/") || ".",
+																file: file.path,
+															});
+															workspace.select("files");
+														}}
+													>
+														<HugeiconsIcon icon={File02Icon} size={16} />
+													</Button>
+												)}
 											<Button
-												className="shrink-0"
+												className="shrink-0 pointer-coarse:min-h-11"
 												size="sm"
 												variant="ghost"
 												disabled={busy || updating}
@@ -265,7 +302,7 @@ export function RepositoryActions({
 													})
 												}
 											>
-												{isStaged ? t("Unstage") : t("Stage")}
+												{file.conflict ? t("Stage resolution") : isStaged ? t("Unstage") : t("Stage")}
 											</Button>
 										</div>
 									))}
@@ -298,7 +335,7 @@ export function RepositoryActions({
 						)}
 					</p>
 				)}
-				{(mode === "worktree" || staged.length > 0) && (
+				{(mode === "worktree" || (!conflicts.length && (staged.length > 0 || repo.merging))) && (
 					<form
 						className="mt-3 flex gap-2"
 						onSubmit={(e) => {

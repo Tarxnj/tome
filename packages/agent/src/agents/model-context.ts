@@ -1,5 +1,5 @@
 import type { Message, ToolCall, ToolResultMessage } from "@tome/ai";
-import type { Context } from "@tome/spine/context";
+import type { Context } from "@tome/kit/context";
 import { SystemEntry } from "../conversations/entries.ts";
 import { EntryNotVisible } from "../errors.ts";
 import type { ConversationStore } from "../store/conversation-store.ts";

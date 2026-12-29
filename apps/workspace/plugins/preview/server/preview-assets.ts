@@ -1,9 +1,9 @@
-import { readStableFile, watchFiles } from "@tome/spine/files";
+import { readStableFile, watchFiles } from "@tome/kit/files";
 import { inlineImageFormats } from "@tome/shared";
 import { isUtf8 } from "node:buffer";
 
 import { basename, dirname, extname, resolve } from "node:path";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 import { assertWithinWorkspace } from "../../../src/security.js";
 import type { TomeDb } from "../../../src/storage/database.js";
 import type { ChromiumDevTools } from "../../computer/server/chromium-devtools.js";

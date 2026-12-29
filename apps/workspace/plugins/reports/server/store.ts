@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { HttpError } from "@tome/spine/http";
-import { parseJson } from "@tome/spine/json";
-import type { SqliteDatabase, SqliteExecutor } from "@tome/spine/sqlite";
+import { HttpError } from "@tome/kit/http";
+import { parseJson } from "@tome/kit/json";
+import type { SqliteDatabase, SqliteExecutor } from "@tome/kit/sqlite";
 import {
 	readSchema,
 	ReportDefinitionSchema,
@@ -32,9 +32,10 @@ export async function prepareReports(db: SqliteDatabase) {
 	CREATE INDEX IF NOT EXISTS tome_report_revisions ON tome_app_report_history(report,serial);`);
 }
 const head = "SELECT id,name,revision,updated,error,json_extract(definition,'$.automatic') AS automatic";
+export const latestSnapshot = "(SELECT max(serial) FROM tome_app_report_history WHERE report=tome_app_reports.id)";
 export async function reports(db: SqliteExecutor, profileId: string) {
 	const rows = await db.all<Omit<ReportSummary, "automatic"> & { automatic: number }>(
-		`${head} FROM tome_app_reports WHERE profile_id=? ORDER BY updated DESC,id`,
+		`${head} FROM tome_app_reports WHERE profile_id=? ORDER BY ${latestSnapshot} DESC,id`,
 		profileId,
 	);
 	return rows.map((row) => ({ ...row, automatic: !!row.automatic }));
@@ -45,8 +46,12 @@ export async function definitionFor(db: SqliteExecutor, id: string) {
 		revision: number;
 		fingerprint: string;
 		updated: number;
+		serial: number | null;
 		error: string | null;
-	}>("SELECT definition,revision,fingerprint,updated,error FROM tome_app_reports WHERE id=?", id);
+	}>(
+		`SELECT definition,revision,fingerprint,updated,error,${latestSnapshot} AS serial FROM tome_app_reports WHERE id=?`,
+		id,
+	);
 	if (!row) throw new HttpError(404, "Report unavailable.");
 	return { ...row, definition: readSchema(ReportDefinitionSchema, parseJson(row.definition)) };
 }
@@ -65,7 +70,10 @@ export async function deleteReport(db: SqliteExecutor, id: string, revision: num
 	if (!(await db.runCounted("DELETE FROM tome_app_reports WHERE id=? AND revision=?", id, revision))) throw conflict();
 }
 
-type Write = { kind: "create" } | { kind: "edit" | "run"; id: string; revision: number };
+type Write =
+	| { kind: "create" }
+	| { kind: "edit"; id: string; revision: number }
+	| { kind: "run"; id: string; revision: number; serial: number | null };
 export async function recordReport(
 	db: SqliteDatabase,
 	write: Write,
@@ -96,8 +104,9 @@ export async function recordReport(
 				fingerprint,
 			);
 		} else {
+			const sameResult = write.kind === "run" ? `AND ${latestSnapshot} IS ?` : "";
 			const changed = await tx.runCounted(
-				"UPDATE tome_app_reports SET name=?,definition=?,revision=?,updated=?,fingerprint=?,error=NULL WHERE id=? AND profile_id=? AND revision=? AND updated<=?",
+				`UPDATE tome_app_reports SET name=?,definition=?,revision=?,updated=?,fingerprint=?,error=NULL WHERE id=? AND profile_id=? AND revision=? ${sameResult}`,
 				name,
 				JSON.stringify(definition),
 				revision,
@@ -106,7 +115,7 @@ export async function recordReport(
 				id,
 				profileId,
 				write.revision,
-				snapshot.at,
+				...(write.kind === "run" ? [write.serial] : []),
 			);
 			if (!changed) throw conflict();
 		}

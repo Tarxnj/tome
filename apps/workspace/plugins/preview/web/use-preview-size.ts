@@ -1,5 +1,5 @@
 import { type AppFrame, type PreviewAction, previewLimits } from "@tome/shared";
-import { ResponseError } from "@tome/spine/client";
+import { ResponseError } from "@tome/kit/client";
 import { requestJson } from "@/lib/http-client";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 

@@ -9,9 +9,9 @@ import {
 	ResponseObserverError,
 } from "../../internal/stream-cleanup.ts";
 import { pendingAssistantMessage } from "../../internal/assistant-message.ts";
-import { checkedTokenTotal, usageFromTokens } from "../../internal/usage.ts";
+import { calculateCost, checkedTokenTotal, usageFromTokens } from "../../internal/usage.ts";
 import { readInteractionEvent } from "./interaction-event.ts";
-import { calculateCost, clampThinkingLevel } from "../../model-registry.ts";
+import { clampThinkingLevel } from "../../internal/thinking.ts";
 import type { SimpleStreamOptions, StreamFunction } from "../../types.ts";
 import { formatThrownValue } from "../../utils/diagnostics.ts";
 import { getIdentityHeaders } from "../../utils/client-identity.ts";

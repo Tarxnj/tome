@@ -1,5 +1,6 @@
 import { WorkspaceOutlet } from "@/extensions/workspace-parts";
-import { useLabels } from "@/lib/language";
+import { RichLabel, useLabels } from "@/lib/language";
+import { GuideHint, enabledFileTools } from "./session-guide";
 import { SuggestedPrompts } from "./suggested-prompts";
 import {
 	projectApprovalDefault,
@@ -7,12 +8,12 @@ import {
 	type ChannelSummary,
 	type ModelCatalogue,
 	type Skill,
-	type ThinkingLevel,
+	type CreateChannelInput,
 } from "@tome/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { openingInput } from "../../chat/web/opening-input";
+import { openingInput, type MessagePayload } from "../../chat/web/opening-input";
 import type { PendingMessage } from "../../chat/web/use-message-request";
-import type { MessageDraft } from "../../chat/web/conversation-draft";
+import type { AppendDraft, MessageDraft } from "../../chat/web/conversation-draft";
 import type { ModelChoice } from "../../providers/web/model-picker";
 import { modelSelection } from "../../providers/model-selection";
 import type { Navigate } from "../../../web/src/lib/workspace-routes";
@@ -85,16 +86,7 @@ type HomeProps = {
 	skills: Skill[];
 	catalogue: ModelCatalogue;
 	defaultAgentId: string;
-	onStartChat: (input: {
-		agentId: string;
-		content: string;
-		attachmentIds: string[];
-		skillSlug: string | null;
-		provider: string | null;
-		modelId: string | null;
-		thinkingLevel: ThinkingLevel | null;
-		approvalMode: ChannelSummary["approvalMode"];
-	}) => Promise<void>;
+	onStartChat: (input: CreateChannelInput) => Promise<void>;
 	onModelChange: (next: ModelChoice) => void | Promise<void>;
 	onNavigate: Navigate;
 	onChatCreated: (id: string) => Promise<void>;
@@ -125,7 +117,7 @@ export function StartConversation({
 	const { MessageInput } = useWorkspace();
 	const { disabled } = useLayout();
 	const projects = disabled.includes("projects") ? [] : available.filter((a) => !a.paused);
-	const appendDraft = useRef<(body: string) => void>(null);
+	const appendDraft = useRef<AppendDraft>(null);
 	const { projectId, choose, draft, approvalMode, setApprovalMode } = session;
 	const [pending, setPending] = useState(false);
 	const trackDraft = useCallback(
@@ -165,12 +157,11 @@ export function StartConversation({
 	const defaultPolicy =
 		project && personal ? projectApprovalDefault(personal.toolPolicy, project.toolPolicy) : activeAgent?.toolPolicy;
 	const targetId = activeAgent?.id ?? id;
-	const { provider: activeProvider, modelId: activeModelId } = modelSelection(
-		catalogue,
-		model.provider,
-		model.modelId,
-	);
+	const selectedModel = modelSelection(catalogue, model.provider, model.modelId);
+	const { provider: activeProvider, modelId: activeModelId } = selectedModel;
 	const activeThinking = model.thinkingLevel ?? catalogue.defaultThinking;
+	const fileTools = enabledFileTools(personal, activeAgent);
+	const availableSkills = skills.filter((skill) => !skill.agentIds.length || skill.agentIds.includes(targetId));
 
 	function manageProviders() {
 		if (catalogue.needsSetup && !onboardingCompleted) {
@@ -181,14 +172,16 @@ export function StartConversation({
 		}
 	}
 
-	const handleSend = async (payload: { content: string; attachmentIds: string[]; skillSlug: string | null }) => {
+	const handleSend = async (payload: MessagePayload) => {
 		if (projectId && !project)
 			throw new Error(t("That project is unavailable. Choose a different project or clear the selection."));
 		await onStartChat({
 			agentId: targetId,
-			content: payload.content,
+			message: payload.content,
+			...(payload.mentions && { mentions: payload.mentions }),
 			attachmentIds: payload.attachmentIds,
 			skillSlug: payload.skillSlug,
+			...(payload.templateRevision && { templateRevision: payload.templateRevision }),
 			provider: activeProvider,
 			modelId: activeModelId,
 			thinkingLevel: activeThinking,
@@ -205,9 +198,10 @@ export function StartConversation({
 							t("{name} is paused", { name: personal.name })
 						) : id === defaultAgentId ? (
 							project ? (
-								<>
-									{t("What should we build in")} <span className="text-muted-foreground">{project.name}</span>?
-								</>
+								<RichLabel
+									message="What should we build in {project}?"
+									parts={{ project: <bdi className="text-muted-foreground">{project.name}</bdi> }}
+								/>
 							) : (
 								t("What should we work on?")
 							)
@@ -233,6 +227,20 @@ export function StartConversation({
 				</div>
 
 				<div data-intro="box">
+					<GuideHint
+						page="home"
+						insert={(text) => appendDraft.current?.(text)}
+						setup={{
+							profile: personal,
+							target: activeAgent,
+							unavailable: !!projectId && !project,
+							skills: availableSkills,
+							fileTools,
+							choice: selectedModel,
+							policy: approvalMode ?? (defaultPolicy === "ask_destructive" ? null : defaultPolicy),
+						}}
+						manageProviders={manageProviders}
+					/>
 					{preference.error && (
 						<div role="alert" className="mb-3 text-center text-sm">
 							<p>{preference.error.message}</p>
@@ -246,9 +254,7 @@ export function StartConversation({
 							onChatCreated={onChatCreated}
 							onNavigate={onNavigate}
 							agentId={targetId}
-							hasReadTool={
-								!!personal?.enabledTools.includes("read") && !!activeAgent?.enabledTools.includes("read")
-							}
+							hasReadTool={fileTools.includes("read")}
 							disabled={personal?.paused ?? false}
 							sendPaused={catalogue.needsSetup}
 							approvalMode={approvalMode}
@@ -272,7 +278,7 @@ export function StartConversation({
 							onSend={handleSend}
 							placeholder={id === defaultAgentId ? t("Ask tome anything…") : t("Describe your task…")}
 							providerId={activeProvider}
-							skills={skills.filter((skill) => !skill.agentIds.length || skill.agentIds.includes(targetId))}
+							skills={availableSkills}
 							thinkingLevel={activeThinking}
 						/>
 						<div className="prompt-context">

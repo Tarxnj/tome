@@ -1,4 +1,4 @@
-import { readSchema, trySchema } from "@tome/spine/schema";
+import { readSchema, trySchema } from "@tome/kit/schema";
 import { describe, expect, it } from "vitest";
 import { ServerEventSchema, type ServerEvent } from "../../src/contracts/workspace-events.ts";
 

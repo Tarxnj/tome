@@ -6,7 +6,7 @@ import { basename, dirname, join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { fauxProvider, fauxAssistantMessage, fauxText } from "@tome/ai";
 import { AssistantEntry, conversationId, UserEntry } from "@tome/agent";
-import { isRecord } from "@tome/spine/json";
+import { isRecord } from "@tome/kit/json";
 import { moveThread } from "../server/thread-transfer.js";
 import { machineRequest, ownerRequest } from "../server/owner-network.js";
 import { inviteHost, machineNetwork, readGrant, grantHost, serveRelay, revokeHost } from "@tome/tunnel";

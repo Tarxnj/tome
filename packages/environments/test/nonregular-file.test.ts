@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BACKGROUND_CONTEXT as context } from "@tome/spine/context";
+import { BACKGROUND_CONTEXT as context } from "@tome/kit/context";
 import { expect, test, vi } from "vitest";
 import { getOrThrow } from "../src/execution-env.ts";
 import { NodeExecutionEnv } from "../src/node/index.ts";
@@ -70,7 +70,7 @@ test.skipIf(process.platform === "win32")(
 			await symlink("sink", join(cwd, "destination"));
 			const script = `
 			import { NodeExecutionEnv } from ${JSON.stringify(new URL("../src/index.ts", import.meta.url).href)};
-			import { BACKGROUND_CONTEXT as context } from "@tome/spine/context";
+			import { BACKGROUND_CONTEXT as context } from "@tome/kit/context";
 			const env = new NodeExecutionEnv({ cwd: ${JSON.stringify(cwd)} });
 			const results = await Promise.all([
 				env.readTextFile("link", context),

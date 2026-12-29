@@ -1,6 +1,6 @@
 import { lstat, readdir, readFile, stat } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import type { Context } from "@tome/spine/context";
+import type { Context } from "@tome/kit/context";
 import { FileError, type FileListing, type ListFilesOptions } from "../execution-env.ts";
 import { checkFileContext } from "./file-operations.ts";
 import { isIgnored, loadIgnoreRules, type IgnoreRule } from "./ignore-rules.ts";

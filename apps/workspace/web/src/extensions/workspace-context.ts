@@ -21,7 +21,9 @@ import {
 	type ComponentType,
 	type ReactNode,
 } from "react";
+import type { InputHandler } from "./workspace-input";
 import type { WorkspaceCommand } from "./workspace-commands";
+import type { MessageDefinition, TranslationContribution } from "@tome/kit/messages";
 import type { TranscriptToolCall } from "@tome/shared";
 import type { Desktop } from "../../../plugins/workspace/web/desktop";
 import type { ChatTranscript } from "../../../plugins/chat/web/chat-transcript";
@@ -100,9 +102,14 @@ export type PromptProps = {
 	channelId: string | null;
 	disabled: boolean;
 	replaceDraft: (text: string) => void;
+	insertText: (text: string) => void;
+	uploading: boolean;
+	attachFiles?: (files: FileList | readonly File[]) => Promise<void>;
 };
 
 export interface Workspace extends ControlSlots {
+	messages?: readonly MessageDefinition[];
+	translations?: readonly TranslationContribution[];
 	parts?: WorkspacePart[];
 	Home: ComponentType<ComponentProps<typeof StartConversation>>;
 	Navigation: ComponentType<ComponentProps<typeof Desktop>>;
@@ -112,6 +119,7 @@ export interface Workspace extends ControlSlots {
 	AbovePrompt?: ComponentType<PromptProps>;
 	Backdrop?: ComponentType<WorkspaceScene & { surface: "home" | "chat" }>;
 	commands?: WorkspaceCommand[];
+	inputHandlers?: readonly InputHandler[];
 }
 
 export interface WorkspaceInfo {

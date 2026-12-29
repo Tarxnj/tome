@@ -14,12 +14,19 @@ const home = await vi.hoisted(async () => {
 	const { tmpdir } = await import("node:os");
 	return mkdtemp(join(tmpdir(), "tome-confirm-"));
 });
+const system = vi.hoisted(() => ({ platform: "linux" }));
 const terminal = vi.hoisted(() => ({ question: vi.fn(), close: vi.fn() }));
 vi.mock("node:readline/promises", () => ({ createInterface: () => terminal }));
 vi.mock("../server/background.js", () => ({ backgroundEnabled: vi.fn(() => false) }));
 vi.mock("../server/install.js", () => {
 	return {
-		installPaths: () => ({ data: home, bin: join(home, "tome") }),
+		installPaths: () => ({
+			data: home,
+			bin: join(home, "tome"),
+			get platform() {
+				return system.platform;
+			},
+		}),
 		installedAt: vi.fn(() => true),
 		checkData: vi.fn(),
 		installApp: vi.fn(),
@@ -274,6 +281,52 @@ it("reports restart failures after the response, preserving the bound port", asy
 		process.exitCode = code;
 		if (original) Object.defineProperty(process, "execve", original);
 		else Reflect.deleteProperty(process, "execve");
+		await host.close();
+	}
+});
+
+it("returns restart arguments to the managed Windows launcher and reports a lost IPC channel", async () => {
+	const code = process.exitCode;
+	const issue = new Error("Launcher closed");
+	const notify = vi.fn((_message: unknown, ack: (error: Error | null) => void) => ack(null));
+	const error = vi.spyOn(console, "error").mockImplementation(() => {});
+	const stop = vi.fn(async () => {});
+	const host = await createTomeServer({
+		port: 0,
+		webDistDir: null,
+		dataDir: join(home, "ipc-host"),
+		useLock: false,
+		appExtensions: [installationApp(stop, ["--open", "--session-workers", "--port", "0"], () => 4201)],
+	});
+	const request = async () => {
+		terminal.question.mockResolvedValueOnce("RESTART tome");
+		const result = await fetch(`${host.url}/api/installation`, {
+			method: "POST",
+			headers: { "x-tome-token": host.token, "content-type": "application/json" },
+			body: JSON.stringify({ action: "restart" }),
+		});
+		expect(result.status).toBe(202);
+		expect(await result.json()).toMatchObject({ restarting: true });
+	};
+	try {
+		system.platform = "win32";
+		vi.stubGlobal("process", Object.create(process, { connected: { value: true }, send: { value: notify } }));
+		await request();
+		await expect.poll(() => notify.mock.calls.length).toBe(1);
+		expect(notify.mock.calls[0]?.[0]).toEqual({
+			type: "tome-restart",
+			args: ["--session-workers", "--port", "4201"],
+		});
+		expect(stop).toHaveBeenCalledOnce();
+		expect(error).not.toHaveBeenCalled();
+		notify.mockImplementationOnce((_data, ack) => ack(issue));
+		await request();
+		await expect.poll(() => error.mock.calls.some(([e]) => e === issue)).toBe(true);
+		expect(process.exitCode).toBe(1);
+	} finally {
+		system.platform = "linux";
+		vi.unstubAllGlobals();
+		process.exitCode = code;
 		await host.close();
 	}
 });

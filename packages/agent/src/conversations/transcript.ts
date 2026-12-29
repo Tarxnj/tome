@@ -1,4 +1,4 @@
-import type { Context } from "@tome/spine/context";
+import type { Context } from "@tome/kit/context";
 import { entryId, type EntryId } from "./record-ids.ts";
 import type { Cursor, EntryQuery, EntryRecord, Page } from "./conversation-records.ts";
 
@@ -168,16 +168,29 @@ export class ConversationTranscript {
 			end++;
 		}
 		spans.splice(start, end - start, part);
-		this.#view = { items: spans.length === 1 && part.after === -Infinity ? part.rows : this.#render() };
+		const items = spans.length === 1 && part.after === -Infinity ? part.rows : this.#render();
+		const prior = this.#view.items;
+		if (items.length === prior.length && items.every((item, index) => item === prior[index])) return this.#view;
+		this.#view = { items };
 		return this.#view;
 	}
 
 	#render(): TranscriptItem[] {
 		const items: TranscriptItem[] = [];
+		const gaps = new Map<number, TranscriptGap>();
+		if (this.#spans.length > 1) {
+			for (const row of this.#view.items) if (row.kind === "gap") gaps.set(row.after, row);
+		}
 		let previous: TranscriptSpan | undefined;
 		for (const span of this.#spans) {
-			if (previous) items.push({ kind: "gap", after: entryId(previous.through), upTo: entryId(span.upTo) });
-			else if (span.after !== -Infinity) items.push(EARLIER);
+			if (previous) {
+				const prior = gaps.get(previous.through);
+				items.push(
+					prior?.upTo === span.upTo
+						? prior
+						: { kind: "gap", after: entryId(previous.through), upTo: entryId(span.upTo) },
+				);
+			} else if (span.after !== -Infinity) items.push(EARLIER);
 			for (const row of span.rows) items.push(row);
 			previous = span;
 		}

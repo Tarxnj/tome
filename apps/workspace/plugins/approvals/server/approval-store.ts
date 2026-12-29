@@ -2,7 +2,9 @@ import type { TomeDb } from "../../../src/storage/database.js";
 import { decodeApproval } from "../../../src/storage/database-records.js";
 import { AssistantEntry, type ConversationId, type EntryId } from "@tome/agent";
 import { randomUUID } from "node:crypto";
-import type { SqliteExecutor } from "@tome/spine/sqlite";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
+import { HttpError } from "@tome/kit/http";
+import { requiresManagedConfirmation } from "./policy.js";
 import {
 	type ApprovalDecision,
 	type ApprovalRule,
@@ -52,7 +54,7 @@ export type LegacyApprovalCall = {
 };
 
 export class ApprovalStore {
-	constructor(private readonly db: Pick<TomeDb, "sqlite" | "recordAudit">) {}
+	constructor(private readonly db: Pick<TomeDb, "sqlite" | "recordAudit" | "policy">) {}
 	async listRules(): Promise<ApprovalRule[]> {
 		const rows = await this.db.sqlite.all<Record<string, unknown>>(
 			`SELECT r.*, b.name AS agent_name
@@ -200,8 +202,12 @@ export class ApprovalStore {
 			const approval = await this.get(id, tx);
 			if (!approval) return undefined;
 			if (!changed) return { approval, transitioned: false };
-			if (requiresSingleApproval(approval.scope) && decision !== "allow_once" && decision !== "deny") {
-				throw new Error("Choose Allow once or Decline for this specific request.");
+			if (
+				decision !== "allow_once" &&
+				decision !== "deny" &&
+				(requiresSingleApproval(approval.scope) || requiresManagedConfirmation(this.db.policy, approval.toolName))
+			) {
+				throw new HttpError(409, "Choose Allow once or Decline for this specific request.");
 			}
 			if (approval.scope === APP_SIGN_IN_SCOPE && decision === "allow_once") {
 				if (!verifyApp) throw new Error("Resume this app request from the running workspace.");

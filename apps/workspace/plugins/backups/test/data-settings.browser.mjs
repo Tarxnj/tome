@@ -347,7 +347,7 @@ export async function checkDesktopRestore({ page, server }) {
 		const keys = dialog.getByLabel("Folder with the original master.key");
 		await keys.fill(server.db.dataDir);
 		await button("Review backup").click();
-		await dialog.getByRole("alert").filter({ hasText: "running host" }).waitFor();
+		await dialog.getByRole("alert").filter({ hasText: "Check the original key and replica integrity." }).waitFor();
 		await keys.fill(source);
 		await button("Review backup").click();
 		const restore = button("Restore revision 1");

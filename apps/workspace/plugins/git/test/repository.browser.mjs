@@ -79,7 +79,7 @@ export async function checkRepository(browser) {
 		await button("Close computer panel").click();
 		await button("Git changes 1").click();
 		const dialog = page.getByRole("dialog");
-		await dialog.getByRole("button", { name: /sample.txt/ }).click();
+		await dialog.getByRole("button", { name: /^M sample\.txt$/ }).click();
 		await dialog.getByText("after", { exact: false }).first().waitFor();
 		const hold = Promise.withResolvers();
 		const fail = async (route) => {
@@ -133,13 +133,13 @@ export async function checkRepository(browser) {
 		await button("Git changes 0").click();
 		await writeFile(join(cwd, "new draft.txt"), "Unstaged draft\n");
 		await dialog.getByRole("button", { name: "Refresh", exact: true }).click();
-		await dialog.getByRole("button", { name: /new draft.txt/ }).click();
+		await dialog.getByRole("button", { name: /^\? new draft\.txt$/ }).click();
 		await dialog.getByText("Unstaged draft", { exact: false }).first().waitFor();
 		assert.equal(git("diff", "--cached", "--name-only"), "");
 		await unlink(join(cwd, "new draft.txt"));
 		await writeFile(join(cwd, "preview.dat"), Buffer.from([1, 0, 2, 0, 3]));
 		await dialog.getByRole("button", { name: "Refresh", exact: true }).click();
-		await dialog.getByRole("button", { name: /preview.dat/ }).click();
+		await dialog.getByRole("button", { name: /^\? preview\.dat$/ }).click();
 		await dialog
 			.locator("pre")
 			.filter({ hasText: /Binary files .*preview.dat differ/ })
@@ -152,6 +152,7 @@ export async function checkRepository(browser) {
 		await dialog.getByRole("button", { name: /Change sample/ }).click();
 		await dialog.getByText(/after/).first().waitFor();
 		await page.keyboard.press("Escape");
+		await checkMergeConflict({ cwd, git, page, button, dialog });
 		models.setResponses([
 			fauxAssistantMessage([fauxToolCall("bash", { command: "node --test" }, { id: "check" })]),
 			fauxAssistantMessage("Check complete."),
@@ -378,4 +379,47 @@ async function checkCompletedWork(context) {
 	assert.equal(git("rev-parse", "HEAD"), previous);
 	assert.equal(git("status", "--porcelain"), "");
 	assert.equal(await readFile(join(project.workspaceDir, "notes.md"), "utf8"), "Shared draft");
+}
+
+async function checkMergeConflict({ cwd, git, page, button, dialog }) {
+	git("switch", "-q", "-c", "draft");
+	await writeFile(join(cwd, "sample.txt"), "proposal\n");
+	git("commit", "-qam", "Draft");
+	const incoming = git("rev-parse", "HEAD");
+	git("switch", "-q", "main");
+	await writeFile(join(cwd, "sample.txt"), "local\n");
+	git("commit", "-qam", "Local");
+	const local = git("rev-parse", "HEAD");
+	assert.throws(() => git("merge", "draft"));
+	await button("Refresh repository").click();
+	await button("Git changes 1").click();
+	await dialog.getByRole("heading", { name: "Conflicts · 1" }).waitFor();
+	assert.equal(await dialog.getByRole("button", { name: "Unstage" }).count(), 0);
+	assert.equal(await dialog.getByRole("button", { name: "Commit locally" }).count(), 0);
+	await dialog.getByRole("button", { name: /UU.*sample.txt/ }).click();
+	await dialog
+		.getByText(/<<<<<<< HEAD/)
+		.first()
+		.waitFor();
+	await button("Stage resolution").click();
+	await dialog.getByRole("alert").filter({ hasText: "conflict markers" }).waitFor();
+	assert.notEqual(git("ls-files", "-u"), "");
+	await button("Open sample.txt in Files").click();
+	await button("Edit file").click();
+	const editor = page.getByLabel("File text");
+	assert.match(await editor.inputValue(), /<<<<<<< HEAD/);
+	await editor.fill("after\n");
+	await editor.press("Control+s");
+	await editor.waitFor({ state: "hidden" });
+	await button("Close computer panel").click();
+	await button("Git changes 1").click();
+	await button("Stage resolution").click();
+	await button("Unstage").waitFor();
+	await dialog.getByText("Merge in progress").waitFor();
+	await dialog.getByRole("textbox", { name: "Commit message" }).fill("Resolve sample");
+	await button("Commit locally").click();
+	await button("Git changes 0").waitFor();
+	assert.equal(git("rev-parse", "HEAD^1"), local);
+	assert.equal(git("rev-parse", "HEAD^2"), incoming);
+	assert.equal(git("show", "HEAD:sample.txt"), "after");
 }

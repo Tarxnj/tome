@@ -4,8 +4,8 @@ import { useLanguage, useLabels } from "@/lib/language";
 import { Button } from "@/components/ui/primitives";
 import { formatBytes } from "@/lib/display-format";
 import { requestJson } from "@/lib/http-client";
-import { bindReact } from "@tome/spine/react";
-import { openHttpObject } from "@tome/spine/objects";
+import { bindReact } from "@tome/kit/react";
+import { openHttpObject } from "@tome/kit/objects";
 import { workerActivity, type WorkerActivity } from "@tome/shared";
 
 const { useResource } = bindReact(useSyncExternalStore);
@@ -37,7 +37,7 @@ function ProcessRow({ worker, report }: { worker?: Worker; report: WorkerActivit
 		<span className="inline-flex w-full min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
 			<span className="font-medium">{label}</span>
 			{worker && <span className="text-xs text-muted-foreground">{t(phases[worker.phase])}</span>}
-			<span className="ml-auto text-xs tabular-nums">
+			<span className="ms-auto text-xs tabular-nums">
 				{sample
 					? formatBytes(sample.rss)
 					: worker?.phase === "queued"
@@ -46,13 +46,13 @@ function ProcessRow({ worker, report }: { worker?: Worker; report: WorkerActivit
 			</span>
 		</span>
 	);
-	if (!sample) return <div className="flex py-2.5 pl-4">{row}</div>;
+	if (!sample) return <div className="flex py-2.5 ps-4">{row}</div>;
 	return (
 		<details>
 			<summary className="flex cursor-pointer items-baseline gap-1 py-2.5 before:w-3 before:shrink-0 before:text-muted-foreground before:content-['▸'] in-open:before:content-['▾'] focus-visible:outline-2 focus-visible:outline-ring">
 				{row}
 			</summary>
-			<dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-1 pb-3 pl-4 text-xs text-muted-foreground [&>dd]:text-right [&>dd]:tabular-nums">
+			<dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-1 pb-3 ps-4 text-xs text-muted-foreground [&>dd]:text-end [&>dd]:tabular-nums">
 				<dt>{t("Process ID")}</dt>
 				<dd>{sample.pid}</dd>
 				<dt>{t("Uptime")}</dt>
@@ -114,7 +114,7 @@ export function WorkerActivityView() {
 		<div className="min-w-0 text-sm">
 			<button
 				type="button"
-				className="flex min-h-10 w-full items-center gap-2 rounded-sm text-left font-medium focus-visible:outline-2 focus-visible:outline-ring"
+				className="flex min-h-10 w-full items-center gap-2 rounded-sm text-start font-medium focus-visible:outline-2 focus-visible:outline-ring"
 				aria-expanded={open}
 				onClick={() => toggle(!open)}
 			>
@@ -124,7 +124,7 @@ export function WorkerActivityView() {
 				{t("Live worker activity")}
 			</button>
 			{open && (
-				<section className="min-w-0 pl-4" aria-label={t("Live worker activity")}>
+				<section className="min-w-0 ps-4" aria-label={t("Live worker activity")}>
 					<Processes />
 					<PendingWorkView />
 				</section>

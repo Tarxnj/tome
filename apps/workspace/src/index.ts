@@ -17,7 +17,14 @@ export { createTomeServer, type TomeServerInstance, type CreateServerOptions } f
 export { McpManager } from "../plugins/connections/server/mcp-connections.js";
 export { WorkspaceRuntime } from "./workspace-runtime.js";
 export type { ApprovalPolicy } from "../plugins/approvals/server/approval-extension.js";
-export type { AgentExtension, ExtensionBundle } from "./extensions/agent-extension.js";
+export type {
+	AgentExtension,
+	ExtensionBundle,
+	ContextScope,
+	ContextResource,
+	ContextContent,
+	ContextSource,
+} from "./extensions/agent-extension.js";
 export * from "./security.js";
 export { EventHub } from "./http/websocket-events.js";
 export type { AppExtension, AppContext, AppHandlers, SharedItem, SharedResources } from "./extensions/app-registry.js";

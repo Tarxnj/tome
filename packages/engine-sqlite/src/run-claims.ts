@@ -1,5 +1,5 @@
 import type { RunOutcome } from "@tome/core/engine";
-import type { SqliteDatabase, SqliteExecutor, SqliteValue } from "@tome/spine/sqlite";
+import type { SqliteDatabase, SqliteExecutor, SqliteValue } from "@tome/kit/sqlite";
 import type { RunRow } from "./engine-records.ts";
 import type { SqliteRunSettlement } from "./run-settlement.ts";
 import type { workerCapacitySql } from "./worker-capacity.ts";

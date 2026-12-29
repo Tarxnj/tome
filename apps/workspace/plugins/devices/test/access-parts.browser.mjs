@@ -2,7 +2,7 @@ import { workspaceModules } from "../../../test/browser/workspace-modules.mjs";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { fauxProvider } from "@tome/ai";
-import { createTomeServer, visitPage, webDistDir } from "../../../test/browser/browser-host.mjs";
+import { createTomeServer, collectPage, visitPage, webDistDir } from "../../../test/browser/browser-host.mjs";
 
 function controls(label, order) {
 	return `export default ({ React }) => ({ parts: ["DeviceAccess", "Share"].map(slot => ({
@@ -101,6 +101,7 @@ export async function checkAccessParts({ page, dataDir }) {
 			await page.waitForFunction(() =>
 				document.querySelector('[data-access-part="Share"] output')?.textContent?.includes('"memberCount":0'),
 			);
+			await collectPage(manager);
 		} finally {
 			await manager.close();
 		}

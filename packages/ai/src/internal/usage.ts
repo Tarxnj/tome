@@ -1,4 +1,4 @@
-import type { Usage } from "../types.ts";
+import type { AnyModel, ModelCostRates, Usage } from "../types.ts";
 
 export function isUsageNumber(value: unknown): value is number {
 	// Fractional charges are valid. Extreme finite values can overflow when repeated bills are added.
@@ -30,4 +30,25 @@ export function usageFromTokens(counts: TokenCounts, reportedTotal?: unknown): U
 		totalTokens: tokenCount(reportedTotal) || checkedTokenTotal(inputTokens(counts) + counts.output),
 		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 	};
+}
+
+export function calculateCost(model: AnyModel, usage: Usage): Usage["cost"] {
+	let rates: ModelCostRates = model.cost,
+		threshold = -Infinity;
+	const tokens = inputTokens(usage);
+	for (const tier of model.cost.tiers ?? [])
+		if (tokens > tier.inputTokensAbove && tier.inputTokensAbove > threshold) {
+			rates = tier;
+			threshold = tier.inputTokensAbove;
+		}
+	usage.cost.input = (rates.input / 1_000_000) * usage.input;
+	const imageRate = model.cost.imageOutput;
+	const imageTokens = imageRate === undefined ? 0 : Math.min(usage.output, usage.imageOutput ?? usage.output);
+	usage.cost.output = (rates.output * (usage.output - imageTokens) + (imageRate ?? 0) * imageTokens) / 1_000_000;
+	usage.cost.cacheRead = (rates.cacheRead / 1_000_000) * usage.cacheRead;
+	const long = Math.max(0, Math.min(usage.cacheWrite, usage.cacheWrite1h ?? 0));
+	usage.cost.cacheWrite = (rates.cacheWrite * (usage.cacheWrite - long) + rates.input * 2 * long) / 1_000_000;
+	usage.cost.total = usage.cost.input + usage.cost.output + usage.cost.cacheRead + usage.cost.cacheWrite;
+	usage.cost.totalFromProvider = false;
+	return usage.cost;
 }

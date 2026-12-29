@@ -1,6 +1,6 @@
 import type { ConversationOptions, ReloadAgentOptions, ReloadAgentResult, Conversation } from "./agent-runtime.ts";
-import { BACKGROUND_CONTEXT, type Context } from "@tome/spine/context";
-import { cloneJson, copyJson } from "@tome/spine/json";
+import { BACKGROUND_CONTEXT, type Context } from "@tome/kit/context";
+import { cloneJson, copyJson } from "@tome/kit/json";
 import { AGENT_STATE_NS, applyAgentChange, configureAgent } from "../agents/resolve-agent.ts";
 import type { DurableEngine } from "@tome/core/engine";
 import type { AgentBlueprint } from "../extensions/agent-definitions.ts";
@@ -18,7 +18,7 @@ export function agentLifecycle<T extends ToolRegistration>(
 	engine: DurableEngine,
 	registry: RegistryReader<T>,
 	now: () => number,
-	ensureOpen: () => void,
+	ensureOpen: (context: Context) => void,
 	makeConversation: (id: ConversationId) => Conversation<T>,
 ) {
 	const create = async (
@@ -26,8 +26,7 @@ export function agentLifecycle<T extends ToolRegistration>(
 		context: Context = BACKGROUND_CONTEXT,
 		blueprint?: AgentBlueprint<T>,
 	): Promise<Conversation<T>> => {
-		ensureOpen();
-		context.abortSignal?.throwIfAborted();
+		ensureOpen(context);
 		const { idempotencyKey, ownerRunId, agent } = options;
 		const atomic = store.supportsIdempotentConversationCreation;
 		if (idempotencyKey !== undefined && !atomic) {
@@ -71,8 +70,7 @@ export function agentLifecycle<T extends ToolRegistration>(
 		reloadOpts?: ReloadAgentOptions,
 		context: Context = BACKGROUND_CONTEXT,
 	): Promise<ReloadAgentResult> => {
-		ensureOpen();
-		context.abortSignal?.throwIfAborted();
+		ensureOpen(context);
 		const reloadable = [...blueprint.extensions];
 		const name = blueprint.name;
 		const patch: { -readonly [Key in keyof AgentChange]: AgentChange[Key] } = {

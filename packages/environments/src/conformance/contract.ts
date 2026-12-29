@@ -15,6 +15,7 @@ export interface EnvConformanceOptions {
 	readonly shell?: readonly string[];
 	readonly symlinks?: boolean;
 	readonly listFiles?: boolean;
+	readonly createFile?: boolean;
 }
 export interface EnvConformanceCase {
 	readonly name: string;

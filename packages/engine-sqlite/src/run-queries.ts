@@ -1,4 +1,4 @@
-import { cloneJson } from "@tome/spine/json";
+import { cloneJson } from "@tome/kit/json";
 import type { SqliteEngineHost, LocalWaiter } from "./run-host.ts";
 import { readTaskTree, readTaskGraph } from "./task-tree.ts";
 import {
@@ -8,7 +8,7 @@ import {
 	type JournalRow,
 	type RunRow,
 } from "./engine-records.ts";
-import { raceWithAbort } from "@tome/spine/platform";
+import { raceWithAbort } from "@tome/kit/platform";
 import {
 	assertRunId,
 	decodeRunOutcome,
@@ -18,8 +18,8 @@ import {
 	type TaskTree,
 	type TaskGraph,
 } from "@tome/core/engine";
-import type { SnapshotSource } from "@tome/spine/state";
-import { BOUND_LIMIT, type SqliteValue } from "@tome/spine/sqlite";
+import type { SnapshotSource } from "@tome/kit/state";
+import { BOUND_LIMIT, type SqliteValue } from "@tome/kit/sqlite";
 import type { EngineJournalEntry, EngineRunRecord, ListRunsOptions, PurgeRunsOptions } from "./engine-api.ts";
 
 function readRun(host: SqliteEngineHost, runId: string) {
@@ -57,7 +57,7 @@ export function taskGraphSource(host: SqliteEngineHost): SnapshotSource<TaskGrap
 }
 function taskSource<T>(
 	host: SqliteEngineHost,
-	project: (sql: import("@tome/spine/sqlite").SqliteExecutor) => Promise<T>,
+	project: (sql: import("@tome/kit/sqlite").SqliteExecutor) => Promise<T>,
 ): SnapshotSource<T> {
 	const db = host.db;
 	const source = db.source(async (sql) => {

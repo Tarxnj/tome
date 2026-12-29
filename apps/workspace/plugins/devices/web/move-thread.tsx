@@ -57,8 +57,10 @@ export function MoveThread({
 	const form = (
 		<div className="mt-2 space-y-2">
 			<p className="text-xs text-muted-foreground">
-				{t("Moves saved messages, their uploads and the local Git project to")} {machine}
-				{t(". Unsent drafts stay here. The original chat stays read-only. Your original files stay in place.")}
+				{t(
+					"Moves saved messages, their uploads and the local Git project to {machine}. Unsent drafts stay here. The original chat stays read-only. Your original files stay in place.",
+					{ machine },
+				)}
 			</p>
 			{!channel && (
 				<select
@@ -86,8 +88,10 @@ export function MoveThread({
 						{info.title} · {info.branch} · {info.head.slice(0, 8)} · {Math.ceil(info.bytes / 1024)} {t("KiB")}
 					</p>
 					<p>
-						{t("Includes branch history, tracked edits and")} {info.files.length}{" "}
-						{t("new files. Check for secrets in the project and its history before sending.")}
+						{t(
+							"Includes branch history, tracked edits and {count} new files. Check for secrets in the project and its history before sending.",
+							{ count: info.files.length },
+						)}
 					</p>
 					<pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-lg bg-muted p-3 text-xs">
 						{info.attachments?.map(
@@ -100,7 +104,7 @@ export function MoveThread({
 						{info.text}
 					</pre>
 					<Button disabled={move.isPending} onClick={() => move.mutate(info.digest)}>
-						{t("Move to")} {machine}
+						{t("Move to {machine}", { machine })}
 					</Button>
 					<Button
 						variant="ghost"

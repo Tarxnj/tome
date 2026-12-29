@@ -27,7 +27,7 @@
 	"dependencies": {
 		"@tome/agent": "0.0.1",
 		"@tome/core": "0.0.1",
-		"@tome/spine": "0.0.1",
+		"@tome/kit": "0.0.1",
 		"typebox": "1.4.9"
 	},
 	"engines": {

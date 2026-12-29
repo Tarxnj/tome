@@ -28,11 +28,13 @@ pub fn configuration(
     }
 }
 
-pub fn start(app: AppHandle) {
+pub fn start(app: AppHandle, host: crate::host::DesktopHost) {
     std::thread::spawn(move || {
         let mut deferred = None;
         loop {
-            if let Err(error) = tauri::async_runtime::block_on(check(&app, &mut deferred)) {
+            if let Err(error) =
+                tauri::async_runtime::block_on(check(&app, &mut deferred, host.clone()))
+            {
                 eprintln!("Desktop update failed: {error}");
             }
             std::thread::sleep(Duration::from_secs(6 * 60 * 60));
@@ -40,9 +42,15 @@ pub fn start(app: AppHandle) {
     });
 }
 
-async fn check(app: &AppHandle, deferred: &mut Option<String>) -> tauri_plugin_updater::Result<()> {
+async fn check(
+    app: &AppHandle,
+    deferred: &mut Option<String>,
+    host: crate::host::DesktopHost,
+) -> tauri_plugin_updater::Result<()> {
+    let installer_host = host.clone();
     let updater = app
         .updater_builder()
+        .on_before_exit(move || installer_host.stop())
         .timeout(Duration::from_secs(120))
         .build()?;
     let Some(update) = updater.check().await? else {
@@ -71,6 +79,7 @@ async fn check(app: &AppHandle, deferred: &mut Option<String>) -> tauri_plugin_u
             .show(|_| {});
         return Err(error);
     }
+    host.stop();
     app.restart()
 }
 

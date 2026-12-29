@@ -1,6 +1,6 @@
 import { Type } from "typebox";
 import { trySchema, DiscordIdSchema, type DiscordBot, type DiscordLink } from "@tome/shared";
-import { HttpError } from "@tome/spine/http";
+import { HttpError } from "@tome/kit/http";
 import type { AppContext } from "../../../src/extensions/v1.js";
 import { exchangeHistory, type StoredBot } from "./archive.js";
 import { discordAnswer } from "./agent.js";

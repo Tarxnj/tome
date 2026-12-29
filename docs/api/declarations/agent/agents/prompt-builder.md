@@ -40,7 +40,7 @@ Kind: function.
 export declare function renderSections<T extends ToolRegistration>(sections: readonly PromptSection<T>[], input: PromptInput<T>, shown: ReadonlyMap<string, string>, report: (error: unknown, section: PromptSection<T>) => void, context: Context): Promise<Map<string, string>>;
 ```
 
-Referenced declarations: [`Context`](../../spine/context/index.md#symbol-context), [`PromptInput`](../extensions/hooks.md#symbol-promptinput), [`PromptSection`](../extensions/hooks.md#symbol-promptsection), [`ToolRegistration`](../tools/tool-execution.md#symbol-toolregistration).
+Referenced declarations: [`Context`](../../kit/context/index.md#symbol-context), [`PromptInput`](../extensions/hooks.md#symbol-promptinput), [`PromptSection`](../extensions/hooks.md#symbol-promptsection), [`ToolRegistration`](../tools/tool-execution.md#symbol-toolregistration).
 
 ## Symbol `replaySections`
 

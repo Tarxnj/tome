@@ -10,10 +10,10 @@ Isolated JavaScript execution with tool calls.
 
 | Import | Named exports | Reference |
 | --- | --- | --- |
-| `@tome/codemode` | 57 | [Reference](index.md) |
-| `@tome/codemode/cloudflare` | 47 | [Reference](cloudflare.md) |
+| `@tome/codemode` | 58 | [Reference](index.md) |
+| `@tome/codemode/cloudflare` | 48 | [Reference](cloudflare.md) |
 | `@tome/codemode/declarations` | 9 | [Reference](declarations.md) |
-| `@tome/codemode/portable` | 43 | [Reference](portable.md) |
+| `@tome/codemode/portable` | 44 | [Reference](portable.md) |
 | `@tome/codemode/source` | 6 | [Reference](source.md) |
 | `@tome/codemode/worker` | 0 | [Reference](worker.md) |
 

@@ -1,6 +1,6 @@
 import type { ToolExecutionResult } from "@tome/agent";
 import type { CodemodeOutcome } from "@tome/codemode";
-import { copyJson, isRecord, type JsonObject, type JsonValue } from "@tome/spine/json";
+import { copyJson, isRecord, type JsonObject, type JsonValue } from "@tome/kit/json";
 import { Type } from "typebox";
 import { Check } from "typebox/value";
 import type { Catalog } from "./script-calls.ts";
@@ -27,6 +27,7 @@ export type StartState = Catalog & {
 	readonly seed: number;
 	fingerprint?: string;
 	readonly deadline?: number;
+	readonly memoryLimitBytes?: number;
 	readonly globals: { readonly name: string; readonly spread: boolean }[];
 	readonly maxOutputTokens: number;
 	readonly store: Record<string, JsonValue>;
@@ -56,6 +57,7 @@ const startSchema = Type.Object({
 	seed: count,
 	fingerprint: optional(text),
 	deadline: optional(time),
+	memoryLimitBytes: optional(Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER })),
 	globals: Type.Array(Type.Object({ name: text, spread: flag })),
 	tools: Type.Array(
 		Type.Object({

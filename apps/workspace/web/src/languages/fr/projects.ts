@@ -1,4 +1,13 @@
 export default {
+	"Restricted by {source}": "Selon les limites de {source}",
+	"What should we build in {project}?": "Que voulez-vous créer dans {project} ?",
+	"Enable Remote command for {name} to run commands on {machine}.":
+		"Activez Commande à distance pour {name} afin d’exécuter des commandes sur {machine}.",
+	"Roll back update": "Annuler la mise à jour",
+	"Restore the previous verified build if your database schema is unchanged. Keep current chats and settings.":
+		"Restaurez la version vérifiée précédente si la structure de la base n’a pas changé. Vos discussions et réglages sont conservés.",
+	"After creating the project, check Agent access for this machine in Settings → Devices before starting a chat.":
+		"Après avoir créé le projet, vérifiez l’accès de l’agent à cette machine dans Paramètres → Appareils avant de commencer une discussion.",
 	Advanced: "Avancé",
 	"Advertise this agent in /.well-known/agent-card.json and accept /api/a2a JSON-RPC tasks.":
 		"Publier l’agent dans /.well-known/agent-card.json et accepter les tâches JSON-RPC sur /api/a2a.",
@@ -45,7 +54,6 @@ export default {
 	"Deleting…": "Suppression…",
 	"Disconnect all devices and stop work on this computer.":
 		"Déconnecter tous les appareils et arrêter le travail sur cet ordinateur.",
-	"Enable Remote command for": "Activez Commande distante pour",
 	"Enter a name.": "Saisissez un nom.",
 	"Expose via A2A protocol": "Rendre accessible via A2A",
 	"File tools and shell commands run together in the configured remote folder.":
@@ -127,7 +135,6 @@ export default {
 	"Project unavailable": "Projet indisponible",
 	"Remote machine": "Machine distante",
 	Researcher: "Spécialiste de la recherche",
-	"Restricted by": "Limité par",
 	Resume: "Reprendre",
 	"Review in terminal": "Vérifier dans le terminal",
 	Rose: "Rose",
@@ -170,7 +177,6 @@ export default {
 	"This rule applies to the workspace and its current and future subprojects. A block overrides any allow rule.":
 		"Cette règle concerne l’espace et tous ses sous-projets, actuels et futurs. Un refus prime sur toute autorisation.",
 	Title: "Titre",
-	"to run commands on": "pour exécuter les commandes sur",
 	"tome menu": "Menu de tome",
 	"tome will reconnect once, then start at login and keep working when you close the window.":
 		"tome se reconnectera une fois, puis démarrera à l’ouverture de session et continuera à fonctionner après la fermeture de la fenêtre.",

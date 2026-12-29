@@ -7,12 +7,19 @@ import { chromium, webkit } from "playwright-core";
 import { conversationId, UserEntry } from "@tome/agent";
 import { fauxProvider, fauxAssistantMessage } from "@tome/ai";
 import { grantHost, serveRelay } from "@tome/tunnel";
-import { collectPage, chromiumOptions, createTomeServer, visitPage, webDistDir } from "./browser-host.mjs";
+import {
+	useSshFixture,
+	collectPage,
+	chromiumOptions,
+	createTomeServer,
+	visitPage,
+	webDistDir,
+} from "./browser-host.mjs";
 
-process.env.TOME_MACHINES = "demo-ssh";
 const root = await mkdtemp(join(tmpdir(), "tome-browser-machines-"));
 const hosts = [];
 let browser, relay;
+const restoreMachines = useSshFixture("demo-ssh");
 try {
 	const cert = join(root, "cert"),
 		key = join(root, "key");
@@ -387,6 +394,7 @@ try {
 	await collectPage(page);
 	console.log("Owner machine browser checks passed.");
 } finally {
+	restoreMachines();
 	await browser?.close();
 	await Promise.all(hosts.map((h) => h.close()));
 	await relay?.close();

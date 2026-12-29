@@ -51,7 +51,7 @@ console.log("on desktop");
 		await server.db.updateAgent(base.id, { enabledTools: ["read", "powershell"] });
 		const agent = expectPresent(await server.db.getAgent(base.id));
 		expect(await server.runtime.availableTools(agent, true)).not.toContain("powershell");
-		expect(onMachine(agent, "other").enabledTools).not.toContain("powershell");
+		expect(onMachine(server.db, agent, "other").enabledTools).not.toContain("powershell");
 		const chat = await server.runtime.createChannel({ agentId: agent.id, approvalMode: "auto_approve" });
 		mkdirSync(agent.workspaceDir, { recursive: true });
 		const command = "Get-Location";

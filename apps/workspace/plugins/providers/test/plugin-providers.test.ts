@@ -122,6 +122,61 @@ it("keeps settings usable when a provider returns malformed model labels after i
 	expect(await app.host.auth.resolveModelRef({ provider: id })).toBeNull();
 });
 
+it("keeps the other accounts usable if a plugin catalog becomes unreadable", async () => {
+	const provider = pluginModel();
+	const other = pluginModel("plugin.orbit.other");
+	const app = await createTestHost({ extensions: [{ name, providers: [provider, other] }] });
+	onTestFinished(app.dispose);
+	const { auth } = app.host;
+	await auth.setDefaultProvider(id);
+	provider.getModels = () => {
+		throw new Error("Private service failure");
+	};
+	const catalogue = await auth.getCatalogue();
+	expect(catalogue.connections.find((entry) => entry.id === id)).toMatchObject({ ready: false, models: [] });
+	expect(JSON.stringify(catalogue)).not.toContain("Private service failure");
+	expect(await auth.resolveModelRef()).toBeNull();
+	expect(await auth.resolveModelRef({ provider: other.id })).toMatchObject({ provider: other.id });
+	provider.getMetadata = () => {
+		throw new Error("Private recommendation failure");
+	};
+	expect(auth.providerCatalog.find((entry) => entry.id === id)?.defaultModel).toBe("");
+	expect(auth.providerCatalog.find((entry) => entry.id === other.id)).toBeDefined();
+});
+
+it("only offers cache controls for models the connected account can access", async () => {
+	const provider = pluginModel();
+	const ordinary = provider.getModels()[0];
+	if (!ordinary) throw new Error("Missing fixture model");
+	const getModels = () => [ordinary, { ...ordinary, id: "other-plan", promptCache: { short: 300, long: 3600 } }];
+	const account: Provider = { ...provider, getModels, getAllModels: getModels, filterModels: () => [ordinary] };
+	const app = await createTestHost({ extensions: [{ name, providers: [account] }] });
+	onTestFinished(app.dispose);
+	const { auth } = app.host;
+	const connection = (await auth.getCatalogue()).connections.find((entry) => entry.id === id);
+	expect(connection?.ready).toBe(true);
+	expect(connection?.models).toHaveLength(1);
+	expect(connection?.promptCache).toBeUndefined();
+	await expect(auth.setPromptCache(id, { retention: "long", warm: false })).rejects.toMatchObject({ status: 409 });
+});
+
+it("includes model recommendations and prompt lifetimes when matching a worker to its host", () => {
+	const provider = pluginModel();
+	const contract = (item: Provider) => bundleContract([{ name, providers: [item] }]);
+	const model = provider.getModels()[0];
+	const metadata = provider.getMetadata?.();
+	if (!model || !metadata) throw new Error("Missing fixture metadata");
+	const withLifetime = (short: number): Provider => {
+		const getModels = () => [{ ...model, promptCache: { short } }];
+		return { ...provider, getModels, getAllModels: getModels };
+	};
+	expect(contract({ ...provider, getMetadata: () => ({ ...metadata, recommendedModel: "another" }) })).not.toBe(
+		contract(provider),
+	);
+	expect(contract(withLifetime(60))).not.toBe(contract(withLifetime(300)));
+	expect(() => contract(withLifetime(-1))).toThrow(/cache/i);
+});
+
 it("catches inconsistent or unusable prices before a worker can misreport spend", () => {
 	const provider = pluginModel();
 	const model = provider.getModels()[0];

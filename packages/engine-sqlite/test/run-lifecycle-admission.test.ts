@@ -1,5 +1,5 @@
 import type { RunTerminalParticipant, WorkflowContext } from "@tome/core/engine";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { expect, it } from "vitest";
 import { SqliteDurableEngine } from "../src/sqlite-engine.ts";
 

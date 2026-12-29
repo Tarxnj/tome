@@ -3,8 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "vitest";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
-import type { SqliteDatabase, SqliteValue } from "@tome/spine/sqlite";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
+import type { SqliteDatabase, SqliteValue } from "@tome/kit/sqlite";
 import { expectCapability } from "../../../test/expect-present.ts";
 import { openCloudflareOwnership } from "../src/index.ts";
 

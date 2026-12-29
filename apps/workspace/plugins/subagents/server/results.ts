@@ -1,4 +1,4 @@
-import { type JsonValue, isJsonValue } from "@tome/spine/json";
+import { type JsonValue, isJsonValue } from "@tome/kit/json";
 import { Type, type Static } from "typebox";
 import * as Schema from "typebox/schema";
 

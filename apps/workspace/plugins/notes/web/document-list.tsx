@@ -112,7 +112,7 @@ export function DocumentList({
 					key={d.id}
 					type="button"
 					aria-label={t("Open {title}", { title: d.title })}
-					className="flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-3 py-2.5 text-left text-sm hover:bg-accent"
+					className="flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-3 py-2.5 text-start text-sm hover:bg-accent"
 					disabled={disabled}
 					onClick={() => choose(d.id)}
 				>
@@ -124,7 +124,7 @@ export function DocumentList({
 					/>
 					<span className="min-w-0 flex-1 truncate">{d.title}</span>
 					{d.agent !== "none" && (
-						<span className="max-w-[55%] text-right text-xs text-muted-foreground">
+						<span className="max-w-[55%] text-end text-xs text-muted-foreground">
 							{t(documentPermissions[d.agent])}
 						</span>
 					)}

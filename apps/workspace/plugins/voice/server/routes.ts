@@ -1,9 +1,9 @@
 import type { AppExtension } from "../../../src/extensions/app-registry.js";
-import { HttpError, sendJson, readRequestBody } from "@tome/spine/http";
+import { HttpError, sendJson, readRequestBody } from "@tome/kit/http";
 import { localSpeaker } from "./speech.js";
 import { createLocalTranscriber } from "./transcription.js";
 import { createHttpTranscriber } from "@tome/ai/audio";
-import { raceWithAbort } from "@tome/spine/platform";
+import { raceWithAbort } from "@tome/kit/platform";
 export const voiceApp: AppExtension = {
 	name: "voice",
 	start({ options }) {

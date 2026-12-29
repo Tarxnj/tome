@@ -3,7 +3,7 @@ import { McpError, mcpAuthorizationChallenge, type McpAuthorizationChallenge } f
 import { McpSignInRequired } from "@tome/mcp/oauth";
 import { canUseApp } from "@tome/shared";
 
-import type { SqliteExecutor } from "@tome/spine/sqlite";
+import type { SqliteExecutor } from "@tome/kit/sqlite";
 import type { TomeDb } from "../../../src/storage/database.js";
 import { hasGuestAccess } from "../../sharing/server/inherited-access.js";
 

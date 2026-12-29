@@ -3,7 +3,7 @@ import { stat, mkdtemp, realpath, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { expect, it, vi, onTestFinished } from "vitest";
-import { openNodeSqliteDatabase } from "@tome/spine/sqlite/node";
+import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { TomeDb } from "../../src/storage/database.js";
 import { SecretBox } from "../../src/security.js";
 import { SqliteCredentialStore } from "../../src/storage/credential-store.js";
@@ -12,8 +12,8 @@ vi.mock("node:fs", async (importOriginal) => {
 	const fs = await importOriginal<typeof import("node:fs")>();
 	return { ...fs, chmodSync: vi.fn(fs.chmodSync) };
 });
-vi.mock("@tome/spine/sqlite/node", async (importOriginal) => {
-	const api = await importOriginal<typeof import("@tome/spine/sqlite/node")>();
+vi.mock("@tome/kit/sqlite/node", async (importOriginal) => {
+	const api = await importOriginal<typeof import("@tome/kit/sqlite/node")>();
 	return { ...api, openNodeSqliteDatabase: vi.fn(api.openNodeSqliteDatabase) };
 });
 
@@ -32,7 +32,7 @@ it("honors a failed database permission change even if the subsequent close also
 	const dir = await temporaryData();
 	const failure = Object.assign(new Error("Permission denied"), { code: "EPERM" });
 	const { openNodeSqliteDatabase: open } =
-		await vi.importActual<typeof import("@tome/spine/sqlite/node")>("@tome/spine/sqlite/node");
+		await vi.importActual<typeof import("@tome/kit/sqlite/node")>("@tome/kit/sqlite/node");
 	vi.mocked(openNodeSqliteDatabase).mockImplementationOnce(async (...args) => {
 		const db = await open(...args);
 		const close = db.close.bind(db);

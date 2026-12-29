@@ -7,6 +7,14 @@ import { timingKey } from "../server/step-timing.js";
 const { start } = useChatHost();
 type Node = TaskGraphView["nodes"][number];
 
+it("reports no bytes for a missing WAL and omits sizes for a non-file", async () => {
+	const { live } = await start();
+	const { sqlite, dataDir: dbPath } = live.db;
+	const report = await pendingWork({ sqlite, dbPath }, { rootRunIds: [], nodes: [], conversations: [] });
+	expect(report.summary?.walBytes).toBe(0);
+	expect(report.summary).not.toHaveProperty("databaseBytes");
+	expect(report.tasks).toEqual([]);
+});
 it("includes owned activity children, honors their direct chat association and omits unowned roots", async () => {
 	const { live } = await start();
 	const parent = await live.runtime.createChannel({ agentId: "agent-tome" });
@@ -56,9 +64,10 @@ it("includes owned activity children, honors their direct chat association and o
 	expect(JSON.stringify(report)).not.toMatch(/private-name|custom-root/);
 });
 
-it("bounds tasks, waits and dependencies without exposing an unassociated workflow", async () => {
+it("pages a large task graph, follows inherited owners and bounds wait metadata", async () => {
 	const { live } = await start();
 	const chat = await live.runtime.createChannel({ agentId: "agent-tome" });
+	const deadline = Date.now() + 1800000;
 	const nodes: Node[] = Array.from({ length: 102 }, (_, index) => ({
 		runId: `private-run-${index}`,
 		workflow: "private-workflow",
@@ -68,6 +77,7 @@ it("bounds tasks, waits and dependencies without exposing an unassociated workfl
 			index === 0
 				? [
 						{ kind: "signal", subscriptions: [{ signal: "private-signal", key: "private-key" }] },
+						{ kind: "sleep", until: deadline },
 						{ kind: "children", runIds: Array.from({ length: 24 }, (_, child) => `private-run-${child + 1}`) },
 					]
 				: [],
@@ -86,8 +96,8 @@ it("bounds tasks, waits and dependencies without exposing an unassociated workfl
 				"private-run-0",
 				"private-signal",
 				String(index),
-				`private-step-${index}`,
-				Date.now() + 60000,
+				`private-step-${String(index).padStart(3, "0")}`,
+				index === 801 ? deadline : Date.now() + 60000,
 			);
 	});
 	const graph: TaskGraphView = {
@@ -104,7 +114,42 @@ it("bounds tasks, waits and dependencies without exposing an unassociated workfl
 	expect(root?.children).toHaveLength(20);
 	expect(root?.dependencies).toHaveLength(20);
 	expect(root?.waits).toHaveLength(8);
-	expect(report.tasks.some((task) => task.id === timingKey("private-run-101"))).toBe(false);
+	expect(root?.nextWait).toBe("8");
+	const focus = timingKey("private-run-0");
+	const next = await pendingWork(live.db, graph, { focus, waitFrom: "8" });
+	expect(next.tasks[0]?.waits).toHaveLength(8);
+	expect(next.tasks[0]?.nextWait).toBe("16");
+	const combined = [...(root?.waits ?? []), ...(next.tasks[0]?.waits ?? [])].map((wait) => wait.step);
+	expect(new Set(combined).size).toBe(16);
+	const last = await pendingWork(live.db, graph, { focus, waitFrom: "800" });
+	expect(last.tasks[0]?.waits[1]?.at).toBe(deadline);
+	expect(last.tasks[0]?.waits.map((w) => w.kind)).toEqual(["signal", "signal", "children"]);
+	expect(last.tasks[0]?.nextWait).toBeUndefined();
+	expect(JSON.stringify(last)).not.toContain("private-");
+	const expired = await pendingWork(live.db, graph, { focus, waitFrom: "850" });
+	expect(expired.tasks[0]?.waits).toEqual([]);
+	expect(expired.tasks[0]?.nextWait).toBeUndefined();
+	expect(root?.hasMoreLinks).toBe(true);
+	expect(report.summary.suspended).toBe(102);
+	expect(report.summary.databaseBytes).toBeGreaterThan(0);
+	const after = report.nextAfter;
+	if (!after) throw Error("Missing task cursor");
+	const second = await pendingWork(live.db, graph, { after });
+	expect(second.tasks).toHaveLength(2);
+	expect(second.nextAfter).toBeUndefined();
+	expect(new Set([...report.tasks, ...second.tasks].map((task) => task.id))).toEqual(
+		new Set(nodes.map((node) => timingKey(node.runId))),
+	);
+	const related = await pendingWork(live.db, graph, { related: timingKey("private-run-0") });
+	expect(related.tasks).toHaveLength(100);
+	expect(related.tasks.some((item) => item.id === timingKey("private-run-0"))).toBe(false);
+	const child = await pendingWork(live.db, graph, { focus: timingKey("private-run-101") });
+	expect(child.tasks.map((task) => task.channelId)).toEqual([chat.id]);
+	const ended = nodes.find((node) => timingKey(node.runId) === after);
+	await live.db.sqlite.run("UPDATE tome_engine_runs SET status='completed' WHERE run_id=?", ended?.runId ?? "");
+	const again = await pendingWork(live.db, graph, { after });
+	expect(again.tasks).toEqual(second.tasks);
+	expect((await pendingWork(live.db, graph, { focus: after })).tasks).toEqual([]);
 	expect(JSON.stringify(report)).not.toMatch(/private|workflow|payload|signal"\s*:/);
 });
 
