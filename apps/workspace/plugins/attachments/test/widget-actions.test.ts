@@ -48,12 +48,7 @@ async function fixture(disabled = false) {
 		const [{ widget }] = JSON.parse(list.text);
 		return { widget, name: action.name, value: 5 };
 	};
-	const ready = () =>
-		vi.waitFor(async () => {
-			const item = await poll();
-			expect(item).toBeDefined();
-			return item;
-		});
+	const ready = () => vi.waitUntil(poll, { timeout: 8000 });
 	return { host, file, post, poll, ready, enable, grant, open, call, chat };
 }
 
@@ -78,7 +73,7 @@ it("rejects oversized or invalid packets and a changed widget file before enabli
 });
 
 it("lists only enabled actions in the same chat and permits one reviewed execution with a typed result", async () => {
-	const { host, post, poll, enable, grant, call, chat } = await fixture();
+	const { host, post, poll, ready, enable, grant, call, chat } = await fixture();
 	expect((await enable()).status).toBe(403);
 	await grant();
 	expect((await call()).text).toBe("[]");
@@ -98,11 +93,9 @@ it("lists only enabled actions in the same chat and permits one reviewed executi
 	expect((await call({ ...request, value: {} })).isError).toBe(true);
 	expect(await poll()).toBeUndefined();
 	const result = call(request);
-	const { id } = await vi.waitFor(async () => {
-		const item = await poll();
-		expect(item).toMatchObject({ name: "double", value: 7, running: false });
-		return item;
-	});
+	const pending = await ready();
+	expect(pending).toMatchObject({ name: "double", value: 7, running: false });
+	const { id } = pending;
 	expect((await post({ action: "result", id, value: 14 })).status).toBe(409);
 	expect((await post({ action: "run", id })).status).toBe(200);
 	expect((await post({ action: "run", id })).status).toBe(409);
@@ -199,7 +192,7 @@ it("honors tool restrictions applied between approval and a widget action", asyn
 it.each(["frame", "review"])(
 	"settles a forgotten %s even when the user never answers",
 	async (timeout) => {
-		const { host, open, chat, poll, post } = await fixture();
+		const { host, open, chat, poll, post, ready } = await fixture();
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
 		try {
 			const request = await open();
@@ -209,7 +202,7 @@ it.each(["frame", "review"])(
 					new AbortController().signal,
 				)
 				.catch((error: unknown) => error);
-			const id = await vi.waitUntil(async () => (await poll())?.id);
+			const { id } = await ready();
 			if (timeout === "review") {
 				for (let i = 0; i < 7; i++) {
 					await vi.advanceTimersByTimeAsync(8000);

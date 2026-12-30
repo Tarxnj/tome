@@ -194,6 +194,42 @@ it("atomically adds, changes and removes agent contributions with the services t
 	}
 });
 
+it("keeps conflicting panels at the previous revision while another service updates", async () => {
+	const service = (name: string, version: string, id?: string) =>
+		definePlugin({
+			name,
+			version,
+			reload: "live",
+			...(id && { agent: { ui: { id, name, views: ["panel" as const], html: version } } }),
+			start: () => ({
+				handle({ url, res }) {
+					if (url.pathname !== `/api/${name}`) return false;
+					res.end(version);
+					return true;
+				},
+			}),
+		});
+	const names = ["news", "draft", "clock"];
+	const { host, request, dispose } = await createTestHost({
+		appExtensions: names.map((name) => service(name, "1", name)),
+	});
+	const versions = () => Promise.all(names.map(async (name) => (await request(`/api/${name}`)).text()));
+	try {
+		const updates = [service("news", "2", "same"), service("draft", "2", "same"), service("clock", "2", "clock")];
+		await expect(host.reloadApp(updates, { atomic: true })).rejects.toThrow(/duplicate/i);
+		expect(await versions()).toEqual(["1", "1", "1"]);
+		await expect(host.reloadApp(updates)).rejects.toMatchObject({
+			updated: ["clock"],
+			failed: [{ plugins: ["news", "draft"] }],
+		});
+		expect(await versions()).toEqual(["1", "1", "2"]);
+		await host.reloadApp([service("news", "3", "draft"), service("draft", "3", "news")]);
+		expect(await versions()).toEqual(["3", "3", "2"]);
+	} finally {
+		await dispose();
+	}
+});
+
 it("checks role inheritance across all proposed services before switching routes", async () => {
 	function service(name: string, version: string, role: string, inherits: string): AppExtension {
 		return definePlugin({

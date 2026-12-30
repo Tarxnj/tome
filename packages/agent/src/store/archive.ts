@@ -47,7 +47,7 @@ export type TomeStoreArchiveV1 = {
 
 /** Choose conversations and additional state namespaces to include. */
 export type ExportConversationStoreOptions = {
-	/** Specific conversation IDs to export. When omitted, exports every conversation in the store. */
+	/** Export these conversations and their ancestors. Omit for all conversations or pass an empty array for none. */
 	readonly conversationIds?: readonly ConversationId[];
 	/** Additional state namespaces to include alongside those discovered via `listStateNamespaces`. */
 	readonly stateNamespaces?: readonly string[];
@@ -92,7 +92,7 @@ async function listAllConversations(store: ConversationStore): Promise<Conversat
 	for (;;) {
 		const page = await store.listConversations(250, cursor);
 		all.push(...page.items);
-		if (!page.next) break;
+		if (page.next === undefined) break;
 		cursor = page.next;
 	}
 	return all;
@@ -106,7 +106,7 @@ async function listOwnEntries(store: ConversationStore, conversationId: Conversa
 		for (const entry of page.items) {
 			if (entry.conversationId === conversationId) own.push(entry);
 		}
-		if (!page.next) break;
+		if (page.next === undefined) break;
 		cursor = page.next;
 	}
 	return own;
@@ -120,11 +120,13 @@ export async function exportConversationStore(
 	store: ConversationStore,
 	options: ExportConversationStoreOptions = {},
 ): Promise<TomeStoreArchiveV1> {
-	const exportedAt = (options.now ?? (() => Date.now()))();
+	const { conversationIds, stateNamespaces, now = Date.now } = options;
+	const queue = conversationIds === undefined ? undefined : [...conversationIds];
+	const defaultNamespaces = [AGENT_STATE_NS, PROVIDER_STATE_NS, ...(stateNamespaces ?? [])];
+	const exportedAt = now();
 	let selected: ConversationRecord[] = [];
-	if (options.conversationIds && options.conversationIds.length > 0) {
+	if (queue !== undefined) {
 		const seen = new Set<ConversationId>();
-		const queue = [...options.conversationIds];
 		for (const id of queue) {
 			if (seen.has(id)) continue;
 			const conv = await store.getConversation(id);
@@ -140,7 +142,6 @@ export async function exportConversationStore(
 		selected = await listAllConversations(store);
 	}
 
-	const defaultNamespaces = [AGENT_STATE_NS, PROVIDER_STATE_NS, ...(options.stateNamespaces ?? [])];
 	const archived: ArchivedConversation[] = [];
 	for (const conv of selected) {
 		const entries = await listOwnEntries(store, conv.id);
@@ -276,6 +277,7 @@ function checkArchiveReferences(ordered: readonly ArchivedConversation[]) {
 		if (parentId !== undefined && forkAtEntryId !== undefined) forks.set(id, visible(parentId, forkAtEntryId));
 		let tail = forkAtEntryId;
 		for (const [index, entry] of item.entries.entries()) {
+			validateStorageKey(entry.kind, "Entry kind");
 			if (entries.has(entry.id)) throw new Error(`Duplicate entry ${entry.id} in archive`);
 			if (tail !== undefined && entry.id < tail)
 				throw new Error(`Archive conversation ${id} has out-of-order entry ${entry.id}`);

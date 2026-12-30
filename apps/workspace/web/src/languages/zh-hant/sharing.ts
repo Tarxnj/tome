@@ -1,4 +1,11 @@
 export default {
+	"Effective access": "實際權限",
+	"Effective access for {name}": "{name} 的實際權限",
+	"Direct access": "直接授權",
+	"Access rule": "存取規則",
+	"Access limit": "存取限制",
+	"Can edit items shared for editing": "可編輯共用時允許修改的項目",
+	"Viewer is only one role. Another grant still allows editing.": "檢視者只是其中一個角色。其他授權仍允許編輯。",
 	"another chat": "其他對話",
 	"Close {title}": "關閉 {title}",
 	"Allowed actions for {name}": "允許 {name} 執行的操作",

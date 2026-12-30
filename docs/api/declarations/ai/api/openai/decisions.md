@@ -8,7 +8,7 @@ Source: [`packages/ai/src/api/openai/decisions.ts`](../../../../../../packages/a
 
 Kind: value.
 
-[Source declaration](../../../../../../packages/ai/src/api/openai/decisions.ts#L95).
+[Source declaration](../../../../../../packages/ai/src/api/openai/decisions.ts#L97).
 
 ```ts
 declare const classify: ClassifierFunction;

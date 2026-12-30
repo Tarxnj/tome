@@ -76,6 +76,43 @@ it("reports loading immediately for the first event listener and retires the old
 	expect(listeners.size).toBe(0);
 });
 
+it("waits for the listener acknowledgement even when the link reports availability immediately", async () => {
+	const client = new ObjectClient();
+	const started = Promise.withResolvers<void>();
+	const armed = Promise.withResolvers<null>();
+	const states: string[] = [];
+	const calls: string[] = [];
+	client.connect({
+		signal: new AbortController().signal,
+		async call(request) {
+			calls.push(request.op);
+			if (request.op === "observe") return "lease";
+			if (request.op === "listen") {
+				started.resolve();
+				return armed.promise;
+			}
+			return null;
+		},
+		subscribe(listener) {
+			listener({ kind: "changed", key: "lease", paused: false });
+			return () => {};
+		},
+		close() {},
+	});
+	const off = client.on(counter, null, "sample", vi.fn(), (state) => states.push(state));
+	try {
+		await started.promise;
+		expect(states).toEqual(["loading"]);
+		armed.resolve(null);
+		await expect.poll(() => states).toEqual(["loading", "ready"]);
+	} finally {
+		armed.resolve(null);
+		off();
+		client.close();
+	}
+	expect(calls).toEqual(["observe", "listen", "release"]);
+});
+
 it("cleans up synchronous revocation without reporting two failures to an observer", async () => {
 	const client = new ObjectClient();
 	const released = vi.fn(),
@@ -275,6 +312,40 @@ it("interrupts event setup when the handler is detached before its listener reso
 		done.resolve(detach);
 		await bound.close();
 	}
+});
+
+it("rejects an event source that fails while its final permission check is pending", async () => {
+	const checking = Promise.withResolvers<void>();
+	const allowed = Promise.withResolvers<boolean>();
+	const detach = vi.fn(),
+		receive = vi.fn(),
+		revoke = vi.fn();
+	let send: ((n: number) => void) | undefined;
+	const bound = stream(
+		(emit) => {
+			send = emit;
+			emit(2);
+			return detach;
+		},
+		() => {
+			if (!send) return true;
+			checking.resolve();
+			return allowed.promise;
+		},
+	).bind(null, null, vi.fn(), revoke);
+	try {
+		const pending = bound.listen?.(sample, receive, new AbortController().signal);
+		await checking.promise;
+		send?.(-1);
+		allowed.resolve(true);
+		await expect(pending).rejects.toBeInstanceOf(ObjectUnavailable);
+	} finally {
+		allowed.resolve(true);
+		await bound.close();
+	}
+	expect(detach).toHaveBeenCalledOnce();
+	expect(revoke).toHaveBeenCalledOnce();
+	expect(receive).not.toHaveBeenCalled();
 });
 
 it.each([true, false])("holds initial events until asynchronous setup succeeds (%s)", async (succeeds) => {

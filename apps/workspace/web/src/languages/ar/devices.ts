@@ -1,4 +1,18 @@
 export default {
+	"No more computers to link.": "لا توجد أجهزة كمبيوتر أخرى لربطها.",
+	"Link sign-outs": "ربط تسجيل الخروج",
+	"Linked to {machine}": "مرتبط بـ {machine}",
+	"Cancel offer": "إلغاء العرض",
+	"Link with computer": "الربط بكمبيوتر",
+	"Offer link": "اقتراح الربط",
+	"Accept link for {name}": "قبول الربط مع {name}",
+	"Signing out on one computer unpairs these sessions everywhere they’re linked. All linked computers must be online. Chats and permissions stay separate.":
+		"يؤدي تسجيل الخروج على جهاز واحد إلى إلغاء اقتران جميع الجلسات المرتبطة. يجب أن تكون كل أجهزة الكمبيوتر المرتبطة متصلة. تبقى المحادثات والأذونات منفصلة.",
+	"Offer your device name for ten minutes. Accept in Devices on {machine}.":
+		"سيظهر اسم جهازك لعشر دقائق. اقبل العرض ضمن «الأجهزة» على {machine}.",
+	"Revoke on linked computers": "إلغاء الاقتران على الأجهزة المرتبطة",
+	"Unpair this device on all linked computers?": "هل تريد إلغاء اقتران هذا الجهاز على كل أجهزة الكمبيوتر المرتبطة؟",
+	"Sign-out pending on {machine}": "تسجيل الخروج معلّق على {machine}",
 	"Open Devices on {machine} to grant this computer access.":
 		"افتح «الأجهزة» على {machine} لمنح هذا الكمبيوتر صلاحية الوصول.",
 	"Resume transfer to {machine}": "استئناف النقل إلى {machine}",

@@ -1,4 +1,18 @@
 export default {
+	"No more computers to link.": "No hay más equipos para vincular.",
+	"Link sign-outs": "Vincular cierres de sesión",
+	"Linked to {machine}": "Vinculado a {machine}",
+	"Cancel offer": "Cancelar propuesta",
+	"Link with computer": "Vincular con un equipo",
+	"Offer link": "Proponer vínculo",
+	"Accept link for {name}": "Aceptar vínculo para {name}",
+	"Signing out on one computer unpairs these sessions everywhere they’re linked. All linked computers must be online. Chats and permissions stay separate.":
+		"Al cerrar sesión en un equipo se desvinculan todas las sesiones asociadas. Todos los equipos vinculados deben estar en línea. Los chats y permisos siguen separados.",
+	"Offer your device name for ten minutes. Accept in Devices on {machine}.":
+		"Se mostrará el nombre de tu dispositivo durante diez minutos. Acepta en Dispositivos en {machine}.",
+	"Revoke on linked computers": "Revocar en equipos vinculados",
+	"Unpair this device on all linked computers?": "¿Desvincular este dispositivo en todos los equipos asociados?",
+	"Sign-out pending on {machine}": "Cierre de sesión pendiente en {machine}",
 	"Open Devices on {machine} to grant this computer access.":
 		"Abre Dispositivos en {machine} para dar acceso a este equipo.",
 	"Resume transfer to {machine}": "Reanudar la transferencia a {machine}",

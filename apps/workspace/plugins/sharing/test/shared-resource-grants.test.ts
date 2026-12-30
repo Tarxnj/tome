@@ -537,6 +537,26 @@ it("identifies each source of an inherited rule and keeps a blocked branch priva
 				),
 			),
 		);
+		const sources = async () => {
+			const response = await owner(`/management/access/${id}`, "GET", undefined, chat.id);
+			expect(response.status).toBe(200);
+			return (await response.json()).sources;
+		};
+		const parent = expectPresent(await host.db.getAgent("agent-tome"));
+		const role = { subject: { kind: "member", id }, target: { scope: "project" }, role: "viewer" };
+		expect((await owner("/management/roles", "PUT", role)).ok).toBe(true);
+		expect(await sources()).toContainEqual({ scope: "project", item: parent.name, kind: "direct", role: "viewer" });
+		expect(await sources()).toEqual(
+			expect.arrayContaining(
+				["Products", "Design"].map((item) => ({
+					scope: "project",
+					item,
+					kind: "rule",
+					label: "Reviewers",
+					role: "editor",
+				})),
+			),
+		);
 		const report = await (await guest(inherited)).json();
 		expect(report.access).toBe("edit");
 		expect((await rule("blocked", divisionChat.id)).ok).toBe(true);
@@ -547,6 +567,13 @@ it("identifies each source of an inherited rule and keeps a blocked branch priva
 		const limits = { posting: true, history: false, downloads: true, stop: true };
 		expect((await owner("/project", "PUT", limits, divisionChat.id)).ok).toBe(true);
 		expect((await guest(inherited)).status).toBe(404);
+		expect((await owner("/project", "PUT", limits, teamChat.id)).ok).toBe(true);
+		const historyLimits = (items: string[]) =>
+			expect.arrayContaining(items.map((item) => ({ scope: "project", item, kind: "limit", role: "history" })));
+		expect(await sources()).toEqual(historyLimits(["Products", "Design"]));
+		await host.db.updateAgent(team.id, { name: division.name });
+		const names = [division, team].map(({ id }) => `${division.name} (${id})`);
+		expect(await sources()).toEqual(historyLimits(names));
 	} finally {
 		await close();
 	}

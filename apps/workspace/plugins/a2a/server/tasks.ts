@@ -1,4 +1,5 @@
 import { submissionId } from "@tome/agent";
+import { delegationTarget } from "../../agents/server/profile.js";
 import { taskReply } from "./local-task.js";
 import { isRecord } from "@tome/kit/json";
 import { sha256Hex } from "../../../src/security.js";
@@ -200,13 +201,7 @@ export async function handleTask(
 	if (!prompt) return error(-32602, "Missing message text in A2A request.");
 	if (!target) {
 		const requested = text(params.agentId ?? metadata.agentId);
-		target = (await db.listAgents(false)).find(
-			(agent) =>
-				agent.a2aExposed &&
-				!agent.paused &&
-				!agent.hidden &&
-				(!requested || agent.id === requested || agent.name.toLowerCase() === requested.toLowerCase()),
-		);
+		target = delegationTarget(await db.listAgents(true), requested, "peer");
 	}
 	if (!target) return error(-32001, "Requested A2A agent is unavailable or hidden.");
 	const contextId = existing?.contextId ?? (v1 ? text(message.contextId) || undefined : undefined);

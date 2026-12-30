@@ -400,6 +400,11 @@ details.tool-line:not([open]) > :not(summary) {
   .chat-prompt .prompt-context button > span[title] { display: none; }
 }
 .home-content:has([data-typing]) .suggested-prompts { visibility: hidden; }
+.home-content .command-menu {
+  top: 100%;
+  bottom: auto;
+  margin-block: .5rem 0;
+}
 @media (max-width: 48rem) {
   .home-content:has(.home-recents) .suggested-prompts { display: none; }
 }
@@ -481,6 +486,7 @@ details.tool-line:not([open]) > :not(summary) {
 .work-strip:empty { display:none; }
 .work-strip > fieldset { max-width:100%; }
 .work-strip button { cursor:pointer; }
+[data-chat-column] { overflow-y: auto; }
 [data-chat-column]:has(~ [data-workspace-pane="expanded"]) { visibility:hidden; }
 @media (width < 48rem) {
   [data-chat-column]:has(~ [data-workspace-pane]) { visibility:hidden; }

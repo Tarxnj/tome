@@ -304,11 +304,19 @@ export class WorkspaceRuntime {
 		);
 	}
 
-	updateTools(git: boolean, preview: OpenPreview | undefined, skills: boolean, save: () => void) {
+	updateTools(
+		git: boolean,
+		preview: OpenPreview | undefined,
+		skills: boolean,
+		save: () => void,
+		documents = !this.#tools.disabled.has("documents"),
+	) {
 		if (this.#streams.active.size || this.#submitting.size) return false;
 		const disabled = new Set(this.#tools.disabled);
 		if (skills) disabled.delete("skills");
 		else disabled.add("skills");
+		if (documents) disabled.delete("documents");
+		else disabled.add("documents");
 		const publish = () => {
 			const tools = this.#buildTools(git, preview, disabled);
 			this.#install(this.#hostExtensions, this.#registry, { tools, save });
@@ -431,7 +439,7 @@ export class WorkspaceRuntime {
 			prepareTools: (tools) => this.#mcp.waitForTools(tools),
 			store: this.#store,
 			engine: chat.engine,
-			ownsStore: false,
+			ownsStore: true,
 			ownsEngine: true,
 			env: (target) => this.#environments.forConversation(Number(target.conversationId), worker?.id),
 			settings: {

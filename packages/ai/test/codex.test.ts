@@ -223,6 +223,63 @@ it("the SSE header deadline cancels a stalled HTTP request and removes its abort
 });
 
 it.each([
+	{
+		usage: { input_tokens: 10, output_tokens: 4, input_tokens_details: { cached_tokens: 2 } },
+		expected: { input: 8, output: 4, cacheRead: 2, totalTokens: 14 },
+		cost: 34e-6,
+	},
+	{ usage: { input_tokens: Number.MAX_SAFE_INTEGER, output_tokens: 1 }, expected: { totalTokens: 0 }, cost: 0 },
+	{ usage: undefined, expected: { totalTokens: 0 }, cost: 0 },
+])("a failed Codex generation retains its cause and receipt for usage $usage", async ({ usage, expected, cost }) => {
+	const failure = {
+		type: "response.failed",
+		response: {
+			id: "failed-receipt",
+			status: "failed",
+			service_tier: "default",
+			error: { code: "server_error", message: "Generation failed" },
+			usage,
+		},
+	};
+	const options: OpenAICodexResponsesOptions = {
+		apiKey: token(),
+		transport: "sse",
+		serviceTier: "priority",
+		onProviderStreamEvent() {
+			options.serviceTier = "flex";
+		},
+		fetch: async () => new Response(`data: ${JSON.stringify(failure)}\n\n`),
+	};
+	const result = await stream(model, context, options).result();
+	expect(result).toMatchObject({
+		stopReason: "error",
+		rawStopReason: "failed",
+		responseId: "failed-receipt",
+		errorMessage: "Generation failed",
+		usage: expected,
+	});
+	expect(result.usage.cost.total).toBeCloseTo(cost, 12);
+	if (usage?.input_tokens === Number.MAX_SAFE_INTEGER)
+		expect(result.diagnostics).toMatchObject([{ type: "invalid_response_usage" }]);
+});
+
+it.each([null, {}, { id: "", status: 5 }])(
+	"keeps an incomplete failure receipt out of the response metadata (%j)",
+	async (response) => {
+		const result = await stream(model, context, {
+			apiKey: token(),
+			transport: "sse",
+			fetch: async () => new Response(`data: ${JSON.stringify({ type: "response.failed", response })}\n\n`),
+		}).result();
+		expect(result.stopReason).toBe("error");
+		expect(result.errorMessage).toMatch(/response failed/i);
+		expect(result.responseId).toBeUndefined();
+		expect(result.rawStopReason).toBeUndefined();
+		expect(result.usage.totalTokens).toBe(0);
+	},
+);
+
+it.each([
 	{ status: "failed", reason: undefined, message: "An unknown error occurred" },
 	{ status: "cancelled", reason: undefined, message: "An unknown error occurred" },
 	{ status: "incomplete", reason: "content_filter", message: "Response incomplete: content_filter" },

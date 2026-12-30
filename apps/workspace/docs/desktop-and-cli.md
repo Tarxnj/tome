@@ -375,6 +375,8 @@ The service saves the Node executable, PATH, the SQLite sync setting, selected p
 
 For [managed settings](#manage-several-installations), set `TOME_POLICY_FILE` and `TOME_SHORTCUTS_FILE` as needed before running `tome background enable`. Enabling background startup in Settings saves the active paths, including any command-line overrides.
 
+For [local voice input and playback](chat-and-voice.md#speak-replies-locally), the login service saves `TOME_WHISPER_MODEL`, `TOME_WHISPER_CLI` and `TOME_ESPEAK_CLI` and leaves out the transcription endpoint URL and key.
+
 The login service also saves `TOME_OUTBOX_FILE` for [delivery](background-tasks.md#optional-delivery-to-another-service), `TOME_BACKUP_DIR` for [daily backups](hosting.md), and `TOME_MACHINE_GATEWAY` for [machine enrollment](machines.md). Use a separate private backup directory that is available at login.
 
 ## Resume work after a power outage

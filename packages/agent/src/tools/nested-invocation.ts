@@ -79,6 +79,7 @@ export async function runNested(
 	const memoKey = callMemoKey("nested", memoRunId, memoStepKey, key);
 	let executionRunId = runId;
 	const namespace = nestedOpts?.namespace;
+	const emitProgress = nestedOpts?.progress !== false;
 	const existing = await readCallMemo<unknown>("nested", key, nestedCtx);
 	if (existing !== undefined) return readNestedReceipt(existing, key, requestedName, namespace, normalizedArgs);
 	const startedKey = callMemoKey("nested-started", memoRunId, memoStepKey, key);
@@ -474,7 +475,7 @@ export async function runNested(
 					legacyStepKeys: legacyNestedStepKeys,
 					...(pendingGate === undefined ? {} : { gate: pendingGate }),
 					call: { ...nestedCall, arguments: finalArgs },
-					emitProgress: nestedOpts?.progress !== false,
+					emitProgress,
 					progressCallId: key,
 				},
 			});
@@ -539,7 +540,7 @@ export async function runNested(
 		tool: nestedTool,
 		args: finalArgs,
 		nested: true,
-		emitProgress: nestedOpts?.progress !== false,
+		emitProgress,
 		progressCallId: key,
 		signal: childSignal,
 		context: withAbortSignal(childSignal, nestedCtx),

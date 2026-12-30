@@ -1,4 +1,4 @@
-import { shortcutDefinition } from "@tome/shared";
+import { isCompositionKey, shortcutDefinition } from "@tome/shared";
 import { useShortcuts } from "@/lib/use-shortcuts";
 import { useLabels } from "@/lib/language";
 import { MessageSquareQuoteIcon } from "@hugeicons/core-free-icons";
@@ -61,7 +61,7 @@ export function QuoteSelection({
 	useEffect(() => {
 		if (!picked) return;
 		const keydown = (event: KeyboardEvent) => {
-			if (event.defaultPrevented || event.isComposing || isModalOpen()) return;
+			if (event.defaultPrevented || isCompositionKey(event) || isModalOpen()) return;
 			if (event.key === "Escape") setPicked(undefined);
 			if (shortcuts.matches("quote", event)) {
 				event.preventDefault();

@@ -10,8 +10,24 @@ export async function checkLayoutPresets({ page, server }) {
 	await visitPage(page, `${server.url}/settings/layout`);
 	await button("Pin Projects").click();
 	await button("Move Projects up").click();
-	await page.getByLabel("Layout name").fill("Review");
-	await button("Save layout").click();
+	const other = await page.context().newPage();
+	try {
+		await visitPage(other, `${server.url}/settings/layout`);
+		const left = other.getByRole("button", { name: "Panel on left" });
+		await left.waitFor();
+		await page.getByLabel("Layout name").fill("Review");
+		await button("Save layout").click();
+		await button("Apply Review").waitFor();
+		await left.click();
+		await page.getByRole("button", { name: "Panel on left", pressed: true }).waitFor();
+		await visitPage(page);
+		await button("Panel on left").waitFor();
+		assert.equal(await button("Apply Review").count(), 1, "Moving a panel in another tab must keep saved layouts");
+		await button("Apply Review").click();
+		await collectPage(other);
+	} finally {
+		await other.close();
+	}
 	await visitPage(page, `${server.url}/channel/${chat.id}`);
 	await button("Computer").click();
 	await button("Split workspace").click();

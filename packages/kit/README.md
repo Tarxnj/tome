@@ -76,7 +76,7 @@ Use a request type that carries the authenticated caller and a way to reply. Aut
 | `/workers`                                           | Launch sessions on demand, retire idle workers and stage module changes.                    |
 | `/testing`                                           | Use `createHostFixture` for an ephemeral loopback listener and a disposable data directory. |
 
-Use `stringifyOrderedJson(value)` from `@tome/kit/json` to give equivalent records the same text for object identities and request receipts. Nested objects use sorted field names with numeric indices first. Arrays keep their order. Set `omitUndefinedProperties: true` for records with absent optional fields. Use `stringifyJson` to preserve field order.
+Use `stringifyOrderedJson(value)` from `@tome/kit/json` to give equivalent records the same text for object identities and request receipts. Nested objects use sorted field names with numeric indices first. Arrays keep their order. Set `omitUndefinedProperties: true` for records with absent optional fields. Use `stringifyJson` to preserve field order. Both encoders handle deeply nested records without recursive calls.
 
 ## Share settings between hosts
 
@@ -96,7 +96,13 @@ Create a `PairingCodes` instance with a SQLite database and a table name. Run `i
 
 Use `resourceGrants` from `@tome/kit/permissions` for stored grants. Check the current member, resource and action before every operation. `canGrantResource` checks a proposed edit against the current item. Omit the action list to allow every action or select 1 to 64 distinct action IDs.
 
-Use `rolePolicy` to validate role inheritance, `pluginRoles` for namespaced declarations and `resolveRoles` to evaluate current member and group assignments on a resource tree. Private resources stop inheritance. Blocks override grants. Missing parents, ambiguous IDs and cycles deny access. `roleAssignments` stores a source with each grant so withdrawing a link can leave a manual assignment intact.
+Use `rolePolicy` to validate role inheritance, `pluginRoles` for namespaced declarations and `resolveRoles` to evaluate current member and group assignments on a resource tree. Use `explainRoles` when the caller may see the matching grants and blocks as well as the resulting permissions. Apply any application limits before displaying effective access. Private resources stop inheritance. Blocks override grants. Missing parents, ambiguous IDs and cycles deny access. `roleAssignments` stores a source with each grant so withdrawing a link can leave a manual assignment intact.
+
+Use `linkedSessions` from `@tome/kit/auth/node` to coordinate sign-out between separately authenticated hosts. Give each authority its own SQLite table and non-reusable local session IDs. Supply `active` and `remove` against the given transaction, `disconnect` to close clients (for example `host.revoke` on an object host) and `send` over a transport pinned to the peer enrollment. Only pass a transport-authenticated caller ID to `receive`.
+
+One owner calls `offer`. The other lists `available` offers and calls `accept` for a local session. Call `verify` before allowing access or reconnecting. A false result means access ended. A thrown network error requires denying access until the peer can confirm. Call `revoke` for local sign-out and `reconcile` on startup, reconnect and periodically to retry unacknowledged deliveries. The link carries no authentication credential or positive permission grants.
+
+`reconcile()` waits for each peer check to finish, even if another peer is offline. Its `pending` count includes each sign-out still awaiting acknowledgement and each active session that the host could not confirm.
 
 Use `invitationLinks` from `@tome/kit/auth/node` for expiring links with a join count. Supply a nonblank ID of at most 128 characters, a positive whole number of milliseconds and a limit of 1 to 1,000 uses. Run `issue` in the transaction that records your own invitation metadata. Give the raw token only to the recipient. In `redeem`, save the session hash and the new grants with the supplied transaction. If registration throws, the join count rolls back. `revoke` closes a link to future joins. The host decides which existing grants to revoke.
 
@@ -179,7 +185,7 @@ The scope separates keys. Use nonblank Unicode text without NUL for keys and sco
 
 ## Serve a resource
 
-Define one contract with TypeBox schemas for `view`, `change` and `result`. Use `additionalProperties: false` on input objects to reject unknown fields. Otherwise the default object normalization drops undeclared fields. The [resource test](test/resources.test.ts) runs both local and HTTP clients against a real database.
+Define one contract with TypeBox schemas for `view`, `change` and `result`. Use `additionalProperties: false` on input objects to reject unknown fields. By default, object normalization drops undeclared fields. A default value goes through the same normalization and validation as a supplied value. For example, a text field with `trim: true` removes leading and trailing spaces from its default too. The [resource test](test/resources.test.ts) runs both local and HTTP clients against a real database.
 
 - In an authenticated handler, bind `sqliteResource(contract, db, handlers)` to the current caller. The host invokes `authorize(sql, action)` inside every read or change transaction. Check the current grants there. Throw to deny. Use the supplied executor in `read` and `change`. An invalid result rolls back the write.
 - Serve one route with `serveResource(request, resource, byteLimit)` from `@tome/kit/http`. Your server maps `HttpError` to the status code and hides internal failures. Use `remoteResource(contract, client, path)` from `@tome/kit/resources` with your authenticated client. Both forms expose `read()` and `change(input)`. A lost response leaves the outcome uncertain. Read back before retrying.
@@ -517,7 +523,11 @@ The watcher compares file identity, size and timestamps after a burst of events.
 
 ## Update and recover
 
-Declare dependencies in `requires`. The host starts dependencies first. If startup fails, it closes the services that started in reverse order. For live replacement, use a version 1 service with `reload: "live"`. To change several definitions or switch their dependency order, pass an array to `host.reload([source, editor])`. The host checks the new dependency graph, prepares services in that order and publishes one snapshot. An incomplete graph, cycle or failed candidate keeps the entire old selection. Return an object from `start`. When supplied, `handle` and `close` must be functions. A failed start or invalid handler leaves the existing service active. After a swap the old service finishes in-flight requests before it closes. Calling `host.close()` stops new requests and resource access while the host drains work already in progress.
+Declare dependencies in `requires`. The host starts dependencies first. If startup fails, it closes the services that started in reverse order. For live replacement, use a version 1 service with `reload: "live"`. To change several definitions or switch their dependency order, pass an array to `host.reload([source, editor])`. The host groups replacements linked by current or proposed dependencies and role inheritance, including paths through unchanged plugins. Each group switches in one publication. If a group fails to prepare, it stays on its old versions and the host still tries unrelated groups. When several groups are involved, catch `PluginReloadError` and inspect `updated` and `failed` before retrying. Each failure includes the affected `plugins` and original `cause`. If a coordinator throws after publishing a group, the host warns and counts that group as updated. Retry only the unpublished groups. A duplicate replacement name rejects the whole request.
+
+Use `host.reload([source, editor], { atomic: true })` when services depend on each other in ways the host cannot infer. A subclass can return shared ownership keys from `reloadKeys(plugin)` to coordinate transfers even when a contribution changes hands.
+
+Return an object from `start`. When supplied, `handle` and `close` must be functions. A failed start or invalid handler leaves the existing service active. After a swap the old service finishes in-flight requests before it closes. Calling `host.close()` stops new requests and resource access while the host drains work already in progress.
 
 For services you prepare outside the host, pass their `PluginService` instances to `host.start(context, services)`. Use [`host.mount(services, apply)`](test/plugin-mount.test.ts) to replace this list. Include the same instance for each service you want to keep. Call `publish()` once inside `apply` to switch. If startup or staging fails, the host closes the new instances. Create fresh instances for a retry.
 

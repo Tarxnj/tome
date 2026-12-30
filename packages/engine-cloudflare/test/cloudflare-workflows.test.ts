@@ -2283,7 +2283,7 @@ it.each([1, 2])("continues sibling cancellation after %i transient failures and 
 	}
 });
 
-it("validates signals against the reserved workflow after retrying an interrupted admission", async () => {
+it.each(["create", "conflict"])("uses the reserved signal schema after a %s", async (mode) => {
 	const db = await openNodeSqliteDatabase(":memory:");
 	const ownership = await openCloudflareOwnership(db);
 	const instance: CloudflareWorkflowInstance = {
@@ -2296,12 +2296,13 @@ it("validates signals against the reserved workflow after retrying an interrupte
 		get: async () => instance,
 		create: async (request) => {
 			assert.equal(request?.params?.workflow, "saved");
+			if (mode === "conflict") throw new Error("Instance already exists");
 			return instance;
 		},
 	};
 	const engine = new CloudflareWorkflowsEngine({ binding, ownership });
 	try {
-		await ownership.reserve(instance.id, { workflow: "saved", input: null, managedOwnership: true });
+		await ownership.reserve(instance.id, { workflow: "saved", version: 1, input: null, managedOwnership: true });
 		engine.register({
 			activities: {},
 			workflows: [
@@ -2310,10 +2311,17 @@ it("validates signals against the reserved workflow after retrying an interrupte
 					run: async () => null,
 					signals: [defineSignal({ name: "reply", schema: Type.Boolean() })],
 				},
+				{
+					name: "saved",
+					version: 2,
+					run: async () => null,
+					signals: [defineSignal({ name: "reply", schema: Type.String() })],
+				},
 				{ name: "new", run: async () => null, signals: [defineSignal({ name: "reply", schema: Type.String() })] },
 			],
 		});
-		await engine.startRun({ runId: instance.id, workflow: "new", input: null });
+		const retry = await engine.startRun({ runId: instance.id, workflow: "new", input: null });
+		assert.equal(retry.created, mode === "create");
 		const event = { runId: instance.id, signal: "reply", key: "decision" };
 		assert.equal(await engine.sendSignal({ ...event, payload: true }), "delivered");
 		await assert.rejects(engine.sendSignal({ ...event, payload: "yes" }));

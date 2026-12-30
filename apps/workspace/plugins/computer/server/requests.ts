@@ -1,6 +1,5 @@
 import { systemErrorCode } from "../../../src/system-error.js";
 import { createHash, randomUUID } from "node:crypto";
-import { isUtf8 } from "node:buffer";
 import {
 	fchmodSync,
 	fsyncSync,
@@ -203,9 +202,8 @@ export async function handleComputerRequest(
 			st.nlink === 1 &&
 			!agent.paused &&
 			!agent.hidden &&
-			st.size === buf.length &&
-			!buf.includes(0) &&
-			isUtf8(buf)
+			!result.truncated &&
+			!result.isBinary
 		) {
 			result.version = createHash("sha256").update(filePath).update("\0").update(buf).digest("hex");
 		}
@@ -266,16 +264,25 @@ function listing(path: string, entries: WorkspaceFileEntry[], requestedPage: num
 	const start = (page - 1) * filesPerPage;
 	return { path, entries: entries.slice(start, start + filesPerPage), page, pages };
 }
+function previewText(buf: Buffer, truncated: boolean) {
+	if (buf.includes(0)) return null;
+	try {
+		return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(buf, { stream: truncated });
+	} catch {
+		return null;
+	}
+}
 function preview(path: string, sizeBytes: number, buf: Buffer): WorkspaceFilePreview {
-	const isBinary = buf.subarray(0, 4096).includes(0);
+	const truncated = sizeBytes > buf.length;
+	const content = previewText(buf, truncated);
 	return {
 		path,
 		name: basename(path),
 		sizeBytes,
 		mimeType: STATIC_MIME[extname(path).toLowerCase()] ?? "text/plain; charset=utf-8",
-		isBinary,
-		truncated: !isBinary && sizeBytes > maxPreview,
-		content: isBinary ? null : buf.toString("utf8"),
+		isBinary: content === null,
+		truncated: content !== null && truncated,
+		content,
 	};
 }
 async function remoteFiles(env: ExecutionEnv, sub: "files" | "file", path: string, page: number) {

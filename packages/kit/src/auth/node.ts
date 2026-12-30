@@ -17,4 +17,12 @@ export {
 	type InvitationRequest,
 } from "./tickets.ts";
 
+export {
+	linkedSessions,
+	type SessionPeer,
+	type SessionLinkOptions,
+	type SessionOffer,
+	type SessionLinkInfo,
+	type SessionLinkRequest,
+} from "./session-links.ts";
 export { SignInAttempts } from "./sign-in-attempts.ts";

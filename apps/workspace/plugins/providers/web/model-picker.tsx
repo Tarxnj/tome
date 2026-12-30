@@ -1,7 +1,7 @@
 import { workspaceControl } from "@/extensions/workspace-context";
 import { useLabels } from "@/lib/language";
 import { Popover } from "@base-ui/react/popover";
-import type { ModelCatalogue, ModelOption, ThinkingLevel } from "@tome/shared";
+import { isCompositionKey, type ModelCatalogue, type ModelOption, type ThinkingLevel } from "@tome/shared";
 import {
 	Add01Icon,
 	ArrowDown01Icon,
@@ -88,7 +88,8 @@ function StandardModelPicker({
 	}, [connections, railConnection, search]);
 
 	function navigate(event: KeyboardEvent<HTMLInputElement | HTMLButtonElement>) {
-		if (event.nativeEvent.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
+		if (isCompositionKey(event.nativeEvent)) return;
+		if (event.altKey || event.metaKey || event.ctrlKey) return;
 		const input = event.currentTarget === searchInput.current;
 		if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && !(input && event.key === "Enter")) return;
 		event.preventDefault();

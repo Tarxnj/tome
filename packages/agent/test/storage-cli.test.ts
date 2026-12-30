@@ -53,6 +53,8 @@ test("backups preserve a database and imports can restore a selected conversatio
 		}
 		await run("backup", source, backup);
 		await run("backup", source, backup, "--overwrite", "--no-verify");
+		await expect(run("export", backup, "--out", "")).rejects.toThrow(/Missing value for --out/);
+		expect(output).not.toHaveBeenCalled();
 		expect(
 			JSON.parse(
 				await run("inspect", backup, "--json", "--store-prefix", "tome_", "--engine-prefix", "tome_engine_"),

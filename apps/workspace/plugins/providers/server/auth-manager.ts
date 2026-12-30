@@ -33,7 +33,7 @@ import type { CustomProviderRecord } from "./custom-provider-store.js";
 import type { SecretBox } from "../../../src/security.js";
 
 import type { AgentExtension } from "../../../src/extensions/agent-extension.js";
-import { isPluginProvider, providerContract, providerEntry } from "./plugin-providers.js";
+import { isPluginProvider, providerContract, providerEntry, providerRecommendation } from "./plugin-providers.js";
 import { supportsSpecialist } from "./specialists.js";
 import { ProviderSignIns } from "./sign-ins.js";
 import { AccountModels } from "./account-models.js";
@@ -87,8 +87,9 @@ function chatOptions(models: readonly Model<Api>[], endpoint?: CustomProviderRec
 			option.endpoint = { api, maxTokens, cost, ...(name && { name }) };
 		}
 	}
+	const ids = new Set(options.map((model) => model.id));
 	for (const [name, matches] of Map.groupBy(options, (model) => model.label)) {
-		if (matches.length < 2) continue;
+		if (matches.length < 2 && !ids.has(name)) continue;
 		for (const model of matches) {
 			if (model.id === name) continue;
 			model.note = model.note ? `${name} · ${model.note}` : name;
@@ -242,7 +243,6 @@ export class AuthManager {
 			let connectionError = await signIns.get(provider.id);
 			let models: ModelOption[] = [];
 			let promptCache: CatalogueConnection["promptCache"];
-			let recommended: string | undefined;
 			const specialists = { image: 0, classifier: 0 };
 			let toolsOnly = false;
 			if (!connectionError) {
@@ -254,7 +254,6 @@ export class AuthManager {
 							if (supportsSpecialist(provider, model)) specialists[model.type]++;
 						} else chat.push(model);
 					}
-					recommended = provider.getMetadata?.().recommendedModel ?? undefined;
 					promptCache = this.cache.describe(provider, new Set(chat.map((m) => m.id)), cacheUsage.get(provider.id));
 					// Losing access to a selected chat account must not silently switch providers.
 					toolsOnly = specialists.image + specialists.classifier > 0 && !provider.getModels().length;
@@ -301,7 +300,7 @@ export class AuthManager {
 				...(hasSpecialists && { specialists }),
 				defaultModel: defaultModelId(
 					models,
-					customRecord?.defaultModel ?? catalogMeta?.defaultModel ?? recommended,
+					customRecord?.defaultModel ?? catalogMeta?.defaultModel ?? providerRecommendation(provider),
 				),
 				...(customRecord ? { baseUrl: customRecord.baseUrl, endpointVersion: customRecord.updatedAt } : {}),
 				models,
@@ -377,9 +376,7 @@ export class AuthManager {
 					defaultProvider: providerId,
 					defaultModel: defaultModelId(
 						chatOptions(models),
-						catalogMeta?.defaultModel ??
-							this.models.getProvider(providerId)?.getMetadata?.().recommendedModel ??
-							undefined,
+						catalogMeta?.defaultModel ?? providerRecommendation(this.models.getProvider(providerId)),
 					),
 					onboardingCompleted: true,
 				});

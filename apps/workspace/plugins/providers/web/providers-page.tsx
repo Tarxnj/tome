@@ -1,6 +1,12 @@
 import { useLanguage, type useLabels } from "@/lib/language";
 import { CopyButton } from "@/components/copy-button";
-import type { CatalogueConnection, ModelCatalogue, OAuthSessionState, ProviderCatalogEntry } from "@tome/shared";
+import {
+	isCompositionKey,
+	type CatalogueConnection,
+	type ModelCatalogue,
+	type OAuthSessionState,
+	type ProviderCatalogEntry,
+} from "@tome/shared";
 import { CheckmarkCircle01Icon, Delete02Icon, Key01Icon, Link01Icon, RefreshIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -526,7 +532,7 @@ export function ProvidersView({
 					value={search}
 					onChange={(event) => setSearch(event.target.value)}
 					onKeyDown={(event) => {
-						if (event.nativeEvent.isComposing) return;
+						if (isCompositionKey(event.nativeEvent)) return;
 						if (event.key === "Escape" && search) {
 							event.preventDefault();
 							setSearch("");

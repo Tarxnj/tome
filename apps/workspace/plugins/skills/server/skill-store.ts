@@ -11,12 +11,13 @@ export class SkillStore {
 		return rows.map(decodeSkill);
 	}
 
-	async hasDiscoverable(agentId: string) {
+	async hasDiscoverable(agentId: string, includeProject = true) {
 		return Boolean(
 			await this.#sqlite.get(
-				`SELECT 1 FROM tome_app_project_skills WHERE agent=?
+				`SELECT 1 FROM tome_app_project_skills WHERE ? AND agent=?
  UNION ALL SELECT 1 FROM tome_app_skills WHERE discoverable=1
  AND (json_array_length(agent_ids_json)=0 OR EXISTS (SELECT 1 FROM json_each(agent_ids_json) WHERE value=?)) LIMIT 1`,
+				Number(includeProject),
 				agentId,
 				agentId,
 			),

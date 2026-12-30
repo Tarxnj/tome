@@ -12,9 +12,9 @@ export const NOOP_TELEMETRY_METRICS: TelemetryMetrics = Object.freeze({
 	upDownCounter: () => counter,
 	histogram: () => histogram,
 });
-export function inactiveSpan(metrics: TelemetryMetrics, propagation: TelemetryPropagation): TelemetrySpan {
+export function inactiveSpan(metrics: TelemetryMetrics | undefined, propagation: TelemetryPropagation): TelemetrySpan {
 	const span: TelemetrySpan = Object.freeze<TelemetrySpan>({
-		metrics,
+		...(metrics && { metrics }),
 		propagation,
 		async startSpan(_options, callback) {
 			return callback(span);

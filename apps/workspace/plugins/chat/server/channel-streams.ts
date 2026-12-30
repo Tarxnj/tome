@@ -1,5 +1,6 @@
 import { BACKGROUND_CONTEXT, withAbortSignal } from "@tome/kit/context";
 import { compactionMode, readActiveCompactions, type CompactionProgress, type DurableEngine } from "@tome/agent";
+import type { AgentLoopOutput } from "@tome/agent/workflows";
 import type { ActiveWork, ChannelDetail, ChannelSummary } from "@tome/shared";
 import { HttpError } from "@tome/kit/http";
 import { type ChatStreamEvent, forwardTurnEvent, type LiveRunBuffer } from "./live-reply.js";
@@ -108,7 +109,16 @@ export class ChannelStreams {
 	async workerExited(id: number) {
 		await this.#streamQueues.get(id);
 		const channelId = await this.#resolveChannelId(id);
-		if (channelId) this.active.delete(channelId);
+		if (!channelId) return;
+		const live = this.active.get(channelId);
+		if (!live) return channelId;
+		const outcome = await this.#tracking?.engine.getRun<AgentLoopOutput>(live.runId).catch(() => {
+			process.emitWarning("Could not check the reply after the chat worker exited.");
+			return undefined;
+		});
+		if (this.active.get(channelId) !== live) return channelId;
+		if (!outcome || outcome.status === "running") this.active.delete(channelId);
+		else await this.#finishRun(channelId, live.runId, outcome.status === "completed" ? outcome.value : undefined);
 		return channelId;
 	}
 	async drain() {
@@ -192,35 +202,36 @@ export class ChannelStreams {
 			if (event.type === "run_start") return;
 		}
 
-		if (event.type === "run_end") {
-			const buf = this.active.get(channelId);
-			if (buf?.runId === event.runId) this.active.delete(channelId);
-
-			await this.#cancelFinishedApprovals(channelId, event.runId).catch(() =>
-				process.emitWarning("Could not clear completed approvals. The host will retry on startup."),
-			);
-			if (buf && buf.runId !== event.runId) return;
-			const compaction = this.#compactions.get(channelId);
-			if (buf && compaction?.mode === "blocking") this.finishCompaction(channelId, compaction.runId);
-			if (event.summary.status === "done" && buf?.savedPreview && buf.savedEntryId === event.summary.answerEntryId) {
-				await this.#db
-					.updateChannel(channelId, {
-						lastMessage: buf.savedPreview,
-						lastMessageRole: "assistant",
-						lastMessageAt: new Date().toISOString(),
-					})
-					.catch(() => process.emitWarning("Could not save the conversation summary."));
-			}
-
-			this.#events.emit({
-				type: "stream.end",
-				channelId,
-				runId: event.runId,
-				...(event.summary.error ? { error: event.summary.error } : {}),
-			});
-			await this.#refresh(channelId);
-			return;
-		}
+		if (event.type === "run_end") return this.#finishRun(channelId, event.runId, event.summary);
 		forwardTurnEvent(event, channelId, this.active.get(channelId), this.#events);
+	}
+
+	async #finishRun(channelId: string, runId: string, summary: AgentLoopOutput | undefined) {
+		const buf = this.active.get(channelId);
+		if (buf?.runId === runId) this.active.delete(channelId);
+
+		await this.#cancelFinishedApprovals(channelId, runId).catch(() =>
+			process.emitWarning("Could not clear completed approvals. The host will retry on startup."),
+		);
+		if (buf && buf.runId !== runId) return;
+		const compaction = this.#compactions.get(channelId);
+		if (buf && compaction?.mode === "blocking") this.finishCompaction(channelId, compaction.runId);
+		if (summary?.status === "done" && buf?.savedPreview && buf.savedEntryId === summary.answerEntryId) {
+			await this.#db
+				.updateChannel(channelId, {
+					lastMessage: buf.savedPreview,
+					lastMessageRole: "assistant",
+					lastMessageAt: new Date().toISOString(),
+				})
+				.catch(() => process.emitWarning("Could not save the conversation summary."));
+		}
+
+		this.#events.emit({
+			type: "stream.end",
+			channelId,
+			runId,
+			...(summary?.error ? { error: summary.error } : {}),
+		});
+		await this.#refresh(channelId);
 	}
 }

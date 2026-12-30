@@ -25,6 +25,7 @@ it("distinguishes duplicate model names within one provider and keeps the select
 			{ id: "fast", name: "  Fast   replies " },
 			{ id: "local", name: " " },
 			{ id: "local:v2", name: "local" },
+			{ id: "archive", name: "local:v2" },
 		];
 		auth.models.setProvider(fauxProvider({ provider: "gateway", models }).provider);
 		auth.models.setProvider(fauxProvider({ provider: "other", models: models.slice(0, 1) }).provider);
@@ -35,6 +36,7 @@ it("distinguishes duplicate model names within one provider and keeps the select
 			{ id: "fast", label: "Fast replies" },
 			{ id: "local", label: "local" },
 			{ id: "local:v2", label: "local:v2", note: "local" },
+			{ id: "archive", label: "archive", note: "local:v2" },
 		]);
 		expect(connections.find((c) => c.id === "other")?.models[0]?.label).toBe("GPT 5.2");
 		expect(await auth.resolveModelRef()).toMatchObject({ provider: "gateway", modelId: "openai/gpt-5.2-pro" });

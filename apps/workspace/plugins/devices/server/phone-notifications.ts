@@ -30,6 +30,7 @@ export class PhoneNotifications {
 		private readonly privateKey: string,
 		private readonly contact: string,
 		private readonly send: SendPhonePush,
+		private readonly verify?: (id: string) => Promise<boolean>,
 	) {}
 
 	static async open(
@@ -37,6 +38,7 @@ export class PhoneNotifications {
 		secrets: SecretBox,
 		contact: string,
 		send?: SendPhonePush,
+		verify?: (id: string) => Promise<boolean>,
 	): Promise<PhoneNotifications> {
 		const { generateVAPIDKeys, sendNotification } = await import("web-push");
 		const keys = await db.transaction(async (tx) => {
@@ -52,7 +54,15 @@ export class PhoneNotifications {
 			);
 			return fresh;
 		});
-		return new PhoneNotifications(db, secrets, keys.publicKey, keys.privateKey, contact, send ?? sendNotification);
+		return new PhoneNotifications(
+			db,
+			secrets,
+			keys.publicKey,
+			keys.privateKey,
+			contact,
+			send ?? sendNotification,
+			verify,
+		);
 	}
 
 	async subscribe(deviceId: string, raw: unknown): Promise<void> {
@@ -148,6 +158,7 @@ export class PhoneNotifications {
 			if (this.#closed) break;
 			if (!stillQueued) continue;
 			try {
+				if (this.verify && (!(await this.verify(row.deviceId)) || this.#closed)) continue;
 				const subscription: DeviceSubscription = parseSchema(
 					PushSubscriptionSchema,
 					JSON.parse(this.secrets.decrypt(row.subscription)),

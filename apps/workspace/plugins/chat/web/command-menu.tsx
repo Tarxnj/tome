@@ -53,7 +53,7 @@ function StandardCommandMenu({ id, label, items, selected, onSelect, onChoose }:
 		document.getElementById(selectedId)?.scrollIntoView({ block: "nearest" });
 	}, [selectedId]);
 	return (
-		<div className="absolute bottom-full left-2 right-2 z-30 mb-2 rounded-xl border border-border bg-popover p-1.5 shadow-lg">
+		<div className="command-menu absolute bottom-full left-2 right-2 z-30 mb-2 rounded-xl border border-border bg-popover p-1.5 shadow-lg">
 			<div className="px-2.5 py-1 text-[11px] font-medium text-muted-foreground">{label}</div>
 			{items.length === 0 && (
 				<p className="px-2.5 py-2 text-xs text-muted-foreground">{t("No matching commands or skills")}</p>

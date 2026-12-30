@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
-import { it } from "vitest";
+import { expect, it } from "vitest";
 import { fromPglite, PostgresDurableEngine } from "../src/index.ts";
 import { checkRetriedSchedule } from "../../../test/retry-transaction.ts";
 import { withDatabase } from "./database-fixture.ts";
@@ -48,6 +48,37 @@ it("rejects invalid schedule policies and limits before persisting a change", as
 		await engine.close();
 		await db.close();
 	}
+});
+
+it.each(["resume", "update"])("wakes an idle worker when a remote %s activates a schedule", async (action) => {
+	await withDatabase(async (db) => {
+		const worker = await PostgresDurableEngine.open(db, { now: () => 1100, pollIntervalMs: 60000 });
+		const client = await PostgresDurableEngine.open(db, { now: () => 1000, worker: false });
+		try {
+			worker.register({ workflows: [{ name: "report", run: async () => "sent" }], activities: {} });
+			const { scheduleId } = await client.createSchedule({
+				scheduleId: "report",
+				workflow: "report",
+				input: null,
+				spec: { kind: "interval", everyMs: 100 },
+				paused: true,
+				maxRuns: 1,
+			});
+			await worker.drive();
+			if (action === "resume") assert.equal(await client.resumeSchedule(scheduleId), true);
+			else assert.equal((await client.updateSchedule(scheduleId, { paused: false }))?.paused, false);
+			await expect.poll(() => client.getSchedule(scheduleId), { timeout: 2500 }).toMatchObject({ runCount: 1 });
+			const runId = (await client.getSchedule(scheduleId))?.lastRunId;
+			assert.ok(runId);
+			assert.deepEqual(await client.waitForRun(runId, AbortSignal.timeout(2500)), {
+				status: "completed",
+				value: "sent",
+			});
+		} finally {
+			await client.close();
+			await worker.close();
+		}
+	});
 });
 
 it("replaces a queued manual run once, wakes its callers independently and stops at the cap", async () => {

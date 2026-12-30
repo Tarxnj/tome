@@ -1,4 +1,4 @@
-import type { ChannelDetail } from "@tome/shared";
+import { isCompositionKey, type ChannelDetail } from "@tome/shared";
 import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -73,7 +73,8 @@ export function ConversationHeading({
 							onBlur={saveTitle}
 							onChange={(e) => setTitleDraft(e.target.value)}
 							onKeyDown={(e) => {
-								if (e.nativeEvent.isComposing || (e.key !== "Enter" && e.key !== "Escape")) return;
+								if (isCompositionKey(e.nativeEvent)) return;
+								if (e.key !== "Enter" && e.key !== "Escape") return;
 								e.preventDefault();
 								if (e.key === "Enter") e.currentTarget.blur();
 								else setEditingTitle(false);

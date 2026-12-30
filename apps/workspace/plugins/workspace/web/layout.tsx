@@ -2,6 +2,8 @@ import { unlinkProjectViews, writeProjectView, type ProjectView } from "./projec
 import { LayoutPreferencesSchema, readSchema, type WorkspaceLayout } from "@tome/shared";
 import { DashboardSquare01Icon } from "@hugeicons/core-free-icons";
 import type { WorkspacePage } from "@/extensions/pages";
+import { persistPreference, readPreference } from "@/lib/device-preferences";
+import { useLabels } from "@/lib/language";
 import { createContext, useContext, useState, useEffect, type ReactNode } from "react";
 import { useTheme } from "../../appearance/web/theme";
 import { useUiExtensions } from "../../extension-manager/web/ui-extensions";
@@ -16,7 +18,7 @@ const storageKey = "tome.layout";
 
 function load() {
 	try {
-		return readSchema(LayoutPreferencesSchema, JSON.parse(localStorage.getItem(storageKey) ?? "null"));
+		return readSchema(LayoutPreferencesSchema, JSON.parse(readPreference(storageKey) ?? "null"));
 	} catch {
 		return { current: defaults, saved: [] };
 	}
@@ -40,25 +42,30 @@ function usePreferences(
 	projectId: string | null,
 	view: ProjectView,
 ) {
+	const t = useLabels();
 	const { preview } = useTheme();
 	const { entries, panels } = useUiExtensions();
-	const [prefs, setPrefs] = useState(load);
+	const [prefs, showPrefs] = useState(load);
 	const [error, setError] = useState(false);
 	useEffect(() => {
-		try {
-			localStorage.setItem(storageKey, JSON.stringify(prefs));
-			setError(false);
-		} catch {
-			setError(true);
+		function refresh(event: StorageEvent) {
+			if (event.key === storageKey || event.key === null) showPrefs(load());
 		}
-	}, [prefs]);
+		window.addEventListener("storage", refresh);
+		return () => window.removeEventListener("storage", refresh);
+	}, []);
+	function setPrefs(change: (previous: typeof prefs) => typeof prefs) {
+		const next = change(load());
+		setError(!persistPreference(storageKey, JSON.stringify(next)));
+		showPrefs(next);
+	}
 	const { current, saved } = prefs;
 	const destinations = pages.map(({ id, label, icon, path }) => ({ id, label, icon, path }));
 	const [firstPanel] = panels;
 	if (firstPanel) {
 		destinations.push({
 			id: "panels",
-			label: "Panels",
+			label: t("Panels"),
 			icon: DashboardSquare01Icon,
 			path: `/panels/${firstPanel.key}`,
 		});

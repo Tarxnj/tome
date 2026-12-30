@@ -181,6 +181,10 @@ function parseCommonFlags(argv: string[], command: ArchiveCommand | "serve" | "c
 	};
 }
 
+function validListenerPort(port: number) {
+	return Number.isInteger(port) && port >= 0 && port <= 65535;
+}
+
 function findWebDist(): string | null {
 	const candidates = [resolve(appRoot, "web/dist"), resolve(process.cwd(), "web/dist")];
 	for (const candidate of candidates) {
@@ -324,7 +328,7 @@ export async function runCli(argv: string[]): Promise<void> {
 
 	const args = parseCommonFlags(argv);
 	if (args.positional.length) throw new Error(`Unknown command "${args.positional[0]}". Run tome --help.`);
-	if (!Number.isInteger(args.port) || args.port < 0 || args.port > 65535) throw new Error("Invalid port.");
+	if (!validListenerPort(args.port)) throw new Error("Invalid port.");
 	const relayFile = process.env.TOME_RELAY_FILE;
 	const gateway = process.env.TOME_RELAY_GATEWAY;
 	const machineGateway = process.env.TOME_MACHINE_GATEWAY;
@@ -365,7 +369,12 @@ export async function runCli(argv: string[]): Promise<void> {
 		throw new Error("Set TOME_PHONE_CERT and TOME_PHONE_KEY for host TLS.");
 	if (relay && !relay.gateway && cert) throw new Error("Host TLS requires a passthrough invitation.");
 	const phoneOrigin = relay?.origin ?? process.env.TOME_PHONE_ORIGIN;
-	if (!phoneOrigin && (process.env.TOME_SHARING === "1" || process.env.TOME_REMOTE_TASKS === "1" || tunnel))
+	const phonePort = Number(process.env.TOME_PHONE_PORT || 4189);
+	if (phoneOrigin) {
+		if (!validListenerPort(phonePort)) throw new Error("Invalid TOME_PHONE_PORT. Use an integer from 0 to 65535.");
+		if (phonePort !== 0 && phonePort === args.port)
+			throw new Error("Choose different ports for the local host and TOME_PHONE_PORT.");
+	} else if (process.env.TOME_SHARING === "1" || process.env.TOME_REMOTE_TASKS === "1" || tunnel)
 		throw new Error("Set TOME_PHONE_ORIGIN before enabling phone access.");
 	const { createTomeServer } = await import("./src/http/http-server.js");
 	const managed =
@@ -422,7 +431,7 @@ export async function runCli(argv: string[]): Promise<void> {
 						...(cert && key ? { tls: { cert: readFileSync(cert), key: readFileSync(key) } } : {}),
 						sharing: process.env.TOME_SHARING === "1",
 						remoteTasks: process.env.TOME_REMOTE_TASKS === "1",
-						port: Number(process.env.TOME_PHONE_PORT || 4189),
+						port: phonePort,
 						...(process.env.TOME_PUSH_CONTACT !== undefined && {
 							pushContact: process.env.TOME_PUSH_CONTACT,
 						}),

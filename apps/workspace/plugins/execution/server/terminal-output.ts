@@ -52,17 +52,17 @@ export async function terminalOutput(
 	const deadline = condition ? AbortSignal.timeout(timeoutMs) : undefined;
 	const signal = deadline ? AbortSignal.any([api.signal, deadline]) : api.signal;
 	let sample: TerminalObservation | undefined;
+	let previous: TerminalObservation | undefined;
 	let timedOut = false;
 	try {
 		for (;;) {
-			const previous = sample;
+			const submitted = !sample && input?.[1] === "Enter";
 			sample = await sessions.observe(name, before?.cursor ?? cursor, signal);
 			if (!condition) break;
-			// An interactive shell can echo the input before the command has run.
-			const output = input?.[0] ? sample.text.replaceAll(input[0], "") : sample.text;
+			// Skip one input echo. The program can repeat that text in its response.
+			const output = input?.[0] ? sample.text.replace(input[0], "") : sample.text;
 			if (condition === "output" && output.trim()) break;
 			if (typeof condition === "object" && output.includes(condition.pattern)) break;
-			// Let a newly submitted command take the foreground before accepting an idle shell.
 			if (
 				condition === "shell" &&
 				sample.foreground === "shell" &&
@@ -70,6 +70,8 @@ export async function terminalOutput(
 				(previous.foreground === "program" || sameOutput(previous.cursor, sample.cursor))
 			)
 				break;
+			// The first echo can precede the foreground poll. Compare idle samples only after that poll.
+			if (!submitted || sample.foreground === "program") previous = sample;
 			await delay(100, undefined, { signal });
 		}
 	} catch (error) {

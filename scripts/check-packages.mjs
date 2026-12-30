@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { API } from "typescript/unstable/sync";
 import { importedPackage, moduleDependencies, workspaceRuntimeViolation } from "./module-dependencies.ts";
-import { markdownFiles, verifyMarkdown } from "./markdown.mjs";
+import { levelTwoSection, markdownFiles, verifyMarkdown } from "./markdown.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const app = path.join(root, "apps/workspace");
@@ -53,7 +53,7 @@ for (const directory of manifest.workspaces) {
 }
 const layout = readFileSync(path.join(root, "docs/layout.md"), "utf8");
 for (const heading of ["Packages", "Where a type is defined"]) {
-	const section = layout.split(`## ${heading}\n`)[1]?.split("\n## ")[0] ?? "";
+	const section = levelTwoSection(layout, heading);
 	const names = new Set();
 	for (const [, name] of section.matchAll(/^\|\s*`(@tome\/[^`]+)`\s*\|/gm)) {
 		if (names.has(name)) failures.push(`Duplicate package in docs/layout.md under ${heading} — ${name}`);

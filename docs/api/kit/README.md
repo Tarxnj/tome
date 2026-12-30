@@ -10,8 +10,8 @@ Shared application state, context, data adapters, plugin host, browser client an
 
 | Import | Named exports | Reference |
 | --- | --- | --- |
-| `@tome/kit` | 8 | [Reference](index.md) |
-| `@tome/kit/auth/node` | 15 | [Reference](auth/node.md) |
+| `@tome/kit` | 10 | [Reference](index.md) |
+| `@tome/kit/auth/node` | 21 | [Reference](auth/node.md) |
 | `@tome/kit/backup/node` | 19 | [Reference](backup/node.md) |
 | `@tome/kit/calls` | 6 | [Reference](calls.md) |
 | `@tome/kit/client` | 18 | [Reference](client.md) |
@@ -20,7 +20,7 @@ Shared application state, context, data adapters, plugin host, browser client an
 | `@tome/kit/delta` | 6 | [Reference](delta.md) |
 | `@tome/kit/diagnostics/node` | 3 | [Reference](diagnostics/node.md) |
 | `@tome/kit/files` | 12 | [Reference](files.md) |
-| `@tome/kit/host` | 8 | [Reference](host.md) |
+| `@tome/kit/host` | 10 | [Reference](host.md) |
 | `@tome/kit/http` | 17 | [Reference](http.md) |
 | `@tome/kit/http/fetch` | 5 | [Reference](http/fetch.md) |
 | `@tome/kit/http/plugins` | 16 | [Reference](http/plugins.md) |
@@ -34,7 +34,7 @@ Shared application state, context, data adapters, plugin host, browser client an
 | `@tome/kit/offline` | 7 | [Reference](offline.md) |
 | `@tome/kit/output` | 22 | [Reference](output.md) |
 | `@tome/kit/package.json` | Package metadata | [Reference](package.json.md) |
-| `@tome/kit/permissions` | 21 | [Reference](permissions.md) |
+| `@tome/kit/permissions` | 23 | [Reference](permissions.md) |
 | `@tome/kit/platform` | 8 | [Reference](platform.md) |
 | `@tome/kit/plugins` | 15 | [Reference](plugins.md) |
 | `@tome/kit/plugins/node` | 17 | [Reference](plugins/node.md) |

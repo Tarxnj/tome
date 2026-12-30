@@ -25,8 +25,7 @@ export function GitPatch({ patch, path }: { patch: string; path?: string }) {
 				const changes = fileChanges(block);
 				const file = /^\+\+\+ b\/(.+)$/m.exec(block)?.[1] ?? /^--- a\/(.+)$/m.exec(block)?.[1] ?? path;
 				const heading = block.split("\n", 1)[0];
-				if (!changes || !file || /^(?:old mode|new mode) /m.test(block))
-					return <div key={heading}>{raw(block)}</div>;
+				if (!changes || !file) return <div key={heading}>{raw(block)}</div>;
 				return (
 					<div key={heading}>
 						{(!path || blocks.length > 1) && (

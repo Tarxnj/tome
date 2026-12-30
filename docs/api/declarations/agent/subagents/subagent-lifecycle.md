@@ -190,7 +190,7 @@ export type SubagentStatus = "running" | "completed" | "failed" | "cancelled";
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/subagents/subagent-lifecycle.ts#L793).
+[Source declaration](../../../../../packages/agent/src/subagents/subagent-lifecycle.ts#L789).
 
 ```ts
 export declare function cancelSubagents<T extends ToolRegistration = ToolRegistration>(runtime: AgentRuntime<T>, parentConversation: Conversation, reason?: string, context?: Context): Promise<number>;
@@ -214,7 +214,7 @@ Referenced declarations: [`AssistantMessage`](../../ai/message-types.md#symbol-a
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/subagents/subagent-lifecycle.ts#L644).
+[Source declaration](../../../../../packages/agent/src/subagents/subagent-lifecycle.ts#L640).
 
 ```ts
 export declare function listSubagents<T extends ToolRegistration = ToolRegistration>(runtime: AgentRuntime<T>, parentConversation: Conversation, context?: Context): Promise<readonly SubagentRecord[]>;
@@ -226,7 +226,7 @@ Referenced declarations: [`AgentRuntime`](../runtime/agent-runtime.md#symbol-age
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/subagents/subagent-lifecycle.ts#L378).
+[Source declaration](../../../../../packages/agent/src/subagents/subagent-lifecycle.ts#L375).
 
 ```ts
 export declare function spawnSubagent<T extends ToolRegistration = ToolRegistration>(runtime: AgentRuntime<T>, request: SubagentSpec<T> & {

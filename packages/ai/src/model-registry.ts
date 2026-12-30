@@ -507,6 +507,10 @@ class Collection implements MutableModels {
 		const signal = operationSignal(options?.signal);
 		const run = async () =>
 			(await this.#authenticated(id, signal)).flatMap(({ provider, credential }) => {
+				if (!provider.filterModels && provider.filterAllModels) {
+					const catalog = provider.getAllModels?.() ?? provider.getModels();
+					return provider.filterAllModels(catalog, credential).filter((model) => isModelType(model, "chat"));
+				}
 				const models = provider.getModels();
 				return provider.filterModels?.(models, credential) ?? models;
 			});

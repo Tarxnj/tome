@@ -385,25 +385,37 @@ describe("Responses requests", () => {
 			reason: "stop",
 		});
 	});
-	it("does not resolve a pricing tier without a pricing callback", async () => {
-		let resolutions = 0;
-		const output = { ...assistant([]), stopReason: "pending" as const };
-		await processResponsesStream(
-			(async function* () {
-				yield complete as unknown as ResponseStreamEvent;
-			})(),
-			output,
-			new AssistantMessageEventStream(),
-			model,
-			{
-				resolveServiceTier() {
-					resolutions++;
-					return "flex";
+	it.each([false, true])(
+		"resolves the provider's pricing tier only for active pricing callbacks (%s)",
+		async (pricing) => {
+			const resolutions: unknown[] = [],
+				prices: unknown[] = [];
+			const output = { ...assistant([]), stopReason: "pending" as const };
+			await processResponsesStream(
+				(async function* () {
+					yield complete as unknown as ResponseStreamEvent;
+				})(),
+				output,
+				new AssistantMessageEventStream(),
+				model,
+				{
+					serviceTier: "priority",
+					resolveServiceTier(received, requested) {
+						resolutions.push([received, requested]);
+						return requested;
+					},
+					...(pricing && {
+						applyServiceTierPricing(usage, tier) {
+							prices.push([usage.totalTokens, tier]);
+						},
+					}),
 				},
-			},
-		);
-		expect({ resolutions, reason: output.stopReason }).toEqual({ resolutions: 0, reason: "stop" });
-	});
+			);
+			expect(output.stopReason).toBe("stop");
+			expect(resolutions).toEqual(pricing ? [["flex", "priority"]] : []);
+			expect(prices).toEqual(pricing ? [[120, "priority"]] : []);
+		},
+	);
 	it("reads fallback pricing after the response callback", async () => {
 		const options: OpenAIResponsesOptions = {
 			apiKey: "test-key",

@@ -156,7 +156,32 @@ export async function checkTeamInvitations(browser, host, model) {
 		await button(owner, "Create invitation").click();
 		await owner.getByText("Pat", { exact: true }).waitFor();
 		await button(owner, "Roles").click();
-		await owner.getByLabel("Assigned role for Sunny").selectOption("admin");
+		const sunny = owner.getByLabel("Assigned role for Sunny");
+		await sunny.locator("..").getByText("Via link · Participant", { exact: true }).waitFor();
+		await owner.route(
+			"**/sharing/management/access/*",
+			(route) => route.fulfill({ status: 503, json: { error: "Access temporarily unavailable" } }),
+			{ times: 1 },
+		);
+		await sunny.selectOption("viewer");
+		await owner
+			.getByRole("alert")
+			.filter({ hasText: "Could not refresh access." })
+			.getByRole("button", { name: "Retry" })
+			.click();
+		const access = owner.getByRole("region", { name: "Effective access for Sunny" });
+		await access.getByText("Viewer is only one role. Another grant still allows editing.").waitFor();
+		await access.getByText(/Session leads/).waitFor();
+		await access.getByText(/Manage invitations/).waitFor();
+		const details = owner.getByRole("button", { name: "Effective access for Sunny" });
+		await details.click();
+		await access.waitFor({ state: "detached" });
+		await details.click();
+		await access.getByText(/Session leads/).waitFor();
+		await sunny.selectOption("admin");
+		await access
+			.getByText("Viewer is only one role. Another grant still allows editing.")
+			.waitFor({ state: "detached" });
 		const manageGroups = owner.getByLabel("Manage groups and see guests in this scope");
 		const manageLinks = owner.getByLabel("Close other people’s links and withdraw their grants in this scope");
 		assert.equal(await manageGroups.isChecked(), false);
@@ -195,7 +220,7 @@ export async function checkTeamInvitations(browser, host, model) {
 		await button(guest, "Groups").waitFor({ state: "detached" });
 		await button(guest, "Links").waitFor();
 		await button(owner, "Refresh").last().click();
-		await button(owner, "Activity").click();
+		await button(owner.getByRole("dialog", { name: "Share" }), "Activity").click();
 		await owner
 			.getByRole("listitem")
 			.filter({ hasText: /Sunny.*management\.change.*Blocked/ })

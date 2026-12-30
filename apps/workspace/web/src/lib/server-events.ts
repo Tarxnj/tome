@@ -377,6 +377,7 @@ export function startEventSocket(queryClient: QueryClient, onReconnecting: (pend
 					refreshSnapshot(["channel"]);
 					refreshSnapshot(["chat-files"]);
 				}
+				refreshSnapshot(["context-suggestions"]);
 				refreshSnapshot(["bootstrap"]);
 				break;
 			case "device-work.updated":
@@ -390,6 +391,7 @@ export function startEventSocket(queryClient: QueryClient, onReconnecting: (pend
 			case "tools.updated": {
 				if (event.type === "skills.updated") refreshSnapshot(["project-skills"]);
 				if (event.type === "tools.updated") {
+					refreshSnapshot(["context-suggestions"]);
 					void queryClient.invalidateQueries({ queryKey: ["agent"] });
 					refreshSnapshot(["extension-views"]);
 					refreshSnapshot(["host-modules"]);

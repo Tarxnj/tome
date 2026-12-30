@@ -1,4 +1,18 @@
 export default {
+	"No more computers to link.": "リンクできる他のコンピュータはありません。",
+	"Link sign-outs": "サインアウトを連動",
+	"Linked to {machine}": "{machine} と連動中",
+	"Cancel offer": "連動の提案を取り消す",
+	"Link with computer": "連動するコンピュータ",
+	"Offer link": "連動を提案",
+	"Accept link for {name}": "{name} の連動を承認",
+	"Signing out on one computer unpairs these sessions everywhere they’re linked. All linked computers must be online. Chats and permissions stay separate.":
+		"1 台でサインアウトすると、連動しているすべてのセッションでペアリングが解除されます。連動するコンピュータはすべてオンラインにしてください。チャットや権限は共有されません。",
+	"Offer your device name for ten minutes. Accept in Devices on {machine}.":
+		"デバイス名を 10 分間表示します。{machine} の「デバイス」で承認してください。",
+	"Revoke on linked computers": "連動先でも解除",
+	"Unpair this device on all linked computers?": "すべての連動先でこのデバイスのペアリングを解除しますか？",
+	"Sign-out pending on {machine}": "{machine} でのサインアウトを保留中",
 	"Open Devices on {machine} to grant this computer access.":
 		"{machine} で「デバイス」を開き、このコンピューターのアクセスを許可してください。",
 	"Resume transfer to {machine}": "{machine} への転送を再開",

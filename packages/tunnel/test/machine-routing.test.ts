@@ -150,6 +150,9 @@ it("discovers and routes only within a machine group and checks revocation on ea
 		expect(res.statusCode).toBe(413);
 		res.resume();
 		await expect(a.call("mini.tome.test", { action: "info" }, "0".repeat(43))).rejects.toThrow();
+		await expect(a.call("mini.tome.test", { action: "info" }, accessId, AbortSignal.abort())).rejects.toMatchObject({
+			name: "AbortError",
+		});
 		expect(await a.call("mini.tome.test", { action: "info" }, accessId)).toEqual({ action: "info" });
 		const incoming = (await b.list())[0]?.accessId;
 		expect(incoming).not.toEqual(accessId);
@@ -164,6 +167,16 @@ it("discovers and routes only within a machine group and checks revocation on ea
 		);
 		response = "stall";
 		await expireAfterHeaders(gateway, ca, source);
+		const controller = new AbortController();
+		const disconnected = vi.fn();
+		host.once("request", (_req, res) => {
+			res.once("close", disconnected);
+			controller.abort();
+		});
+		await expect(a.call("mini.tome.test", { action: "info" }, accessId, controller.signal)).rejects.toMatchObject({
+			name: "AbortError",
+		});
+		await expect.poll(() => disconnected, { timeout: 5000 }).toHaveBeenCalledOnce();
 		response = "partial";
 		await expect(a.call("mini.tome.test", { action: "info" }, accessId)).rejects.toThrow();
 		response = "echo";

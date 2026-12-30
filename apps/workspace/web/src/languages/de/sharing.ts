@@ -1,4 +1,12 @@
 export default {
+	"Effective access": "Tatsächlicher Zugriff",
+	"Effective access for {name}": "Effektive Rechte für {name}",
+	"Direct access": "Direkter Zugriff",
+	"Access rule": "Zugriffsregel",
+	"Access limit": "Zugriffsbeschränkung",
+	"Can edit items shared for editing": "Darf zur Bearbeitung freigegebene Inhalte ändern",
+	"Viewer is only one role. Another grant still allows editing.":
+		"Die Leseberechtigung ist nur eine Rolle. Eine andere Berechtigung erlaubt weiterhin die Bearbeitung.",
 	"another chat": "einem anderen Chat",
 	"Close {title}": "{title} schließen",
 	"Allowed actions for {name}": "Erlaubte Aktionen für {name}",

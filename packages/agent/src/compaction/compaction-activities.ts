@@ -115,11 +115,16 @@ export function summarizedMessages(view: ContextView, cut: number): Message[] {
 /** Estimate tokens for a context plus additional messages. */
 export function estimateContext(view: ContextView, extra: readonly Message[]): number {
 	let measured: AssistantMessage | undefined;
+	let firstChanged = Infinity;
 	for (let at = view.entries.length - 1; at >= 0 && measured === undefined; at--) {
 		const entry = view.entries[at],
 			contribution = view.contributions[at];
 		if (!entry || !contribution) throw new Error("Compaction requires one contribution per entry");
-		if (entry.id > (view.head?.id ?? -Infinity)) {
+		for (const edit of entry.edits ?? []) {
+			if (!view.head || edit.target === view.head.id || edit.target >= view.head.head)
+				firstChanged = Math.min(firstChanged, edit.target);
+		}
+		if (entry.id > (view.head?.id ?? -Infinity) && entry.id < firstChanged) {
 			measured = contribution.findLast(
 				(message): message is AssistantMessage =>
 					message.role === "assistant" && calculateContextTokens(message.usage) > 0,

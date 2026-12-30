@@ -17,7 +17,7 @@ import { useMessageRequest } from "../../plugins/chat/web/use-message-request";
 import { WorkspaceSurface } from "../../plugins/appearance/web/workspace-backdrop";
 import { pageExtensions } from "./extensions/pages";
 import { useProjectView, writeProjectView } from "../../plugins/workspace/web/project-view";
-import type { BootstrapData, ChannelSummary, CreateChannelInput } from "@tome/shared";
+import { isCompositionKey, type BootstrapData, type ChannelSummary, type CreateChannelInput } from "@tome/shared";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	Activity,
@@ -322,7 +322,7 @@ function WorkspaceRouter() {
 
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
-			if (e.defaultPrevented || e.isComposing) return;
+			if (e.defaultPrevented || isCompositionKey(e)) return;
 			const search = shortcuts.matches("palette", e);
 			const help = shortcuts.matches("shortcuts", e);
 			const newChat = shortcuts.matches("newChat", e);

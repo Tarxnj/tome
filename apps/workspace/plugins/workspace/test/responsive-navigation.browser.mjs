@@ -155,6 +155,8 @@ export async function checkResponsiveNavigation(browser) {
 		const computer = btn("Computer");
 		await computer.press("Enter");
 		const closePanel = btn("Close computer panel");
+		await closePanel.dispatchEvent("keydown", { key: "Escape", keyCode: 229 });
+		assert.ok(await closePanel.isVisible(), "Cancelling a composition keeps the computer panel open");
 		await closePanel.press("Enter");
 		await closePanel.waitFor({ state: "hidden" });
 		assert.ok(await focused(computer), "Closing a panel restores keyboard focus");

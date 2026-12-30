@@ -60,8 +60,13 @@ it.skipIf(process.platform !== "linux")(
 		await writeFile(shortcuts, JSON.stringify({ version: 1, bindings: { home: "Alt+B" } }));
 		vi.stubEnv("TOME_HOST_LAUNCH", "desktop");
 		vi.stubEnv("TOME_POLICY_FILE", join(dir, "unused.json"));
+		vi.stubEnv("TOME_WHISPER_MODEL", join(dir, "voice model.bin"));
+		vi.stubEnv("TOME_WHISPER_CLI", join(dir, "whisper-cli"));
+		vi.stubEnv("TOME_ESPEAK_CLI", "espeak-ng");
 		await runCli(["--port", "0", "--policy-file", policy, "--shortcuts-file", shortcuts]);
 		const server = await expectPresent(start.mock.results[0]?.value);
+		const voice = await fetch(`${server.url}/api/voice`, { headers: { "x-tome-token": server.token } });
+		expect(await voice.json()).toMatchObject({ service: "Whisper on your host", hostPlayback: true });
 		const response = await fetch(`${server.url}/api/installation/background`, {
 			method: "POST",
 			headers: { "x-tome-token": server.token, "content-type": "application/json" },
@@ -75,6 +80,9 @@ it.skipIf(process.platform !== "linux")(
 		expect(unit).toContain(`--port ${server.port}`);
 		expect(unit).toContain(`TOME_POLICY_FILE=${policy}`);
 		expect(unit).toContain(`TOME_SHORTCUTS_FILE=${shortcuts}`);
+		expect(unit).toContain(`TOME_WHISPER_MODEL=${join(dir, "voice model.bin")}`);
+		expect(unit).toContain(`TOME_WHISPER_CLI=${join(dir, "whisper-cli")}`);
+		expect(unit).toContain("TOME_ESPEAK_CLI=espeak-ng");
 		expect(unit).not.toContain("unused.json");
 		vi.stubEnv("TOME_HOST_LAUNCH", "desktop");
 		await runCli(["--port", "0"]);

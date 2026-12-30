@@ -8,7 +8,7 @@ Source: [`packages/environments/src/node/terminal-process.ts`](../../../../../pa
 
 Kind: function.
 
-[Source declaration](../../../../../packages/environments/src/node/terminal-process.ts#L189).
+[Source declaration](../../../../../packages/environments/src/node/terminal-process.ts#L190).
 
 ```ts
 export declare function terminalCommand(attach?: readonly string[]): readonly string[];
@@ -18,7 +18,7 @@ export declare function terminalCommand(attach?: readonly string[]): readonly st
 
 Kind: function.
 
-[Source declaration](../../../../../packages/environments/src/node/terminal-process.ts#L180).
+[Source declaration](../../../../../packages/environments/src/node/terminal-process.ts#L181).
 
 ```ts
 export declare function terminalInput(platform: NodeJS.Platform, kind: 0 | 1, payload: Buffer): string | Buffer<ArrayBuffer> | undefined;
@@ -28,7 +28,7 @@ export declare function terminalInput(platform: NodeJS.Platform, kind: 0 | 1, pa
 
 Kind: function.
 
-[Source declaration](../../../../../packages/environments/src/node/terminal-process.ts#L209).
+[Source declaration](../../../../../packages/environments/src/node/terminal-process.ts#L210).
 
 ```ts
 export declare function terminalResize(columns: number, rows: number): Buffer<ArrayBuffer>;

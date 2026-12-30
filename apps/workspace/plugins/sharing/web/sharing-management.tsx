@@ -1,3 +1,6 @@
+import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { accessLabels, EffectiveAccess } from "./member-access";
 import { InvitationLink, useInvitationLink } from "./invitation-link";
 import { useLabels, useLanguage } from "@/lib/language";
 import { ResponseError } from "@tome/kit/client";
@@ -37,6 +40,7 @@ function Manager({ path, request, refresh, temporary }: Props) {
 	const { t, locale } = useLanguage();
 	const [data, setData] = useState<SharingManagement>();
 	const [scope, select] = useState<SharingTarget>({ scope: "conversation" });
+	const [expanded, inspect] = useState("");
 	const [chosenTab, setTab] = useState<"Links" | "Roles" | "Groups" | "Activity">("Links");
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
@@ -137,17 +141,10 @@ function Manager({ path, request, refresh, temporary }: Props) {
 	const subjects = data.local ? [...data.members, ...groups] : groups;
 	const targetIndex = data.targets.findIndex((item) => same(item, target));
 	const usable = data.roles.filter((role) => role.allowed.includes(targetIndex));
+	const labels = accessLabels(t);
 	const roles = usable.map((role) => (
 		<option key={role.id} value={role.id}>
-			{role.id === "viewer"
-				? t("Viewer")
-				: role.id === "participant"
-					? t("Participant")
-					: role.id === "editor"
-						? t("Editor")
-						: role.id === "admin"
-							? t("Administrator")
-							: role.label}
+			{labels.get(role.id) ?? role.label}
 		</option>
 	));
 	const tabs = canManageGroups
@@ -245,7 +242,8 @@ function Manager({ path, request, refresh, temporary }: Props) {
 							{items.map((item) => (
 								<section key={item.id} className="min-w-0 border-t border-border pt-3">
 									<p className="break-words text-sm font-medium text-foreground">
-										<bdi>{item.name}</bdi> · {item.accessRole ?? item.role}
+										<bdi>{item.name}</bdi> ·{" "}
+										{labels.get(item.accessRole ?? item.role) ?? item.accessRole ?? item.role}
 									</p>
 									<p className="my-1">
 										{t("{used} of {limit} joins", { used: String(item.uses), limit: String(item.maxUses) })} ·{" "}
@@ -314,7 +312,7 @@ function Manager({ path, request, refresh, temporary }: Props) {
 													.filter((a) => a.source !== "manual")
 													.map((a) => (
 														<span className="block" key={a.id}>
-															{t("Via link")} · {a.role}
+															{t("Via link")} · {labels.get(a.role) ?? a.role}
 														</span>
 													))}
 											</span>
@@ -322,15 +320,43 @@ function Manager({ path, request, refresh, temporary }: Props) {
 												className={field}
 												value={current}
 												aria-label={t("Assigned role for {name}", { name: item.name })}
-												onChange={(e) =>
-													void save("/roles", "PUT", { subject, role: e.target.value, target })
-												}
+												onChange={(e) => {
+													if (subject.kind === "member") inspect(item.id);
+													void save("/roles", "PUT", { subject, role: e.target.value, target });
+												}}
 											>
 												<option value="remove">{t("No extra role")}</option>
 												{roles}
 												{data.local && <option value="blocked">{t("Blocked")}</option>}
 											</select>
 										</label>
+										{data.local && subject.kind === "member" && (
+											<>
+												<button
+													type="button"
+													className="group inline-flex min-h-6 items-center gap-1 justify-self-start text-xs hover:text-foreground aria-expanded:text-foreground"
+													aria-label={t("Effective access for {name}", { name: item.name })}
+													aria-expanded={expanded === item.id}
+													onClick={() => inspect(expanded === item.id ? "" : item.id)}
+												>
+													<HugeiconsIcon
+														icon={ArrowDown01Icon}
+														size={13}
+														aria-hidden="true"
+														className="-rotate-90 rtl:rotate-90 group-aria-expanded:rotate-0 rtl:group-aria-expanded:rotate-0"
+													/>
+													{t("Effective access")}
+												</button>
+												{expanded === item.id && !busy && (
+													<EffectiveAccess
+														path={path}
+														member={item}
+														target={target}
+														viewer={current === "viewer"}
+													/>
+												)}
+											</>
+										)}
 										{data.local && subject.kind === "member" && current === "admin" && (
 											<fieldset className="grid min-w-0 gap-2" aria-label={item.name}>
 												{(["groups", "links"] as const).map((key) => (

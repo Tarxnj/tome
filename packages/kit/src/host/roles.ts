@@ -83,8 +83,8 @@ export type RoleAssignment = {
 	readonly source: string;
 } & ({ readonly kind: "role"; readonly role: string } | { readonly kind: "block" });
 
-/** Evaluate current assignments. Missing parents, cycles and blocks fail closed. */
-export function resolveRoles(options: {
+/** A role decision is scoped to one member in one workspace and one resource. */
+export interface RoleRequest {
 	readonly policy: RolePolicy;
 	readonly workspace: string;
 	readonly member: string;
@@ -92,8 +92,16 @@ export function resolveRoles(options: {
 	readonly resource: string;
 	readonly resources: readonly RoleResource[];
 	readonly assignments: readonly RoleAssignment[];
-}) {
-	const denied = { roles: [], permissions: [], sources: [], blocked: true };
+}
+
+/** Evaluate current assignments. Missing parents, cycles and blocks fail closed. */
+export function resolveRoles(options: RoleRequest) {
+	return explainRoles(options).access;
+}
+
+/** Inspect the exact path used for authorization. Only expose matched grants to trusted administrators. */
+export function explainRoles(options: RoleRequest) {
+	const denied = { access: { roles: [], permissions: [], sources: [], blocked: true }, matched: [] };
 	if (!options.workspace || !options.member || !options.resource) return denied;
 	const resources = new Map<string, RoleResource>();
 	for (const item of options.resources) {
@@ -119,7 +127,7 @@ export function resolveRoles(options: {
 				? assignment.subject.id === options.member
 				: assignment.subject.kind === "group" && options.groups?.includes(assignment.subject.id)),
 	);
-	if (matched.some((assignment) => assignment.kind === "block")) return denied;
+	if (matched.some((assignment) => assignment.kind === "block")) return { access: denied.access, matched };
 	const roles = new Set<string>();
 	const permissions = new Set<string>();
 	const sources = new Set<string>();
@@ -129,7 +137,10 @@ export function resolveRoles(options: {
 		sources.add(assignment.source);
 		for (const permission of options.policy.permissions(assignment.role)) permissions.add(permission);
 	}
-	return { roles: [...roles], permissions: [...permissions], sources: [...sources], blocked: false };
+	return {
+		access: { roles: [...roles], permissions: [...permissions], sources: [...sources], blocked: false },
+		matched,
+	};
 }
 
 /** Persist assignments in the host transaction. Revoking a source preserves other sources. */

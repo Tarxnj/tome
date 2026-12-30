@@ -38,7 +38,7 @@ import {
 	type SubmissionRow,
 } from "./conversation-schema.ts";
 import type { AdmitResult, SettleRunOptions, SettleRunResult } from "../conversation-store.ts";
-import { historySegments, segmentWhere } from "./entry-history.ts";
+import { historySegments, visibleEntries } from "./entry-history.ts";
 
 export type SubmissionStore = {
 	appendTx(
@@ -80,10 +80,10 @@ export function writeHistory(host: SubmissionStore, tx: SqliteExecutor, conversa
 	return {
 		head: () => host.latestHeadTx(tx, conversationId),
 		async editsAfter(tail: EntryId) {
-			const where = segmentWhere(await historySegments(host, tx, conversationId));
+			const entries = visibleEntries(host, await historySegments(host, tx, conversationId));
 			const rows = await tx.all<{ edits_json: string }>(
-				`SELECT edits_json FROM ${host.prefix}entries WHERE ${where.sql} AND id > ? AND edits_json IS NOT NULL`,
-				...where.params,
+				`SELECT edits_json FROM ${entries.sql} WHERE id > ? AND edits_json IS NOT NULL`,
+				entries.binding,
 				tail,
 			);
 			return rows.flatMap((row) => parseEntryEdits(row.edits_json));

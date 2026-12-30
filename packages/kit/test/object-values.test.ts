@@ -3,6 +3,36 @@ import { expect, it } from "vitest";
 import { bytes } from "@tome/kit/objects";
 import { checkedValue, copyObjectValue, decodeObjectFrame, encodeObjectFrame } from "../src/objects/values.ts";
 
+it("normalizes the same declared fields before and after an optional byte input is added", () => {
+	const name = Type.String({ trim: true, minLength: 1 });
+	const block = Type.Object({ section: name }, { additionalProperties: name });
+	const plain = Type.Object({ entry: Type.Tuple([name, block]) });
+	const optional = Type.Object({
+		entry: Type.Tuple([
+			name,
+			Type.Object({ section: name, content: Type.Optional(bytes()) }, { additionalProperties: name }),
+		]),
+	});
+	for (const shape of [plain, optional]) {
+		const input = { entry: [" topic ", { section: " intro ", note: " text " }] };
+		expect(checkedValue(shape, input)).toEqual({ entry: ["topic", { section: "intro", note: "text" }] });
+		expect(input.entry[0]).toBe(" topic ");
+		expect(() => checkedValue(shape, { entry: ["topic", { section: "intro", note: " " }] })).toThrow();
+	}
+});
+
+it("preserves the saved order of strict object fields and appends defaults after existing keys", () => {
+	const label = Type.String({ trim: true });
+	const fields = { name: label, version: Type.String(), items: Type.Array(label, { default: [] }) };
+	for (const properties of [fields, { ...fields, content: Type.Optional(bytes()) }]) {
+		const record = Type.Object(properties, { additionalProperties: false });
+		const saved = { version: "1", name: " entry " };
+		const result = checkedValue(record, saved);
+		expect(JSON.stringify(result)).toBe('{"version":"1","name":"entry","items":[]}');
+		expect(() => checkedValue(record, { ...saved, other: 1 })).toThrow();
+	}
+});
+
 it("applies a byte declaration only to matching record keys", () => {
 	const body = Type.Record(Type.Integer(), bytes({ minBytes: 1 }), {
 		additionalProperties: Type.String({ trim: true }),

@@ -38,7 +38,7 @@ import {
 } from "@tome/shared";
 import { decodeAgent, parseJsonStringArray, decodeChannel } from "./database-records.js";
 import { channelSearchText, searchWorkspace } from "../../plugins/workspace/server/search.js";
-import { bindProfile } from "../../plugins/agents/server/profile.js";
+import { bindProfile, DEFAULT_ROLE } from "../../plugins/agents/server/profile.js";
 import { initializeWorkspaceSchema } from "./workspace-schema.js";
 import { recordAudit, listAuditEvents } from "../../plugins/approvals/server/audit-events.js";
 import { initializeMcpApprovals } from "../../plugins/approvals/server/mcp-approvals.js";
@@ -60,7 +60,6 @@ const theme = Type.Enum(THEME_PREFERENCES);
 const conversationView = Type.Enum(CONVERSATION_VIEWS);
 const defaultThinking = Type.Enum(THINKING_LEVELS);
 
-export const DEFAULT_ROLE = "Answers questions, writes code, browses the web and runs commands.";
 /** Stable ID of the first agent created for a workspace. */
 export const DEFAULT_AGENT_ID = "agent-tome";
 
@@ -593,7 +592,7 @@ export class TomeDb {
 		const sql = `
 			${channelQuery}
 			${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""}
-			ORDER BY c.pinned DESC, COALESCE(c.last_message_at, c.updated_at) DESC
+			ORDER BY c.pinned DESC, COALESCE(c.last_message_at, c.updated_at) DESC, c.runtime_conversation_id DESC
 		`;
 		const rows = await this.sqlite.all<Record<string, unknown>>(sql, ...params);
 		return rows.map((row) => decodeChannel(row, options.busyChannels, options.waitingApprovalChannels));

@@ -1,3 +1,5 @@
+import { PluginReloadError, reloadGroups, type PluginReloadOptions } from "./reload.ts";
+export { PluginReloadError, type PluginReloadOptions } from "./reload.ts";
 import type { PluginData } from "../sqlite/plugin-archive.ts";
 import type { TSchema, Static } from "typebox";
 import {
@@ -390,69 +392,95 @@ export class PluginHost<
 		});
 	}
 
-	/** Prepare replacement services in dependency order and publish them in one switch. */
+	/** Keys of application-specific contributions whose ownership must change together. */
+	protected reloadKeys(_plugin: P): readonly string[] {
+		return [];
+	}
+
+	/** Replace unrelated services independently. Dependencies always switch as a group. */
 	reload(
 		input:
 			| (P & HostPlugin<Context, Request, Transaction, Principal>)
 			| readonly (P & HostPlugin<Context, Request, Transaction, Principal>)[],
+		{ atomic = false }: PluginReloadOptions = {},
 	) {
 		const replacements = "name" in input ? [input] : Array.from(input);
 		return this.#change(async () => {
 			if (!this.#running) throw new Error("Host closed.");
 			if (!replacements.length) return;
-			const proposed = new Map<string, P>();
-			const current = new Map(this.#plugins.map((p) => [p.name, p]));
-			for (const plugin of replacements) {
-				validatePlugin(plugin);
-				if (proposed.has(plugin.name)) throw new Error(`Duplicate replacement: ${plugin.name}`);
-				const previous = current.get(plugin.name);
-				if (!previous || !this.#active.has(plugin.name) || !this.canReload(previous) || !this.canReload(plugin))
-					throw new Error("This service change requires a host restart.");
-				proposed.set(plugin.name, plugin);
-			}
-			const plugins = Object.freeze(pluginStartOrder(this.#plugins.map((p) => proposed.get(p.name) ?? p)));
-			const { context } = this.#running;
-			const services = new Map<string, PluginService<Request, Transaction, Principal>>();
-			const candidates: PluginService<Request, Transaction, Principal>[] = [];
-			const changes: PluginReplacement<P>[] = [];
-			const retiring = [...this.#active.values()].filter((s) => proposed.has(s.name));
-			let selected = false;
-			let expired = false;
-			let drained: Promise<void> | undefined;
-			try {
-				for (const plugin of plugins) {
-					if (this.#closing) throw new Error("Host closed.");
-					const old = this.#active.get(plugin.name);
-					if (!old) continue;
-					const previous = current.get(plugin.name);
-					if (!proposed.has(plugin.name) || !previous) {
-						services.set(plugin.name, old);
-						continue;
-					}
-					const next = await this.#build(context, plugin, old.revision + 1);
-					candidates.push(next);
-					changes.push({ previous, plugin, revision: next.revision });
-					services.set(plugin.name, next);
+			const groups = reloadGroups<P>(this.#plugins, replacements, (plugin) => this.reloadKeys(plugin), atomic);
+			const updated: string[] = [];
+			const failed: { plugins: string[]; cause: unknown }[] = [];
+			for (const group of groups) {
+				const names = group.map((p) => p.name);
+				try {
+					await this.#replace(group);
+					updated.push(...names);
+				} catch (cause) {
+					if (groups.length === 1) throw cause;
+					failed.push({ plugins: names, cause });
 				}
-				const commit = this.#stage(services);
-				const publish = () => {
-					if (expired || selected) throw new Error("This plugin update expired.");
-					if (this.#closing) throw new Error("Host closed.");
-					this.#plugins = plugins;
-					this.#active = services;
-					drained = commit();
-					selected = true;
-					this.#changed();
-				};
-				if (this.coordinateReload) await this.coordinateReload(context, changes, publish);
-				else publish();
-				if (!selected) throw new Error("The plugin update was not published.");
-			} finally {
-				expired = true;
-				await drained;
-				for (const service of (selected ? retiring : candidates).reverse()) await service.close();
 			}
+			if (failed.length) throw new PluginReloadError(updated, failed);
 		});
+	}
+
+	async #replace(replacements: readonly P[]) {
+		if (!this.#running || this.#closing) throw new Error("Host closed.");
+		const proposed = new Map<string, P>();
+		const current = new Map(this.#plugins.map((p) => [p.name, p]));
+		for (const plugin of replacements) {
+			const previous = current.get(plugin.name);
+			if (!previous || !this.#active.has(plugin.name) || !this.canReload(previous) || !this.canReload(plugin))
+				throw new Error("This service change requires a host restart.");
+			proposed.set(plugin.name, plugin);
+		}
+		const plugins = Object.freeze(pluginStartOrder(this.#plugins.map((p) => proposed.get(p.name) ?? p)));
+		const { context } = this.#running;
+		const services = new Map<string, PluginService<Request, Transaction, Principal>>();
+		const candidates: PluginService<Request, Transaction, Principal>[] = [];
+		const changes: PluginReplacement<P>[] = [];
+		const retiring = [...this.#active.values()].filter((s) => proposed.has(s.name));
+		let selected = false;
+		let expired = false;
+		let drained: Promise<void> | undefined;
+		try {
+			for (const plugin of plugins) {
+				if (this.#closing) throw new Error("Host closed.");
+				const old = this.#active.get(plugin.name);
+				if (!old) continue;
+				const previous = current.get(plugin.name);
+				if (!proposed.has(plugin.name) || !previous) {
+					services.set(plugin.name, old);
+					continue;
+				}
+				const next = await this.#build(context, plugin, old.revision + 1);
+				candidates.push(next);
+				changes.push({ previous, plugin, revision: next.revision });
+				services.set(plugin.name, next);
+			}
+			const commit = this.#stage(services);
+			const publish = () => {
+				if (expired || selected) throw new Error("This plugin update expired.");
+				if (this.#closing) throw new Error("Host closed.");
+				this.#plugins = plugins;
+				this.#active = services;
+				drained = commit();
+				selected = true;
+				this.#changed();
+			};
+			if (this.coordinateReload) await this.coordinateReload(context, changes, publish);
+			else publish();
+			if (!selected) throw new Error("The plugin update was not published.");
+		} catch (error) {
+			if (!selected) throw error;
+			// Published routes are already live. Retrying these revisions would run setup a second time.
+			warn(`Updated ${[...proposed.keys()].join(", ")}. After publication: ${errorMessage(error)}`);
+		} finally {
+			expired = true;
+			await drained;
+			for (const service of (selected ? retiring : candidates).reverse()) await service.close();
+		}
 	}
 
 	withResources<T>(

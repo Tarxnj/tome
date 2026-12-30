@@ -1,3 +1,4 @@
+import type { LinkedDevices } from "./linked-devices.js";
 import type { AuthManager } from "../../providers/server/auth-manager.js";
 import { Type } from "typebox";
 import type { MachineNetwork } from "@tome/tunnel";
@@ -32,6 +33,7 @@ const requestId = SendMessageSchema.properties.requestId;
 const run = { action: Type.Literal("run"), content, requestId };
 const reply = { action: Type.Literal("reply"), content, requestId, id };
 const Incoming = Type.Union([
+	Type.Object({ action: Type.Literal("sign-out"), message: Type.Unknown() }, { additionalProperties: false }),
 	Type.Object({ action: Type.Literal("status") }),
 	Type.Object(browse),
 	Type.Object(read),
@@ -109,8 +111,13 @@ export async function machineRequest(
 	auth: AuthManager,
 	peer: string,
 	body: unknown,
+	linked?: LinkedDevices,
 ) {
 	const request = parseSchema(Incoming, body);
+	if (request.action === "sign-out") {
+		if (!linked) throw new HttpError(409, "Linked sign-out is unavailable.");
+		return linked.receive(peer, request.message);
+	}
 	const grants = await localGrants(db, peer);
 	const canRead = canReadChats(grants);
 	const denied = () => new HttpError(403, "This host has not allowed that machine action.");

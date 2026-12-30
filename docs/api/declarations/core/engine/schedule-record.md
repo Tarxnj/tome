@@ -8,7 +8,7 @@ Source: [`packages/core/src/engine/schedule-record.ts`](../../../../../packages/
 
 Kind: type.
 
-[Source declaration](../../../../../packages/core/src/engine/schedule-record.ts#L142).
+[Source declaration](../../../../../packages/core/src/engine/schedule-record.ts#L144).
 
 ```ts
 export type ScheduleRow<N extends number | string | bigint = number> = {
@@ -38,7 +38,7 @@ Referenced declarations: [`ScheduleRecord`](schedules.md#symbol-schedulerecord).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/schedule-record.ts#L30).
+[Source declaration](../../../../../packages/core/src/engine/schedule-record.ts#L32).
 
 ```ts
 export declare function createScheduleRecord(options: CreateScheduleOptions, now: number): ScheduleRecord;
@@ -50,7 +50,7 @@ Referenced declarations: [`CreateScheduleOptions`](schedules.md#symbol-createsch
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/schedule-record.ts#L191).
+[Source declaration](../../../../../packages/core/src/engine/schedule-record.ts#L193).
 
 ```ts
 export declare function decodeScheduleRecord(row: ScheduleRow<number | string | bigint>): ScheduleRecord;
@@ -62,7 +62,7 @@ Referenced declarations: [`ScheduleRecord`](schedules.md#symbol-schedulerecord),
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/schedule-record.ts#L163).
+[Source declaration](../../../../../packages/core/src/engine/schedule-record.ts#L165).
 
 ```ts
 export declare function decodeScheduleSpec(text: string): ScheduleRecord["spec"];
@@ -74,7 +74,7 @@ Referenced declarations: [`ScheduleRecord`](schedules.md#symbol-schedulerecord).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/schedule-record.ts#L12).
+[Source declaration](../../../../../packages/core/src/engine/schedule-record.ts#L14).
 
 ```ts
 export declare function scheduleRunOptions(record: ScheduleRecord, scheduledFor: number, manualNonce?: string): StartRunOptions;
@@ -86,7 +86,7 @@ Referenced declarations: [`ScheduleRecord`](schedules.md#symbol-schedulerecord),
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/schedule-record.ts#L113).
+[Source declaration](../../../../../packages/core/src/engine/schedule-record.ts#L115).
 
 ```ts
 export declare function scheduleRunValues(record: ScheduleRecord, runId: string, now: number, due?: {
@@ -109,7 +109,7 @@ Referenced declarations: [`ScheduleRecord`](schedules.md#symbol-schedulerecord).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/schedule-record.ts#L94).
+[Source declaration](../../../../../packages/core/src/engine/schedule-record.ts#L96).
 
 ```ts
 export declare function scheduleWriteValues(record: ScheduleRecord): (string | number | null)[];
@@ -121,7 +121,7 @@ Referenced declarations: [`ScheduleRecord`](schedules.md#symbol-schedulerecord).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/schedule-record.ts#L52).
+[Source declaration](../../../../../packages/core/src/engine/schedule-record.ts#L54).
 
 ```ts
 export declare function updateScheduleRecord(current: ScheduleRecord, patch: UpdateScheduleOptions, now: number): ScheduleRecord;

@@ -149,8 +149,12 @@ function assertLive(handle: DocumentHandle, current: StoredDocument | undefined)
 		throw new Error(`Document handle expired: ${handle.identity.name}`);
 }
 
-function readValue<D extends DocumentDefinition>(definition: D, current: StoredDocument): DocumentValue<D> {
+function checkVersion(definition: DocumentDefinition, current: StoredDocument): void {
 	if (current.version > definition.version) throw new Error(`Document ${definition.name} has a newer schema version`);
+}
+
+function readValue<D extends DocumentDefinition>(definition: D, current: StoredDocument): DocumentValue<D> {
+	checkVersion(definition, current);
 	if (current.version === definition.version) return parseValue(definition, current.value);
 	if (!definition.migrate)
 		throw new Error(`Document ${definition.name} requires a migration from version ${current.version}`);
@@ -218,7 +222,7 @@ export class Documents {
 	async snapshot(handle: DocumentHandle): Promise<DocumentSnapshot<JsonValue>> {
 		const current = await this.#storage.snapshot(handle.identity);
 		assertLive(handle, current);
-		if (current.version > handle.definition.version) throw new Error("Document has a newer schema version");
+		checkVersion(handle.definition, current);
 		return {
 			value: copyJson(current.value),
 			version: current.version,
@@ -251,7 +255,9 @@ export class Documents {
 			atSequence: sequence,
 			expectedIncarnation: handle.incarnation,
 		});
-		return record?.incarnation === handle.incarnation && !record.retired ? record : undefined;
+		if (!record || record.incarnation !== handle.incarnation || record.retired) return undefined;
+		checkVersion(handle.definition, record);
+		return record;
 	}
 	async write<D extends DocumentDefinition>(handle: DocumentHandle<D>, value: DocumentValue<D>): Promise<void> {
 		const captured = copyJson(value);
@@ -279,6 +285,7 @@ export class Documents {
 	async retire(handle: DocumentHandle): Promise<void> {
 		await this.#storage.mutate(handle.identity, (current) => {
 			assertLive(handle, current);
+			checkVersion(handle.definition, current);
 			return { document: toBody(current, { retired: true }), result: undefined };
 		});
 	}

@@ -1,3 +1,4 @@
+import { isCompositionKey } from "@tome/shared";
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 
 function subscribe(onChange: () => void) {
@@ -24,7 +25,7 @@ export function useDismissOnEscape(onDismiss: (() => void) | undefined) {
 	useLayoutEffect(() => {
 		if (!onDismiss) return;
 		const dismiss = (event: KeyboardEvent) => {
-			if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || isModalOpen()) return;
+			if (event.key !== "Escape" || event.defaultPrevented || isCompositionKey(event) || isModalOpen()) return;
 			const panel = surface.current;
 			if (!panel || panel.closest("[inert]")) return;
 			// Removing the focused control sends the next keystroke to the document body.

@@ -628,7 +628,7 @@ export function ChannelPage({
 									ref={approvals}
 									tabIndex={-1}
 									aria-label={t("Needs you")}
-									className="thread-width max-h-[min(42dvh,24rem)] shrink overflow-y-auto pt-2"
+									className="thread-width max-h-[min(42dvh,24rem)] shrink-0 overflow-y-auto pt-2"
 								>
 									{pendingApprovals.map((approval, index) => (
 										<ApprovalCard

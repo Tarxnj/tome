@@ -121,13 +121,17 @@ function parseBinding(source: string) {
 	return { key, modifiers, source: [...modifierOrder.filter((item) => modifiers.has(item)), key].join("+") };
 }
 
+// The final key of a composition can arrive with isComposing already cleared.
+export function isCompositionKey(event: KeyStroke) {
+	return event.isComposing || event.keyCode === 229;
+}
+
 function stroke(event: KeyStroke, platform: ShortcutPlatform, allowRepeat = false) {
 	if (["Dead", "Process", "Unidentified", "AltGraph"].includes(event.key)) return;
 	if (
 		event.defaultPrevented ||
 		(event.repeat && !allowRepeat) ||
-		event.isComposing ||
-		event.keyCode === 229 ||
+		isCompositionKey(event) ||
 		event.getModifierState?.("AltGraph")
 	)
 		return;

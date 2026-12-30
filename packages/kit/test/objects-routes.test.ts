@@ -1,3 +1,4 @@
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { Type } from "typebox";
 import { it, expect } from "vitest";
 import { defineObject, ObjectRoutes, provideObject, ObjectHost, ObjectClient, openObject } from "@tome/kit/objects";
@@ -333,6 +334,163 @@ it("reauthenticates mounted views, fields and events after a pause without repla
 		await first.host.close();
 		await second.host.close();
 	}
+});
+
+function resumableRoute(origin: ObjectHost<string>) {
+	const routes = new ObjectRoutes<string>();
+	routes.register("worker", "pc", ({ principal }) => objectLink(origin, principal));
+	const gateway = new ObjectHost([
+		routes.route(draft, { address: () => "pc", allow: () => true, refreshOnResume: true }),
+	]);
+	const client = new ObjectClient();
+	const link = objectLink(gateway, "owner");
+	return {
+		client,
+		link,
+		pause: () => routes.pause("worker", "pc"),
+		async close() {
+			client.close();
+			routes.close();
+			await gateway.close();
+			await origin.close();
+		},
+	};
+}
+
+it.each(["view", "field"])("restores a mounted %s paused during its first read", async (kind) => {
+	const started = Promise.withResolvers<void>();
+	const finish = Promise.withResolvers<string>();
+	let reads = 0;
+	const read = () => {
+		if (++reads > 1) return "current";
+		started.resolve();
+		return finish.promise;
+	};
+	const origin = new ObjectHost([
+		provideObject<typeof draft, string>(draft, {
+			allow: () => true,
+			open: () => ({ read, fields: { value: read }, methods: { change: (text) => text } }),
+		}),
+	]);
+	const { client, link, pause, close } = resumableRoute(origin);
+	client.connect(link);
+	const view = kind === "view" ? client.view(draft, key) : client.field(draft, key, "value");
+	const off = view.subscribe(() => {});
+	try {
+		await started.promise;
+		const resume = pause();
+		await nextTurn();
+		expect(view.getSnapshot()).toEqual({ status: "unavailable" });
+		await view.refresh();
+		resume();
+		await nextTurn();
+		expect(view.getSnapshot()).toEqual({ status: "ready", value: "current" });
+		finish.resolve("old");
+		await nextTurn();
+		expect(view.getSnapshot()).toEqual({ status: "ready", value: "current" });
+	} finally {
+		finish.resolve("old");
+		off();
+		await close();
+	}
+});
+
+it.each(["event", "view", "field"])("restores %s subscriptions paused between the grant and setup", async (kind) => {
+	const sourceHost = source("old");
+	const { client, link, pause, close } = resumableRoute(sourceHost.host);
+	const held = await openObject(link, draft, key);
+	const paused = Promise.withResolvers<() => void>();
+	client.connect({
+		...link,
+		async call(request, signal) {
+			const reply = await link.call(request, signal);
+			if (request.op === "observe" || request.op === "open") paused.resolve(pause());
+			return reply;
+		},
+	});
+	const view = kind === "view" ? client.view(draft, key) : kind === "field" ? client.field(draft, key, "value") : null;
+	const states: string[] = [];
+	const events: string[] = [];
+	const off = view
+		? view.subscribe(() => states.push(view.getSnapshot().status))
+		: client.on(
+				draft,
+				key,
+				"saved",
+				(value) => events.push(value),
+				(status) => states.push(status),
+			);
+	try {
+		const resume = await paused.promise;
+		await nextTurn();
+		expect(states.at(-1)).toBe("unavailable");
+		resume();
+		await nextTurn();
+		expect(states.at(-1)).toBe("ready");
+		await held.call("change", "current");
+		await nextTurn();
+		if (view) expect(view.getSnapshot()).toEqual({ status: "ready", value: "current" });
+		else expect(events).toEqual(["current"]);
+	} finally {
+		off();
+		await held.release();
+		await close();
+	}
+});
+
+it("restores an event subscription paused while its first listener is opening", async () => {
+	const starting = Promise.withResolvers<void>();
+	const finish = Promise.withResolvers<void>();
+	let attempts = 0;
+	let releases = 0;
+	const origin = new ObjectHost([
+		provideObject<typeof draft, string>(draft, {
+			allow: () => true,
+			open: () => ({
+				read: () => "draft",
+				methods: { change: (text) => text },
+				events: {
+					async saved(emit) {
+						if (++attempts === 1) {
+							starting.resolve();
+							await finish.promise;
+							emit("stale");
+						} else emit("current");
+						return () => releases++;
+					},
+				},
+			}),
+		}),
+	]);
+	const { client, link, pause, close } = resumableRoute(origin);
+	client.connect(link);
+	const events: string[] = [];
+	const states: string[] = [];
+	const off = client.on(
+		draft,
+		key,
+		"saved",
+		(text) => events.push(text),
+		(state) => states.push(state),
+	);
+	try {
+		await starting.promise;
+		const resume = pause();
+		await nextTurn();
+		expect(states).toEqual(["loading", "unavailable"]);
+		resume();
+		await nextTurn();
+		expect(states).toEqual(["loading", "unavailable", "ready"]);
+		finish.resolve();
+		await nextTurn();
+		expect(events).toEqual(["current"]);
+		expect(releases).toBe(1);
+	} finally {
+		finish.resolve();
+		off();
+		await close();
+	}
+	expect(releases).toBe(2);
 });
 
 it("forgets paused observers on release, sign-out and removal before an address is reused", async () => {

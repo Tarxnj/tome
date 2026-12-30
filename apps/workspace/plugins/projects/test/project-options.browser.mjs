@@ -53,10 +53,16 @@ export async function checkProjectOptions(page, host) {
 	await visitPage(page, `${host.url}/projects`);
 	await button("New project").click();
 	const dialog = page.getByRole("dialog", { name: "New project" });
+	const name = dialog.getByLabel("Project name");
+	const folder = dialog.getByLabel("Project folder", { exact: true });
+	for (const length of [78, 79]) {
+		const prefix = "a".repeat(length);
+		await folder.fill(`/projects/${prefix}📚draft`);
+		assert.equal(await name.inputValue(), length === 78 ? `${prefix}📚` : prefix);
+	}
 	const machine = dialog.getByLabel("Machine");
 	await machine.selectOption("studio");
 	await dialog.getByText("File tools and shell commands run together", { exact: false }).waitFor();
-	const name = dialog.getByLabel("Project name");
 	await name.fill("A new draft");
 	const pending = Promise.withResolvers();
 	const path = "**/api/projects";

@@ -88,6 +88,8 @@ The tarball includes exact [runtime options](dist/index.d.ts), [database options
 
 ## Voice calls
 
+When you supply a transcriber, `finishUtterance()` includes the final partial microphone block. Muting or playing a reply discards unfinished input, including samples still in transit from the microphone. Unmuting starts with fresh audio.
+
 In a source checkout, run `npm run build` before bundling `@tome/browser/voice`. This entry point uses the compiled module even when the bundler prefers source imports. The browser loads `microphone-worklet.js` as JavaScript. Keep that file beside `voice.js` if you copy the modules yourself.
 
 The independent `@tome/browser/voice` entry point captures microphone audio, recognizes successive utterances, mutes input during spoken replies, and releases the microphone when the call ends. Use a secure origin and obtain permission before recording. An exposed browser recognition API can still fail. Report the error, close the call and offer another attempt or a host transcriber. It runs on the browser main thread. The browser persistence entry point runs in a dedicated worker. See the [voice integration example](../../docs/building-an-agent.md#accept-spoken-requests).

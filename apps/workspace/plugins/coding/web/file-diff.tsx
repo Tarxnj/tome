@@ -141,6 +141,12 @@ export default function FileDiff({
 	const badge = onLineSelect
 		? Object.values(commentCounts ?? {}).reduce((width, count) => Math.max(width, String(count).length + 1), 3)
 		: 0;
+	const modes = changes.patch.match(/^(?:old|new|new file|deleted file) mode [0-7]{6}$/gm);
+	const modeHeader = modes && (
+		<pre dir="ltr" className="bg-secondary/60 px-3 py-1 font-mono text-xs">
+			{modes.join("\n")}
+		</pre>
+	);
 	const lines = (sideBySide: boolean) =>
 		changes.hunks.map((hunk) => (
 			<div key={`${hunk.oldStart}/${hunk.newStart}`}>
@@ -172,6 +178,7 @@ export default function FileDiff({
 			className="file-diff overflow-hidden rounded-lg border border-border bg-background"
 		>
 			<div data-quote-source={path} className="max-h-72 overflow-auto py-1">
+				{modeHeader}
 				{lines(false)}
 			</div>
 			<div className="flex items-center justify-end gap-1 border-t border-border bg-card/60 p-1">
@@ -204,6 +211,7 @@ export default function FileDiff({
 						<CopyButton text={changes.patch} label={t("Copy patch")} />
 					</div>
 					<div className="max-h-[60dvh] overflow-auto rounded-lg border border-border bg-background">
+						{modeHeader}
 						{split && (
 							<div className="sticky top-0 grid grid-cols-2 divide-x divide-border bg-card text-xs font-medium">
 								<div className="p-2">{t("Before")}</div>

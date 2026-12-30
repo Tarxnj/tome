@@ -82,6 +82,39 @@ it("keeps delimiter-bearing call IDs and memo keys independent across wakes", as
 	}
 });
 
+it("captures tool memo writes before checking for earlier receipts", async () => {
+	const observed: unknown[] = [];
+	const driver = defineTool({
+		name: "driver",
+		description: "Save progress",
+		parameters: Type.Object({}),
+		async execute(_, api) {
+			await api.putMemo("first", 1);
+			const options = { ifAbsent: true };
+			const value = { step: 2 };
+			const first = api.putMemo("first", 2, options);
+			const second = api.putMemo("second", value, options);
+			options.ifAbsent = false;
+			value.step = 3;
+			observed.push(await first, await second);
+			const receipt = { key: "saved", value: { step: 4 } };
+			const pending = expectCapability(api, "updateStateWithMemo").updateStateWithMemo("counter", () => 1, receipt);
+			receipt.key = "other";
+			receipt.value.step = 5;
+			await pending;
+			observed.push(await api.getMemo("saved"), await api.getMemo("other"));
+			return {};
+		},
+	});
+	const h = await toolHarness([driver]);
+	try {
+		await h.invoke();
+		expect(observed).toEqual([1, { step: 2 }, { step: 4 }, undefined]);
+	} finally {
+		await h.close();
+	}
+});
+
 it("commits one state update per scoped memo even when the former addresses collide", async () => {
 	let updates = 0;
 	const observed: unknown[] = [];

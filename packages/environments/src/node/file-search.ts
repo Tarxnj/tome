@@ -1,7 +1,7 @@
 import { opendir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { Context } from "@tome/kit/context";
-import { isIgnored, loadIgnoreRules, type IgnoreRule } from "./ignore-rules.ts";
+import { isIgnored, loadIgnoreRules, workTreeRules, type IgnoreRule } from "./ignore-rules.ts";
 import { FileError, toError, type FileSearch, type FileSearchMatch, type FileSearchOptions } from "../execution-env.ts";
 import { checkFileContext, fileOperation } from "./file-operations.ts";
 
@@ -80,11 +80,13 @@ export async function openNodeFileSearch(
 	if (!Number.isSafeInteger(max) || max < 1)
 		throw new FileError("invalid", "maxEntries must be a positive integer", root);
 	if (!(await stat(root)).isDirectory()) throw new FileError("not_directory", "Expected a directory", root);
+	const git = options.gitignore === false ? undefined : await workTreeRules(root);
 	checkFileContext(context, root);
 	const exclude = new Set([".git", ...(options.exclude ?? [])]);
 	const deferred = options.defer ?? [];
 	const entries: SearchEntry[] = [];
-	const queue: SearchDirectory[] = [{ path: "", rules: [] }];
+	const rootPrefix = git?.prefix ?? "";
+	const queue: SearchDirectory[] = [{ path: "", rules: git?.rules ?? [] }];
 	const parked = new Map<string, SearchDirectory>();
 	let prefix = "",
 		closed = false,
@@ -110,14 +112,14 @@ export async function openNodeFileSearch(
 				const rules =
 					options.gitignore === false
 						? directory.rules
-						: await loadIgnoreRules(directory.rules, join(full, ".gitignore"), base);
+						: await loadIgnoreRules(directory.rules, join(full, ".gitignore"), rootPrefix + base);
 				const stream = await opendir(full);
 				for await (const item of stream) {
 					if (closed) return;
 					if (exclude.has(item.name)) continue;
 					const path = base + item.name,
 						dir = item.isDirectory();
-					if (isIgnored(rules, path, dir)) continue;
+					if (isIgnored(rules, rootPrefix + path, dir)) continue;
 					if (entries.length >= max) {
 						truncated = true;
 						return;

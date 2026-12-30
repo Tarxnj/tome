@@ -12,6 +12,7 @@ export async function checkRevisionReviews({ page, server, faux }) {
 	git("init", "-b", "main");
 	git("config", "user.name", "Test");
 	git("config", "user.email", "local@example.invalid");
+	git("config", "core.filemode", "false");
 	await writeFile(join(cwd, "notes.txt"), "before\nkept\n");
 	await writeFile(join(cwd, "other.txt"), "other before\n");
 	git("add", "notes.txt", "other.txt");
@@ -19,7 +20,9 @@ export async function checkRevisionReviews({ page, server, faux }) {
 	const base = git("rev-parse", "HEAD");
 	await writeFile(join(cwd, "notes.txt"), "after\nkept\n");
 	await writeFile(join(cwd, "other.txt"), "other after\n");
-	git("commit", "-am", "Second");
+	git("add", "notes.txt", "other.txt");
+	git("update-index", "--chmod=+x", "other.txt");
+	git("commit", "-m", "Second");
 	const head = git("rev-parse", "HEAD");
 	const chat = await server.runtime.createChannel({ agentId: project.id, approvalMode: "auto_approve" });
 	await visitPage(page, `${server.url}/channel/${chat.id}`);
@@ -44,10 +47,22 @@ export async function checkRevisionReviews({ page, server, faux }) {
 		.getByText("after", { exact: true })
 		.waitFor();
 	await button(/^M other\.txt$/).click();
-	await dialog
-		.getByRole("region", { name: "File changes for other.txt", exact: true })
-		.getByText("other after", { exact: true })
-		.waitFor();
+	const other = dialog.getByRole("region", { name: "File changes for other.txt", exact: true });
+	await other.getByText("other after", { exact: true }).waitFor();
+	assert.match(await other.innerText(), /100644[\s\S]*100755/);
+	const expand = button("Expand diff");
+	const trigger = await expand.elementHandle();
+	await expand.click();
+	const expandedOther = page.getByRole("dialog", { name: "other.txt", exact: true });
+	await expandedOther.getByText("other after", { exact: true }).waitFor();
+	assert.match(await expandedOther.innerText(), /100644[\s\S]*100755/);
+	// Before focus reaches a new dialog, the first Escape still targets its opener.
+	await trigger.dispatchEvent("keydown", { key: "Escape" });
+	await expandedOther.waitFor({ state: "hidden" });
+	await expand.click();
+	await expandedOther.waitFor();
+	await page.keyboard.press("Escape");
+	await expandedOther.waitFor({ state: "hidden" });
 	await button("Comment on new line 1").click();
 	await dialog.getByRole("textbox", { name: "Add comment", exact: true }).fill("Only the other file.");
 	await button("Add comment").click();

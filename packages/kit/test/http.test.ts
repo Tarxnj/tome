@@ -83,6 +83,19 @@ describe("standalone application boundary", () => {
 		expect(Object.hasOwn(value, "__proto__")).toBe(true);
 		expect(JSON.stringify(value)).toBe('{"__proto__":{"title":"sample"},"constructor":"label"}');
 	});
+	it("normalizes only matching record keys and applies a separate schema to extra fields", () => {
+		const item = Type.Object({ title: Type.String({ trim: true }) });
+		const raw = { 1: { title: " one " }, metadata: { label: " saved " } };
+		expect(readJsonSchema(Type.Record(Type.Integer(), item), raw)).toEqual({
+			1: { title: "one" },
+			metadata: { label: " saved " },
+		});
+		const tagged = Type.Record(Type.Integer(), item, {
+			additionalProperties: Type.Object({ label: Type.String({ trim: true }) }),
+		});
+		expect(readJsonSchema(tagged, raw)).toEqual({ 1: { title: "one" }, metadata: { label: "saved" } });
+		expect(() => readJsonSchema(Type.Record(Type.Integer(), item, { additionalProperties: false }), raw)).toThrow();
+	});
 	it("normalizes only declared fields and copies defaults for each call", () => {
 		const name = Type.String({ trim: true, minLength: 1 });
 		const record = Type.Object({ name, items: Type.Array(name, { default: [] }) });
@@ -111,6 +124,16 @@ describe("standalone application boundary", () => {
 		expect(safeDecodeParam("a%20b")).toBe("a b");
 		for (const bad of ["%XX", undefined]) expect(() => safeDecodeParam(bad)).toThrow(HttpError);
 	});
+});
+
+it("normalizes a default the same way for omitted fields, explicit undefined and direct input", () => {
+	const name = Type.String({ trim: true, default: "  Guest  ", minLength: 1 });
+	const user = Type.Object({ name }, { default: {} });
+	expect(readSchema(name, undefined)).toBe("Guest");
+	for (const value of [undefined, {}, { name: undefined }]) {
+		expect(readSchema(user, value)).toEqual({ name: "Guest" });
+	}
+	expect(trySchema(Type.String({ trim: true, minLength: 1, default: "   " }), undefined).success).toBe(false);
 });
 
 it("keeps validation failures visible when diagnostics are disabled", () => {

@@ -1,11 +1,12 @@
 import { Type, type Static, type TSchema, type TOptional } from "typebox";
 import { Check, Errors, Pointer } from "typebox/value";
 import { copyJson, isRecord } from "../json.ts";
+import { readMembers } from "./schema-members.ts";
 
 const unmatchedUnion = Symbol("unmatched union");
 
-function normalize(schema: TSchema, value: unknown): unknown {
-	if (value === undefined && "default" in schema) return structuredClone(schema.default);
+function normalize(schema: TSchema, input: unknown): unknown {
+	const value = input === undefined && "default" in schema ? structuredClone(schema.default) : input;
 	if (Type.IsString(schema) && "trim" in schema && schema.trim === true && typeof value === "string")
 		return value.trim();
 	if (Type.IsUnion(schema)) {
@@ -22,31 +23,7 @@ function normalize(schema: TSchema, value: unknown): unknown {
 		}
 		return unmatchedUnion;
 	}
-	if (Type.IsArray(schema) && Array.isArray(value)) return value.map((item) => normalize(schema.items, item));
-	if (Type.IsRecord(schema) && isRecord(value)) {
-		const entry = Object.values(schema.patternProperties)[0];
-		if (!entry) return value;
-		return Object.fromEntries(
-			Object.entries(value)
-				.filter(([key]) => key !== "__proto__")
-				.map(([k, v]) => [k, normalize(entry, v)]),
-		);
-	}
-	if (Type.IsObject(schema) && isRecord(value)) {
-		const output: Record<string, unknown> = !("additionalProperties" in schema) ? {} : { ...value };
-		for (const [key, field] of Object.entries(schema.properties)) {
-			const present = Object.hasOwn(value, key);
-			if (present || "default" in field)
-				Object.defineProperty(output, key, {
-					value: normalize(field, present ? value[key] : undefined),
-					enumerable: true,
-					configurable: true,
-					writable: true,
-				});
-		}
-		return output;
-	}
-	return value;
+	return readMembers(schema, value, normalize) ?? value;
 }
 
 type SchemaResult<Value> = { success: true; data: Value } | { success: false; data?: never; error: Error };

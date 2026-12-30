@@ -87,6 +87,17 @@ describe("project prompt commands", () => {
 		expect((await server.runtime.getChannelDetail(channel.id))?.messages).toEqual([]);
 	});
 
+	it("lists personal templates for the selected profile and rejects mismatches before a chat exists", async () => {
+		const { server, api } = await startServer();
+		const profile = await server.db.createProfile({ name: "Writer", enabledTools: ["read"] });
+		const directory = join(profile.workspaceDir, ".tome", "prompts");
+		await mkdir(directory, { recursive: true });
+		await writeFile(join(directory, "notes.md"), "Prepare meeting notes.");
+		const path = (id: string) => `/api/skills/templates/${profile.id}?profileId=${id}`;
+		expect((await api(path(profile.id))).data).toMatchObject([{ slug: "notes" }]);
+		expect((await api(path("agent-tome"))).status).toBe(403);
+	});
+
 	it("reports missing parameters, keeps saved skill precedence, and refuses a mismatched conversation", async () => {
 		const { api, server, channel, path, project } = await fixture();
 		const command = (await api<Skill[]>(path)).data[0];

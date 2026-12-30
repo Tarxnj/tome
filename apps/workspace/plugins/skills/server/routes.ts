@@ -12,6 +12,7 @@ export const skillsApp: AppExtension = {
 	toolGroups: ["skills"],
 	start({ db, events, runtime, options }) {
 		const changed = () => events.emit({ type: "skills.updated" });
+		const filesEnabled = !options.disabledExtensions?.includes("files");
 		return {
 			async handle({ req, res, method, url }) {
 				const path = url.pathname;
@@ -20,7 +21,7 @@ export const skillsApp: AppExtension = {
 					const channelId = url.searchParams.get("channelId");
 					const id = safeDecodeParam(templates[1]);
 					const profileId = url.searchParams.get("profileId");
-					let readable = !options.disabledExtensions?.includes("files");
+					let readable = filesEnabled;
 					if (channelId !== null) {
 						const channel = await db.getChannel(channelId);
 						if (!channel || channel.agentId !== id || (profileId && channel.profileId !== profileId))
@@ -36,6 +37,8 @@ export const skillsApp: AppExtension = {
 							(!context.allowedTools || context.allowedTools.includes("read"));
 					}
 					let agent = await db.getAgent(id, channelId ?? undefined);
+					if (agent?.kind === "profile" && profileId && profileId !== agent.id)
+						throw new HttpError(403, "Choose a valid profile.");
 					if (agent?.kind === "project" && !channelId)
 						agent = bindProfile(agent, await db.getAgent(profileId ?? DEFAULT_AGENT_ID));
 					if (!agent || agent.hidden || agent.paused) throw new HttpError(404, "Workspace unavailable.");
@@ -64,10 +67,11 @@ export const skillsApp: AppExtension = {
 				if (project && (method === "GET" || method === "PUT")) {
 					const agent = await db.getAgent(safeDecodeParam(project[1]));
 					if (!agent || agent.hidden) throw new HttpError(404, "Project unavailable.");
-					if (method === "GET") sendJson(res, 200, await reviewSkills(db, agent));
+					if (method === "GET") sendJson(res, 200, filesEnabled ? await reviewSkills(db, agent) : []);
 					else {
 						const choice = parseSchema(ProjectSkillChoice, await readJsonBody(req, 512));
 						if (choice.enabled) {
+							if (!filesEnabled) throw new HttpError(403, "Project skills require file access.");
 							if (await db.skills.get(choice.slug))
 								throw new HttpError(409, "A saved skill already uses this name.");
 							const file = (await reviewSkills(db, agent)).find((s) => s.slug === choice.slug);

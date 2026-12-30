@@ -94,6 +94,8 @@ A trusted peer can request tool names and states on exposed tasks. It can also d
 
 The host checks each paired session against a stored, per-device grant. [Workspace administration](phone.md#grant-workspace-administration) is off by default. It adds Git, SSH configuration, scheduled backups, diagnostics, managed settings reload and automation controls. An authorized phone can redirect a backup or change connections. Grant it only to a device you trust with these actions. Removing the grant closes the device’s live object sockets. New requests must pass the updated check. Existing jobs and configuration changes remain in effect.
 
+An optional [sign-out link](phone.md#link-sign-outs) binds independently paired sessions. Each owner chooses a confirmed device and a specific enrollment. The recipient sees the offered device label. The protocol sends opaque link identifiers over the authenticated machine route. Cookies, workspace data and local session IDs stay on their original hosts. Treat a linked peer as trusted to revoke the session. The host rechecks the peer before accepting linked requests or opening a socket. Failed checks close live access. A network error preserves the credential and allows local sign-out. A confirmed revocation removes the session and its pending notifications. Sign-out cannot retract content already delivered.
+
 By default the phone listener stays off. After **Connect Tailscale**, tome uses Tailscale Serve over private HTTPS to reach a separate, randomly assigned loopback port. It never starts Funnel. Network access still requires a device pairing or a guest invitation to open workspace content. Limit access to the host in your network policy.
 
 The optional [Linux operator prompt](phone.md#if-setup-stops) asks the operating system to let the host account manage Tailscale across the computer. Only **Allow and connect** requests it. The [host helper](../plugins/devices/server/tailscale-operator.ts) checks the current operator, uses fixed system executables and looks up the account locally. The app never collects a system password. A paired phone cannot request this change. Disconnecting the workspace leaves the operator setting intact.
@@ -218,6 +220,8 @@ The host owner can launch a project manually. In an owner chat the agent can als
 ## Interactive chat files
 
 The host indexes a widget only when the agent shares an eligible HTML artifact. Preview checks the file digest before offering **Run widget**. A static preview leaves scripts disabled. The user must start the interactive frame. The sandbox can render untrusted content and consume CPU. Review the file first.
+
+[Choosing a file inside a widget](ui-extensions.md#read-a-local-file-in-a-widget) lets its script read the entire file. This does not attach it to the chat. A script could include the contents in saved state, shared presence or an action result. Only select files you trust that widget to read.
 
 A running chat widget can [suggest a short message](ui-extensions.md#suggest-a-follow-up-from-a-widget) to the owner. The workspace displays the suggestion as plain text outside the frame. Adding the text and sending it are separate user actions. A leading slash in the added text stays literal. The host does not expose the existing draft or an action for sending it to the widget.
 

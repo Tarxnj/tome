@@ -33,7 +33,7 @@ export function skillsExtension(host: ExtensionHost) {
 			const ctx = await api.readState(AgentContextState);
 			const skill = ctx.startedBy === "user" ? await host.db.skills.get(slug) : undefined;
 			if (!skill) {
-				const [file] = await projectSkills(host.db, ctx, slug);
+				const [file] = await projectSkills(host.db, ctx, (await api.agent()).tools, slug);
 				if (file) return { output: [{ type: "text", text: file.instructions }] };
 			}
 			if (!skill?.discoverable || (skill.agentIds.length && !skill.agentIds.includes(ctx.agentId)))
@@ -52,7 +52,7 @@ export function skillsExtension(host: ExtensionHost) {
 					const ctx = await input.readState(AgentContextState);
 					if (ctx.startedBy !== "user") return;
 					const skills = await host.db.skills.discoverable(ctx.agentId);
-					skills.push(...(await projectSkills(host.db, ctx)));
+					skills.push(...(await projectSkills(host.db, ctx, input.agent.tools)));
 					if (!skills.length) return;
 					return (
 						"Use load_skill for matching instructions. Available skills (slug, description):\n" +

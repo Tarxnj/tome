@@ -43,6 +43,7 @@ interface Lease<P> {
 	readonly stop: AbortController;
 	listening?: Promise<null>;
 	detach?: () => void;
+	resumePending?: boolean;
 }
 
 interface Slot<P> {
@@ -212,32 +213,50 @@ export class ObjectHost<Principal> {
 		const retire = (slot: Slot<Principal>) => {
 			for (const key of [...slot.handles]) revoke(key);
 		};
+		const pause = (key: string) => {
+			const lease = handles.get(key);
+			if (lease?.member?.kind === "event") lease.resumePending = true;
+			send({ kind: "changed", key, paused: true });
+		};
 		const listen = (key: string, lease: Lease<Principal>, abort?: AbortSignal) => {
 			const { member, slot, stop } = lease;
 			const instance = slot.instance;
 			const channel = abort ? AbortSignal.any([stop.signal, abort]) : stop.signal;
+			const current = () => !channel.aborted && slot.instance === instance;
+			const ready = () => {
+				if (!current()) return false;
+				if (!lease.resumePending) return true;
+				delete lease.resumePending;
+				send({ kind: "changed", key, paused: false });
+				return current();
+			};
 			const start = async () => {
-				if (member?.kind !== "event" || !instance.listen || channel.aborted || slot.instance !== instance)
-					throw new ObjectUnavailable();
+				if (member?.kind !== "event" || !current()) throw new ObjectUnavailable();
+				if (slot.paused) {
+					pause(key);
+					return null;
+				}
+				if (!instance.listen) throw new ObjectUnavailable();
 				const off = await instance.listen(
 					member,
 					(value) => {
-						if (!channel.aborted && slot.instance === instance) send({ kind: "event", key, value });
+						if (ready()) send({ kind: "event", key, value });
 					},
 					channel,
 				);
-				if (channel.aborted || slot.instance !== instance) {
+				if (!current()) {
 					notifyObserver(off, this.#onError);
 					throw new ObjectUnavailable();
 				}
 				lease.detach = off;
+				ready();
 				return null;
 			};
 			lease.listening = Promise.resolve()
 				.then(() => raceWithAbort(start(), channel))
 				.catch(() => {
-					if (!channel.aborted && !slot.paused && slot.instance !== instance && lease.listening)
-						return lease.listening;
+					if (!channel.aborted && slot.instance !== instance && lease.listening)
+						return slot.paused ? null : lease.listening;
 					revoke(key);
 					throw new ObjectUnavailable();
 				});
@@ -342,18 +361,12 @@ export class ObjectHost<Principal> {
 					return;
 				}
 				const active = bind(next, slot.key, slot.identity);
-				const resumed = slot.paused;
 				delete slot.paused;
 				slot.service = next;
 				replace(slot, active);
 				for (const key of slot.handles) {
 					const lease = handles.get(key);
-					if (lease?.listening)
-						notifyObserver(async () => {
-							await listen(key, lease);
-							if (resumed && slot.instance === active && slot.handles.has(key))
-								send({ kind: "changed", key, paused: false });
-						});
+					if (lease?.listening) notifyObserver(() => listen(key, lease));
 				}
 				void changed(slot);
 			} catch (error) {
@@ -389,7 +402,7 @@ export class ObjectHost<Principal> {
 			}
 			slot.paused = true;
 			replace(slot, idle);
-			for (const key of slot.handles) send({ kind: "changed", key, paused: true });
+			for (const key of slot.handles) pause(key);
 			starting = false;
 		};
 		// A compatible replacement keeps handles but ends every call into the previous instance.
@@ -516,6 +529,10 @@ export class ObjectHost<Principal> {
 				signal.throwIfAborted();
 				abort?.throwIfAborted();
 				if (!isRecord(request)) throw new ObjectUnavailable();
+				if (request.op === "read" && handles.get(request.key)?.slot.paused) {
+					pause(request.key);
+					throw new ObjectUnavailable();
+				}
 				if (request.op === "listen") {
 					const lease = handles.get(request.key);
 					if (!lease || lease.listening) throw new ObjectUnavailable();

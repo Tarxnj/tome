@@ -71,6 +71,21 @@ it("discovers a v1 JSON-RPC endpoint and gets a completed task with stable artif
 	expect(await rpc("GetTask", { id })).toMatchObject({ error: { code: -32001 } });
 });
 
+it("addresses exposed agents by ID before name and refuses an ambiguous name", async () => {
+	const target = await host.db.createProfile({ name: "Planner" });
+	await host.db.updateAgent(target.id, { a2aExposed: true });
+	await host.db.updateAgent("agent-tome", { name: target.id });
+	model.setResponses([fauxAssistantMessage("Ready.")]);
+	const send = (agentId: string) => rpc("SendMessage", { message, metadata: { agentId } });
+	expect(await send(target.id)).toMatchObject({ result: { task: { metadata: { agentId: target.id } } } });
+	await host.db.updateAgent(target.id, { paused: true });
+	expect(await send(target.id)).toMatchObject({ error: { code: -32001 } });
+	await host.db.updateAgent(target.id, { paused: false });
+	await host.db.updateAgent("agent-tome", { name: "PLANNER" });
+	expect(await send("Planner")).toMatchObject({ error: { code: -32001 } });
+	expect(await host.runtime.listChannels()).toHaveLength(1);
+});
+
 it("does not start or redirect malformed, hidden or private tasks", async () => {
 	const chat = await host.runtime.createChannel({ agentId: "agent-tome" });
 	expect(await rpc("GetTask", { id: chat.id })).toMatchObject({ error: { code: -32001 } });

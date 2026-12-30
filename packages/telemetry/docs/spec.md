@@ -52,7 +52,7 @@ Contexts expose optional `metrics` and `propagation` capabilities. Child spans a
 
 `TelemetryCarrier` is `Record<string, string>`. Its encoding belongs to the adapter. Transport code serializes carriers, not contexts or spans. Injection and extraction are synchronous. Transport owners enforce carrier size limits. Correlation data grants no identity, permissions, or ownership.
 
-An intermediary using `createSpanReporter()` can inject an extracted parent directly. The next process continues the trace under the same parent. Each injection returns a fresh carrier with only the recognized trace and parent identifiers.
+An intermediary using `createSpanReporter()` can inject an extracted parent directly. The next process continues the trace under the same parent. Each injection returns a fresh carrier with only the recognized trace and parent identifiers. The reporter provides propagation without metrics. When recording is off, nested work can still forward an existing parent without reporting a new span.
 
 `SpanLink` contains a target `context` and optional `attributes`. Links append in order and copy their attributes. Known settled targets remain injectable and linkable. Unknown targets are ignored. A settled source accepts no additional links.
 

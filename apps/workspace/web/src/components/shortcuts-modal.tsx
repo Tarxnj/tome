@@ -4,6 +4,7 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
+	isCompositionKey,
 	captureShortcut,
 	formatShortcut,
 	maxShortcutBindings,
@@ -66,7 +67,7 @@ function Recorder({
 			className="mt-3 flex w-full flex-wrap items-center gap-1.5"
 			data-shortcut-recorder
 			onKeyDownCapture={(event) => {
-				if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
+				if (isCompositionKey(event.nativeEvent)) {
 					event.stopPropagation();
 					return;
 				}
@@ -94,7 +95,7 @@ function Recorder({
 							: ""
 				}
 				onKeyDown={(event) => {
-					if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+					if (isCompositionKey(event.nativeEvent)) return;
 					if (event.key === "Tab") return;
 					const binding = captureShortcut(event.nativeEvent, platform);
 					event.preventDefault();
@@ -446,7 +447,7 @@ export function ShortcutList() {
 					setQuery(event.target.value);
 				}}
 				onKeyDown={(event) => {
-					if (!query || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+					if (!query || isCompositionKey(event.nativeEvent)) return;
 					if (event.key === "Escape") {
 						event.preventDefault();
 						event.stopPropagation();

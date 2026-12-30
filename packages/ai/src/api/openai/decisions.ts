@@ -11,11 +11,13 @@ import { formatProviderError, normalizeProviderError } from "../../utils/error-b
 import { assertClassifierInputSupported } from "../../utils/model-operations.ts";
 import { isRecord, parseClassifierUsage, postClassifierRequest } from "../shared/classifier-http.ts";
 const label = "OpenAI Decisions";
-function input(context: ClassifierContext): unknown {
+const maximumImages = 128;
+function input(context: ClassifierContext, modelLimit = maximumImages): unknown {
 	const text = JSON.stringify(context.state),
 		images = context.images ?? [];
 	if (!images.length) return text;
-	if (images.length > 128) throw new Error(`${label} accepts at most 128 images, got ${images.length}`);
+	const limit = Math.min(modelLimit, maximumImages);
+	if (images.length > limit) throw new Error(`${label} accepts at most ${limit} images, got ${images.length}`);
 	return [
 		{
 			role: "user",
@@ -69,14 +71,14 @@ function answer(id: string, item: ClassifierQuestion, value: Record<string, unkn
 	}
 	if (item.type === "choice" && value.type === "choice") {
 		if (!Array.isArray(value.probabilities)) throw new Error(`${label} returned invalid probabilities for ${id}`);
-		const probabilities = Object.fromEntries(
-			value.probabilities.map((entry: unknown) => {
-				if (!isRecord(entry) || typeof entry.value !== "string")
-					throw new Error(`${label} returned invalid probabilities for ${id}`);
-				return [entry.value, entry.probability];
-			}),
-		);
-		return parseClassifierAnswer(label, id, item, { ...value, probabilities });
+		const probabilities = new Map<string, unknown>();
+		for (const entry of value.probabilities) {
+			if (!isRecord(entry) || typeof entry.value !== "string")
+				throw new Error(`${label} returned invalid probabilities for ${id}`);
+			if (probabilities.has(entry.value)) throw new Error(`${label} returned a duplicate probability for ${id}`);
+			probabilities.set(entry.value, entry.probability);
+		}
+		return parseClassifierAnswer(label, id, item, { ...value, probabilities: Object.fromEntries(probabilities) });
 	}
 	return parseClassifierAnswer(label, id, item, value);
 }
@@ -110,7 +112,7 @@ export const classify: ClassifierFunction = async (model, context, options) => {
 			model,
 			{
 				model: model.id,
-				input: input(context),
+				input: input(context, model.inputLimits?.images?.maxPerRequest),
 				questions: Object.entries(context.questions).map(([name, item]) => question(name, item)),
 			},
 			options,
@@ -121,8 +123,11 @@ export const classify: ClassifierFunction = async (model, context, options) => {
 		if (usage) result.usage = usage;
 		if (!Array.isArray(body.answers)) throw new Error(`${label} returned an unexpected response`);
 		const named = new Map<string, Record<string, unknown>>();
-		for (const entry of body.answers)
-			if (isRecord(entry) && typeof entry.name === "string") named.set(entry.name, entry);
+		for (const entry of body.answers) {
+			if (!isRecord(entry) || typeof entry.name !== "string") continue;
+			if (named.has(entry.name)) throw new Error(`${label} returned a duplicate answer for ${entry.name}`);
+			named.set(entry.name, entry);
+		}
 		result.answers = Object.fromEntries(
 			Object.entries(context.questions).map(([id, item]) => {
 				const value = named.get(id);

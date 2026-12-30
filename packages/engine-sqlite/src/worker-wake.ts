@@ -65,7 +65,6 @@ export async function nextWake(host: SqliteEngineHost): Promise<EngineWakeSchedu
 			workerId: host.workerId,
 			active: host.active,
 			borrowedSlots: host.borrowedSlots,
-			childWaits: host.activityChildWaits,
 		});
 		row = await db.get<WakeRow>(
 			`${scheduling.cte}

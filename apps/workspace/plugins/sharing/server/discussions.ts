@@ -265,26 +265,27 @@ export async function ownerDiscussion(
 				)
 					throw new HttpError(409, "These permissions changed. Review the current settings and try again.");
 			}
+			const changedRole = update && update.role !== expected?.role ? update.role : null;
 			const changed = update
 				? await tx.get(
-						"UPDATE tome_app_members SET role=?,control=?,history=?,read_only=CASE WHEN direct THEN ?='viewer' ELSE read_only END WHERE id=? AND channel_id=? AND expires>? RETURNING id",
+						"UPDATE tome_app_members SET role=?,control=?,history=?,read_only=CASE WHEN direct THEN coalesce(?='viewer',read_only) ELSE read_only END WHERE id=? AND channel_id=? AND expires>? RETURNING id",
 						update.role,
 						update.control ?? "none",
 						update.history ?? "none",
-						update.role,
+						changedRole,
 						memberId,
 						channel,
 						Date.now(),
 					)
 				: await tx.get("DELETE FROM tome_app_members WHERE id=? AND channel_id=? RETURNING id", memberId, channel);
 			if (!changed) throw missing();
-			if (update && (update.role === "viewer" || !update.history || update.history === "none"))
+			if (update && (changedRole === "viewer" || !update.history || update.history === "none"))
 				await tx.run(
 					"DELETE FROM tome_app_resource_grants WHERE member=? AND channel=? AND extension=':session'",
 					memberId,
 					channel,
 				);
-			if (update?.role === "viewer")
+			if (changedRole === "viewer")
 				await tx.run(
 					"UPDATE tome_app_resource_grants SET access='read' WHERE member=? AND channel=? AND extension=':preview' AND access='edit'",
 					memberId,

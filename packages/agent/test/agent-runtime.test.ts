@@ -145,7 +145,11 @@ for (const harness of harnesses) {
 			runtime.subscribe((e) => events.push(e));
 
 			try {
-				const result = await runtime.run(agent, "Hi there");
+				const input = { ...fauxText("Hi there") };
+				const pending = runtime.run(agent, [input]);
+				input.text = "Later draft";
+				const result = await pending;
+				expect(result.messages.find((message) => message.role === "user")?.content).toEqual([fauxText("Hi there")]);
 				expect(result.submission.status).toBe("done");
 				expect(result.answer?.content).toEqual([{ type: "text", text: "Hello from tome!" }]);
 				expect((await result.conversation.agent()).tools).toEqual([]);

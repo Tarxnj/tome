@@ -98,7 +98,7 @@ Open the gear on desktop or **Open navigation → Settings** on a phone. Use **F
 
 To add capabilities, choose an [app or agent tool](docs/connections-and-skills.md), install a [sandboxed view](docs/ui-extensions.md) or configure a [trusted host module](docs/desktop-and-cli.md#load-a-trusted-module). A [versioned bundle](docs/app-extensions.md#publish-a-versioned-bundle) lets you update a tool, its service and its views while chats stay open. Offer a TypeScript entry file for automatic builds. Use [Update history and Restore](docs/app-extensions.md#restore-an-extension) to return to the previous revision.
 
-Open **tome → Agent settings** to change the instructions, model and tools. The [host data directory](docs/desktop-and-cli.md#data-and-backup) defaults to `~/.local/share/tome/data` for a managed install and `~/.tome-workspace` for a source checkout. [Interface language](docs/desktop.md#change-the-interface-language) and appearance preferences stay on each device.
+Open **tome → Agent settings** to change the instructions, model and tools. Managed installations use `~/.local/share/tome/data` on Linux and macOS or `%LOCALAPPDATA%\tome\data` on Windows. A source checkout uses `~/.tome-workspace`. You can [choose a different data directory](docs/desktop-and-cli.md#data-and-backup). [Interface language](docs/desktop.md#change-the-interface-language) and appearance preferences stay on each device.
 
 To add a rule such as “ask before editing Markdown,” try the [approval policy example](docs/app-extensions.md#add-an-approval-policy).
 

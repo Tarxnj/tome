@@ -36,7 +36,7 @@ Referenced declarations: [`AuthContext`](auth/auth-provider.md#symbol-authcontex
 
 Kind: interface.
 
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L776).
+[Source declaration](../../../../packages/ai/src/model-registry.ts#L780).
 
 ```ts
 export interface CreateProviderOptions<A extends Api = Api> {
@@ -65,20 +65,20 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `id` | [Source](../../../../packages/ai/src/model-registry.ts#L777) |
-| `name` | [Source](../../../../packages/ai/src/model-registry.ts#L778) |
-| `baseUrl` | [Source](../../../../packages/ai/src/model-registry.ts#L779) |
-| `headers` | [Source](../../../../packages/ai/src/model-registry.ts#L780) |
-| `auth` | [Source](../../../../packages/ai/src/model-registry.ts#L781) |
-| `models` | [Source](../../../../packages/ai/src/model-registry.ts#L782) |
-| `recommendedModel` | [Source](../../../../packages/ai/src/model-registry.ts#L784) |
-| `chatApis` | [Source](../../../../packages/ai/src/model-registry.ts#L786) |
-| `fetchModels` | [Source](../../../../packages/ai/src/model-registry.ts#L787) |
-| `filterModels` | [Source](../../../../packages/ai/src/model-registry.ts#L788) |
-| `filterAllModels` | [Source](../../../../packages/ai/src/model-registry.ts#L789) |
-| `api` | [Source](../../../../packages/ai/src/model-registry.ts#L793) |
-| `images` | [Source](../../../../packages/ai/src/model-registry.ts#L794) |
-| `classifiers` | [Source](../../../../packages/ai/src/model-registry.ts#L795) |
+| `id` | [Source](../../../../packages/ai/src/model-registry.ts#L781) |
+| `name` | [Source](../../../../packages/ai/src/model-registry.ts#L782) |
+| `baseUrl` | [Source](../../../../packages/ai/src/model-registry.ts#L783) |
+| `headers` | [Source](../../../../packages/ai/src/model-registry.ts#L784) |
+| `auth` | [Source](../../../../packages/ai/src/model-registry.ts#L785) |
+| `models` | [Source](../../../../packages/ai/src/model-registry.ts#L786) |
+| `recommendedModel` | [Source](../../../../packages/ai/src/model-registry.ts#L788) |
+| `chatApis` | [Source](../../../../packages/ai/src/model-registry.ts#L790) |
+| `fetchModels` | [Source](../../../../packages/ai/src/model-registry.ts#L791) |
+| `filterModels` | [Source](../../../../packages/ai/src/model-registry.ts#L792) |
+| `filterAllModels` | [Source](../../../../packages/ai/src/model-registry.ts#L793) |
+| `api` | [Source](../../../../packages/ai/src/model-registry.ts#L797) |
+| `images` | [Source](../../../../packages/ai/src/model-registry.ts#L798) |
+| `classifiers` | [Source](../../../../packages/ai/src/model-registry.ts#L799) |
 
 Referenced declarations: [`Api`](model-types.md#symbol-api), [`ClassifierApi`](model-types.md#symbol-classifierapi), [`Credential`](auth/auth-provider.md#symbol-credential), [`ImageApi`](model-types.md#symbol-imageapi), [`Model`](model-types.md#symbol-model), [`ProviderAuth`](auth/auth-provider.md#symbol-providerauth), [`ProviderClassifier`](provider-options.md#symbol-providerclassifier), [`ProviderHeaders`](provider-options.md#symbol-providerheaders), [`ProviderImages`](provider-options.md#symbol-providerimages), [`ProviderModel`](model-registry.md#symbol-providermodel), [`ProviderStreams`](provider-options.md#symbol-providerstreams), [`RefreshModelsContext`](model-registry.md#symbol-refreshmodelscontext).
 
@@ -480,7 +480,7 @@ Referenced declarations: [`Credential`](auth/auth-provider.md#symbol-credential)
 
 Kind: function.
 
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L773).
+[Source declaration](../../../../packages/ai/src/model-registry.ts#L777).
 
 ```ts
 export declare function createModels(options?: CreateModelsOptions): MutableModels;
@@ -492,7 +492,7 @@ Referenced declarations: [`CreateModelsOptions`](model-registry.md#symbol-create
 
 Kind: function.
 
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L803).
+[Source declaration](../../../../packages/ai/src/model-registry.ts#L807).
 
 ```ts
 export declare function createProvider<A extends Api = Api>(input: CreateProviderOptions<A>): Provider<A>;
@@ -504,7 +504,7 @@ Referenced declarations: [`Api`](model-types.md#symbol-api), [`CreateProviderOpt
 
 Kind: function.
 
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L963).
+[Source declaration](../../../../packages/ai/src/model-registry.ts#L967).
 
 ```ts
 export declare function hasApi<A extends Api>(model: AnyModel, api: A): model is Model<A>;
@@ -516,7 +516,7 @@ Referenced declarations: [`AnyModel`](model-types.md#symbol-anymodel), [`Api`](m
 
 Kind: function.
 
-[Source declaration](../../../../packages/ai/src/model-registry.ts#L967).
+[Source declaration](../../../../packages/ai/src/model-registry.ts#L971).
 
 ```ts
 export declare function modelsAreEqual(a: AnyModel | null | undefined, b: AnyModel | null | undefined): boolean;

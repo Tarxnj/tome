@@ -44,6 +44,29 @@ it("visits a long stretch of inputs a bounded number of times", () => {
 	expect(reads).toBeLessThan(10 * rows.length);
 });
 
+it("keeps a provider measurement only when the corrected message is outside the active summary", () => {
+	const row = (seq: number) => ({
+		id: entryId(seq),
+		conversationId: conversationId(1),
+		seq,
+		kind: "note",
+		timestamp: seq,
+	});
+	const head = { ...row(4), head: entryId(2) };
+	const reply = { ...answer, usage: { ...answer.usage, totalTokens: 1500 } };
+	const messages = [input, reply];
+	function estimate(target: number) {
+		const edit = { ...row(6), edits: [{ target: entryId(target), action: "omit" as const }] };
+		return estimateContext(
+			{ head, entries: [head, row(5), edit], contributions: [[input], [reply], []], messages },
+			[],
+		);
+	}
+	expect(estimate(1)).toBe(1500);
+	expect(estimate(2)).toBeLessThan(1500);
+	expect(estimate(4)).toBeLessThan(1500);
+});
+
 it("rejects missing contributions instead of treating a partial context as complete", () => {
 	const entry = { id: entryId(1), conversationId: conversationId(1), seq: 1, kind: "note", timestamp: 1 };
 	expect(() => estimateContext({ head: undefined, entries: [entry], messages: [], contributions: [] }, [])).toThrow(

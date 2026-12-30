@@ -172,7 +172,7 @@ If a rebase or cherry-pick stopped, continue that operation in **Terminal** afte
 
 ### Compare revisions and comment on a line
 
-1. In the project conversation, open **Git actions → Git changes**. Choose a changed file to inspect your working copy or staged changes. To compare commits, expand **Compare revisions**. For example, set **Base revision** to `HEAD~1` and **Head revision** to `HEAD` and choose **Compare**.
+1. In the project conversation, open **Git actions → Git changes**. Choose a changed file to inspect your working copy or staged changes. To compare commits, expand **Compare revisions**. For example, set **Base revision** to `HEAD~1` and **Head revision** to `HEAD` and choose **Compare**. If you expand the diff, press Escape to return to the same file in **Git changes**.
 2. Select the first line number in the diff. To include more lines, set **Through line** to the last visible line you want in that block. Use one side of the diff, either the old file or the new one. Enter a comment and choose **Add comment**. You can reply, resolve a thread or reopen it. This saves a local review on the host. It doesn’t change Git or send anything to a remote repository.
 3. Open **Previous reviews** to see the exact patch you commented on. **Refresh review** reloads its threads and checks the revision. **Out of date** means the working snapshot changed or the comparison’s head differs from the currently checked-out commit. Comments stay on the original lines.
 4. Choose **Compare** again to resolve moving branch names. **Clear comparison** returns to your current changes.
@@ -181,7 +181,7 @@ In a private project chat, check the box next to each thread you want the agent 
 
 Start from an idle conversation on the host. Both **Read files** and **Git review** must be enabled for the project and its profile. You can send up to 32 threads from one file at a time. Try fewer if the selection exceeds 64 KiB.
 
-The host remembers selected commits and files on this device. A review belongs to one project, conversation and repository folder. **Mark reviewed** records a separate verification decision. Binary files, mode-only changes and patches too large for the structured diff have no line buttons. [Review requests and limits](http-api.md#file-reviews)
+The host remembers selected commits and files on this device. A review belongs to one project, conversation and repository folder. **Mark reviewed** records a separate verification decision. If the file mode and text both change, the diff shows the old and new modes above the lines you can comment on. Binary files, mode-only changes and patches too large for the structured diff have no line buttons. [Review requests and limits](http-api.md#file-reviews)
 
 ## Commands in chat
 
@@ -343,7 +343,7 @@ Choose **Changes** to review saved edits for the current turn. A single small di
 
 After a successful edit, open **Edited file** in chat. The green `+` count shows added lines and the red `−` count shows removed lines. The numbers line up in one column. A removed line uses its original number. Added and unchanged lines use their numbers in the updated file. If you replace line 2, you see a red `2 −` above a green `2 +`.
 
-**Expand diff** gives you more room. On desktop, choose **Unified** for a single list or **Split** to see each version with its own line numbers. Narrowing the window to phone width switches back to **Unified**. **Copy patch** includes the file and hunk headers even when the preview hides them.
+Choose **Expand diff** for more room. Press Escape to return to the smaller diff. On desktop, choose **Unified** for a single list or **Split** to see each version with its own line numbers. Narrowing the window to phone width switches back to **Unified**. **Copy patch** includes the file and hunk headers even when the preview hides them.
 
 A saved change represents one tool call. Open **Computer → Files** to see what is on disk now. For a whole-file write, tome can compare small text files when it may read the original automatically. Otherwise it shows **Written content**. Shell commands, nested tool calls and external editors can change files without producing a diff in chat.
 

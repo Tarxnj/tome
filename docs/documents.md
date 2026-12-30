@@ -141,7 +141,9 @@ const migrated = await documents.acquire(NoteV2, { conversationId, key: "summary
 console.log(await documents.read(migrated)); // { text: "Updated.", reviewed: false }
 ```
 
-Opening or acquiring an older document validates the migration and returns a handle for the current definition. `read` exposes the migrated value. These operations do not store the migration. The first user write appends the current schema version and value. `snapshot` and historical reads preserve the older stored version until that write. A failed migration leaves storage unchanged. A definition older than the stored version rejects access.
+Opening or acquiring an older document validates the migration and returns a handle for the current definition. `read` exposes the migrated value. These operations do not store the migration. The first user write appends the current schema version and value. `snapshot` and historical reads preserve the older stored version until that write. A failed migration leaves storage unchanged.
+
+Opening a document with a definition older than its stored version fails. For a rewindable document, a version 1 handle can still use `readAt` to read a version 1 snapshot after a version 2 write. It cannot read a version 2 snapshot or retire the upgraded document. [Schema version tests](../packages/agent/test/document-boundaries.test.ts)
 
 Migration functions are pure. Reads can call them again until the first write stores the migrated version.
 

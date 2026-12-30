@@ -1,4 +1,4 @@
-import { shortcutDefinition } from "@tome/shared";
+import { isCompositionKey, shortcutDefinition } from "@tome/shared";
 import { useShortcuts } from "@/lib/use-shortcuts";
 import { WorkspaceOutlet } from "@/extensions/workspace-parts";
 import { useLabels } from "@/lib/language";
@@ -271,11 +271,11 @@ export function MessageInput({
 
 	useDraftTextarea(textareaRef, text, autoFocus);
 
+	const commandMode = !literal && text.startsWith("/");
 	const slashQuery = useMemo(() => {
-		if (literal || !text.startsWith("/")) return null;
-		if (!/^\/[a-z0-9-]*$/i.test(text)) return null;
+		if (showSkillsMenu || !commandMode || !/^\/[a-z0-9-]*$/i.test(text)) return null;
 		return text.slice(1).toLowerCase();
-	}, [text, literal]);
+	}, [text, commandMode, showSkillsMenu]);
 
 	const picker = useRef<HTMLButtonElement>(null);
 	const { send: startChat } = useMessageRequest();
@@ -436,8 +436,8 @@ export function MessageInput({
 		setSkillSlug(item.slug);
 		setTemplateRevision(item.template?.revision);
 		textareaRef.current?.focus();
-		if (text.startsWith("/")) setText((current) => (current === text ? "" : current));
-		setLiteral(false);
+		if (commandMode && !showSkillsMenu) setText((current) => (current === text ? "" : current));
+		else setLiteral(text.startsWith("/"));
 	};
 	const selectedIndex = items.length ? Math.min(menuIndex, items.length - 1) : 0;
 
@@ -475,7 +475,7 @@ export function MessageInput({
 	};
 
 	const trimmed = text.trim();
-	const parsed = !literal && text.startsWith("/") ? commandText(text) : undefined;
+	const parsed = commandMode ? commandText(text) : undefined;
 	const selected =
 		slashQuery !== null
 			? matchingSkills[selectedIndex]
@@ -597,7 +597,7 @@ export function MessageInput({
 	}
 
 	const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-		if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+		if (isCompositionKey(e.nativeEvent)) return;
 		if (e.key === "Escape") {
 			if (mentions.length) {
 				e.preventDefault();
@@ -782,7 +782,7 @@ export function MessageInput({
 					aria-autocomplete="list"
 					aria-controls={popupOpen ? menuId : undefined}
 					aria-activedescendant={popupOpen && items.length ? `${menuId}-${selectedIndex}` : undefined}
-					className="block min-h-[max(32px,1lh)] @max-[30rem]:min-h-[1lh] max-h-[200px] w-full field-sizing-content resize-none bg-transparent text-base leading-[1.55] text-foreground placeholder:text-muted-foreground/90 outline-none"
+					className="block min-h-[max(32px,1lh)] @max-[30rem]:min-h-[1lh] max-h-[min(200px,20dvh)] w-full field-sizing-content resize-none bg-transparent text-base leading-[1.55] text-foreground placeholder:text-muted-foreground/90 outline-none"
 					disabled={disabled}
 					onChange={(e) => {
 						setText(e.target.value);
@@ -865,14 +865,18 @@ export function MessageInput({
 					{skills.length > 0 && (
 						<button
 							aria-label={t("Use a skill")}
+							aria-haspopup="listbox"
+							aria-expanded={showSkillsMenu}
+							aria-controls={showSkillsMenu ? menuId : undefined}
 							className={cn(
 								"inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-medium transition-colors cursor-pointer",
 								showSkillsMenu
 									? "bg-accent text-foreground"
 									: "text-muted-foreground hover:bg-accent hover:text-foreground",
 							)}
-							onClick={() => {
-								setShowSkillsMenu((v) => !v);
+							onClick={(event) => {
+								if (!showSkillsMenu && event.detail === 0) textareaRef.current?.focus();
+								setShowSkillsMenu(!showSkillsMenu);
 							}}
 							title={t("Insert a skill (/)")}
 							type="button"

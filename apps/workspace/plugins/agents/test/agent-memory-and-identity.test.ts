@@ -82,4 +82,20 @@ describe("agent memory and identity", () => {
 			}
 		}
 	});
+	it("uses the renamed default profile in an existing project chat", async () => {
+		const host = await start();
+		const { db, runtime } = host.live;
+		const project = await db.createProject({ name: "Research notes", projectMachine: "" });
+		const chat = await runtime.createChannel({ agentId: project.id });
+		expect((await currentCapabilities(host, chat.id)).prompt).toContain("You are tome,");
+		const changed = await host.call("/api/agents/agent-tome", {
+			method: "PATCH",
+			body: JSON.stringify({ name: "Scout", roleDescription: "Check claims against source documents." }),
+		});
+		expect(changed.status).toBe(200);
+		const { prompt } = await currentCapabilities(host, chat.id);
+		expect(prompt).toContain("You are Scout,");
+		expect(prompt).toContain("Check claims against source documents.");
+		expect(prompt).toContain("Project: Research notes");
+	});
 });

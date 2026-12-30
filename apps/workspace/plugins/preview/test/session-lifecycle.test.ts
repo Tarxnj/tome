@@ -633,7 +633,7 @@ describe();
 });
 
 it("keeps streaming new pictures while the page is busy reading its title", async () => {
-	const { path, entry, api, act, picture } = await fixture();
+	const { path, entry, api, act, picture, frame } = await fixture();
 	withoutScreencast();
 	const on = vi.spyOn(ChromiumDevTools.prototype, "on");
 	expect((await act({ action: "start", entry })).status).toBe(200);
@@ -641,26 +641,35 @@ it("keeps streaming new pictures while the page is busy reading its title", asyn
 	await expect.poll(async () => (await read()).title).toBe("The draft");
 	const first = await picture();
 	const receive = expectPresent(on.mock.calls.find(([name]) => name === "Page.screencastFrame"))[1];
-	const paint = () => receive({ sessionId: 1, data: first.image, metadata: { deviceWidth: 1100, deviceHeight: 760 } });
+	const paint = (data: string) => receive({ sessionId: 1, data, metadata: { deviceWidth: 1100, deviceHeight: 760 } });
+	paint(first.image);
+	const duplicate = await frame(first.version);
+	expect(duplicate.version).toBe(first.version);
+	expect(duplicate.image).toBe("");
+	const page = expectPresent(on.mock.contexts.find((context) => context instanceof ChromiumDevTools));
+	await page.send("Runtime.evaluate", { expression: 'document.body.style.background = "red"' });
+	const second = await page.screenshot(82);
+	expect(second === first.image).toBe(false);
 	const blocked = Promise.withResolvers<[string, string]>();
 	const probe = vi.spyOn(ChromiumDevTools.prototype, "evaluate").mockReturnValueOnce(blocked.promise);
 	try {
 		await delay(300);
 		let previous = first;
-		for (let i = 0; i < 3; i++) {
-			paint();
+		for (const image of [second, first.image, second]) {
+			paint(image);
 			const next = await Promise.race([read(previous.version), delay(1000)]);
 			if (!next) throw new Error("Video stalled behind a metadata read.");
 			expect(next.version).toBeGreaterThan(previous.version);
 			expect(next.image.length).toBeGreaterThan(100);
+			expect(next.image === image).toBe(true);
 			previous = next;
 		}
 		expect(probe).toHaveBeenCalledTimes(1);
 		expect((await act({ action: "text", text: "hello" })).status).toBe(200);
-		paint();
+		paint(first.image);
 		expect((await read(previous.version)).title).toBe("The draft");
 		blocked.resolve(["Old title", ""]);
-		paint();
+		paint(second);
 		expect((await read(previous.version)).title).toBe("The draft");
 	} finally {
 		blocked.resolve(["", ""]);

@@ -6,16 +6,16 @@ On the host, open **Automations** in the sidebar and choose a chat to [schedule 
 
 ## Open tome
 
-| What you want                       | Where to start                                                                                                                      |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| A native desktop window             | [Install tome Desktop](desktop-and-cli.md#install-from-github), then open **tome** in your app menu.                                |
-| A workspace without a native build  | [Install the local host](desktop-and-cli.md#install-from-github) and run `"$HOME/.local/bin/tome" --open`. This opens your browser. |
-| A phone connected to this workspace | [Pair your device](phone.md). The host computer needs to stay on.                                                                   |
-| A terminal session                  | [Use the CLI](desktop-and-cli.md#use-the-terminal) with the same host.                                                              |
+| What you want                       | Where to start                                                                                                                |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| A native desktop window             | [Install tome Desktop](desktop-and-cli.md#install-from-github), then open **tome** in your app menu.                          |
+| A workspace without a native build  | [Install](desktop-and-cli.md#install-from-github) with `--web` on Linux and macOS or `-Web` on Windows. Launch with `--open`. |
+| A phone connected to this workspace | [Pair your device](phone.md). The host computer needs to stay on.                                                             |
+| A terminal session                  | [Use the CLI](desktop-and-cli.md#use-the-terminal) with the same host.                                                        |
 
 **How do extensions start?** The desktop window connects to a local host or starts one. For a custom offer, [launch the host with the file](app-extensions.md#publish-a-versioned-bundle) first. Open the desktop window on the same port. Use the same launch options on subsequent starts. Settings builds TypeScript offers on the host. A prebuilt `.mjs` also works. The host loads the installed copy with Node. The window reads the views over HTTP and listens for changes over a WebSocket.
 
-**Where are my chats?** The window uses the running host on the selected port. The managed host stores data under `~/.local/share/tome/data`. A checkout launched directly defaults to `~/.tome-workspace`. Both support [custom locations](desktop-and-cli.md#data-and-backup). If you see an empty workspace, check the port and data directory before importing a backup.
+**Where are my chats?** The window uses the running host on the selected port. The managed host stores data in `~/.local/share/tome/data` on Linux and macOS or `%LOCALAPPDATA%\tome\data` on Windows. A checkout launched directly defaults to `~/.tome-workspace`. Both support [custom locations](desktop-and-cli.md#data-and-backup). If you see an empty workspace, check the port and data directory before importing a backup.
 
 To work with someone else, open **Settings → Devices** and choose [private invitations](sharing.md#enable-invitations) or [temporary guest links](sharing.md#invite-a-guest-without-a-vpn). In a chat, **Share** shows who has joined. Select a name to see their permissions.
 

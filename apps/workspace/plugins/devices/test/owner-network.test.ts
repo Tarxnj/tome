@@ -1,3 +1,5 @@
+import { once } from "node:events";
+import { WebSocket } from "ws";
 import { assertPresent, expectPresent } from "../../../../../test/expect-present.ts";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
@@ -7,12 +9,14 @@ import { expect, it, vi } from "vitest";
 import { fauxProvider, fauxAssistantMessage, fauxText } from "@tome/ai";
 import { AssistantEntry, conversationId, UserEntry } from "@tome/agent";
 import { isRecord } from "@tome/kit/json";
+import { copyWorkspace } from "../../backups/server/workspace-copy.js";
 import { moveThread } from "../server/thread-transfer.js";
+import { withPhoneHost } from "./phone-host.js";
 import { machineRequest, ownerRequest } from "../server/owner-network.js";
 import { inviteHost, machineNetwork, readGrant, grantHost, serveRelay, revokeHost } from "@tome/tunnel";
 import { createTomeServer, type TomeServerInstance } from "../../../src/http/http-server.js";
 
-it("browses private threads, places work once and continues a reviewed Git thread across two hosts", async () => {
+async function machines(onTestFinished: (cleanup: () => Promise<void>) => void) {
 	const dir = await mkdtemp(join(tmpdir(), "tome-machines-"));
 	const cert = join(dir, "cert"),
 		key = join(dir, "key");
@@ -65,289 +69,407 @@ it("browses private threads, places work once and continues a reviewed Git threa
 		});
 		return app;
 	}
-	try {
-		const desk = await open("desk");
-		const gateway = `https://localhost:${relay.control}`;
-		const guestOrigin = origin("mini");
-		const invitation = inviteHost(dir, guestOrigin, gateway, Date.now(), "home");
-		const linkHost = await createTomeServer({
-			port: 0,
-			dataDir: join(dir, "mini"),
-			devMode: true,
-			phone: { origin: guestOrigin, port: 0, tunnel: { file: join(dir, "mini.json"), machineGateway: gateway, ca } },
-		});
-		hosts.push(linkHost);
-		const settings = () =>
-			fetch(`${linkHost.url}/api/devices`, { headers: { "x-tome-token": linkHost.token } }).then((r) => r.json());
-		const joinMachine = (link: string) =>
-			fetch(`${linkHost.url}/api/devices/tunnel`, {
-				method: "POST",
-				headers: { "x-tome-token": linkHost.token },
-				body: JSON.stringify({ action: "enroll", invitation: link }),
-			});
-		expect((await settings()).tunnel).toMatchObject({ machineInvitation: true, status: "invitation" });
-		expect((await joinMachine(invitation.replace("/join", "/enroll"))).status).toBe(400);
-		expect((await joinMachine(invitation.replace("localhost", "not.localhost"))).status).toBe(400);
-		expect((await joinMachine(invitation)).ok).toBe(true);
-		expect((await settings()).tunnel.machines).toBe(true);
-		await linkHost.close();
-		hosts.pop();
-		const mini = await open("mini", true);
-		const machine = "mini.tome.test";
-		const api = async (body?: unknown, status = 200) => {
-			const response = await fetch(`${desk.url}/api/devices/network`, {
-				method: body ? "POST" : "GET",
-				headers: { "x-tome-token": desk.token, "content-type": "application/json" },
-				body: JSON.stringify(body),
-			});
-			const result = await response.json();
-			expect(response.status, JSON.stringify(result)).toBe(status);
-			return result;
-		};
-		expect((await fetch(`${desk.url}/api/devices/network`)).status).toBe(401);
-		expect((await fetch(`http://127.0.0.1:${mini.phonePort}/api/network/incoming`, { method: "POST" })).status).toBe(
-			403,
-		);
-		await expect.poll(async () => (await api()).machines[0]?.online).toBe(true);
-		expect((await api()).machines[0].available).toBe(false);
-		await api({ action: "run", machine: "auto", content: "Not authorized" }, 409);
-		const network = machineNetwork(readGrant(join(dir, "desk.json")), ca);
-		const inbound = (action: string, extra: object = {}) => network.call(machine, { action, ...extra });
-		await expect(inbound("browse")).rejects.toThrow();
-		await expect(inbound("run", { content: "blocked" })).rejects.toThrow();
-		const local = await mini.runtime.createChannel({ agentId: "agent-tome", opening: "Host only" });
-		const manage = async (body?: unknown) => {
-			const response = await fetch(`${mini.url}/api/devices/network`, {
-				method: body ? "POST" : "GET",
-				headers: { "x-tome-token": mini.token },
-				body: JSON.stringify(body),
-			});
-			return { status: response.status, data: await response.json() };
-		};
-		const peer = (await manage()).data.machines[0];
-		const access = { action: "access", machine: peer.id, accessId: peer.accessId, revision: 0 };
-		const grants = { chats: [], run: true, reply: false, imports: false };
-		expect((await manage({ ...access, accessId: "a".repeat(43), grants })).status).toBe(409);
-		expect((await manage({ ...access, grants: { ...grants, run: "yes" } })).status).toBe(400);
-		await expect(inbound("access", { ...access, grants })).rejects.toThrow();
-		expect((await manage({ ...access, grants })).status).toBe(200);
-		expect((await manage({ ...access, grants: { ...grants, chats: "all" } })).status).toBe(409);
-		access.revision++;
-		expect((await api()).machines[0]).toMatchObject({ available: true, imports: false, reply: false });
-		await expect(inbound("read", { id: local.id })).rejects.toThrow();
-		await expect(inbound("reply", { id: local.id, content: "blocked" })).rejects.toThrow();
-		expect((await api({ action: "browse", machine })).threads).toEqual([]);
-		await api({ action: "import", machine }, 400);
-		await api({ action: "browse", machine, accessId: "a".repeat(43) }, 502);
-		const remote = await api({ action: "run", machine: "auto", content: "Check the plan" });
-		expect(remote.machine).toBe(machine);
-		await expect
-			.poll(async () => (await api({ action: "read", machine, id: remote.id })).messages.at(-1)?.content)
-			.toBe("Hello from mini");
-		expect((await api({ action: "browse", machine })).threads[0].id).toBe(remote.id);
-		const past = { action: "read", machine, id: remote.id };
-		const latest = await api(past);
-		expect((await api({ ...past, before: latest.messages.at(-1).id })).messages).toHaveLength(1);
-		const remoteChat = expectPresent(await mini.db.getChannel(remote.id));
-		const updates = Array.from({ length: 510 }, (_, i) => `Change ${i}`);
-		await mini.runtime.store.appendEntries(conversationId(remoteChat.runtimeConversationId), [
-			{ kind: AssistantEntry.kind, model: [fauxAssistantMessage("Partial answer", { stopReason: "aborted" })] },
-			...updates.map((displayText) => ({ kind: UserEntry.kind, data: { displayText } })),
-			{ kind: AssistantEntry.kind, model: [fauxAssistantMessage("Retrying", { stopReason: "error" })] },
-			{ kind: AssistantEntry.kind, model: [fauxAssistantMessage("Retrying", { errorMessage: "Interrupted" })] },
-		]);
-		const history: string[] = [];
-		let before: string | undefined;
-		do {
-			const page = await api({ ...past, before });
-			expect(page.messages.length).toBeGreaterThan(0);
-			expect(page.messages.length).toBeLessThanOrEqual(100);
-			history.unshift(...page.messages.map((m: { content: string }) => m.content));
-			before = page.before;
-		} while (before && history.length <= updates.length + latest.messages.length);
-		expect(before).toBeUndefined();
-		expect(history).toEqual(["Check the plan", "Hello from mini", ...updates]);
-		expect((await api({ ...past, before: latest.messages.at(-1).id })).messages).toHaveLength(1);
-		await api({ ...past, before: "missing" }, 502);
-		await api({ action: "reply", machine, id: "missing", content: "hello" }, 502);
-		await api({ action: "run", machine, content: " " }, 400);
-		const chat = await desk.runtime.createChannel({ agentId: "agent-tome" });
-		await api({ action: "review", machine, id: chat.id }, 409);
-		const diskPath = join(desk.db.attachmentsDir, "report");
-		await writeFile(diskPath, "notes");
-		const upload = await desk.db.createAttachment({
-			channelId: chat.id,
-			filename: "brief.txt",
-			diskPath,
-			origin: "upload",
-			modality: "document",
-			mimeType: "text/plain",
-			sizeBytes: 5,
-		});
-		await desk.runtime.sendMessage(chat.id, { content: "Draft a report", attachmentIds: [upload.id] });
-		await expect
-			.poll(async () => {
-				const detail = await desk.runtime.getChannelDetail(chat.id);
-				return { busy: detail?.channel.busy, lastMessage: detail?.messages.at(-1)?.content };
-			})
-			.toEqual({ busy: false, lastMessage: "Hello from desk" });
-		const cwd = expectPresent(await desk.db.getAgent(chat.agentId)).workspaceDir;
-		const git = (...args: string[]) => execFileSync("git", args, { cwd });
-		git("init", "-q", "-b", "main");
-		await writeFile(join(cwd, "plan.txt"), "v1");
-		git("add", "plan.txt");
-		git("-c", "user.name=Local", "-c", "user.email=test@example.invalid", "commit", "-qm", "plan");
-		await desk.runtime.store.appendEntries(
-			conversationId(chat.runtimeConversationId),
-			Array.from({ length: 510 }, (_, i) => ({
-				kind: UserEntry.kind,
-				timestamp: Date.now() + i,
-				data: { displayText: `${i} ${"x".repeat(150)}` },
-			})),
-		);
-		const request = { id: chat.id, machine };
-		const old = await api({ action: "review", ...request });
-		expect(old.text.startsWith("User · Draft a report")).toBe(true);
-		expect(old.attachments).toEqual([{ filename: "brief.txt", sizeBytes: 5 }]);
-		await writeFile(diskPath, "edits");
-		await api({ action: "move", ...request, digest: old.digest }, 409);
-		await writeFile(diskPath, "notes");
-		await writeFile(join(cwd, "plan.txt"), "v2");
-		await api({ action: "move", ...request, digest: old.digest }, 409);
-		const review = await api({ action: "review", ...request });
-		const move = { action: "move", ...request, digest: review.digest };
-		await expect(inbound("reply", { id: remote.id, content: "blocked" })).rejects.toThrow();
-		await api(move, 409);
-		expect((await manage({ ...access, grants: { ...grants, chats: [local.id], run: false } })).status).toBe(200);
-		expect((await api({ action: "browse", machine })).threads.map((t: { id: string }) => t.id)).toEqual([local.id]);
-		await expect(inbound("read", { id: remote.id })).rejects.toThrow();
-		access.revision++;
-		expect((await manage({ ...access, grants: { ...grants, run: false, reply: true } })).status).toBe(400);
-		const group = await mini.db.createProject({ name: "Team" });
-		const inherited = { ...grants, run: false, reply: true, projects: { [group.id]: "allow" } };
-		expect((await manage({ ...access, grants: inherited })).status).toBe(200);
-		access.revision++;
-		const child = await mini.db.createProject({
-			name: "Linked project",
-			defaults: { parentId: group.id, model: false, instructions: false },
-		});
-		const future = await mini.runtime.createChannel({ agentId: child.id });
-		expect((await api({ action: "browse", machine })).threads.map((t: { id: string }) => t.id)).toEqual([future.id]);
-		await expect(inbound("read", { id: future.id })).resolves.toMatchObject({ messages: [] });
-		await expect(inbound("read", { id: local.id })).rejects.toThrow();
-		const blocked = { ...inherited, chats: "all", projects: { [group.id]: "allow", [child.id]: "block" } };
-		expect((await manage({ ...access, grants: blocked })).status).toBe(200);
-		access.revision++;
-		await expect(inbound("read", { id: future.id })).rejects.toThrow();
-		await expect(inbound("reply", { id: future.id, content: "No access" })).rejects.toThrow();
-		expect((await api({ action: "browse", machine })).threads.map((t: { id: string }) => t.id)).not.toContain(
-			future.id,
-		);
-		expect((await manage({ ...access, grants: { ...grants, imports: true } })).status).toBe(200);
-		await expect(inbound("read", { id: local.id })).rejects.toThrow();
-		await api({ ...move, accessId: "a".repeat(43) }, 409);
-		expect((await api()).pending).toEqual([]);
-		const dropReceipt = {
-			...network,
-			async call(name: string, input: unknown) {
-				await network.call(name, input);
-				throw new Error("lost receipt");
-			},
-		};
-		await expect(moveThread(desk.db, desk.runtime, dropReceipt, chat.id, machine, review.digest)).rejects.toThrow(
-			"lost receipt",
-		);
-		expect((await api()).pending).toEqual([{ machine, id: chat.id, digest: review.digest }]);
-		await expect(desk.runtime.compactChannel(chat.id)).rejects.toThrow(/check delivery/);
-		await api({ ...move, digest: old.digest }, 409);
-		const replaced = {
-			...network,
-			async list() {
-				return [{ id: machine, accessId: "x".repeat(43), online: true }];
-			},
-			async call() {
-				throw Error("should not send");
-			},
-		};
-		await expect(moveThread(desk.db, desk.runtime, replaced, chat.id, machine, review.digest)).rejects.toThrow(
-			/enrollment/,
-		);
-		const moved = await api(move);
-		expect((await api()).pending).toEqual([]);
-		expect(await api(move)).toEqual(moved);
-		const copy = await mini.runtime.getChannelDetail(moved.id);
-		const imported = { action: "read", machine, id: moved.id };
-		const first = await api(imported);
-		const older = await api({ ...imported, before: first.before });
-		expect(older.messages.at(-1).content).toMatch(/^409 /);
-		expect(copy?.messages).toHaveLength(512);
-		expect(copy?.messages.at(-1)?.content).toMatch(/^509 /);
-		assertPresent(copy);
-		const received = expectPresent(expectPresent(expectPresent(copy.messages[0]).attachments)[0]);
-		expect(received.channelId).toBe(moved.id);
-		expect(received.id).not.toBe(upload.id);
-		expect(received.createdAt).toBe(upload.createdAt);
-		expect(received.id).toMatch(/^att-[a-f0-9-]{12}$/);
-		const download = await fetch(mini.url + received.url, { headers: { "x-tome-token": mini.token } });
-		expect(await download.text()).toBe("notes");
-		expect((await mini.db.listChatFiles("brief.txt", "upload")).map((f) => f.id)).toEqual([received.id]);
-		expect(await readFile(expectPresent(await mini.db.getAttachment(received.id)).diskPath, "utf8")).toBe("notes");
-		expect(copy?.messages.slice(0, 2).map((m) => [m.role, m.content])).toEqual([
-			["user", "Draft a report"],
-			["assistant", "Hello from desk"],
-		]);
-		expect(await readFile(join(copy.agent.workspaceDir, "plan.txt"), "utf8")).toBe("v2");
-		expect(await readFile(join(cwd, "plan.txt"), "utf8")).toBe("v2");
-		await expect(desk.runtime.sendMessage(chat.id, { content: "again" })).rejects.toThrow(/moved|transfer/i);
-		expect((await mini.runtime.listChannels()).map((c) => c.id).sort()).toEqual(
-			[local.id, remote.id, future.id, moved.id].sort(),
-		);
-		const destinations: { name: string; accessId?: string }[] = [];
-		let enrolled = peer.accessId;
-		const pool = {
-			...network,
-			async list() {
-				return ["busy", "unavailable", "idle", "gone"].map((id) => ({ id, accessId: enrolled, online: true }));
-			},
-			async call(name: string, body: unknown, accessId?: string) {
-				if (name === "gone") throw Error("offline");
-				if (isRecord(body) && body.action === "status")
-					return {
-						busy: name === "busy" ? 2 : destinations.length ? 3 : 0,
-						available: name !== "unavailable",
-						imports: true,
-						read: true,
-						reply: true,
-					};
-				if (accessId !== enrolled) throw Error("enrollment changed");
-				destinations.push({ name, ...(accessId !== undefined && { accessId }) });
-				if (destinations.length === 1) throw Error("no receipt");
-				return { id: "thread", machine: "other" };
-			},
-		};
-		const task = { action: "run", machine: "auto", content: "Pick a host", requestId: "retry" };
-		const send = (body: object) => ownerRequest(desk.db, desk.runtime, pool, body);
-		await expect(send(task)).rejects.toThrow("did not confirm");
-		expect(destinations).toEqual([{ name: "idle", accessId: peer.accessId }]);
-		expect(await send(task)).toEqual({ machine: "idle", id: "thread" });
-		expect(destinations[1]).toEqual(destinations[0]);
-		enrolled = "z".repeat(43);
-		await expect(send(task)).rejects.toThrow("did not confirm");
-		await expect(send({ ...task, content: "Changed" })).rejects.toMatchObject({ status: 409 });
-		await expect(send({ ...task, machine: "unknown", requestId: "new" })).rejects.toMatchObject({ status: 409 });
-		expect(destinations).toHaveLength(2);
-		revokeHost(dir, origin("mini"));
-		expect((await api()).machines).toEqual([]);
-		await api({ action: "run", machine: "auto", content: "no host" }, 409);
-		await desk.close();
-		hosts.shift();
-		const reopened = await open("desk", true);
-		await expect(reopened.runtime.sendMessage(chat.id, { content: "again" })).rejects.toThrow(/moved|transfer/i);
-	} finally {
+	onTestFinished(async () => {
 		await Promise.all(hosts.map((h) => h.close()));
 		await relay.close();
 		await rm(dir, { recursive: true, force: true });
+	});
+	return { open, dir, origin, hosts, ca, relay };
+}
+it("links only two confirmed phone sessions, refreshes access on reconnect and delivers sign-out after restart", async ({
+	onTestFinished,
+}) => {
+	const { open, origin, dir, hosts } = await machines(onTestFinished);
+	const desk = await open("desk"),
+		mini = await open("mini");
+	const path = "/api/devices/sign-outs";
+	async function owner(app: TomeServerInstance, endpoint: string, body?: unknown, status = 200) {
+		const reply = await fetch(app.url + endpoint, {
+			headers: { "x-tome-token": app.token },
+			method: body ? "POST" : "GET",
+			body: JSON.stringify(body),
+		});
+		expect(reply.status, endpoint).toBe(status);
+		return reply.json();
 	}
+	const phone = (app: TomeServerInstance) => `http://127.0.0.1:${app.phonePort}`;
+	async function pair(app: TomeServerInstance, name: string) {
+		const code = await owner(app, "/api/devices/pair", {}, 201);
+		const response = await fetch(`${phone(app)}/pair`, {
+			method: "POST",
+			redirect: "manual",
+			headers: { origin: origin(name) },
+			body: new URLSearchParams({ code: code.code, name: "My phone" }),
+		});
+		expect(response.status).toBe(303);
+		const cookie = response.headers.get("set-cookie")?.split(";")[0];
+		assertPresent(cookie);
+		const headers = { cookie, origin: origin(name) };
+		const query = (target = app, method = "GET", route = "/api/device-session") =>
+			fetch(phone(target) + route, { headers, method });
+		const active = async (target = app) => (await query(target)).status;
+		await query();
+		const item = await app.db.sqlite.get<{ id: string }>(
+			"SELECT id FROM tome_app_devices ORDER BY rowid DESC LIMIT 1",
+		);
+		assertPresent(item);
+		return { id: item.id, headers, query, active };
+	}
+	const a = await pair(desk, "desk"),
+		b = await pair(mini, "mini"),
+		c = await pair(mini, "mini");
+	expect((await b.query(mini, "GET", path)).status).toBe(403);
+	const peer = async (app: TomeServerInstance) => {
+		const machine = (await owner(app, "/api/devices/network")).machines[0];
+		return { accessId: machine.accessId, machine: machine.id };
+	};
+	await expect.poll(async () => (await owner(desk, "/api/devices/network")).machines[0]?.online).toBe(true);
+	const target = await peer(desk),
+		source = await peer(mini);
+	const discover = { action: "offers", ...source };
+	const offer = { action: "offer", ...target, device: a.id };
+	await owner(desk, path, { ...offer, accessId: "B".repeat(43) }, 409);
+	expect((await owner(mini, path, discover)).offers).toEqual([]);
+	const first = await owner(desk, path, offer);
+	await owner(desk, path, { action: "cancel", id: first.id });
+	expect((await owner(mini, path, discover)).offers).toEqual([]);
+	const { id } = await owner(desk, path, offer);
+	const result = await owner(mini, path, discover);
+	expect(result.offers).toMatchObject([{ id, label: "My phone" }]);
+	expect(JSON.stringify(result)).not.toContain(a.id);
+	const accept = { action: "accept", ...source, id, device: b.id };
+	await owner(mini, path, accept);
+	await owner(mini, path, { ...accept, device: c.id }, 409);
+	expect((await owner(desk, "/api/devices")).signOutLinks).toMatchObject([
+		{ session: a.id, address: target.machine, state: "linked" },
+	]);
+	expect(await b.active()).toBe(200);
+	const socket = new WebSocket(`${phone(desk).replace("http:", "ws:")}/ws/objects`, { headers: a.headers });
+	await once(socket, "open", { signal: AbortSignal.timeout(5000) });
+	const closed = once(socket, "close", { signal: AbortSignal.timeout(5000) });
+	expect((await b.query(mini, "DELETE")).status).toBe(200);
+	await closed;
+	expect(await a.active()).toBe(401);
+	expect(await b.active()).toBe(401);
+	expect(await c.active()).toBe(200);
+	const d = await pair(desk, "desk");
+	const more = await owner(desk, path, { ...offer, device: d.id });
+	await owner(mini, path, { ...accept, id: more.id, device: c.id });
+	await desk.close();
+	// A standalone launch has no machine directory. It must keep the link pending until the original peers reconnect.
+	await withPhoneHost(
+		dir,
+		{ TOME_PHONE_ORIGIN: origin("desk") },
+		async (url, headers) => {
+			const devices = await fetch(`${url}/api/devices`, { headers });
+			expect(await devices.json()).toMatchObject({
+				signOutLinks: [{ session: d.id, state: "linked" }],
+			});
+			const retry = await fetch(url + path, {
+				headers,
+				method: "POST",
+				body: JSON.stringify({ action: "retry" }),
+			});
+			expect(retry.status).toBe(200);
+			expect(await retry.json()).toEqual({ pending: 1 });
+		},
+		desk.db.dataDir,
+	);
+	const dataDir = join(dir, "copy");
+	copyWorkspace(desk.db.dataDir, dataDir);
+	const copy = await createTomeServer({ dataDir, port: 0, phone: { origin: origin("copy"), port: 0 } });
+	hosts.push(copy);
+	const settings = await owner(copy, "/api/devices");
+	expect(settings.devices).toEqual([]);
+	expect(settings.signOutLinks).toBeUndefined();
+	const paused = await c.query();
+	expect(paused.status).toBe(503);
+	expect(paused.headers.get("set-cookie")).toBeNull();
+	expect((await c.query(mini, "DELETE")).status).toBe(200);
+	const reopened = await open("desk", true);
+	await expect.poll(() => d.active(reopened), { timeout: 8000 }).toBe(401);
+	expect((await owner(reopened, "/api/devices")).devices).toEqual([]);
+}, 30000);
+
+it("browses private threads, places work once and continues a reviewed Git thread across two hosts", async ({
+	onTestFinished,
+}) => {
+	const { open, dir, origin, hosts, ca, relay } = await machines(onTestFinished);
+	const desk = await open("desk");
+	const gateway = `https://localhost:${relay.control}`;
+	const guestOrigin = origin("mini");
+	const invitation = inviteHost(dir, guestOrigin, gateway, Date.now(), "home");
+	const linkHost = await createTomeServer({
+		port: 0,
+		dataDir: join(dir, "mini"),
+		devMode: true,
+		phone: { origin: guestOrigin, port: 0, tunnel: { file: join(dir, "mini.json"), machineGateway: gateway, ca } },
+	});
+	hosts.push(linkHost);
+	const settings = () =>
+		fetch(`${linkHost.url}/api/devices`, { headers: { "x-tome-token": linkHost.token } }).then((r) => r.json());
+	const joinMachine = (link: string) =>
+		fetch(`${linkHost.url}/api/devices/tunnel`, {
+			method: "POST",
+			headers: { "x-tome-token": linkHost.token },
+			body: JSON.stringify({ action: "enroll", invitation: link }),
+		});
+	expect((await settings()).tunnel).toMatchObject({ machineInvitation: true, status: "invitation" });
+	expect((await joinMachine(invitation.replace("/join", "/enroll"))).status).toBe(400);
+	expect((await joinMachine(invitation.replace("localhost", "not.localhost"))).status).toBe(400);
+	expect((await joinMachine(invitation)).ok).toBe(true);
+	expect((await settings()).tunnel.machines).toBe(true);
+	await linkHost.close();
+	hosts.pop();
+	const mini = await open("mini", true);
+	const machine = "mini.tome.test";
+	const api = async (body?: unknown, status = 200) => {
+		const response = await fetch(`${desk.url}/api/devices/network`, {
+			method: body ? "POST" : "GET",
+			headers: { "x-tome-token": desk.token, "content-type": "application/json" },
+			body: JSON.stringify(body),
+		});
+		const result = await response.json();
+		expect(response.status, JSON.stringify(result)).toBe(status);
+		return result;
+	};
+	expect((await fetch(`${desk.url}/api/devices/network`)).status).toBe(401);
+	expect((await fetch(`http://127.0.0.1:${mini.phonePort}/api/network/incoming`, { method: "POST" })).status).toBe(
+		403,
+	);
+	await expect.poll(async () => (await api()).machines[0]?.online).toBe(true);
+	expect((await api()).machines[0].available).toBe(false);
+	await api({ action: "run", machine: "auto", content: "Not authorized" }, 409);
+	const network = machineNetwork(readGrant(join(dir, "desk.json")), ca);
+	const inbound = (action: string, extra: object = {}) => network.call(machine, { action, ...extra });
+	await expect(inbound("browse")).rejects.toThrow();
+	await expect(inbound("run", { content: "blocked" })).rejects.toThrow();
+	const local = await mini.runtime.createChannel({ agentId: "agent-tome", opening: "Host only" });
+	const manage = async (body?: unknown) => {
+		const response = await fetch(`${mini.url}/api/devices/network`, {
+			method: body ? "POST" : "GET",
+			headers: { "x-tome-token": mini.token },
+			body: JSON.stringify(body),
+		});
+		return { status: response.status, data: await response.json() };
+	};
+	const peer = (await manage()).data.machines[0];
+	const access = { action: "access", machine: peer.id, accessId: peer.accessId, revision: 0 };
+	const grants = { chats: [], run: true, reply: false, imports: false };
+	expect((await manage({ ...access, accessId: "a".repeat(43), grants })).status).toBe(409);
+	expect((await manage({ ...access, grants: { ...grants, run: "yes" } })).status).toBe(400);
+	await expect(inbound("access", { ...access, grants })).rejects.toThrow();
+	expect((await manage({ ...access, grants })).status).toBe(200);
+	expect((await manage({ ...access, grants: { ...grants, chats: "all" } })).status).toBe(409);
+	access.revision++;
+	expect((await api()).machines[0]).toMatchObject({ available: true, imports: false, reply: false });
+	await expect(inbound("read", { id: local.id })).rejects.toThrow();
+	await expect(inbound("reply", { id: local.id, content: "blocked" })).rejects.toThrow();
+	expect((await api({ action: "browse", machine })).threads).toEqual([]);
+	await api({ action: "import", machine }, 400);
+	await api({ action: "browse", machine, accessId: "a".repeat(43) }, 502);
+	const remote = await api({ action: "run", machine: "auto", content: "Check the plan" });
+	expect(remote.machine).toBe(machine);
+	await expect
+		.poll(async () => (await api({ action: "read", machine, id: remote.id })).messages.at(-1)?.content)
+		.toBe("Hello from mini");
+	expect((await api({ action: "browse", machine })).threads[0].id).toBe(remote.id);
+	const past = { action: "read", machine, id: remote.id };
+	const latest = await api(past);
+	expect((await api({ ...past, before: latest.messages.at(-1).id })).messages).toHaveLength(1);
+	const remoteChat = expectPresent(await mini.db.getChannel(remote.id));
+	const updates = Array.from({ length: 510 }, (_, i) => `Change ${i}`);
+	await mini.runtime.store.appendEntries(conversationId(remoteChat.runtimeConversationId), [
+		{ kind: AssistantEntry.kind, model: [fauxAssistantMessage("Partial answer", { stopReason: "aborted" })] },
+		...updates.map((displayText) => ({ kind: UserEntry.kind, data: { displayText } })),
+		{ kind: AssistantEntry.kind, model: [fauxAssistantMessage("Retrying", { stopReason: "error" })] },
+		{ kind: AssistantEntry.kind, model: [fauxAssistantMessage("Retrying", { errorMessage: "Interrupted" })] },
+	]);
+	const history: string[] = [];
+	let before: string | undefined;
+	do {
+		const page = await api({ ...past, before });
+		expect(page.messages.length).toBeGreaterThan(0);
+		expect(page.messages.length).toBeLessThanOrEqual(100);
+		history.unshift(...page.messages.map((m: { content: string }) => m.content));
+		before = page.before;
+	} while (before && history.length <= updates.length + latest.messages.length);
+	expect(before).toBeUndefined();
+	expect(history).toEqual(["Check the plan", "Hello from mini", ...updates]);
+	expect((await api({ ...past, before: latest.messages.at(-1).id })).messages).toHaveLength(1);
+	await api({ ...past, before: "missing" }, 502);
+	await api({ action: "reply", machine, id: "missing", content: "hello" }, 502);
+	await api({ action: "run", machine, content: " " }, 400);
+	const chat = await desk.runtime.createChannel({ agentId: "agent-tome" });
+	await api({ action: "review", machine, id: chat.id }, 409);
+	const diskPath = join(desk.db.attachmentsDir, "report");
+	await writeFile(diskPath, "notes");
+	const upload = await desk.db.createAttachment({
+		channelId: chat.id,
+		filename: "brief.txt",
+		diskPath,
+		origin: "upload",
+		modality: "document",
+		mimeType: "text/plain",
+		sizeBytes: 5,
+	});
+	await desk.runtime.sendMessage(chat.id, { content: "Draft a report", attachmentIds: [upload.id] });
+	await expect
+		.poll(async () => {
+			const detail = await desk.runtime.getChannelDetail(chat.id);
+			return { busy: detail?.channel.busy, lastMessage: detail?.messages.at(-1)?.content };
+		})
+		.toEqual({ busy: false, lastMessage: "Hello from desk" });
+	const cwd = expectPresent(await desk.db.getAgent(chat.agentId)).workspaceDir;
+	const git = (...args: string[]) => execFileSync("git", args, { cwd });
+	git("init", "-q", "-b", "main");
+	await writeFile(join(cwd, "plan.txt"), "v1");
+	git("add", "plan.txt");
+	git("-c", "user.name=Local", "-c", "user.email=test@example.invalid", "commit", "-qm", "plan");
+	await desk.runtime.store.appendEntries(
+		conversationId(chat.runtimeConversationId),
+		Array.from({ length: 510 }, (_, i) => ({
+			kind: UserEntry.kind,
+			timestamp: Date.now() + i,
+			data: { displayText: `${i} ${"x".repeat(150)}` },
+		})),
+	);
+	const request = { id: chat.id, machine };
+	const old = await api({ action: "review", ...request });
+	expect(old.text.startsWith("User · Draft a report")).toBe(true);
+	expect(old.attachments).toEqual([{ filename: "brief.txt", sizeBytes: 5 }]);
+	await writeFile(diskPath, "edits");
+	await api({ action: "move", ...request, digest: old.digest }, 409);
+	await writeFile(diskPath, "notes");
+	await writeFile(join(cwd, "plan.txt"), "v2");
+	await api({ action: "move", ...request, digest: old.digest }, 409);
+	const review = await api({ action: "review", ...request });
+	const move = { action: "move", ...request, digest: review.digest };
+	await expect(inbound("reply", { id: remote.id, content: "blocked" })).rejects.toThrow();
+	await api(move, 409);
+	expect((await manage({ ...access, grants: { ...grants, chats: [local.id], run: false } })).status).toBe(200);
+	expect((await api({ action: "browse", machine })).threads.map((t: { id: string }) => t.id)).toEqual([local.id]);
+	await expect(inbound("read", { id: remote.id })).rejects.toThrow();
+	access.revision++;
+	expect((await manage({ ...access, grants: { ...grants, run: false, reply: true } })).status).toBe(400);
+	const group = await mini.db.createProject({ name: "Team" });
+	const inherited = { ...grants, run: false, reply: true, projects: { [group.id]: "allow" } };
+	expect((await manage({ ...access, grants: inherited })).status).toBe(200);
+	access.revision++;
+	const child = await mini.db.createProject({
+		name: "Linked project",
+		defaults: { parentId: group.id, model: false, instructions: false },
+	});
+	const future = await mini.runtime.createChannel({ agentId: child.id });
+	expect((await api({ action: "browse", machine })).threads.map((t: { id: string }) => t.id)).toEqual([future.id]);
+	await expect(inbound("read", { id: future.id })).resolves.toMatchObject({ messages: [] });
+	await expect(inbound("read", { id: local.id })).rejects.toThrow();
+	const blocked = { ...inherited, chats: "all", projects: { [group.id]: "allow", [child.id]: "block" } };
+	expect((await manage({ ...access, grants: blocked })).status).toBe(200);
+	access.revision++;
+	await expect(inbound("read", { id: future.id })).rejects.toThrow();
+	await expect(inbound("reply", { id: future.id, content: "No access" })).rejects.toThrow();
+	expect((await api({ action: "browse", machine })).threads.map((t: { id: string }) => t.id)).not.toContain(future.id);
+	expect((await manage({ ...access, grants: { ...grants, imports: true } })).status).toBe(200);
+	await expect(inbound("read", { id: local.id })).rejects.toThrow();
+	await api({ ...move, accessId: "a".repeat(43) }, 409);
+	expect((await api()).pending).toEqual([]);
+	const dropReceipt = {
+		...network,
+		async call(name: string, input: unknown) {
+			await network.call(name, input);
+			throw new Error("lost receipt");
+		},
+	};
+	await expect(moveThread(desk.db, desk.runtime, dropReceipt, chat.id, machine, review.digest)).rejects.toThrow(
+		"lost receipt",
+	);
+	expect((await api()).pending).toEqual([{ machine, id: chat.id, digest: review.digest }]);
+	await expect(desk.runtime.compactChannel(chat.id)).rejects.toThrow(/check delivery/);
+	await api({ ...move, digest: old.digest }, 409);
+	const replaced = {
+		...network,
+		async list() {
+			return [{ id: machine, accessId: "x".repeat(43), online: true }];
+		},
+		async call() {
+			throw Error("should not send");
+		},
+	};
+	await expect(moveThread(desk.db, desk.runtime, replaced, chat.id, machine, review.digest)).rejects.toThrow(
+		/enrollment/,
+	);
+	const moved = await api(move);
+	expect((await api()).pending).toEqual([]);
+	expect(await api(move)).toEqual(moved);
+	const copy = await mini.runtime.getChannelDetail(moved.id);
+	const imported = { action: "read", machine, id: moved.id };
+	const first = await api(imported);
+	const older = await api({ ...imported, before: first.before });
+	expect(older.messages.at(-1).content).toMatch(/^409 /);
+	expect(copy?.messages).toHaveLength(512);
+	expect(copy?.messages.at(-1)?.content).toMatch(/^509 /);
+	assertPresent(copy);
+	const received = expectPresent(expectPresent(expectPresent(copy.messages[0]).attachments)[0]);
+	expect(received.channelId).toBe(moved.id);
+	expect(received.id).not.toBe(upload.id);
+	expect(received.createdAt).toBe(upload.createdAt);
+	expect(received.id).toMatch(/^att-[a-f0-9-]{12}$/);
+	const download = await fetch(mini.url + received.url, { headers: { "x-tome-token": mini.token } });
+	expect(await download.text()).toBe("notes");
+	expect((await mini.db.listChatFiles("brief.txt", "upload")).map((f) => f.id)).toEqual([received.id]);
+	expect(await readFile(expectPresent(await mini.db.getAttachment(received.id)).diskPath, "utf8")).toBe("notes");
+	expect(copy?.messages.slice(0, 2).map((m) => [m.role, m.content])).toEqual([
+		["user", "Draft a report"],
+		["assistant", "Hello from desk"],
+	]);
+	expect(await readFile(join(copy.agent.workspaceDir, "plan.txt"), "utf8")).toBe("v2");
+	expect(await readFile(join(cwd, "plan.txt"), "utf8")).toBe("v2");
+	await expect(desk.runtime.sendMessage(chat.id, { content: "again" })).rejects.toThrow(/moved|transfer/i);
+	expect((await mini.runtime.listChannels()).map((c) => c.id).sort()).toEqual(
+		[local.id, remote.id, future.id, moved.id].sort(),
+	);
+	const destinations: { name: string; accessId?: string }[] = [];
+	let enrolled = peer.accessId;
+	const pool = {
+		...network,
+		async list() {
+			return ["busy", "unavailable", "idle", "gone"].map((id) => ({ id, accessId: enrolled, online: true }));
+		},
+		async call(name: string, body: unknown, accessId?: string) {
+			if (name === "gone") throw Error("offline");
+			if (isRecord(body) && body.action === "status")
+				return {
+					busy: name === "busy" ? 2 : destinations.length ? 3 : 0,
+					available: name !== "unavailable",
+					imports: true,
+					read: true,
+					reply: true,
+				};
+			if (accessId !== enrolled) throw Error("enrollment changed");
+			destinations.push({ name, ...(accessId !== undefined && { accessId }) });
+			if (destinations.length === 1) throw Error("no receipt");
+			return { id: "thread", machine: "other" };
+		},
+	};
+	const task = { action: "run", machine: "auto", content: "Pick a host", requestId: "retry" };
+	const send = (body: object) => ownerRequest(desk.db, desk.runtime, pool, body);
+	await expect(send(task)).rejects.toThrow("did not confirm");
+	expect(destinations).toEqual([{ name: "idle", accessId: peer.accessId }]);
+	expect(await send(task)).toEqual({ machine: "idle", id: "thread" });
+	expect(destinations[1]).toEqual(destinations[0]);
+	enrolled = "z".repeat(43);
+	await expect(send(task)).rejects.toThrow("did not confirm");
+	await expect(send({ ...task, content: "Changed" })).rejects.toMatchObject({ status: 409 });
+	await expect(send({ ...task, machine: "unknown", requestId: "new" })).rejects.toMatchObject({ status: 409 });
+	expect(destinations).toHaveLength(2);
+	revokeHost(dir, origin("mini"));
+	expect((await api()).machines).toEqual([]);
+	await api({ action: "run", machine: "auto", content: "no host" }, 409);
+	await desk.close();
+	hosts.shift();
+	const reopened = await open("desk", true);
+	await expect(reopened.runtime.sendMessage(chat.id, { content: "again" })).rejects.toThrow(/moved|transfer/i);
 }, 30000);
 
 it("restricts transfer uploads to the reviewed conversation and rejects invalid payloads", async () => {

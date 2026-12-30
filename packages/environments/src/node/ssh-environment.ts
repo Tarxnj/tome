@@ -139,11 +139,12 @@ function session({ id, cwd, start, lifetime }: Transport) {
 	): Promise<T> {
 		ctx.abortSignal?.throwIfAborted();
 		lifetime?.throwIfAborted();
+		const cwd = env.cwd;
 		const target = connected();
 		const child = target instanceof Promise ? await waitForStart(target, ctx.abortSignal) : target;
 		if (connection !== child) throw new Error("Remote worker disconnected while starting.");
 		const id = ++serial;
-		const frame = encodeSshMessage({ id, op, cwd: env.cwd, ...(handle === undefined ? {} : { handle }), args });
+		const frame = encodeSshMessage({ id, op, cwd, ...(handle === undefined ? {} : { handle }), args });
 		ctx.abortSignal?.throwIfAborted();
 		lifetime?.throwIfAborted();
 		const { promise, resolve, reject } = Promise.withResolvers<T>();
@@ -155,7 +156,7 @@ function session({ id, cwd, start, lifetime }: Transport) {
 				if (connection !== child || !child.stdin.writable) return;
 				if (op === "watch" || op.startsWith("open")) {
 					const release = op === "watch" ? "stop" : "close";
-					child.stdin.write(encodeSshMessage({ id: ++serial, op: release, handle: id, cwd: env.cwd, args: [] }));
+					child.stdin.write(encodeSshMessage({ id: ++serial, op: release, handle: id, cwd, args: [] }));
 				}
 			}, CANCEL_REPLY_MS);
 			if (connection === child && child.stdin.writable) child.stdin.write(encodeSshMessage({ id, op: "cancel" }));
@@ -186,7 +187,11 @@ function session({ id, cwd, start, lifetime }: Transport) {
 				}
 			},
 		});
-		if (notify) watchers.set(id, (change) => notifyObserver(() => notify(change)));
+		if (notify)
+			watchers.set(id, (change) => {
+				if (change.kind === "failed") watchers.delete(id);
+				notifyObserver(() => notify(change));
+			});
 		ctx.abortSignal?.addEventListener("abort", abort, { once: true });
 		try {
 			child.stdin.write(frame);

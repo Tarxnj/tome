@@ -60,6 +60,10 @@ export async function checkPluginLanguages({ page, server }) {
 		await page.locator("html[lang=fr]").waitFor();
 		assert.equal(await message.textContent(), "Review Inbox.md");
 		assert.equal(await message.getAttribute("data-heading"), "Privé");
+		server.reloadUiExtensions([{ id: "brief", name: "Brief", views: ["panel"], html: "<p>Brief</p>" }]);
+		await visitPage(another, `${server.url}/settings/layout`);
+		await another.getByRole("button", { name: "Épingler Brief" }).waitFor();
+		assert.equal(await another.getByRole("button", { name: "Épingler Panneaux", exact: true }).count(), 1);
 		await collectPage(another);
 	} finally {
 		await another.close();

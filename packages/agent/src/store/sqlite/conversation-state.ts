@@ -10,7 +10,7 @@ import type { ForkStatePolicy, UsageState } from "../../conversations/conversati
 import { addUsage, validateStorageKey, cloneJson, readForkPolicy } from "../submission-admission.ts";
 import type { StoreHost } from "./store-host.ts";
 import type { HistorySegment } from "../fork-history.ts";
-import { historySegments, segmentWhere } from "./entry-history.ts";
+import { historySegments, visibleEntries } from "./entry-history.ts";
 
 export async function recordUsageTx(
 	host: StoreHost,
@@ -89,10 +89,10 @@ export async function getState<T = JsonValue>(
 			return currentState<T>(host, tx, conversationId, namespace);
 		}
 		const segments = await historySegments(host, tx, conversationId);
-		const where = segmentWhere(segments);
+		const entries = visibleEntries(host, segments);
 		const target = await tx.get<{ conversation_id: number; seq: number }>(
-			`SELECT conversation_id, seq FROM ${host.prefix}entries WHERE ${where.sql} AND id = ?`,
-			...where.params,
+			`SELECT conversation_id, seq FROM ${entries.sql} WHERE id = ?`,
+			entries.binding,
 			atEntryId,
 		);
 		if (!target) throw new EntryNotVisible(conversationId, atEntryId);

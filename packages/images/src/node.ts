@@ -34,11 +34,11 @@ class ImageWorker {
 		}
 		this.worker.unref();
 		this.worker.on("message", (reply: PrepareReply) => {
-			if (reply.kind === "ready") {
+			if (reply?.kind === "ready") {
 				this.ready = true;
 				return;
 			}
-			this.ready = true;
+			if (reply?.kind !== "prepared" && reply?.kind !== "failed") return;
 			const request = this.pending.get(reply.id);
 			if (!request) return;
 			this.pending.delete(reply.id);

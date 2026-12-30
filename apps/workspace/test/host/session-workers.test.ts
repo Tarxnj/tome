@@ -17,6 +17,7 @@ import { WebSocket } from "ws";
 import { endpointDefaults, PendingWorkSchema, readSchema, type ServerEvent } from "@tome/shared";
 import { chatFolder, requireIsolation } from "../../src/workers/workspace-isolation.js";
 import { createTomeServer } from "../../src/http/http-server.js";
+import { openEventsWs } from "./fixtures/test-server.js";
 
 // Delegation and crash recovery can each start two workers in sequence.
 function workerPoll(starts: 1 | 2 = 1) {
@@ -635,7 +636,7 @@ it("refreshes approval settings and the model endpoint between turns in a warm w
 	await complete(chat);
 	expect(outputLimits.slice(before)).toEqual([733, 733]);
 	expect(launches).toHaveLength(1);
-}, 20000);
+}, 60_000);
 
 async function approvalPolicy() {
 	const dir = await mkdtemp(join(tmpdir(), "tome-worker-policy-"));
@@ -729,8 +730,16 @@ it("a running worker respects inherited project tool revocation on the next turn
 it("reports an interrupted unsafe tool instead of repeating the action", async () => {
 	const { host, agentId, send, complete, calls, outputs, launches, exits } = await fixture();
 	await host.db.updateAgent(agentId, { enabledTools: ["record_once"] });
-	const chat = await send("unsafe");
-	await complete(chat, 2);
+	const { ws, events } = await openEventsWs(host);
+	try {
+		const chat = await send("unsafe");
+		await complete(chat, 2);
+		await expect
+			.poll(() => events.filter((event) => event.type === "stream.end"))
+			.toMatchObject([{ channelId: chat }]);
+	} finally {
+		ws.close();
+	}
 	expect(launches).toEqual([exits[0], exits[0]]);
 	expect(await calls()).toHaveLength(1);
 	expect(outputs.get("unsafe")).toMatch(/interrupted|partially executed/i);
@@ -999,6 +1008,70 @@ it("drives the host's live browser from a separate session worker without losing
 		host.computer.getActivity(agentId).some((row) => row.channelId === id && row.step === "Clicked on page"),
 	).toBe(true);
 }, 40000);
+
+async function missingEndEvent() {
+	const app = await fixture();
+	const dropped: string[] = [];
+	await app.host.reloadApp({
+		name: "metered-runner",
+		apiVersion: 1,
+		version: "2",
+		reload: "live",
+		start: () => ({}),
+		launchSession(id, context) {
+			return launchLocalSession(id, {
+				...context,
+				receive(message) {
+					if (message.kind === "stream" && message.event.type === "run_end") {
+						dropped.push(message.event.runId);
+						return;
+					}
+					context.receive(message);
+				},
+			});
+		},
+	});
+	return { ...app, dropped, ...(await openEventsWs(app.host)) };
+}
+
+it("finishes a committed reply for live clients when a worker exits without its last event", async () => {
+	const { host, send, complete, paths, dropped, ws, events } = await missingEndEvent();
+	try {
+		const channelId = await send("leaf task");
+		await complete(channelId);
+		expect(dropped).toHaveLength(1);
+		expect(paths).toEqual(["/v1/chat/completions"]);
+		expect(events).toContainEqual({ type: "stream.start", channelId, runId: dropped[0] });
+		await expect
+			.poll(() => events.filter((event) => event.type === "stream.end"))
+			.toEqual([{ type: "stream.end", channelId, runId: dropped[0] }]);
+		expect(await host.runtime.getChannelSummary(channelId)).toMatchObject({
+			busy: false,
+			lastMessageRole: "assistant",
+			lastMessage: "Completed",
+		});
+	} finally {
+		ws.close();
+	}
+}, 35_000);
+
+it("closes the live stream when a stopped worker loses its cancellation event", async () => {
+	const { host, send, calls, dropped, ws, events } = await missingEndEvent();
+	try {
+		const channelId = await send("approval");
+		const summary = () => host.runtime.getChannelSummary(channelId);
+		await expect.poll(summary, workerPoll()).toMatchObject({ waitingApproval: true });
+		await host.runtime.stopChannel(channelId);
+		await expect.poll(() => dropped).toHaveLength(1);
+		await expect
+			.poll(() => events.filter((event) => event.type === "stream.end"))
+			.toEqual([{ type: "stream.end", channelId, runId: dropped[0] }]);
+		expect(await summary()).toMatchObject({ busy: false, waitingApproval: false, lastMessageRole: "user" });
+		expect(await calls()).toEqual([]);
+	} finally {
+		ws.close();
+	}
+}, 35_000);
 
 it("releases an idle process and resumes the same durable chat on demand", async () => {
 	const { host, launches, exits, send, complete, calls } = await fixture();

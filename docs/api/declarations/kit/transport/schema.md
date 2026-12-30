@@ -8,7 +8,7 @@ Source: [`packages/kit/src/transport/schema.ts`](../../../../../packages/kit/src
 
 Kind: type.
 
-[Source declaration](../../../../../packages/kit/src/transport/schema.ts#L52).
+[Source declaration](../../../../../packages/kit/src/transport/schema.ts#L29).
 
 ```ts
 type SchemaResult<Value> = {
@@ -25,7 +25,7 @@ type SchemaResult<Value> = {
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/transport/schema.ts#L77).
+[Source declaration](../../../../../packages/kit/src/transport/schema.ts#L54).
 
 ```ts
 export declare function readJsonSchema<S extends TSchema>(schema: S, value: unknown): Static<S>;
@@ -35,7 +35,7 @@ export declare function readJsonSchema<S extends TSchema>(schema: S, value: unkn
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/transport/schema.ts#L68).
+[Source declaration](../../../../../packages/kit/src/transport/schema.ts#L45).
 
 ```ts
 export declare function readSchema<S extends TSchema>(schema: TOptional<S>, input: unknown): Static<S> | undefined;
@@ -47,7 +47,7 @@ export declare function readSchema<S extends TSchema>(schema: S, input: unknown)
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/transport/schema.ts#L54).
+[Source declaration](../../../../../packages/kit/src/transport/schema.ts#L31).
 
 ```ts
 export declare function trySchema<S extends TSchema>(schema: TOptional<S>, input: unknown): SchemaResult<Static<S> | undefined>;

@@ -1,7 +1,7 @@
 import type { SpanAttributes, TelemetryContext, TelemetryPropagation, TelemetrySpan } from "../index.ts";
 import { notifyObserver } from "../observer.ts";
 import { attributes } from "./attributes.ts";
-import { inactiveSpan, NOOP_TELEMETRY_CONTEXT, NOOP_TELEMETRY_METRICS } from "./noop.ts";
+import { inactiveSpan } from "./noop.ts";
 
 export type FinishedSpan = {
 	readonly trace: string;
@@ -52,7 +52,7 @@ export function createSpanReporter(
 		},
 	};
 	const reportError = (error: unknown) => notifyObserver(() => options.onError?.(error));
-	const inactive = inactiveSpan(NOOP_TELEMETRY_METRICS, propagation);
+	const inactive = inactiveSpan(undefined, propagation);
 	function scope(
 		parent?: Position,
 		ended?: () => boolean,
@@ -68,7 +68,7 @@ export function createSpanReporter(
 					reportError(error);
 					epoch = 0;
 				}
-				if (!epoch) return NOOP_TELEMETRY_CONTEXT.startSpan(info, callback);
+				if (!epoch) return inactive.startSpan(info, callback);
 				const position = { trace: parent?.trace ?? id(), id: id() };
 				const start = performance.now();
 				const name = info.name;
@@ -76,7 +76,7 @@ export function createSpanReporter(
 				let outcome: FinishedSpan["outcome"] | undefined;
 				let values = attributes(info.attributes);
 				const span: TelemetrySpan = {
-					...NOOP_TELEMETRY_CONTEXT,
+					...inactive,
 					...scope(position, () => settled),
 					setAttributes(next) {
 						if (!settled) values = { ...values, ...attributes(next) };

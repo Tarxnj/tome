@@ -4,7 +4,7 @@ import type { Label } from "@/languages/labels";
 import { isPairedDevice } from "@/lib/session-token";
 import { workLocationLabel } from "@/lib/display-format";
 import { useRef, useState } from "react";
-import type { Agent, BootstrapData } from "@tome/shared";
+import { isCompositionKey, type Agent, type BootstrapData } from "@tome/shared";
 import {
 	KeyboardIcon,
 	Search01Icon,
@@ -145,10 +145,14 @@ function StandardSettingsMenu({ data, tab, navigate }: SettingsMenuProps) {
 					value={term}
 					onChange={(event) => setTerm(event.target.value)}
 					onKeyDown={(event) => {
+						if (isCompositionKey(event.nativeEvent)) {
+							event.stopPropagation();
+							return;
+						}
 						if (event.key === "Escape" && term) {
 							event.preventDefault();
 							setTerm("");
-						} else if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+						} else if (event.key === "Enter") {
 							event.preventDefault();
 							list.current?.querySelector("button")?.click();
 						}

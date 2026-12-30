@@ -42,7 +42,7 @@ Referenced declarations: [`CodemodeTool`](sandbox/sandbox-types.md#symbol-codemo
 
 Kind: function.
 
-[Source declaration](../../../../packages/codemode/src/declarations.ts#L240).
+[Source declaration](../../../../packages/codemode/src/declarations.ts#L250).
 
 ```ts
 export declare function renderDeclarations(options: RenderDeclarationsOptions): string;
@@ -54,7 +54,7 @@ Referenced declarations: [`RenderDeclarationsOptions`](declarations.md#symbol-re
 
 Kind: function.
 
-[Source declaration](../../../../packages/codemode/src/declarations.ts#L206).
+[Source declaration](../../../../packages/codemode/src/declarations.ts#L216).
 
 ```ts
 export declare function renderToolOutputType(schema: CodemodeJsonSchema | undefined): string;
@@ -66,7 +66,7 @@ Referenced declarations: [`CodemodeJsonSchema`](sandbox/sandbox-types.md#symbol-
 
 Kind: function.
 
-[Source declaration](../../../../packages/codemode/src/declarations.ts#L226).
+[Source declaration](../../../../packages/codemode/src/declarations.ts#L236).
 
 ```ts
 export declare function renderToolSample(tool: Pick<CodemodeTool, "name" | "description" | "inputSchema" | "outputSchema">, options?: {
@@ -80,7 +80,7 @@ Referenced declarations: [`CodemodeTool`](sandbox/sandbox-types.md#symbol-codemo
 
 Kind: function.
 
-[Source declaration](../../../../packages/codemode/src/declarations.ts#L220).
+[Source declaration](../../../../packages/codemode/src/declarations.ts#L230).
 
 ```ts
 export declare function renderToolSignature(tool: Pick<CodemodeTool, "name" | "inputSchema" | "outputSchema">, options?: {
@@ -106,7 +106,7 @@ Referenced declarations: [`CodemodeJsonSchema`](sandbox/sandbox-types.md#symbol-
 
 Kind: function.
 
-[Source declaration](../../../../packages/codemode/src/declarations.ts#L199).
+[Source declaration](../../../../packages/codemode/src/declarations.ts#L209).
 
 ```ts
 export declare function schemaToType(schema: CodemodeJsonSchema, options?: {

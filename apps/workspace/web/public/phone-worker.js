@@ -1,5 +1,6 @@
 // This cache contains public disconnected UI only. Never cache authenticated pages or application data.
 const shellRevision = "development";
+const notificationIcon = "/tome-icon.png";
 const shellPrefix = "tome-phone-shell-";
 const shellCache = `${shellPrefix}${shellRevision}`;
 const shellAssets = new Map([
@@ -98,7 +99,7 @@ self.addEventListener("push", (event) => {
 	event.waitUntil(
 		self.registration.showNotification(notice.title, {
 			tag: notice.tag,
-			icon: "/tome-icon.png",
+			icon: notificationIcon,
 			data: notice.path,
 		}),
 	);

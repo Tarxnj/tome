@@ -58,6 +58,10 @@ Open **Settings → Devices**, paste the invitation within ten minutes and selec
 
 This replaces the command in step 3 above. Choose one enrollment method per host. The single-host certificate setup in [tome Tunnel](relay.md) uses a different connection and cannot join a group.
 
+## Link device sign-outs
+
+After both computers join the group, you can [link two confirmed phone sessions](phone.md#link-sign-outs). Each computer must agree. This lets either computer unpair those sessions and requires the peers to be reachable for fresh checks. It does not grant any of the machine capabilities below.
+
 ## Choose what a linked computer can do
 
 To let your laptop use the mini PC, open **Settings → Devices → Machine map** on the mini PC. Select the laptop and open **Access to this host**. Choose the permissions you need and select **Save access**. The reverse direction has its own settings.

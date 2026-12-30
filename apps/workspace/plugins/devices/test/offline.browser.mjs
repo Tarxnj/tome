@@ -1,24 +1,26 @@
 import assert from "node:assert/strict";
-import { visitPage } from "../../../test/browser/browser-host.mjs";
+import { visitPage, waitForResult } from "../../../test/browser/browser-host.mjs";
 
 export async function checkOfflinePhone(page, paired) {
 	const context = page.context();
-	await page.waitForFunction(async () => {
-		if (!navigator.serviceWorker.controller) return false;
-		const cache = (await caches.keys()).find((name) => name.startsWith("tome-phone-shell-"));
-		return cache && (await (await caches.open(cache)).keys()).length >= 4;
-	});
-	const paths = await page.evaluate(async () => {
-		const caches = await window.caches.keys();
-		const owned = caches.filter((name) => name.startsWith("tome-phone-shell-"));
-		const endpoints = [];
-		for (const name of owned) {
-			const cache = await window.caches.open(name);
-			for (const request of await cache.keys()) endpoints.push(new URL(request.url).pathname);
-		}
-		return endpoints.sort();
-	});
-	assert.deepEqual(paths, ["/offline.css", "/offline.html", "/offline.js", "/tome-icon.png"]);
+	const expected = ["/offline.css", "/offline.html", "/offline.js", "/tome-icon.png"];
+	// Await each cache read. A promise itself satisfies the browser's synchronous polling check.
+	const paths = await waitForResult("the activated phone worker and its offline files", () =>
+		page.evaluate(async (count) => {
+			const worker = navigator.serviceWorker.controller;
+			if (worker?.state !== "activated") return;
+			const active = await navigator.serviceWorker.getRegistration();
+			if (active?.active !== worker || active.installing || active.waiting) return;
+			const endpoints = [];
+			for (const name of await caches.keys()) {
+				if (!name.startsWith("tome-phone-shell-")) continue;
+				const cache = await caches.open(name);
+				for (const request of await cache.keys()) endpoints.push(new URL(request.url).pathname);
+			}
+			if (endpoints.length >= count) return endpoints.sort();
+		}, expected.length),
+	);
+	assert.deepEqual(paths, expected);
 	const original = page.url();
 	await context.setOffline(true);
 	try {

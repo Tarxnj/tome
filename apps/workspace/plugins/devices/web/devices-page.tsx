@@ -8,6 +8,7 @@ import {
 	type PairedDevice,
 	type PairingCode,
 	type TailscaleAction,
+	type SignOutAction,
 } from "@tome/shared";
 import { Type } from "typebox";
 import { TailscalePanel } from "./tailscale-panel";
@@ -18,6 +19,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { SmartPhone01Icon, UserGroupIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { SignOutLinks } from "./sign-out-links";
 import { PairPhone } from "./pair-phone";
 import { BackgroundSettings } from "../../installation/web/background-settings";
 import { Fold } from "@/components/ui/settings-rows";
@@ -181,7 +183,19 @@ export function DevicesPage({ peers }: { peers: A2aPeerConfig[] }) {
 		});
 	}
 
+	const links = settings.data?.signOutLinks ?? [];
+	const changeLinks = (body: SignOutAction) =>
+		act(async () => {
+			try {
+				await requestJson("/api/devices/sign-outs", { method: "POST", body: JSON.stringify(body) });
+			} finally {
+				await qc.invalidateQueries({ queryKey: ["devices"] });
+			}
+		});
 	function deviceRow(device: PairedDevice) {
+		const related = links.filter((row) => row.session === device.id && row.state !== "ending");
+		const linked = related.some((row) => row.state !== "offered");
+		const canLink = !!settings.data?.tunnel?.machines;
 		return (
 			<div key={device.id} className="flex flex-wrap items-center gap-3 p-4">
 				<HugeiconsIcon icon={SmartPhone01Icon} size={20} className="shrink-0 text-muted-foreground" />
@@ -217,13 +231,24 @@ export function DevicesPage({ peers }: { peers: A2aPeerConfig[] }) {
 					size="sm"
 					onClick={() =>
 						void act(async () => {
+							if (linked && !window.confirm(t("Unpair this device on all linked computers?"))) return;
 							await requestJson(`/api/devices/${device.id}`, { method: "DELETE" });
 							await qc.invalidateQueries({ queryKey: ["devices"] });
 						})
 					}
 				>
-					{t("Revoke")}
+					{linked ? t("Revoke on linked computers") : t("Revoke")}
 				</Button>
+				{!device.pending && (canLink || related.length > 0) && (
+					<SignOutLinks
+						key={related.filter((row) => row.state === "linked").length}
+						device={device.id}
+						links={related}
+						enabled={canLink}
+						busy={busy}
+						submit={changeLinks}
+					/>
+				)}
 			</div>
 		);
 	}
@@ -506,6 +531,25 @@ export function DevicesPage({ peers }: { peers: A2aPeerConfig[] }) {
 							peers={peers}
 							network={settings.data.tunnel?.machines ?? false}
 						/>
+						{links.some((row) => row.state === "ending") && (
+							<div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground" role="status">
+								<span>
+									{t("Sign-out pending on {machine}", {
+										machine: [
+											...new Set(links.filter((row) => row.state === "ending").map((row) => row.address)),
+										].join(", "),
+									})}
+								</span>
+								<Button
+									variant="outline"
+									size="sm"
+									disabled={busy}
+									onClick={() => void changeLinks({ action: "retry" })}
+								>
+									{t("Try again")}
+								</Button>
+							</div>
+						)}
 						{confirmed.length > 0 && (
 							<PageSection title={t("Paired devices")}>
 								<PageRows>{confirmed.map(deviceRow)}</PageRows>

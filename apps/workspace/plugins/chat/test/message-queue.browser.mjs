@@ -417,6 +417,18 @@ export async function checkMessageQueue(browser) {
 			await input.press("Enter");
 			const queue = page.getByRole("region", { name: "Waiting messages", exact: true });
 			await queue.getByText(extra, { exact: true }).waitFor();
+			await page.setViewportSize({ width: 320, height: 410 });
+			await input.fill(extra);
+			const picker = page.getByRole("button", { name: /^Choose model/ });
+			assert.ok(
+				await picker.evaluate((button) => button.getBoundingClientRect().bottom <= window.innerHeight),
+				"Keep the model picker on screen above the keyboard with a queued message and a long draft.",
+			);
+			assert.ok((await page.getByRole("region", { name: "Conversation history" }).boundingBox())?.height);
+			await page.setViewportSize({ width: 320, height: 300 });
+			await picker.click({ trial: true });
+			await input.fill("");
+			await page.setViewportSize({ width: 320, height: 640 });
 			await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
 			await input.press("Escape");
 			const recover = page.getByRole("region", { name: "Unsent messages" });

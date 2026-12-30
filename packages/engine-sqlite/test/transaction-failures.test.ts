@@ -108,6 +108,49 @@ it.each(["registration", "result", "wake"])("recovers an unsaved child wait %s",
 	}
 });
 
+it("recovers an activity after the database refused its child waiter", async () => {
+	const db = await openNodeSqliteDatabase(":memory:");
+	const errors: unknown[] = [];
+	const engine = await SqliteDurableEngine.open(db, {
+		ownsDb: true,
+		hostTimers: false,
+		concurrency: 1,
+		onError: (error) => errors.push(error),
+	});
+	const saved = vi.fn(async () => "saved");
+	try {
+		engine.register({
+			workflows: [
+				{ name: "watch", run: (wf) => wf.step("start", "watch", null) },
+				{ name: "save", run: (wf) => wf.step("write", "save", null) },
+			],
+			activities: {
+				save: saved,
+				async watch(_, ctx) {
+					const child = await expectCapability(ctx, "startChild").startChild("work", { ...job, runId: "child" });
+					return child.result();
+				},
+			},
+		});
+		await db.exec(`CREATE TRIGGER refuse BEFORE INSERT ON tome_engine_waiters
+			WHEN (SELECT lease_epoch FROM tome_engine_runs WHERE run_id=NEW.waiter_run_id)=1
+			BEGIN SELECT RAISE(IGNORE); END`);
+		await engine.startRun({ ...job, workflow: "watch" });
+		await engine.drive({ signal: AbortSignal.timeout(5000) });
+		expect(errors).toMatchObject([
+			{ name: "EngineInfrastructureError", message: "Could not register activity child wait" },
+		]);
+		expect(await engine.getRun(job.runId)).toEqual({
+			status: "completed",
+			value: { status: "completed", value: "saved" },
+		});
+		expect(saved).toHaveBeenCalledOnce();
+		expect(await db.all("SELECT * FROM tome_engine_waiters")).toEqual([]);
+	} finally {
+		await engine.close();
+	}
+});
+
 it("distinguishes a refused admission from a previously accepted run", async () => {
 	const db = await openNodeSqliteDatabase(":memory:");
 	const beforeStart = vi.fn();

@@ -82,6 +82,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
 		for (const arg of args) {
 			if (arg === "--out") {
 				outPath = nextFlagValue(args, arg);
+				if (outPath === "") throw new Error("Missing value for --out");
 			} else if (arg === "--format") {
 				const value = nextFlagValue(args, arg);
 				if (value !== "json" && value !== "jsonl") throw new Error(`Invalid format "${value}" (use json or jsonl)`);
@@ -117,7 +118,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
 					format === "jsonl"
 						? serializeStoreArchiveJsonl(archive)
 						: `${serializeStoreArchive(archive, { pretty })}\n`;
-				if (outPath) {
+				if (outPath !== undefined) {
 					await writeFile(resolve(outPath), payload, { encoding: "utf8", mode: 0o600, flag: "wx" });
 					process.stdout.write(
 						`${JSON.stringify({ out: resolve(outPath), conversations: archive.conversations.length, checksum: archive.checksum })}\n`,

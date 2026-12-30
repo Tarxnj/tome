@@ -147,6 +147,26 @@ it.each(["TOME_SHARING", "TOME_REMOTE_TASKS"])("requires an HTTPS origin before 
 		vi.unstubAllEnvs();
 	}
 });
+
+it.each([
+	["invalid", "0"],
+	["-1", "0"],
+	["1.5", "0"],
+	["65536", "0"],
+	["4189", "4189"],
+])("rejects TOME_PHONE_PORT=%s with --port %s before opening the workspace", async (phonePort, hostPort) => {
+	const dir = await mkdtemp(join(tmpdir(), "tome-phone-port-"));
+	try {
+		vi.stubEnv("TOME_PHONE_ORIGIN", "https://phone.example");
+		vi.stubEnv("TOME_PHONE_PORT", phonePort);
+		await expect.soft(runCli(["--port", hostPort, "--data-dir", dir])).rejects.toThrow("TOME_PHONE_PORT");
+		expect(await readdir(dir)).toEqual([]);
+	} finally {
+		vi.unstubAllEnvs();
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
 it("lists the server, chat and backup commands without launching a host", async () => {
 	const output = vi.spyOn(process.stdout, "write").mockReturnValue(true);
 	try {

@@ -28,7 +28,7 @@ export type NetworkMember = Static<typeof Member>;
 export interface MachineNetwork {
 	list(): Promise<NetworkMember[]>;
 	/** Pass the access ID from list() to reject a destination that has since re-enrolled. */
-	call(id: string, input: unknown, expectedAccessId?: string): Promise<unknown>;
+	call(id: string, input: unknown, expectedAccessId?: string, signal?: AbortSignal): Promise<unknown>;
 	/** Verify a gateway request and return the calling enrollment's local access ID. */
 	caller(header: string | undefined): string | undefined;
 	authorizes(header: string | undefined): boolean;
@@ -133,7 +133,7 @@ export function machineNetwork(grant: RelayGrant, ca?: Buffer): MachineNetwork {
 		if (!header || !id) return;
 		return timingSafeEqual(Buffer.from(header), Buffer.from(proof(key, id))) ? id : undefined;
 	}
-	function send(path: string, body?: string, expectedAccessId?: string): Promise<unknown> {
+	function send(path: string, body?: string, expectedAccessId?: string, signal?: AbortSignal): Promise<unknown> {
 		return new Promise((resolve, reject) => {
 			const headers: Record<string, string> = {
 				authorization: `Bearer ${grant.token}`,
@@ -143,7 +143,12 @@ export function machineNetwork(grant: RelayGrant, ca?: Buffer): MachineNetwork {
 			if (body) headers["content-length"] = String(Buffer.byteLength(body));
 			const req = request(
 				base + path,
-				{ ca, method: body ? "POST" : "GET", headers, signal: AbortSignal.timeout(32000) },
+				{
+					ca,
+					method: body ? "POST" : "GET",
+					headers,
+					signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(32000)]) : AbortSignal.timeout(32000),
+				},
 				(res) => {
 					const chunks: Buffer[] = [];
 					let bytes = 0;
@@ -173,9 +178,9 @@ export function machineNetwork(grant: RelayGrant, ca?: Buffer): MachineNetwork {
 			if (!Check(Members, items)) throw new Error("Invalid machine directory.");
 			return items;
 		},
-		async call(id, input, expectedAccessId) {
+		async call(id, input, expectedAccessId, signal) {
 			if (!/^[a-z0-9][a-z0-9.-]*[a-z0-9]$/.test(id)) throw new Error("Invalid machine.");
-			return send(`/${id}`, JSON.stringify(input), expectedAccessId);
+			return send(`/${id}`, JSON.stringify(input), expectedAccessId, signal);
 		},
 		caller,
 		authorizes: (header) => caller(header) !== undefined,

@@ -8,7 +8,7 @@ Source: [`packages/browser/src/voice.ts`](../../../../packages/browser/src/voice
 
 Kind: interface.
 
-[Source declaration](../../../../packages/browser/src/voice.ts#L238).
+[Source declaration](../../../../packages/browser/src/voice.ts#L250).
 
 ```ts
 export interface VoiceCall {
@@ -28,11 +28,11 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `setMuted` | [Source](../../../../packages/browser/src/voice.ts#L239) |
-| `finishUtterance` | [Source](../../../../packages/browser/src/voice.ts#L241) |
-| `speak` | [Source](../../../../packages/browser/src/voice.ts#L243) |
-| `interrupt` | [Source](../../../../packages/browser/src/voice.ts#L244) |
-| `close` | [Source](../../../../packages/browser/src/voice.ts#L245) |
+| `setMuted` | [Source](../../../../packages/browser/src/voice.ts#L251) |
+| `finishUtterance` | [Source](../../../../packages/browser/src/voice.ts#L253) |
+| `speak` | [Source](../../../../packages/browser/src/voice.ts#L255) |
+| `interrupt` | [Source](../../../../packages/browser/src/voice.ts#L256) |
+| `close` | [Source](../../../../packages/browser/src/voice.ts#L257) |
 
 ## Symbol `hasBrowserRecognition`
 
@@ -48,7 +48,7 @@ export declare function hasBrowserRecognition(): boolean;
 
 Kind: function.
 
-[Source declaration](../../../../packages/browser/src/voice.ts#L249).
+[Source declaration](../../../../packages/browser/src/voice.ts#L261).
 
 ```ts
 export declare function openVoiceCall(options: {

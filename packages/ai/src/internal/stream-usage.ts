@@ -1,3 +1,4 @@
+import { isRecord } from "./is-record.ts";
 import { calculateCost, isTokenCount, tokenCount, usageFromTokens, type TokenCounts } from "./usage.ts";
 import type { AnyModel, Usage } from "../types.ts";
 
@@ -26,4 +27,23 @@ export function streamUsage(model: AnyModel, previous: Usage, counts: TokenCount
 	const usage = usageFromTokens(counts, total);
 	calculateCost(model, usage);
 	return usage;
+}
+
+export function responsesUsage(value: unknown): Usage | undefined {
+	if (!isRecord(value)) return;
+	const input = isRecord(value.input_tokens_details) ? value.input_tokens_details : undefined;
+	const output = isRecord(value.output_tokens_details) ? value.output_tokens_details : undefined;
+	const read = tokenCount(input?.cached_tokens);
+	const rawWrite = input?.cache_write_tokens;
+	const write = tokenCount(typeof rawWrite === "string" && /^\d+$/.test(rawWrite) ? Number(rawWrite) : rawWrite);
+	return usageFromTokens(
+		{
+			input: Math.max(0, tokenCount(value.input_tokens) - read - write),
+			output: tokenCount(value.output_tokens),
+			cacheRead: read,
+			cacheWrite: write,
+			reasoning: tokenCount(output?.reasoning_tokens),
+		},
+		value.total_tokens,
+	);
 }

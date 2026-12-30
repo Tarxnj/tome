@@ -4,5 +4,7 @@ export {
 	PluginService,
 	type ActivePlugin,
 	type PluginReplacement,
+	PluginReloadError,
+	type PluginReloadOptions,
 	type PluginHandlers,
 } from "./host/index.ts";

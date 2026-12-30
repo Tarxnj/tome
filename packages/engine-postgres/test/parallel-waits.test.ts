@@ -88,7 +88,8 @@ it("discards a detached timer and prevents new operations using an expired workf
 it("keeps a signal arriving at its deadline available for a later subscription", async () => {
 	await withDatabase(async (db) => {
 		const client = await PostgresDurableEngine.open(db, { ...options, worker: false, now: () => 400 });
-		const worker = await PostgresDurableEngine.open(db, { ...options, now: () => 401 });
+		let now = 399;
+		const worker = await PostgresDurableEngine.open(db, { ...options, now: () => now });
 		const target = { signal: "done", key: "one" };
 		try {
 			client.register({
@@ -118,6 +119,9 @@ it("keeps a signal arriving at its deadline available for a later subscription",
 				],
 				activities: {},
 			});
+			await expect.poll(() => worker.getRunRecord(task.runId)).toMatchObject({ status: "suspended", wakeAt: 400 });
+			now = 401;
+			await worker.drive();
 			expect(await worker.waitForRun(task.runId, AbortSignal.timeout(3000))).toMatchObject({
 				status: "completed",
 				value: [{ kind: "timeout" }, { kind: "signal", value: "saved" }],

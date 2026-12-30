@@ -1,4 +1,18 @@
 export default {
+	"No more computers to link.": "Keine weiteren Computer zum Verknüpfen.",
+	"Link sign-outs": "Abmeldungen verknüpfen",
+	"Linked to {machine}": "Mit {machine} verknüpft",
+	"Cancel offer": "Angebot zurückziehen",
+	"Link with computer": "Mit Computer verknüpfen",
+	"Offer link": "Verknüpfung anbieten",
+	"Accept link for {name}": "Verknüpfung für {name} annehmen",
+	"Signing out on one computer unpairs these sessions everywhere they’re linked. All linked computers must be online. Chats and permissions stay separate.":
+		"Eine Abmeldung beendet alle verknüpften Sitzungen. Alle verknüpften Computer müssen online sein. Chats und Rechte bleiben getrennt.",
+	"Offer your device name for ten minutes. Accept in Devices on {machine}.":
+		"Dein Gerätename wird zehn Minuten lang angezeigt. Nimm das Angebot auf {machine} unter „Geräte“ an.",
+	"Revoke on linked computers": "Auf verknüpften Computern widerrufen",
+	"Unpair this device on all linked computers?": "Dieses Gerät auf allen verknüpften Computern entkoppeln?",
+	"Sign-out pending on {machine}": "Abmeldung auf {machine} ausstehend",
 	"Open Devices on {machine} to grant this computer access.":
 		"Öffne auf {machine} die Seite Geräte, um diesem Computer Zugriff zu gewähren.",
 	"Resume transfer to {machine}": "Übertragung nach {machine} fortsetzen",

@@ -4,7 +4,7 @@ import { startServer, waitFor } from "../../../test/host/fixtures/test-server.js
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("reads a redirected page, releases the unused response, and preserves readable line breaks", async () => {
+it("reads a redirected page, releases the unused response, and decodes readable text once", async () => {
 	const { server, faux } = await startServer();
 	const agentId = "agent-tome";
 	await server.db.updateAgent(agentId, { enabledTools: ["web_fetch"] });
@@ -18,9 +18,12 @@ it("reads a redirected page, releases the unused response, and preserves readabl
 				headers: { location: "/report" },
 			});
 		if (path === "/report")
-			return new Response("<style>hidden</style><p>First<br>Second &amp; third</p><script>hidden</script>", {
-				headers: { "content-type": "TEXT/HTML; charset=utf-8" },
-			});
+			return new Response(
+				"<style>hidden</style><p>First<br>Second &amp; third</p><p>Escape &lt; as &amp;lt;</p><script>hidden</script>",
+				{
+					headers: { "content-type": "TEXT/HTML; charset=utf-8" },
+				},
+			);
 		if (path === "/empty") return new Response(null, { status: 204 });
 		if (path === "/moved") return new Response(null, { status: 301 });
 		return new Response("Try later", { status: 503 });
@@ -42,6 +45,7 @@ it("reads a redirected page, releases the unused response, and preserves readabl
 	expect(http.mock.calls.map(([url]) => new URL(url).pathname)).toEqual(["/home", "/report"]);
 	expect(cancelled).toHaveBeenCalledOnce();
 	expect(report?.result).toContain("First\nSecond & third");
+	expect(report?.result).toContain("Escape < as &lt;");
 	expect(report?.result).not.toContain("hidden");
 	expect((await run("empty"))?.result).toContain("empty response");
 	expect((await run("moved"))?.result).toContain("no Location");

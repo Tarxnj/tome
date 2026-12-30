@@ -104,6 +104,27 @@ it.skipIf(!supported).each(tmux ? [true, false] : [true])(
 	},
 );
 
+it.skipIf(!supported).each(tmux ? [true, false] : [true])(
+	"matches a program response that includes the interactive input after its echo (service %s)",
+	async (forceService) => {
+		const { exchange, close } = await fixture(forceService);
+		try {
+			const results = await exchange(
+				call("prompt", {
+					action: "open",
+					command: `printf 'ASK_%s\\n' ready; read -r answer; printf 'COLOR_%s\\n' "$answer"`,
+					pattern: "ASK_ready",
+				}),
+				call("answer", { action: "send", text: "blue", key: "Enter", pattern: "COLOR_blue", timeoutMs: 2000 }),
+			);
+			expect(results.get("answer")).toContain("COLOR_blue");
+			expect(results.get("answer")).not.toMatch(/timed out/i);
+		} finally {
+			await close();
+		}
+	},
+);
+
 it("rejects a terminal action if the owner disables it while loading approval rules", async () => {
 	const { server, faux } = await startServer();
 	const agentId = "agent-tome";
@@ -171,6 +192,58 @@ it.skipIf(!supported).each(tmux ? [true, false] : [true])(
 		}
 	},
 );
+
+function screen(text: string, foreground: "shell" | "program" = "shell") {
+	return {
+		cursor: { instance: "shell", offset: text.length, digest: text },
+		skipped: 0,
+		reset: false,
+		foreground,
+		columns: 110,
+		rows: 32,
+		text,
+	};
+}
+
+it.skipIf(!supported)("waits past a stable input echo while the foreground report catches up", async () => {
+	const { exchange, close } = await fixture();
+	const command = "sleep 1; echo ready";
+	const send = vi.spyOn(TerminalSessions.prototype, "send").mockResolvedValue(undefined);
+	const observe = vi
+		.spyOn(TerminalSessions.prototype, "observe")
+		.mockResolvedValueOnce(screen(""))
+		.mockResolvedValueOnce(screen(command))
+		.mockResolvedValueOnce(screen(command))
+		.mockResolvedValueOnce(screen(command, "program"))
+		.mockResolvedValue(screen(`${command}\nready\n$`));
+	try {
+		const results = await exchange(call("run", { action: "send", command, waitFor: "shell" }));
+		expect(results.get("run")).toContain("\nready\n");
+		expect(results.get("run")).not.toMatch(/timed out/i);
+	} finally {
+		observe.mockRestore();
+		send.mockRestore();
+		await close();
+	}
+});
+
+it.skipIf(!supported)("waits for stable output when the shell rewrites a line at the same offset", async () => {
+	const { exchange, close } = await fixture();
+	const observe = vi
+		.spyOn(TerminalSessions.prototype, "observe")
+		.mockResolvedValueOnce(screen("25%"))
+		.mockResolvedValueOnce(screen("50%"))
+		.mockResolvedValue(screen("OK!"));
+	try {
+		const results = await exchange(call("stable", { action: "wait", waitFor: "shell", timeoutMs: 5000 }));
+		expect(results.get("stable")).toContain("OK!");
+		expect(results.get("stable")).not.toMatch(/timed out/i);
+		expect(observe).toHaveBeenCalledTimes(4);
+	} finally {
+		observe.mockRestore();
+		await close();
+	}
+});
 
 it.skipIf(!supported)("rejects invalid waits before opening or typing into a shell", async () => {
 	const { session, exchange, close } = await fixture();

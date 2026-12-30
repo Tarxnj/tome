@@ -44,7 +44,7 @@ Kind: type.
 
 ```ts
 export type ExportConversationStoreOptions = {
-	/** Specific conversation IDs to export. When omitted, exports every conversation in the store. */
+	/** Export these conversations and their ancestors. Omit for all conversations or pass an empty array for none. */
 	readonly conversationIds?: readonly ConversationId[];
 	/** Additional state namespaces to include alongside those discovered via `listStateNamespaces`. */
 	readonly stateNamespaces?: readonly string[];
@@ -147,7 +147,7 @@ Referenced declarations: [`ConversationStore`](conversation-store.md#symbol-conv
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/archive.ts#L340).
+[Source declaration](../../../../../packages/agent/src/store/archive.ts#L342).
 
 ```ts
 export declare function importConversationStore(store: ConversationStore, source: TomeStoreArchiveV1, { verifyChecksum, idempotencyPrefix }?: ImportConversationStoreOptions): Promise<ImportConversationStoreResult>;
@@ -159,7 +159,7 @@ Referenced declarations: [`ConversationStore`](conversation-store.md#symbol-conv
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/archive.ts#L237).
+[Source declaration](../../../../../packages/agent/src/store/archive.ts#L238).
 
 ```ts
 export declare function parseStoreArchive(text: string): TomeStoreArchiveV1;
@@ -171,7 +171,7 @@ Referenced declarations: [`TomeStoreArchiveV1`](archive.md#symbol-tomestorearchi
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/archive.ts#L199).
+[Source declaration](../../../../../packages/agent/src/store/archive.ts#L200).
 
 ```ts
 export declare function parseStoreArchiveJsonl(text: string): TomeStoreArchiveV1;
@@ -183,7 +183,7 @@ Referenced declarations: [`TomeStoreArchiveV1`](archive.md#symbol-tomestorearchi
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/archive.ts#L177).
+[Source declaration](../../../../../packages/agent/src/store/archive.ts#L178).
 
 ```ts
 export declare function serializeStoreArchive(archive: TomeStoreArchiveV1, options?: {
@@ -197,7 +197,7 @@ Referenced declarations: [`TomeStoreArchiveV1`](archive.md#symbol-tomestorearchi
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/archive.ts#L182).
+[Source declaration](../../../../../packages/agent/src/store/archive.ts#L183).
 
 ```ts
 export declare function serializeStoreArchiveJsonl(archive: TomeStoreArchiveV1): string;

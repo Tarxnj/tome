@@ -136,6 +136,28 @@ it("lets another local writer finish while a settings save waits for SQLite", as
 	}
 });
 
+it("keeps chats with matching activity times in the same order when filtering", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "tome-chat-order-"));
+	const db = await TomeDb.open(dir);
+	try {
+		await db.sqlite.exec(`
+			INSERT INTO tome_app_channels(id,runtime_conversation_id,agent_id,profile_id,name,search_text,pinned,last_message_at,created_at,updated_at)
+			VALUES
+				('older',1,'agent-tome','agent-tome','Review','review',0,'2026-02-01','2026-01-02','2026-02-03'),
+				('newer',2,'agent-tome','agent-tome','Review','review',0,NULL,'2026-02-01','2026-02-01'),
+				('pinned',3,'agent-tome','agent-tome','Review','review',1,NULL,'2026-01-01','2026-01-01'),
+				('latest',4,'agent-tome','agent-tome','Review','review',0,'2026-02-02','2026-02-02','2026-02-02');
+		`);
+		for (const filter of [{}, { agentId: DEFAULT_AGENT_ID }, { search: "Review" }]) {
+			const chats = await db.listChannels(filter);
+			expect(chats.map((chat) => chat.id)).toEqual(["pinned", "latest", "newer", "older"]);
+		}
+	} finally {
+		await db.close();
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
 it("backfills chat search on upgrade and preserves subsequent edits across restarts", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "tome-chat-search-"));
 	let db = await TomeDb.open(dir);

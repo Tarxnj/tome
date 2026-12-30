@@ -135,7 +135,7 @@ Open **Settings → Devices** on the host. Scan the QR code with your phone came
 2. Enter the eight digits. Keep **My phone** or choose a name you will recognize. A code expires after five minutes, five incorrect entries, or the first successful pairing. A new code replaces the old one. **Cancel code** invalidates the displayed code. During pairing, the desktop checks for completion and lists the new device automatically.
 3. On the phone, open **Open navigation → Settings → Devices → Turn on notifications** and allow the system request. iPhone Home Screen web apps support Web Push on iOS 16.4 and later. [WebKit’s iOS push guide](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)
 
-A pending approval can now notify this device. Tap the notification to open the conversation. A tap opens the work for review. Choose an approval action inside the chat. The lock screen receives a generic title. Message contents and proposed tool arguments stay in the workspace.
+A pending approval can now notify this device. The installed web app includes its notification icon, so the phone can display the alert without contacting your host for an image. Tap the notification to open the conversation, then review the request and choose an action in the chat. The lock screen receives a generic title. Message contents and proposed tool arguments stay in the workspace.
 
 If you reinstall the host at the same address, pair your phone again and turn on notifications. tome replaces the browser subscription if the new host uses a different notification key.
 
@@ -173,6 +173,19 @@ By default a paired phone can use your chats, files and tools. Pair only a devic
 4. Choose **Remove administration** on the computer to end these extra permissions. The phone keeps ordinary access and loses access to the live worker view. This does not undo completed actions or cancel work already accepted. Choose **Revoke** to end pairing.
 
 Pairing, owner accounts, installing executable plugins, built-in service switches, credential storage, recovery, host maintenance and network setup still require the computer. A device cannot grant itself administration.
+
+## Link sign-outs
+
+If you paired a device separately with two computers in one [machine group](machines.md#link-two-computers), you can end those sessions together. Leave them independent if you often use one computer while the other is asleep. For one computer and one phone, ordinary pairing is enough.
+
+1. On the first computer, open **Settings → Devices → Paired devices**. Under the confirmed device, choose **Link sign-outs** and select the other computer.
+2. Choose **Offer link**. Only that computer can see this device name and accept the offer for ten minutes. You can still choose **Cancel offer**.
+3. On the other computer, open **Link sign-outs** for the corresponding paired device, select the first computer and choose **Accept link** for the displayed name. Check the computer names on both sides.
+4. Use **Revoke on linked computers** on a computer or **Unpair this device** on the phone. Unpairing also ends sessions linked through another computer. To separate them again, revoke and pair the devices afresh.
+
+This shares the ability to end those sessions. Each computer keeps its own account, files, history and permissions. Ordinary Tailscale pairing, an SSH alias and a guest invitation do not enroll a machine or link sessions.
+
+If a linked computer is unreachable, the phone pauses access while keeping its sign-in. Local revocation still works. When delivery is pending, leave the host running or choose **Try again**. Once the computers reconnect, tome rechecks the linked sessions before allowing access. A new enrollment at an old address cannot confirm the previous link.
 
 ## Remove a device
 

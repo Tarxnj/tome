@@ -147,7 +147,7 @@ export async function openJobs<C extends JobContract>(db: SqliteDatabase, contra
 		async function receive() {
 			while (true) {
 				signal.throwIfAborted();
-				const item = await store.take(lease, (body) => decode<C["input"]>(contract.input, body));
+				const item = await store.take(lease, (body) => decode<C["input"]>(contract.input, body), signal);
 				if (item === null) controller.abort();
 				signal.throwIfAborted();
 				if (item) return item.value;
@@ -165,13 +165,14 @@ export async function openJobs<C extends JobContract>(db: SqliteDatabase, contra
 				request: decode<C["request"]>(contract.request, lease.request),
 				async report(value) {
 					signal.throwIfAborted();
-					if (!(await store.report(lease, encode(contract.progress, value)))) controller.abort();
+					if (!(await store.report(lease, encode(contract.progress, value), signal))) controller.abort();
 					signal.throwIfAborted();
 				},
 			});
 			signal.throwIfAborted();
 			const output = encode(contract.result, result);
 			await store.finish(lease, "completed", output, async (tx) => {
+				signal.throwIfAborted();
 				await finish?.(tx, { id, attempt, result: decode<C["result"]>(contract.result, output) });
 				signal.throwIfAborted();
 			});
@@ -218,7 +219,7 @@ export async function openJobs<C extends JobContract>(db: SqliteDatabase, contra
 		/** Claim one intent. A lost lease fences late writes. Only an explicit retry can repeat interrupted work. */
 		async runNext(run: JobWorker<C>["run"], finish?: JobWorker<C>["finish"], stop?: AbortSignal) {
 			stop?.throwIfAborted();
-			const lease = await store.claim();
+			const lease = await store.claim(stop);
 			if (!lease) return false;
 			await execute(lease, run, finish, stop);
 			return true;
@@ -231,7 +232,7 @@ export async function openJobs<C extends JobContract>(db: SqliteDatabase, contra
 			let wake: AbortController | undefined;
 			try {
 				while (!signal.aborted) {
-					const lease = pending.size < concurrency && (await store.claim());
+					const lease = pending.size < concurrency && (await store.claim(signal));
 					if (lease) {
 						const task = execute(lease, worker.run, worker.finish, signal)
 							.catch(async (error) => {
@@ -252,6 +253,8 @@ export async function openJobs<C extends JobContract>(db: SqliteDatabase, contra
 					});
 				}
 				pool.signal.throwIfAborted();
+			} catch (error) {
+				if (!worker.signal.aborted || error !== worker.signal.reason) throw error;
 			} finally {
 				pool.abort();
 				await Promise.all(pending);

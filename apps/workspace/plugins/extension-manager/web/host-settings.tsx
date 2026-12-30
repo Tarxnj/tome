@@ -40,7 +40,9 @@ function OptionalFeatures({ navigate }: { navigate: Navigate }) {
 		<section className="space-y-2" aria-label={t("Host plugins")}>
 			<h2 className="font-semibold">{t("Host plugins")}</h2>
 			<p className="text-sm text-muted-foreground">
-				{t("Changes apply to all devices. Wait for agents to finish before changing Git, live preview or skills.")}
+				{t(
+					"Changes apply to all devices. Wait for agents to finish before changing Git, Notes, live preview or skills.",
+				)}
 			</p>
 			<div className="divide-y divide-border rounded-2xl border border-border bg-card px-4">
 				{features.data.map(({ name, title, enabled }) => (

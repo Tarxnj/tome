@@ -107,8 +107,8 @@ export default {
 	Available: "Disponible",
 	"Build failed": "Error de compilación",
 	"Built-in": "Integrado",
-	"Changes apply to all devices. Wait for agents to finish before changing Git, live preview or skills.":
-		"Los cambios afectan a todos los dispositivos. Espera a que terminen los agentes antes de cambiar Git, la vista previa en vivo o las habilidades.",
+	"Changes apply to all devices. Wait for agents to finish before changing Git, Notes, live preview or skills.":
+		"Los cambios afectan a todos los dispositivos. Espera a que terminen los agentes antes de cambiar Git, las notas, la vista previa en vivo o las habilidades.",
 	"Chat card": "Tarjeta de chat",
 	"Choose an HTML file up to 1 MiB.": "Elige un archivo HTML de hasta 1 MiB.",
 	"Choose how tool results appear on this device. Turning off a view keeps the tools and their history.":

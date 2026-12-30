@@ -69,6 +69,8 @@ Clear either checkbox to withdraw that permission. Changing the assigned role cl
 
 To manage a team, use **Groups** to name it and select members. In **Roles**, add a role at the same scope. New links can enroll people in this group. Expired guests leave the selection. Deleting the group closes its links and releases unclaimed names. People who joined keep any access they hold separately.
 
+Open a person in **Share** or choose **Effective access** under **Roles**. The owner can see what this person may do in the current chat and which direct roles, group memberships, links and limits apply. For a specific shared item, select it under **Roles** to check its actual read or edit permission. Selecting **Viewer** adds a role. If another grant still allows editing, the panel explains why. Remove that grant or set a viewer limit before you rely on read-only access.
+
 Removing an extra role preserves independent grants. A block takes precedence. Access limits, including project limits and viewer restrictions under **People and groups**, can narrow a role. Plugin roles appear while their plugin is available.
 
 **Close link** prevents new joins. **Withdraw access** also removes the grants and group membership issued by that link. An independent role or a separate group can still grant access. To end a person’s entire session, remove them from the original chat.

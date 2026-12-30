@@ -449,6 +449,30 @@ it("expires presence immediately on an audience change and blocks delivery to a 
 	expect((await owner({ tab: desk }).then(json)).text).toBe("");
 });
 
+it("refreshes a live document when a participant gains or loses editing without losing posting", async () => {
+	const { host, chat, id, notes, invite } = await open();
+	const guest = await invite("Sam", "viewer");
+	await json(await notes({ action: "access", id, revision: 1, access: "edit" }));
+	const role = async (role: string) => {
+		const request = send({ subject: { kind: "member", id: guest.member }, target: { scope: "conversation" }, role });
+		await json(await host.call(`/api/channels/${chat.id}/sharing/management/roles`, { ...request, method: "PUT" }));
+	};
+	const tab = randomUUID();
+	await role("participant");
+	const first = await json(await guest.post({ tab }));
+	expect(first.access).toBe("read");
+	await role("editor");
+	expect((await guest.post({ tab, version: 0, token: first.token })).status).toBe(409);
+	const editor = await json(await guest.post({ tab }));
+	expect(editor.access).toBe("edit");
+	const saved = await json(await guest.post({ tab, version: 0, token: editor.token, updates: [add(0, "Draft")] }));
+	await role("participant");
+	const poll = { tab, version: saved.version, token: saved.token };
+	expect((await guest.post(poll)).status).toBe(409);
+	expect((await guest.post({ ...poll, updates: [add(5, "!")] })).status).toBe(403);
+	expect(await json(await guest.post({ tab }))).toMatchObject({ access: "read", text: "Draft" });
+});
+
 it("adds documents to an existing notebook without consuming a revision on failure", async () => {
 	const { id, notes, owner } = await open();
 	const more = (revision: number) =>

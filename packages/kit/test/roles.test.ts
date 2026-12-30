@@ -8,6 +8,7 @@ import {
 	roleAssignments,
 	rolePolicy,
 	resolveRoles,
+	explainRoles,
 	type RoleAssignment,
 } from "../src/host/permissions.ts";
 
@@ -42,6 +43,29 @@ const grant: RoleAssignment = {
 };
 const resolve = (resource: string, assignments: readonly RoleAssignment[], groups: string[] = []) =>
 	resolveRoles({ policy, workspace: "one", member: "maya", resource, resources, assignments, groups });
+
+it("explains only relevant grants along the same path as enforcement, including the rule that blocked it", () => {
+	const rule: RoleAssignment = {
+		...grant,
+		subject: { kind: "group", id: "critics" },
+		resource: "document",
+		kind: "block",
+		id: "denied",
+	};
+	const options = {
+		policy,
+		workspace: "one",
+		member: "maya",
+		resource: "document",
+		resources,
+		assignments: [grant, rule],
+	};
+	expect(explainRoles(options)).toEqual({ access: resolveRoles(options), matched: [grant] });
+	const blocked = { ...options, groups: ["critics"] };
+	expect(explainRoles(blocked)).toEqual({ access: resolveRoles(blocked), matched: [grant, rule] });
+	expect(explainRoles({ ...blocked, resource: "private" }).matched).toEqual([]);
+	expect(explainRoles({ ...blocked, resource: "removed" }).matched).toEqual([]);
+});
 
 it("inherits custom plugin permissions and validates the whole role graph", () => {
 	expect(policy.allows("reviews:reviewer", "approve")).toBe(true);

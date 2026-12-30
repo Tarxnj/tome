@@ -1,4 +1,18 @@
 export default {
+	"No more computers to link.": "더 이상 연결할 컴퓨터가 없습니다.",
+	"Link sign-outs": "로그아웃 연동",
+	"Linked to {machine}": "{machine}에 연동됨",
+	"Cancel offer": "연동 제안 취소",
+	"Link with computer": "연동할 컴퓨터",
+	"Offer link": "연동 제안",
+	"Accept link for {name}": "{name} 연동 수락",
+	"Signing out on one computer unpairs these sessions everywhere they’re linked. All linked computers must be online. Chats and permissions stay separate.":
+		"한 컴퓨터에서 로그아웃하면 연동된 모든 세션의 페어링이 해제됩니다. 연동된 모든 컴퓨터가 온라인 상태여야 합니다. 채팅과 권한은 별도로 유지됩니다.",
+	"Offer your device name for ten minutes. Accept in Devices on {machine}.":
+		"10분간 기기 이름을 표시합니다. {machine}의 기기에서 수락하세요.",
+	"Revoke on linked computers": "연동된 컴퓨터에서 해제",
+	"Unpair this device on all linked computers?": "연동된 모든 컴퓨터에서 이 기기의 페어링을 해제할까요?",
+	"Sign-out pending on {machine}": "{machine}에서 로그아웃 대기 중",
 	"Open Devices on {machine} to grant this computer access.":
 		"{machine}에서 기기를 열어 이 컴퓨터에 액세스를 허용하세요.",
 	"Resume transfer to {machine}": "{machine}으로 전송 재개",

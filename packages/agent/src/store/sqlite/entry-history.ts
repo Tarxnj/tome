@@ -22,20 +22,20 @@ export function historySegments(
 	);
 }
 
-// Keep indexed equality bindings stable across page sizes, just like BOUND_LIMIT.
-export function segmentWhere(segments: readonly HistorySegment[]): { sql: string; params: number[] } {
-	const clauses: string[] = [];
-	const params: number[] = [];
-	for (const seg of segments) {
-		if (seg.maxId === null) {
-			clauses.push("(conversation_id = +?)");
-			params.push(seg.id);
-		} else {
-			clauses.push("(conversation_id = +? AND id <= ?)");
-			params.push(seg.id, seg.maxId);
-		}
-	}
-	return { sql: `(${clauses.join(" OR ")})`, params };
+// One binding keeps deep forks below SQLite's expression and parameter limits.
+export function visibleEntries(host: Pick<StoreHost, "prefix">, segments: readonly HistorySegment[]) {
+	const table = `${host.prefix}entries`;
+	if (segments.length === 1)
+		return {
+			sql: `(SELECT * FROM ${table} WHERE conversation_id = +?)`,
+			binding: requireStored(segments[0], "history segment").id,
+		};
+	return {
+		sql: `(SELECT e.* FROM json_each(?) AS segment CROSS JOIN ${table} e
+		      WHERE e.conversation_id = json_extract(segment.value, '$[0]')
+		        AND e.id <= json_extract(segment.value, '$[1]'))`,
+		binding: JSON.stringify(segments.map(({ id, maxId }) => [id, maxId ?? Number.MAX_SAFE_INTEGER])),
+	};
 }
 
 export async function latestHeadTx(
@@ -45,15 +45,15 @@ export async function latestHeadTx(
 	atOrBeforeEntryId?: EntryId,
 ): Promise<(EntryRecord & { readonly head: EntryId }) | undefined> {
 	const segments = await historySegments(host, tx, conversationId);
-	const where = segmentWhere(segments);
-	const params: number[] = [...where.params];
+	const entries = visibleEntries(host, segments);
+	const params: (string | number)[] = [entries.binding];
 	let extra = "head IS NOT NULL";
 	if (atOrBeforeEntryId !== undefined) {
 		extra += " AND id <= ?";
 		params.push(atOrBeforeEntryId);
 	}
 	const row = await tx.get<EntryRow>(
-		`SELECT * FROM ${host.prefix}entries WHERE ${where.sql} AND ${extra} ORDER BY id DESC LIMIT 1`,
+		`SELECT * FROM ${entries.sql} WHERE ${extra} ORDER BY id DESC LIMIT 1`,
 		...params,
 	);
 	if (!row) return;
@@ -68,12 +68,8 @@ export async function getEntry(
 ): Promise<EntryRecord | undefined> {
 	return host.db.readTransaction(async (tx) => {
 		const segments = await historySegments(host, tx, conversationId);
-		const where = segmentWhere(segments);
-		const row = await tx.get<EntryRow>(
-			`SELECT * FROM ${host.prefix}entries WHERE ${where.sql} AND id = ?`,
-			...where.params,
-			entryId,
-		);
+		const entries = visibleEntries(host, segments);
+		const row = await tx.get<EntryRow>(`SELECT * FROM ${entries.sql} WHERE id = ?`, entries.binding, entryId);
 		return row ? decodeEntry(row) : undefined;
 	});
 }
@@ -91,9 +87,9 @@ export async function scanEntries(
 	}
 	return host.db.readTransaction(async (tx) => {
 		const segments = await historySegments(host, tx, conversationId);
-		const where = segmentWhere(segments);
-		const clauses = [where.sql];
-		const params: number[] = [...where.params];
+		const entries = visibleEntries(host, segments);
+		const clauses: string[] = [];
+		const params: (string | number)[] = [entries.binding];
 		if (minEntryId !== undefined) {
 			clauses.push("id >= ?");
 			params.push(minEntryId);
@@ -107,8 +103,9 @@ export async function scanEntries(
 			clauses.push(descending ? "id < ?" : "id > ?");
 			params.push(readRecordCursor(cursor));
 		}
+		const filter = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
 		const rows = await tx.all<EntryRow>(
-			`SELECT * FROM ${host.prefix}entries WHERE ${clauses.join(" AND ")} ORDER BY id ${descending ? "DESC" : "ASC"} ${BOUND_LIMIT}`,
+			`SELECT * FROM ${entries.sql} ${filter} ORDER BY id ${descending ? "DESC" : "ASC"} ${BOUND_LIMIT}`,
 			...params,
 			limit + 1,
 		);
@@ -119,10 +116,10 @@ export async function scanEntries(
 export async function latestEntryId(host: StoreHost, conversationId: ConversationId): Promise<EntryId | undefined> {
 	return host.db.readTransaction(async (tx) => {
 		const segments = await historySegments(host, tx, conversationId);
-		const where = segmentWhere(segments);
+		const entries = visibleEntries(host, segments);
 		const row = await tx.get<{ id: number }>(
-			`SELECT id FROM ${host.prefix}entries WHERE ${where.sql} ORDER BY id DESC LIMIT 1`,
-			...where.params,
+			`SELECT id FROM ${entries.sql} ORDER BY id DESC LIMIT 1`,
+			entries.binding,
 		);
 		return row ? parseEntryId(row.id) : undefined;
 	});

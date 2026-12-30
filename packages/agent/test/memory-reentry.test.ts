@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { Type } from "typebox";
 import { expectCapability, expectPresent } from "../../../test/expect-present.ts";
-import { MemoryConversationStore, type ConversationId, type ConversationStore, type EntryDraft } from "../src/index.ts";
+import {
+	createDocuments,
+	defineDocument,
+	MemoryConversationStore,
+	type ConversationId,
+	type ConversationStore,
+	type EntryDraft,
+} from "../src/index.ts";
 
 const usage = {
 	input: 1,
@@ -20,6 +28,27 @@ async function exercise(mode: string, run: (store: ConversationStore, id: Conver
 }
 
 describe.each(["direct", "transaction"])("memory write reentry (%s)", (mode) => {
+	it("keeps a retirement made inside a document updater", async () => {
+		await exercise(mode, async (writer, conversationId) => {
+			const docs = createDocuments(writer);
+			const note = defineDocument({
+				name: "note",
+				scope: "conversation",
+				schema: Type.String(),
+				initial: () => "new",
+			});
+			const handle = await docs.create(note, { conversationId });
+			let retirement: Promise<void> | undefined;
+			const edit = docs.update(handle, () => {
+				retirement = docs.retire(handle);
+				return "stale";
+			});
+			await expect(edit).rejects.toThrow(/changed during/);
+			await retirement;
+			expect(await docs.open(note, { conversationId })).toBeUndefined();
+		});
+	});
+
 	it.each([false, true])("retains the inner charge and rejects a stale append, empty: %s", async (empty) => {
 		let calls = 0;
 		const { store, id } = await exercise(mode, async (writer, id) => {

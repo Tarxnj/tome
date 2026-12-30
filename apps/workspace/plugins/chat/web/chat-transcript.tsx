@@ -352,7 +352,7 @@ export function ChatTranscript({
 	);
 
 	return (
-		<div className="relative flex flex-col min-h-0 flex-1">
+		<div className="relative flex flex-col min-h-[min(4rem,12dvh)] flex-1">
 			<section
 				aria-label={t("Conversation history")}
 				onFocusCapture={(event) => {

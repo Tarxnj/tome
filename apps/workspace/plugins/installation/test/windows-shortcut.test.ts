@@ -3,7 +3,9 @@ import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { expect, it, onTestFinished, vi } from "vitest";
+import { removeInstall } from "../server/install.ts";
 import { installPaths, removeWindowsLaunchers, writeWindowsLaunchers } from "../server/platform.ts";
+import { activateRelease } from "../server/release-state.ts";
 
 const save = vi.hoisted(() => vi.fn<(file: string, args: string[]) => void>());
 vi.mock("node:child_process", () => ({ execFileSync: save }));
@@ -27,6 +29,38 @@ async function fixture() {
 	return { paths, write, backup: join(paths.root, "shortcut.lnk") };
 }
 
+it.each(["desktop", "web"])("removes only the Start menu files published by a %s install", async (mode) => {
+	const { paths, backup } = await fixture();
+	const release = join(paths.root, "release-1");
+	const app = join(release, "apps/workspace");
+	await mkdir(app, { recursive: true });
+	await mkdir(paths.data);
+	await writeFile(join(paths.data, ".tome-data"), "managed");
+	await writeFile(join(release, ".tome-install"), "managed");
+	writeWindowsLaunchers(paths, mode === "desktop");
+	activateRelease(paths, "release-1");
+	if (mode === "desktop") {
+		await writeFile(join(release, "desktop-bin.exe"), "window");
+		await rm(paths.desktop);
+	} else {
+		await mkdir(dirname(paths.menu), { recursive: true });
+		await writeFile(paths.desktop, "my command");
+		await writeFile(paths.menu, "my shortcut");
+		await writeFile(backup, "my shortcut");
+	}
+	removeInstall(paths, app, "remove");
+	if (mode === "desktop") {
+		expect(existsSync(paths.menu)).toBe(false);
+		expect(existsSync(backup)).toBe(false);
+		writeWindowsLaunchers(paths, true);
+		expect(await readFile(paths.menu, "utf8")).toBe("menu contents");
+	} else {
+		expect(await readFile(paths.desktop, "utf8")).toBe("my command");
+		expect(await readFile(paths.menu, "utf8")).toBe("my shortcut");
+		expect(await readFile(backup, "utf8")).toBe("my shortcut");
+	}
+});
+
 it("cleans up even if Windows reports failure immediately after saving the shortcut, then accepts a retry", async () => {
 	const { paths, backup, write } = await fixture();
 	save.mockImplementationOnce((...args) => {
@@ -39,7 +73,7 @@ it("cleans up even if Windows reports failure immediately after saving the short
 	expect(await readdir(paths.root)).toEqual(["bin"]);
 	writeWindowsLaunchers(paths, true);
 	expect(await readFile(paths.menu, "utf8")).toBe("menu contents");
-	removeWindowsLaunchers(paths);
+	removeWindowsLaunchers(paths, true);
 	expect(existsSync(paths.menu)).toBe(false);
 	expect(existsSync(backup)).toBe(false);
 });
@@ -58,7 +92,7 @@ it("leaves a conflicting Start menu entry in place and removes only shortcuts it
 	await rm(backup);
 	writeWindowsLaunchers(paths, true);
 	await writeFile(paths.menu, "replacement");
-	removeWindowsLaunchers(paths);
+	removeWindowsLaunchers(paths, true);
 	expect(await readFile(paths.menu, "utf8")).toBe("replacement");
 	expect(existsSync(backup)).toBe(false);
 	expect(existsSync(paths.bin)).toBe(false);

@@ -108,14 +108,18 @@ it("does not read project commands for a tool-restricted worker", async () => {
 	} = await startServer();
 	const agent = expectPresent(await db.getAgent("agent-tome"));
 	expect(
-		await projectSkills(db, {
-			startedBy: "user",
-			depth: 0,
-			readOnly: false,
-			agentId: agent.id,
-			channelId: "channel",
-			allowedTools: ["bash"],
-		}),
+		await projectSkills(
+			db,
+			{
+				startedBy: "user",
+				depth: 0,
+				readOnly: false,
+				agentId: agent.id,
+				channelId: "channel",
+				allowedTools: ["bash"],
+			},
+			[{ name: "read" }],
+		),
 	).toEqual([]);
 });
 

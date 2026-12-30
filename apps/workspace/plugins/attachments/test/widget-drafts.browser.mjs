@@ -11,9 +11,14 @@ async function savedWidget({ page, server, faux }, versions = 1) {
 	const chat = await server.runtime.createChannel({ agentId: agent.id, approvalMode: "auto_approve" });
 	const html = `<!-- tome {"id":"plans","name":"Plan chooser","views":["widget"]} -->
 <h2>Choose a plan</h2><textarea aria-label="Proposal">${suggestion}</textarea>
+<input type="file" aria-label="Local plan"><span id="total"></span>
 <button id="offer">Suggest this message</button><button id="save">Save selection</button><output></output>
 <script>
 document.querySelector('output').textContent=typeof tome.offerDraft;
+document.querySelector('input').onchange=async event=>{
+	const file=event.target.files[0];
+	document.querySelector('#total').textContent=await file.slice(-5).text();
+};
 document.querySelector('#offer').onclick=()=>tome.offerDraft(document.querySelector('textarea').value);
 document.querySelector('#save').onclick=()=>tome.save({seats:2});
 </script>`;
@@ -65,6 +70,12 @@ export async function checkWidgetDrafts({ page, server, faux }) {
 		addEventListener("message", (event) => window.received.push(event.data));
 	});
 	const count = (await server.runtime.getChannelDetail(chat.id)).messages.length;
+	const local = frame.getByLabel("Local plan");
+	const plan = Buffer.alloc(1024 * 1024 + 5);
+	plan.write("2,140", plan.length - 5);
+	await local.setInputFiles({ name: "local.csv", mimeType: "text/csv", buffer: plan });
+	await frame.getByText("2,140", { exact: true }).waitFor();
+	assert.equal(await button("Remove local.csv").count(), 0);
 	assert.equal(await frame.locator("body").evaluate(() => "draft" in tome || "send" in tome), false);
 	await frame.getByRole("button", { name: "Suggest this message" }).click();
 	await review.waitFor();
@@ -103,6 +114,8 @@ export async function checkWidgetDrafts({ page, server, faux }) {
 	);
 	await button("Stop widget").click();
 	await button("Run widget").click();
+	assert.equal(await local.inputValue(), "");
+	assert.deepEqual(await frame.locator("body").evaluate(() => tome.state), { seats: 4 });
 	await frame.getByRole("button", { name: "Suggest this message" }).click();
 	await review.waitFor();
 	await review.getByRole("button", { name: "Dismiss widget suggestion", exact: true }).click();

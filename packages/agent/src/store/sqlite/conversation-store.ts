@@ -93,7 +93,7 @@ import {
 import {
 	latestHeadTx,
 	historySegments,
-	segmentWhere,
+	visibleEntries,
 	getEntry,
 	scanEntries,
 	latestEntryId,
@@ -618,12 +618,8 @@ export class SqliteConversationStore implements ConversationStore {
 			const prior = await this.#reuseConversation(tx, options, parentId, atEntryId);
 			if (prior) return prior;
 			const segments = await historySegments(this.#store, tx, parentId);
-			const where = segmentWhere(segments);
-			const target = await tx.get<EntryRow>(
-				`SELECT * FROM ${this.#p}entries WHERE ${where.sql} AND id = ?`,
-				...where.params,
-				atEntryId,
-			);
+			const entries = visibleEntries(this.#store, segments);
+			const target = await tx.get<EntryRow>(`SELECT * FROM ${entries.sql} WHERE id = ?`, entries.binding, atEntryId);
 			if (!target) throw new EntryNotVisible(parentId, atEntryId);
 
 			const id = parseConversationId(await this.#nextCounter(tx, "conversation"));

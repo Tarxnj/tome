@@ -1,7 +1,7 @@
 import type { ConversationOptions, ReloadAgentOptions, ReloadAgentResult, Conversation } from "./agent-runtime.ts";
 import { BACKGROUND_CONTEXT, type Context } from "@tome/kit/context";
 import { cloneJson, copyJson } from "@tome/kit/json";
-import { AGENT_STATE_NS, applyAgentChange, configureAgent } from "../agents/resolve-agent.ts";
+import { AGENT_STATE_NS, applyAgentChange, configureAgent, validateAgentChange } from "../agents/resolve-agent.ts";
 import type { DurableEngine } from "@tome/core/engine";
 import type { AgentBlueprint } from "../extensions/agent-definitions.ts";
 import type { ConversationStore } from "../store/conversation-store.ts";
@@ -91,6 +91,7 @@ export function agentLifecycle<T extends ToolRegistration>(
 			...cloneJson(blueprint.config),
 		} satisfies Required<AgentChange>;
 		for (const field of reloadOpts?.preserveFields ?? []) delete patch[field];
+		if (reloadOpts?.conversations !== undefined) validateAgentChange(patch);
 		if (reloadable.length > 0) {
 			if (!isReloadableRegistry(registry)) {
 				throw new Error(`Cannot hot-reload agent "${blueprint.name}" because the registry is read-only`);

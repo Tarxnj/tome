@@ -5,7 +5,7 @@ import { isModalOpen, useViewport } from "@/lib/use-viewport";
 import { ResizeHandle } from "./resize-handle";
 import { OpenNavigation, NavigationMenu } from "./mobile-navigation";
 import { readPreference, writePreference } from "@/lib/device-preferences";
-import type { Agent, PreviewDraft } from "@tome/shared";
+import { isCompositionKey, type Agent, type PreviewDraft } from "@tome/shared";
 import {
 	Settings01Icon,
 	TimelineIcon,
@@ -135,6 +135,7 @@ export function WorkspacePane({
 			if (
 				event.key !== "Escape" ||
 				event.defaultPrevented ||
+				isCompositionKey(event) ||
 				panel.current?.closest("[inert]") ||
 				event.shiftKey ||
 				isModalOpen()

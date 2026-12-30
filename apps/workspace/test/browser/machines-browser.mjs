@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { chromium, webkit } from "playwright-core";
 import { conversationId, UserEntry } from "@tome/agent";
 import { fauxProvider, fauxAssistantMessage } from "@tome/ai";
+import { checkLinkedSignOut } from "../../plugins/devices/test/sign-out.browser.mjs";
 import { grantHost, serveRelay } from "@tome/tunnel";
 import {
 	useSshFixture,
@@ -388,6 +389,7 @@ try {
 	await page.getByRole("button", { name: /studio.tome.test.*Status only/ }).click();
 	assert.equal(await page.getByLabel("Remote chat", { exact: true }).count(), 0);
 	assert.equal(await button("Run task").count(), 0);
+	await checkLinkedSignOut(desk, studio, page, admin, relay.port);
 	await collectPage(admin);
 	await admin.close();
 	assert.deepEqual(errors, []);

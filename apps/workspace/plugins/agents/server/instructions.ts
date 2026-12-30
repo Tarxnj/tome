@@ -1,4 +1,4 @@
-import { DEFAULT_ROLE } from "../../../src/storage/database.js";
+import { agentIdentity } from "./profile.js";
 import { isCommandTool, type Agent } from "@tome/shared";
 import type { AgentContextValue } from "../../../src/agent-context.js";
 
@@ -12,10 +12,10 @@ export function agentInstructions(
 	const enabled = new Set(tools);
 	const canRun = tools.some(isCommandTool);
 	const project = agent.kind === "project";
-	const identity =
-		(project && !agent.profileName) || (agent.builtIn && agent.name === "tome")
-			? "tome, a general-purpose agent for everyday tasks and software development"
-			: `${agent.profileName ?? agent.name}${agent.title && !project ? `, ${agent.title}` : ""}, an agent in tome`;
+	const { name, role } = agentIdentity(agent);
+	const identity = name
+		? `${name}${agent.title && !project ? `, ${agent.title}` : ""}, an agent in tome`
+		: "tome, a general-purpose agent for everyday tasks and software development";
 	const lines = [
 		`You are ${identity}.`,
 		"When asked who you are, give your agent name. Distinguish it from the model powering this chat. Describe only capabilities available here.",
@@ -29,8 +29,7 @@ export function agentInstructions(
 		lines.push("Stay within the delegated assignment. Report results and blockers to the parent agent.");
 	if (ctx.subagentRole) lines.push(`Assigned role: ${ctx.subagentRole}.`);
 	if (ctx.readOnly) lines.push("This assignment permits read-only inspection.");
-	if (agent.roleDescription && (!agent.builtIn || agent.roleDescription !== DEFAULT_ROLE))
-		lines.push(agent.roleDescription);
+	if (role) lines.push(role);
 	if (agent.instructions) lines.push(agent.instructions);
 	if (!tools.length) return lines.join("\n");
 	lines.push("", "Current capabilities");

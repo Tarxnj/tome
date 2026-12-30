@@ -1,6 +1,7 @@
 import { emitToolDelta } from "../../internal/assistant-message.ts";
 import { optionalJson } from "../../internal/optional-json.ts";
-import { calculateCost, tokenCount, usageFromTokens } from "../../internal/usage.ts";
+import { calculateCost } from "../../internal/usage.ts";
+import { responsesUsage } from "../../internal/stream-usage.ts";
 import type {
 	CustomTool,
 	FunctionTool,
@@ -391,7 +392,7 @@ type ToolInput =
 	| { kind: "custom"; property: string; jsonBuffer: GrammarToolInputJsonBuffer; unsent: string };
 type StreamSlot =
 	| { kind: "thinking"; block: ThinkingContent; index: number; summaryStart: number }
-	| { kind: "text"; block: TextContent; index: number }
+	| { kind: "text"; block: TextContent; index: number; partIndex: number; partStart: number }
 	| { kind: "toolCall"; block: ToolCall; index: number; input: ToolInput; callId: string; itemId: string | undefined };
 type Terminal = Extract<ResponseStreamEvent, { type: "response.completed" | "response.incomplete" }>["response"];
 function responseText(value: unknown): string {
@@ -421,7 +422,7 @@ export async function processResponsesStream<A extends Api>(
 			slot = { kind: "thinking", index, block: { type: "thinking", thinking: "" }, summaryStart: 0 };
 		else if (item.type === "message") {
 			phase(item);
-			slot = { kind: "text", index, block: { type: "text", text: "" } };
+			slot = { kind: "text", index, block: { type: "text", text: "" }, partIndex: 0, partStart: 0 };
 		} else if (item.type === "function_call" || item.type === "custom_tool_call") {
 			const { call_id: callId, id: itemId, name } = item;
 			if (
@@ -510,24 +511,7 @@ export async function processResponsesStream<A extends Api>(
 				stored.thinkingSignature = JSON.stringify({ ...signature, encrypted_content: item.encrypted_content });
 		}
 		if (response.id) output.responseId = response.id;
-		if (response.usage) {
-			const usage = response.usage;
-			const read = tokenCount(usage.input_tokens_details?.cached_tokens);
-			const details: typeof usage.input_tokens_details & { cache_write_tokens?: unknown } =
-				usage.input_tokens_details;
-			const rawWrite = details?.cache_write_tokens;
-			const write = tokenCount(typeof rawWrite === "string" && /^\d+$/.test(rawWrite) ? Number(rawWrite) : rawWrite);
-			output.usage = usageFromTokens(
-				{
-					input: Math.max(0, tokenCount(usage.input_tokens) - read - write),
-					output: tokenCount(usage.output_tokens),
-					cacheRead: read,
-					cacheWrite: write,
-					reasoning: tokenCount(usage.output_tokens_details?.reasoning_tokens),
-				},
-				usage.total_tokens,
-			);
-		}
+		output.usage = responsesUsage(response.usage) ?? output.usage;
 		calculateCost(model, output.usage);
 		if (options.applyServiceTierPricing) {
 			const tier = options.resolveServiceTier
@@ -613,12 +597,32 @@ export async function processResponsesStream<A extends Api>(
 			}
 			case "response.output_text.delta":
 			case "response.refusal.delta":
-				if (slot?.kind === "text") {
-					const delta = responseText(event.delta);
-					slot.block.text += delta;
-					stream.push({ type: "text_delta", contentIndex: slot.index, delta, partial: output });
+			case "response.output_text.done":
+			case "response.refusal.done":
+			case "response.content_part.done": {
+				if (slot?.kind !== "text") break;
+				const part = event.type === "response.content_part.done" ? event.part : event;
+				if (!part || part.type === "reasoning_text") break;
+				const index = event.content_index ?? slot.partIndex;
+				if (index > slot.partIndex) {
+					slot.partIndex = index;
+					slot.partStart = slot.block.text.length;
 				}
+				let delta: string;
+				if (part.type === "response.output_text.delta" || part.type === "response.refusal.delta")
+					delta = responseText(part.delta);
+				else {
+					if (index < slot.partIndex) break;
+					const full =
+						part.type === "response.output_text.done" || part.type === "output_text" ? part.text : part.refusal;
+					const seen = slot.block.text.slice(slot.partStart);
+					if (typeof full !== "string" || !full.startsWith(seen) || full === seen) break;
+					delta = full.slice(seen.length);
+				}
+				slot.block.text += delta;
+				stream.push({ type: "text_delta", contentIndex: slot.index, delta, partial: output });
 				break;
+			}
 			case "response.function_call_arguments.delta":
 				if (slot?.kind === "toolCall" && slot.input.kind === "json") {
 					const delta = responseText(event.delta);

@@ -147,10 +147,12 @@ export function extractAssistantText(message: AssistantMessage | undefined): str
 
 function settledOutcome(result: SubagentResult, settlement?: SubmissionSettlement): SubagentResult {
 	if (settlement?.status !== "unanswered") return result;
+	const cancelled = settlement.reason === "aborted";
+	const detail = cancelled && result.status !== "cancelled" ? "Cancelled" : result.error;
 	return {
 		...result,
-		status: settlement.reason === "aborted" ? "cancelled" : "failed",
-		error: result.error ?? settlement.error ?? settlement.reason,
+		status: cancelled ? "cancelled" : "failed",
+		error: settlement.error ?? detail ?? settlement.reason,
 	};
 }
 
@@ -172,26 +174,21 @@ async function readChildOutcome(
 	};
 	let answer: AssistantMessage | undefined;
 	let turns = 0;
+	let requireRunMatch = false;
 	let cursor: Cursor | undefined;
 	history: do {
 		if (start === undefined && submission?.settlement?.status === "unanswered") break;
 		const page = await child.entries(range, 250, cursor, context);
 		for (const entry of page.items) {
 			if (entry.conversationId !== child.id) continue;
-			if (
-				end === undefined &&
-				start !== undefined &&
-				entry.id > start &&
-				(UserEntry.is(entry) || ResetEntry.is(entry) || entry.model?.some((message) => message.role === "user"))
-			)
-				break history;
+			if (end === undefined && start !== undefined && entry.id > start) {
+				if (ResetEntry.is(entry)) break history;
+				if (UserEntry.is(entry) || entry.model?.some((message) => message.role === "user")) requireRunMatch = true;
+			}
 			if (!AssistantEntry.is(entry)) continue;
-			if (
-				submission?.runId !== undefined &&
-				entry.data?.runId !== undefined &&
-				submission.runId !== entry.data.runId
-			)
-				break history;
+			if (submission?.runId !== undefined && entry.data?.runId !== undefined) {
+				if (submission.runId !== entry.data.runId) break history;
+			} else if (requireRunMatch) break history;
 			turns++;
 			if (end !== undefined && end !== entry.id) continue;
 			const message = entry.model?.find((message) => message.role === "assistant");
@@ -200,7 +197,7 @@ async function readChildOutcome(
 				submission?.settlement?.status === "unanswered" &&
 				(answer?.stopReason === "aborted" || answer?.stopReason === "error")
 			)
-				break history;
+				requireRunMatch = true;
 		}
 		cursor = page.next;
 	} while (cursor !== undefined);
@@ -621,10 +618,9 @@ export async function spawnSubagent<T extends ToolRegistration = ToolRegistratio
 		depth,
 		async status(ctx = BACKGROUND_CONTEXT): Promise<SubagentStatus> {
 			if (settledResult) return settledResult.status;
-			const snap = await childConversation.snapshot({ limit: 1 }, ctx);
-			if (snap.activeRun && (childRunId === undefined || snap.activeRun.runId === childRunId)) return "running";
-			const resolved = await settlePromise;
-			return resolved.status;
+			const submission = await awaitWithContext(submissionHandle.status(ctx), ctx);
+			if (!submission.settlement) return "running";
+			return (await awaitWithContext(settlePromise, ctx)).status;
 		},
 		async wait(ctx = BACKGROUND_CONTEXT): Promise<SubagentResult> {
 			if (settledResult) return settledResult;

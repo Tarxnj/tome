@@ -18,6 +18,16 @@ test("local references preserve empty keys at the root and within a pointer", ()
 	expect(resolveSchemaRef("#/", {})).toBeUndefined();
 });
 
+test("bounds long chains of local references and starts each declaration with a fresh budget", () => {
+	function referenceChain(leaf: number) {
+		const defs: Record<string, unknown> = { [leaf]: { type: "string" } };
+		for (let i = 1; i < leaf; i++) defs[i] = { $ref: `#/$defs/${i + 1}` };
+		return { $defs: defs, $ref: "#/$defs/1" };
+	}
+	expect(schemaToType(referenceChain(33))).toBe("unknown");
+	expect(schemaToType(referenceChain(32))).toBe("string");
+});
+
 test("generated declarations type tuple positions and extra fields alongside named properties", async () => {
 	const declarations = renderDeclarations({
 		tools: [

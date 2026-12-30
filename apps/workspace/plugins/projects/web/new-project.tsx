@@ -32,7 +32,8 @@ export function NewProject({
 	const base = active.find((a) => a.id === defaultAgentId) ?? active[0];
 	if (!base) return null;
 	const rule = targets.data?.work[machine];
-	const suggestedName = machine ? "" : (folder.trim().split(/[\\/]/).filter(Boolean).at(-1)?.slice(0, 80) ?? "");
+	const folderName = folder.trim().split(/[\\/]/).filter(Boolean).at(-1) ?? "";
+	const suggestedName = machine ? "" : folderName.slice(0, 80).replace(/\p{Surrogate}$/u, "");
 	return (
 		<Modal
 			title={t("New project")}

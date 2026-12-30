@@ -186,6 +186,8 @@ An imported module runs with the host's permissions. A rollback cannot undo an e
 
 For a continuous worker, call `jobs.serve({ signal, run, finish, onError })`. Use the same concurrency limit on workers that share a queue. Report progress with `report`. Pass the job signal to cancellable operations. Use `send` and `receive` to deliver input in order. Both operations check that SQLite changed a row. If a trigger suppresses the write, the operation throws and the transaction rolls back. `receive` validates the first waiting input before removing it. An unreadable input stays at the front of the queue for repair. A valid `null` input is delivered when the schema allows it.
 
+If a worker stops while waiting for SQLite, an unclaimed job stays queued. For an active job, a pending progress update or input read rolls back if the worker stops before the transaction callback finishes. A retry can still receive that input. Shutdown also skips a `finish` callback that has yet to start.
+
 A worker renews its lease while it runs. An expired lease prevents the old worker from publishing a result. Call `recover()` or claim another job to mark expired jobs as `interrupted`. Inspect `get(id)` or `list()` and reconcile external effects before you call `retry(id)`. Consumed input stays consumed. A retry starts a new attempt. A cancelled job cannot restart.
 
 The application owns the retry decision. If an external service supports idempotency keys, use a stable key for each external action. A database commit cannot make a request to a separate service atomic.

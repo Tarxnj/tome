@@ -168,6 +168,7 @@ it("handles deep external values without consuming the JavaScript call stack", (
 	const decoded = parseJson(`${head}true${tail}`);
 	expect(isJsonValue(decoded)).toBe(true);
 	const detached = copyJson(decoded);
+	expect(stringifyOrderedJson(decoded)).toBe(`${head}true${tail}`);
 	expect(jsonEqual(decoded, detached)).toBe(true);
 	expect(jsonEqual(decoded, parseJson(`${head}false${tail}`))).toBe(false);
 	expect(() => parseJson(`${head}1e999${tail}`)).toThrow(/finite/);

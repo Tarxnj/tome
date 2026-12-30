@@ -130,8 +130,8 @@ it("rejects dangling forks, future entries, unrelated heads and edits outside th
 	}
 });
 
-it("checks all state and usage before creating a parent for an invalid branch", async () => {
-	const { archive, parent, child } = await withFork();
+it("checks entry kinds, state and usage before creating a parent for an invalid branch", async () => {
+	const { archive, parent, child, edit } = await withFork();
 	const usage = {
 		input: -1,
 		output: 0,
@@ -141,6 +141,7 @@ it("checks all state and usage before creating a parent for an invalid branch", 
 		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 	};
 	for (const changes of [
+		{ entries: [{ ...edit, kind: "note\0suffix" }] },
 		{ state: [{ namespace: "", value: 1 }] },
 		{
 			state: [
@@ -176,6 +177,29 @@ it("pins the input and import options before asynchronous archive validation", a
 		expect(await dest.getMemo(`first:created:${parent.conversation.id}`)).toEqual({ conversationId: id });
 	} finally {
 		await dest.close();
+	}
+});
+
+it("follows opaque empty cursors for both conversations and entries", async () => {
+	const store = new MemoryConversationStore();
+	try {
+		const first = await store.createConversation();
+		const second = await store.createConversation();
+		const entries = await store.appendEntries(first.id, [{ kind: "start" }, { kind: "end" }]);
+		vi.spyOn(store, "listConversations").mockImplementation(async (_, cursor) =>
+			cursor === undefined ? { items: [first], next: "" } : { items: [second] },
+		);
+		vi.spyOn(store, "scanEntries").mockImplementation(async ({ conversationId }, _, cursor) => {
+			if (conversationId !== first.id) return { items: [] };
+			return cursor === undefined ? { items: entries.slice(0, 1), next: "" } : { items: entries.slice(1) };
+		});
+		const archive = await exportConversationStore(store);
+		expect(archive.conversations).toMatchObject([
+			{ conversation: first, entries },
+			{ conversation: second, entries: [] },
+		]);
+	} finally {
+		await store.close();
 	}
 });
 
@@ -264,6 +288,19 @@ it("fails explicitly if an adapter drops an entry or a retry loses the fork mapp
 	}
 });
 
+it("exports no conversations for an empty selection and all conversations for an omitted selection", async () => {
+	const store = new MemoryConversationStore();
+	try {
+		const { id } = await store.createConversation();
+		await store.appendEntries(id, [{ kind: "note", data: "kept locally" }]);
+		const empty = await exportConversationStore(store, { conversationIds: [] });
+		expect(empty.conversations).toEqual([]);
+		expect((await exportConversationStore(store)).conversations).toMatchObject([{ conversation: { id } }]);
+	} finally {
+		await store.close();
+	}
+});
+
 it("exports selected conversations once on adapters without namespace enumeration", async () => {
 	const store = new MemoryConversationStore();
 	Object.defineProperty(store, "listStateNamespaces", { value: undefined });
@@ -271,10 +308,13 @@ it("exports selected conversations once on adapters without namespace enumeratio
 		const { id } = await store.createConversation();
 		await store.putState(id, "note", "kept");
 		await store.putState(id, "local", "unlisted");
-		const archive = await exportConversationStore(store, {
+		const stateNamespaces = ["note"];
+		const pending = exportConversationStore(store, {
 			conversationIds: [id, id, conversationId(300)],
-			stateNamespaces: ["note"],
+			stateNamespaces,
 		});
+		stateNamespaces.push("local");
+		const archive = await pending;
 		expect(archive.conversations).toMatchObject([
 			{ conversation: { id }, state: [{ namespace: "note", value: "kept" }] },
 		]);

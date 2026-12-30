@@ -1,4 +1,12 @@
 export default {
+	"Effective access": "실제 접근 권한",
+	"Effective access for {name}": "{name}님의 실제 권한",
+	"Direct access": "직접 부여",
+	"Access rule": "접근 규칙",
+	"Access limit": "접근 제한",
+	"Can edit items shared for editing": "편집이 허용된 공유 항목을 편집할 수 있음",
+	"Viewer is only one role. Another grant still allows editing.":
+		"뷰어는 여러 역할 중 하나입니다. 다른 권한으로 계속 편집할 수 있습니다.",
 	"another chat": "다른 채팅",
 	"Close {title}": "{title} 닫기",
 	"Allowed actions for {name}": "{name}에게 허용된 작업",

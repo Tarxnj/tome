@@ -85,7 +85,14 @@ function input(method: string, params: unknown, session: InputSession) {
 	};
 }
 
-async function answer(value: Record<string, unknown>, session: InputSession, signal: AbortSignal) {
+interface Interaction extends InputSession {
+	readonly signal: AbortSignal;
+	readonly checkDeadline: () => void;
+	readonly send: (fields: Record<string, unknown>) => Promise<unknown>;
+	readonly extensions: McpInteractionOptions["extensionResults"];
+}
+
+async function answer(value: Record<string, unknown>, session: Interaction) {
 	const { inputRequests, requestState } = value;
 	if (
 		(requestState !== undefined && typeof requestState !== "string") ||
@@ -98,7 +105,10 @@ async function answer(value: Record<string, unknown>, session: InputSession, sig
 	});
 	if (!questions.length && requestState === undefined) throw new McpError("Invalid MCP input request");
 	const responses: [string, Record<string, unknown>][] = [];
-	for (const question of questions) responses.push([question.key, await question.run(signal)]);
+	for (const question of questions) {
+		session.checkDeadline();
+		responses.push([question.key, await question.run(session.signal)]);
+	}
 	return {
 		...(requestState !== undefined && { requestState }),
 		...(inputRequests !== undefined && { inputResponses: Object.fromEntries(responses) }),
@@ -106,24 +116,17 @@ async function answer(value: Record<string, unknown>, session: InputSession, sig
 }
 
 const interactionLimit = 16;
-export async function completeInteraction(
-	options: InputSession & {
-		readonly signal: AbortSignal;
-		readonly send: (fields: Record<string, unknown>) => Promise<unknown>;
-		readonly extensions: McpInteractionOptions["extensionResults"];
-	},
-): Promise<unknown> {
+export async function completeInteraction(options: Interaction): Promise<unknown> {
 	const { signal, send, extensions } = options;
 	let fields: Record<string, unknown> = {};
 	for (let round = 1; ; round++) {
-		signal.throwIfAborted();
 		const result = await send(fields);
+		options.checkDeadline();
 		if (!isRecord(result) || result.resultType === undefined || result.resultType === "complete") return result;
-		signal.throwIfAborted();
 		if (round === interactionLimit) throw new McpError("Too many MCP interaction rounds");
 		const type = result.resultType;
 		if (type === "input_required") {
-			fields = await raceWithAbort(answer(result, options, signal), signal);
+			fields = await raceWithAbort(answer(result, options), signal);
 			continue;
 		}
 		const handler =

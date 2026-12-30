@@ -67,7 +67,7 @@ export function fileTools({ db, resolveToolContext: context }: ExtensionHost) {
 	const sendFileTool = defineTool({
 		name: "send_file",
 		description:
-			'Share a workspace file as a downloadable chat card. For an installable widget or panel, share self-contained HTML starting with <!-- tome {"id":"my-view","name":"My view","views":["widget","panel"]} -->. Installed views can use window.tome.view, .theme, .state and .save(json), without account or host access. In a running widget in chat, window.tome.offerDraft?.(text) suggests plain text for user review. Only the user can add or send it.',
+			'Share a workspace file as a downloadable chat card. For an installable widget or panel, share self-contained HTML starting with <!-- tome {"id":"my-view","name":"My view","views":["widget","panel"]} -->. Views have window.tome.view, .theme, .state and .save(json). For local data let the user choose a file with <input type="file">, read slices as needed and keep the contents out of saved or shared state. Chat widgets can suggest text with window.tome.offerDraft?.(text) or a download with window.tome.offerDownload?.(name, blob). The user decides.',
 		parameters: Type.Object({
 			path: Type.String({ description: "Path to the file inside this agent's workspace" }),
 			label: Type.Optional(Type.String({ description: "Optional display filename" })),

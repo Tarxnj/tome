@@ -26,7 +26,11 @@ function installAudio() {
 		}
 	};
 	window.AudioWorkletNode = class {
-		port = {};
+		port = {
+			postMessage(data) {
+				this.onmessage({ data });
+			},
+		};
 		constructor() {
 			window.capture = this.port;
 		}

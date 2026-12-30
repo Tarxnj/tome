@@ -54,11 +54,17 @@ function approved(db: TomeDb, agent: string) {
 	);
 }
 
-export async function projectSkills(db: TomeDb, ctx: AgentContextValue, slug?: string) {
+export async function projectSkills(
+	db: TomeDb,
+	ctx: AgentContextValue,
+	tools: readonly { name: string }[],
+	slug?: string,
+) {
 	if (
 		ctx.startedBy !== "user" ||
 		ctx.machine ||
 		db.isolateWorkspaces ||
+		!tools.some((tool) => tool.name === "read") ||
 		(ctx.allowedTools && !ctx.allowedTools.includes("read"))
 	)
 		return [];

@@ -52,7 +52,6 @@ export async function claimNextRun(host: SqliteEngineHost, borrowOnly: boolean):
 		workerId: host.workerId,
 		active: host.active,
 		borrowedSlots: host.borrowedSlots,
-		childWaits: host.activityChildWaits,
 	});
 	const claimed = await claimLease(host.claims, {
 		now,

@@ -203,12 +203,16 @@ export function createStep(
 							recordKey(key);
 							const cached = await readJournal(key);
 							if (cached) return readChildOutcome<Output>(parseJson(cached.value_json));
-							let waiting = host.activityChildWaits.get(row.run_id);
-							if (!waiting) {
-								waiting = new Set();
-								host.activityChildWaits.set(row.run_id, waiting);
-							}
-							waiting.add(runId);
+							signal.throwIfAborted();
+							const wait = [runId, row.run_id, `activity:${exec.leaseEpoch}:${childKey}`] as const;
+							await runEngineTx(async (tx) => {
+								await assertLeaseHeldTx(tx);
+								const saved = await tx.runCounted(
+									`INSERT INTO ${host.prefix}waiters (target_run_id, waiter_run_id, step_key) VALUES (?, ?, ?)`,
+									...wait,
+								);
+								if (!saved) throw new Error("Could not register activity child wait");
+							});
 							host.poke();
 							try {
 								const outcome = await host.waitForRun<Output>(
@@ -218,8 +222,12 @@ export function createStep(
 								const saved = await writeJournal(key, "wait_child", "ok", outcome);
 								return readChildOutcome<Output>(parseJson(saved.value_json));
 							} finally {
-								waiting.delete(runId);
-								if (!waiting.size) host.activityChildWaits.delete(row.run_id);
+								await host.db
+									.run(
+										`DELETE FROM ${host.prefix}waiters WHERE target_run_id = ? AND waiter_run_id = ? AND step_key = ?`,
+										...wait,
+									)
+									.catch(storageFailure);
 								host.poke();
 							}
 						},

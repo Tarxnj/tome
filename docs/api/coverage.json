@@ -4,11 +4,11 @@
 	"entrypoints": 316,
 	"moduleEntrypoints": 309,
 	"metadataEntrypoints": 7,
-	"exportBindings": 3492,
-	"runtimeBindings": 1678,
-	"typeBindings": 1978,
-	"declarations": 2747,
-	"memberSignatures": 2998,
+	"exportBindings": 3504,
+	"runtimeBindings": 1682,
+	"typeBindings": 1988,
+	"declarations": 2759,
+	"memberSignatures": 3018,
 	"entrypointInventory": [
 		{
 			"entrypoint": "@tome/telemetry",
@@ -142,6 +142,8 @@
 				"PluginHandlers",
 				"PluginHost",
 				"PluginOptions",
+				"PluginReloadError",
+				"PluginReloadOptions",
 				"PluginReplacement",
 				"PluginService",
 				"definePlugin"
@@ -159,10 +161,16 @@
 				"PairingCodes",
 				"PairingOptions",
 				"RequestCredentials",
+				"SessionLinkInfo",
+				"SessionLinkOptions",
+				"SessionLinkRequest",
+				"SessionOffer",
+				"SessionPeer",
 				"SignInAttempts",
 				"credentialHash",
 				"invitationLinks",
 				"issueInvitation",
+				"linkedSessions",
 				"pairingSchema",
 				"parseCookieHeader",
 				"redeemInvitation",
@@ -326,6 +334,8 @@
 				"ModuleSelection",
 				"PluginHandlers",
 				"PluginHost",
+				"PluginReloadError",
+				"PluginReloadOptions",
 				"PluginReplacement",
 				"PluginService",
 				"RevisionStore"
@@ -627,12 +637,14 @@
 				"RoleAssignment",
 				"RoleDefinition",
 				"RolePolicy",
+				"RoleRequest",
 				"RoleResource",
 				"RoleSubject",
 				"SharedItem",
 				"SharedResources",
 				"canEditResource",
 				"canGrantResource",
+				"explainRoles",
 				"grantActions",
 				"listResources",
 				"pluginRoles",
@@ -6650,6 +6662,22 @@
 		},
 		{
 			"entrypoint": "@tome/kit",
+			"name": "PluginReloadError",
+			"runtime": true,
+			"type": true,
+			"declaration": "packages/kit/src/host/reload.ts#PluginReloadError",
+			"reference": "declarations/kit/host/reload.md#symbol-pluginreloaderror"
+		},
+		{
+			"entrypoint": "@tome/kit",
+			"name": "PluginReloadOptions",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/kit/src/host/reload.ts#PluginReloadOptions",
+			"reference": "declarations/kit/host/reload.md#symbol-pluginreloadoptions"
+		},
+		{
+			"entrypoint": "@tome/kit",
 			"name": "PluginReplacement",
 			"runtime": false,
 			"type": true,
@@ -6722,6 +6750,46 @@
 		},
 		{
 			"entrypoint": "@tome/kit/auth/node",
+			"name": "SessionLinkInfo",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/kit/src/auth/session-links.ts#SessionLinkInfo",
+			"reference": "declarations/kit/auth/session-links.md#symbol-sessionlinkinfo"
+		},
+		{
+			"entrypoint": "@tome/kit/auth/node",
+			"name": "SessionLinkOptions",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/kit/src/auth/session-links.ts#SessionLinkOptions",
+			"reference": "declarations/kit/auth/session-links.md#symbol-sessionlinkoptions"
+		},
+		{
+			"entrypoint": "@tome/kit/auth/node",
+			"name": "SessionLinkRequest",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/kit/src/auth/session-links.ts#SessionLinkRequest",
+			"reference": "declarations/kit/auth/session-links.md#symbol-sessionlinkrequest"
+		},
+		{
+			"entrypoint": "@tome/kit/auth/node",
+			"name": "SessionOffer",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/kit/src/auth/session-links.ts#SessionOffer",
+			"reference": "declarations/kit/auth/session-links.md#symbol-sessionoffer"
+		},
+		{
+			"entrypoint": "@tome/kit/auth/node",
+			"name": "SessionPeer",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/kit/src/auth/session-links.ts#SessionPeer",
+			"reference": "declarations/kit/auth/session-links.md#symbol-sessionpeer"
+		},
+		{
+			"entrypoint": "@tome/kit/auth/node",
 			"name": "SignInAttempts",
 			"runtime": true,
 			"type": true,
@@ -6751,6 +6819,14 @@
 			"type": false,
 			"declaration": "packages/kit/src/auth/tickets.ts#issueInvitation",
 			"reference": "declarations/kit/auth/tickets.md#symbol-issueinvitation"
+		},
+		{
+			"entrypoint": "@tome/kit/auth/node",
+			"name": "linkedSessions",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/kit/src/auth/session-links.ts#linkedSessions",
+			"reference": "declarations/kit/auth/session-links.md#symbol-linkedsessions"
 		},
 		{
 			"entrypoint": "@tome/kit/auth/node",
@@ -7479,6 +7555,22 @@
 			"type": true,
 			"declaration": "packages/kit/src/host/index.ts#PluginHost",
 			"reference": "declarations/kit/host/index.md#symbol-pluginhost"
+		},
+		{
+			"entrypoint": "@tome/kit/host",
+			"name": "PluginReloadError",
+			"runtime": true,
+			"type": true,
+			"declaration": "packages/kit/src/host/reload.ts#PluginReloadError",
+			"reference": "declarations/kit/host/reload.md#symbol-pluginreloaderror"
+		},
+		{
+			"entrypoint": "@tome/kit/host",
+			"name": "PluginReloadOptions",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/kit/src/host/reload.ts#PluginReloadOptions",
+			"reference": "declarations/kit/host/reload.md#symbol-pluginreloadoptions"
 		},
 		{
 			"entrypoint": "@tome/kit/host",
@@ -9002,6 +9094,14 @@
 		},
 		{
 			"entrypoint": "@tome/kit/permissions",
+			"name": "RoleRequest",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/kit/src/host/roles.ts#RoleRequest",
+			"reference": "declarations/kit/host/roles.md#symbol-rolerequest"
+		},
+		{
+			"entrypoint": "@tome/kit/permissions",
 			"name": "RoleResource",
 			"runtime": false,
 			"type": true,
@@ -9047,6 +9147,14 @@
 			"type": false,
 			"declaration": "packages/kit/src/host/permissions.ts#canGrantResource",
 			"reference": "declarations/kit/host/permissions.md#symbol-cangrantresource"
+		},
+		{
+			"entrypoint": "@tome/kit/permissions",
+			"name": "explainRoles",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/kit/src/host/roles.ts#explainRoles",
+			"reference": "declarations/kit/host/roles.md#symbol-explainroles"
 		},
 		{
 			"entrypoint": "@tome/kit/permissions",
@@ -35259,6 +35367,10 @@
 					"kind": "MethodDeclaration"
 				},
 				{
+					"name": "reloadKeys",
+					"kind": "MethodDeclaration"
+				},
+				{
 					"name": "reload",
 					"kind": "MethodDeclaration"
 				},
@@ -35275,7 +35387,7 @@
 					"kind": "MethodDeclaration"
 				}
 			],
-			"signatureSha256": "14e0e570cd99911a8e333d9e8d7c459b8eced3012fca0818a8f4c08f73477979"
+			"signatureSha256": "4f4d51b90ecfaec7aee6b144767696278587bc0ef131a7ef4c643be5d4012179"
 		},
 		{
 			"key": "packages/kit/src/host/plugins.ts#PluginOptions",
@@ -35284,6 +35396,40 @@
 			"reference": "declarations/kit/host/plugins.md#symbol-pluginoptions",
 			"members": [],
 			"signatureSha256": "ee4186a89589b5f8628e7a45382c15328d713579712c11dbaa357e3f338dbbdb"
+		},
+		{
+			"key": "packages/kit/src/host/reload.ts#PluginReloadError",
+			"name": "PluginReloadError",
+			"kind": "class",
+			"reference": "declarations/kit/host/reload.md#symbol-pluginreloaderror",
+			"members": [
+				{
+					"name": "updated",
+					"kind": "PropertyDeclaration"
+				},
+				{
+					"name": "failed",
+					"kind": "PropertyDeclaration"
+				},
+				{
+					"name": "constructor",
+					"kind": "Constructor"
+				}
+			],
+			"signatureSha256": "78892e98206b9d3cde2f52dd7345bb7ac729a1cbe04f3323de4564aba5381da1"
+		},
+		{
+			"key": "packages/kit/src/host/reload.ts#PluginReloadOptions",
+			"name": "PluginReloadOptions",
+			"kind": "interface",
+			"reference": "declarations/kit/host/reload.md#symbol-pluginreloadoptions",
+			"members": [
+				{
+					"name": "atomic",
+					"kind": "PropertySignature"
+				}
+			],
+			"signatureSha256": "dc70e0bdb9089a1222f8584dd4a608aa22233e4472882e2fc0d56330e2b29b54"
 		},
 		{
 			"key": "packages/kit/src/host/index.ts#PluginReplacement",
@@ -35537,6 +35683,80 @@
 			"signatureSha256": "0f880b4031632cef3757a94fcad909ae518b8f6e34b64fd2a5bb11fa85856335"
 		},
 		{
+			"key": "packages/kit/src/auth/session-links.ts#SessionLinkInfo",
+			"name": "SessionLinkInfo",
+			"kind": "type",
+			"reference": "declarations/kit/auth/session-links.md#symbol-sessionlinkinfo",
+			"members": [],
+			"signatureSha256": "2b715019c419d727aaa40924d04311a43df30596e403d1dc1ee3b955279b1f1a"
+		},
+		{
+			"key": "packages/kit/src/auth/session-links.ts#SessionLinkOptions",
+			"name": "SessionLinkOptions",
+			"kind": "interface",
+			"reference": "declarations/kit/auth/session-links.md#symbol-sessionlinkoptions",
+			"members": [
+				{
+					"name": "table",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "now",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "send",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "active",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "remove",
+					"kind": "MethodSignature"
+				},
+				{
+					"name": "disconnect",
+					"kind": "MethodSignature"
+				}
+			],
+			"signatureSha256": "7265c44e7e9b20f8e8be916e41aff1149fe9587f739ca1b8a24743b3dae12ec3"
+		},
+		{
+			"key": "packages/kit/src/auth/session-links.ts#SessionLinkRequest",
+			"name": "SessionLinkRequest",
+			"kind": "type",
+			"reference": "declarations/kit/auth/session-links.md#symbol-sessionlinkrequest",
+			"members": [],
+			"signatureSha256": "866ccf63968d42fadd40fa97d4ef8b31a15c018442e927145e6765ba5b682a29"
+		},
+		{
+			"key": "packages/kit/src/auth/session-links.ts#SessionOffer",
+			"name": "SessionOffer",
+			"kind": "type",
+			"reference": "declarations/kit/auth/session-links.md#symbol-sessionoffer",
+			"members": [],
+			"signatureSha256": "b0016c0246d0c9422109bbc60868d26aa02c24f3b307075b5066d5b9889084cb"
+		},
+		{
+			"key": "packages/kit/src/auth/session-links.ts#SessionPeer",
+			"name": "SessionPeer",
+			"kind": "interface",
+			"reference": "declarations/kit/auth/session-links.md#symbol-sessionpeer",
+			"members": [
+				{
+					"name": "id",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "address",
+					"kind": "PropertySignature"
+				}
+			],
+			"signatureSha256": "366acd3afa8f97c785183fea77e51e717596b6d88c12dd735237da9fcf27bfd0"
+		},
+		{
 			"key": "packages/kit/src/auth/sign-in-attempts.ts#SignInAttempts",
 			"name": "SignInAttempts",
 			"kind": "class",
@@ -35584,6 +35804,14 @@
 			"reference": "declarations/kit/auth/tickets.md#symbol-issueinvitation",
 			"members": [],
 			"signatureSha256": "91d724a9af1908f8f61c58f72888cbccc05f9f8d7ba24add1aac61d5ffd1868b"
+		},
+		{
+			"key": "packages/kit/src/auth/session-links.ts#linkedSessions",
+			"name": "linkedSessions",
+			"kind": "function",
+			"reference": "declarations/kit/auth/session-links.md#symbol-linkedsessions",
+			"members": [],
+			"signatureSha256": "89a1c96475d375342cd817d1a312d2d407540237708086e248b362e22ad2ad04"
 		},
 		{
 			"key": "packages/kit/src/auth/tickets.ts#pairingSchema",
@@ -39387,6 +39615,43 @@
 			"signatureSha256": "7b9fc35d3c261594d3d5d8fe46cf1262525ef1e65d050ed47cf42025afcb0474"
 		},
 		{
+			"key": "packages/kit/src/host/roles.ts#RoleRequest",
+			"name": "RoleRequest",
+			"kind": "interface",
+			"reference": "declarations/kit/host/roles.md#symbol-rolerequest",
+			"members": [
+				{
+					"name": "policy",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "workspace",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "member",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "groups",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "resource",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "resources",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "assignments",
+					"kind": "PropertySignature"
+				}
+			],
+			"signatureSha256": "57df4d9973cef1453743f5a160a6955c06f6cf1621ad237a16c745021fdfdbd4"
+		},
+		{
 			"key": "packages/kit/src/host/roles.ts#RoleResource",
 			"name": "RoleResource",
 			"kind": "interface",
@@ -39465,6 +39730,14 @@
 			"signatureSha256": "93d9878b8dd1c32901e8e7f61aec700f870a0ddef62aec4d9dd492f3b32b987c"
 		},
 		{
+			"key": "packages/kit/src/host/roles.ts#explainRoles",
+			"name": "explainRoles",
+			"kind": "function",
+			"reference": "declarations/kit/host/roles.md#symbol-explainroles",
+			"members": [],
+			"signatureSha256": "84b1b4ecf74077802b84322c79cefe438ed3d5b0cc650c881f159f6f5cf1ccf9"
+		},
+		{
 			"key": "packages/kit/src/host/permissions.ts#grantActions",
 			"name": "grantActions",
 			"kind": "function",
@@ -39494,7 +39767,7 @@
 			"kind": "function",
 			"reference": "declarations/kit/host/roles.md#symbol-resolveroles",
 			"members": [],
-			"signatureSha256": "184a22e7f20b986eb1fdbfec9df21bce3f5b2051bca4a30513388aa59719ebc4"
+			"signatureSha256": "9ff3a057ff02ab759f9f0c17ce42d2e836a333f5a14d3411d4c61ef3521e28d8"
 		},
 		{
 			"key": "packages/kit/src/host/permissions.ts#resourceAccess",
@@ -56084,7 +56357,7 @@
 					"kind": "MethodSignature"
 				}
 			],
-			"signatureSha256": "9a9c0b83dee7610194a58cf85e7c83215d5277e57317ef2e9b51f6e3147574fa"
+			"signatureSha256": "f8251bc82df30ff9655715121c7e016c5a85568f8e13c25f00d42f8aa3ec1647"
 		},
 		{
 			"key": "packages/tunnel/src/network.ts#NetworkMember",
@@ -57981,7 +58254,7 @@
 			"kind": "type",
 			"reference": "declarations/agent/store/archive.md#symbol-exportconversationstoreoptions",
 			"members": [],
-			"signatureSha256": "81a96dafe7820a74e10dbcb8b78b5100e33d08f48987fb00a9681cfcb18c3b74"
+			"signatureSha256": "32f766fae78facf64a9e60a5af6cf5bf30894c279011b255d84a97c8755de31c"
 		},
 		{
 			"key": "packages/agent/src/extensions/agent-extension.ts#Extension",
@@ -64391,6 +64664,22 @@
 			"reference": "declarations/kit/host/index.md#symbol-hostplugin",
 			"members": [],
 			"signatureSha256": "c07a85c27f998c12261f43d1aeaca916f4ea39ec9546572f86bbd3e3dc63ca6b"
+		},
+		{
+			"key": "packages/kit/src/auth/session-links.ts#requestSchema",
+			"name": "requestSchema",
+			"kind": "value",
+			"reference": "declarations/kit/auth/session-links.md#symbol-requestschema",
+			"members": [],
+			"signatureSha256": "a291d1c4ea9520893d72783e746793e53473e5261fd2643b37c27db6d7d3224b"
+		},
+		{
+			"key": "packages/kit/src/auth/session-links.ts#offerSchema",
+			"name": "offerSchema",
+			"kind": "value",
+			"reference": "declarations/kit/auth/session-links.md#symbol-offerschema",
+			"members": [],
+			"signatureSha256": "bdeb8204c70bd7be1aa05f1533b7865c3718c2c31a55acbd8e62fcc8e49a7e81"
 		},
 		{
 			"key": "packages/kit/src/backup/manifest.ts#ReplicaManifest",

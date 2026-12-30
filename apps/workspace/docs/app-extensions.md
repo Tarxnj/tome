@@ -189,7 +189,7 @@ After loading the extension, ask the agent to use [`lookup_docs`](model-context.
 
 ## Add an approval policy
 
-The [document review example](../examples/review-documents.mjs) asks once for each Markdown file an agent writes or edits. It applies even in a chat with automatic approval.
+The [document review example](../examples/review-documents.mjs) asks for approval each time the agent calls `write` or `edit` on a path ending in `.md`, even in a chat with automatic approval.
 
 1. Build the app, then run `npm exec --no -- tome --data-dir "$(mktemp -d)" --port 4195 --offer-extension "$PWD/apps/workspace/examples/review-documents.mjs"`.
 2. Open **Settings → Plugins → Trusted host plugins** on the host. Install `review-documents.mjs`.
@@ -472,7 +472,7 @@ The host accepts only declared fields of enabled plugins. Restart the host to ch
 
 On the computer running tome, open **Settings → Plugins → Host plugins**. Choose Git controls, Notes, Live preview, Skills, Voice, [Reports](reports.md) or [Discord](discord.md). Reports and Discord start off. Choose **Open reports** or **Open Discord** after enabling the plugin. A successful switch changes the running host and saves the choice for future starts. Your chats and files stay in place.
 
-Git controls, Live preview and Skills change the tools available to agents. Finish active tasks and resolve pending decisions first. If a session worker is still running, give it time to exit and try again. A rejected switch leaves the previous choice in effect.
+Git controls, Notes, Live preview and Skills change the tools available to agents. Finish active tasks and resolve pending decisions first. If a session worker is still running, give it time to exit and try again. A rejected switch leaves the previous choice in effect.
 
 Default-on features use a `disabled-app-<name>` marker in the data directory. The two opt-in plugins use `enabled-app-saved-reports` and `enabled-app-discord`. If you require one from another service, enable it first. A dependency cannot opt the owner in.
 
@@ -530,7 +530,7 @@ A trusted service can also return `registries` and `archive`. Read a live contri
 
 ### Reload a service
 
-A trusted in-process plugin can replace its agent contribution with the service. Use `definePlugin({ name, version, reload: "live", start, agent })` for both revisions and pass the new definition to `host.reloadApp`. Keep the plugin name. Pass an array to `host.reloadApp([reader, editor])` to change several services together. Every dependency and inherited sharing role must exist in the resulting selection. A cycle in either set rejects the update.
+A trusted in-process plugin can replace its agent contribution with the service. Use `definePlugin({ name, version, reload: "live", start, agent })` for both revisions and pass the new definition to `host.reloadApp`. Keep the plugin name. Pass an array to `host.reloadApp([reader, editor])` to update multiple services. Changes linked by existing or new dependencies, inherited roles, a shared tool, view or worker launcher switch together. A missing dependency, cycle or failed start leaves that group on its old revisions. Unrelated groups can still update. For a partial failure, inspect `PluginReloadError.updated` and `failed` from `@tome/kit` and retry only the affected plugins. Use `host.reloadApp([reader, editor], { atomic: true })` if either change should block the other.
 
 You can add or remove an agent contribution and change the declared tool groups in this switch. tome validates the new tools and views before publishing them alongside the routes. An open **Settings → Plugins → Application services** panel shows the new revision when it takes over. A failed validation closes the candidate. The previous tools, views and service keep working. An active tool can finish on the older revision before the service closes. The [integration test](../test/host/extensions/live-services.test.ts) switches during a running tool, then tries a rejected replacement.
 

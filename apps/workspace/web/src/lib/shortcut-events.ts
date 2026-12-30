@@ -1,4 +1,5 @@
 import {
+	isCompositionKey,
 	captureShortcut,
 	shortcutActions,
 	shortcutBindings,
@@ -25,7 +26,7 @@ function cancel() {
 
 function advance(event: KeyboardEvent) {
 	if (!pending) return;
-	if (event.isComposing || event.keyCode === 229 || event.getModifierState("AltGraph")) return cancel();
+	if (isCompositionKey(event) || event.getModifierState("AltGraph")) return cancel();
 	if (event.repeat || ["Control", "Meta", "Shift", "Alt"].includes(event.key)) return;
 	if (event.target === pending.target && performance.now() < pending.expires) continuations.set(event, pending);
 	pending = undefined;

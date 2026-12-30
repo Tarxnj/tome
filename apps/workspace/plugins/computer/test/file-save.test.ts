@@ -47,6 +47,34 @@ it.each(["replaced", "removed"])("preserves the external change if the file is %
 	expect(fs.readdirSync(workspaceDir).filter((item) => !before.includes(item))).toEqual(["review.md.saved"]);
 });
 
+it("previews complete UTF-8 characters at the byte limit without stripping the byte order mark", async () => {
+	const { api, file } = await openDraft();
+	const prefix = "a".repeat(256 * 1024 - 2);
+	fs.writeFileSync(file, `${prefix}🙂`);
+	const clipped = (await api<WorkspaceFilePreview>(url)).data;
+	expect(clipped.truncated).toBe(true);
+	expect(clipped.content?.length).toBe(prefix.length);
+	expect(clipped.content).toBe(prefix);
+	expect(clipped.version).toBeUndefined();
+
+	const exact = `\ufeff${prefix.slice(3)}é`;
+	fs.writeFileSync(file, exact);
+	const complete = (await api<WorkspaceFilePreview>(url)).data;
+	expect(complete.content).toBe(exact);
+	expect(complete.version).toBeTruthy();
+});
+
+it("withholds binary content even when the first invalid byte is at the end", async () => {
+	const { api, file } = await openDraft();
+	const prefix = Buffer.alloc(256 * 1024 - 2, 97);
+	for (const tail of [Buffer.from([0, 1]), Buffer.from([0xf0, 0x9f])]) {
+		fs.writeFileSync(file, Buffer.concat([prefix, tail]));
+		const binary = (await api<WorkspaceFilePreview>(url)).data;
+		expect(binary).toMatchObject({ isBinary: true, content: null, truncated: false });
+		expect(binary.version).toBeUndefined();
+	}
+});
+
 it("blocks editing with an open approval and hides files reserved by the host", async () => {
 	const { server, faux, file, api, save } = await openDraft();
 	await server.db.updateSettings({ askFirst: true });

@@ -56,7 +56,7 @@ export function copyJson(value: unknown, options?: CopyJsonOptions): JsonValue {
 
 /** Encode a stable identity for a JSON record. Sort object keys recursively and preserve array order. */
 export function stringifyOrderedJson(value: unknown, options?: CopyJsonOptions): string {
-	return JSON.stringify(traverse(value, "ordered", options?.omitUndefinedProperties));
+	return traverse(value, "ordered", options?.omitUndefinedProperties);
 }
 
 /** Detach a typed JSON record before storing it, dropping absent optional fields.

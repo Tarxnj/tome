@@ -99,8 +99,8 @@ export default {
 	Available: "可用",
 	"Build failed": "構建失敗",
 	"Built-in": "內建",
-	"Changes apply to all devices. Wait for agents to finish before changing Git, live preview or skills.":
-		"更改適用於所有裝置。請等智慧代理完成工作後再更改 Git、即時預覽或技能。",
+	"Changes apply to all devices. Wait for agents to finish before changing Git, Notes, live preview or skills.":
+		"更改適用於所有裝置。請等智慧代理完成工作後再更改 Git、筆記、即時預覽或技能。",
 	"Chat card": "對話卡片",
 	"Choose an HTML file up to 1 MiB.": "請選擇不超過 1 MiB 的 HTML 檔案。",
 	"Choose how tool results appear on this device. Turning off a view keeps the tools and their history.":

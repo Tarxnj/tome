@@ -115,6 +115,31 @@ test("an incomplete custom call still closes its empty string argument as valid 
 	});
 });
 
+test.each([
+	["stop", "stop"],
+	["content_filter", "error"],
+])("a streamed refusal remains visible when the provider finishes with %s", async (reason, stopReason) => {
+	const source = stream(model, context, {
+		apiKey: "offline",
+		fetch: async () =>
+			response([
+				frame({ role: "assistant", content: null, refusal: "I cannot" }),
+				frame({ refusal: " do that." }),
+				frame({}, reason),
+				{ choices: [], usage: { prompt_tokens: 10, completion_tokens: 4 } },
+			]),
+	});
+	const deltas: string[] = [];
+	for await (const event of source) if (event.type === "text_delta") deltas.push(event.delta);
+	expect(deltas).toEqual(["I cannot", " do that."]);
+	expect(await source.result()).toMatchObject({
+		stopReason,
+		rawStopReason: reason,
+		content: [{ type: "text", text: "I cannot do that." }],
+		usage: { input: 10, output: 4 },
+	});
+});
+
 test("text split by empty provider chunks stays in one content block", async () => {
 	const source = stream(model, context, {
 		apiKey: "offline",

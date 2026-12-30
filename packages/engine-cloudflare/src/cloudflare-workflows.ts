@@ -147,7 +147,8 @@ async function dispatch(
 		created = false;
 	}
 	await ownership?.started(runId);
-	return created ? params : undefined;
+	if (!created && !ownership) return;
+	return { created, workflow: params.workflow, version: params.version };
 }
 
 async function closeChildren(
@@ -732,7 +733,7 @@ export class CloudflareWorkflowsEngine implements DurableEngine {
 				workflow: started.workflow,
 				...(started.version === undefined ? {} : { version: started.version }),
 			});
-		return { runId: options.runId, created: started !== undefined };
+		return { runId: options.runId, created: started?.created ?? false };
 	}
 
 	#signalValidators({

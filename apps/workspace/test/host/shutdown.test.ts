@@ -1,3 +1,5 @@
+import { createDocuments, defineDocument, openDeferredDocument } from "@tome/agent/documents";
+import { Type } from "typebox";
 import { TomeDb } from "../../src/storage/database.js";
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink } from "node:fs/promises";
 import { request } from "node:http";
@@ -97,6 +99,34 @@ it("finishes shutdown when a client stops sending a request body", async () => {
 		await rm(dataDir, { recursive: true, force: true });
 	}
 }, 10000);
+
+it("saves pending conversation documents before releasing the workspace database", async () => {
+	const dataDir = await mkdtemp(join(tmpdir(), "tome-documents-"));
+	const open = () => createTomeServer({ dataDir, port: 0, webDistDir: null });
+	let server = await open();
+	try {
+		const { store } = server.runtime;
+		const conversation = await store.createConversation();
+		const draft = defineDocument({
+			name: "draft",
+			scope: "conversation",
+			history: "latest",
+			forkPolicy: "initial",
+			schema: Type.Object({ text: Type.String() }),
+			initial: () => ({ text: "" }),
+		});
+		const handle = await createDocuments(store).create(draft, { conversationId: conversation.id });
+		const editor = await openDeferredDocument(store, handle, { withinMs: Infinity });
+		editor.write({ text: "Ready for review" });
+		await server.close();
+		server = await open();
+		expect(await createDocuments(server.runtime.store).read(handle)).toEqual({ text: "Ready for review" });
+		expect(() => editor.write({ text: "Too late" })).toThrow(/closing/);
+	} finally {
+		await server.close();
+		await rm(dataDir, { recursive: true, force: true });
+	}
+});
 
 it("reports shutdown failures, releases ownership and drains once for concurrent callers", async () => {
 	const dataDir = await mkdtemp(join(tmpdir(), "tome-close-"));

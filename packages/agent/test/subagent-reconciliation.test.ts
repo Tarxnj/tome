@@ -46,8 +46,41 @@ it("requires a parent for a fork and a settings override instead of a blueprint"
 	expect(agent.model).toBeUndefined();
 	expect(agent.thinkingLevel).not.toBe("high");
 	expect(agent.cwd).toBe("/project");
-	expect((await result.wait()).status).toBe("failed");
+	await expect(result.wait()).resolves.toMatchObject({ status: "failed", error: "No model is configured" });
 });
+
+it.each(["retry", "continuation"])(
+	"restores the final failed response after a %s in the same child run",
+	async (mode) => {
+		const { parent, provider, runtime, save } = await tree();
+		provider.setResponses([
+			mode === "retry"
+				? fauxAssistantMessage("First attempt", { stopReason: "error", errorMessage: "Service unavailable" })
+				: fauxAssistantMessage("First draft"),
+			fauxAssistantMessage("Last attempt", { stopReason: "error", errorMessage: "Cannot finish" }),
+			fauxAssistantMessage("Unrelated reply"),
+		]);
+		const handle = await parent.spawnSubagent({
+			input: "Write",
+			agent: defineAgent({ name: "writer", hooks: { onYield: () => ({ continue: "Revise" }) } }),
+		});
+		const expected = { status: "failed", answerText: "Last attempt", error: "Cannot finish", turns: 2 };
+		expect.soft(await handle.wait()).toMatchObject(expected);
+		const chat = expectPresent(await handle.conversation());
+		if (mode === "retry") {
+			await runtime.store.appendEntries(chat.id, [
+				{ kind: AssistantEntry.kind, model: [fauxAssistantMessage("Unattributed reply")] },
+			]);
+		} else {
+			await chat.configure({ allowedExtensions: [] });
+			await chat.prompt("Another task");
+		}
+		const saved = expectPresent((await parent.subagents())[0]);
+		const { answerText, error, turns, ...record } = saved;
+		await save({ ...record, status: "running" });
+		expect(await parent.subagents()).toMatchObject([expected]);
+	},
+);
 
 it("only counts responses belonging to the child after a fork", async () => {
 	const { runtime, parent, record, save } = await tree();

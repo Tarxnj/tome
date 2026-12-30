@@ -13,11 +13,11 @@ function stripHtml(html: string): string {
 		.replace(/<br\b[^>]*>|<\/(p|div|li|h[1-6]|tr|section|article)>/gi, "\n")
 		.replace(/<[^>]+>/g, " ")
 		.replace(/&nbsp;/gi, " ")
-		.replace(/&amp;/gi, "&")
 		.replace(/&lt;/gi, "<")
 		.replace(/&gt;/gi, ">")
 		.replace(/&quot;/gi, '"')
 		.replace(/&#39;/gi, "'")
+		.replace(/&amp;/gi, "&")
 		.replace(/[ \t]+\n/g, "\n")
 		.replace(/\n{3,}/g, "\n\n")
 		.trim();

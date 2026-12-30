@@ -31,8 +31,9 @@ async function main() {
 	const plan = parseEvaluationPlan(data, models);
 	if (!values.live) {
 		const trials = plan.cases.length * plan.variants.length * plan.repeats;
+		const turns = plan.budget.maxTurns;
 		console.log(
-			`Checked ${plan.id} offline. ${trials} trials, up to ${plan.budget.maxTurns} turns each. Use --live to run.`,
+			`Checked ${plan.id} offline. ${trials} trial${trials === 1 ? "" : "s"}, up to ${turns} turn${turns === 1 ? "" : "s"} each. Use --live to run.`,
 		);
 		return 0;
 	}

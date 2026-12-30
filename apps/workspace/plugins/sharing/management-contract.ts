@@ -45,6 +45,32 @@ export const SharingGroupSchema = Type.Object(
 	strict,
 );
 export const RevokeInvitationSchema = Type.Object({ removeAccess: Type.Boolean() }, strict);
+export const MemberAccessSchema = Type.Object(
+	{
+		discussion: Type.Enum(["none", "read", "post"]),
+		edits: Type.Boolean(),
+		editableItems: Type.Optional(Type.Array(Type.String())),
+		manage: Type.Boolean(),
+		steer: Type.Boolean(),
+		joined: Type.Boolean(),
+		item: Type.Optional(Type.Enum(["none", "read", "edit"])),
+		sources: Type.Array(
+			Type.Object(
+				{
+					scope: Type.Enum(["workspace", "project", "conversation", "resource"]),
+					kind: Type.Enum(["direct", "invitation", "group", "limit", "rule", "audience"]),
+					role: Type.String(),
+					label: Type.Optional(Type.String()),
+					item: Type.Optional(Type.String()),
+				},
+				strict,
+			),
+		),
+	},
+	strict,
+);
+export type MemberAccess = Static<typeof MemberAccessSchema>;
+
 export const SharingManagementSchema = Type.Object({
 	local: Type.Boolean(),
 	targets: Type.Array(SharingTargetSchema),

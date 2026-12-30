@@ -32,8 +32,11 @@ export async function describeAudience(
 	const readers =
 		group.access === "private"
 			? []
-			: await tx.all<NonNullable<NoteGroup["members"]>[number] & { notebooks: number; role: string }>(
-					"SELECT m.principal AS id,m.name,m.notebooks,m.role,coalesce(g.access,'none') AS access FROM tome_app_guest_access m LEFT JOIN tome_app_resource_grants g ON m.principal=g.member AND g.channel=m.channel_id AND g.extension=':notes' AND g.resource=? WHERE m.channel_id=? AND m.expires>? ORDER BY m.name,m.principal",
+			: await tx.all<NonNullable<NoteGroup["members"]>[number] & { notebooks: number; editable: number | null }>(
+					`SELECT m.principal AS id,m.name,m.notebooks,m.can_edit AND m.editing AS editable,
+					coalesce(g.access,'none') AS access FROM tome_app_guest_access m
+					LEFT JOIN tome_app_resource_grants g ON m.principal=g.member AND g.channel=m.channel_id
+					AND g.extension=':notes' AND g.resource=? WHERE m.channel_id=? AND m.expires>? ORDER BY m.name,m.principal`,
 					group.id,
 					channel,
 					Date.now(),
@@ -41,7 +44,7 @@ export async function describeAudience(
 	if (group.access !== "private") group.members = readers.map(({ id, name, access }) => ({ id, name, access }));
 	const permissions = readers
 		.filter((r) => r.notebooks && r.access !== "blocked" && (group.access !== "selected" || r.access !== "none"))
-		.map((r) => [r.id, r.access, r.role]);
+		.map((r) => [r.id, r.access, r.editable ? "collaborator" : "viewer"]);
 	group.audience = createHash("sha256")
 		.update(JSON.stringify([group.access, permissions]))
 		.digest("hex");

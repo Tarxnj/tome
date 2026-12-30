@@ -40,7 +40,7 @@ A chat stream is an async iterable with a `result()` method. Completion methods 
 
 tome messages and Anthropic SSE adapters cancel an unfinished response body and release its reader lock after a terminal frame, a parsing failure, an observer failure or cancellation.
 
-OpenAI and Azure Responses finish at the first completed or incomplete response. An explicit `onProviderStreamEvent` observer keeps reading trailing diagnostics until the stream closes. Later frames cannot replace the answer. A failed response retains its ID and reported usage when available.
+OpenAI and Azure Responses finish at the first completed or incomplete response. A final text or refusal part supplies any missing suffix of its streamed text. A complete message can still replace that text. An explicit `onProviderStreamEvent` observer keeps reading trailing diagnostics until the stream closes. Later frames cannot replace the answer. A failed response retains its ID and reported usage when available. This includes a terminal `response.failed` on the Codex transport, with the same service-tier pricing as a completed response.
 
 If a response callback fails before parsing begins, the tome, Anthropic, OpenAI, Mistral, Google, Vertex, Google Interactions and shared JSON image and classifier transports cancel that response body. Cleanup can finish after the terminal result settles. A cleanup failure preserves the original result or error.
 
@@ -78,6 +78,8 @@ Duplicating a provisional Chat Completions tool block causes an error result aft
 `ToolCallArgumentsStream` consumes argument fragments without reparsing the complete string on each fragment. It exposes immutable previews and incremental `set` or `append` changes. `StreamingJsonParser` provides the lower-level parser. Only the final, validated call may run. Numeric literals outside the finite JavaScript range are omitted from partial values. On completion, `parseToolCallArguments` returns an empty argument object with `argumentsError` for an invalid value, including a nonfinite number inside a nested array.
 
 Final chat reasons are `stop`, `length`, `toolUse`, `error`, `aborted`, and `deferred`. An error result can retain partial content. Inspect the final reason before treating a response as successful. The assistant message also carries usage, cost estimates, provider identity, and optional response diagnostics.
+
+Chat Completions emits refusal text as `text_delta` events and keeps it in the assistant message. The provider's finish reason still determines the result. A `content_filter` finish returns an error with any text received so far.
 
 OpenRouter Chat Completions retains a nonempty `native_finish_reason` across stream frames, even when it arrives after `finish_reason`. When it differs from the normalized `finish_reason`, `rawStopReason` contains both values separated by a period. Error messages also include the native reason after their existing diagnostic. The normalized `stopReason` is unchanged. Other providers ignore this field unless their base URL identifies OpenRouter.
 
@@ -327,7 +329,9 @@ The build-time catalog generator accepts token prices with an omitted unit or th
 
 `createProvider()` accepts a provider identity, authentication methods, model definitions, and operation adapters. Supply a shared chat adapter or an API-keyed adapter map. Image and classifier adapters use separate maps. At least one operation adapter is required.
 
-`fetchModels` supplies dynamic model overlays. `filterModels` and `filterAllModels` filter availability for the resolved credential. Overlay identity includes both model type and model ID, so chat and image operations can share an ID.
+`fetchModels` supplies dynamic model overlays. Overlay identity includes both model type and model ID, so chat and image operations can share an ID.
+
+`getAvailable()` uses the provider's `filterModels` for the current credential. If the provider supplies only `filterAllModels`, it filters the full catalog first and returns its chat entries. `getAllAvailable()` and `getAvailableOfType()` use `filterAllModels` when present. Otherwise, they apply `filterModels` to chat entries and keep the other model types.
 
 Catalog reads reuse the last published arrays. Restoring a stored overlay or publishing a fetched overlay rebuilds the full catalog and chat list once. An overlay replaces the first matching baseline entry; new identities keep their fetched order, and the last overlay with a repeated identity wins. A later publication creates new arrays without changing earlier snapshots.
 

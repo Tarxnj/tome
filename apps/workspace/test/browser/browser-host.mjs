@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { socketTempDir } from "../../../../scripts/test-temp.ts";
@@ -72,6 +73,16 @@ export async function actAndReload(page, action) {
 		if (!previous) throw new Error("Missing coverage before reload.");
 		savePage(previous);
 	}
+}
+
+export async function waitForResult(label, read) {
+	const deadline = performance.now() + 10_000;
+	do {
+		const result = await read();
+		if (result) return result;
+		await delay(50);
+	} while (performance.now() < deadline);
+	throw new Error(`Timed out waiting for ${label}`);
 }
 
 export async function visitPage(page, url) {

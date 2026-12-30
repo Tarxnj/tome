@@ -66,6 +66,40 @@ export type RolePolicy = ReturnType<typeof rolePolicy>;
 
 Referenced declarations: [`rolePolicy`](roles.md#symbol-rolepolicy-1).
 
+## Symbol `RoleRequest`
+
+Kind: interface.
+
+[Source declaration](../../../../../packages/kit/src/host/roles.ts#L87).
+
+```ts
+export interface RoleRequest {
+	readonly policy: RolePolicy;
+	readonly workspace: string;
+	readonly member: string;
+	readonly groups?: readonly string[];
+	readonly resource: string;
+	readonly resources: readonly RoleResource[];
+	readonly assignments: readonly RoleAssignment[];
+}
+```
+
+### Members
+
+Private members are omitted. Public and protected declarations retain their TypeScript modifiers.
+
+| Member | Declaration |
+| --- | --- |
+| `policy` | [Source](../../../../../packages/kit/src/host/roles.ts#L88) |
+| `workspace` | [Source](../../../../../packages/kit/src/host/roles.ts#L89) |
+| `member` | [Source](../../../../../packages/kit/src/host/roles.ts#L90) |
+| `groups` | [Source](../../../../../packages/kit/src/host/roles.ts#L91) |
+| `resource` | [Source](../../../../../packages/kit/src/host/roles.ts#L92) |
+| `resources` | [Source](../../../../../packages/kit/src/host/roles.ts#L93) |
+| `assignments` | [Source](../../../../../packages/kit/src/host/roles.ts#L94) |
+
+Referenced declarations: [`RoleAssignment`](roles.md#symbol-roleassignment), [`RolePolicy`](roles.md#symbol-rolepolicy), [`RoleResource`](roles.md#symbol-roleresource).
+
 ## Symbol `RoleResource`
 
 Kind: interface.
@@ -105,6 +139,26 @@ export type RoleSubject = {
 };
 ```
 
+## Symbol `explainRoles`
+
+Kind: function.
+
+[Source declaration](../../../../../packages/kit/src/host/roles.ts#L103).
+
+```ts
+export declare function explainRoles(options: RoleRequest): {
+	access: {
+		roles: string[];
+		permissions: string[];
+		sources: string[];
+		blocked: boolean;
+	};
+	matched: RoleAssignment[];
+};
+```
+
+Referenced declarations: [`RoleAssignment`](roles.md#symbol-roleassignment), [`RoleRequest`](roles.md#symbol-rolerequest).
+
 ## Symbol `pluginRoles`
 
 Kind: function.
@@ -124,18 +178,10 @@ Referenced declarations: [`RoleDefinition`](roles.md#symbol-roledefinition).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/host/roles.ts#L87).
+[Source declaration](../../../../../packages/kit/src/host/roles.ts#L98).
 
 ```ts
-export declare function resolveRoles(options: {
-	readonly policy: RolePolicy;
-	readonly workspace: string;
-	readonly member: string;
-	readonly groups?: readonly string[];
-	readonly resource: string;
-	readonly resources: readonly RoleResource[];
-	readonly assignments: readonly RoleAssignment[];
-}): {
+export declare function resolveRoles(options: RoleRequest): {
 	roles: string[];
 	permissions: string[];
 	sources: string[];
@@ -143,13 +189,13 @@ export declare function resolveRoles(options: {
 };
 ```
 
-Referenced declarations: [`RoleAssignment`](roles.md#symbol-roleassignment), [`RolePolicy`](roles.md#symbol-rolepolicy), [`RoleResource`](roles.md#symbol-roleresource).
+Referenced declarations: [`RoleRequest`](roles.md#symbol-rolerequest).
 
 ## Symbol `roleAssignments`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/host/roles.ts#L136).
+[Source declaration](../../../../../packages/kit/src/host/roles.ts#L147).
 
 ```ts
 export declare function roleAssignments(prefix: string): {

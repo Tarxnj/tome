@@ -110,7 +110,33 @@ export const TailscaleSettingsSchema = Type.Union([
 ]);
 export type TailscaleSettings = Static<typeof TailscaleSettingsSchema>;
 
+const id = Type.String({ pattern: "^[a-f0-9-]{36}$" });
+const target = {
+	machine: Type.String({ minLength: 1, maxLength: 253 }),
+	accessId: Type.String({ pattern: "^[a-zA-Z0-9_-]{43}$" }),
+};
+const strict = { additionalProperties: false };
+export const SignOutActionSchema = Type.Union([
+	Type.Object({ action: Type.Literal("offers"), ...target }, strict),
+	Type.Object({ action: Type.Literal("offer"), ...target, device: id }, strict),
+	Type.Object({ action: Type.Literal("accept"), ...target, device: id, id }, strict),
+	Type.Object({ action: Type.Literal("cancel"), id }, strict),
+	Type.Object({ action: Type.Literal("retry") }, strict),
+]);
+
+export type SignOutAction = Static<typeof SignOutActionSchema>;
+export const SignOutOffersSchema = Type.Object({
+	offers: Type.Array(Type.Object({ id: Type.String(), label: Type.String(), expires: Type.Integer() })),
+});
+const SignOutLinkSchema = Type.Object({
+	id: Type.String(),
+	session: Type.String(),
+	address: Type.String(),
+	state: Type.Enum(["offered", "joining", "linked", "ending"]),
+	expires: Type.Union([Type.Integer(), Type.Null()]),
+});
 export const DeviceSettingsSchema = Type.Object({
+	signOutLinks: Type.Optional(Type.Array(SignOutLinkSchema)),
 	privateSharing: Type.Optional(Type.Boolean()),
 	guestLinks: Type.Optional(Type.Boolean()),
 	tailscale: Type.Optional(TailscaleSettingsSchema),

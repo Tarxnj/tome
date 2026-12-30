@@ -224,6 +224,7 @@ async function openViewer(
 				size.deviceWidth === frame.width &&
 				size.deviceHeight === frame.height &&
 				typeof params.data === "string" &&
+				params.data !== frame.image &&
 				matchesViewport(params.data)
 			)
 				show(params.data);

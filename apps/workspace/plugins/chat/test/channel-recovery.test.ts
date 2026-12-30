@@ -192,6 +192,39 @@ it("reports a failed lookup once and lets later notifications and worker shutdow
 	}
 });
 
+it("drops the interrupted draft when the worker exits and its saved outcome cannot be read", async () => {
+	const { db, chat, id } = await fixture();
+	const events = new EventHub();
+	const engine = await SqliteDurableEngine.open(db.sqlite, { readOnly: true });
+	const streams = new ChannelStreams(
+		db,
+		events,
+		async () => chat,
+		async () => {},
+	);
+	const warning = vi.spyOn(process, "emitWarning").mockImplementation(() => {});
+	const run = { conversationId: id, runId: "interrupted" };
+	try {
+		await streams.restoreCompactions(engine, new AbortController().signal);
+		streams.enqueue({ type: "run_start", ...run });
+		streams.enqueue({ type: "assistant_event", ...run, event: { type: "text_delta", delta: "Incomplete" } });
+		await streams.drain();
+		expect(streams.active.get(chat.id)?.text).toBe("Incomplete");
+		vi.spyOn(engine, "getRun").mockRejectedValueOnce(new Error("private database path"));
+		expect(await streams.workerExited(id)).toBe(chat.id);
+		expect(streams.active.has(chat.id)).toBe(false);
+		expect((await db.getChannel(chat.id))?.lastMessage).toBe(chat.lastMessage);
+		expect(warning).toHaveBeenCalledWith("Could not check the reply after the chat worker exited.");
+		expect(warning).toHaveBeenCalledTimes(1);
+		streams.enqueue({ type: "run_start", conversationId: id, runId: "recovered" });
+		await streams.drain();
+		expect(streams.active.get(chat.id)?.runId).toBe("recovered");
+	} finally {
+		events.close();
+		await engine.close();
+	}
+});
+
 it.each(["cancelled", "failed"] as const)("reports %s compaction without erasing history", async (status) => {
 	const { runtime, chat, store, id } = await fixture();
 	await store.appendEntries(id, [{ kind: UserEntry.kind, data: { displayText: "Original" } }]);

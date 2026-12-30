@@ -44,6 +44,9 @@ function document(tool: ToolRegistration) {
 				pending.push(child);
 			}
 		}
+		if (isRecord(value.additionalProperties)) pending.push(value.additionalProperties);
+		if (isRecord(value.patternProperties))
+			for (const child of Object.values(value.patternProperties)) pending.push(child);
 		for (const key of ["items", "prefixItems", "anyOf", "oneOf", "allOf"]) {
 			const child = value[key];
 			if (Array.isArray(child)) for (const item of child) pending.push(item);

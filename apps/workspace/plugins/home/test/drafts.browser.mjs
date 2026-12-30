@@ -53,6 +53,18 @@ export async function checkHomeDrafts(browser) {
 		const editor = await host.db.createProfile({ name: "Editor" });
 		const project = await host.db.createProject({ name: "Field notes", projectMachine: "" });
 		await fixture.open(page);
+		await page.setViewportSize({ width: 320, height: 410 });
+		await input.fill("/");
+		const commands = page.getByRole("listbox", { name: "Commands and skills" });
+		assert.ok(
+			await commands.getByRole("option", { selected: true }).evaluate((item) => {
+				const rect = item.getBoundingClientRect();
+				return item.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+			}),
+			"Keep the first command reachable when the keyboard leaves little room above the draft.",
+		);
+		await input.fill("");
+		await page.setViewportSize({ width: 390, height: 844 });
 		await button("Choose project").click();
 		await pick("Field notes");
 		await button("Choose model, currently Local").click();

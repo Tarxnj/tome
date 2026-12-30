@@ -173,6 +173,12 @@ export async function openSelection<C extends ObjectContract, S extends TSchema>
 		snapshot = next;
 		for (const deliver of listeners.snapshot()) notifyObserver(deliver);
 	}
+	function subscribe() {
+		const current = lifetime.signal;
+		const off = ref.subscribe(publish);
+		if (current.aborted) off();
+		else unsubscribe = off;
+	}
 	const detach = watchObject(
 		link,
 		handle,
@@ -186,13 +192,13 @@ export async function openSelection<C extends ObjectContract, S extends TSchema>
 				unsubscribe = undefined;
 			} else {
 				lifetime = new AbortController();
-				unsubscribe = ref.subscribe(publish);
+				subscribe();
 			}
 			publish();
 		},
 		ref.release,
 	);
-	if (!paused) unsubscribe ??= ref.subscribe(publish);
+	if (!paused && !unsubscribe) subscribe();
 	const stop = () => {
 		paused = false;
 		lifetime.abort(new ObjectUnavailable());
@@ -215,7 +221,7 @@ export async function openSelection<C extends ObjectContract, S extends TSchema>
 	if (disconnected.aborted) stop();
 	else if (signal?.aborted) cancel();
 	await ready.promise;
-	if (snapshot.status !== "ready") {
+	if (!paused && snapshot.status !== "ready") {
 		await release();
 		signal?.throwIfAborted();
 		throw new ObjectUnavailable();

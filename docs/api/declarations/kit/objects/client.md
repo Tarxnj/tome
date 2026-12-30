@@ -56,7 +56,7 @@ Referenced declarations: [`MethodInput`](contract.md#symbol-methodinput), [`Meth
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/objects/client.ts#L305).
+[Source declaration](../../../../../packages/kit/src/objects/client.ts#L311).
 
 ```ts
 export declare function openHttpObject<C extends ObjectContract>(contract: C, request: (path: string, init?: RequestInit) => Promise<unknown>, path: string, options?: ResourceViewOptions): ObjectView<C>;

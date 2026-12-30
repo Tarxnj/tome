@@ -141,15 +141,17 @@ export function providerContract({ name, providers }: AgentExtension) {
 	});
 }
 
+export function providerRecommendation(provider: Provider | undefined) {
+	try {
+		return provider?.getMetadata?.().recommendedModel ?? undefined;
+	} catch {
+		return undefined;
+	}
+}
+
 export function providerEntry(provider: Provider): ProviderCatalogEntry {
 	const { id, name, auth } = provider;
 	const description = `Provided by the ${id.split(".")[1]} plugin`;
-	let defaultModel = "";
-	try {
-		defaultModel = provider.getMetadata?.().recommendedModel ?? "";
-	} catch {
-		// Keep the connection methods accessible while the model catalog is unavailable.
-	}
 	return {
 		id,
 		name,
@@ -160,6 +162,6 @@ export function providerEntry(provider: Provider): ProviderCatalogEntry {
 		interactiveKey: !!auth.apiKey?.login,
 		supportsOAuth: !!auth.oauth,
 		envVars: [],
-		defaultModel,
+		defaultModel: providerRecommendation(provider) ?? "",
 	};
 }

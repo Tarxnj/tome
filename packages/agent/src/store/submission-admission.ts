@@ -104,6 +104,7 @@ export function materializeEntry(
 	now: number,
 ): EntryRecord {
 	const { kind, timestamp = now, head } = draft;
+	validateStorageKey(kind, "Entry kind");
 	recordTimestamp(timestamp);
 	return {
 		id,
@@ -278,8 +279,11 @@ function validateInputKind(entry: EntryDraft): void {
 export function validateSubmissionDraft(draft: SubmissionDraft, now?: number): void {
 	checkSubmissionDraft(draft);
 	if (now !== undefined) recordTimestamp(now);
-	if (draft.type !== "continue" && draft.entry?.timestamp !== undefined) recordTimestamp(draft.entry.timestamp);
-	if (draft.type === "input" && draft.entry) validateInputKind(draft.entry);
+	if (draft.type !== "continue" && draft.entry) {
+		validateStorageKey(draft.entry.kind, "Entry kind");
+		if (draft.entry.timestamp !== undefined) recordTimestamp(draft.entry.timestamp);
+		if (draft.type === "input") validateInputKind(draft.entry);
+	}
 	if (draft.requestId !== undefined) validateStorageKey(draft.requestId, "Submission request ID");
 	validateSubmissionNotify(draft);
 }

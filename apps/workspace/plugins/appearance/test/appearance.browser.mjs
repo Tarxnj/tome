@@ -39,6 +39,9 @@ export async function checkAppearance(page, server) {
 	const name = page.getByLabel("Theme name");
 	const longName = "W".repeat(36);
 	await name.fill(longName);
+	await name.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+	await name.dispatchEvent("keydown", { key: "Enter", keyCode: 229 });
+	assert.ok(await name.evaluate((field) => field === document.activeElement), "Keep the theme name open during input");
 	await name.press("Enter");
 	assert.ok(
 		await page.getByRole("button", { name: `Remove ${longName}` }).evaluate((el) => {

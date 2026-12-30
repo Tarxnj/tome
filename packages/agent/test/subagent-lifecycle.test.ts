@@ -486,6 +486,32 @@ it.each(["before admission", "before saving the submission ID"])(
 	},
 );
 
+it("reports a queued delegation as running after the earlier job fails and leaves the chat idle", async () => {
+	const { parent, provider } = await family();
+	const release = Promise.withResolvers<void>();
+	provider.setResponses([
+		async () => {
+			await release.promise;
+			return fauxAssistantMessage("", { stopReason: "error", errorMessage: "Cannot complete the earlier job" });
+		},
+	]);
+	const child = await parent.spawnSubagent({
+		input: "Later work",
+		async prepareConversation(chat) {
+			await chat.submit({ type: "input", content: "Earlier work" });
+		},
+	});
+	release.resolve();
+	await expectPresent(await child.conversation()).waitForIdle();
+	expect(await parent.subagents()).toMatchObject([{ status: "running" }]);
+	await expect(child.status()).resolves.toBe("running");
+	await child.cancel();
+	await expect(child.status()).resolves.toBe("cancelled");
+	const cancelled = { status: "cancelled", error: "Cancelled", turns: 0 };
+	await expect(child.wait()).resolves.toMatchObject(cancelled);
+	expect(await parent.subagents()).toMatchObject([cancelled]);
+});
+
 it("waits for the saved outcome after execution stops and before result storage finishes", async () => {
 	const { parent } = await family();
 	const arrived = Promise.withResolvers<void>(),
@@ -503,8 +529,13 @@ it("waits for the saved outcome after execution stops and before result storage 
 	});
 	await arrived.promise;
 	const checking = child.status();
+	const controller = new AbortController();
+	const detached = child.status(withAbortSignal(controller.signal, BACKGROUND_CONTEXT));
 	await new Promise((resolve) => setImmediate(resolve));
+	const reason = new Error("Stop checking");
+	controller.abort(reason);
 	complete.resolve();
+	await expect(detached).rejects.toBe(reason);
 	await expect(checking).resolves.toBe("completed");
 });
 
@@ -570,7 +601,7 @@ it("rechecks a queued cancellation after its placement wins the race", async () 
 	}
 });
 
-it.each(["user request", "custom input", "continue"])(
+it.each(["user request", "custom input", "continue", "reset"])(
 	"ends an unanswered turn-limited delegation before a later %s",
 	async (next) => {
 		const { parent, provider } = await family();
@@ -586,6 +617,7 @@ it.each(["user request", "custom input", "continue"])(
 		});
 		expect(await handle.wait()).toMatchObject({ status: "failed", turns: 1 });
 		const conversation = expectPresent(await handle.conversation());
+		if (next === "reset") await conversation.reset("Start fresh.");
 		const followup = await conversation.submit(
 			next === "continue"
 				? { type: "continue" }

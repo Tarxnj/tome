@@ -128,7 +128,7 @@ it("shares one running development preview without sharing its port, lifecycle o
 		`require("node:fs").writeFileSync("server.port",process.env.PORT);
 		require("node:http").createServer((req,res)=>{
 		res.setHeader("content-type","text/html");
-		res.end('<title>Design</title><input autofocus oninput="document.title=this.value">');
+		res.end('<title>Design</title><input oninput="document.title=this.value">');
 	}).listen(+process.env.PORT,process.env.HOST)`,
 	);
 	const launch = () => owner("/preview/app", "POST", { action: "start", entry: "package.json" });
@@ -140,7 +140,12 @@ it("shares one running development preview without sharing its port, lifecycle o
 	const grant = (preview: string) => maya.grant({ preview, previewId });
 	expect((await grant("read")).ok).toBe(true);
 	expect((await maya.feed()).preview).toEqual({ id: previewId, access: "read" });
-	await expect.poll(async () => (await (await maya.visit(path)).json()).title).toBe("Design");
+	await expect
+		.poll(async () => {
+			const frame = await (await maya.visit(path)).json();
+			return frame.image && frame.title;
+		})
+		.toBe("Design");
 	const type = { action: "text", text: "Reviewed" };
 	expect((await maya.visit(path, type)).status).toBe(403);
 	expect((await grant("edit")).ok).toBe(true);
@@ -148,7 +153,8 @@ it("shares one running development preview without sharing its port, lifecycle o
 		expect((await maya.visit(path, { action })).ok).toBe(false);
 	const { viewportId } = await (await maya.visit(path)).json();
 	expect((await maya.visit(path, { action: "fit", viewportId, width: 320, height: 720 })).ok).toBe(false);
-	expect((await maya.visit(path, type)).ok).toBe(true);
+	expect((await maya.visit(path, { action: "click", x: 25, y: 15, viewportId })).ok).toBe(true);
+	expect((await maya.visit(path, { ...type, viewportId })).ok).toBe(true);
 	await expect.poll(async () => (await (await owner("/preview/app")).json()).title).toBe("Reviewed");
 	const limits = { posting: true, history: true, downloads: true, stop: true };
 	await owner("/sharing/conversation", "PUT", { ...limits, posting: false });

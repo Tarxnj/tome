@@ -184,12 +184,15 @@ it("requires an unambiguous signal validator when reconnecting to an existing wo
 	} finally {
 		await single.close();
 	}
-	const { engine } = setup();
+	const { engine, binding } = setup();
 	engine.register({ workflows: definitions, activities: {} });
 	try {
-		await expect(
-			engine.sendSignal({ runId: signal.runId, signal: "reply", key: "id", payload: true }),
-		).rejects.toThrow(/multiple registered/);
+		const send = () => engine.sendSignal({ runId: signal.runId, signal: "reply", key: "id", payload: true });
+		await expect(send()).rejects.toThrow(/multiple registered/);
+		vi.spyOn(binding, "create").mockRejectedValueOnce(new Error("Instance already exists"));
+		const retry = await engine.startRun({ runId: signal.runId, workflow: "receive0", input: null });
+		expect(retry.created).toBe(false);
+		await expect(send()).rejects.toThrow(/multiple registered/);
 	} finally {
 		await engine.close();
 	}

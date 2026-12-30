@@ -105,8 +105,8 @@ export default {
 	Available: "متاح",
 	"Build failed": "فشل البناء",
 	"Built-in": "مدمج",
-	"Changes apply to all devices. Wait for agents to finish before changing Git, live preview or skills.":
-		"تسري التغييرات على كل الأجهزة. انتظر انتهاء الوكلاء قبل تغيير Git أو المعاينة المباشرة أو المهارات.",
+	"Changes apply to all devices. Wait for agents to finish before changing Git, Notes, live preview or skills.":
+		"تسري التغييرات على كل الأجهزة. انتظر انتهاء الوكلاء قبل تغيير Git أو الملاحظات أو المعاينة المباشرة أو المهارات.",
 	"Chat card": "بطاقة المحادثة",
 	"Choose an HTML file up to 1 MiB.": "اختر ملف HTML لا يتجاوز 1 MiB.",
 	"Choose how tool results appear on this device. Turning off a view keeps the tools and their history.":

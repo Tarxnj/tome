@@ -405,34 +405,54 @@ it("treats invalid grants as a failed read and recovers on the next one", async 
 	}
 });
 
-it("revokes an event lease when the open instance cannot supply its declared stream", async () => {
-	const close = vi.fn();
-	const host = new ObjectHost([
-		provideObject(board, {
+it.each(["provider", "binding"])(
+	"revokes an event lease when the %s cannot supply its declared stream",
+	async (missing) => {
+		const close = vi.fn(),
+			released = vi.fn();
+		const service = provideObject(board, {
 			allow: () => true,
 			open: () => ({ read: () => ({ title: "local" }), methods: { publish: (name) => name }, close }),
-		}),
-	]);
-	const link = host.connect(null);
-	try {
-		const key = await link.call({
-			op: "observe",
-			type: board.name,
-			version: 1,
-			key: "local",
-			member: { kind: "event", name: "note" },
 		});
-		if (typeof key !== "string") throw Error("Missing event lease");
-		await expect(link.call({ op: "listen", key })).rejects.toThrow();
-		await expect.poll(() => close.mock.calls.length).toBe(1);
-		await expect(link.call({ op: "listen", key })).rejects.toThrow();
-		const view = await openObject(link, board, "local");
-		await expect(view.call("publish", "ok")).resolves.toBe("ok");
-	} finally {
-		await host.close();
-	}
-	expect(close).toHaveBeenCalledTimes(2);
-});
+		const host = new ObjectHost([
+			{
+				...service,
+				bind(...args) {
+					const bound = service.bind(...args);
+					if (missing === "binding") delete bound.listen;
+					return {
+						...bound,
+						async close() {
+							await bound.close();
+							released();
+						},
+					};
+				},
+			},
+		]);
+		const link = host.connect(null);
+		try {
+			const key = await link.call({
+				op: "observe",
+				type: board.name,
+				version: 1,
+				key: "local",
+				member: { kind: "event", name: "note" },
+			});
+			if (typeof key !== "string") throw Error("Missing event lease");
+			await expect(link.call({ op: "listen", key })).rejects.toThrow();
+			await expect.poll(() => released.mock.calls.length).toBe(1);
+			expect(close).toHaveBeenCalledTimes(missing === "provider" ? 1 : 0);
+			await expect(link.call({ op: "listen", key })).rejects.toThrow();
+			const view = await openObject(link, board, "local");
+			await expect(view.call("publish", "ok")).resolves.toBe("ok");
+		} finally {
+			await host.close();
+		}
+		expect(close).toHaveBeenCalledTimes(missing === "provider" ? 2 : 1);
+		expect(released).toHaveBeenCalledTimes(2);
+	},
+);
 
 it("keeps the aggregate readable if an implementation omits optional member handlers", async () => {
 	const signal = new AbortController().signal;

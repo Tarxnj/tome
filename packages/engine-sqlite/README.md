@@ -111,6 +111,8 @@ For work whose original caller goes away on restart, [open a run session](../../
 
 Concurrent calls to `drive()` share the worker's active scan. With `hostTimers: false`, aborting the last driver stops new claims. The worker releases a claim if the driver stops during acquisition. Already running activities keep their own cancellation signals. A new request during that scan asks it to check again. If a worker releases a claim after an execution failure, it yields for up to one poll interval, capped at 100 ms. This lets other workers, timers and shutdown requests make progress even if the database keeps failing.
 
+A failed database write can leave a run ready to retry. For example, if SQLite refuses the record that links an activity to a child it is waiting for, the engine reports the error to `onError` and retries with the same child. If the error persists, `drive()` can keep retrying. Use `drive({ signal })` to limit how long the host waits. The durable run remains available to another driver.
+
 The worker rejects non-finite values for `leaseMs`, `pollIntervalMs`, `heartbeatThrottleMs` and `concurrency`. The default worker has `concurrency: 16`, `leaseMs: 30_000`, `pollIntervalMs: 200`, and `maxReclaims: 5`. Use a non-negative safe integer for `maxReclaims`, or explicit `Infinity` to remove the recovery limit. The worker reads the earliest timer, lease expiration and schedule deadline together when planning a wake. A worker considers only schedules it can start with its registered workflows and versions. An observer sees deadlines across all workflows. `prefix` defaults to `tome_engine_`. Use a unique prefix when unrelated engines share a database. `workerId` identifies lease ownership; `reclaimOwnLeasesOnOpen` is appropriate only when a new worker replaces the previous owner of that ID. `onError` receives worker errors.
 
 `worker: false` keeps a writable API connection that can start runs and send signals without executing workflows. It does not make the connection read-only. For a viewer, use `openNodeSqliteEngine(path, { mode: "read-only" })`; `readOnly: true` also selects a physically read-only connection. Conflicting explicit options reject before opening the file. Read-only openers validate an existing current schema without migration, lease recovery, or mutation. An older database needs a writer upgrade first.
@@ -157,7 +159,7 @@ If the worker observes cancellation or shutdown while reading a step’s retry s
 | `<prefix>schedules`     | Cron and interval definitions, next start and run counts                                                                             |
 | `<prefix>journal`       | Completed step, clock, UUID, sleep, signal, child, and child-wait records                                                            |
 | `<prefix>signals`       | Idempotent signals keyed by `(run_id, signal, key)` with `consumed` and `consumed_by` columns                                        |
-| `<prefix>waiters`       | Suspended parent runs waiting on target child runs                                                                                   |
+| `<prefix>waiters`       | Child waits for suspended workflows and active activities                                                                            |
 | `<prefix>step_attempts` | Durable retry attempt counts and `next_retry_at` backoff timestamps                                                                  |
 
 Schema-version metadata and the shared observation journal are maintained alongside those tables. Treat the schema as owned by the adapters rather than writing scheduling rows directly.
@@ -168,7 +170,13 @@ If a run does not progress, check that a worker has the workflow and activity de
 
 Leave `workerPartition` unset for the usual shared worker. To split work across processes, configure every worker on the database with the same top-level input field. For example, a host can open with `workerPartition: { field: "session", value: null }` and use `await engine.listRunnablePartitions()` to discover which worker IDs to start. A worker with `{ field: "session", value: 7 }` only claims jobs whose input has the positive integer `session: 7`. Use a unique worker ID per live process. Register the workflows and activities on the host as well so discovery recognizes waiting work.
 
-Discovery returns distinct IDs for running jobs, due timers and eligible queued or resumed jobs. The null partition handles other inputs, including missing fields, strings and unsafe integers. The field must be a simple identifier. Work submitted to a partition with no worker waits for a suitable worker. Children are routed by their own input. Propagate the field when they should share a worker. Concurrency keys, timers, maintenance, lease recovery and cancellation still apply database-wide. The cancelling worker waits only for cleanup it can run. When another partition is offline, cancellation stays recorded until a matching worker can run cleanup. Use `waitForRun` to wait for the final result. Routing controls execution and provides no access control over the shared database.
+Discovery returns distinct IDs for running jobs, due timers and eligible queued or resumed jobs. The null partition handles other inputs, including missing fields, strings and unsafe integers. The field must be a simple identifier. Work submitted to a partition with no worker waits for a suitable worker.
+
+Children are routed by their own input. Propagate the field when they should share a worker. When an activity awaits `child.result()`, the child’s worker can see the wait in the shared database. After the parent restarts, it can rejoin the child with the same activity key. [Activity routing test](test/activity-child-partitions.test.ts)
+
+Concurrency keys, timers, maintenance, lease recovery and cancellation apply database-wide. If part of a cancelled tree needs another worker, `cancelRun` acknowledges the saved request while cleanup continues. An offline partition can delay the parent’s final result. Use `waitForRun` to observe that result. [Cancellation test](test/partition-cancellation.test.ts)
+
+Routing controls execution and provides no access control over the shared database.
 
 [Routing and signal tests](../../test/sqlite-worker-partitions.test.ts)
 

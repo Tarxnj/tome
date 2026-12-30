@@ -35,32 +35,24 @@ export async function joinChildren<R extends EngineJsonValue = EngineJsonValue>(
 	children: readonly ChildRunHandle<R>[],
 	options: { readonly policy?: "allSettled" | "failFast" } = {},
 ): Promise<readonly RunOutcome<R>[]> {
-	const drain = (
-		scope: WorkflowContext,
-		phase: "main" | "failfast" | "cancel",
-		entries: readonly { readonly child: ChildRunHandle<R>; readonly index: number }[] = children.map(
-			(child, index) => ({
-				child,
-				index,
-			}),
-		),
-	) =>
+	const group = children.map((child, index) => ({ child, index, runId: child.runId }));
+	const drain = (scope: WorkflowContext, phase: "main" | "failfast" | "cancel", entries = group) =>
 		Promise.all(
-			entries.map(({ child, index }) =>
+			entries.map(({ runId, index }) =>
 				scope.waitForChild<R>(
 					phase === "main" ? `${stepKey}:drain:${index}` : `${stepKey}:drain:${phase}:${index}`,
-					child.runId,
+					runId,
 				),
 			),
 		);
 	const cancelAndDrain = async (scope: WorkflowContext, phase: "failfast" | "cancel", reason: string) => {
 		const results = await Promise.allSettled(
-			children.map(async (child, index) => {
-				await child.cancel(reason);
-				return { child, index };
+			group.map(async (member) => {
+				await member.child.cancel(reason);
+				return member;
 			}),
 		);
-		const cancelled: { readonly child: ChildRunHandle<R>; readonly index: number }[] = [];
+		const cancelled: typeof group = [];
 		const errors: unknown[] = [];
 		for (const res of results) {
 			if (res.status === "fulfilled") cancelled.push(res.value);
@@ -76,7 +68,7 @@ export async function joinChildren<R extends EngineJsonValue = EngineJsonValue>(
 	let failFastTriggered = false;
 	try {
 		if (options.policy === "failFast") {
-			let pending = children.map((child) => child.runId);
+			let pending = group.map(({ runId }) => runId);
 			for (let index = 0; pending.length > 0; index++) {
 				const selected = await waitForAnyChild<R>(ctx, `${stepKey}:next:${index}`, pending);
 				if (selected.outcome.status !== "completed") {

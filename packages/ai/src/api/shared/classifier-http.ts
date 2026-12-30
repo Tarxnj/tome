@@ -37,12 +37,14 @@ export function parseClassifierUsage(value: unknown, model: ClassifierModel<Clas
 	const totalInput = tokenCount(value.input_tokens),
 		output = tokenCount(value.output_tokens);
 	const cached = isRecord(value.input_tokens_details) ? value.input_tokens_details : undefined;
+	const reasoning = isRecord(value.output_tokens_details) ? value.output_tokens_details.reasoning_tokens : undefined;
 	const cacheRead = Math.min(totalInput, tokenCount(cached?.cached_tokens));
 	const cacheWrite = Math.min(totalInput - cacheRead, tokenCount(cached?.cache_write_tokens));
 	const usage = usageFromTokens(
 		{
 			input: totalInput - cacheRead - cacheWrite,
 			output,
+			...(isTokenCount(reasoning) && { reasoning: Math.min(output, reasoning) }),
 			cacheRead,
 			cacheWrite,
 		},

@@ -6,6 +6,15 @@ declare function registerProcessor(name: string, processor: new () => AudioWorkl
 class VoiceCaptureProcessor extends AudioWorkletProcessor {
 	private buffer = new Float32Array(2048);
 	private used = 0;
+	constructor() {
+		super();
+		this.port.onmessage = ({ data }: MessageEvent<unknown>) => {
+			if (data !== "finish" && data !== "reset") return;
+			if (data === "finish" && this.used) this.port.postMessage(this.buffer.slice(0, this.used));
+			this.used = 0;
+			this.port.postMessage(data);
+		};
+	}
 	process(inputs: Float32Array[][]): boolean {
 		const samples = inputs[0]?.[0];
 		if (samples)

@@ -4,7 +4,7 @@
 
 Source: [`packages/kit/src/host/permissions.ts`](../../../packages/kit/src/host/permissions.ts).
 
-21 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+23 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -14,12 +14,14 @@ Source: [`packages/kit/src/host/permissions.ts`](../../../packages/kit/src/host/
 | [`RoleAssignment`](../declarations/kit/host/roles.md#symbol-roleassignment) | type | type | `RoleAssignment` |
 | [`RoleDefinition`](../declarations/kit/host/roles.md#symbol-roledefinition) | type | interface | `RoleDefinition` |
 | [`RolePolicy`](../declarations/kit/host/roles.md#symbol-rolepolicy) | type | type | `RolePolicy` |
+| [`RoleRequest`](../declarations/kit/host/roles.md#symbol-rolerequest) | type | interface | `RoleRequest` |
 | [`RoleResource`](../declarations/kit/host/roles.md#symbol-roleresource) | type | interface | `RoleResource` |
 | [`RoleSubject`](../declarations/kit/host/roles.md#symbol-rolesubject) | type | type | `RoleSubject` |
 | [`SharedItem`](../declarations/kit/host/permissions.md#symbol-shareditem) | type | type | `SharedItem` |
 | [`SharedResources`](../declarations/kit/host/permissions.md#symbol-sharedresources) | type | interface | `SharedResources` |
 | [`canEditResource`](../declarations/kit/host/permissions.md#symbol-caneditresource) | runtime | function | `canEditResource` |
 | [`canGrantResource`](../declarations/kit/host/permissions.md#symbol-cangrantresource) | runtime | function | `canGrantResource` |
+| [`explainRoles`](../declarations/kit/host/roles.md#symbol-explainroles) | runtime | function | `explainRoles` |
 | [`grantActions`](../declarations/kit/host/permissions.md#symbol-grantactions) | runtime | function | `grantActions` |
 | [`listResources`](../declarations/kit/host/permissions.md#symbol-listresources) | runtime | function | `listResources` |
 | [`pluginRoles`](../declarations/kit/host/roles.md#symbol-pluginroles) | runtime | function | `pluginRoles` |

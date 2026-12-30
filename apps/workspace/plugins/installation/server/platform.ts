@@ -134,11 +134,12 @@ export function windowsLaunchers(paths: InstallPaths, desktop: boolean) {
 	return files;
 }
 
+function launcherMatches([path, content]: [string, string]) {
+	return lstatSync(path, { throwIfNoEntry: false })?.isFile() && readFileSync(path, "utf8") === content;
+}
+
 export function windowsLauncherOwned(paths: InstallPaths) {
-	return windowsLaunchers(paths, false).every(
-		([path, content]) =>
-			lstatSync(path, { throwIfNoEntry: false })?.isFile() && readFileSync(path, "utf8") === content,
-	);
+	return windowsLaunchers(paths, false).every(launcherMatches);
 }
 
 export function writeWindowsLaunchers(paths: InstallPaths, desktop: boolean) {
@@ -173,10 +174,11 @@ export function writeWindowsLaunchers(paths: InstallPaths, desktop: boolean) {
 	}
 }
 
-export function removeWindowsLaunchers(paths: InstallPaths) {
+export function removeWindowsLaunchers(paths: InstallPaths, desktop: boolean) {
+	const owned = windowsLaunchers(paths, true).filter(launcherMatches);
 	const shortcut = join(paths.root, "shortcut.lnk");
 	if (
-		lstatSync(paths.desktop, { throwIfNoEntry: false })?.isFile() &&
+		(desktop || owned.some(([path]) => path === paths.desktop)) &&
 		lstatSync(shortcut, { throwIfNoEntry: false })?.isFile()
 	) {
 		if (
@@ -186,10 +188,7 @@ export function removeWindowsLaunchers(paths: InstallPaths) {
 			unlinkSync(paths.menu);
 		unlinkSync(shortcut);
 	}
-	for (const [path, content] of windowsLaunchers(paths, true)) {
-		if (lstatSync(path, { throwIfNoEntry: false })?.isFile() && readFileSync(path, "utf8") === content)
-			unlinkSync(path);
-	}
+	for (const [path] of owned) unlinkSync(path);
 }
 
 export function writeMacApp(paths: InstallPaths, release: string) {

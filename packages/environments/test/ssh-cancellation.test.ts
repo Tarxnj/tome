@@ -148,6 +148,33 @@ it("drops buffered changes after a watch fails to open and still accepts other r
 	expect(events).not.toHaveBeenCalled();
 });
 
+it("reports only one failure for a remote watch when the worker later disconnects", async () => {
+	const env = scriptedWorker(`
+		input.on("line", line => {
+			const { id } = JSON.parse(line);
+			done(id, { handle: id, mode: "polling" });
+			if (id === 1) send({ id, kind: "change", change: { kind: "failed", error: { message: "scan failed" } } });
+		});
+	`);
+	const failures: string[] = [];
+	const watch = async (path: string) =>
+		getOrThrow(
+			await env.watch(
+				[{ path }],
+				(change) => {
+					if (change.kind === "failed") failures.push(path);
+				},
+				context,
+			),
+		);
+	const first = await watch("first");
+	const second = await watch("second");
+	await env.cleanup();
+	await first.stop(context);
+	await second.stop(context);
+	expect(failures).toEqual(["first", "second"]);
+});
+
 it("cancels a command only once if the output callback fails after aborting", async () => {
 	const env = scriptedWorker(`
  let count=0;

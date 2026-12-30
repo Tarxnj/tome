@@ -15,6 +15,10 @@ it("passes only selected settings and keeps host paths literal", async () => {
 		TOME_POLICY_FILE: "/etc/tome/team policy.json",
 		TOME_SHORTCUTS_FILE: "/etc/tome/keys.json",
 		TOME_MACHINE_GATEWAY: "https://machines.example",
+		TOME_WHISPER_MODEL: "/models/english tiny.bin",
+		TOME_WHISPER_CLI: "/tools/whisper-cli",
+		TOME_ESPEAK_CLI: "espeak-ng",
+		TOME_TRANSCRIPTION_KEY: "private-voice-key",
 		SECRET: "do-not-store",
 	};
 	const unit = serviceDefinition("linux", "/tmp/test user/tome", 4400, settings);
@@ -35,6 +39,10 @@ it("passes only selected settings and keeps host paths literal", async () => {
 		expect(definition).toContain("TOME_SHORTCUTS_FILE");
 		expect(definition).toContain("/etc/tome/keys.json");
 		expect(definition).toContain("https://machines.example");
+		expect(definition).toContain("/models/english tiny.bin");
+		expect(definition).toContain("/tools/whisper-cli");
+		expect(definition).toContain("espeak-ng");
+		expect(definition).not.toContain("private-voice-key");
 	}
 	for (const platform of ["darwin", "linux"] as const) {
 		const service = serviceDefinition(platform, "/bin/tome", 4188, {

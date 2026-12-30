@@ -57,6 +57,28 @@ it("never publishes a multiply-linked file or leaves an artifact after a databas
 	expect(await readdir(db.attachmentsDir)).toEqual(initial);
 });
 
+it("keeps the original upload name and extension when a working copy needs a shorter UTF-8 name", async () => {
+	const {
+		server: { db },
+		api,
+	} = await startServer();
+	const { workspaceDir } = expectPresent(await db.getAgent("agent-tome"));
+	const filename = `${"春".repeat(100)}.xlsx`;
+	const bytes = Buffer.concat([Buffer.from("PK\x03\x04"), Buffer.alloc(18)]);
+	const upload = await api<{ id: string }>("/api/attachments", {
+		method: "POST",
+		body: JSON.stringify({ filename, mimeType: "application/zip", dataBase64: bytes.toString("base64") }),
+	});
+	expect(upload.status).toBe(201);
+	const file = expectPresent(await db.getAttachment(upload.data.id));
+	const message = await messageWithAttachments("Read", "", [file], workspaceDir);
+	expect(message).toContain(filename);
+	const folder = expectPresent((await readdir(workspaceDir)).find((name) => name.startsWith("document-")));
+	const copy = join(folder, `${"春".repeat(83)}.xlsx`);
+	expect(message).toContain(JSON.stringify(copy));
+	expect(await fs.readFile(join(workspaceDir, copy))).toEqual(bytes);
+});
+
 it("removes the temporary working folder after a document copy fails", async () => {
 	const {
 		server: { db },
@@ -66,14 +88,16 @@ it("removes the temporary working folder after a document copy fails", async () 
 	await writeFile(diskPath, Buffer.concat([Buffer.from("PK\x03\x04"), Buffer.alloc(18)]));
 	const file = await db.createAttachment({
 		diskPath,
-		filename: `${"a".repeat(300)}.docx`,
+		filename: "report.docx",
 		sizeBytes: 22,
 		channelId: null,
 		modality: "document",
 		mimeType: "application/zip",
 	});
 	const initial = await readdir(workspaceDir);
+	const write = vi.spyOn(fs, "writeFile").mockRejectedValueOnce(new Error("Disk full"));
 	await expect(messageWithAttachments("Read", "", [file], workspaceDir)).rejects.toMatchObject({ status: 400 });
+	expect(write).toHaveBeenCalledOnce();
 	expect(await readdir(workspaceDir)).toEqual(initial);
 });
 

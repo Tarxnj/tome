@@ -120,6 +120,7 @@ export class MemoryDocumentStorage implements DocumentStorage {
 			const outcome = change(current === undefined ? undefined : detachedDocument(current));
 			if (outcome.document !== undefined) {
 				const body = checkedBody(outcome.document);
+				if (this.#versions.get(key)?.at(-1) !== current) throw new Error("Document changed during update");
 				const record = {
 					...body,
 					identity,

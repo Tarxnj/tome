@@ -405,7 +405,7 @@ it("does not duplicate cyclic ownership or publish invalid conversation links", 
 	expect(nodes[1]?.conversationId).toBe(8);
 });
 
-it("keeps a schedule's concurrency group and rejects malformed stored metadata", () => {
+it("keeps a schedule's concurrency group and rejects malformed metadata or lossy SQL integers", () => {
 	const row = {
 		schedule_id: "nightly",
 		spec_json: '{"kind":"interval","everyMs":100}',
@@ -432,4 +432,24 @@ it("keeps a schedule's concurrency group and rejects malformed stored metadata",
 	});
 	for (const metadataJson of ["null", "false", "[]"])
 		expect(() => decodeScheduleRecord({ ...row, metadata_json: metadataJson })).toThrow("Invalid schedule metadata");
+	const large = BigInt(Number.MAX_SAFE_INTEGER);
+	expect(decodeScheduleRecord({ ...row, version: large, max_runs: String(large), paused: "1" })).toMatchObject({
+		version: Number.MAX_SAFE_INTEGER,
+		maxRuns: Number.MAX_SAFE_INTEGER,
+		paused: true,
+	});
+	for (const invalid of [
+		{ version: large + 2n },
+		{ version: 0 },
+		{ max_runs: String(large + 2n) },
+		{ max_runs: -1 },
+		{ run_count: -1 },
+		{ paused: 2 },
+		{ next_run_at: "1e3" },
+		{ last_run_at: 2.5 },
+		{ created_at: large + 2n },
+		{ updated_at: "" },
+	]) {
+		expect.soft(() => decodeScheduleRecord({ ...row, ...invalid })).toThrow(/integer|paused|count/i);
+	}
 });

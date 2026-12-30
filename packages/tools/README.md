@@ -86,7 +86,7 @@ For a short target label, set [`subject` on the tool](../../docs/runtime-contrac
 
 ## Diagnose a missing tool or failed command
 
-Register the extension when creating the runtime and keep its registration available after a restart. A deferred tool needs search or explicit loading before the model can call it. Tool search follows nested schema fields with an explicit stack and visits each schema object once, including when fields share definitions or form cycles. Check a blocked result for a `beforeTool` gate decision. For shell failures, inspect the tool result, command exit code, and configured environment. Close the runtime before calling `env.cleanup()` so active activities can finish their cleanup.
+Register the extension when creating the runtime and keep its registration available after a restart. A deferred tool needs search or explicit loading before the model can call it. Tool search includes fields in dictionary values defined by `patternProperties` or `additionalProperties`. It visits each schema object once, even when fields share definitions or form cycles. Check a blocked result for a `beforeTool` gate decision. For shell failures, inspect the tool result, command exit code, and configured environment. Close the runtime before calling `env.cleanup()` so active activities can finish their cleanup.
 
 The tarball includes exact declarations for [coding factories](dist/coding/index.d.ts), [search](dist/search/index.d.ts), [codemode options](dist/codemode/execute-code.d.ts), and [image fitting](dist/images/index.d.ts). The [agent guide](../agent/README.md) describes replay safety and extension registration.
 

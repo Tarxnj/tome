@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { Type } from "typebox";
 import { expect, it, vi, onTestFinished } from "vitest";
 import { openNodeJsonlDatabase } from "@tome/kit/sqlite/jsonl/node";
-import { openObservedSqliteDatabase } from "@tome/kit/sqlite";
+import { openObservedSqliteDatabase, type SqliteDatabase } from "@tome/kit/sqlite";
 import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { openJobs } from "@tome/kit/jobs";
 import { parseJson, stringifyJson } from "@tome/kit/json";
@@ -32,6 +32,20 @@ async function setup() {
 	});
 	await db.exec("CREATE TABLE saved(id TEXT PRIMARY KEY,content TEXT)");
 	return { path, db, other };
+}
+
+async function holdWriter(db: SqliteDatabase) {
+	const hold = Promise.withResolvers<void>();
+	const acquired = Promise.withResolvers<void>();
+	const lock = db.transaction(async () => {
+		acquired.resolve();
+		await hold.promise;
+	});
+	await acquired.promise;
+	return () => {
+		hold.resolve();
+		return lock;
+	};
 }
 
 it("reads saved jobs without a write connection and refuses to claim them", async () => {
@@ -136,6 +150,83 @@ it("rolls back a failing finish transaction and prevents late commits on cancell
 	expect((await q.get("one"))?.status).toBe("cancelled");
 	expect(await q.retry("one")).toBe(false);
 });
+
+it.each(["serve", "runNext"])("leaves an unclaimed job queued if %s stops while waiting for SQLite", async (mode) => {
+	const { db } = await setup();
+	const queue = await openJobs(db, spec, { scope: "batch" });
+	await queue.submit("chapter", "draft");
+	const release = await holdWriter(db);
+	const stop = new AbortController();
+	const run = vi.fn(async () => "unexpected");
+	const reason = new Error("worker stopped");
+	const task =
+		mode === "serve"
+			? queue.serve({ signal: stop.signal, run, onError: vi.fn() })
+			: queue.runNext(run, undefined, stop.signal);
+	stop.abort(reason);
+	await release();
+	if (mode === "serve") await task;
+	else await expect(task).rejects.toBe(reason);
+	expect(run).not.toHaveBeenCalled();
+	expect(await queue.get("chapter")).toMatchObject({ status: "queued", attempt: 0 });
+	await queue.runNext(async () => "done");
+	expect(await queue.get("chapter")).toMatchObject({ status: "completed", attempt: 1 });
+});
+
+it("keeps committed progress and queued input when a worker stops behind a SQLite writer", async () => {
+	const { db, other } = await setup();
+	const queue = await openJobs(db, spec, { scope: "edit" });
+	await queue.submit("note", "draft");
+	await queue.send("note", "first");
+	await queue.send("note", "second");
+	const stop = new AbortController();
+	const reason = new Error("worker stopped");
+	const run = queue.runNext(
+		async ({ receive, report }) => {
+			await report(10);
+			const release = await holdWriter(db);
+			const pending = Promise.all([report(75), receive()]);
+			stop.abort(reason);
+			await release();
+			return (await pending)[1];
+		},
+		undefined,
+		stop.signal,
+	);
+	await expect(run).rejects.toBe(reason);
+	await db.close();
+	const replacement = await openJobs(other, spec, { scope: "edit" });
+	expect(await replacement.get("note")).toMatchObject({ status: "interrupted", progress: 10 });
+	expect(await replacement.retry("note")).toBe(true);
+	await replacement.runNext(async ({ receive }) => receive());
+	expect(await replacement.get("note")).toMatchObject({ status: "completed", result: "first", attempt: 2 });
+});
+
+it("skips a finish callback still waiting for SQLite at shutdown", async () => {
+	const { db } = await setup();
+	const queue = await openJobs(db, spec, { scope: "publish" });
+	await queue.submit("chapter", "draft");
+	const stop = new AbortController();
+	const reason = new Error("worker stopped");
+	const waiting = Promise.withResolvers<() => Promise<void>>();
+	const finish = vi.fn(async () => {});
+	const task = queue.runNext(
+		async () => {
+			waiting.resolve(await holdWriter(db));
+			return "ready";
+		},
+		finish,
+		stop.signal,
+	);
+	const release = await waiting.promise;
+	await new Promise<void>((resolve) => setImmediate(resolve));
+	stop.abort(reason);
+	await release();
+	await expect(task).rejects.toBe(reason);
+	expect(finish).not.toHaveBeenCalled();
+	expect(await queue.get("chapter")).toMatchObject({ status: "interrupted" });
+});
+
 it("holds interrupted jobs for review after process death and only restarts on explicit retry", async () => {
 	const { db, path } = await setup();
 	const queue = await openJobs(db, spec, { scope: "a", now: () => 1000000 });
@@ -505,21 +596,14 @@ it.each(["accepted", "rejected"])("keeps the original abort when an outstanding 
 		stop.signal,
 	);
 	await started.promise;
-	const hold = Promise.withResolvers<void>(),
-		acquired = Promise.withResolvers<void>();
-	const lock = db.transaction(async () => {
-		acquired.resolve();
-		await hold.promise;
-	});
-	await acquired.promise;
+	const release = await holdWriter(db);
 	const result = expect(work).rejects.toBe(cause);
 	try {
 		await vi.advanceTimersByTimeAsync(31);
 		stop.abort(cause);
 		run.resolve("too late");
 	} finally {
-		hold.resolve();
-		await lock;
+		await release();
 	}
 	await result;
 	expect(await q.get("entry")).toMatchObject({ status: "interrupted" });

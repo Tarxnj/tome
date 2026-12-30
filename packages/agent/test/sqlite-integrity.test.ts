@@ -155,6 +155,28 @@ it("reads nested forks at the earliest applicable entry including its historical
 	expect(await store.getState(fork.id, "note", { atEntryId: e.id })).toEqual("before");
 });
 
+it("reads the visible prefix across more forks than SQLite permits in one expression", async () => {
+	const { db, store, id } = await database();
+	const [base, hidden] = await store.appendEntries(id, [{ kind: "base", head: "self" }, { kind: "hidden" }]);
+	if (!base || !hidden) throw new Error("Missing history");
+	const leaf = conversationId(id + 1001);
+	await db.run(
+		`WITH RECURSIVE branches(id) AS (SELECT ? UNION ALL SELECT id+1 FROM branches WHERE id < ?)
+		 INSERT INTO tome_conversations(id,parent_id,fork_at_entry_id,created_at) SELECT id,id-1,?,1 FROM branches`,
+		id + 1,
+		leaf,
+		base.id,
+	);
+	const [local] = await store.appendEntries(leaf, [{ kind: "local" }]);
+	if (!local) throw new Error("Missing leaf entry");
+	const page = await store.scanEntries({ conversationId: leaf, order: "descending" }, 1);
+	expect(page.items).toEqual([local]);
+	expect((await store.scanEntries({ conversationId: leaf, order: "descending" }, 1, page.next)).items).toEqual([base]);
+	expect(await store.findLatestHeadMarker(leaf)).toEqual(base);
+	expect(await store.getEntry(leaf, hidden.id)).toBeUndefined();
+	expect(await store.latestEntryId(leaf)).toBe(local.id);
+});
+
 it("rejects damaged cached entries, placements and settlements before they can drive another turn", async () => {
 	const { id, store, db } = await database();
 	const options = { idempotencyKey: "invalid", now: 1, runId: "run" };

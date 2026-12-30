@@ -20,16 +20,18 @@ import { cascadeCancelTx } from "./run-settlement.ts";
 import { workerFilter } from "./run-claim.ts";
 import { admitRunTx } from "./run-admission.ts";
 
+function wakeWorkers(host: PostgresEngineHost) {
+	host.poke();
+	return host.notifyChannelPeers("schedule");
+}
+
 export async function createSchedule<I extends EngineJsonValue>(
 	host: PostgresEngineHost,
 	options: CreateScheduleOptions<I>,
 ): Promise<ScheduleRecord> {
 	if (host.isClosing()) throw new Error("Engine is closed");
 	const result = await host.schedules.create(options);
-	if (result.created && !result.record.paused) {
-		host.poke();
-		await host.notifyChannelPeers("schedule");
-	}
+	if (result.created && !result.record.paused) await wakeWorkers(host);
 	return result.record;
 }
 
@@ -53,7 +55,7 @@ export async function updateSchedule<I extends EngineJsonValue>(
 	if (host.isClosing()) throw new Error("Engine is closed");
 	assertScheduleId(scheduleId);
 	const updated = await host.schedules.update(scheduleId, patch);
-	if (updated && !updated.paused) host.poke();
+	if (updated && !updated.paused) await wakeWorkers(host);
 	return updated;
 }
 
@@ -67,7 +69,7 @@ export async function resumeSchedule(host: PostgresEngineHost, scheduleId: strin
 	if (host.isClosing()) throw new Error("Engine is closed");
 	assertScheduleId(scheduleId);
 	const resumed = await host.schedules.resume(scheduleId);
-	if (resumed) host.poke();
+	if (resumed) await wakeWorkers(host);
 	return resumed;
 }
 
@@ -140,10 +142,7 @@ export async function triggerSchedule(host: PostgresEngineHost, scheduleId: stri
 		return { scheduleId, scheduledFor: now, action: "started", runId };
 	});
 
-	if (result.action === "started") {
-		host.poke();
-		await host.notifyChannelPeers("schedule");
-	}
+	if (result.action === "started") await wakeWorkers(host);
 	return result;
 }
 

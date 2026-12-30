@@ -8,7 +8,7 @@ Source: [`packages/kit/src/objects/values.ts`](../../../../../packages/kit/src/o
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/objects/values.ts#L11).
+[Source declaration](../../../../../packages/kit/src/objects/values.ts#L12).
 
 ```ts
 export declare function bytes({ minBytes, maxBytes }?: {

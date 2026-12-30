@@ -22,9 +22,13 @@ const Change = Type.Object({ name: Type.String(), enabled: Type.Boolean() }, { a
 export function optionalApps(dataDir: string, options: CreateServerOptions) {
 	const disabled = [...(options.disabledApps ?? [])];
 	const fixed = new Set(disabled);
+	const fixedGroups = new Set(options.disabledExtensions);
 	const required = new Set<string>();
 	for (const app of options.appExtensions ?? []) {
-		if (disabled.includes(app.name)) continue;
+		if (disabled.includes(app.name)) {
+			for (const group of app.toolGroups ?? []) fixedGroups.add(group);
+			continue;
+		}
 		fixed.add(app.name);
 		for (const dependency of app.requires ?? []) {
 			if (
@@ -50,6 +54,7 @@ export function optionalApps(dataDir: string, options: CreateServerOptions) {
 	const apps = available.filter(({ name }) => !required.has(name));
 	return {
 		disabled,
+		fixedGroups,
 		apps,
 		refresh(plugins: AppExtensions["plugins"]) {
 			const visible = available.filter(({ name }) => !plugins.some((plugin) => plugin.requires?.includes(name)));
@@ -78,7 +83,6 @@ export function featureControl(
 	apps: AppExtensions,
 	optional: ReturnType<typeof optionalApps>,
 	hiddenTools: Set<Builtin>,
-	skillsDisabled: boolean | undefined,
 ) {
 	apps.subscribe(() => optional.refresh(apps.plugins));
 	return (input: unknown, check: () => void = () => {}) =>
@@ -87,7 +91,8 @@ export function featureControl(
 			const feature = builtinApps.find((app) => app.name === name);
 			if (!feature) throw new HttpError(400, "Unknown application service.");
 			const uses = (key: string) => (key === name ? enabled : apps.usesBuiltin(key));
-			const tools = name === "git" || name === "preview" || name === "skills";
+			const groups = feature.toolGroups ?? [];
+			const tools = name === "git" || name === "preview" || groups.length > 0;
 			const busy = new HttpError(409, "Wait until agents and their workers are idle, then try again.");
 			if (tools) {
 				const { busy: running, waiting } = await context.runtime.getBusySets();
@@ -96,18 +101,22 @@ export function featureControl(
 			await apps.switchBuiltin(feature, enabled, () => {
 				check();
 				if (!tools) return save();
-				const skills = uses("skills") && !skillsDisabled;
+				const active = (group: Builtin) =>
+					groups.includes(group) ? enabled && !optional.fixedGroups.has(group) : !hiddenTools.has(group);
 				if (
 					!context.runtime.updateTools(
 						uses("git") && uses("projects"),
 						uses("computer") && uses("preview") ? context.previews?.open : undefined,
-						skills,
+						active("skills"),
 						save,
+						active("documents"),
 					)
 				)
 					throw busy;
-				if (skills) hiddenTools.delete("skills");
-				else hiddenTools.add("skills");
+				for (const group of groups) {
+					if (active(group)) hiddenTools.delete(group);
+					else hiddenTools.add(group);
+				}
 			});
 			context.events.emit({ type: "tools.updated" });
 		});

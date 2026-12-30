@@ -44,6 +44,7 @@ it("routes out-of-order replies, ignores a duplicate and never retries a decode 
 	const [a, b] = channel.inbox;
 	expect(a?.id).not.toBe(b?.id);
 	channel.emit("message", { kind: "ready" });
+	channel.emit("message", { kind: "progress", id: a?.id });
 	channel.emit("message", { kind: "failed", id: b?.id, error: "decode failed" });
 	channel.emit("message", { kind: "prepared", id: b?.id, result: undefined });
 	channel.emit("message", { kind: "prepared", id: a?.id, result: { data: "one", mimeType: "image/png" } });
@@ -62,6 +63,14 @@ it("shares a single inline decoder across requests when worker initialization fa
 	channel.emit("error", new Error("worker unavailable"));
 	for (const image of await result) expect(image?.mimeType).toBe("image/png");
 	expect(read).toHaveBeenCalledOnce();
+});
+it("ignores unrelated messages before the image worker starts", async () => {
+	const channel = new Channel();
+	const request = await open(channel);
+	const result = request();
+	channel.emit("message", { "watch:require": ["worker.js"] });
+	channel.emit("error", new Error("worker unavailable"));
+	await expect(result).resolves.toMatchObject({ mimeType: "image/png" });
 });
 it("rejects starting the image worker without a parent", async () => {
 	vi.doMock("node:worker_threads", () => ({ parentPort: null }));

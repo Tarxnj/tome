@@ -439,24 +439,35 @@ export class McpClient {
 	) {
 		if (this.protocolVersion !== MCP_STATELESS_VERSION) return this.request(method, params, options);
 		const timeoutMs = mcpTimeout(options?.timeoutMs ?? this.#requestTimeoutMs);
-		const deadline = timeoutMs > 0 ? AbortSignal.timeout(timeoutMs) : undefined;
-		const signals = [this.#lifetime.signal];
-		if (deadline) signals.push(deadline);
+		const deadline = new AbortController();
+		const signals = [this.#lifetime.signal, deadline.signal];
 		if (options?.signal) signals.push(options.signal);
 		const signal = AbortSignal.any(signals);
+		const start = performance.now();
+		const expire = () => deadline.abort(new DOMException("The operation timed out", "TimeoutError"));
+		const timer = watchRequest(undefined, timeoutMs, expire);
+		const checkDeadline = () => {
+			if (timeoutMs && performance.now() - start >= timeoutMs) expire();
+			signal.throwIfAborted();
+		};
 		let refreshed = false;
-		const initial = cloneJson(params);
 		try {
+			const initial = cloneJson(params);
 			return await completeInteraction({
 				...this.#inputSession(),
 				signal,
+				checkDeadline,
 				extensions: options?.extensionResults,
 				send: async (fields) => {
-					const call = () => this.request(method, { ...initial, ...fields }, { ...options, signal, timeoutMs: 0 });
+					const call = () => {
+						checkDeadline();
+						return this.request(method, { ...initial, ...fields }, { ...options, signal, timeoutMs: 0 });
+					};
 					try {
 						return await call();
 					} catch (error) {
 						if (!(error instanceof HeaderMismatch) || refreshed || method !== "tools/call") throw error;
+						checkDeadline();
 						refreshed = true;
 						const available = await this.listTools({ signal });
 						if (!available.some((tool) => tool.name === initial.name)) throw error;
@@ -465,10 +476,12 @@ export class McpClient {
 				},
 			});
 		} catch (error) {
-			if (deadline?.aborted && signal.reason === deadline.reason)
+			if (deadline.signal.aborted && signal.reason === deadline.signal.reason)
 				throw new McpError(`MCP request "${method}" timed out after ${timeoutMs}ms`, -32001);
 			if (options?.signal?.aborted) throw new McpError(`MCP request "${method}" aborted`, -32002);
 			throw error;
+		} finally {
+			timer.close();
 		}
 	}
 

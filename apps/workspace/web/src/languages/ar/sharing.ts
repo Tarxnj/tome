@@ -1,4 +1,12 @@
 export default {
+	"Effective access": "الوصول الفعلي",
+	"Effective access for {name}": "الصلاحيات الفعلية لـ {name}",
+	"Direct access": "وصول مباشر",
+	"Access rule": "قاعدة الوصول",
+	"Access limit": "قيود الوصول",
+	"Can edit items shared for editing": "يمكنه تعديل العناصر التي شُوركت للسماح بتعديلها",
+	"Viewer is only one role. Another grant still allows editing.":
+		"المشاهد أحد الأدوار فقط. لا يزال التعديل متاحًا بموجب إذن آخر.",
 	"another chat": "محادثة أخرى",
 	"Close {title}": "إغلاق {title}",
 	"Allowed actions for {name}": "الإجراءات المسموح بها لـ {name}",

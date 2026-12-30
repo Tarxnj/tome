@@ -74,7 +74,7 @@ function tags(value: unknown): string {
 		.map((v) => v.replace(lineBreak, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`))
 		.join(" ");
 }
-type SchemaRender = { root: unknown; path: Set<string>; remaining: number; tags: boolean };
+type SchemaRender = { root: unknown; path: Set<object>; remaining: number; tags: boolean };
 export function resolveSchemaRef(pointer: string, root: unknown): CodemodeJsonSchema | undefined {
 	if (pointer !== "#" && !pointer.startsWith("#/")) return undefined;
 	let value = root;
@@ -100,18 +100,21 @@ export function resolveSchemaRef(pointer: string, root: unknown): CodemodeJsonSc
 }
 function render(value: unknown, ctx: SchemaRender): string {
 	if (value === false) return "never";
-	if (!isRecord(value)) return "unknown";
+	if (!isRecord(value) || ctx.path.has(value)) return "unknown";
+	ctx.path.add(value);
+	try {
+		return renderSchema(value, ctx);
+	} finally {
+		ctx.path.delete(value);
+	}
+}
+function renderSchema(value: Record<string, unknown>, ctx: SchemaRender): string {
 	if (typeof value.$ref === "string") {
-		if (ctx.path.has(value.$ref) || ctx.remaining === 0) return "unknown";
+		if (ctx.remaining === 0) return "unknown";
 		const target = resolveSchemaRef(value.$ref, ctx.root);
 		if (target === undefined) return "unknown";
 		ctx.remaining--;
-		ctx.path.add(value.$ref);
-		try {
-			return render(target, ctx);
-		} finally {
-			ctx.path.delete(value.$ref);
-		}
+		return render(target, ctx);
 	}
 	if ("const" in value) return literal(value.const);
 	if (Array.isArray(value.enum)) return union(value.enum.map(literal));
@@ -136,7 +139,12 @@ function render(value: unknown, ctx: SchemaRender): string {
 		case "object":
 			return properties(value, ctx);
 		case undefined:
-			if ("properties" in value || "required" in value || "additionalProperties" in value)
+			if (
+				"properties" in value ||
+				"required" in value ||
+				"additionalProperties" in value ||
+				"patternProperties" in value
+			)
 				return properties(value, ctx);
 			if ("items" in value || "prefixItems" in value) return array(value, ctx);
 			return "unknown";
@@ -164,8 +172,11 @@ function properties(schema: Record<string, unknown>, ctx: SchemaRender): string 
 		Array.isArray(schema.required) ? schema.required.filter((name): name is string => typeof name === "string") : [],
 	);
 	const names = [...new Set([...Object.keys(props), ...required])].sort();
-	const additional = render(schema.additionalProperties, ctx);
-	const indexTypes = [additional];
+	const patterns = isRecord(schema.patternProperties) ? Object.values(schema.patternProperties) : [];
+	const indexTypes = patterns.map((value) => render(value, ctx));
+	const allowsExtra = schema.additionalProperties !== undefined && schema.additionalProperties !== false;
+	if (!patterns.length || allowsExtra) indexTypes.push(render(schema.additionalProperties, ctx));
+	const additional = union(indexTypes);
 	const members = names.map((name) => {
 		const type = Object.hasOwn(props, name) ? render(props[name], ctx) : additional;
 		const optional = !required.has(name);
@@ -174,8 +185,7 @@ function properties(schema: Record<string, unknown>, ctx: SchemaRender): string 
 		if (optional) indexTypes.push("undefined");
 		return `${identifier.test(name) ? name : JSON.stringify(name)}${optional ? "?" : ""}: ${type};`;
 	});
-	if (schema.additionalProperties !== undefined && schema.additionalProperties !== false)
-		members.push(`[key: string]: ${union(indexTypes)};`);
+	if (patterns.length || allowsExtra) members.push(`[key: string]: ${union(indexTypes)};`);
 	else if (schema.additionalProperties === undefined && !names.length) members.push("[key: string]: unknown;");
 	if (!members.length) return "{}";
 	const comments = names.map((name) => {

@@ -93,7 +93,10 @@ export async function checkWidgets({ page, server, faux }, screenshot) {
 		await second.getByRole("button", { name: "Preview seats1.html" }).click();
 		await second.getByRole("button", { name: "Run widget" }).click();
 		await page.getByText("Open in 2 connections").waitFor();
-		await second.frameLocator('iframe[title="Seats widget"]').getByRole("button", { name: "Add seat" }).click();
+		const other = second.frameLocator('iframe[title="Seats widget"]');
+		await other.getByText("1 reserved", { exact: true }).waitFor();
+		await other.getByRole("button", { name: "Add seat" }).click();
+		await second.getByText("Saved · 4", { exact: true }).waitFor();
 		await page.getByText("New changes saved. Reload to see them.").waitFor();
 		const editor = frame.locator("body");
 		assert.deepEqual(

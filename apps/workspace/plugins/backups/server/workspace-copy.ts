@@ -160,6 +160,7 @@ function relocate(db: DatabaseSync, previous: string, target: string, projects?:
 	for (const table of [
 		"tome_app_verification",
 		"tome_app_machine_access",
+		"tome_app_session_links",
 		"tome_app_ssh_work",
 		"tome_app_terminal_folders",
 		"tome_app_sharing_group_members",

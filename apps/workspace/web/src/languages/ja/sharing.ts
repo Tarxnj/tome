@@ -1,4 +1,12 @@
 export default {
+	"Effective access": "実際のアクセス権",
+	"Effective access for {name}": "{name} の実際の権限",
+	"Direct access": "直接付与",
+	"Access rule": "アクセスルール",
+	"Access limit": "アクセス制限",
+	"Can edit items shared for editing": "編集を許可して共有した項目を編集できます",
+	"Viewer is only one role. Another grant still allows editing.":
+		"閲覧者は複数ある役割の一つです。他の権限で引き続き編集できます。",
 	"another chat": "別のチャット",
 	"Close {title}": "{title} を閉じる",
 	"Allowed actions for {name}": "{name} に許可する操作",

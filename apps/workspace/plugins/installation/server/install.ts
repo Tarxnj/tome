@@ -85,6 +85,10 @@ function releaseFor(app: string) {
 	return resolve(app, "../..");
 }
 
+function hasDesktop(paths: InstallPaths, app: string) {
+	return existsSync(join(releaseFor(app), paths.platform === "win32" ? "desktop-bin.exe" : "desktop-bin"));
+}
+
 export function installedAt(paths: InstallPaths, app: string) {
 	const release = releaseFor(app);
 	try {
@@ -150,7 +154,7 @@ export function removeInstall(
 			backup = undefined;
 		} else rmSync(join(backup, "server.lock"), { force: true });
 	}
-	if (paths.platform === "win32") removeWindowsLaunchers(paths);
+	if (paths.platform === "win32") removeWindowsLaunchers(paths, hasDesktop(paths, app));
 	else
 		for (const link of [paths.desktop, paths.menu]) {
 			if (
@@ -194,7 +198,7 @@ export async function installApp(
 	paths: InstallPaths,
 	app?: string,
 	checkout = process.cwd(),
-	desktop = !!app && existsSync(join(releaseFor(app), paths.platform === "win32" ? "desktop-bin.exe" : "desktop-bin")),
+	desktop = !!app && hasDesktop(paths, app),
 ) {
 	requireSupportedNode();
 	const start = performance.now();
@@ -263,7 +267,7 @@ export async function installApp(
 				activateRelease(paths, basename(release));
 			} catch (error) {
 				for (const path of created) unlinkSync(path);
-				if (linkedWindows) removeWindowsLaunchers(paths);
+				if (linkedWindows) removeWindowsLaunchers(paths, desktop);
 				throw error;
 			}
 		}

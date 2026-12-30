@@ -1,6 +1,7 @@
 import { Type, type Static, type TSchema, type TUnsafe } from "typebox";
 import { Check } from "typebox/value";
 import { copyJson, isRecord, parseJson, type JsonValue } from "../json.ts";
+import { readMembers } from "../transport/schema-members.ts";
 import { readJsonSchema } from "../transport/schema.ts";
 
 const byteKey = "tome.bytes";
@@ -164,49 +165,8 @@ export function checkedValue<S extends TSchema>(schema: S, input: unknown): Stat
 			}
 			throw new TypeError("Invalid object value.");
 		}
-		if (Type.IsArray(schema) && Array.isArray(value))
-			return value.map((item) => prepare(schema.items, item, depth + 1));
-		if (Type.IsTuple(schema) && Array.isArray(value))
-			return value.map((item, i) => prepare(schema.items?.[i] ?? Type.Unknown(), item, depth + 1));
-		if (Type.IsRecord(schema) && isRecord(value) && !(value instanceof Uint8Array)) {
-			const [field] = Object.entries(schema.patternProperties);
-			if (!field) throw new TypeError("Missing record key pattern.");
-			const [pattern, entry] = field;
-			const keyPattern = new RegExp(pattern);
-			const extra = "additionalProperties" in schema ? schema.additionalProperties : undefined;
-			return Object.fromEntries(
-				Object.entries(value)
-					.filter(([key]) => key !== "__proto__")
-					.map(([key, item]) => {
-						const child = keyPattern.test(key) ? entry : extra;
-						return [key, isRecord(child) ? prepare(child, item, depth + 1) : copyJson(item)];
-					}),
-			);
-		}
-		const shapes = Type.IsObject(schema)
-			? [schema]
-			: Type.IsIntersect(schema) && schema.allOf.every(Type.IsObject)
-				? schema.allOf
-				: undefined;
-		if (shapes && isRecord(value) && !(value instanceof Uint8Array)) {
-			const fields = new Map<string, unknown>();
-			for (const shape of shapes) {
-				for (const [key, field] of Object.entries(shape.properties)) {
-					if (Object.hasOwn(value, key)) fields.set(key, prepare(field, value[key], depth + 1));
-					else if ("default" in field) fields.set(key, prepare(field, structuredClone(field.default), depth + 1));
-				}
-			}
-			const extra = shapes.find((shape) => "additionalProperties" in shape);
-			for (const [key, item] of Object.entries(value)) {
-				if (fields.has(key)) continue;
-				const next =
-					extra && "additionalProperties" in extra && isRecord(extra.additionalProperties)
-						? prepare(extra.additionalProperties, item, depth + 1)
-						: copyJson(item);
-				if (extra) fields.set(key, next);
-			}
-			return Object.fromEntries(fields);
-		}
+		const members = readMembers(schema, value, (field, item) => prepare(field, item, depth + 1), copyJson);
+		if (members) return members;
 		if (Type.IsIntersect(schema)) {
 			for (const branch of schema.allOf) prepare(branch, value, depth + 1);
 			return value;

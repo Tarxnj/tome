@@ -1,11 +1,12 @@
 import type { JsonValue } from "@tome/kit/json";
 import type { CompactionReason } from "../agents/agent-options.ts";
 import type { Entry, EntryRecord } from "./conversation-records.ts";
+import { validateStorageKey } from "./record-ids.ts";
 import type { ToolDiagnostic } from "../tools/tool-execution.ts";
 
-/** Create a typed entry kind. Its guard compares the kind without validating the payload. */
+/** Create a typed entry kind from nonempty Unicode text without NUL. Its guard checks only the kind. */
 export function defineEntry<Value extends JsonValue = never>(kind: string): Entry<Value> {
-	if (typeof kind !== "string" || !kind.length) throw new TypeError("Entry kind must be a non-empty string");
+	validateStorageKey(kind, "Entry kind");
 	return {
 		kind,
 		is(entry: EntryRecord | undefined): entry is EntryRecord<Value> {

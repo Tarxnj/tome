@@ -54,6 +54,20 @@ it("releases local readers on handoff or lost ownership while keeping the child 
 		expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
 	}
 });
+it("reports a failed abort to the caller and cleanup without dropping the pending child", async () => {
+	const failure = new Error("Cancellation was not saved");
+	const stop = vi.fn<ActivityChildOwner["cancel"]>().mockRejectedValue(failure);
+	const { children, controller } = attempt({ cancel: stop });
+	const child = await children.startChild("task", job);
+	const reading = child.result();
+	controller.abort(new Error("stop now"));
+	await expect(reading).rejects.toBe(failure);
+	await expect(children.finish("retry")).rejects.toBe(failure);
+	expect(stop).toHaveBeenCalledExactlyOnceWith(job.runId, "stop now");
+	expect([...children.pending.values()]).toEqual([job.runId]);
+	expect(children.cancelled.size).toBe(0);
+	expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
+});
 it("reports cancellation failures after releasing every worker and rejects late starts", async () => {
 	const failure = new Error("storage unavailable");
 	const stop = vi.fn<ActivityChildOwner["cancel"]>(async (id) => {

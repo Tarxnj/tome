@@ -74,7 +74,7 @@ export function createToolSelector(host: {
 		const [apps, peers, skills, remote, privateTools] = await Promise.all([
 			connected ? db.listMcpServersRaw() : [],
 			selected.has("a2a_call_agent") ? a2a.listPeers() : [],
-			ownerChat && selected.has("load_skill") ? db.skills.hasDiscoverable(agent.id) : false,
+			ownerChat && selected.has("load_skill") ? db.skills.hasDiscoverable(agent.id, selected.has("read")) : false,
 			selected.has("remote_command") ? assignedMachines(db, agent.id, [...db.ssh.targets().keys()]) : [],
 			ownerChat && (!channelId || canOfferPrivateTools(channelId)),
 		]);

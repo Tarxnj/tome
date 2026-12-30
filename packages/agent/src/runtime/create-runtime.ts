@@ -644,8 +644,10 @@ export function createRuntime<T extends ToolRegistration = ToolRegistration>(
 		},
 		async run(blueprint, input, runOpts) {
 			const ctx = runOpts?.context ?? BACKGROUND_CONTEXT;
+			ensureOpen(ctx);
+			const prompt = cloneJson(input);
 			const conversation = await lifecycle.fromAgent(blueprint, runOpts?.agent ? { agent: runOpts.agent } : {}, ctx);
-			const result = await conversation.prompt(input, { context: ctx });
+			const result = await conversation.prompt(prompt, { context: ctx });
 			return { ...result, conversation };
 		},
 		spawnSubagent: (spec) => spawnSubagentImpl(runtimeApi, spec),

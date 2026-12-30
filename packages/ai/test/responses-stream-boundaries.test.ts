@@ -115,6 +115,36 @@ test("failed Responses preserve the provider receipt, usage and cause", async ()
 	});
 });
 
+test.each(["field", "content part"])("a final %s fills missing text and refusal deltas only once", async (kind) => {
+	const item = { type: "message", id: "msg", role: "assistant", content: [] };
+	const first = { output_index: 0, content_index: 0, item_id: item.id };
+	const completed =
+		kind === "field"
+			? { ...first, type: "response.output_text.done", text: "Result: " }
+			: { ...first, type: "response.content_part.done", part: { type: "output_text", text: "Result: " } };
+	const refused =
+		kind === "field"
+			? { type: "response.refusal.done", refusal: "Declined" }
+			: { type: "response.content_part.done", part: { type: "refusal", refusal: "Declined" } };
+	const source = run([
+		{ type: "response.output_item.added", output_index: 0, item },
+		{ ...first, type: "response.output_text.delta", delta: "Res" },
+		{ ...first, type: "response.content_part.done" },
+		{ ...first, type: "response.content_part.done", part: { type: "reasoning_text", text: "not an answer" } },
+		{ ...first, type: "response.output_text.done", text: "conflicting snapshot" },
+		completed,
+		completed,
+		{ ...first, content_index: 1, ...refused },
+		completed,
+		{ type: "response.output_item.done", output_index: 0, item },
+		terminal(),
+	]);
+	const deltas: string[] = [];
+	for await (const event of source) if (event.type === "text_delta") deltas.push(event.delta);
+	expect(deltas).toEqual(["Res", "ult: ", "Declined"]);
+	expect(await source.result()).toMatchObject({ stopReason: "stop", content: [{ text: "Result: Declined" }] });
+});
+
 test("a sparse output item keeps text already delivered by deltas", async () => {
 	const item = { type: "message", id: "msg", role: "assistant", content: [] };
 	const result = await run([

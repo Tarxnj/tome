@@ -4,6 +4,7 @@ import { useLanguage, useLabels } from "@/lib/language";
 import { languagePacks, interfaceLanguages } from "@/languages/catalogs";
 import type { Label } from "@/languages/labels";
 import {
+	isCompositionKey,
 	motions,
 	chatFonts,
 	bubbleStyles,
@@ -320,7 +321,7 @@ export function AppearanceSettings() {
 						else event.currentTarget.value = palette?.name ?? "";
 					}}
 					onKeyDown={(event) => {
-						if (event.key === "Enter") event.currentTarget.blur();
+						if (event.key === "Enter" && !isCompositionKey(event.nativeEvent)) event.currentTarget.blur();
 					}}
 				/>
 				<div className="grid gap-2 @xs:grid-cols-2">

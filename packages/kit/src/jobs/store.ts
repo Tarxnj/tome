@@ -50,6 +50,14 @@ export function jobStore(db: SqliteDatabase, options: Settings) {
 	const version = [...scope, options.version];
 	const find = (id: string) => [...version, id];
 	const stamp = (lease: Lease) => [...find(lease.id), lease.owner, now()];
+	function workerTransaction<T>(signal: AbortSignal | undefined, run: (tx: SqliteExecutor) => Promise<T>) {
+		return db.transaction(async (tx) => {
+			signal?.throwIfAborted();
+			const result = await run(tx);
+			signal?.throwIfAborted();
+			return result;
+		});
+	}
 	const clear = (tx: SqliteExecutor, id: string) =>
 		tx.run(`DELETE FROM tome_spine_job_input WHERE ${scopeKey} AND id=?`, ...scope, id);
 	const expire = (tx: SqliteExecutor) =>
@@ -81,8 +89,8 @@ export function jobStore(db: SqliteDatabase, options: Settings) {
 			);
 		},
 		recover: () => db.transaction(expire),
-		claim: () =>
-			db.transaction(async (tx) => {
+		claim: (signal?: AbortSignal) =>
+			workerTransaction(signal, async (tx) => {
 				await expire(tx);
 				const active = await tx.get<{ n: number }>(
 					`SELECT COUNT(*) n FROM tome_spine_jobs WHERE ${scopeKey} AND status='running'`,
@@ -108,8 +116,8 @@ export function jobStore(db: SqliteDatabase, options: Settings) {
 			db.transaction((tx) =>
 				tx.runCounted(`UPDATE tome_spine_jobs SET expires=? WHERE ${leased}`, now() + leaseMs, ...stamp(lease)),
 			),
-		report: (lease: Lease, value: string) =>
-			db.transaction((tx) =>
+		report: (lease: Lease, value: string, signal: AbortSignal) =>
+			workerTransaction(signal, (tx) =>
 				tx.runCounted(
 					`UPDATE tome_spine_jobs SET progress=?,updated=? WHERE ${leased}`,
 					value,
@@ -172,8 +180,8 @@ export function jobStore(db: SqliteDatabase, options: Settings) {
 				)
 					throw new Error("Could not save job input.");
 			}),
-		take: <T>(lease: Lease, decode: (body: string) => T) =>
-			db.transaction(async (tx) => {
+		take: <T>(lease: Lease, decode: (body: string) => T, signal: AbortSignal) =>
+			workerTransaction(signal, async (tx) => {
 				if (!(await tx.get(`SELECT 1 FROM tome_spine_jobs WHERE ${leased}`, ...stamp(lease)))) return null;
 				const entry = await tx.get<{ seq: number; body: string }>(
 					`SELECT seq,body FROM tome_spine_job_input WHERE ${scopeKey} AND id=? ORDER BY seq LIMIT 1`,

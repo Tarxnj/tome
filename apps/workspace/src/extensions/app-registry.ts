@@ -83,6 +83,15 @@ export class AppExtensions extends PluginHost<AppContext, HostRequest, SqliteExe
 	protected override routeBase(plugin: string) {
 		return `/api/plugins/${plugin}`;
 	}
+	protected override reloadKeys({ agent, launchSession }: AppExtension) {
+		const keys: string[] = [];
+		if (launchSession) keys.push("launcher");
+		if (agent?.ui) keys.push(`view:${agent.ui.id}`);
+		if (agent?.toolView) keys.push(`tool-view:${agent.toolView.id}`, `tool-panel:${agent.toolView.tool}`);
+		for (const tool of agent?.tools ?? []) keys.push(`tool:${tool.name}`);
+		return keys;
+	}
+
 	protected override canReload(app: AppExtension) {
 		return super.canReload(app) && (!app.agent || (app.agent.name === app.name && !app.agent.bundle));
 	}

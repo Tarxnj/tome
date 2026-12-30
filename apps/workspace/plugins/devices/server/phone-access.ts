@@ -1,4 +1,6 @@
 import { Type } from "typebox";
+import { openLinkedDevices, type LinkedDevices } from "./linked-devices.js";
+import type { MachineNetwork } from "@tome/tunnel";
 import type { TunnelOptions } from "./workspace-tunnel.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -91,15 +93,23 @@ export async function forgetDevice(db: SqliteDatabase, id: string): Promise<void
 	await db.run("DELETE FROM tome_app_devices WHERE id=?", id);
 }
 
+function disconnect(sockets: Map<string, Set<WebSocket>>, id: string) {
+	for (const ws of sockets.get(id) ?? []) ws.terminate();
+	sockets.delete(id);
+}
 export class PhoneAccess {
-	readonly #sockets = new Map<string, Set<WebSocket>>();
+	readonly #sockets: Map<string, Set<WebSocket>>;
 	readonly #objectAccess = new WeakMap<WebSocket, boolean>();
 	private constructor(
 		readonly db: SqliteDatabase,
 		readonly origin: string,
 		readonly notifications: PhoneNotifications,
+		readonly linked: LinkedDevices | undefined,
+		sockets: Map<string, Set<WebSocket>>,
 		readonly account?: { route: string; name: string; proof: string },
-	) {}
+	) {
+		this.#sockets = sockets;
+	}
 
 	static async open(
 		db: SqliteDatabase,
@@ -107,6 +117,7 @@ export class PhoneAccess {
 		options: PhoneOptions,
 		send?: SendPhonePush,
 		account?: { route: string; name: string; proof: string },
+		network?: () => MachineNetwork | undefined,
 	): Promise<PhoneAccess> {
 		const url = new URL(options.origin);
 		if (url.protocol !== "https:" || url.origin !== options.origin.replace(/\/$/, "") || url.username || url.password)
@@ -127,7 +138,16 @@ export class PhoneAccess {
 				}
 			});
 		await db.run("DELETE FROM tome_app_devices WHERE expires <= ? OR pending_until <= ?", now, now);
-		return new PhoneAccess(db, url.origin, await PhoneNotifications.open(db, secrets, contact, send), account);
+		const connections = new Map<string, Set<WebSocket>>();
+		const linked = await openLinkedDevices(db, network, (id) => disconnect(connections, id));
+		return new PhoneAccess(
+			db,
+			url.origin,
+			await PhoneNotifications.open(db, secrets, contact, send, linked?.verify),
+			linked,
+			connections,
+			account,
+		);
 	}
 
 	originAllowed(req: IncomingMessage): boolean {
@@ -137,7 +157,7 @@ export class PhoneAccess {
 		);
 	}
 
-	async identify(req: IncomingMessage): Promise<DeviceSession | undefined> {
+	async identify(req: IncomingMessage, signingOut = false): Promise<DeviceSession | undefined> {
 		const token = parseCookieHeader(req.headers.cookie)[deviceCookieName];
 		if (!token || !this.acceptsToken(token)) return;
 		const row = await this.db.get<{ id: string; pending_until: number | null; administration: number }>(
@@ -146,7 +166,16 @@ export class PhoneAccess {
 			Date.now(),
 		);
 		if (!row) return;
-		if (row.pending_until === null) return { device: row.id, administration: row.administration === 1 };
+		if (row.pending_until === null) {
+			if (!this.linked || signingOut) return { device: row.id, administration: row.administration === 1 };
+			if (!(await this.linked.verify(row.id))) return;
+			const fresh = await this.db.get<{ administration: number }>(
+				"SELECT administration FROM tome_app_devices WHERE id=? AND expires>? AND pending_until IS NULL",
+				row.id,
+				Date.now(),
+			);
+			return fresh ? { device: row.id, administration: fresh.administration === 1 } : undefined;
+		}
 		const now = Date.now();
 		const confirmed = await this.db.get<{ administration: number }>(
 			`UPDATE tome_app_devices SET pending_until=NULL WHERE id=? AND ${activeDevice} RETURNING administration`,
@@ -193,9 +222,12 @@ export class PhoneAccess {
 	}
 
 	async revoke(id: string): Promise<void> {
+		if (this.linked) {
+			await this.linked.revoke(id);
+			return;
+		}
 		await forgetDevice(this.db, id);
-		for (const ws of this.#sockets.get(id) ?? []) ws.terminate();
-		this.#sockets.delete(id);
+		disconnect(this.#sockets, id);
 	}
 
 	updateObjects(id: string, administration: boolean) {
@@ -255,7 +287,7 @@ export class PhoneAccess {
 			return;
 		}
 		if (!this.originAllowed(req)) throw new HttpError(403, "This request came from another origin.");
-		const session = await this.identify(req);
+		const session = await this.identify(req, path === "/api/device-session" && req.method === "DELETE");
 		if (path === "/pair" && req.method === "POST" && !this.account) {
 			const form = new URLSearchParams((await readRequestBody(req, 1024)).toString("utf8"));
 			if (session) {
@@ -327,6 +359,6 @@ export class PhoneAccess {
 	async close(): Promise<void> {
 		for (const sockets of this.#sockets.values()) for (const ws of sockets) ws.terminate();
 		this.#sockets.clear();
-		await this.notifications.close();
+		await Promise.all([this.notifications.close(), this.linked?.close()]);
 	}
 }

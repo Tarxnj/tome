@@ -5,6 +5,8 @@ export {
 	rolePolicy,
 	pluginRoles,
 	resolveRoles,
+	explainRoles,
+	type RoleRequest,
 	roleAssignments,
 	type RoleDefinition,
 	type RolePolicy,

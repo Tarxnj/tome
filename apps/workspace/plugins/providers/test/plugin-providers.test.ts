@@ -144,6 +144,35 @@ it("keeps the other accounts usable if a plugin catalog becomes unreadable", asy
 	expect(auth.providerCatalog.find((entry) => entry.id === other.id)).toBeDefined();
 });
 
+it("uses a provider recommendation only when the account can access that model", async () => {
+	const provider = pluginModel();
+	const first = provider.getModels()[0];
+	const metadata = provider.getMetadata?.();
+	if (!first || !metadata) throw new Error("Missing fixture metadata");
+	const preferred = { ...first, id: "preferred" };
+	const getModels = () => [first, preferred];
+	let available = true;
+	const account: Provider = {
+		...provider,
+		getModels,
+		getAllModels: getModels,
+		getMetadata: () => ({ ...metadata, recommendedModel: preferred.id }),
+		filterModels: (models) => (available ? models : [first]),
+	};
+	const app = await createTestHost({ extensions: [{ name, providers: [account] }] });
+	onTestFinished(app.dispose);
+	const { auth } = app.host;
+	expect(await auth.resolveModelRef({ provider: id })).toMatchObject({ provider: id, modelId: preferred.id });
+	available = false;
+	expect(await auth.resolveModelRef({ provider: id })).toMatchObject({ provider: id, modelId: first.id });
+	expect(await auth.resolveModelRef({ provider: id, modelId: preferred.id })).toBeNull();
+	account.getMetadata = () => {
+		throw new Error("Temporary recommendation failure");
+	};
+	expect(await auth.resolveModelRef({ provider: id, modelId: first.id })).toMatchObject({ modelId: first.id });
+	expect(await auth.resolveModelRef({ provider: id })).toMatchObject({ modelId: first.id });
+});
+
 it("only offers cache controls for models the connected account can access", async () => {
 	const provider = pluginModel();
 	const ordinary = provider.getModels()[0];

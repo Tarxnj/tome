@@ -11,7 +11,6 @@ import type { AsyncScope } from "@tome/kit/platform";
 
 export type ExecutionHost = {
 	readonly activities: ActivityMap;
-	readonly activityChildWaits: Map<string, Set<string>>;
 	beforeStartTx(
 		sql: SqliteExecutor,
 		runId: string,

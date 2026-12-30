@@ -408,6 +408,25 @@ document.querySelector("#suggest").addEventListener("click", () => {
 
 Use plain text of at most 2,000 UTF-16 code units. The workspace rejects blank suggestions, control characters and invisible formatting. It normalizes line breaks and expands tabs. It shows one suggestion at a time outside the widget and accepts at most one per second. Dismissing a suggestion silences the running widget. The widget receives no access to the draft and no indication of whether the owner accepted it. Installed Home widgets and static previews have no draft method.
 
+### Read a local file in a widget
+
+To calculate a total or inspect a large file on the current device, offer a labeled file input in the widget. Selecting a file there does not attach it to the chat. For example, show the last 16 bytes of a file in a `<pre>` element.
+
+```html
+<label>Choose a file <input type="file"></label>
+<pre></pre>
+<script>
+	document.querySelector("input").onchange = async (event) => {
+		const file = event.target.files[0];
+		const bytes = file && await file.slice(-16).arrayBuffer();
+		if (event.target.files[0] !== file) return;
+		document.querySelector("pre").textContent = bytes ? new Uint8Array(bytes).join(" ") : "";
+	};
+</script>
+```
+
+For a longer calculation, read successive slices and update progress between them. Keep the selected file and its contents in the frame. Values sent through saved state, presence, actions or errors can reach other people. Ask for the file again when the widget restarts.
+
 ### Offer a download
 
 Call `tome.offerDownload(name, data)` from a running chat widget. The workspace asks the owner before it starts a local download. Guests and installed Home widgets do not have this method.

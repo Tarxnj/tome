@@ -97,10 +97,31 @@ test("chat-only filters retain image models, while a complete-catalog filter con
 	expect(await models.getAllAvailable()).toEqual([second, image]);
 	expect(await models.getAvailableOfType("image")).toEqual([image]);
 	models.setProvider({ ...base, filterAllModels: () => [image] });
+	expect(await models.getAvailable("faux")).toEqual([second]);
 	expect(await models.getAllAvailable("faux")).toEqual([image]);
 	const { getAllModels: _all, filterModels: _filter, ...limited } = base;
 	models.setProvider(limited);
 	expect(await models.getAllAvailable("faux")).toEqual([first, second]);
+	models.setProvider({ ...limited, filterAllModels: (catalog) => catalog.slice(1) });
+	expect(await models.getAvailable("faux")).toEqual([second]);
+});
+
+test("chat availability honors a mixed catalog filter when there is no chat-specific filter", async () => {
+	const models = createModels();
+	const faux = fauxProvider();
+	const hidden = faux.getModel();
+	const allowed = { ...hidden, id: "allowed" };
+	const image: ImageModel<"test-image"> = { ...hidden, type: "image", api: "test-image", output: ["image"] };
+	models.setProvider({
+		...faux.provider,
+		getModels: () => [hidden, allowed],
+		getAllModels: () => [hidden, allowed, image],
+		filterAllModels: (catalog) => catalog.filter((entry) => entry !== hidden),
+	});
+	expect(await models.getAvailableOfType("chat", "faux")).toEqual([allowed]);
+	expect(await models.getAvailable("faux")).toEqual([allowed]);
+	expect(await models.getAvailable()).toEqual([allowed]);
+	expect(models.getModels("faux")).toEqual([hidden, allowed]);
 });
 
 test("catalog refresh rotates expired OAuth once and supplies network phases only with usable authentication", async () => {

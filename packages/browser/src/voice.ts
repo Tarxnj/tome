@@ -171,6 +171,7 @@ async function openInput(
 			quietSamples = 0,
 			total = 0;
 		let paused = false;
+		let pendingResets = 0;
 		let uploads = Promise.resolve();
 		let queued = 0;
 		const reset = () => {
@@ -204,9 +205,14 @@ async function openInput(
 			}
 			reset();
 		};
-		node.port.onmessage = (event: MessageEvent<Float32Array>) => {
-			if (paused || signal.aborted) return;
+		node.port.onmessage = (event: MessageEvent<Float32Array | "finish" | "reset">) => {
 			const frame = event.data;
+			if (frame === "reset") {
+				pendingResets--;
+				return;
+			}
+			if (paused || signal.aborted || pendingResets) return;
+			if (frame === "finish") return finish();
 			let power = 0;
 			for (const value of frame) power += value * value;
 			const voiced = power / frame.length > 0.0001;
@@ -224,10 +230,16 @@ async function openInput(
 		return {
 			pause(value) {
 				paused = value;
-				for (const track of stream.getAudioTracks()) track.enabled = !value;
 				reset();
+				if (!value) {
+					pendingResets++;
+					node.port.postMessage("reset");
+				}
+				for (const track of stream.getAudioTracks()) track.enabled = !value;
 			},
-			finish,
+			finish() {
+				if (!paused) node.port.postMessage("finish");
+			},
 		};
 	} catch (error) {
 		close();

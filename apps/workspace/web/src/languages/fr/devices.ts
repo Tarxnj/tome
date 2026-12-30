@@ -1,4 +1,18 @@
 export default {
+	"No more computers to link.": "Il n’y a plus d’ordinateurs à associer.",
+	"Link sign-outs": "Associer les déconnexions",
+	"Linked to {machine}": "Associé à {machine}",
+	"Cancel offer": "Annuler la proposition",
+	"Link with computer": "Associer à un ordinateur",
+	"Offer link": "Proposer l’association",
+	"Accept link for {name}": "Accepter l’association pour {name}",
+	"Signing out on one computer unpairs these sessions everywhere they’re linked. All linked computers must be online. Chats and permissions stay separate.":
+		"Se déconnecter sur un ordinateur met fin à toutes les sessions associées. Tous les ordinateurs associés doivent être en ligne. Les discussions et les autorisations restent séparées.",
+	"Offer your device name for ten minutes. Accept in Devices on {machine}.":
+		"Le nom de votre appareil sera visible pendant dix minutes. Acceptez dans Appareils sur {machine}.",
+	"Revoke on linked computers": "Révoquer sur les ordinateurs associés",
+	"Unpair this device on all linked computers?": "Dissocier cet appareil sur tous les ordinateurs associés ?",
+	"Sign-out pending on {machine}": "Déconnexion en attente sur {machine}",
 	"Open Devices on {machine} to grant this computer access.":
 		"Ouvrez Appareils sur {machine} pour autoriser cet ordinateur.",
 	"Resume transfer to {machine}": "Reprendre le transfert vers {machine}",

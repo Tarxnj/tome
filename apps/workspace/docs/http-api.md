@@ -156,6 +156,18 @@ At the private HTTPS address, `POST /owner-login` accepts form fields `key` and 
 
 The local owner session can use `GET /api/devices/network` when `GET /api/devices` reports `tunnel.machines`. The response lists `machines` and `pending` transfers. Each entry identifies a peer by hostname (`id`) and current enrollment (`accessId`). Its `online`, `read`, `reply`, `available`, `imports` and `busy` describe the remote host’s current response to this computer. Without task access, `available` is false and `busy` is zero. The local `grants` and `revision` describe what that peer may do here. The phone session cannot use these management routes.
 
+The local owner can [link sign-outs](phone.md#link-sign-outs) with `POST /api/devices/sign-outs`. Send exactly the fields for one action. Copy `machine` and `accessId` from the current directory. The device ID is local to the receiving server.
+
+| Action   | Additional fields                     | Result                                                                          |
+| -------- | ------------------------------------- | ------------------------------------------------------------------------------- |
+| `offer`  | `machine`, `accessId`, `device`       | A ten-minute offer with `id`, device `label` and `expires` in Unix milliseconds |
+| `offers` | `machine`, `accessId`                 | `offers` addressed to this enrollment                                           |
+| `accept` | `machine`, `accessId`, `device`, `id` | Confirms this link and returns `{"ok":true}`                                    |
+| `cancel` | `id`                                  | Withdraws a pending local offer                                                 |
+| `retry`  | None                                  | Retries delivery and returns a `pending` count                                  |
+
+`GET /api/devices` includes optional `signOutLinks`. Each record has `id`, `session` (local device ID), `address`, `state` (`offered`, `joining`, `linked` or `ending`) and `expires` (number or null). A missing link or changed enrollment returns `409` on setup. If the peer is unreachable, a linked phone receives `503` without losing its cookie. `DELETE /api/device-session` still signs out locally. The owner can use `DELETE /api/devices/:id`. An unacknowledged remote sign-out survives restart.
+
 Send a JSON object with `action` and `machine` to `POST /api/devices/network`. Use the hostname returned by the directory. For a named target, pass its current `accessId` with `browse`, `read`, `reply`, `run` or `move` to prevent delivery to a replacement enrollment. Automatic placement checks the enrollment it selected. A resumed move always checks the saved destination.
 
 For `run` and `reply`, include a unique `requestId` of 1–128 ASCII letters, digits, hyphens or underscores. After a lost response, retry with the same body. The host keeps the original machine and enrollment even with `auto`. Reusing the ID for different work returns HTTP 409. The receiving host checks the current permissions. Without an ID, every submission is a separate request.
@@ -186,6 +198,7 @@ Use `/api/channels/:channel/sharing/management` as an owner. Delegated guests us
 - `POST /invitations` accepts `{"name":"Guests","role":"viewer","accessRole":"participant","target":{"scope":"conversation"},"expiresInMs":86400000,"sessionLifetimeMs":604800000,"maxUses":5}`. Lifetime values range from one minute to 30 days, uses from 1 to 1,000. The more specific `accessRole` takes priority. For group enrollment include `group` with the group ID. The response includes the secret just once in `url`. For reusable links the guest sends `{token,name}` to the regular join endpoint and opens the returned `path` in the same browser.
 - `DELETE /invitations/:id` accepts `{"removeAccess":false}` to stop new joins or `true` to withdraw grants from this link.
 - `POST /groups` accepts `{name,target,members}`. To edit, `PUT /groups/:id` with the current `expected` revision too. Expired guests are omitted from `members`. `DELETE /groups/:id` removes a group, closes its links and releases unclaimed invitations.
+- `GET /access/:member` returns an owner-only explanation of effective access in this chat. The response includes `discussion` (`none`, `read` or `post`), `edits` for editing eligible shared items, optional `editableItems` for item-level exceptions, `manage`, `steer`, `joined` and `sources` with scope, kind, role and optional group label. Add `?scope=resource&extension=reports&id=brief` to check `item` (`none`, `read` or `edit`). Item-only invitations default to the linked item. A role assignment alone does not establish effective access. A delegated guest cannot request this view.
 - `PUT /roles` accepts `{subject:{kind:"member"|"group",id},target,role}`. Select a registered role, `blocked` or `remove`. The last option removes the manual assignment only.
 
 Only the owner can include `"delegation":{"groups":true,"links":false}` on a direct member assignment of `"role":"admin"`. Send both booleans. Omitting the object clears both permissions on that assignment. They apply to the exact target. The host rechecks the current scope, assignment and permission limits on every change.

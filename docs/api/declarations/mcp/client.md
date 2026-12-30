@@ -80,16 +80,16 @@ Private members are omitted. Public and protected declarations retain their Type
 | `notify` | [Source](../../../../packages/mcp/src/client.ts#L398) |
 | `ping` | [Source](../../../../packages/mcp/src/client.ts#L412) |
 | `listTools` | [Source](../../../../packages/mcp/src/client.ts#L418) |
-| `callTool` | [Source](../../../../packages/mcp/src/client.ts#L475) |
-| `listResources` | [Source](../../../../packages/mcp/src/client.ts#L483) |
-| `listResourcesPage` | [Source](../../../../packages/mcp/src/client.ts#L487) |
-| `listResourceTemplates` | [Source](../../../../packages/mcp/src/client.ts#L491) |
-| `listResourceTemplatesPage` | [Source](../../../../packages/mcp/src/client.ts#L495) |
-| `listResourceCatalog` | [Source](../../../../packages/mcp/src/client.ts#L499) |
-| `readResource` | [Source](../../../../packages/mcp/src/client.ts#L510) |
-| `listPrompts` | [Source](../../../../packages/mcp/src/client.ts#L514) |
-| `getPrompt` | [Source](../../../../packages/mcp/src/client.ts#L518) |
-| `close` | [Source](../../../../packages/mcp/src/client.ts#L536) |
+| `callTool` | [Source](../../../../packages/mcp/src/client.ts#L488) |
+| `listResources` | [Source](../../../../packages/mcp/src/client.ts#L496) |
+| `listResourcesPage` | [Source](../../../../packages/mcp/src/client.ts#L500) |
+| `listResourceTemplates` | [Source](../../../../packages/mcp/src/client.ts#L504) |
+| `listResourceTemplatesPage` | [Source](../../../../packages/mcp/src/client.ts#L508) |
+| `listResourceCatalog` | [Source](../../../../packages/mcp/src/client.ts#L512) |
+| `readResource` | [Source](../../../../packages/mcp/src/client.ts#L523) |
+| `listPrompts` | [Source](../../../../packages/mcp/src/client.ts#L527) |
+| `getPrompt` | [Source](../../../../packages/mcp/src/client.ts#L531) |
+| `close` | [Source](../../../../packages/mcp/src/client.ts#L549) |
 
 Referenced declarations: [`JsonRpcNotification`](mcp-messages.md#symbol-jsonrpcnotification), [`McpCatalog`](list-changes.md#symbol-mcpcatalog), [`McpClientOptions`](client.md#symbol-mcpclientoptions), [`McpGetPromptResult`](mcp-messages.md#symbol-mcpgetpromptresult), [`McpInitializeResult`](mcp-messages.md#symbol-mcpinitializeresult), [`McpInteractionOptions`](interactions.md#symbol-mcpinteractionoptions), [`McpPage`](mcp-messages.md#symbol-mcppage), [`McpPageOptions`](mcp-messages.md#symbol-mcppageoptions), [`McpPrompt`](mcp-messages.md#symbol-mcpprompt), [`McpRequestOptions`](progress.md#symbol-mcprequestoptions), [`McpResource`](mcp-messages.md#symbol-mcpresource), [`McpResourceContent`](mcp-messages.md#symbol-mcpresourcecontent), [`McpResourceTemplate`](mcp-messages.md#symbol-mcpresourcetemplate), [`McpServerCapabilities`](mcp-messages.md#symbol-mcpservercapabilities), [`McpServerInfo`](mcp-messages.md#symbol-mcpserverinfo), [`McpToolCallResult`](mcp-messages.md#symbol-mcptoolcallresult), [`McpToolDefinition`](mcp-messages.md#symbol-mcptooldefinition).
 

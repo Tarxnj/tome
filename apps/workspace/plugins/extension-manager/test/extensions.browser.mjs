@@ -119,7 +119,8 @@ export async function checkHostViews({ page, server, faux }) {
 	await panel.getByRole("textbox").fill("First second third");
 	await panel.getByText("3 words", { exact: true }).waitFor({ timeout: 5000 });
 	await visitPage(page, `${server.url}/channel/${chat.id}`);
-	await page.getByLabel("Message", { exact: true }).waitFor();
+	const input = page.getByLabel("Message", { exact: true });
+	await input.waitFor();
 	faux.setResponses([
 		fauxAssistantMessage([fauxToolCall("count_words", { text: "four words to count" }, { id: "four" })], {
 			stopReason: "toolUse",
@@ -138,8 +139,43 @@ export async function checkHostViews({ page, server, faux }) {
 	await server.runtime.sendMessage(chat.id, { content: "Count my second draft." });
 	await pane.getByText("5", { exact: true }).waitFor({ timeout: 5000 });
 	assert.equal(await pane.locator("section").count(), 2);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await input.waitFor({ state: "hidden" });
+	await pane.getByText("5", { exact: true }).waitFor();
+	await page.setViewportSize({ width: 1300, height: 860 });
+	await input.waitFor();
+	const drafts = (name) =>
+		server.runtime.reloadExtensions([
+			{
+				...extensions[0],
+				contextSource: {
+					tool: "count_words",
+					list: () => [{ id: "outline", name, revision: "1", includesImage: false }],
+					read: () => undefined,
+				},
+			},
+		]);
+	drafts("First outline");
+	await input.fill("Count @outline");
+	const option = (name) => page.getByRole("option", { name });
+	await option(/First outline/).waitFor();
+	for (const enabled of [false, true]) {
+		const response = await fetch(`${server.url}/api/agents/${agentId}/tools`, {
+			method: "PATCH",
+			headers: { "x-tome-token": server.token, "content-type": "application/json" },
+			body: JSON.stringify({ count_words: enabled }),
+		});
+		assert.equal(response.status, 200);
+		await option(/First outline/).waitFor({ state: enabled ? "visible" : "hidden", timeout: 5000 });
+	}
+	drafts("Updated outline");
+	await option(/Updated outline/).waitFor({ timeout: 5000 });
+	assert.equal(await option(/First outline/).count(), 0);
 	server.runtime.reloadExtensions([]);
 	await page.locator('iframe[title="Word counts session"]').waitFor({ state: "detached", timeout: 5000 });
+	await option(/Updated outline/).waitFor({ state: "hidden", timeout: 5000 });
+	assert.equal(await input.inputValue(), "Count @outline");
+	await input.fill("");
 	await page.getByText("Counted five words.", { exact: true }).first().waitFor();
 	await server.db.updateAgent(agentId, { enabledTools: ["read"] });
 }

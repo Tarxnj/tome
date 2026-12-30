@@ -112,7 +112,7 @@ it.skipIf(process.platform === "win32" || spawnSync("tmux", ["-V"]).status !== 0
 it("returns portable paths for a Windows workspace regardless of the server platform", async () => {
 	vi.stubEnv("TOME_MACHINES", "studio");
 	vi.stubEnv("TOME_MACHINE_ROOTS", JSON.stringify({ studio: "C:\\work\\project\\" }));
-	const { server, api, dataDir } = await startServer();
+	const { server, api, dataDir, faux } = await startServer();
 	const local = new NodeExecutionEnv({ cwd: dataDir });
 	mkdirSync(join(dataDir, "src"));
 	writeFileSync(join(dataDir, "src", "app.txt"), "Windows workspace");
@@ -138,6 +138,19 @@ it("returns portable paths for a Windows workspace regardless of the server plat
 	expect.soft(preview.data).toMatchObject({ path: "src/app.txt", name: "app.txt", content: "Windows workspace" });
 	for (const path of ["C:/other/file.txt", "D:/file.txt", "src/file.txt:alias", "src./file.txt"])
 		expect((await request("file", path)).status).toBe(400);
+
+	writeFileSync(join(dataDir, "src", "AGENTS.md"), "Nested project rule");
+	let context = "";
+	faux.setResponses([
+		(ctx) => {
+			context = JSON.stringify(ctx.messages);
+			return fauxAssistantMessage("Done");
+		},
+	]);
+	await server.runtime.sendMessage(chat.id, { content: "Review @src/app.txt" });
+	await waitFor(async () => !(await server.runtime.isChannelRunning(chat.id)) || undefined);
+	expect(context).toContain("Windows workspace");
+	expect(context).toContain("Nested project rule");
 });
 
 it.skipIf(process.platform === "win32")(
@@ -219,6 +232,11 @@ it.skipIf(process.platform === "win32")(
 		const large = (await preview("large.txt")).data;
 		expect(large.truncated).toBe(true);
 		expect(large.content?.length).toBe(256 * 1024);
+		const prefix = "a".repeat(256 * 1024 - 1);
+		writeFileSync(join(cwd, "large.txt"), `${prefix}é`);
+		const clipped = (await preview("large.txt")).data;
+		expect(clipped.truncated).toBe(true);
+		expect(clipped.content?.length).toBe(prefix.length);
 		expect((await preview("link/notes.txt")).status).toBe(400);
 		expect((await preview("../notes.txt")).status).toBe(400);
 		const transfer = (path: string) =>
@@ -249,6 +267,7 @@ it.skipIf(process.platform === "win32")(
 		writeFileSync(join(cwd, "AGENTS.md"), "Use project rule R712");
 		const binary = join(cwd, "malformed.txt");
 		writeFileSync(binary, Buffer.from([0x80, 0xff]));
+		expect((await preview("malformed.txt")).data).toMatchObject({ isBinary: true, content: null });
 		const remote = expectPresent((await server.runtime.getChannelDetail(chat.id))?.agent);
 		expect(
 			await readWorkspaceText(server.db, remote, chat.id, binary, 200, new AssignedDirectory({ cwd })),

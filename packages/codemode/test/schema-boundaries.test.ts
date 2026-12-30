@@ -30,6 +30,37 @@ test("schema declarations preserve empty unions, legacy tuples, unconstrained ar
 	});
 });
 
+test("dictionary declarations retain the value types of pattern keys", () => {
+	expect(schemaToType({ type: "object", patternProperties: { "^.*$": { type: "string" } } })).toBe(
+		"{ [key: string]: string; }",
+	);
+	expect(
+		schemaToType({
+			$defs: { question: { properties: { prompt: { type: "string" } }, required: ["prompt"] } },
+			patternProperties: { "^[a-z]+$": { $ref: "#/$defs/question" } },
+			additionalProperties: false,
+		}),
+	).toBe("{ [key: string]: { prompt: string; }; }");
+	expect(
+		schemaToType({
+			type: "object",
+			properties: { label: { type: "string" } },
+			patternProperties: { "^score_": { type: "number" } },
+			additionalProperties: { type: "boolean" },
+		}),
+	).toBe("{ label?: string; [key: string]: number | boolean | string | undefined; }");
+});
+
+test("a recursive dictionary leaves sibling and shared fields available for discovery", () => {
+	const shared = { type: "array", items: { type: "string" } };
+	const fields: Record<string, unknown> = { before: shared, after: shared };
+	const schema = { type: "object", properties: fields };
+	fields.children = { type: "object", patternProperties: { "^.*$": schema } };
+	expect(schemaToType(schema)).toBe(
+		"{ after?: Array<string>; before?: Array<string>; children?: { [key: string]: unknown; }; }",
+	);
+});
+
 test("schema constraint comments retain exclusive bounds, flags and typed dictionaries", () => {
 	const rendered = schemaToType({
 		type: "object",

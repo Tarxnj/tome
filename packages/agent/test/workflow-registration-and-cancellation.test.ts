@@ -176,6 +176,7 @@ describe("workflow registration and cancellation", () => {
 				},
 			];
 			const result = joinChildren(fakeCtx, "join", children, { policy: "failFast" });
+			children.length = 0;
 			if (failure === "multiple") await expect(result).rejects.toMatchObject({ name: "AggregateError", errors });
 			else await expect(result).rejects.toBe(failure === "interruption" ? interruption : errors[0]);
 			expect(drained).toEqual(failure === "one" ? ["c2"] : []);
@@ -544,9 +545,9 @@ for (const Engine of [InProcessEngine, ReplayTestEngine]) {
 						const jobs = await Promise.all(
 							["left", "right"].map((runId) => wf.startChild(runId, { runId, workflow: "leaf", input: runId })),
 						);
-						return (await joinChildren(wf, "collect", jobs, { policy: "failFast" })).map((r) =>
-							r.status === "completed" ? r.value : null,
-						);
+						const joined = joinChildren(wf, "collect", jobs, { policy: "failFast" });
+						jobs.reverse();
+						return (await joined).map((r) => (r.status === "completed" ? r.value : null));
 					},
 				},
 			],

@@ -1,4 +1,5 @@
 import { useLabels } from "@/lib/language";
+import { isModalOpen } from "@/lib/use-viewport";
 import { Popover } from "@base-ui/react/popover";
 import { ArrowDown01Icon, GitBranchIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -54,7 +55,15 @@ export function RepositoryMenu({
 	);
 	if (docked) return <div className="border-t border-border">{controls}</div>;
 	return (
-		<Popover.Root>
+		<Popover.Root
+			onOpenChange={(open, event) => {
+				// Escape can arrive before focus moves from the menu into a newly opened dialog.
+				if (!open && event.reason === "escape-key" && isModalOpen()) {
+					event.cancel();
+					event.allowPropagation();
+				}
+			}}
+		>
 			<Popover.Trigger
 				type="button"
 				aria-label={t("Git actions")}

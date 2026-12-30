@@ -7,13 +7,11 @@ export function workerCapacitySql({
 	workerId,
 	active,
 	borrowedSlots,
-	childWaits,
 }: {
 	prefix: string;
 	workerId: string;
 	active: ReadonlyMap<string, { leaseEpoch: number; shutdownAborted: boolean; leaseLost: boolean }>;
 	borrowedSlots: ReadonlyMap<string, BorrowedSlot>;
-	childWaits: ReadonlyMap<string, ReadonlySet<string>>;
 }): {
 	readonly cte: string;
 	readonly params: readonly SqliteValue[];
@@ -27,8 +25,6 @@ export function workerCapacitySql({
 	);
 	const parents: string[] = [];
 	const parentParams: SqliteValue[] = [];
-	const waits: string[] = [];
-	const waitParams: SqliteValue[] = [];
 	for (const [parentId, parent] of active) {
 		if (parent.shutdownAborted || parent.leaseLost) continue;
 		parents.push("(?, ?, ?, ?)");
@@ -38,10 +34,6 @@ export function workerCapacitySql({
 			occupiedParents.has(parentId) ? 0 : 1,
 			ownedCleanupLoans.has(parentId) ? 0 : 1,
 		);
-		for (const childId of childWaits.get(parentId) ?? []) {
-			waits.push("(?, ?)");
-			waitParams.push(parentId, childId);
-		}
 	}
 	const cte = `WITH RECURSIVE
 	  local_parents(run_id, epoch, can_lend, can_cleanup) AS (${parents.length ? `VALUES ${parents.join(", ")}` : "SELECT NULL, 0, 0, 0 WHERE 0"}),
@@ -49,12 +41,11 @@ export function workerCapacitySql({
 	    SELECT local.* FROM local_parents local JOIN ${prefix}runs parent ON parent.run_id = local.run_id
 	    WHERE parent.status = 'running' AND parent.lease_owner = ? AND parent.lease_epoch = local.epoch
 	  ),
-	  activity_waits(parent_id, run_id) AS (${waits.length ? `VALUES ${waits.join(", ")}` : "SELECT NULL, NULL WHERE 0"}),
 	  dependencies(parent_id, run_id) AS (
-	    SELECT aw.parent_id, aw.run_id FROM activity_waits aw
-	    JOIN live_parents parent ON parent.run_id = aw.parent_id
-	    JOIN ${prefix}runs owned ON owned.run_id = aw.run_id
-	      AND owned.parent_run_id = aw.parent_id AND owned.parent_close_policy = 'cancel'
+	    SELECT aw.waiter_run_id, aw.target_run_id FROM ${prefix}waiters aw
+	    JOIN live_parents parent ON parent.run_id = aw.waiter_run_id
+	    JOIN ${prefix}runs owned ON owned.run_id = aw.target_run_id
+	      AND owned.parent_run_id = aw.waiter_run_id AND owned.parent_close_policy = 'cancel'
 	    UNION
 	    SELECT d.parent_id, w.target_run_id FROM dependencies d
 	    JOIN ${prefix}waiters w ON w.waiter_run_id = d.run_id
@@ -85,15 +76,10 @@ export function workerCapacitySql({
 		    WHERE owner.run_id = r.parent_run_id AND owner.kind = 'activity_child'
 		      AND owner.value_json = json_quote(r.run_id)
 		  )`;
-	const awaitedByLiveParentActivity = `EXISTS (
-		    SELECT 1 FROM activity_waits aw JOIN live_parents p ON p.run_id = aw.parent_id
-		    WHERE aw.run_id = r.run_id AND aw.parent_id = r.parent_run_id AND r.parent_close_policy = 'cancel'
-		  )`;
-	// After handoff, either an explicit wait or the parent's final drain can run the child.
-	const awaitedByWorkflow = `EXISTS (
+	const awaitedByParent = `EXISTS (
 		    SELECT 1 FROM ${prefix}runs parent
 		    WHERE parent.run_id = r.parent_run_id AND (
-		      parent.status = 'completing' OR (parent.status = 'suspended' AND EXISTS (
+		      parent.status = 'completing' OR (parent.status IN ('running','suspended') AND EXISTS (
 		        SELECT 1 FROM ${prefix}waiters w
 		        WHERE w.target_run_id = r.run_id AND w.waiter_run_id = parent.run_id
 		      ))
@@ -101,9 +87,9 @@ export function workerCapacitySql({
 		  )`;
 	return {
 		cte,
-		params: [...parentParams, workerId, ...waitParams],
+		params: [...parentParams, workerId],
 		loanSql: `EXISTS (SELECT 1 FROM loans WHERE loans.run_id = r.run_id)`,
-		childAvailableSql: `r.cancel_requested = 1 OR ${notActivityOwnedChild} OR ${awaitedByLiveParentActivity} OR ${awaitedByWorkflow}`,
+		childAvailableSql: `r.cancel_requested = 1 OR ${notActivityOwnedChild} OR ${awaitedByParent}`,
 		keyAvailableSql: availableKey(prefix),
 	};
 }

@@ -59,6 +59,11 @@ export async function checkSettingsNavigation(browser) {
 		await find.fill("pair");
 		await button("Devices", sections).waitFor();
 		assert.equal(await button(/^Projects\b/, sections).count(), 0);
+		await find.dispatchEvent("keydown", { key: "Escape", isComposing: true });
+		await find.dispatchEvent("keydown", { key: "Escape", keyCode: 229 });
+		assert.equal(await find.inputValue(), "pair");
+		await find.dispatchEvent("keydown", { key: "Enter", keyCode: 229 });
+		assert.equal(await find.inputValue(), "pair");
 		await find.press("Enter");
 		await page.getByRole("heading", { name: "Devices", exact: true }).waitFor();
 		assert.equal(await find.inputValue(), "");
@@ -134,6 +139,9 @@ export async function checkSettingsNavigation(browser) {
 		assert.ok(await search.evaluate((el) => el === document.activeElement));
 		await search.fill("short replies");
 		await button(/^Short replies/, picker).waitFor();
+		await search.dispatchEvent("keydown", { key: "Enter", keyCode: 229 });
+		assert.ok(await search.evaluate((el) => el === document.activeElement));
+		assert.equal((await host.db.getSettings()).defaultProvider, "settings");
 		await search.press("Enter");
 		await button("Choose model, currently Short replies", details).waitFor();
 		assert.equal((await host.db.getSettings()).defaultProvider, "writing");
@@ -147,6 +155,8 @@ export async function checkSettingsNavigation(browser) {
 		const provider = page.getByRole("searchbox", { name: "Find a provider" });
 		await provider.fill("local model");
 		await page.getByRole("button", { name: /^Ollama/ }).waitFor();
+		await provider.dispatchEvent("keydown", { key: "Enter", keyCode: 229 });
+		assert.ok(await provider.evaluate((el) => el === document.activeElement));
 		await provider.press("Escape");
 		assert.equal(await provider.inputValue(), "");
 		assert.ok(await provider.evaluate((el) => el === document.activeElement));
@@ -227,7 +237,10 @@ export async function checkSettingsNavigation(browser) {
 		await page.goBack();
 		await files.waitFor();
 		await page.keyboard.press("Control+k");
-		await page.locator('[role="dialog"] input').first().fill("Open settings");
+		const palette = page.getByRole("dialog", { name: "Command palette" }).getByRole("combobox");
+		await palette.fill("Open settings");
+		await palette.dispatchEvent("keydown", { key: "Enter", keyCode: 229 });
+		assert.ok(await palette.isVisible(), "Let the input method finish before opening settings.");
 		await page.keyboard.press("Enter");
 		await chatPanel.waitFor();
 		await page.setViewportSize({ width: 320, height: 790 });

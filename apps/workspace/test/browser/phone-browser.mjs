@@ -8,7 +8,6 @@ import { checkRetryProgress } from "../../plugins/chat/test/chat-recovery.browse
 import { checkStreamingEndpoint } from "../../plugins/providers/test/streaming-endpoint.browser.mjs";
 import { checkMessageQueue } from "../../plugins/chat/test/message-queue.browser.mjs";
 import { checkReplyStream } from "../../plugins/chat/test/reply-stream.browser.mjs";
-import { setTimeout as delay } from "node:timers/promises";
 import { Type } from "typebox";
 import { inviteHost, serveRelay } from "@tome/tunnel";
 import { checkDeviceAdministration } from "../../plugins/devices/test/device-administration.browser.mjs";
@@ -31,18 +30,9 @@ import {
 	chromiumOptions,
 	createTomeServer,
 	visitPage,
+	waitForResult,
 	webDistDir,
 } from "./browser-host.mjs";
-
-async function waitForResult(label, read) {
-	const deadline = performance.now() + 10_000;
-	do {
-		const result = await read();
-		if (result) return result;
-		await delay(50);
-	} while (performance.now() < deadline);
-	throw new Error(`Timed out waiting for ${label}`);
-}
 
 const useWebKit = process.argv.includes("--webkit");
 const profile = useWebKit ? "iPhone 15" : "Pixel 7";
@@ -424,21 +414,6 @@ try {
 		const bytes = await (await page.request.get(origin + icon.src)).body();
 		assert.equal(`${bytes.readUInt32BE(16)}x${bytes.readUInt32BE(20)}`, icon.sizes);
 	}
-	const cdp = useWebKit ? null : await ctx.newCDPSession(page);
-	let registered;
-	if (cdp) {
-		registered = new Promise((resolve) =>
-			cdp.on("ServiceWorker.workerRegistrationUpdated", ({ registrations }) => {
-				const r = registrations.find((x) => x.scopeURL === `${origin}/` && !x.isDeleted);
-				if (r) resolve(r.registrationId);
-			}),
-		);
-		await cdp.send("ServiceWorker.enable");
-		await page.evaluate(async () => {
-			await navigator.serviceWorker.register("/phone-worker.js");
-			await navigator.serviceWorker.ready;
-		});
-	}
 	const brief = await host.runtime.createChannel({ agentId: agent.id });
 	await host.runtime.sendMessage(brief.id, { content: "Create my brief." });
 	const approval = await waitForResult("the brief approval", () =>
@@ -453,21 +428,44 @@ try {
 	await waiting.waitFor({ timeout: 10000 });
 	await waiting.click();
 	await page.waitForURL(origin + path);
-	if (cdp) {
+	if (!useWebKit) {
 		await visitPage(page, origin);
+		// Test the app's active worker on the final page, without registering a second time from the test.
+		await page.waitForFunction(() => navigator.serviceWorker.controller?.state === "activated");
+		const cdp = await ctx.newCDPSession(page);
+		let registration;
+		cdp.on("ServiceWorker.workerRegistrationUpdated", ({ registrations }) => {
+			const worker = registrations.find((x) => x.scopeURL === `${origin}/`);
+			if (worker) registration = worker.isDeleted ? undefined : worker.registrationId;
+		});
+		await cdp.send("ServiceWorker.enable");
+		// Reading platform notifications before Chromium reports display can lose a newly delivered notice.
+		let displayed = false;
+		cdp.on("BackgroundService.backgroundServiceEventReceived", ({ backgroundServiceEvent: event }) => {
+			if (event.service === "notifications" && event.instanceId === approval.id && event.origin === `${origin}/`)
+				displayed = true;
+		});
+		await cdp.send("BackgroundService.startObserving", { service: "notifications" });
+		await cdp.send("BackgroundService.setRecording", { service: "notifications", shouldRecord: true });
 		await cdp.send("ServiceWorker.deliverPushMessage", {
 			origin,
-			registrationId: await registered,
+			registrationId: await waitForResult("the phone worker registration", () => registration),
 			data: JSON.stringify({ title: "tome needs your approval", tag: approval.id, path }),
 		});
+		await waitForResult("the approval notification to display", () => displayed);
+		await cdp.send("BackgroundService.setRecording", { service: "notifications", shouldRecord: false });
 		const notice = await waitForResult("the approval notification", () =>
-			page.evaluate(async () => {
+			page.evaluate(async (tag) => {
 				const reg = await navigator.serviceWorker.ready;
-				const [n] = await reg.getNotifications();
-				return n && { title: n.title, path: n.data };
-			}),
+				const [n] = await reg.getNotifications({ tag });
+				return n && { title: n.title, path: n.data, icon: n.icon };
+			}, approval.id),
 		);
-		assert.deepEqual(notice, { title: "tome needs your approval", path });
+		await cdp.detach();
+		assert.equal(notice.title, "tome needs your approval");
+		assert.equal(notice.path, path);
+		// Alerts must appear even when the host cannot serve another image request.
+		assert.equal(notice.icon, `data:image/png;base64,${await readFile(join(webDistDir, "tome-icon.png"), "base64")}`);
 		await visitPage(page, origin + notice.path);
 	} else {
 		await visitPage(page);

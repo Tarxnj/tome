@@ -85,6 +85,149 @@ async function setup() {
 	return { app, owner, get, create, join, assign, revoke, reports, list };
 }
 
+it("explains the actual grants, inherited editing, limits and blocks for one member without exposing credentials", async () => {
+	const { app, owner, create, join, assign } = await setup();
+	const group = await owner("/groups", "POST", { name: "Studio", members: [], target: team });
+	const { id } = await group.json();
+	expect((await assign(id, "editor", team, "group")).status).toBe(200);
+	const link = await create("Designers", { target: team, group: id, maxUses: 3 });
+	const person = await join(link, "Sunny");
+	const path = `/access/${person.id}`;
+	const explain = async (suffix = "") => {
+		const result = await owner(path + suffix);
+		expect(result.status).toBe(200);
+		const detail = await result.json();
+		expect(JSON.stringify(detail)).not.toMatch(/session_hash|credential|invitation:|sessionHash|token/i);
+		expect(JSON.stringify(detail)).not.toContain(link.token);
+		return detail;
+	};
+	expect((await assign(person.id, "viewer")).status).toBe(200);
+	expect((await person.guest()).status).toBe(200);
+	expect(await explain()).toMatchObject({
+		discussion: "post",
+		edits: true,
+		manage: false,
+		steer: false,
+		sources: expect.arrayContaining([
+			{ scope: "workspace", kind: "group", label: "Studio", role: "editor" },
+			{ scope: "workspace", kind: "invitation", role: "viewer" },
+			{ scope: "conversation", kind: "direct", role: "viewer" },
+		]),
+	});
+	const item = { scope: "resource" as const, extension: "reports", id: "brief" };
+	const query = `?${new URLSearchParams(item)}`;
+	expect((await assign(person.id, "editor", item)).status).toBe(200);
+	expect(await explain(query)).toMatchObject({ item: "edit" });
+	expect((await assign(person.id, "admin")).status).toBe(200);
+	expect(await explain()).toMatchObject({ manage: true });
+	expect((await person.manage(path)).status).toBe(403);
+	expect(
+		(
+			await app.owner("/sharing/access", "PUT", {
+				scope: "conversation",
+				role: "viewer",
+				group: "Review",
+				members: [person.id],
+			})
+		).status,
+	).toBe(200);
+	expect(await (await person.guest()).json()).toMatchObject({ role: "viewer" });
+	expect(await explain(query)).toMatchObject({
+		item: "read",
+		discussion: "read",
+		edits: false,
+		sources: expect.arrayContaining([{ scope: "conversation", kind: "limit", label: "Review", role: "viewer" }]),
+	});
+	expect((await assign(person.id, "blocked", team)).status).toBe(200);
+	expect((await person.guest()).status).toBe(401);
+	expect(await explain()).toMatchObject({
+		discussion: "none",
+		edits: false,
+		manage: false,
+		steer: false,
+		sources: expect.arrayContaining([{ scope: "workspace", kind: "direct", role: "blocked" }]),
+	});
+	expect((await owner(`/access/${randomUUID()}`)).status).toBe(404);
+	expect((await owner(`${path}?scope=resource`)).status).toBe(400);
+});
+
+it("keeps group editing when sharing history and preserves steering when changing task access", async () => {
+	const { app, owner, create, join, assign } = await setup();
+	const group = await owner("/groups", "POST", { name: "Reviewers", members: [], target: conversation });
+	const { id } = await group.json();
+	expect((await assign(id, "editor", conversation, "group")).ok).toBe(true);
+	const person = await join(await create("Jo", { group: id }));
+	const path = `/sharing/members/${person.id}`;
+	const feed = async () => (await person.guest()).json();
+	const initial = { role: "viewer", control: "none", history: "none" };
+	const showing = { ...initial, history: "answers" };
+	expect(await feed()).toMatchObject({ role: "collaborator" });
+	expect((await app.owner(path, "PATCH", { ...showing, expected: initial })).ok).toBe(true);
+	expect(await feed()).toMatchObject({ role: "collaborator", history: "answers" });
+	expect((await app.owner(`${path}/session`, "PUT", { steer: true })).ok).toBe(true);
+	const status = { ...showing, control: "status" };
+	expect((await app.owner(path, "PATCH", { ...status, expected: showing })).ok).toBe(true);
+	expect(await feed()).toMatchObject({ role: "collaborator", canSteer: true });
+	expect((await app.owner(path, "PATCH", { ...initial, expected: status })).ok).toBe(true);
+	expect((await feed()).canSteer).toBeFalsy();
+	const direct = { ...showing, role: "collaborator" };
+	expect((await app.owner(path, "PATCH", { ...direct, expected: initial })).ok).toBe(true);
+	expect((await app.owner(`${path}/session`, "PUT", { steer: true })).ok).toBe(true);
+	expect((await app.owner(path, "PATCH", { ...showing, expected: direct })).ok).toBe(true);
+	const downgraded = await feed();
+	expect(downgraded.role).toBe("viewer");
+	expect(downgraded.canSteer).toBeFalsy();
+	const post = { nonce: "downgraded-member-01", body: "No posting" };
+	expect((await person.guest("/messages", "POST", post)).status).toBe(403);
+});
+
+it("shows exceptions to a viewer role and obeys the live history limit for shared items", async () => {
+	const { app, owner, create, join, assign } = await setup();
+	const guest = await join(await create("Studio"), "Dee");
+	const path = `/access/${guest.id}`;
+	const item = { scope: "resource" as const, extension: "reports", id: "brief" };
+	const details = async () => (await owner(path)).json();
+	expect((await assign(guest.id, "editor", item)).status).toBe(200);
+	expect(await (await guest.guest()).json()).toMatchObject({
+		role: "viewer",
+		resources: expect.arrayContaining([expect.objectContaining({ title: "Brief", access: "edit" })]),
+	});
+	expect(await details()).toMatchObject({
+		discussion: "read",
+		edits: false,
+		editableItems: ["Brief"],
+		sources: expect.arrayContaining([
+			expect.objectContaining({ scope: "resource", kind: "direct", role: "editor", item: "Brief" }),
+		]),
+	});
+	expect((await assign(guest.id, "editor")).status).toBe(200);
+	expect(await details()).toMatchObject({ edits: true });
+	expect((await app.owner("/sharing/conversation", "PATCH", { history: false })).status).toBe(200);
+	const limited = await details();
+	expect(limited).toMatchObject({
+		discussion: "post",
+		edits: false,
+		sources: expect.arrayContaining([{ scope: "conversation", kind: "limit", role: "history" }]),
+	});
+	expect(limited.editableItems).toBeUndefined();
+	expect((await (await owner(`${path}?${new URLSearchParams(item)}`)).json()).item).toBe("none");
+});
+
+it("distinguishes a private item from discussion access, including a read-only item", async () => {
+	const { owner, create, join } = await setup();
+	const target = { scope: "resource", extension: "reports", id: "other" };
+	const guest = await join(await create("One", { target, accessRole: "viewer" }), "Uma");
+	expect(await (await owner(`/access/${guest.id}`)).json()).toMatchObject({
+		discussion: "none",
+		item: "read",
+		edits: false,
+	});
+	const result = await owner(`/access/${guest.id}?${new URLSearchParams(target)}`);
+	expect(result.status).toBe(200);
+	expect(await result.json()).toMatchObject({ discussion: "none", item: "read", edits: false });
+	expect((await owner(`/access/${guest.id}?scope=resource&extension=reports&id=unknown`)).status).toBe(404);
+});
+
 it("delegates discussion invitations only, then denies and audits a stale administrator", async () => {
 	const { get, create, join, assign, revoke } = await setup();
 	const invite = await create("Jordan");

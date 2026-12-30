@@ -106,6 +106,48 @@ it("keeps current handles through a compatible reload and discards them on remov
 	}
 });
 
+it("waits for a suspended object to resume before reading or writing its initial state", async ({ onTestFinished }) => {
+	const { host, alice, closed } = fixture();
+	onTestFinished(() => host.close());
+	const calls: string[] = [];
+	let key = "";
+	let resume: (() => void) | undefined;
+	const ref = await openObject(
+		{
+			...alice,
+			async call(request, signal) {
+				calls.push(request.op);
+				const result = await alice.call(request, signal);
+				if (request.op === "open" && typeof result === "string") key = result;
+				return result;
+			},
+			subscribe(listener) {
+				listener({ kind: "changed", key, paused: true });
+				resume = () => listener({ kind: "changed", key, paused: false });
+				return () => {
+					resume = undefined;
+				};
+			},
+		},
+		counter,
+		"one",
+	);
+	try {
+		expect(ref.isPaused?.()).toBe(true);
+		expect(ref.getSnapshot().status).toBe("unavailable");
+		await expect(ref.call("add", 1)).rejects.toThrow();
+		expect(calls).toEqual(["open"]);
+		resume?.();
+		await expect.poll(() => ref.getSnapshot().status).toBe("ready");
+		expect(ref.isPaused?.()).toBe(false);
+	} finally {
+		await ref.release();
+	}
+	expect(calls).toEqual(["open", "read", "release"]);
+	expect(resume).toBeUndefined();
+	expect(closed).toEqual(["alice/one"]);
+});
+
 it("returns a handle even when detaching the link subscription fails", async () => {
 	const { host, alice, closed } = fixture();
 	try {

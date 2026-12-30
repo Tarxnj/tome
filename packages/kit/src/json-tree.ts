@@ -12,17 +12,24 @@ interface Cursor {
 	first: boolean;
 }
 
+function orderedKeys(keys: (string | symbol)[]) {
+	if (keys.length < 2) return keys;
+	const fields: Record<PropertyKey, null> = Object.create(null);
+	for (const key of keys.sort()) fields[key] = null;
+	return Reflect.ownKeys(fields);
+}
+
 // Checking, encoding, copying and freezing share one descriptor walk. Writable copies
 // detach repeated children. Immutable views preserve sharing and optional fields.
-export function traverse(value: unknown, mode: "check" | "copy" | "ordered", omitUndefined?: boolean): JsonValue;
-export function traverse(value: unknown, mode: "encode"): string;
+export function traverse(value: unknown, mode: "check" | "copy", omitUndefined?: boolean): JsonValue;
+export function traverse(value: unknown, mode: "encode" | "ordered", omitUndefined?: boolean): string;
 export function traverse<T>(value: T, mode: "snapshot"): T;
 export function traverse(
 	value: unknown,
 	mode: "check" | "copy" | "ordered" | "snapshot" | "encode",
 	omitUndefined = false,
 ): unknown {
-	const output: string[] | undefined = mode === "encode" ? [] : undefined;
+	const output: string[] | undefined = mode === "encode" || mode === "ordered" ? [] : undefined;
 	const allocate = mode !== "check" && !output;
 	const copies = mode === "snapshot" ? new Map<object, Container>() : undefined;
 	let frame: Cursor | undefined;
@@ -51,7 +58,7 @@ export function traverse(
 			const proto: object | null = Object.getPrototypeOf(item);
 			if (!plainPrototype(proto)) throw new TypeError("Value must contain strict JSON plain objects or arrays");
 			const own = Reflect.ownKeys(item);
-			keys = (mode === "ordered" ? own.sort() : own).values();
+			keys = (mode === "ordered" ? orderedKeys(own) : own).values();
 			output?.push("{");
 			if (allocate) target = copies ? {} : Object.create(proto);
 		}

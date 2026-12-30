@@ -8,7 +8,7 @@ Source: [`packages/kit/src/host/permissions.ts`](../../../../../packages/kit/src
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/host/permissions.ts#L115).
+[Source declaration](../../../../../packages/kit/src/host/permissions.ts#L117).
 
 ```ts
 export interface GrantKey {
@@ -25,16 +25,16 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `channel` | [Source](../../../../../packages/kit/src/host/permissions.ts#L116) |
-| `member` | [Source](../../../../../packages/kit/src/host/permissions.ts#L117) |
-| `extension` | [Source](../../../../../packages/kit/src/host/permissions.ts#L118) |
-| `resource` | [Source](../../../../../packages/kit/src/host/permissions.ts#L119) |
+| `channel` | [Source](../../../../../packages/kit/src/host/permissions.ts#L118) |
+| `member` | [Source](../../../../../packages/kit/src/host/permissions.ts#L119) |
+| `extension` | [Source](../../../../../packages/kit/src/host/permissions.ts#L120) |
+| `resource` | [Source](../../../../../packages/kit/src/host/permissions.ts#L121) |
 
 ## Symbol `ResourceGrant`
 
 Kind: type.
 
-[Source declaration](../../../../../packages/kit/src/host/permissions.ts#L121).
+[Source declaration](../../../../../packages/kit/src/host/permissions.ts#L123).
 
 ```ts
 export type ResourceGrant = {
@@ -50,7 +50,7 @@ export type ResourceGrant = {
 
 Kind: type.
 
-[Source declaration](../../../../../packages/kit/src/host/permissions.ts#L39).
+[Source declaration](../../../../../packages/kit/src/host/permissions.ts#L41).
 
 ```ts
 export type ResourceRegistry<Transaction> = ReadonlyMap<string, {
@@ -65,7 +65,7 @@ Referenced declarations: [`SharedResources`](permissions.md#symbol-sharedresourc
 
 Kind: type.
 
-[Source declaration](../../../../../packages/kit/src/host/permissions.ts#L17).
+[Source declaration](../../../../../packages/kit/src/host/permissions.ts#L19).
 
 ```ts
 export type SharedItem = {
@@ -97,7 +97,7 @@ export type SharedItem = {
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/host/permissions.ts#L32).
+[Source declaration](../../../../../packages/kit/src/host/permissions.ts#L34).
 
 ```ts
 export interface SharedResources<Transaction> {
@@ -113,9 +113,9 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `list` | [Source](../../../../../packages/kit/src/host/permissions.ts#L33) |
-| `read` | [Source](../../../../../packages/kit/src/host/permissions.ts#L34) |
-| `write` | [Source](../../../../../packages/kit/src/host/permissions.ts#L35) |
+| `list` | [Source](../../../../../packages/kit/src/host/permissions.ts#L35) |
+| `read` | [Source](../../../../../packages/kit/src/host/permissions.ts#L36) |
+| `write` | [Source](../../../../../packages/kit/src/host/permissions.ts#L37) |
 
 Referenced declarations: [`SharedItem`](permissions.md#symbol-shareditem).
 
@@ -123,7 +123,7 @@ Referenced declarations: [`SharedItem`](permissions.md#symbol-shareditem).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/host/permissions.ts#L82).
+[Source declaration](../../../../../packages/kit/src/host/permissions.ts#L84).
 
 ```ts
 export declare function canEditResource<Transaction>(api: SharedResources<Transaction>, item: SharedItem): boolean;
@@ -135,7 +135,7 @@ Referenced declarations: [`SharedItem`](permissions.md#symbol-shareditem), [`Sha
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/host/permissions.ts#L87).
+[Source declaration](../../../../../packages/kit/src/host/permissions.ts#L89).
 
 ```ts
 export declare function canGrantResource<Transaction>(api: SharedResources<Transaction>, item: SharedItem, access: "read" | "edit" | "blocked", actions?: readonly string[]): boolean;
@@ -147,7 +147,7 @@ Referenced declarations: [`SharedItem`](permissions.md#symbol-shareditem), [`Sha
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/host/permissions.ts#L133).
+[Source declaration](../../../../../packages/kit/src/host/permissions.ts#L135).
 
 ```ts
 export declare function grantActions(value: string | null): string[] | undefined;
@@ -157,7 +157,7 @@ export declare function grantActions(value: string | null): string[] | undefined
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/host/permissions.ts#L49).
+[Source declaration](../../../../../packages/kit/src/host/permissions.ts#L51).
 
 ```ts
 export declare function listResources<Transaction>(api: SharedResources<Transaction>, tx: Transaction, channel: string): Promise<readonly SharedItem[]>;
@@ -169,7 +169,7 @@ Referenced declarations: [`SharedItem`](permissions.md#symbol-shareditem), [`Sha
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/host/permissions.ts#L103).
+[Source declaration](../../../../../packages/kit/src/host/permissions.ts#L105).
 
 ```ts
 export declare function resourceAccess<Transaction>(api: SharedResources<Transaction>, item: SharedItem, grant: "read" | "edit", allowed?: readonly string[]): {
@@ -187,7 +187,7 @@ Referenced declarations: [`SharedItem`](permissions.md#symbol-shareditem), [`Sha
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/host/permissions.ts#L77).
+[Source declaration](../../../../../packages/kit/src/host/permissions.ts#L79).
 
 ```ts
 export declare function resourceActions(item: SharedItem): {
@@ -202,7 +202,7 @@ Referenced declarations: [`SharedItem`](permissions.md#symbol-shareditem).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/host/permissions.ts#L143).
+[Source declaration](../../../../../packages/kit/src/host/permissions.ts#L145).
 
 ```ts
 export declare function resourceGrants(name: string): {

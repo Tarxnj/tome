@@ -1,4 +1,18 @@
 export default {
+	"No more computers to link.": "沒有其他可連結的電腦。",
+	"Link sign-outs": "連動登出",
+	"Linked to {machine}": "已連結 {machine}",
+	"Cancel offer": "取消邀請",
+	"Link with computer": "與電腦連結",
+	"Offer link": "提出連結",
+	"Accept link for {name}": "接受與 {name} 的連結",
+	"Signing out on one computer unpairs these sessions everywhere they’re linked. All linked computers must be online. Chats and permissions stay separate.":
+		"在一台電腦登出會解除所有連動工作階段的配對。所有連結的電腦都必須上線。聊天和權限保持獨立。",
+	"Offer your device name for ten minutes. Accept in Devices on {machine}.":
+		"你的裝置名稱會顯示十分鐘。請在 {machine} 的「裝置」中接受邀請。",
+	"Revoke on linked computers": "在連結的電腦上撤銷",
+	"Unpair this device on all linked computers?": "要在所有連結的電腦上解除這部裝置的配對嗎？",
+	"Sign-out pending on {machine}": "正在等待 {machine} 登出",
 	"Open Devices on {machine} to grant this computer access.": "在 {machine} 上開啟「裝置」，授予此電腦訪問許可權。",
 	"Resume transfer to {machine}": "繼續傳輸到 {machine}",
 	"Moves saved messages, their uploads and the local Git project to {machine}. Unsent drafts stay here. The original chat stays read-only. Your original files stay in place.":

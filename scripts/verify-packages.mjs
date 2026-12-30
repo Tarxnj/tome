@@ -115,9 +115,8 @@ try {
 		}
 	}
 	runNpm(["ci", ...installFlags], appDir);
-	runNpm(["exec", "--no", "--", "tome-store", "--help"], appDir);
-	runNpm(["exec", "--no", "--", "tome-ai", "--help"], appDir);
-	runNpm(["exec", "--no", "--", "tome-eval", "--help"], appDir);
+	for (const command of ["tome-store", "tome-ai", "tome-eval", "tome-tunnel"])
+		runNpm(["exec", "--no", "--", command, "--help"], appDir);
 	runNpm(["run", "examples"], appDir);
 	addTypeCheckDependencies(appDir, ["react", "@types/react", "csstype"]);
 	cpSync(path.join(root, "scripts/markdown.mjs"), path.join(appDir, "markdown.mjs"));
@@ -144,16 +143,9 @@ try {
 				"fixtures/ai-subpath-consumer.ts",
 				"fixtures/node-bindings.mts",
 				"fixtures/react-bindings.mts",
-				"examples/plugin-application.ts",
-				"examples/agent-evaluation.ts",
-				"examples/shared-state.ts",
-				"examples/documents.ts",
-				"examples/checkpoint-task.ts",
-				"examples/incremental-backup.ts",
-				"examples/terminal-notes.ts",
-				"examples/terminal-catalog.ts",
-				"examples/terminal-dashboard.ts",
-				"examples/mcp-sign-in.ts",
+				...readdirSync(path.join(appDir, "examples"))
+					.filter((file) => file.endsWith(".ts"))
+					.map((file) => `examples/${file}`),
 			],
 		}),
 	);

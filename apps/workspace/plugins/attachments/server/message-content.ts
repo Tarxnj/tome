@@ -5,11 +5,23 @@ import type { StoredAttachment } from "../../../src/storage/database.js";
 import { isUtf8 } from "node:buffer";
 import { readStableFile } from "@tome/kit/files";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { basename, join, relative } from "node:path";
+import { basename, extname, join, relative } from "node:path";
 import { HttpError } from "@tome/kit/http";
 
 export function supportsWorkingCopy(filename: string) {
 	return /\.(?:docx|xlsx)$/i.test(filename);
+}
+
+function workingCopyName(filename: string) {
+	const name = basename(filename)
+		.replace(/[^\p{L}\p{N}._ -]/gu, "_")
+		.replace(/^\.+/, "_");
+	// A 200-character upload name can exceed the filesystem's 255-byte component limit.
+	const bytes = Buffer.from(name);
+	if (bytes.length <= 255) return name;
+	const extension = extname(name);
+	const prefix = bytes.subarray(0, 255 - Buffer.byteLength(extension));
+	return new TextDecoder().decode(prefix, { stream: true }) + extension;
 }
 
 function looksBinary(buf: Buffer, mimeType: string): boolean {
@@ -51,10 +63,7 @@ export async function messageWithAttachments(
 			) {
 				const folder = await mkdtemp(join(workspace, "document-"));
 				copies.push(folder);
-				const filename = basename(att.filename)
-					.replace(/[^\p{L}\p{N}._ -]/gu, "_")
-					.replace(/^\.+/, "_");
-				const target = join(folder, filename);
+				const target = join(folder, workingCopyName(att.filename));
 				await writeFile(target, rawBuf, { mode: 0o600, flag: "wx" });
 				const path = relative(workspace, target);
 				docNotes.push(

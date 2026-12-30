@@ -236,9 +236,8 @@ func list(ctx context.Context, root string, opts listOptions, search bool) (*fil
 	}
 	var rules []ignoreRule
 	if opts.Gitignore == nil || *opts.Gitignore {
-		if search {
-			idx.ignore = true
-		} else if gitRoot, common := workTree(root); gitRoot != "" {
+		idx.ignore = search
+		if gitRoot, common := workTree(root); gitRoot != "" {
 			idx.ignore = true
 			rules = addRules(rules, gitRoot, filepath.Join(common, "info", "exclude"))
 			var parents []string

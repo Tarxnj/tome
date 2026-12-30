@@ -287,14 +287,15 @@ export const stream: StreamFunction<"openai-completions", OpenAICompletionsOptio
 						}
 					}
 				}
-				if (delta.content?.length) {
+				for (const fragment of [delta.content, delta.refusal]) {
+					if (typeof fragment !== "string" || !fragment) continue;
 					if (!text) {
 						text = { type: "text", text: "" };
 						output.content.push(text);
 						events.push({ type: "text_start", contentIndex: position(text), partial: output });
 					}
-					text.text += delta.content;
-					events.push({ type: "text_delta", contentIndex: position(text), delta: delta.content, partial: output });
+					text.text += fragment;
+					events.push({ type: "text_delta", contentIndex: position(text), delta: fragment, partial: output });
 				}
 				for (const call of delta.tool_calls ?? []) {
 					const index = typeof call.index === "number" ? call.index : undefined;

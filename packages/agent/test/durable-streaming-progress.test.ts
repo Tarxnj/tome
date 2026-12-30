@@ -518,11 +518,14 @@ describe("Durable batched streaming progress and crash recovery", () => {
 			description: "Run both paths",
 			parameters: Type.Object({}),
 			async execute(_, api, context) {
-				await Promise.all([
+				const options = { key: "quiet", progress: false };
+				const pending = Promise.all([
 					api.executeTool("report", { label: "child" }, context, { key: "part" }),
 					api.executeTool("branch", {}, context, { key: "branch" }),
-					api.executeTool("report", { label: "quiet" }, context, { key: "quiet", progress: false }),
+					api.executeTool("report", { label: "quiet" }, context, options),
 				]);
+				options.progress = true;
+				await pending;
 				return {};
 			},
 		});

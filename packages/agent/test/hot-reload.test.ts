@@ -471,6 +471,24 @@ it("loads named exports and validates every factory result before registering an
 	expect(registry.version()).toBe(0);
 });
 
+it("keeps the live extensions when a requested agent settings update is invalid", async () => {
+	const registry = createRegistry();
+	const runtime = createRuntime({ models: createModels(), registry });
+	try {
+		const original = defineAgent({ name: "author", maxTurns: 5, sections: [section("banner", () => "First")] });
+		const chat = await runtime.fromAgent(original);
+		const revision = defineAgent({ name: "author", maxTurns: 0, sections: [section("banner", () => "Revised")] });
+		const version = registry.version();
+		await expect(runtime.reloadAgent(revision, { conversations: "matching" })).rejects.toThrow(RangeError);
+		expect(registry.version()).toBe(version);
+		expect((await chat.agent()).extensions).toEqual(original.extensions);
+		await chat.reloadAgent(revision, { preserveFields: ["maxTurns"] });
+		expect(await chat.agent()).toMatchObject({ maxTurns: 5, extensions: revision.extensions });
+	} finally {
+		await runtime.close();
+	}
+});
+
 it("reloads one conversation while keeping its local settings and leaving its sibling unchanged", async () => {
 	const runtime = createRuntime({ models: createModels() });
 	try {

@@ -1,7 +1,9 @@
 import { isRecord, parseJson } from "@tome/kit/json";
 import type { StartRunOptions } from "./durable-engine.ts";
+import { storedInteger } from "./persisted-records.ts";
 import {
 	nextScheduleRun,
+	validateScheduleOptions,
 	validateScheduleSpec,
 	type CreateScheduleOptions,
 	type ScheduleRecord,
@@ -189,23 +191,30 @@ function decodeMetadata(text: string) {
 
 /** Read schedule records from SQL engines, including drivers that return integers as text. */
 export function decodeScheduleRecord(row: ScheduleRow<number | string | bigint>): ScheduleRecord {
+	const version = row.version === null ? null : storedInteger(row.version);
+	const maxRuns = row.max_runs === null ? null : storedInteger(row.max_runs);
+	validateScheduleOptions({ version, maxRuns });
+	const paused = storedInteger(row.paused);
+	if (paused !== 0 && paused !== 1) throw new TypeError("Invalid schedule paused flag");
+	const runCount = storedInteger(row.run_count);
+	if (runCount < 0) throw new RangeError("Invalid schedule run count");
 	return {
 		scheduleId: row.schedule_id,
 		spec: decodeScheduleSpec(row.spec_json),
 		workflow: row.workflow,
-		...(row.version === null ? {} : { version: Number(row.version) }),
+		...(version === null ? {} : { version }),
 		input: parseJson(row.input_json),
 		...(row.concurrency_key === null ? {} : { concurrencyKey: row.concurrency_key }),
 		overlap: row.overlap,
 		misfire: row.misfire,
-		paused: Number(row.paused) === 1,
-		...(row.next_run_at === null ? {} : { nextRunAt: Number(row.next_run_at) }),
-		...(row.last_run_at === null ? {} : { lastRunAt: Number(row.last_run_at) }),
+		paused: paused === 1,
+		...(row.next_run_at === null ? {} : { nextRunAt: storedInteger(row.next_run_at) }),
+		...(row.last_run_at === null ? {} : { lastRunAt: storedInteger(row.last_run_at) }),
 		...(row.last_run_id === null ? {} : { lastRunId: row.last_run_id }),
-		runCount: Number(row.run_count),
-		...(row.max_runs === null ? {} : { maxRuns: Number(row.max_runs) }),
+		runCount,
+		...(maxRuns === null ? {} : { maxRuns }),
 		...(row.metadata_json === null ? {} : { metadata: decodeMetadata(row.metadata_json) }),
-		createdAt: Number(row.created_at),
-		updatedAt: Number(row.updated_at),
+		createdAt: storedInteger(row.created_at),
+		updatedAt: storedInteger(row.updated_at),
 	};
 }

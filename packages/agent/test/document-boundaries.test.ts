@@ -199,6 +199,22 @@ for (const backend of ["memory", "sqlite"]) {
 				await store.close();
 			}
 		});
+		it("prevents an older handle from reading or retiring a newer schema", async () => {
+			const { store, docs, address } = await setup();
+			try {
+				const old = await docs.create(pages, address, 3);
+				const before = await docs.snapshot(old);
+				const current = await docs.acquire(defineDocument({ ...options, version: 2, migrate: () => 4 }), address);
+				await docs.write(current, 6);
+				const after = await docs.snapshot(current);
+				expect(await docs.readAt(old, before.sequence)).toMatchObject({ version: 1, value: 3 });
+				await expect.soft(docs.readAt(old, after.sequence)).rejects.toThrow(/newer schema/);
+				await expect.soft(docs.retire(old)).rejects.toThrow(/newer schema/);
+				expect(await docs.snapshot(current)).toEqual(after);
+			} finally {
+				await store.close();
+			}
+		});
 		it("rejects invalid low-level mutations without changing the stored value", async () => {
 			const { store, docs, address } = await setup();
 			try {

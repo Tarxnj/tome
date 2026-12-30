@@ -105,6 +105,16 @@ export async function checkStepHistory(browser) {
 		await steps.waitFor({ state: "hidden" });
 		await page.locator('section[aria-label="Needs you"]:focus').waitFor();
 		assert.equal(await allow.isEnabled(), true, "Review leaves approval for the user");
+		await page.setViewportSize({ width: 320, height: 300 });
+		await field.fill("Check the estimate. ".repeat(30));
+		const approval = page.getByRole("region", { name: "Needs you" });
+		assert.ok(
+			(await approval.boundingBox()).height >= (await allow.boundingBox()).height,
+			"Keep the full approval button visible while writing a correction.",
+		);
+		await allow.click({ trial: true });
+		await field.fill("");
+		await page.setViewportSize({ width: 1440, height: 900 });
 		await button("Show steps").click();
 		await send(queued, "Alt+Enter");
 		await waiting.getByText(queued).waitFor();

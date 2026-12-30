@@ -10,6 +10,9 @@ import {
 	waitForHeaders,
 	ResponseObserverError,
 } from "../../internal/stream-cleanup.ts";
+import { isRecord } from "../../internal/is-record.ts";
+import { responsesUsage } from "../../internal/stream-usage.ts";
+import { calculateCost } from "../../internal/usage.ts";
 import { emptyUsage } from "../../internal/assistant-message.ts";
 import { getIdentityHeaders } from "../../utils/client-identity.ts";
 import type { ResponseStreamEvent } from "openai/resources/responses/responses.js";
@@ -219,6 +222,23 @@ export const stream: StreamFunction<"openai-codex-responses", OpenAICodexRespons
 		timestamp: Date.now(),
 		usage: emptyUsage(),
 	};
+	let requestedTier: CodexRequest["service_tier"];
+	const applyServiceTierPricing = (usage: AssistantMessage["usage"], received: unknown) => {
+		const tier = received === "default" || received == null ? requestedTier : received;
+		if (tier === "flex" || tier === "priority") applyResponseTier(usage, tier, model.id);
+	};
+	const recordFailedResponse = (cause: unknown) => {
+		if (!(cause instanceof CodexApiError) || cause.payload.type !== "response.failed") return;
+		const response = cause.payload.response;
+		if (!isRecord(response)) return;
+		if (typeof response.id === "string" && response.id) output.responseId = response.id;
+		if (typeof response.status === "string") output.rawStopReason = response.status;
+		const usage = responsesUsage(response.usage);
+		if (!usage) return;
+		calculateCost(model, usage);
+		applyServiceTierPricing(usage, response.service_tier);
+		output.usage = usage;
+	};
 	const finish = () => {
 		if (output.stopReason === "pending") throw new Error("Codex stream ended without a stop reason");
 		if (output.stopReason === "error" || output.stopReason === "aborted")
@@ -241,6 +261,7 @@ export const stream: StreamFunction<"openai-codex-responses", OpenAICodexRespons
 				model,
 				request(model, transcript, options, requestId, grammar, configurationUpdateEffort),
 			);
+			requestedTier = body.service_tier;
 			const wsRequestId = requestId || uuidv7();
 			const identityHeaders = { originator: "tome", ...getIdentityHeaders(model, options.identity) };
 			const sseHeaders = codexHeaders(
@@ -276,12 +297,7 @@ export const stream: StreamFunction<"openai-codex-responses", OpenAICodexRespons
 			const consumeResponses = (input: AsyncIterable<ResponseStreamEvent>) =>
 				processResponsesStream(input, output, events, model, {
 					grammarToolInputProperties: grammar,
-					serviceTier: options.serviceTier,
-					resolveServiceTier: (received, requested) =>
-						received === "default" && (requested === "flex" || requested === "priority")
-							? requested
-							: (received ?? requested),
-					applyServiceTierPricing: (usage, tier) => applyResponseTier(usage, tier, model.id),
+					applyServiceTierPricing,
 				});
 			const disabled = transport !== "sse" && websocketFallbackActive(session);
 			if (disabled) recordWebsocketFallback(session);
@@ -388,6 +404,14 @@ export const stream: StreamFunction<"openai-codex-responses", OpenAICodexRespons
 			if (options.signal?.aborted) throw new Error("Request was aborted");
 			finish();
 		} catch (cause) {
+			try {
+				recordFailedResponse(cause);
+			} catch (invalidUsage) {
+				appendAssistantMessageDiagnostic(
+					output,
+					createAssistantMessageDiagnostic("invalid_response_usage", invalidUsage),
+				);
+			}
 			const error = ResponseObserverError.unwrap(cause, output);
 			output.stopReason = options.signal?.aborted ? "aborted" : "error";
 			output.errorMessage = formatProviderError(normalizeProviderError(error));

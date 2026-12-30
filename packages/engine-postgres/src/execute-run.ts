@@ -772,14 +772,14 @@ export async function executeRun(host: ExecutionHost, row: PgRunRow, exec: Activ
 			const missing = pass.reasons.flatMap((reason) =>
 				reason.missingActivity === undefined ? [] : [reason.missingActivity],
 			);
-			const waitingSignals: SignalSubscription[] = [];
+			const waitingSignals: { sub: SignalSubscription; deadlineMs: number | undefined }[] = [];
 			const waitingChildren = new Set<string>();
 			const childSteps: string[] = [];
 			for (const reason of pass.reasons) {
 				if (reason.wakeAt !== undefined) {
 					wakeAt = wakeAt === undefined ? reason.wakeAt : Math.min(wakeAt, reason.wakeAt);
 				}
-				if (reason.waitingSignals) waitingSignals.push(...reason.waitingSignals);
+				for (const sub of reason.waitingSignals ?? []) waitingSignals.push({ sub, deadlineMs: reason.wakeAt });
 				if (reason.waitingChildren) {
 					childSteps.push(reason.waitingChildren.stepKey);
 					for (const cid of reason.waitingChildren.runIds) waitingChildren.add(cid);
@@ -798,15 +798,16 @@ export async function executeRun(host: ExecutionHost, row: PgRunRow, exec: Activ
 				}
 				if (!shouldRequeue && waitingSignals.length > 0) {
 					const consumed = new Set<string>();
-					for (const sub of waitingSignals) {
+					for (const { sub, deadlineMs } of waitingSignals) {
 						const sig = (
-							await tx.query<{ consumed: number | string }>(
-								`SELECT consumed FROM ${host.prefix}signals WHERE run_id = $1 AND signal = $2 AND key = $3`,
+							await tx.query<{ consumed: number | string; created_at: number | string }>(
+								`SELECT consumed, created_at FROM ${host.prefix}signals WHERE run_id = $1 AND signal = $2 AND key = $3`,
 								[runId, sub.signal, sub.key],
 							)
 						).rows[0];
 						if (!sig) continue;
 						if (toNumber(sig.consumed) === 0) {
+							if (deadlineMs !== undefined && toNumber(sig.created_at) >= deadlineMs) continue;
 							shouldRequeue = true;
 							break;
 						}
@@ -861,7 +862,7 @@ export async function executeRun(host: ExecutionHost, row: PgRunRow, exec: Activ
 						 WHERE run_id = $4 AND lease_epoch = $5`,
 					[
 						wakeAt ?? null,
-						waitingSignals.length === 0 ? null : JSON.stringify(waitingSignals),
+						waitingSignals.length === 0 ? null : JSON.stringify(waitingSignals.map(({ sub }) => sub)),
 						now,
 						runId,
 						leaseEpoch,

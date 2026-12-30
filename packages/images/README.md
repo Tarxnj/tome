@@ -42,7 +42,7 @@ To resize tool output images inside an `@tome/agent` runtime automatically, pair
 
 `fitImage()` returns a `kind: "omitted"` note when preparation fails or the processor cannot produce an acceptable image. `fitImages()` returns `kind: "unchanged"` when all content can be reused, or `kind: "fitted"` with replacement content and notes. Handle those variants before reading an image or content field. If a custom processor rejects with an unreadable error, `fitImages()` omits the failed image and keeps the surrounding content.
 
-The Node factory uses worker threads by default and shuts an idle worker down after `idleMs`, which defaults to 30,000 milliseconds. It creates a new worker for later work and falls back to inline processing if worker startup is unavailable. `worker: false` processes inline and can block the calling thread. `ImageProcessor` has no `close()` method.
+The Node factory uses worker threads by default and shuts an idle worker down after `idleMs`, which defaults to 30,000 milliseconds. It creates a new worker for later work and falls back to inline processing if worker startup is unavailable. Only the image worker's ready message confirms startup. Other notifications, such as Node file watch events, leave pending images alone. `worker: false` processes inline and can block the calling thread. `ImageProcessor` has no `close()` method.
 
 The Cloudflare entry imports a bundled WASM module and needs a Worker bundler that supports that asset. It cannot be imported as an ordinary Node module. For another host, pass a compatible module or bytes to `createPhotonImages()` or implement `ImageProcessor`.
 

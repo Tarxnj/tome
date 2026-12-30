@@ -131,6 +131,15 @@ describe("Classifier protocols", () => {
 		[null, "unexpected response"],
 		[{}, "unexpected response"],
 		[{ answers: [null, { name: 1 }] }, "did not return an answer"],
+		[
+			{
+				answers: [
+					{ name: "ok", type: "refusal" },
+					{ name: "ok", type: "predicate", probability: 1 },
+				],
+			},
+			"duplicate answer",
+		],
 		[{ answers: [{ name: "ok", type: "score", score: 1 }] }, "predicate answer"],
 		[{ answers: [{ name: "ok", type: "predicate", probability: "bad" }] }, "invalid probability"],
 		[{ answers: [{ name: "ok", type: "predicate", probability: 1.5 }] }, "out-of-range probability"],
@@ -151,6 +160,18 @@ describe("Classifier protocols", () => {
 		[{ type: "choice", choice: "yes" }, "invalid probabilities"],
 		[{ type: "choice", choice: "yes", probabilities: [null] }, "invalid probabilities"],
 		[{ type: "choice", choice: "yes", probabilities: [{ value: "yes", probability: "bad" }] }, "invalid probability"],
+		[
+			{
+				type: "choice",
+				choice: "yes",
+				probabilities: [
+					{ value: "yes", probability: 2 },
+					{ value: "yes", probability: 1 },
+				],
+				confidence: 1,
+			},
+			"duplicate probability",
+		],
 		[{ type: "choice", choice: "yes", probabilities: [], confidence: "bad" }, "invalid confidence"],
 		[{ type: "choice", choice: "yes", probabilities: [], confidence: 2 }, "out-of-range confidence"],
 		[{ type: "choice", choice: "absent", probabilities: [], confidence: 1 }, "unknown choice"],
@@ -192,29 +213,38 @@ describe("Classifier protocols", () => {
 		});
 	});
 
-	it("refuses an oversized Decisions image batch before dispatch", async () => {
-		let requests = 0;
-		const result = await decisions(
-			model("openai-decisions"),
-			{
-				...context,
-				images: Array.from({ length: 129 }, () => ({ type: "image", mimeType: "image/png", data: "AA==" })),
-			},
-			{
-				apiKey: "fixture",
-				fetch: async () => {
-					requests++;
-					return Response.json({ answers: [] });
+	it.each([
+		[undefined, 128],
+		[2, 2],
+		[256, 128],
+	] as const)(
+		"refuses oversized Decisions batches before dispatch with a configured limit of %s",
+		async (limit, cap) => {
+			let requests = 0;
+			const selected = model("openai-decisions");
+			if (limit !== undefined) selected.inputLimits = { images: { maxPerRequest: limit } };
+			const result = await decisions(
+				selected,
+				{
+					...context,
+					images: Array.from({ length: cap + 1 }, () => ({ type: "image", mimeType: "image/png", data: "AA==" })),
 				},
-			},
-		);
-		expect(result).toMatchObject({
-			stopReason: "error",
-			answers: {},
-			errorMessage: expect.stringContaining("at most 128 images"),
-		});
-		expect(requests).toBe(0);
-	});
+				{
+					apiKey: "fixture",
+					fetch: async () => {
+						requests++;
+						return Response.json({ answers: [] });
+					},
+				},
+			);
+			expect(result).toMatchObject({
+				stopReason: "error",
+				answers: {},
+				errorMessage: expect.stringContaining(`at most ${cap} images`),
+			});
+			expect(requests).toBe(0);
+		},
+	);
 
 	it("reads the llama request key after selecting its fetch implementation", async () => {
 		const keys: Array<string | null> = [];
@@ -428,13 +458,16 @@ describe("Classifier protocols", () => {
 	it("maps Decisions predicates and images while preserving usage on refusal", async () => {
 		let body = "";
 		const result = await decisions(
-			model("openai-decisions"),
+			{ ...model("openai-decisions"), inputLimits: { images: { maxPerRequest: 1 } } },
 			{ ...context, images: [{ type: "image", mimeType: "image/png", data: "AA==" }] },
 			{
 				apiKey: "test",
 				fetch: async (_url, init) => {
 					body = String(init?.body);
-					return Response.json({ answers: [{ type: "refusal", name: "ok" }], usage: { input_tokens: 20 } });
+					return Response.json({
+						answers: [{ type: "refusal", name: "ok" }],
+						usage: { input_tokens: 20, output_tokens: 6, output_tokens_details: { reasoning_tokens: 4 } },
+					});
 				},
 			},
 		);
@@ -461,7 +494,7 @@ describe("Classifier protocols", () => {
 			stopReason: "error",
 			errorMessage: "OpenAI Decisions refused to answer ok",
 			answers: {},
-			usage: { input: 20, totalTokens: 20 },
+			usage: { input: 20, output: 6, reasoning: 4, totalTokens: 26 },
 		});
 	});
 	it("does not retry Decisions gateway timeouts", async () => {

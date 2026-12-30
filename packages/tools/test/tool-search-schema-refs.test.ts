@@ -9,6 +9,32 @@ import { createToolSearchExtension, createToolSearchTool } from "../src/search/t
 
 describe("tool search schema refs", () => {
 	it.each([
+		Type.Record(Type.String(), Type.Object({ invoice_status: Type.String() })),
+		Type.Unsafe({
+			type: "object",
+			additionalProperties: { $ref: "#/$defs/item" },
+			$defs: { item: { type: "object", properties: { invoice_status: { type: "string" } } } },
+		}),
+	])("loads a deferred tool by a field in its dictionary values", async (parameters) => {
+		const { checkpoint: _checkpoint, ...base } = scriptHost().makeApi();
+		const tool = defineTool({
+			name: "payments",
+			description: "Process a batch of entries",
+			deferred: true,
+			parameters,
+			async execute() {
+				return { output: [] };
+			},
+		});
+		const result = await createToolSearchTool().execute(
+			{ query: "invoice_status" },
+			{ ...base, details() {}, agent: async () => ({ ...(await base.agent()), deferred: [tool] }) },
+			context,
+		);
+		expect(result).toMatchObject({ control: { addTools: ["payments"] } });
+	});
+
+	it.each([
 		["my target", "my%20target"],
 		["100%", "100%"],
 		["tuple", "tuple/prefixItems/0"],

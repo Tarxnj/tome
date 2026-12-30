@@ -7,6 +7,7 @@ import { createModels, fauxAssistantMessage, fauxProvider, type Usage } from "@t
 import { BACKGROUND_CONTEXT } from "@tome/kit/context";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ConversationTranscript } from "../src/conversations/transcript.ts";
+import { defineEntry } from "../src/conversations/entries.ts";
 import { defineState } from "../src/conversations/state.ts";
 import { InProcessEngine } from "../src/engine/in-process-engine.ts";
 import type { EngineJsonValue, RunOutcome } from "@tome/core/engine";
@@ -38,6 +39,25 @@ describe.each(["memory", "sqlite"])("%s queued writes", (name) => {
 	});
 	afterEach(async () => {
 		await store.close();
+	});
+
+	it("rejects entry kinds that cannot round-trip before consuming a request or append key", async () => {
+		const { id } = await store.createConversation();
+		const options = { now: 1, runIdFactory: () => "job" };
+		await store.admitSubmission(id, { type: "input", content: "start" }, options);
+		const queue = (kind: string) =>
+			store.admitSubmission(id, { type: "input", entry: { kind }, requestId: "next", whenBusy: "steer" }, options);
+		const append = (kind: string) => store.appendEntries(id, [{ kind }], { idempotencyKey: "next" });
+		for (const kind of ["part\0rest", "bad\ud800", ""]) {
+			expect(() => defineEntry(kind)).toThrow(/kind/);
+			await expect(queue(kind)).rejects.toThrow(/kind/);
+			await expect(append(kind)).rejects.toThrow(/kind/);
+		}
+		const valid = defineEntry("app.📚");
+		expect((await queue(valid.kind)).submission.draft).toMatchObject({ entry: { kind: valid.kind } });
+		const [saved] = await append(valid.kind);
+		if (!saved) throw new Error("Missing entry");
+		expect(valid.is(await store.getEntry(id, saved.id))).toBe(true);
 	});
 
 	it("captures state, usage, memo and progress inputs before a queued write", async () => {

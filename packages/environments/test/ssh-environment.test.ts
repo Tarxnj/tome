@@ -74,7 +74,7 @@ it("keeps a large worker off the command line and preserves its first request", 
 	expect(getOrThrow(await env.exists("package.json", context))).toBe(true);
 });
 
-async function remoteWorker(start?: (typeof workers)[number]["start"]) {
+async function remoteWorker(start?: Parameters<typeof connectEnvironment>[0]["start"]) {
 	const cwd = await mkdtemp(join(tmpdir(), "tome-remote-worker-"));
 	const entry = fileURLToPath(new URL("../src/node/ssh-worker.ts", import.meta.url));
 	const env = connectEnvironment({
@@ -90,6 +90,18 @@ async function remoteWorker(start?: (typeof workers)[number]["start"]) {
 }
 
 describe.each(workers)("$kind worker file operations", ({ start }) => {
+	it("keeps each request in its original folder during worker startup", async () => {
+		const env = await remoteWorker(async () => start());
+		const root = env.cwd;
+		const first = env.writeFile("note", "first", context);
+		env.cwd = join(root, "other");
+		const second = env.writeFile("note", "second", context);
+		getOrThrow(await first);
+		getOrThrow(await second);
+		expect(getOrThrow(await env.readTextFile(join(root, "note"), context))).toBe("first");
+		expect(getOrThrow(await env.readTextFile("note", context))).toBe("second");
+	});
+
 	it.skipIf(process.platform === "win32" || spawnSync("tmux", ["-V"]).status !== 0)(
 		"keeps a named remote terminal and its cursor across a worker disconnect",
 		async () => {
@@ -130,6 +142,29 @@ describe.each(workers)("$kind worker file operations", ({ start }) => {
 			await env.listFiles("src", { hidden: false, timeoutMs: Number.MAX_SAFE_INTEGER }, context),
 		);
 		expect(extended).toEqual(listing);
+	});
+
+	it("inherits work tree exclusions when completing paths inside a subdirectory", async () => {
+		const env = await remoteWorker(start);
+		getOrThrow(await env.writeFile(".git/HEAD", "ref: refs/heads/main\n", context));
+		getOrThrow(await env.writeFile(".git/info/exclude", "/src/local.txt\n", context));
+		getOrThrow(await env.writeFile(".gitignore", "/src/*.tmp\n", context));
+		getOrThrow(await env.writeFile("src/.gitignore", "!keep.tmp\n", context));
+		for (const name of ["keep.tmp", "build.tmp", "local.txt", "main.ts"])
+			getOrThrow(await env.writeFile(`src/${name}`, "", context));
+		async function complete(gitignore: boolean) {
+			if (!env.openFileSearch) throw new Error("Missing search");
+			const search = getOrThrow(await env.openFileSearch("src", { gitignore }, context));
+			try {
+				const query = async () => getOrThrow(await search.query("", undefined, context));
+				await expect.poll(async () => (await query()).complete).toBe(true);
+				return (await query()).matches.map(({ path }) => path).sort();
+			} finally {
+				await search.close(context);
+			}
+		}
+		expect(await complete(true)).toEqual([".gitignore", "keep.tmp", "main.ts"]);
+		expect(await complete(false)).toEqual([".gitignore", "build.tmp", "keep.tmp", "local.txt", "main.ts"]);
 	});
 
 	it("refuses nonfinite byte ranges and list bounds instead of reading with defaults", async () => {

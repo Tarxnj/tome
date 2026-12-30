@@ -4,6 +4,7 @@ import type { RolePolicy } from "@tome/kit/permissions";
 import { HttpError, parseSchema, readJsonBody, sendJson, type ApiRequest } from "@tome/kit/http";
 import {
 	AssignSharingRoleSchema,
+	SharingTargetSchema,
 	RevokeInvitationSchema,
 	SharingGroupSchema,
 	type Invite,
@@ -11,6 +12,7 @@ import {
 } from "@tome/shared";
 import type { GuestLinks } from "./guest-links.js";
 import type { Resources } from "./resources.js";
+import { memberAccess } from "./member-access.js";
 import { assignmentStore } from "./management-schema.js";
 import {
 	actorId,
@@ -356,7 +358,7 @@ export async function sharingManagement(
 ) {
 	const { req, res, url, method } = request;
 	const suffix = url.pathname.slice(url.pathname.indexOf("/management") + "/management".length);
-	const match = /^\/(invitations|groups)(?:\/([a-f0-9-]{36}))?$/.exec(suffix);
+	const match = /^\/(invitations|groups|access)(?:\/([a-f0-9-]{36}))?$/.exec(suffix);
 	try {
 		if (suffix === "/invitations" && method === "POST") {
 			if (!endpoint) throw new HttpError(409, "Sharing changed. Refresh and choose a connection.");
@@ -381,6 +383,15 @@ export async function sharingManagement(
 		const value = await db.transaction(async (tx) => {
 			const auth = await authority(tx, actor, channel, resources, policy);
 			if (!suffix && method === "GET") return managementSnapshot(tx, channel, actor, auth, policy);
+			if (id && action === "access" && method === "GET") {
+				if (actor.kind !== "owner") throw forbidden();
+				const target = parseSchema(
+					SharingTargetSchema,
+					url.search ? Object.fromEntries(url.searchParams) : { scope: "conversation" },
+				);
+				await auth.authorize(target);
+				return memberAccess(tx, channel, auth.project, id, policy, resources, target);
+			}
 			// Evaluate the same scoped roster and roles the guest sees, inside the write transaction.
 			const view = actor.kind === "guest" ? await managementAccess(tx, channel, actor, auth) : undefined;
 			if (id && action === "invitations" && method === "DELETE") {

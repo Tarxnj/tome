@@ -33,6 +33,30 @@ it("correlates nested work across independent reporters, drops late completions 
 	expect(rows).toHaveLength(3);
 });
 
+it("keeps a reporter's capabilities available to nested work while recording is off", async () => {
+	let epoch = 1;
+	const reports: FinishedSpan[] = [];
+	const recorder = createSpanReporter({ epoch: () => epoch, report: (_, span) => reports.push(span) });
+	const carrier = await recorder.startSpan({ name: "submit" }, (span) => recorder.propagation.inject(span));
+	const parent = recorder.propagation.extract(carrier);
+	epoch = 0;
+	const forwarded = await parent.startSpan({ name: "relay" }, (span) =>
+		span.startSpan({ name: "forward" }, (child) => child.propagation?.inject(parent)),
+	);
+	expect(forwarded).toEqual(carrier);
+	expect(reports.map((span) => span.name)).toEqual(["submit"]);
+});
+
+it("keeps the same adapter capabilities on active and settled reporter spans", async () => {
+	const recorder = createSpanReporter({ epoch: () => 1, report() {} });
+	const finished = await recorder.startSpan({ name: "worker" }, (span) => span);
+	expect(finished.metrics).toBe(recorder.metrics);
+	await finished.startSpan({ name: "late" }, (child) => {
+		expect(child.metrics).toBe(recorder.metrics);
+		expect(child.propagation).toBe(recorder.propagation);
+	});
+});
+
 it("forwards an extracted parent through a relay without creating an extra span", async () => {
 	const reports: FinishedSpan[] = [];
 	const recorder = () => createSpanReporter({ epoch: () => 1, report: (_, span) => reports.push(span) });

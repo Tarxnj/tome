@@ -77,7 +77,7 @@ Pass either `extensions` or `registry` to `createRuntime`. If you need to change
 
 With `defineAgent()`, list the extensions that agent can use in `extensions`. Installing an extension in the registry alone does not give it to every agent. Use `registry.reload([replacement])` to update a definition under the same name. The next turn uses the replacement. If validation fails, the previous version stays active. Use `registry.uninstall(name)` to remove the current registration. A loader that owns a particular definition can call `registry.uninstall(definition)` instead. That returns `false` if a newer definition has taken its place.
 
-`runtime.reloadAgent(blueprint)` updates the extensions without rewriting existing conversations. Use `conversations: "matching"` to target chats with that agent name, or pass a list of conversation IDs. Each existing ID is updated once. `preserveFields` keeps the selected settings as they stand when the store applies the update.
+`runtime.reloadAgent(blueprint)` updates the extensions without rewriting existing conversations. Use `conversations: "matching"` to target chats with that agent name, or pass a list of conversation IDs. `preserveFields` keeps the selected settings as they stand when the store applies the update. When you target conversations, the runtime validates the remaining settings before replacing extensions. It then updates each existing ID once. A storage error can interrupt those writes after the extensions have changed.
 
 For prompt attribution, pass the resolved agent from the same turn to `describePrompt(messages, agent)`. It keeps the names of the extensions that provided its tools and sections even when a later reload reuses those registrations.
 
@@ -185,7 +185,7 @@ Give a tool a `subject` when a caller needs to identify the record it touched. F
 
 A `ToolPark` wait names existing workflow run IDs and does not take ownership of them. `allSettled` returns every outcome in input order. `any` returns the first terminal run. `failFast` wakes on the first failure or cancellation, or after every run completes. Other runs continue by default. Set `cancelRemaining: true` with `any` or `failFast` only if you intend to stop those runs.
 
-For an owned workflow group, `joinChildren(wf, key, handles, { policy: "failFast" })` cancels and drains the supplied handles after a failed or cancelled child. The default `allSettled` waits for all outcomes. Cancellation of the join drains that group before propagating. It does not find other children or add an automatic join at parent return. See [child waits and ownership](../../docs/runtime-contract.md#child-waits-and-ownership).
+For an owned workflow group, `joinChildren(wf, key, handles, { policy: "failFast" })` cancels and drains the supplied handles after a failed or cancelled child. The default `allSettled` waits for all outcomes. The group and result order follow the list you supplied when the join began. Cancellation of the join drains that group before propagating. It does not find other children or add an automatic join at parent return. See [child waits and ownership](../../docs/runtime-contract.md#child-waits-and-ownership).
 
 A nested tool's `api.runId` and `tool_parked.runId` identify its own workflow and signal address. Different parents can reuse the same local call ID. Group output by `parentRunId`, `parentCallId` and `callId` when present. Nested calls in a conversation view’s `live.tools` carry the same parent IDs as their progress events. Use the child’s run ID from the event when signaling it.
 
@@ -384,7 +384,7 @@ If the child conversation is busy, the returned handle can omit `runId`. Call `p
 
 The runtime copies the prompt, metadata and agent settings before reading the parent. A tool call needs a live parent conversation. If its saved submission disappears or belongs to another chat, `parent.subagents()` reports a failed delegation. It never substitutes a later answer for a missing submission.
 
-Use the returned handle to check status, wait for the saved answer or cancel that request. If the parent loses a status update, `parent.subagents()` reads the child record and repairs its view. The [cancellation contract](../../docs/runtime-contract.md#cancellation) covers queued requests, duplicate display names and unfinished work.
+Use the returned handle to check status, wait for the saved answer or cancel that request. `handle.status()` reports `"running"` while the input is queued. Aborting a status check leaves the request active. If the parent loses a status update, `parent.subagents()` reads the child record and repairs its view. After a failed retry it reports the last response attributed to the same run. The [cancellation contract](../../docs/runtime-contract.md#cancellation) covers queued requests, duplicate display names and unfinished work.
 
 ## Give a helper context
 

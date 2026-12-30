@@ -9,6 +9,7 @@ import {
 	type SessionGrant,
 } from "@tome/shared";
 import { Type } from "typebox";
+import { EffectiveAccess } from "./member-access";
 import { InheritedAccess } from "./inherited-access";
 import { SessionPermissions } from "./session-permissions";
 import { ResponseError } from "@tome/kit/client";
@@ -509,6 +510,13 @@ export function ShareDialog({
 							</button>
 							{expanded && (
 								<div className="space-y-3 pb-4 text-xs">
+									{!busy && (
+										<EffectiveAccess
+											path={path}
+											member={member}
+											viewer={!inherited && !member.managed && member.role === "viewer"}
+										/>
+									)}
 									{inherited ? (
 										<p className="text-muted-foreground">
 											{t("Invited in {source}. Change the rule under People and groups.", {

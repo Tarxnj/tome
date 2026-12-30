@@ -14,7 +14,7 @@ Kind: interface.
 export interface MachineNetwork {
 	list(): Promise<NetworkMember[]>;
 	/** Pass the access ID from list() to reject a destination that has since re-enrolled. */
-	call(id: string, input: unknown, expectedAccessId?: string): Promise<unknown>;
+	call(id: string, input: unknown, expectedAccessId?: string, signal?: AbortSignal): Promise<unknown>;
 	/** Verify a gateway request and return the calling enrollment's local access ID. */
 	caller(header: string | undefined): string | undefined;
 	authorizes(header: string | undefined): boolean;

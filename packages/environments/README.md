@@ -101,7 +101,7 @@ Call `env.openFileSearch(directory, options, context)` on a Node or SSH environm
 
 Call `query(text, { limit }, context)` on the handle. A trailing slash lists immediate children. A query such as `src/idx !test` finds paths under `src/` with the letters in order and excludes names containing `test`. Use `^` for a prefix, `$` for a suffix or `'` for a literal substring. The optional `marks` array gives the matching UTF-16 positions in each path. Check `complete` before relying on the result and call `close(context)` when the picker closes.
 
-The default index holds up to 500,000 entries, reads nested `.gitignore` files and skips `.git`. Use `exclude` for names to omit. Use `defer` for directories to open only when a query enters them, such as `vendor` or `*.cache`. A query returns up to 20 matches by default. The `truncated` flag describes the index, independent of the query limit.
+The default index holds up to 500,000 entries, reads nested `.gitignore` files and skips `.git`. Inside a work tree it also reads `info/exclude` and inherits `.gitignore` rules from the work tree root down to the search directory. Set `gitignore: false` to bypass these rules. Use `exclude` for names to omit. Use `defer` for directories to open only when a query enters them, such as `vendor` or `*.cache`. A query returns up to 20 matches by default. The `truncated` flag describes the index, independent of the query limit.
 
 ## Resume a terminal stream
 
@@ -153,7 +153,7 @@ Use `machine.environment("/srv/project")` or `machine.environment("C:/work/proje
 
 The native Windows worker runs string commands in Windows PowerShell. Pass an argument vector to start a program directly. Open text and binary readers keep reading the same file after a rename, even if a new file takes its place.
 
-Concurrent requests share one worker startup. If the worker exits during startup, each waiting request fails. The next request starts a new worker. Check the previous outcome before retrying a write or command.
+Concurrent requests share one worker startup. Each request keeps the value of `env.cwd` it started with, even if you change folders before the worker connects. If the worker exits during startup, each waiting request fails. The next request starts a new worker. Check the previous outcome before retrying a write or command.
 
 Run `npm run build:native -w @tome/environments` with Go 1.24 or later on the build computer. The seven targets are x64 and ARM64 Linux, macOS and Windows, plus Android ARM64. The regular build creates them when it finds Go 1.24 or later. With an older or missing compiler it clears previous native artifacts and builds only the JavaScript worker. The standalone build prepares all requested workers before replacing the previous set. A compilation error leaves that set intact. Use `npm run build:native -w @tome/environments -- --host` to replace it with a worker for the build computer alone. Native setup checks that the remote folder uses the detected system’s path format before installing a worker. It checks the bundle digest, verifies uploaded bytes, and checks the executable on every start. The executable accepts requests only through SSH standard input. Its cache is `~/.local/share/tome/workers/<digest>` or `%LOCALAPPDATA%\\tome\\workers\\<digest>`. Call `await machine.removeWorker()` to remove this build on the trusted computer after closing its sessions. The remote account needs no compiler or additional service.
 
@@ -188,7 +188,7 @@ The remote account controls access. The working directory sets the starting path
 
 On Linux and macOS the native worker runs string commands with Bash or `/bin/sh`. On Windows it uses Windows PowerShell. An argument array starts the program directly. The native worker polls for file changes. Use a binary reader for files over 32 MiB and request up to 32 MiB at a time. The native index also stops at 32 MiB of paths or 30 seconds per walk. Check `truncated` before treating the index as complete.
 
-A disconnect or worker pipe error ends pending calls and invalidates open handles. Reopen handles on the next connection. The worker never replays a command on reconnect. A watch observer can start a new watch from its failure handler. An exception in a watch observer leaves unrelated requests running. Throwing from a command’s `onOutput` requests cancellation and stops further output for that command.
+A disconnect or worker pipe error ends pending calls and invalidates open handles. Reopen handles on the next connection. The worker never replays a command on reconnect. A watch reports failure once. Its observer can start a new watch from the failure handler. An exception in a watch observer leaves unrelated requests running. Throwing from a command’s `onOutput` requests cancellation and stops further output for that command.
 
 If you cancel a request after dispatch, the client waits up to 1.5 seconds for the worker's result. A completed write can still report success. If the timer expires, the call returns `aborted` and the client ignores late replies. The remote outcome remains unknown. Check the remote state before retrying a write or command after a timeout or disconnect.
 

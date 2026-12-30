@@ -20,7 +20,7 @@ Referenced declarations: [`OpenAICompletionsOptions`](../shared/options.md#symbo
 
 Kind: value.
 
-[Source declaration](../../../../../../packages/ai/src/api/openai/chat-completions.ts#L406).
+[Source declaration](../../../../../../packages/ai/src/api/openai/chat-completions.ts#L407).
 
 ```ts
 declare const streamSimple: StreamFunction<"openai-completions", SimpleStreamOptions>;

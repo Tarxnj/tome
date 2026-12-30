@@ -140,6 +140,40 @@ it("aborts a pending answer when the caller stops the tool", async () => {
 	expect((await waiting.promise).aborted).toBe(true);
 	expect(calls).toHaveLength(2);
 });
+it("stops a stateless exchange when a synchronous input handler runs past its deadline", async () => {
+	let now = performance.now();
+	let inputSignal: AbortSignal | undefined;
+	const prompt = vi.fn(() => ({ action: "decline" }));
+	const { client, calls } = await remote(
+		({ params }) =>
+			params?.inputResponses
+				? text
+				: { ...ask, inputRequests: { ...ask.inputRequests, b: { method: "elicitation/create" } } },
+		{
+			inputHandlers: {
+				"roots/list": (_, signal) => {
+					inputSignal = signal;
+					now += 1001;
+					return selected;
+				},
+				"elicitation/create": prompt,
+			},
+		},
+	);
+	const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+	try {
+		await expect(client.callTool("review")).rejects.toMatchObject({ code: -32001 });
+		expect(inputSignal?.aborted).toBe(true);
+		expect(inputSignal?.reason).toMatchObject({ name: "TimeoutError" });
+		expect(prompt).not.toHaveBeenCalled();
+		expect(calls.map(({ method }) => method)).toEqual(["server/discover", "tools/call"]);
+		await expect(client.callTool("review", {}, { timeoutMs: 0 })).resolves.toEqual(text);
+		expect(prompt).toHaveBeenCalledOnce();
+	} finally {
+		clock.mockRestore();
+	}
+});
+
 it("limits a server that keeps asking for more exchanges and rejects unsupported input shapes", async () => {
 	const { client, calls } = await remote(({ params }) =>
 		params?.name === "repeat"

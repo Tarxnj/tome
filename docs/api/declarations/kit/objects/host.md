@@ -8,7 +8,7 @@ Source: [`packages/kit/src/objects/host.ts`](../../../../../packages/kit/src/obj
 
 Kind: class.
 
-[Source declaration](../../../../../packages/kit/src/objects/host.ts#L100).
+[Source declaration](../../../../../packages/kit/src/objects/host.ts#L101).
 
 ```ts
 export declare class ObjectHost<Principal> {
@@ -38,14 +38,14 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `constructor` | [Source](../../../../../packages/kit/src/objects/host.ts#L108) |
-| `presence` | [Source](../../../../../packages/kit/src/objects/host.ts#L131) |
-| `invalidate` | [Source](../../../../../packages/kit/src/objects/host.ts#L165) |
-| `revoke` | [Source](../../../../../packages/kit/src/objects/host.ts#L168) |
-| `replace` | [Source](../../../../../packages/kit/src/objects/host.ts#L172) |
-| `prepare` | [Source](../../../../../packages/kit/src/objects/host.ts#L177) |
-| `connect` | [Source](../../../../../packages/kit/src/objects/host.ts#L194) |
-| `close` | [Source](../../../../../packages/kit/src/objects/host.ts#L549) |
+| `constructor` | [Source](../../../../../packages/kit/src/objects/host.ts#L109) |
+| `presence` | [Source](../../../../../packages/kit/src/objects/host.ts#L132) |
+| `invalidate` | [Source](../../../../../packages/kit/src/objects/host.ts#L166) |
+| `revoke` | [Source](../../../../../packages/kit/src/objects/host.ts#L169) |
+| `replace` | [Source](../../../../../packages/kit/src/objects/host.ts#L173) |
+| `prepare` | [Source](../../../../../packages/kit/src/objects/host.ts#L178) |
+| `connect` | [Source](../../../../../packages/kit/src/objects/host.ts#L195) |
+| `close` | [Source](../../../../../packages/kit/src/objects/host.ts#L566) |
 
 Referenced declarations: [`ObjectContract`](contract.md#symbol-objectcontract), [`ObjectLink`](host.md#symbol-objectlink), [`ObjectMember`](contract.md#symbol-objectmember), [`ObjectService`](service.md#symbol-objectservice), [`ObjectVisitor`](host.md#symbol-objectvisitor), [`ReadableState`](../state/derived.md#symbol-readablestate).
 
@@ -133,7 +133,7 @@ Referenced declarations: [`ObjectMember`](contract.md#symbol-objectmember), [`Re
 
 Kind: type.
 
-[Source declaration](../../../../../packages/kit/src/objects/host.ts#L87).
+[Source declaration](../../../../../packages/kit/src/objects/host.ts#L88).
 
 ```ts
 export type ObjectVisitor<T> = {

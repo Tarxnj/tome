@@ -1,6 +1,13 @@
 import { createModels, fauxAssistantMessage, fauxProvider, getCurrentTools, Type } from "@tome/ai";
 import { expect, it, onTestFinished } from "vitest";
-import { createRuntime, defineExtension, ReplayTestEngine, resolveSettings, defineTool } from "../src/index.ts";
+import {
+	createRuntime,
+	defineExtension,
+	entryId,
+	ReplayTestEngine,
+	resolveSettings,
+	defineTool,
+} from "../src/index.ts";
 import { CONTEXT_COMPACTION_ID } from "../src/execution/workflow-steps.ts";
 
 it("scales only omitted token thresholds to the chosen model", () => {
@@ -137,7 +144,14 @@ async function routed(mode: string) {
 	});
 	const content = "x".repeat(mode === "blocking" ? 450 : mode === "background" ? 280 : 20);
 	await (
-		await chat.submit({ type: "write", entry: { kind: "history", model: [{ role: "user", content, timestamp: 1 }] } })
+		await chat.submit({
+			type: "write",
+			entry: {
+				kind: "history",
+				model: [{ role: "user", content, timestamp: 1 }],
+				...(mode === "forward" ? { head: entryId(2) } : {}),
+			},
+		})
 	).wait();
 	return { configured, requests, runtime, chat };
 }
@@ -157,6 +171,29 @@ it.each(["blocking", "background", "overflow"])(
 		expect((await chat.agent()).model).toEqual(configured);
 	},
 );
+
+it.each(["ordinary", "forward"])("counts a replacement in %s history before sending the next request", async (mode) => {
+	const { requests, chat } = await routed(mode);
+	await chat.prompt("first");
+	const original = (await chat.context()).entries.find((entry) => entry.kind === "history");
+	if (!original) throw new Error("Missing history entry");
+	const edit = await chat.submit({
+		type: "write",
+		entry: {
+			kind: "correction",
+			edits: [
+				{
+					target: original.id,
+					action: "replace",
+					messages: [{ role: "user", content: "x".repeat(450), timestamp: 2 }],
+				},
+			],
+		},
+	});
+	expect((await edit.wait()).status).toBe("done");
+	await chat.prompt("next");
+	expect(requests).toEqual(["route answer", "route summary", "route answer"]);
+});
 
 it("uses the saved model for automatic compaction inputs created before routing", async () => {
 	const { requests, chat, runtime } = await routed("legacy");

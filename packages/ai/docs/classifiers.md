@@ -16,7 +16,7 @@ When a service reports token counts, `usage` retains the counts and their cost. 
 
 `responseId` contains a nonempty identifier reported by a service. System One reads it from the response's `id` field. The tome decision protocol reads `responseId`. Both adapters retain the identifier if answer validation later fails.
 
-For Responses-style usage, `input_tokens` includes cached tokens. The adapter reports cache reads and writes separately and subtracts them from uncached input. Cache reads cannot exceed total input, and cache writes cannot exceed the remainder. Invalid counts become zero. `totalTokens` includes each input token once plus output tokens.
+For Responses-style usage, `input_tokens` includes cached tokens. The adapter reports cache reads and writes separately and subtracts them from uncached input. Cache reads cannot exceed total input, and cache writes cannot exceed the remainder. Reported reasoning tokens are a subset of output tokens. Invalid counts become zero. `totalTokens` includes each input token once plus output tokens.
 
 ## tome decision protocol
 
@@ -50,11 +50,11 @@ The Cloudflare transport wraps the same input in its account-scoped REST request
 
 ## Decisions
 
-The Decisions API sends JSON state as text. Image input uses one user message containing that text followed by image data URLs, with at most 128 images. Boolean questions become predicates. Choice and score questions retain their corresponding wire types.
+The Decisions API sends JSON state as text. Image input uses one user message containing that text followed by image data URLs. The adapter accepts at most 128 images and enforces a lower `inputLimits.images.maxPerRequest` when the model specifies one. Boolean questions become predicates. Choice and score questions retain their corresponding wire types.
 
 GitHub Copilot's `gpt-6-luna-decisions` uses the account's `/v1/decisions` endpoint, supports text and images, and accepts up to 872,000 input tokens. OAuth stores decision models separately from chat picker models. Availability follows that stored list when present; an empty list exposes no classifiers. Credentials without a valid classifier list retain the full catalog. The catalog price follows OpenAI Decisions rates and does not establish a particular Copilot account's bill or entitlement.
 
-Responses are matched by question name rather than answer order. A refusal fails the complete result. Gateway timeouts are not retried. Other retryable failures follow the request retry policy. This API requires a provider API key.
+The adapter matches answers by question name in any order. A refusal, a repeated answer name or a repeated choice in a probability list fails the complete result. Gateway timeouts are not retried. Other retryable failures follow the request retry policy. This API requires a provider API key.
 
 ## llama.cpp
 

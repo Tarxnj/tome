@@ -358,6 +358,8 @@ export async function executeSingleInvocation(params: SingleInvocationParams): P
 		) => {
 			ensureOpen();
 			if (memoOpts?.ifAbsent) {
+				memoOpts = { ifAbsent: true };
+				value = cloneJson(value);
 				await readCallMemo<T>("tool-memo", key, c ?? context);
 				ensureOpen();
 			}
@@ -368,16 +370,12 @@ export async function executeSingleInvocation(params: SingleInvocationParams): P
 			if (!host.store.updateStateWithMemo) {
 				throw new Error("ConversationStore does not support atomic state and memo updates");
 			}
-			await readCallMemo("tool-memo", memo.key, c ?? context);
+			const { key, value } = memo;
+			const receipt = { scopeKey: toolMemoKey(memoRunId, memoStepKey, key), value: cloneJson(value) };
+			options = { ...options };
+			await readCallMemo("tool-memo", key, c ?? context);
 			ensureOpen();
-			return host.store.updateStateWithMemo(
-				conversationId,
-				namespace,
-				updater,
-				{ scopeKey: toolMemoKey(memoRunId, memoStepKey, memo.key), value: memo.value },
-				options,
-				c ?? context,
-			);
+			return host.store.updateStateWithMemo(conversationId, namespace, updater, receipt, options, c ?? context);
 		},
 		executeTool,
 	};

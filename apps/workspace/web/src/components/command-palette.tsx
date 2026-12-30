@@ -1,5 +1,5 @@
 import { useShortcuts } from "@/lib/use-shortcuts";
-import { shortcutDefinition } from "@tome/shared";
+import { isCompositionKey, shortcutDefinition } from "@tome/shared";
 import { useLanguage } from "@/lib/language";
 import { type Navigate, channelPath, channelIdFromPath, channelSettingsPath } from "../lib/workspace-routes";
 import { useLayout } from "../../../plugins/workspace/web/layout";
@@ -340,7 +340,8 @@ export function CommandPalette({
 					initialFocus={inputRef}
 					finalFocus={() => !closingViaActionRef.current}
 					onKeyDown={(e) => {
-						if (e.nativeEvent.isComposing || e.target !== inputRef.current) return;
+						if (e.target !== inputRef.current) return;
+						if (isCompositionKey(e.nativeEvent)) return;
 						if (e.key === "ArrowDown") {
 							e.preventDefault();
 							e.stopPropagation();

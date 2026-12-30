@@ -53,6 +53,7 @@ import {
 	readSchema,
 	UserSettingsSchema,
 	type UiExtension,
+	SignOutActionSchema,
 	TailscaleActionSchema,
 	TunnelActionSchema,
 } from "@tome/shared";
@@ -120,7 +121,10 @@ export interface TomeServerInstance {
 	readonly a2a: A2aManager;
 	readonly runtime: WorkspaceRuntime;
 	reloadUiExtensions(extensions: readonly UiExtension[]): void;
-	reloadApp(extension: AppExtension | readonly AppExtension[]): Promise<void>;
+	reloadApp(
+		extension: AppExtension | readonly AppExtension[],
+		options?: import("@tome/kit").PluginReloadOptions,
+	): Promise<void>;
 	close(): Promise<void>;
 }
 
@@ -313,7 +317,7 @@ async function startWorkspace(options: CreateServerOptions, owner?: OwnerMount):
 				pluginData: apps.pluginData.bind(apps),
 			},
 		};
-		const changeFeature = featureControl(context, apps, optional, hiddenTools, skillsDisabled);
+		const changeFeature = featureControl(context, apps, optional, hiddenTools);
 		management?.start({ context, apps, modules, features: optional.apps, switchFeature: changeFeature, hiddenTools });
 		await modules.init(context, apps.usesBuiltin("modules"), apps);
 		await management?.sharingChanged();
@@ -479,7 +483,12 @@ async function startWorkspace(options: CreateServerOptions, owner?: OwnerMount):
 			}
 			if (path === "/api/devices" || path.startsWith("/api/devices/")) {
 				if (device) throw new HttpError(403, "Manage paired devices on the host.");
-				if (path === "/api/devices/network" && (method === "GET" || method === "POST")) {
+				if (path === "/api/devices/sign-outs" && method === "POST") {
+					if (!phone?.linked) throw new HttpError(409, "Enroll this host in a machine group.");
+					const input = parseSchema(SignOutActionSchema, await readJsonBody(req, 2048));
+					sendJson(res, 200, await phone.linked.manage(input));
+					if (input.action !== "offers") activeEvents.emit({ type: "settings.updated" });
+				} else if (path === "/api/devices/network" && (method === "GET" || method === "POST")) {
 					if (!tunnel?.network) throw new HttpError(409, "Enroll this host in a machine group.");
 					const { ownerRequest } = await import("../../plugins/devices/server/owner-network.js");
 					sendJson(
@@ -502,6 +511,7 @@ async function startWorkspace(options: CreateServerOptions, owner?: OwnerMount):
 					const origin = phoneReady() && phone ? phone.origin : null;
 					sendJson(res, 200, {
 						...(await deviceSettings(liveDb.sqlite, origin, tunnel?.settings)),
+						...(await phone?.linked?.settings()),
 						...(temporary ? { temporary: true } : {}),
 						...(online.origin ? { guestLinks: true } : {}),
 						...(privateSharing() ? { privateSharing: true } : {}),
@@ -787,7 +797,14 @@ async function startWorkspace(options: CreateServerOptions, owner?: OwnerMount):
 				config = { origin: temporary.origin };
 			}
 			if (!config) throw new Error("Phone listener unavailable.");
-			const access = await PhoneAccess.open(liveDb.sqlite, secrets, config, undefined, owner);
+			const access = await PhoneAccess.open(
+				liveDb.sqlite,
+				secrets,
+				config,
+				undefined,
+				owner,
+				options.phone?.tunnel ? () => tunnel?.network : undefined,
+			);
 			owner?.bind(access);
 			phone = access;
 			remote.off("request", starting);
@@ -824,6 +841,7 @@ async function startWorkspace(options: CreateServerOptions, owner?: OwnerMount):
 								liveAuth,
 								caller,
 								await readJsonBody(req, 16 * 1024 * 1024),
+								access.linked,
 							),
 						);
 						return;
@@ -864,6 +882,7 @@ async function startWorkspace(options: CreateServerOptions, owner?: OwnerMount):
 				const { WorkspaceTunnel } = await import("../../plugins/devices/server/workspace-tunnel.js");
 				tunnel = new WorkspaceTunnel(options.phone.tunnel, access.origin, phonePort, options.phone.tls?.cert);
 			}
+			access.linked?.start();
 			access.notifications.start();
 			return phonePort;
 		};
@@ -903,7 +922,7 @@ async function startWorkspace(options: CreateServerOptions, owner?: OwnerMount):
 			url: new URL(`http://${hostname}:${boundPort}`).origin,
 			token: requestAuth.token,
 			...services,
-			reloadApp: (extension) => apps.reload(extension),
+			reloadApp: (extension, options) => apps.reload(extension, options),
 			reloadUiExtensions(extensions) {
 				liveRuntime.reloadUiExtensions(extensions);
 			},

@@ -2,7 +2,7 @@ import type { SqliteDatabase, SqliteExecutor } from "@tome/kit/sqlite";
 import {
 	rolePolicy,
 	pluginRoles,
-	resolveRoles,
+	explainRoles,
 	listResources,
 	type RolePolicy,
 	type RoleResource,
@@ -113,6 +113,56 @@ export async function audit(
 	await tx.run("DELETE FROM tome_app_sharing_audit WHERE id <= (SELECT max(id) FROM tome_app_sharing_audit)-5000");
 }
 
+export async function memberRoles(
+	tx: SqliteExecutor,
+	channel: string,
+	project: string,
+	member: string,
+	policy: RolePolicy,
+) {
+	const names = new Map(
+		(
+			await tx.all<{ id: string; name: string }>(
+				"SELECT DISTINCT g.id,g.name FROM tome_app_sharing_group_members m JOIN tome_app_sharing_groups g ON g.id=m.group_id WHERE m.member=?",
+				member,
+			)
+		).map((g) => [g.id, g.name]),
+	);
+	const groups = [...names.keys()];
+	const subjects: RoleSubject[] = [
+		{ kind: "member", id: member },
+		...groups.map((id) => ({ kind: "group" as const, id })),
+	];
+	const assignments = await assignmentStore.list(tx, workspace, subjects);
+	const projects = await tx.all<{ id: string; name: string; parent: string | null }>(
+		"SELECT a.id,a.name,json_extract(a.defaults_json,'$.parentId') AS parent FROM tome_app_agents a JOIN tome_app_lineage t ON a.id=t.ancestor WHERE t.project=?",
+		project,
+	);
+	const chat = `conversation:${channel}`;
+	const tree: RoleResource[] = [
+		{ workspace, id: workspace },
+		...projects.map((a) => ({
+			workspace,
+			id: `project:${a.id}`,
+			parent: a.parent ? `project:${a.parent}` : workspace,
+		})),
+		{ workspace, id: chat, parent: `project:${project}` },
+	];
+	function explain(target: SharingTarget) {
+		const resource = resourceOf(channel, project, target);
+		return explainRoles({
+			policy,
+			workspace,
+			member,
+			groups,
+			resource,
+			resources: target.scope === "resource" ? [...tree, { workspace, id: resource, parent: chat }] : tree,
+			assignments,
+		});
+	}
+	return { names, projects, assignments, explain };
+}
+
 async function actorRoles(
 	tx: SqliteExecutor,
 	actor: Extract<SharingActor, { kind: "guest" }>,
@@ -130,52 +180,20 @@ async function actorRoles(
 	);
 	if (!row) throw new HttpError(401, "Access ended. Ask the owner for a new invitation.");
 	const { principal: member, extension, item, can_edit: canEdit } = row;
-	const groups = (
-		await tx.all<{ id: string }>(
-			"SELECT DISTINCT group_id AS id FROM tome_app_sharing_group_members WHERE member=?",
-			member,
-		)
-	).map((g) => g.id);
-	const subjects: RoleSubject[] = [
-		{ kind: "member", id: member },
-		...groups.map((id) => ({ kind: "group" as const, id })),
-	];
-	const assignments = await assignmentStore.list(tx, workspace, subjects);
+	const { assignments, explain } = await memberRoles(tx, channel, project, member, policy);
 	if (!assignments.some((r) => r.kind === "role" && policy.allows(r.role, "sharing.manage"))) return;
-	const projects = await tx.all<{ id: string; parent: string | null }>(
-		"SELECT a.id,json_extract(a.defaults_json,'$.parentId') AS parent FROM tome_app_agents a JOIN tome_app_lineage t ON a.id=t.ancestor WHERE t.project=?",
-		project,
-	);
-	const chat = `conversation:${channel}`;
 	const grants = new Map(
 		items.map(({ extension, id, editable }) => [
 			resourceOf(channel, project, { scope: "resource", extension, id }),
 			editable,
 		]),
 	);
-	const tree: RoleResource[] = [
-		{ workspace, id: workspace },
-		...projects.map((a) => ({
-			workspace,
-			id: `project:${a.id}`,
-			parent: a.parent ? `project:${a.parent}` : workspace,
-		})),
-		{ workspace, id: chat, parent: `project:${project}` },
-	];
 	function capabilities(target: SharingTarget): readonly string[] {
 		if (extension && (target.scope !== "resource" || extension !== target.extension || item !== target.id)) return [];
 		const resource = resourceOf(channel, project, target);
 		const editable = target.scope === "resource" ? grants.get(resource) : true;
 		if (editable === undefined) return [];
-		const { permissions } = resolveRoles({
-			policy,
-			workspace,
-			member,
-			groups,
-			resource,
-			resources: target.scope === "resource" ? [...tree, { workspace, id: resource, parent: chat }] : tree,
-			assignments,
-		});
+		const { permissions } = explain(target).access;
 		return canEdit && editable
 			? permissions
 			: permissions.filter((p) => p !== "discussion.post" && p !== "resource.edit");

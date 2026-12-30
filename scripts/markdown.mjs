@@ -31,8 +31,22 @@ function mapProse(markdown, visit) {
 		.join("\n");
 }
 
+const headingPattern = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
+
+export function levelTwoSection(markdown, title) {
+	const lines = [];
+	let active = false;
+	mapProse(markdown, (line) => {
+		const heading = headingPattern.exec(line);
+		if (heading && heading[1].length <= 2) active = heading[1] === "##" && heading[2] === title;
+		else if (active) lines.push(line);
+		return line;
+	});
+	return lines.join("\n");
+}
+
 export function mapLinks(markdown, visit) {
-	return mapProse(markdown, (line) => line.replace(/\[([^\]]+)\]\(([^)]+)\)/g, visit));
+	return mapProse(markdown, (line) => line.replace(/\[([^\]]*)\]\(([^)]+)\)/g, visit));
 }
 
 export function headingSlug(title) {
@@ -48,7 +62,7 @@ function headings(filename) {
 	const found = new Set();
 	const duplicates = new Map();
 	mapProse(readFileSync(filename, "utf8"), (line) => {
-		const title = /^#{1,6}\s+(.+?)\s*#*\s*$/.exec(line)?.[1];
+		const title = headingPattern.exec(line)?.[2];
 		if (!title) return line;
 		const slug = headingSlug(title);
 		let id = slug;

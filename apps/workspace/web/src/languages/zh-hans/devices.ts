@@ -1,4 +1,18 @@
 export default {
+	"No more computers to link.": "没有其他可关联的电脑。",
+	"Link sign-outs": "关联退出登录",
+	"Linked to {machine}": "已关联 {machine}",
+	"Cancel offer": "取消邀请",
+	"Link with computer": "与电脑关联",
+	"Offer link": "发起关联",
+	"Accept link for {name}": "接受与 {name} 的关联",
+	"Signing out on one computer unpairs these sessions everywhere they’re linked. All linked computers must be online. Chats and permissions stay separate.":
+		"在一台电脑上退出登录会取消所有关联会话的配对。所有关联的电脑都必须在线。聊天和权限保持独立。",
+	"Offer your device name for ten minutes. Accept in Devices on {machine}.":
+		"你的设备名称会显示十分钟。请在 {machine} 的“设备”中接受邀请。",
+	"Revoke on linked computers": "在关联的电脑上撤销",
+	"Unpair this device on all linked computers?": "要在所有关联的电脑上取消此设备的配对吗？",
+	"Sign-out pending on {machine}": "等待 {machine} 退出登录",
 	"Open Devices on {machine} to grant this computer access.": "在 {machine} 上打开「设备」，授予此电脑访问权限。",
 	"Resume transfer to {machine}": "继续传输到 {machine}",
 	"Moves saved messages, their uploads and the local Git project to {machine}. Unsent drafts stay here. The original chat stays read-only. Your original files stay in place.":

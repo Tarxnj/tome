@@ -1,3 +1,5 @@
+import { once } from "node:events";
+import { MessageChannel, type MessagePort } from "node:worker_threads";
 import { expectPresent } from "../../../test/expect-present.ts";
 import { afterEach, expect, it, vi } from "vitest";
 import { hasBrowserRecognition, openVoiceCall } from "../src/voice.ts";
@@ -141,7 +143,7 @@ it("declines a cancelled call before accessing the microphone and explains an un
 	await expect(openVoiceCall({ onText: vi.fn(), onError: vi.fn() })).rejects.toThrow(/audio transcriber/);
 });
 
-function captureDevice() {
+function captureDevice(audioPort?: MessagePort) {
 	let failCapture = () => {};
 	const track = Object.assign(new EventTarget(), { enabled: true, stop: vi.fn() });
 	vi.stubGlobal("navigator", {
@@ -167,20 +169,77 @@ function captureDevice() {
 			close = close;
 		},
 	);
+	const port = {
+		onmessage: (_event: { data: Float32Array | string }) => {},
+		postMessage(data: string) {
+			this.onmessage({ data });
+		},
+	};
 	vi.stubGlobal(
 		"AudioWorkletNode",
 		class {
-			port = { onmessage: (_event: { data: Float32Array }) => {} };
+			port = audioPort ?? port;
 			connect = vi.fn();
 			onprocessorerror?: () => void;
 			constructor() {
 				failCapture = () => this.onprocessorerror?.();
-				deliver = (data) => this.port.onmessage({ data });
+				deliver = (data) => port.onmessage({ data });
 			}
 		},
 	);
 	return { track, close, deliver: (frame: Float32Array) => deliver(frame), failCapture: () => failCapture() };
 }
+
+it("includes the last partial microphone block and discards queued samples across a mute", async () => {
+	const { port1, port2 } = new MessageChannel();
+	captureDevice(port1);
+	vi.stubGlobal(
+		"AudioWorkletProcessor",
+		class {
+			port = port2;
+		},
+	);
+	type Capture = { process(inputs: Float32Array[][]): boolean };
+	const processors = new Map<string, new () => Capture>();
+	vi.stubGlobal("registerProcessor", (name: string, ctor: new () => Capture) => processors.set(name, ctor));
+	const transcribe = vi.fn(async (_audio: Blob) => "phrase");
+	const call = await openVoiceCall({ transcribe, onText: vi.fn(), onError: vi.fn() });
+	try {
+		await import("../src/microphone-worklet.ts");
+		const Processor = expectPresent(processors.get("tome-voice-capture"));
+		const mic = new Processor();
+		const samples = new Float32Array(3072).fill(0.25);
+		const firstBlock = once(port1, "message");
+		mic.process([[samples]]);
+		await firstBlock;
+		port1.postMessage("unrelated");
+		call.finishUtterance();
+		await vi.waitFor(() => expect(transcribe).toHaveBeenCalledOnce());
+		const wave = new DataView(await expectPresent(transcribe.mock.calls[0])[0].arrayBuffer());
+		expect(wave.getUint32(40, true)).toBe(samples.length * 2);
+		const finished = Promise.withResolvers<void>();
+		port1.on("message", (data) => {
+			if (data === "finish") finished.resolve();
+		});
+		mic.process([[samples]]);
+		call.setMuted(true);
+		call.setMuted(false);
+		call.finishUtterance();
+		await finished.promise;
+		expect(transcribe).toHaveBeenCalledOnce();
+		const phrase = new Float32Array(2000).fill(-0.5);
+		mic.process([[phrase]]);
+		call.finishUtterance();
+		await vi.waitFor(() => expect(transcribe).toHaveBeenCalledTimes(2));
+		const next = new DataView(await expectPresent(transcribe.mock.calls[1])[0].arrayBuffer());
+		expect(next.getUint32(40, true)).toBe(phrase.length * 2);
+		expect(next.getInt16(44, true)).toBe(-16384);
+	} finally {
+		call.close();
+		port1.close();
+		port2.close();
+	}
+});
 
 it("sends voiced audio as mono PCM in order, discards silence and releases capture on hangup", async () => {
 	const { track, close, deliver } = captureDevice();

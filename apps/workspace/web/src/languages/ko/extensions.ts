@@ -105,8 +105,8 @@ export default {
 	Available: "사용 가능",
 	"Build failed": "빌드 실패",
 	"Built-in": "기본 제공",
-	"Changes apply to all devices. Wait for agents to finish before changing Git, live preview or skills.":
-		"변경 내용이 모든 기기에 적용됩니다. Git, 실시간 미리 보기, 스킬을 변경하기 전에 에이전트가 끝날 때까지 기다리세요.",
+	"Changes apply to all devices. Wait for agents to finish before changing Git, Notes, live preview or skills.":
+		"변경 내용이 모든 기기에 적용됩니다. Git, 메모, 실시간 미리 보기, 스킬을 변경하기 전에 에이전트가 끝날 때까지 기다리세요.",
 	"Chat card": "채팅 카드",
 	"Choose an HTML file up to 1 MiB.": "1 MiB 이하의 HTML 파일을 선택하세요.",
 	"Choose how tool results appear on this device. Turning off a view keeps the tools and their history.":

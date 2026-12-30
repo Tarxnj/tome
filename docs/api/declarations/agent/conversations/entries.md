@@ -8,7 +8,7 @@ Source: [`packages/agent/src/conversations/entries.ts`](../../../../../packages/
 
 Kind: value.
 
-[Source declaration](../../../../../packages/agent/src/conversations/entries.ts#L20).
+[Source declaration](../../../../../packages/agent/src/conversations/entries.ts#L21).
 
 ```ts
 declare const AssistantEntry: Entry<{
@@ -22,7 +22,7 @@ Referenced declarations: [`Entry`](conversation-records.md#symbol-entry).
 
 Kind: value.
 
-[Source declaration](../../../../../packages/agent/src/conversations/entries.ts#L28).
+[Source declaration](../../../../../packages/agent/src/conversations/entries.ts#L29).
 
 ```ts
 declare const CompactionEntry: Entry<{
@@ -36,7 +36,7 @@ Referenced declarations: [`CompactionReason`](../agents/agent-options.md#symbol-
 
 Kind: value.
 
-[Source declaration](../../../../../packages/agent/src/conversations/entries.ts#L26).
+[Source declaration](../../../../../packages/agent/src/conversations/entries.ts#L27).
 
 ```ts
 declare const ResetEntry: Entry<never>;
@@ -48,7 +48,7 @@ Referenced declarations: [`Entry`](conversation-records.md#symbol-entry).
 
 Kind: value.
 
-[Source declaration](../../../../../packages/agent/src/conversations/entries.ts#L22).
+[Source declaration](../../../../../packages/agent/src/conversations/entries.ts#L23).
 
 ```ts
 declare const SystemEntry: Entry<never>;
@@ -60,7 +60,7 @@ Referenced declarations: [`Entry`](conversation-records.md#symbol-entry).
 
 Kind: value.
 
-[Source declaration](../../../../../packages/agent/src/conversations/entries.ts#L24).
+[Source declaration](../../../../../packages/agent/src/conversations/entries.ts#L25).
 
 ```ts
 declare const ToolResultEntry: Entry<{
@@ -74,7 +74,7 @@ Referenced declarations: [`Entry`](conversation-records.md#symbol-entry), [`Tool
 
 Kind: value.
 
-[Source declaration](../../../../../packages/agent/src/conversations/entries.ts#L18).
+[Source declaration](../../../../../packages/agent/src/conversations/entries.ts#L19).
 
 ```ts
 declare const UserEntry: Entry<never>;
@@ -86,7 +86,7 @@ Referenced declarations: [`Entry`](conversation-records.md#symbol-entry).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/conversations/entries.ts#L7).
+[Source declaration](../../../../../packages/agent/src/conversations/entries.ts#L8).
 
 ```ts
 export declare function defineEntry<Value extends JsonValue = never>(kind: string): Entry<Value>;

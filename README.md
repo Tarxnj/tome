@@ -63,7 +63,7 @@ On Windows, use [the PowerShell installer](apps/workspace/docs/desktop-and-cli.m
 2. Connect the computer and phone to the same Tailscale network. Choose **Settings → Devices → Connect Tailscale** on the computer. Follow any [Linux or HTTPS approval steps](apps/workspace/docs/phone.md#if-setup-stops).
 3. Scan the QR code. For an iPhone Home Screen app, add it in Safari and open the icon first. Choose **Get pairing code** on the computer and enter the eight digits on the phone. Look for **Phone paired**.
 
-The computer keeps your files and runs the agent. [Check cellular access](apps/workspace/docs/phone.md#access-over-cellular-data) before you leave. Pair only your own devices. For a teammate, [share a chat](apps/workspace/docs/sharing.md) instead.
+The computer keeps your files and runs the agent. [Check cellular access](apps/workspace/docs/phone.md#access-over-cellular-data) before you leave. Pair only your own devices. If you pair the same phone on two computers in a machine group, you can [link their sign-outs](apps/workspace/docs/phone.md#link-sign-outs). For a teammate, [share a chat](apps/workspace/docs/sharing.md) and open their name to see which roles and groups allow access.
 
 ## Work in tome
 

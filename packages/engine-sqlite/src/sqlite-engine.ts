@@ -187,7 +187,6 @@ export class SqliteDurableEngine implements DurableEngine {
 			ensureSweepTimer: () => this.#ensureSweepTimer(),
 			notifySettled: (id, result) => this.#notifySettled(id, result),
 			activities: Object.create(null),
-			activityChildWaits: new Map(),
 			beforeStartTx: this.#beforeStartTx.bind(this),
 			cancelRunInternal: this.#cancelRunInternal.bind(this),
 			isClosing: () => this.#closing,
@@ -462,6 +461,7 @@ export class SqliteDurableEngine implements DurableEngine {
 				JSON.stringify(res.needsExecution),
 				...claimable.params,
 			);
+			if (local.length !== res.needsExecution.length) return res.status;
 			await Promise.allSettled(local.map((row) => this.waitForRun(row.run_id)));
 		}
 		return "cancelled";
@@ -768,7 +768,6 @@ export class SqliteDurableEngine implements DurableEngine {
 			.finally(() => {
 				clearInterval(heartbeatTimer);
 				this.#active.delete(row.run_id);
-				this.#runHost.activityChildWaits.delete(row.run_id);
 				this.#borrowedSlots.delete(row.run_id);
 				for (const [childId, slot] of this.#borrowedSlots) {
 					if (slot.parentRunId === row.run_id) this.#borrowedSlots.delete(childId);
