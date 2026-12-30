@@ -17,29 +17,26 @@ export async function completedWork(
 	changing: Set<string>,
 	action?: WorktreeRequest,
 ) {
-	const run = await db.getSubagent(id);
-	if (
-		!run ||
-		!/^sub-[a-zA-Z0-9-]+$/.test(id) ||
-		run.checkoutRemoved ||
-		run.branch !== `tome/${id}` ||
-		run.parentChannelId !== channel ||
-		run.parentAgentId !== project ||
-		run.targetAgentId !== project
-	)
-		throw new HttpError(404, "No matching worktree.");
-	if (run.status === "running" || run.status === "waiting_approval")
-		throw new HttpError(409, "Wait for the subagent to finish.");
 	const folder = join(db.workspacesDir, `tree-${id}`);
-	const assignment = await db.sqlite.get<{ folder: string }>(
-		"SELECT folder FROM tome_app_checkouts WHERE channel=?",
-		run.childChannelId,
-	);
-	if (assignment?.folder !== folder || root === folder) throw new HttpError(409, "The checkout changed.");
-	if (changing.has(root) || changing.has(folder)) throw new HttpError(409, "Another repository operation is active.");
-	changing.add(root);
-	changing.add(folder);
-	try {
+	const inspect = async () => {
+		const run = await db.getSubagent(id);
+		if (
+			!run ||
+			!/^sub-[a-zA-Z0-9-]+$/.test(id) ||
+			run.checkoutRemoved ||
+			run.branch !== `tome/${id}` ||
+			run.parentChannelId !== channel ||
+			run.parentAgentId !== project ||
+			run.targetAgentId !== project
+		)
+			throw new HttpError(404, "No matching worktree.");
+		if (run.status === "running" || run.status === "waiting_approval")
+			throw new HttpError(409, "Wait for the subagent to finish.");
+		const assignment = await db.sqlite.get<{ folder: string }>(
+			"SELECT folder FROM tome_app_checkouts WHERE channel=?",
+			run.childChannelId,
+		);
+		if (assignment?.folder !== folder || root === folder) throw new HttpError(409, "The checkout changed.");
 		await validateCheckout(root, folder, run.branch).catch(() => {
 			throw new HttpError(409, "Check the assigned branch and worktree.");
 		});
@@ -53,10 +50,20 @@ export async function completedWork(
 		if (action) await Promise.all([assertIdle(parent), assertIdle(child)]);
 		const snapshot = createHash("sha256").update(base.snapshot).update(tip.snapshot).digest("hex");
 		if (action && action.snapshot !== snapshot) throw new HttpError(409, "Files or commits changed. Inspect again.");
-		const comparison = await compareBranches(parent, base.head, tip.head);
-		const { ancestor, integration } = comparison;
 		const dirty = tip.files.length ? "Commit or save away the subagent’s edits first." : undefined;
 		const sharedReason = shared ? "Another conversation or project uses this worktree." : undefined;
+		const discardBlocked =
+			sharedReason ?? dirty ?? (!action || action.kind === "discard" ? await discardRisk(child) : undefined);
+		if (action?.kind === "discard" && discardBlocked) throw new HttpError(409, discardBlocked);
+		return { run, parent, child, base, tip, shared, snapshot, dirty, sharedReason, discardBlocked };
+	};
+	if (changing.has(root) || changing.has(folder)) throw new HttpError(409, "Another repository operation is active.");
+	changing.add(root);
+	changing.add(folder);
+	try {
+		const { run, parent, child, base, tip, shared, snapshot, dirty, sharedReason, discardBlocked } = await inspect();
+		const comparison = await compareBranches(parent, base.head, tip.head);
+		const { ancestor, integration } = comparison;
 		const blocked =
 			dirty ??
 			(base.files.length
@@ -73,8 +80,6 @@ export async function completedWork(
 				: integration === "conflict"
 					? "Merge conflicts need to be resolved in the subagent worktree."
 					: undefined);
-		const discardBlocked =
-			sharedReason ?? dirty ?? (!action || action.kind === "discard" ? await discardRisk(child) : undefined);
 		if (!action) {
 			const patch = await child.git("diff", ...patchOptions, ancestor, "--");
 			return {
@@ -109,7 +114,14 @@ export async function completedWork(
 			if (sharedReason && action.strategy === "rebase") throw new HttpError(409, sharedReason);
 			await integrate(parent, child, base, tip, comparison, action.strategy ?? "ff-only");
 		} else {
-			if (discardBlocked) throw new HttpError(409, discardBlocked);
+			// Windows cannot remove a shell's working directory. A shell may also save files on exit.
+			const terminals = await Promise.allSettled([
+				computer.closeTerminal(folder),
+				closeChatTerminals(db.dataDir, run.childChannelId, folder),
+			]);
+			if (terminals.some((result) => result.status === "rejected"))
+				console.warn("A terminal could not be closed while discarding its worktree.");
+			await inspect();
 			await parent.git("worktree", "remove", "--", folder);
 			await db.sqlite.run(
 				"UPDATE tome_app_checkouts SET folder='' WHERE channel=? AND folder=?",
@@ -117,12 +129,6 @@ export async function completedWork(
 				folder,
 			);
 			await db.sqlite.run("DELETE FROM tome_app_verification WHERE folder=?", folder);
-			const terminals = await Promise.allSettled([
-				computer.closeTerminal(folder),
-				closeChatTerminals(db.dataDir, run.childChannelId, folder),
-			]);
-			if (terminals.some((result) => result.status === "rejected"))
-				console.warn("A terminal could not be closed after discarding its worktree.");
 		}
 		return { ok: true };
 	} finally {

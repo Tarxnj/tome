@@ -191,6 +191,17 @@ it.skipIf(!terminals.hasNamedTerminals())(
 			await sibling.open("build");
 			const url = `/api/terminals?agentId=${agentId}&channelId=${chat.id}`;
 			expect((await api(url)).data).toEqual(["build", "tasks"]);
+			// Windows locks the working directory while a shell is inside it.
+			for (const scope of [selected, sibling]) {
+				for (const name of await scope.list()) {
+					await scope.send(
+						name,
+						process.platform === "win32" ? "cd .. && echo LEFT_^FOLDER" : "cd .. && echo LEFT_''FOLDER",
+						"Enter",
+					);
+					await expect.poll(() => scope.read(name)).toContain("LEFT_FOLDER");
+				}
+			}
 			await rename(folder, join(dataDir, "moved"));
 			expect((await api(`/api/channels/${chat.id}`, { method: "DELETE" })).status).toBe(200);
 			expect(await selected.list()).toEqual([]);

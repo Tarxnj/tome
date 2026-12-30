@@ -51,6 +51,8 @@ export async function checkoutInUse(db: TomeDb, folder: string, exceptChannel = 
 }
 
 export async function discardRisk(child: ReturnType<typeof commands>) {
+	const lock = await child.git("rev-parse", "--path-format=absolute", "--git-path", "locked");
+	if (existsSync(lock.trimEnd())) return "This worktree is locked. Review it in Terminal before discarding.";
 	const listing = await child
 		.git("ls-files", "--cached", "--others", "--directory", "--no-empty-directory", "--sparse", "-v", "-z")
 		.catch(() => undefined);

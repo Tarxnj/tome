@@ -25,7 +25,7 @@ import {
 import { connectEnvironment } from "../src/node/ssh-environment.ts";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { createConnection, Server } from "node:net";
+import { createConnection, Server, type Socket } from "node:net";
 import * as ssh from "../src/node/ssh-access.ts";
 
 const run = promisify(execFile);
@@ -470,6 +470,21 @@ it("distinguishes missing builds, incompatible bundles and ambiguous worker sele
 	await expect(load()).rejects.toThrow("unexpected artifact path");
 });
 
+async function expectPromptClosed(client: Socket, timeout: number) {
+	await new Promise<void>((resolve, reject) => {
+		const timer = setTimeout(() => reject(new Error("SSH prompt stayed open")), timeout);
+		client.once("close", () => {
+			clearTimeout(timer);
+			resolve();
+		});
+		// An aborted prompt may end with a TCP reset instead of EOF.
+		client.on("error", (error: NodeJS.ErrnoException) => {
+			if (error.code !== "ECONNRESET") reject(error);
+		});
+	});
+	expect(client.bytesRead).toBe(0);
+}
+
 it.skipIf(!posix && !existsSync(workerPath))(
 	"closes unfinished credential prompts as soon as the SSH session is closed",
 	async () => {
@@ -481,9 +496,7 @@ it.skipIf(!posix && !existsSync(workerPath))(
 		const client = createConnection(Number(launch.environment.TOME_SSH_ASKPASS_PORT), "127.0.0.1");
 		try {
 			await once(client, "connect");
-			const closed = once(client, "close", { signal: AbortSignal.timeout(1500) });
-			await launch.close();
-			await closed;
+			await Promise.all([expectPromptClosed(client, 1500), launch.close()]);
 		} finally {
 			client.destroy();
 			await launch.close();
@@ -626,10 +639,8 @@ it.skipIf(!posix && !existsSync(workerPath))(
 		const client = createConnection(Number(launch.environment.TOME_SSH_ASKPASS_PORT), "127.0.0.1");
 		try {
 			await once(client, "connect");
-			const closed = once(client, "close", { signal: AbortSignal.timeout(8200) });
 			client.write("partial");
-			await closed;
-			expect(client.bytesRead).toBe(0);
+			await expectPromptClosed(client, 8200);
 		} finally {
 			client.destroy();
 			await launch.close();

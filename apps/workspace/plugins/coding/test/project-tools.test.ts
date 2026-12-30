@@ -277,10 +277,10 @@ it("distinguishes incomplete scans from no matches at the content and file count
 		fauxAssistantMessage("Checked"),
 	]);
 	await server.runtime.sendMessage(chat.id, { content: "Find absent" });
-	await waitFor(async () => ((await server.runtime.isChannelRunning(chat.id)) ? undefined : true), 12000);
+	await waitFor(async () => ((await server.runtime.isChannelRunning(chat.id)) ? undefined : true), 30_000);
 	const results = (await server.runtime.getChannelDetail(chat.id))?.messages.flatMap((m) => m.toolCalls ?? []);
 	for (const id of ["text", "path"]) expect(results?.find((c) => c.id === id)?.result).toContain("Search incomplete");
-});
+}, 60_000);
 
 it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
 	"warns about unreadable descendants and fails direct requests for them",

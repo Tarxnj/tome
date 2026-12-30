@@ -515,29 +515,60 @@ it("shows both sides when a new untracked file replaces a staged deletion at the
 	expect(await readFile(file, "utf8")).toBe("replacement\n");
 });
 
-it.skipIf(!hasNamedTerminals())("retires persistent terminals only for a successfully discarded checkout", async () => {
+it("keeps locked checkouts open and rechecks ignored files written as a terminal closes", async () => {
 	const fixture = await setup();
-	const { server, chat, root, init, commit } = fixture;
+	const { server, git, init, commit } = fixture;
 	init();
+	await writeFile(join(fixture.root, ".gitignore"), "autosave\n");
+	git("add", ".gitignore");
 	commit();
-	const { id, child, tree, inspect, act } = await writer(fixture, "sub-terminal");
+	const { id, tree, inspect, act } = await writer(fixture, "sub-cleanup");
 	await server.db.updateSubagent(id, { status: "completed" });
-	const parent = chatTerminals(server.db.dataDir, chat.id, root);
-	const assigned = chatTerminals(server.db.dataDir, child.id, tree.folder);
+	const { snapshot } = (await inspect()).data;
+	const close = vi.spyOn(server.computer, "closeTerminal");
 	try {
-		await parent.open("preview");
-		await assigned.open("preview");
-		await assigned.open("tasks");
-		const review = (await inspect()).data;
-		expect((await act("discard", "0".repeat(64))).status).toBe(409);
-		expect(await assigned.list()).toHaveLength(2);
-		expect((await act("discard", review.snapshot)).status).toBe(200);
-		expect(await assigned.list()).toEqual([]);
-		expect(await parent.list()).toEqual(["preview"]);
+		git("worktree", "lock", tree.folder);
+		expect((await inspect()).data.discardBlocked).toMatch(/locked/);
+		expect((await act("discard", snapshot)).status).toBe(409);
+		expect(close).not.toHaveBeenCalled();
+		git("worktree", "unlock", tree.folder);
+		const draft = join(tree.folder, "autosave");
+		close.mockImplementationOnce(async () => writeFile(draft, "unsaved work"));
+		expect((await act("discard", snapshot)).status).toBe(409);
+		expect(await readFile(draft, "utf8")).toBe("unsaved work");
+		expect((await inspect()).data.discardBlocked).toMatch(/ignored/);
 	} finally {
-		for (const sessions of [assigned, parent]) for (const name of await sessions.list()) await sessions.close(name);
+		close.mockRestore();
 	}
 });
+
+it.skipIf(!hasNamedTerminals())(
+	"retires only the approved checkout’s persistent terminals before removal",
+	async () => {
+		const fixture = await setup();
+		const { server, chat, root, init, commit } = fixture;
+		init();
+		commit();
+		const { id, child, tree, inspect, act } = await writer(fixture, "sub-terminal");
+		await server.db.updateSubagent(id, { status: "completed" });
+		const parent = chatTerminals(server.db.dataDir, chat.id, root);
+		const assigned = chatTerminals(server.db.dataDir, child.id, tree.folder);
+		try {
+			await parent.open("preview");
+			await assigned.open("preview");
+			await assigned.open("tasks");
+			const review = (await inspect()).data;
+			expect((await act("discard", "0".repeat(64))).status).toBe(409);
+			expect(await assigned.list()).toHaveLength(2);
+			expect((await act("discard", review.snapshot)).status).toBe(200);
+			expect(await assigned.list()).toEqual([]);
+			expect(await parent.list()).toEqual(["preview"]);
+		} finally {
+			for (const sessions of [assigned, parent])
+				for (const name of await sessions.list()) await sessions.close(name);
+		}
+	},
+);
 
 it.each(["assume-unchanged", "skip-worktree"])(
 	"keeps local edits hidden by %s even if added after discard review",

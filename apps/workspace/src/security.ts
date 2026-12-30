@@ -80,6 +80,18 @@ function nativePath(path: string): string {
 	return process.platform === "win32" ? realpathSync.native(path) : path;
 }
 
+// Reuse only the parent resolved in this check. An entry may become a link
+// between two results of the same file search, so inspect the leaf each time.
+function resolveDataEntry(path: string, canonicalData: string | null) {
+	const absolute = resolve(path);
+	if (dirname(absolute) === canonicalData) {
+		const entry = lstatSync(absolute, { throwIfNoEntry: false });
+		if (!entry) return absolute;
+		if (!entry.isSymbolicLink()) return nativePath(absolute);
+	}
+	return resolveCanonicalPath(absolute);
+}
+
 // Lock files, the database and the key can all be opened independently.
 export function resolveDataDirectory(directory: string): string {
 	const path = resolveCanonicalPath(directory);
@@ -156,8 +168,7 @@ export function assertWithinWorkspace(
 			}
 		}
 		for (const blocked of blockedRoots) {
-			const canonicalBlocked = resolveCanonicalPath(blocked);
-			if (isPathInside(canonicalTarget, canonicalBlocked)) {
+			if (isPathInside(canonicalTarget, resolveDataEntry(blocked, canonicalData))) {
 				throw new Error("Access to the internal data directory is forbidden.");
 			}
 		}
@@ -200,8 +211,7 @@ export function assertSafeWorkspaceDir(
 		throw new Error("Workspace directory cannot be inside the app's internal data directory.");
 	}
 	for (const blocked of blockedRoots) {
-		const canonicalBlocked = resolveCanonicalPath(blocked);
-		if (isPathInside(canonical, canonicalBlocked)) {
+		if (isPathInside(canonical, resolveDataEntry(blocked, canonicalDataDir))) {
 			throw new Error("Workspace directory cannot be inside the app's internal data directory.");
 		}
 	}

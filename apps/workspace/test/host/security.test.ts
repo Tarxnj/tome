@@ -97,6 +97,23 @@ describe("SecretBox", () => {
 });
 
 describe("Workspace path jail", () => {
+	it("rechecks protected entries when a directory link appears during a search", () => {
+		const dataDir = makeTmp();
+		const workspacesDir = join(dataDir, "workspaces");
+		const project = join(workspacesDir, "project");
+		const downloads = join(project, "downloads");
+		const blocked = join(dataDir, "backups");
+		mkdirSync(downloads, { recursive: true });
+		const file = () => assertWithinWorkspace(project, "downloads/file", [blocked], { dataDir, workspacesDir });
+		expect(file()).toBe(join(downloads, "file"));
+		symlinkSync(downloads, blocked, "junction");
+		expect(file).toThrow(/forbidden/);
+		expect(() => assertSafeWorkspaceDir(downloads, dataDir, [blocked])).toThrow(/internal data directory/);
+		fs.unlinkSync(blocked);
+		mkdirSync(blocked);
+		expect(file()).toBe(join(downloads, "file"));
+	});
+
 	it("allows paths inside workspace and blocks traversal, symlinks, dangling symlinks, and blocked roots", () => {
 		const root = makeTmp();
 		const workspace = join(root, "ws");

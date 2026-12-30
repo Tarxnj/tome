@@ -73,7 +73,7 @@ export async function startServer(
 		return { status: res.status, data: (text ? JSON.parse(text) : null) as T };
 	};
 
-	return { server, faux, api, dataDir };
+	return { server, faux, api, dataDir: server.db.dataDir };
 }
 
 export function openEventsWs(server: TomeServerInstance): Promise<{ ws: WebSocket; events: ServerEvent[] }> {
