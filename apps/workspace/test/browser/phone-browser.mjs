@@ -67,17 +67,18 @@ try {
 	const grant = join(dir, "host.json");
 	const gateway = `https://localhost:${relay.control}`;
 	const invitation = inviteHost(dir, origin, gateway);
+	const phone = {
+		origin,
+		port: 0,
+		tunnel: { file: grant, gateway, ca: await readFile(cert) },
+		sharing: true,
+		tls: { cert: await readFile(cert), key: await readFile(key) },
+	};
 	host = await createTomeServer({
 		dataDir: join(dir, "workspace"),
 		port: 0,
 		webDistDir,
-		phone: {
-			origin,
-			port: 0,
-			tunnel: { file: grant, gateway, ca: await readFile(cert) },
-			sharing: true,
-			tls: { cert: await readFile(cert), key: await readFile(key) },
-		},
+		phone,
 		appExtensions: [
 			{
 				name: "reports",
@@ -161,6 +162,18 @@ try {
 	await desktop.getByRole("button", { name: "Connect tunnel" }).click();
 	await desktop.getByText("Tunnel connected", { exact: true }).waitFor({ timeout: 10000 });
 	if (!useWebKit) {
+		const second = await createTomeServer({ dataDir: join(dir, "other"), port: 0, webDistDir, phone });
+		const other = await browser.newPage();
+		try {
+			await visitPage(other, `${second.url}/settings/devices`);
+			await other.getByText("Tunnel address in use", { exact: true }).waitFor({ timeout: 10_000 });
+			await other.getByRole("status").filter({ hasText: "Another copy of tome is connected." }).waitFor();
+			assert.equal(await other.getByRole("button", { name: "Get pairing code" }).count(), 0);
+			await desktop.getByText("Tunnel connected", { exact: true }).waitFor();
+		} finally {
+			await other.close();
+			await second.close();
+		}
 		const { port, control } = relay;
 		await relay.close();
 		const retry = desktop.getByRole("button", { name: "Reconnect now" });

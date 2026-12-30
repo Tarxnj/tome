@@ -719,13 +719,20 @@ test.skipIf(windows)(
 		const viewer = await session.connect("test");
 		try {
 			await session.send("test", 'python3 -c \'print("x"*16*1024*1024); print("END_"+"flood")\'', "Enter");
-			await expect.poll(() => session.read("test", 2), { timeout: 6500 }).toContain("END_flood");
+			// Wait for the producer, not a minimum PTY throughput on the test machine.
+			await expect
+				.poll(async () => (await session.read("test", 2)).includes("END_flood"), {
+					timeout: 30_000,
+					interval: 200,
+				})
+				.toBe(true);
 			let read = viewer.offset;
 			for await (const bytes of viewer.output) read += bytes.byteLength;
 			viewer.resize(110, 40);
 			await expect(viewer.write(Buffer.from("hello"))).rejects.toThrow("disconnected");
 			const latest = await session.observe("test", { instance: viewer.instance, offset: read });
 			expect(latest.skipped).toBeGreaterThan(0);
+			expect(latest.cursor.offset).toBeGreaterThanOrEqual(16 * 1024 * 1024);
 			expect(latest.text).toContain("END_flood");
 			const replay = await session.connect("test", latest.cursor);
 			try {
@@ -740,7 +747,7 @@ test.skipIf(windows)(
 			await session.close("test");
 		}
 	},
-	15000,
+	45_000,
 );
 
 test.each(["consume", "disconnect"])(

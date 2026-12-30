@@ -127,6 +127,45 @@ it("keeps a sign-out after a restart, checks before reconnect, and closes other 
 	expect(await a2.links.list()).toEqual([]);
 });
 
+it.for(["reconcile", "verify", "peer"] as const)(
+	"finishes a pending sign-out after restoring an older session record with %s recovery first",
+	async (first, { onTestFinished }) => {
+		const { open, down } = await network(onTestFinished);
+		const a = await open(desk);
+		const b = await open(mini);
+		const invite = await a.links.offer("mine", mini, "Tablet");
+		await b.links.accept("mine", desk, invite.id);
+		down.add(mini.id);
+		expect(await a.links.revoke("mine")).toEqual({ pending: 1 });
+		// Simulate a partial recovery of the local session table. The sign-out log is newer.
+		await a.db.run("INSERT INTO clients VALUES ('mine')");
+		const resumed = await open(desk);
+		down.clear();
+		if (first === "peer") expect(await b.links.revoke("mine")).toEqual({ pending: 0 });
+		if (first === "verify") expect(await resumed.links.verify("mine")).toBe(false);
+		expect(await resumed.links.reconcile()).toEqual({ pending: 0 });
+		expect(resumed.sockets.signal.aborted).toBe(true);
+		expect(await resumed.active()).toBe(false);
+		expect(await resumed.links.verify("theirs")).toBe(true);
+		expect(await b.active()).toBe(false);
+		expect(await b.links.verify("theirs")).toBe(true);
+	},
+);
+
+it("disconnects without contacting the peer if a stored link is incomplete", async ({ onTestFinished }) => {
+	const { open, sent } = await network(onTestFinished);
+	const a = await open(desk);
+	const b = await open(mini);
+	const invite = await a.links.offer("mine", mini, "Phone");
+	await b.links.accept("mine", desk, invite.id);
+	await a.db.run("UPDATE signout SET binding=NULL");
+	const before = sent.length;
+	expect(await a.links.reconcile()).toEqual({ pending: 1 });
+	expect(a.sockets.signal.aborted).toBe(true);
+	expect(a.other.signal.aborted).toBe(false);
+	expect(sent).toHaveLength(before);
+});
+
 it("retries a lost confirmation and an unacknowledged sign-out after restart", async ({ onTestFinished }) => {
 	const { open, drop } = await network(onTestFinished);
 	const a = await open(desk),

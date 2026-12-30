@@ -262,6 +262,9 @@ export default {
 	"Reply to accessible chats": "In zugänglichen Chats antworten",
 	"Reply to this chat": "In diesem Chat antworten",
 	"Request Tailscale access on the host.": "Fordere auf dem Host Tailscale-Zugriff an.",
+	"Tunnel address in use": "Tunneladresse belegt",
+	"Another copy of tome is connected. Retrying automatically. To run both, give this computer its own address and invitation.":
+		"Eine andere Instanz von tome ist verbunden. Wir versuchen es automatisch erneut. Damit beide gleichzeitig laufen können, benötigt dieser Computer eine eigene Adresse und Einladung.",
 	"Retrying automatically. Check that the gateway is online and the host registration is active.":
 		"Automatischer Neuversuch. Prüfe, ob das Gateway online und die Hostregistrierung aktiv ist.",
 	"Review transfer": "Übertragung prüfen",

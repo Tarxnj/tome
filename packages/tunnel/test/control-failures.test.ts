@@ -177,6 +177,52 @@ it("terminates the control channel after the heartbeat expires", () => {
 	}
 });
 
+it("backs off a busy address, honors the server delay and resets only after a stable connection", () => {
+	vi.useFakeTimers({ now: Date.UTC(2026, 1, 1) });
+	vi.spyOn(Math, "random").mockReturnValue(0);
+	const link = connectRelay({ grant, port: 8080 });
+	function current() {
+		const ws = pending.at(-1);
+		if (!ws) throw new Error("Missing control socket");
+		return ws;
+	}
+	function expectRetryAfter(delay: number) {
+		const before = pending.length;
+		vi.advanceTimersByTime(delay - 1);
+		expect(pending).toHaveLength(before);
+		vi.advanceTimersByTime(1);
+		expect(pending).toHaveLength(before + 1);
+	}
+	try {
+		for (const [code, hint, wait] of [
+			[409, undefined, 15000],
+			[409, "72", 72000],
+			[409, "invalid", 60000],
+			[429, "9".repeat(400), 3600000],
+			[503, "date", 45000],
+		] as const) {
+			const ws = current();
+			const header = hint === "date" ? new Date(Date.now() + wait).toUTCString() : hint;
+			ws.emit("unexpected-response", {}, { statusCode: code, headers: { "retry-after": header } });
+			expect("terminate" in ws && ws.terminate).toHaveBeenCalledOnce();
+			ws.emit("close");
+			expect(link.addressInUse).toBe(code === 409);
+			expectRetryAfter(wait);
+		}
+		current().emit("open");
+		expect(link.addressInUse).toBe(false);
+		current().emit("close");
+		expectRetryAfter(24000);
+		current().emit("open");
+		vi.advanceTimersByTime(30000);
+		current().emit("close");
+		expectRetryAfter(1000);
+	} finally {
+		link.close();
+		vi.useRealTimers();
+	}
+});
+
 it("ends pending streams when their control channel disconnects", () => {
 	const link = connectRelay({ grant, port: 8080 });
 	try {

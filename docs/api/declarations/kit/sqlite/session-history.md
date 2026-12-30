@@ -8,7 +8,7 @@ Source: [`packages/kit/src/sqlite/session-history.ts`](../../../../../packages/k
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/sqlite/session-history.ts#L50).
+[Source declaration](../../../../../packages/kit/src/sqlite/session-history.ts#L51).
 
 ```ts
 export interface SessionHistory<T> {
@@ -32,13 +32,13 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `read` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L51) |
-| `get` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L52) |
-| `append` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L54) |
-| `resolve` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L56) |
-| `bundle` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L57) |
-| `exchange` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L59) |
-| `synchronize` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L61) |
+| `read` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L52) |
+| `get` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L53) |
+| `append` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L55) |
+| `resolve` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L57) |
+| `bundle` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L58) |
+| `exchange` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L60) |
+| `synchronize` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L62) |
 
 Referenced declarations: [`SessionHistoryBundle`](session-history.md#symbol-sessionhistorybundle), [`SessionHistoryCommit`](session-history.md#symbol-sessionhistorycommit), [`SessionHistoryCommitId`](session-history.md#symbol-sessionhistorycommitid), [`SessionHistoryEdit`](session-history.md#symbol-sessionhistoryedit), [`SessionHistoryResolution`](session-history.md#symbol-sessionhistoryresolution), [`SessionHistoryState`](session-history.md#symbol-sessionhistorystate).
 
@@ -46,7 +46,7 @@ Referenced declarations: [`SessionHistoryBundle`](session-history.md#symbol-sess
 
 Kind: type.
 
-[Source declaration](../../../../../packages/kit/src/sqlite/session-history.ts#L22).
+[Source declaration](../../../../../packages/kit/src/sqlite/session-history.ts#L23).
 
 ```ts
 export type SessionHistoryBundle<T> = {
@@ -62,7 +62,7 @@ Referenced declarations: [`SessionHistoryCommit`](session-history.md#symbol-sess
 
 Kind: class.
 
-[Source declaration](../../../../../packages/kit/src/sqlite/session-history.ts#L77).
+[Source declaration](../../../../../packages/kit/src/sqlite/session-history.ts#L78).
 
 ```ts
 export declare class SessionHistoryCollision extends Error {
@@ -77,8 +77,8 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `id` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L78) |
-| `constructor` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L79) |
+| `id` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L79) |
+| `constructor` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L80) |
 
 Referenced declarations: [`SessionHistoryCommitId`](session-history.md#symbol-sessionhistorycommitid).
 
@@ -86,7 +86,7 @@ Referenced declarations: [`SessionHistoryCommitId`](session-history.md#symbol-se
 
 Kind: type.
 
-[Source declaration](../../../../../packages/kit/src/sqlite/session-history.ts#L10).
+[Source declaration](../../../../../packages/kit/src/sqlite/session-history.ts#L11).
 
 ```ts
 export type SessionHistoryCommit<T> = {
@@ -105,7 +105,7 @@ Referenced declarations: [`SessionHistoryCommitId`](session-history.md#symbol-se
 
 Kind: type.
 
-[Source declaration](../../../../../packages/kit/src/sqlite/session-history.ts#L9).
+[Source declaration](../../../../../packages/kit/src/sqlite/session-history.ts#L10).
 
 ```ts
 export type SessionHistoryCommitId = string & {
@@ -119,7 +119,7 @@ Referenced declarations: [`commitId`](session-history.md#symbol-commitid).
 
 Kind: class.
 
-[Source declaration](../../../../../packages/kit/src/sqlite/session-history.ts#L68).
+[Source declaration](../../../../../packages/kit/src/sqlite/session-history.ts#L69).
 
 ```ts
 export declare class SessionHistoryConflict extends Error {
@@ -134,8 +134,8 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `heads` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L69) |
-| `constructor` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L70) |
+| `heads` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L70) |
+| `constructor` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L71) |
 
 Referenced declarations: [`SessionHistoryCommitId`](session-history.md#symbol-sessionhistorycommitid).
 
@@ -143,7 +143,7 @@ Referenced declarations: [`SessionHistoryCommitId`](session-history.md#symbol-se
 
 Kind: type.
 
-[Source declaration](../../../../../packages/kit/src/sqlite/session-history.ts#L27).
+[Source declaration](../../../../../packages/kit/src/sqlite/session-history.ts#L28).
 
 ```ts
 export type SessionHistoryEdit<T> = {
@@ -159,7 +159,7 @@ Referenced declarations: [`SessionHistoryCommitId`](session-history.md#symbol-se
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/sqlite/session-history.ts#L36).
+[Source declaration](../../../../../packages/kit/src/sqlite/session-history.ts#L37).
 
 ```ts
 export interface SessionHistoryOptions<S extends TSchema> {
@@ -184,13 +184,13 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `session` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L38) |
-| `replica` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L40) |
-| `value` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L41) |
-| `validate` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L43) |
-| `authorize` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L45) |
-| `maxCommits` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L47) |
-| `maxBytes` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L48) |
+| `session` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L39) |
+| `replica` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L41) |
+| `value` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L42) |
+| `validate` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L44) |
+| `authorize` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L46) |
+| `maxCommits` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L48) |
+| `maxBytes` | [Source](../../../../../packages/kit/src/sqlite/session-history.ts#L49) |
 
 Referenced declarations: [`SqliteExecutor`](database.md#symbol-sqliteexecutor).
 
@@ -198,7 +198,7 @@ Referenced declarations: [`SqliteExecutor`](database.md#symbol-sqliteexecutor).
 
 Kind: type.
 
-[Source declaration](../../../../../packages/kit/src/sqlite/session-history.ts#L32).
+[Source declaration](../../../../../packages/kit/src/sqlite/session-history.ts#L33).
 
 ```ts
 export type SessionHistoryResolution<T> = {
@@ -219,7 +219,7 @@ Referenced declarations: [`SessionHistoryCommitId`](session-history.md#symbol-se
 
 Kind: type.
 
-[Source declaration](../../../../../packages/kit/src/sqlite/session-history.ts#L18).
+[Source declaration](../../../../../packages/kit/src/sqlite/session-history.ts#L19).
 
 ```ts
 export type SessionHistoryState<T> = {
@@ -239,7 +239,7 @@ Referenced declarations: [`SessionHistoryCommit`](session-history.md#symbol-sess
 
 Kind: value.
 
-[Source declaration](../../../../../packages/kit/src/sqlite/session-history.ts#L7).
+[Source declaration](../../../../../packages/kit/src/sqlite/session-history.ts#L8).
 
 ```ts
 declare const commitId: unique symbol;
@@ -249,7 +249,7 @@ declare const commitId: unique symbol;
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/sqlite/session-history.ts#L146).
+[Source declaration](../../../../../packages/kit/src/sqlite/session-history.ts#L145).
 
 ```ts
 export declare function openSessionHistory<S extends TSchema>(db: SqliteDatabase, options: SessionHistoryOptions<S>): Promise<SessionHistory<Static<S>>>;

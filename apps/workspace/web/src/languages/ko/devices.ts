@@ -258,6 +258,9 @@ export default {
 	"Reply to accessible chats": "접근 가능한 채팅에 답장",
 	"Reply to this chat": "이 채팅에 답장",
 	"Request Tailscale access on the host.": "호스트에서 Tailscale 접근을 요청하세요.",
+	"Tunnel address in use": "터널 주소 사용 중",
+	"Another copy of tome is connected. Retrying automatically. To run both, give this computer its own address and invitation.":
+		"다른 tome이 이미 연결되어 있습니다. 자동으로 다시 시도합니다. 둘 다 사용하려면 이 컴퓨터에 별도의 주소와 초대를 지정하세요.",
 	"Retrying automatically. Check that the gateway is online and the host registration is active.":
 		"자동으로 다시 시도합니다. 게이트웨이가 온라인이고 호스트 등록이 유효한지 확인하세요.",
 	"Review transfer": "전송 검토",

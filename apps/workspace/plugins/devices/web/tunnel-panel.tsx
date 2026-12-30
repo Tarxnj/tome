@@ -77,11 +77,15 @@ export function TunnelPanel({ settings, refresh }: { settings: TunnelSettings; r
 				) : (
 					<div className="space-y-3">
 						<p className="text-sm text-muted-foreground" role="status">
-							{settings.status === "connecting"
-								? t("Opening a connection…")
-								: t(
-										"Retrying automatically. Check that the gateway is online and the host registration is active.",
-									)}
+							{settings.addressInUse
+								? t(
+										"Another copy of tome is connected. Retrying automatically. To run both, give this computer its own address and invitation.",
+									)
+								: settings.status === "connecting"
+									? t("Opening a connection…")
+									: t(
+											"Retrying automatically. Check that the gateway is online and the host registration is active.",
+										)}
 						</p>
 						<Button
 							variant="outline"

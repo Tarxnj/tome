@@ -3,7 +3,7 @@ import { createServer as createTls } from "node:tls";
 import { createServer as createTcp, type Server, type Socket } from "node:net";
 import { once } from "node:events";
 import { WebSocketServer, type WebSocket } from "ws";
-import { bridge, hostname } from "./transport.ts";
+import { bridge, heartbeatMs, hostname } from "./transport.ts";
 import { readFileSync } from "node:fs";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { routeMachines } from "./network.ts";
@@ -151,7 +151,15 @@ export async function serveRelay(options: RelayOptions): Promise<RelayServer> {
 		}
 		const id = request.url?.match(/^\/stream\/([a-f0-9-]{36})$/)?.[1];
 		const client = id && existing?.pending.has(id) ? existing.connections.get(id) : undefined;
-		if (!client && (request.url !== "/host" || existing)) {
+		if (request.url === "/host" && existing) {
+			// Only a verified host may learn that its address is already occupied.
+			socket.end(
+				`HTTP/1.1 409 Conflict\r\nRetry-After: ${heartbeatMs / 1000}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`,
+				() => socket.destroy(),
+			);
+			return;
+		}
+		if (!client && request.url !== "/host") {
 			socket.destroy();
 			return;
 		}
@@ -207,7 +215,7 @@ export async function serveRelay(options: RelayOptions): Promise<RelayServer> {
 			}
 		}
 	}
-	const timer = setInterval(() => refresh(true), 15000);
+	const timer = setInterval(() => refresh(true), heartbeatMs);
 	return {
 		port,
 		control,

@@ -37,6 +37,9 @@ async function inspect() {
 	const release = selectedRelease(paths);
 	const app = join(release, "apps/workspace");
 	assert.ok(installedAt(paths, app));
+	for (const asset of ["index.html", "guest.html", "offline.js", "phone-worker.js"]) {
+		assert.ok(lstatSync(join(app, "web/dist", asset)).size > 0, `Missing workspace asset ${asset}`);
+	}
 	assert.equal(git("-C", release, "rev-parse", "HEAD"), git("-C", checkout, "rev-parse", "HEAD"));
 	if (desktop) {
 		assert.ok(existsSync(paths.menu) && existsSync(paths.desktop));

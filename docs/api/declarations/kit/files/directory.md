@@ -8,7 +8,7 @@ Source: [`packages/kit/src/files/directory.ts`](../../../../../packages/kit/src/
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/files/directory.ts#L9).
+[Source declaration](../../../../../packages/kit/src/files/directory.ts#L10).
 
 ```ts
 export interface DirectoryEntry {
@@ -26,16 +26,16 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `path` | [Source](../../../../../packages/kit/src/files/directory.ts#L11) |
-| `kind` | [Source](../../../../../packages/kit/src/files/directory.ts#L12) |
-| `revision` | [Source](../../../../../packages/kit/src/files/directory.ts#L13) |
-| `bytes` | [Source](../../../../../packages/kit/src/files/directory.ts#L14) |
+| `path` | [Source](../../../../../packages/kit/src/files/directory.ts#L12) |
+| `kind` | [Source](../../../../../packages/kit/src/files/directory.ts#L13) |
+| `revision` | [Source](../../../../../packages/kit/src/files/directory.ts#L14) |
+| `bytes` | [Source](../../../../../packages/kit/src/files/directory.ts#L15) |
 
 ## Symbol `DirectoryScanOptions`
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/files/directory.ts#L23).
+[Source declaration](../../../../../packages/kit/src/files/directory.ts#L24).
 
 ```ts
 export interface DirectoryScanOptions {
@@ -51,15 +51,15 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `recursive` | [Source](../../../../../packages/kit/src/files/directory.ts#L24) |
-| `maxEntries` | [Source](../../../../../packages/kit/src/files/directory.ts#L25) |
-| `signal` | [Source](../../../../../packages/kit/src/files/directory.ts#L26) |
+| `recursive` | [Source](../../../../../packages/kit/src/files/directory.ts#L25) |
+| `maxEntries` | [Source](../../../../../packages/kit/src/files/directory.ts#L26) |
+| `signal` | [Source](../../../../../packages/kit/src/files/directory.ts#L27) |
 
 ## Symbol `DirectorySnapshot`
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/files/directory.ts#L17).
+[Source declaration](../../../../../packages/kit/src/files/directory.ts#L18).
 
 ```ts
 export interface DirectorySnapshot {
@@ -75,9 +75,9 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `recursive` | [Source](../../../../../packages/kit/src/files/directory.ts#L18) |
-| `revision` | [Source](../../../../../packages/kit/src/files/directory.ts#L19) |
-| `entries` | [Source](../../../../../packages/kit/src/files/directory.ts#L20) |
+| `recursive` | [Source](../../../../../packages/kit/src/files/directory.ts#L19) |
+| `revision` | [Source](../../../../../packages/kit/src/files/directory.ts#L20) |
+| `entries` | [Source](../../../../../packages/kit/src/files/directory.ts#L21) |
 
 Referenced declarations: [`DirectoryEntry`](directory.md#symbol-directoryentry).
 
@@ -85,7 +85,7 @@ Referenced declarations: [`DirectoryEntry`](directory.md#symbol-directoryentry).
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/files/directory.ts#L28).
+[Source declaration](../../../../../packages/kit/src/files/directory.ts#L29).
 
 ```ts
 export interface DirectoryWatchOptions extends Omit<DirectoryScanOptions, "signal">, Omit<FileWatchOptions, "onChange" | "maxPaths"> {
@@ -100,7 +100,7 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `pollIntervalMs` | [Source](../../../../../packages/kit/src/files/directory.ts#L32) |
+| `pollIntervalMs` | [Source](../../../../../packages/kit/src/files/directory.ts#L33) |
 
 Referenced declarations: [`DirectoryScanOptions`](directory.md#symbol-directoryscanoptions), [`FileWatchOptions`](watch.md#symbol-filewatchoptions).
 
@@ -108,7 +108,7 @@ Referenced declarations: [`DirectoryScanOptions`](directory.md#symbol-directorys
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/files/directory.ts#L101).
+[Source declaration](../../../../../packages/kit/src/files/directory.ts#L102).
 
 ```ts
 export declare function scanDirectory(root: string, options?: DirectoryScanOptions): Promise<DirectorySnapshot>;
@@ -120,7 +120,7 @@ Referenced declarations: [`DirectoryScanOptions`](directory.md#symbol-directorys
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/files/directory.ts#L106).
+[Source declaration](../../../../../packages/kit/src/files/directory.ts#L107).
 
 ```ts
 export declare function verifyDirectory(root: string, snapshot: DirectorySnapshot, options?: Omit<DirectoryScanOptions, "recursive">): Promise<boolean>;
@@ -132,7 +132,7 @@ Referenced declarations: [`DirectoryScanOptions`](directory.md#symbol-directorys
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/files/directory.ts#L115).
+[Source declaration](../../../../../packages/kit/src/files/directory.ts#L116).
 
 ```ts
 export declare function watchDirectory(root: string, options: DirectoryWatchOptions): ResourceView<DirectorySnapshot>;

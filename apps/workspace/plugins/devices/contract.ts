@@ -80,6 +80,7 @@ export const TunnelSettingsSchema = Type.Object({
 	machines: Type.Optional(Type.Boolean()),
 	gateway: Type.String(),
 	status: Type.Enum(["invitation", "connecting", "connected", "reconnecting"]),
+	addressInUse: Type.Optional(Type.Boolean()),
 	certificateExpiresAt: Type.Optional(Type.String()),
 });
 export type TunnelSettings = Static<typeof TunnelSettingsSchema>;

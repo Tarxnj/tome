@@ -314,6 +314,30 @@ it("interrupts event setup when the handler is detached before its listener reso
 	}
 });
 
+it("does not revoke the connection twice when detaching a failed source cancels its request", async () => {
+	const request = new AbortController();
+	const detach = vi.fn(() => request.abort());
+	const receive = vi.fn();
+	const revoke = vi.fn();
+	const attached = Promise.withResolvers<(value: number) => void>();
+	const bound = stream((emit) => {
+		attached.resolve(emit);
+		return detach;
+	}).bind(null, null, vi.fn(), revoke);
+	try {
+		await bound.listen?.(sample, receive, request.signal);
+		const emit = await attached.promise;
+		emit(-1);
+		emit(1);
+		await nextTurn();
+	} finally {
+		await bound.close();
+	}
+	expect(detach).toHaveBeenCalledOnce();
+	expect(receive).not.toHaveBeenCalled();
+	expect(revoke).not.toHaveBeenCalled();
+});
+
 it("rejects an event source that fails while its final permission check is pending", async () => {
 	const checking = Promise.withResolvers<void>();
 	const allowed = Promise.withResolvers<boolean>();

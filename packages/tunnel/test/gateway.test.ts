@@ -40,8 +40,8 @@ async function gateway(passthrough?: string) {
 			req.end();
 		});
 	}
-	const open = async (headers: Record<string, string>) => {
-		const socket = new WebSocket(`wss://localhost:${relay.control}/host`, {
+	const open = async (headers: Record<string, string>, path = "/host") => {
+		const socket = new WebSocket(`wss://localhost:${relay.control}${path}`, {
 			...tls,
 			headers,
 			handshakeTimeout: 2500,
@@ -89,7 +89,8 @@ it("rejects duplicate and untrusted hosts and rechecks access during replacement
 		await expect(open(invalid)).rejects.toThrow();
 	}
 	const first = await open(headers);
-	await expect(open(headers)).rejects.toThrow();
+	await expect(open(headers, "/stream/00000000-0000-0000-0000-000000000000")).rejects.toThrow();
+	await expect(open(headers)).rejects.toThrow(/409/);
 	const replaced = once(first, "close");
 	revokeHost(config.dir, origin);
 	const next = await open(authorize("next"));

@@ -29,6 +29,8 @@ Kind: interface.
 ```ts
 export interface RelayConnection {
 	readonly status: "connecting" | "connected" | "reconnecting" | "closed";
+	/** The gateway confirmed a second connection to this address. */
+	readonly addressInUse?: boolean;
 	close(): void;
 }
 ```
@@ -40,7 +42,8 @@ Private members are omitted. Public and protected declarations retain their Type
 | Member | Declaration |
 | --- | --- |
 | `status` | [Source](../../../../packages/tunnel/src/host.ts#L123) |
-| `close` | [Source](../../../../packages/tunnel/src/host.ts#L124) |
+| `addressInUse` | [Source](../../../../packages/tunnel/src/host.ts#L125) |
+| `close` | [Source](../../../../packages/tunnel/src/host.ts#L126) |
 
 ## Symbol `RelayConnectionOptions`
 
@@ -86,7 +89,7 @@ Referenced declarations: [`Grant`](host.md#symbol-grant).
 
 Kind: function.
 
-[Source declaration](../../../../packages/tunnel/src/host.ts#L127).
+[Source declaration](../../../../packages/tunnel/src/host.ts#L136).
 
 ```ts
 export declare function connectRelay({ grant, port, ca }: RelayConnectionOptions): RelayConnection;

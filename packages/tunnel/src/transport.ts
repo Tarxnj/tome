@@ -1,6 +1,8 @@
 import type { Socket } from "node:net";
 import { createWebSocketStream, type WebSocket } from "ws";
 
+export const heartbeatMs = 15_000;
+
 export function bridge(socket: Socket, web: WebSocket) {
 	const stream = createWebSocketStream(web);
 	const close = () => {

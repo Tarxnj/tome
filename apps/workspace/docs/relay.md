@@ -49,6 +49,8 @@ tome
 2. Paste the invitation into **Tunnel invitation** and choose **Connect tunnel**. Keep the link out of chat and screenshots. The host checks both addresses and saves its private grant in `<data-dir>/tunnel.json`. Keep the same environment on subsequent starts.
 3. Wait for **Tunnel connected**. Check the certificate expiry. Open the workspace address over a different network to verify public reachability. Then use **Get pairing code** to sign in a phone you own.
 
+If you see **Tunnel address in use**, another copy of tome is already connected for this address. That copy keeps serving requests. Stop it and choose **Reconnect now** here to switch computers. To use both computers at once, give each a separate hostname, invitation and grant file. In host TLS mode each computer also needs a matching certificate. A busy tunnel cannot issue a phone pairing code.
+
 The host retries automatically. **Reconnect now** restarts that connection with the saved grant. If the operator revoked it, stop the host, move the old grant to a private location outside the data folder and request a new invitation. The public address and certificate still need to work. A successful gateway connection alone cannot check them.
 
 ### Connect from a terminal
@@ -105,7 +107,7 @@ The file supplies the HTTPS origin. Leave `TOME_PHONE_ORIGIN` and the named tunn
 
 1. In a fresh browser, check that the address requires pairing. A disconnected host returns HTTP 503.
 2. Pair the phone, start a chat and check live updates. Switch to cellular data and reopen the address. The host and gateway must both stay online.
-3. Restart the gateway. The host retries automatically, with delays from one to thirty seconds. The browser may need a reload. Revoke the device and verify that it needs a new pairing code.
+3. Restart the gateway. An ordinary disconnect triggers [automatic retries](../../../packages/tunnel/README.md#reconnection) every one to 30 seconds. An occupied address or a delay requested by the gateway can take longer. The browser may need a reload. Revoke the device and verify that it needs a new pairing code.
 
 ## Stop or rotate access
 

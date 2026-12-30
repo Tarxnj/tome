@@ -5,7 +5,7 @@ import { connect } from "node:net";
 import { WebSocket } from "ws";
 import { Type, type Static } from "typebox";
 import { Check } from "typebox/value";
-import { bridge, hostname } from "./transport.ts";
+import { bridge, heartbeatMs, hostname } from "./transport.ts";
 
 const Grant = Type.Object(
 	{
@@ -121,7 +121,16 @@ export interface RelayConnectionOptions {
 
 export interface RelayConnection {
 	readonly status: "connecting" | "connected" | "reconnecting" | "closed";
+	/** The gateway confirmed a second connection to this address. */
+	readonly addressInUse?: boolean;
 	close(): void;
+}
+
+function retryAfterMs(value: string | undefined) {
+	if (!value) return 0;
+	if (/^\d+$/.test(value)) return Number(value) * 1000;
+	const time = Date.parse(value);
+	return Number.isFinite(time) ? Math.max(0, time - Date.now()) : 0;
 }
 
 export function connectRelay({ grant, port, ca }: RelayConnectionOptions): RelayConnection {
@@ -140,8 +149,9 @@ export function connectRelay({ grant, port, ca }: RelayConnectionOptions): Relay
 	};
 	const sockets = new Set<WebSocket>();
 	let status: RelayConnection["status"] = "connecting";
-	let retry: NodeJS.Timeout | undefined,
-		backoff = 1000;
+	let retry: NodeJS.Timeout | undefined;
+	let addressInUse = false;
+	let backoff = 0;
 	function open(path: string) {
 		const ws = new WebSocket(endpoint + path, { ...options, maxPayload: path === "/host" ? 1024 : 1024 * 1024 });
 		sockets.add(ws);
@@ -152,14 +162,24 @@ export function connectRelay({ grant, port, ca }: RelayConnectionOptions): Relay
 	function register() {
 		const control = open("/host");
 		let heartbeat: NodeJS.Timeout | undefined;
+		let connectedAt: number | undefined;
+		let conflict = false;
+		let requestedDelay = 0;
+		control.once("unexpected-response", (_, response) => {
+			conflict = response.statusCode === 409;
+			requestedDelay = retryAfterMs(response.headers["retry-after"]);
+			// End the handshake immediately. A gateway can leave its response body open.
+			control.terminate();
+		});
 		function pulse() {
 			clearTimeout(heartbeat);
-			heartbeat = setTimeout(() => control.terminate(), 45000);
+			heartbeat = setTimeout(() => control.terminate(), 3 * heartbeatMs);
 		}
 		control.once("open", () => {
 			if (status === "closed") return;
 			status = "connected";
-			backoff = 1000;
+			addressInUse = false;
+			connectedAt = performance.now();
 			pulse();
 		});
 		control.on("ping", pulse);
@@ -174,14 +194,23 @@ export function connectRelay({ grant, port, ca }: RelayConnectionOptions): Relay
 			for (const ws of sockets) ws.terminate();
 			if (status === "closed") return;
 			status = "reconnecting";
-			retry = setTimeout(register, backoff);
-			backoff = Math.min(30000, backoff * 2);
+			addressInUse = conflict;
+			// A short-lived socket should not send the next attempt back to the shortest delay.
+			if (connectedAt !== undefined && performance.now() - connectedAt >= 2 * heartbeatMs) backoff = 0;
+			// Reserve a quarter for jitter within the 30 second and five minute limits.
+			const ceiling = conflict ? 300_000 : 30_000;
+			backoff = Math.min(ceiling / 1.25, Math.max(conflict ? heartbeatMs : 1000, backoff * 2));
+			const delay = Math.max(requestedDelay, backoff) * (1 + Math.random() / 4);
+			retry = setTimeout(register, Math.min(3_600_000, delay));
 		});
 	}
 	register();
 	return {
 		get status() {
 			return status;
+		},
+		get addressInUse() {
+			return status === "reconnecting" && addressInUse;
 		},
 		close() {
 			if (status === "closed") return;

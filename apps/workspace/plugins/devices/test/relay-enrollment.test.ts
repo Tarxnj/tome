@@ -7,7 +7,7 @@ import { connect } from "node:net";
 import { once } from "node:events";
 import { expect, it, vi } from "vitest";
 import { createTomeServer } from "../../../src/http/http-server.js";
-import { serveRelay, revokeHost, inviteHost, readGrant, enrollHost } from "@tome/tunnel";
+import { connectRelay, serveRelay, revokeHost, inviteHost, readGrant, enrollHost } from "@tome/tunnel";
 import { runCli } from "../../../cli.js";
 
 it("enrolls once and presents only the workspace certificate to a phone over a blind gateway", async () => {
@@ -152,9 +152,22 @@ it("enrolls once and presents only the workspace certificate to a phone over a b
 		await expect(start("http://localhost")).rejects.toThrow("HTTPS gateway");
 		await expect(start(control, "https://other.example")).rejects.toThrow("certificate");
 		await expect(start("https://other.example")).rejects.toThrow("grant");
-		host = await start();
+		const original = connectRelay({ grant, port, ca });
+		try {
+			await expect.poll(() => original.status).toBe("connected");
+			host = await start();
+			await expect.poll(settings, { timeout: 5000 }).toMatchObject({
+				relayConnected: false,
+				tunnel: { status: "reconnecting", addressInUse: true },
+			});
+			expect(original.status).toBe("connected");
+		} finally {
+			original.close();
+		}
+		expect((await change({ action: "reconnect" })).status).toBe(200);
 		await expect.poll(() => send(phone).catch(() => 0)).toBe(401);
 		await expect.poll(settings).toMatchObject({ relayConnected: true, tunnel: { status: "connected" } });
+		expect((await settings()).tunnel.addressInUse).toBeUndefined();
 		revokeHost(dir, origin);
 		relay.refresh();
 		await expect(send(phone)).rejects.toThrow();

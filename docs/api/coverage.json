@@ -8,7 +8,7 @@
 	"runtimeBindings": 1682,
 	"typeBindings": 1988,
 	"declarations": 2759,
-	"memberSignatures": 3018,
+	"memberSignatures": 3019,
 	"entrypointInventory": [
 		{
 			"entrypoint": "@tome/telemetry",
@@ -56378,11 +56378,15 @@
 					"kind": "PropertySignature"
 				},
 				{
+					"name": "addressInUse",
+					"kind": "PropertySignature"
+				},
+				{
 					"name": "close",
 					"kind": "MethodSignature"
 				}
 			],
-			"signatureSha256": "ff3e40d23e9ca0981fc5d8d8b79ef1fcbac61cdec5c36ae797c522dd208b8115"
+			"signatureSha256": "1c3588616036dbc3d6cb95ece1df0f1ca7d8d15ddd8d9d5afc873b40f7a10fab"
 		},
 		{
 			"key": "packages/tunnel/src/host.ts#RelayConnectionOptions",

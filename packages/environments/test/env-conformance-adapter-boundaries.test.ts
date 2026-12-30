@@ -13,10 +13,33 @@ function check(env: NodeExecutionEnv, name: string) {
 		assertions: createExpectAssertions(expect),
 		withEnv: (use) => use(env),
 		symlinks: false,
+		createFile: true,
 	}).find((item) => item.name === name);
 	if (!selected) throw new Error(`Missing conformance case ${name}`);
 	return selected;
 }
+
+test.each([1, 2])("the checker verifies the bytes from writer %i when it wins exclusive creation", async (winner) => {
+	const root = await mkdtemp(join(tmpdir(), "tome-create-check-"));
+	const env = new NodeExecutionEnv({ cwd: root });
+	const create = env.createFile.bind(env);
+	const published = Promise.withResolvers<void>();
+	let writer = 0;
+	vi.spyOn(env, "createFile").mockImplementation(async (path, bytes, ctx) => {
+		if (typeof bytes === "string") return create(path, bytes, ctx);
+		if (++writer === winner) return create(path, bytes, ctx).finally(published.resolve);
+		await published.promise;
+		return create(path, bytes, ctx);
+	});
+	try {
+		await check(env, "createFile publishes one complete file without replacing the winner").run();
+		expect(writer).toBe(2);
+	} finally {
+		vi.restoreAllMocks();
+		await env.cleanup(context);
+		await rm(root, { recursive: true, force: true });
+	}
+});
 
 test("the checker refuses a binary-reader adapter that opens a directory successfully", async () => {
 	const root = await mkdtemp(join(tmpdir(), "tome-open-check-")),

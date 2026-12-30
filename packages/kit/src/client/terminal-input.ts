@@ -3,6 +3,12 @@ import { StringDecoder } from "node:string_decoder";
 import { maxReportLength, parseTerminalKey, type TerminalKey } from "./terminal-keyboard.ts";
 import { parseTerminalMouse, type TerminalMouseEvent } from "./terminal-mouse.ts";
 
+// Readline can fold an interrupt into an unfinished escape sequence.
+export function endsWithStopKey(sequence: string | undefined) {
+	const last = sequence?.at(-1);
+	return last === "\x03" || last === "\x04";
+}
+
 /** Consume extended input before readline can interpret the parameters as draft text. */
 export function terminalInput(mouse?: (event: TerminalMouseEvent) => void, key?: (event: TerminalKey) => void) {
 	if (!mouse && !key) return new PassThrough();
@@ -57,7 +63,8 @@ export function terminalInput(mouse?: (event: TerminalMouseEvent) => void, key?:
 			}
 			const length = start + end + 1;
 			const report = buffer.slice(0, length);
-			buffer = buffer.slice(report.endsWith("\x1b") ? length - 1 : length);
+			const interrupted = report.endsWith("\x1b") || endsWithStopKey(report);
+			buffer = buffer.slice(interrupted ? length - 1 : length);
 			if (discarding) {
 				discarding = false;
 				continue;

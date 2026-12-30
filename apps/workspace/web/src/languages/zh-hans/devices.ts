@@ -255,6 +255,9 @@ export default {
 	"Reply to accessible chats": "回复可访问的对话",
 	"Reply to this chat": "回复此对话",
 	"Request Tailscale access on the host.": "在主机上请求 Tailscale 访问权限。",
+	"Tunnel address in use": "隧道地址已被占用",
+	"Another copy of tome is connected. Retrying automatically. To run both, give this computer its own address and invitation.":
+		"另一个 tome 实例已连接。系统将自动重试。如需同时运行两个实例，请为这台电脑单独分配地址和邀请。",
 	"Retrying automatically. Check that the gateway is online and the host registration is active.":
 		"正在自动重试。请检查网关是否在线以及主机注册是否有效。",
 	"Review transfer": "检查传输",

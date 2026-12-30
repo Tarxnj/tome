@@ -1,4 +1,4 @@
-import { Type } from "typebox";
+import { Type, type TSchema } from "typebox";
 import { expect, it } from "vitest";
 import { bytes } from "@tome/kit/objects";
 import { checkedValue, copyObjectValue, decodeObjectFrame, encodeObjectFrame } from "../src/objects/values.ts";
@@ -45,6 +45,20 @@ it("applies a byte declaration only to matching record keys", () => {
 	const closed = Type.Record(Type.Integer(), bytes(), { additionalProperties: false });
 	expect(() => checkedValue(closed, raw)).toThrow();
 	expect(checkedValue(closed, { 1: raw[0] })).toEqual({ 1: raw[0] });
+});
+
+it("handles omitted byte groups and bounds the expansion of nested schema defaults", () => {
+	const attachment = Type.Optional(Type.Object({ body: bytes() }, { default: undefined }));
+	const draft = Type.Object({ title: Type.String(), attachment });
+	expect(checkedValue(draft, { title: "saved" })).toEqual({ title: "saved" });
+	expect(checkedValue(draft, { title: "sent", attachment: { body: Uint8Array.of(2) } })).toEqual({
+		title: "sent",
+		attachment: { body: Uint8Array.of(2) },
+	});
+
+	let schema: TSchema = bytes();
+	for (let i = 0; i < 130; i++) schema = Type.Object({ item: schema }, { default: {} });
+	expect(() => checkedValue(schema, {})).toThrow("Object schema is too deeply nested");
 });
 
 it("normalizes tuple fields and detaches bytes next to defaults and optional values", () => {

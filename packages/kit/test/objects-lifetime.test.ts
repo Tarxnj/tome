@@ -409,32 +409,37 @@ it("settles probes across disconnects during acquisition, reading and release", 
 	expect(outcomes).toEqual(new Set(["complete", "closed"]));
 });
 
-it.each(["denied", "delayed", "failed"])("handles a %s grant after cancelling an open", async (outcome) => {
-	const grant = Promise.withResolvers<string>();
-	const release = vi.fn();
-	const interrupted = new AbortController();
-	const close = vi.fn();
-	const link: ObjectLink = {
-		signal: new AbortController().signal,
-		close,
-		subscribe: vi.fn(),
-		call(req) {
-			if (req.op === "open") return grant.promise;
-			release(req);
-			if (outcome === "failed") throw Error("link lost");
-			return Promise.resolve();
-		},
-	};
-	const view = openObject(link, contract, item, { signal: interrupted.signal });
-	interrupted.abort(Error("leaving"));
-	await expect(view).rejects.toThrow("leaving");
-	if (outcome === "denied") grant.reject(Error("no permission"));
-	else grant.resolve("late");
-	await grant.promise.catch(() => undefined);
-	await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(outcome === "failed" ? 1 : 0));
-	if (outcome === "denied") expect(release).not.toHaveBeenCalled();
-	else expect(release).toHaveBeenCalledExactlyOnceWith({ op: "release", key: "late" });
-});
+it.each(["denied", "delayed", "failed", "disconnected"])(
+	"handles a %s grant after cancelling an open",
+	async (outcome) => {
+		const grant = Promise.withResolvers<string>();
+		const release = vi.fn();
+		const interrupted = new AbortController();
+		const transport = new AbortController();
+		const close = vi.fn();
+		const link: ObjectLink = {
+			signal: transport.signal,
+			close,
+			subscribe: vi.fn(),
+			call(req) {
+				if (req.op === "open") return grant.promise;
+				release(req);
+				if (outcome === "failed") throw Error("link lost");
+				return Promise.resolve();
+			},
+		};
+		const view = openObject(link, contract, item, { signal: interrupted.signal });
+		interrupted.abort(Error("leaving"));
+		await expect(view).rejects.toThrow("leaving");
+		if (outcome === "disconnected") transport.abort();
+		if (outcome === "denied") grant.reject(Error("no permission"));
+		else grant.resolve("late");
+		await grant.promise.catch(() => undefined);
+		await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(outcome === "failed" ? 1 : 0));
+		if (outcome === "denied" || outcome === "disconnected") expect(release).not.toHaveBeenCalled();
+		else expect(release).toHaveBeenCalledExactlyOnceWith({ op: "release", key: "late" });
+	},
+);
 
 it("closes the provider even if removing a permission listener fails", async () => {
 	const problem = Error("cannot remove listener");

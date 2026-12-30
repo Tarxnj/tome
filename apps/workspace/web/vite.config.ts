@@ -1,16 +1,19 @@
 import { build as bundle } from "esbuild";
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { compressAsset } from "@tome/kit/compression";
 import { resolve } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
+// Keep HTML entries under Vite's canonical root even when Windows uses a short installation path.
+const root = realpathSync.native(import.meta.dirname);
 const serverPort = process.env.TOME_PORT ?? "4188";
 
 export default defineConfig({
+	root,
 	plugins: [
 		{
 			name: "offline-shell-revision",
@@ -24,7 +27,7 @@ export default defineConfig({
 				if (!dir) return;
 				// The cached page must reconnect without fetching any application chunks.
 				await bundle({
-					entryPoints: [resolve(import.meta.dirname, "src/offline.ts")],
+					entryPoints: [resolve(root, "src/offline.ts")],
 					bundle: true,
 					platform: "browser",
 					outfile: resolve(dir, "offline.js"),
@@ -102,7 +105,7 @@ export default defineConfig({
 	],
 	resolve: {
 		alias: {
-			"@": resolve(import.meta.dirname, "src"),
+			"@": resolve(root, "src"),
 		},
 	},
 	server: {
@@ -121,7 +124,7 @@ export default defineConfig({
 		outDir: "dist",
 		reportCompressedSize: false,
 		rolldownOptions: {
-			input: { main: resolve(import.meta.dirname, "index.html"), guest: resolve(import.meta.dirname, "guest.html") },
+			input: { main: resolve(root, "index.html"), guest: resolve(root, "guest.html") },
 		},
 		emptyOutDir: true,
 		sourcemap: false,

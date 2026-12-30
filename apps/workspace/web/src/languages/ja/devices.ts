@@ -262,6 +262,9 @@ export default {
 	"Reply to accessible chats": "アクセスできるチャットに返信",
 	"Reply to this chat": "このチャットに返信",
 	"Request Tailscale access on the host.": "ホストで Tailscale へのアクセスを要求してください。",
+	"Tunnel address in use": "トンネルのアドレスは使用中です",
+	"Another copy of tome is connected. Retrying automatically. To run both, give this computer its own address and invitation.":
+		"別の tome が接続しています。自動的に再試行します。両方を同時に使うには、このコンピューター専用のアドレスと招待を用意してください。",
 	"Retrying automatically. Check that the gateway is online and the host registration is active.":
 		"自動で再試行します。ゲートウェイがオンラインで、ホスト登録が有効か確認してください。",
 	"Review transfer": "転送内容を確認",

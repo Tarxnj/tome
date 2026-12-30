@@ -269,6 +269,10 @@ it("subscribes once on first field read and declines declared event streams", as
 		const key = await link.call({ ...observe, member: { kind: "field", name: "label" } });
 		if (typeof key !== "string") throw Error("No field handle");
 		await expect(link.call({ op: "read", key })).resolves.toMatchObject({ value: "viewer" });
+		const second = await link.call({ ...observe, member: { kind: "field", name: "label" } });
+		if (typeof second !== "string") throw Error("No second handle");
+		await expect(link.call({ op: "read", key: second })).resolves.toMatchObject({ value: "viewer" });
+		await link.call({ op: "release", key: second });
 		const view = await openObject(link, schema, "sync");
 		expect(view.getSnapshot()).toMatchObject({ value: "viewer" });
 		expect(subscriptions).toEqual(["sync", "viewer"]);

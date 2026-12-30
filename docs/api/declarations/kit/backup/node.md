@@ -8,7 +8,7 @@ Source: [`packages/kit/src/backup/node.ts`](../../../../../packages/kit/src/back
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/backup/node.ts#L528).
+[Source declaration](../../../../../packages/kit/src/backup/node.ts#L529).
 
 ```ts
 export interface RemoteReplicaWrite extends Omit<ReplicaWrite, "directory"> {
@@ -24,8 +24,8 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `store` | [Source](../../../../../packages/kit/src/backup/node.ts#L529) |
-| `stagingDirectory` | [Source](../../../../../packages/kit/src/backup/node.ts#L531) |
+| `store` | [Source](../../../../../packages/kit/src/backup/node.ts#L530) |
+| `stagingDirectory` | [Source](../../../../../packages/kit/src/backup/node.ts#L532) |
 
 Referenced declarations: [`ReplicaObjectStore`](store.md#symbol-replicaobjectstore), [`ReplicaWrite`](node.md#symbol-replicawrite).
 
@@ -33,7 +33,7 @@ Referenced declarations: [`ReplicaObjectStore`](store.md#symbol-replicaobjectsto
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/backup/node.ts#L26).
+[Source declaration](../../../../../packages/kit/src/backup/node.ts#L27).
 
 ```ts
 export interface ReplicaFile {
@@ -50,14 +50,14 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `path` | [Source](../../../../../packages/kit/src/backup/node.ts#L28) |
-| `source` | [Source](../../../../../packages/kit/src/backup/node.ts#L30) |
+| `path` | [Source](../../../../../packages/kit/src/backup/node.ts#L29) |
+| `source` | [Source](../../../../../packages/kit/src/backup/node.ts#L31) |
 
 ## Symbol `ReplicaLocation`
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/backup/node.ts#L20).
+[Source declaration](../../../../../packages/kit/src/backup/node.ts#L21).
 
 ```ts
 export interface ReplicaLocation {
@@ -74,14 +74,14 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `directory` | [Source](../../../../../packages/kit/src/backup/node.ts#L22) |
-| `key` | [Source](../../../../../packages/kit/src/backup/node.ts#L24) |
+| `directory` | [Source](../../../../../packages/kit/src/backup/node.ts#L23) |
+| `key` | [Source](../../../../../packages/kit/src/backup/node.ts#L25) |
 
 ## Symbol `ReplicaRestore`
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/backup/node.ts#L342).
+[Source declaration](../../../../../packages/kit/src/backup/node.ts#L343).
 
 ```ts
 export interface ReplicaRestore extends ReplicaLocation {
@@ -101,11 +101,11 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `target` | [Source](../../../../../packages/kit/src/backup/node.ts#L343) |
-| `revision` | [Source](../../../../../packages/kit/src/backup/node.ts#L344) |
-| `signal` | [Source](../../../../../packages/kit/src/backup/node.ts#L345) |
-| `expectedManifest` | [Source](../../../../../packages/kit/src/backup/node.ts#L347) |
-| `filter` | [Source](../../../../../packages/kit/src/backup/node.ts#L349) |
+| `target` | [Source](../../../../../packages/kit/src/backup/node.ts#L344) |
+| `revision` | [Source](../../../../../packages/kit/src/backup/node.ts#L345) |
+| `signal` | [Source](../../../../../packages/kit/src/backup/node.ts#L346) |
+| `expectedManifest` | [Source](../../../../../packages/kit/src/backup/node.ts#L348) |
+| `filter` | [Source](../../../../../packages/kit/src/backup/node.ts#L350) |
 
 Referenced declarations: [`ReplicaLocation`](node.md#symbol-replicalocation).
 
@@ -113,7 +113,7 @@ Referenced declarations: [`ReplicaLocation`](node.md#symbol-replicalocation).
 
 Kind: type.
 
-[Source declaration](../../../../../packages/kit/src/backup/node.ts#L40).
+[Source declaration](../../../../../packages/kit/src/backup/node.ts#L41).
 
 ```ts
 export type ReplicaRevision = Pick<ReplicaManifest, "origin" | "revision" | "writer" | "createdAt">;
@@ -125,7 +125,7 @@ Referenced declarations: [`ReplicaManifest`](manifest.md#symbol-replicamanifest)
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/backup/node.ts#L32).
+[Source declaration](../../../../../packages/kit/src/backup/node.ts#L33).
 
 ```ts
 export interface ReplicaWrite extends ReplicaLocation {
@@ -144,11 +144,11 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `writer` | [Source](../../../../../packages/kit/src/backup/node.ts#L33) |
-| `origin` | [Source](../../../../../packages/kit/src/backup/node.ts#L34) |
-| `files` | [Source](../../../../../packages/kit/src/backup/node.ts#L35) |
-| `after` | [Source](../../../../../packages/kit/src/backup/node.ts#L37) |
-| `signal` | [Source](../../../../../packages/kit/src/backup/node.ts#L38) |
+| `writer` | [Source](../../../../../packages/kit/src/backup/node.ts#L34) |
+| `origin` | [Source](../../../../../packages/kit/src/backup/node.ts#L35) |
+| `files` | [Source](../../../../../packages/kit/src/backup/node.ts#L36) |
+| `after` | [Source](../../../../../packages/kit/src/backup/node.ts#L38) |
+| `signal` | [Source](../../../../../packages/kit/src/backup/node.ts#L39) |
 
 Referenced declarations: [`ReplicaFile`](node.md#symbol-replicafile), [`ReplicaLocation`](node.md#symbol-replicalocation).
 
@@ -156,7 +156,7 @@ Referenced declarations: [`ReplicaFile`](node.md#symbol-replicafile), [`ReplicaL
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/backup/node.ts#L500).
+[Source declaration](../../../../../packages/kit/src/backup/node.ts#L501).
 
 ```ts
 export declare function downloadRemoteReplica(options: ReplicaLocation & {
@@ -172,7 +172,7 @@ Referenced declarations: [`ReplicaLocation`](node.md#symbol-replicalocation), [`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/backup/node.ts#L450).
+[Source declaration](../../../../../packages/kit/src/backup/node.ts#L451).
 
 ```ts
 export declare function listRemoteReplicaRevisions(store: ReplicaObjectStore, signal?: AbortSignal): Promise<number[]>;
@@ -184,7 +184,7 @@ Referenced declarations: [`ReplicaObjectStore`](store.md#symbol-replicaobjectsto
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/backup/node.ts#L138).
+[Source declaration](../../../../../packages/kit/src/backup/node.ts#L139).
 
 ```ts
 export declare function listReplicaRevisions(directory: string): Promise<number[]>;
@@ -194,7 +194,7 @@ export declare function listReplicaRevisions(directory: string): Promise<number[
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/backup/node.ts#L613).
+[Source declaration](../../../../../packages/kit/src/backup/node.ts#L614).
 
 ```ts
 export declare function pruneRemoteReplicas(options: {
@@ -213,7 +213,7 @@ Referenced declarations: [`ReplicaObjectStore`](store.md#symbol-replicaobjectsto
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/backup/node.ts#L396).
+[Source declaration](../../../../../packages/kit/src/backup/node.ts#L397).
 
 ```ts
 export declare function pruneReplicas(options: ReplicaLocation & {
@@ -228,7 +228,7 @@ Referenced declarations: [`ReplicaLocation`](node.md#symbol-replicalocation).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/backup/node.ts#L158).
+[Source declaration](../../../../../packages/kit/src/backup/node.ts#L159).
 
 ```ts
 export declare function readReplica(location: ReplicaLocation): Promise<ReplicaRevision | undefined>;
@@ -240,7 +240,7 @@ Referenced declarations: [`ReplicaLocation`](node.md#symbol-replicalocation), [`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/backup/node.ts#L465).
+[Source declaration](../../../../../packages/kit/src/backup/node.ts#L466).
 
 ```ts
 export declare function remoteReplicaKey(store: ReplicaObjectStore, passphrase: string, options?: {
@@ -255,7 +255,7 @@ Referenced declarations: [`ReplicaObjectStore`](store.md#symbol-replicaobjectsto
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/backup/node.ts#L353).
+[Source declaration](../../../../../packages/kit/src/backup/node.ts#L354).
 
 ```ts
 export declare function restoreReplica(options: ReplicaRestore): Promise<ReplicaRevision & {
@@ -269,7 +269,7 @@ Referenced declarations: [`ReplicaRestore`](node.md#symbol-replicarestore), [`Re
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/backup/node.ts#L323).
+[Source declaration](../../../../../packages/kit/src/backup/node.ts#L324).
 
 ```ts
 export declare function verifyReplica(options: ReplicaLocation & {
@@ -284,7 +284,7 @@ Referenced declarations: [`ReplicaLocation`](node.md#symbol-replicalocation), [`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/backup/node.ts#L535).
+[Source declaration](../../../../../packages/kit/src/backup/node.ts#L536).
 
 ```ts
 export declare function writeRemoteReplica(options: RemoteReplicaWrite): Promise<ReplicaRevision & {
@@ -298,7 +298,7 @@ Referenced declarations: [`RemoteReplicaWrite`](node.md#symbol-remotereplicawrit
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/backup/node.ts#L264).
+[Source declaration](../../../../../packages/kit/src/backup/node.ts#L265).
 
 ```ts
 export declare function writeReplica(options: ReplicaWrite): Promise<ReplicaRevision & {

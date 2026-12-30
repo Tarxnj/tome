@@ -353,6 +353,33 @@ it("ignores empty completion and suppresses late errors after editing", async ()
 		await done;
 	}
 });
+
+it.each([
+	["escape", "\x1b", "\x03"],
+	["partial arrow", "\x1b[", "\x04"],
+	["partial mouse report", "\x1b[<0;2;", "\x03"],
+	["partial key report", "\x1b[123;", "\x04"],
+])("honors a stop key after %s without treating pasted bytes as an interrupt", async (_, prefix, interrupt) => {
+	const io = terminal();
+	const stop = new AbortController();
+	const submit = vi.fn(async () => {});
+	const done = launchTerminal({ read, submit }, { ...io, signal: stop.signal, mouse: true, keyboard: "kitty" });
+	try {
+		await next();
+		io.input.write(`\x1b[200~${prefix}${interrupt}\x1b[201~`);
+		await next();
+		expect(io.input.isRaw).toBe(true);
+		io.input.write(prefix);
+		io.input.write(interrupt);
+		await next();
+		expect(io.input.isRaw).toBe(false);
+		expect(submit).not.toHaveBeenCalled();
+	} finally {
+		stop.abort();
+		await done;
+	}
+});
+
 it("closes incomplete mouse reports and accepts a normal escape after a split key", async () => {
 	for (const suffix of ["\x1b[<3;2", "\x1b"]) {
 		const io = terminal();

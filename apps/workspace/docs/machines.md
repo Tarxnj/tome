@@ -142,6 +142,7 @@ This move excludes ignored untracked files, Git remotes, alternate branches, loc
 
 - If the review changes, review again. A new submission or a changed chat stops the initial transfer before it can appear in the retry list. If a confirmation goes missing, the source chat shows **Waiting for confirmation**. On the original host, choose **Resume in Devices** in that chat, then **Resume transfer**. A retry uses the saved snapshot and destination. Keep both computers and their data intact until you see the new chat.
 - If tome reports a private tunnel folder error, check that the folder exists and is writable. A failed folder check leaves an unexpired invitation available for another attempt. If the gateway already accepted the invitation, request a fresh one.
+- If **Devices** shows **Tunnel address in use**, stop the other instance before reconnecting. To run both computers together, [enroll each with a distinct address](relay.md) and a separate grant file.
 - If the host appears offline, verify DNS, certificate, public and control ports. In **Devices**, use **Reconnect now** for the tunnel or **Reconnect to machine group** if the machine list failed to load. A local connection test cannot establish that your public hostname is reachable from cellular data.
 - To revoke a computer, run `tome relay revoke https://studio.machines.example.org` on the gateway. Revoke an expired, unused link before issuing a replacement for the same name. Revocation cuts off future access. It leaves files that were already transferred on the destination.
 

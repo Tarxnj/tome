@@ -67,6 +67,7 @@ export class WorkspaceTunnel {
 			...(this.network ? { machines: true } : {}),
 			...(this.options.machineGateway && !this.network ? { machineInvitation: true } : {}),
 			status: status && status !== "closed" ? status : "invitation",
+			...(this.#connection?.addressInUse && { addressInUse: true }),
 			...(this.#certificateExpiresAt !== undefined && { certificateExpiresAt: this.#certificateExpiresAt }),
 		};
 	}

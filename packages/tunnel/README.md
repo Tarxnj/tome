@@ -56,7 +56,13 @@ const connection = connectRelay({
 process.once("SIGTERM", () => connection.close());
 ```
 
-Read `connection.status` for `connecting`, `connected`, `reconnecting` or `closed`. A connection to the gateway confirms only the control channel. Verify the application from a separate network. The client retries dropped connections with delays from one to 30 seconds. Calling `close()` stops retries and active streams.
+Read `connection.status` for `connecting`, `connected`, `reconnecting` or `closed`. A connection to the gateway confirms only the control channel. Verify the application from a separate network. Calling `close()` stops retries and active streams.
+
+## Reconnection
+
+An active host keeps its address until it disconnects or loses its grant. If a second host presents the same valid grant, the gateway returns HTTP 409 on the control channel. The second client reports `reconnecting` with `connection.addressInUse` set to `true`. Stop the first client or enroll the second at a different address. An older gateway without this signal reports an ordinary disconnection.
+
+Ordinary retries start after about a second and can take up to 30 seconds. A busy address waits at least one gateway heartbeat (15 seconds) and up to five minutes. Each delay includes a random offset to spread retries. The client honors longer `Retry-After` delays in seconds or as an HTTP date, up to one hour. It closes a refused handshake without waiting for a response body. A connection that lasts at least two heartbeat intervals resets the delay for the next disconnect.
 
 ## Operate the gateway
 

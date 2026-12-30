@@ -258,6 +258,9 @@ export default {
 	"Reply to accessible chats": "الرد في المحادثات المتاحة",
 	"Reply to this chat": "الرد على هذه المحادثة",
 	"Request Tailscale access on the host.": "اطلب الوصول إلى Tailscale على المضيف.",
+	"Tunnel address in use": "عنوان النفق قيد الاستخدام",
+	"Another copy of tome is connected. Retrying automatically. To run both, give this computer its own address and invitation.":
+		"هناك نسخة أخرى من tome متصلة. سنعيد المحاولة تلقائيًا. لتشغيل النسختين معًا، خصّص لهذا الكمبيوتر عنوانًا ودعوة منفصلين.",
 	"Retrying automatically. Check that the gateway is online and the host registration is active.":
 		"ستتم إعادة المحاولة تلقائيًا. تأكد من اتصال البوابة ومن سريان تسجيل المضيف.",
 	"Review transfer": "مراجعة النقل",

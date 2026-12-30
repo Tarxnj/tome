@@ -12,6 +12,7 @@ import { constants, type BigIntStats } from "node:fs";
 import { link, lstat, mkdir, mkdtemp, open, readdir, rename, rm, unlink, rmdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { isRecord, parseJson } from "../json.ts";
+import { byText } from "../text-order.ts";
 import { type ReplicaManifest, assertReplicaLayout, replicaPath, decodeManifest } from "./manifest.ts";
 
 const chunkSize = 256 * 1024;
@@ -245,7 +246,7 @@ async function inventory(
 		files.push({ path, directory: stat.isDirectory(), mode: Number(stat.mode & 0o700n), chunks });
 	}
 	assertReplicaLayout(paths);
-	files.sort((a, b) => Number(a.path > b.path) - Number(a.path < b.path));
+	files.sort(byText("path"));
 	signal?.throwIfAborted();
 	return files;
 }

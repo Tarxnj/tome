@@ -130,7 +130,7 @@ export async function linkedSessions(db: SqliteDatabase, options: SessionLinkOpt
 			}
 			if (message.op === "end") {
 				await tx.run(`DELETE FROM ${table} WHERE id=?`, row.id);
-				if (row.state !== "ending") {
+				if (row.state !== "ending" || (await options.active(tx, row.session))) {
 					await finish(tx, row.session);
 					closed = row.session;
 				}
@@ -220,7 +220,12 @@ export async function linkedSessions(db: SqliteDatabase, options: SessionLinkOpt
 		const rows = await db.all<Link>(`SELECT * FROM ${table} WHERE session=? AND state!='offered'`, session);
 		if (!(await options.active(db, session))) return false;
 		if (!rows.length) return true;
-		const checks = rows.map((row) => (row.state === "ending" ? false : confirm(row)));
+		// A recorded sign-out takes precedence over an older local session restored on its own.
+		if (rows.some((row) => row.state === "ending")) {
+			await revoke(session);
+			return false;
+		}
+		const checks = rows.map(confirm);
 		try {
 			const result = await Promise.all(checks);
 			return result.every(Boolean) && (await options.active(db, session));

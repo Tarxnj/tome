@@ -73,6 +73,7 @@ export function DevicesPage({ peers }: { peers: A2aPeerConfig[] }) {
 	let status = active ? t("Phone access on") : null;
 	if (relay !== undefined) status = relay ? t("Tunnel connected") : t("Connecting to tunnel…");
 	if (settings.data?.tunnel?.status === "invitation") status = t("Setup needed");
+	if (settings.data?.tunnel?.addressInUse) status = t("Tunnel address in use");
 	if (settings.data?.temporary) status = active ? t("Temporary phone link") : t("Phone link closed");
 	if (settings.data?.tailscale?.status === "connected") status = t("Tailscale connected");
 	if (paired) status = t("Paired");

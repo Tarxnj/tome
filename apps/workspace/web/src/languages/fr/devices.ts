@@ -263,6 +263,9 @@ export default {
 	"Reply to accessible chats": "Répondre aux discussions accessibles",
 	"Reply to this chat": "Répondre à cette discussion",
 	"Request Tailscale access on the host.": "Demandez l’accès à Tailscale sur l’hôte.",
+	"Tunnel address in use": "Adresse du tunnel déjà utilisée",
+	"Another copy of tome is connected. Retrying automatically. To run both, give this computer its own address and invitation.":
+		"Une autre instance de tome est connectée. La connexion sera retentée automatiquement. Pour utiliser les deux en même temps, attribuez à cet ordinateur sa propre adresse et sa propre invitation.",
 	"Retrying automatically. Check that the gateway is online and the host registration is active.":
 		"Nouvelle tentative automatique. Vérifiez si la passerelle est en ligne et si l’enregistrement de l’hôte est actif.",
 	"Review transfer": "Examiner le transfert",

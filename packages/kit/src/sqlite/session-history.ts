@@ -2,6 +2,7 @@ import type { Static, TSchema } from "typebox";
 import { Check } from "typebox/value";
 import { copyJson, isRecord, jsonEqual, parseJson, stringifyJson } from "../json.ts";
 import { raceWithAbort } from "../platform.ts";
+import { byText } from "../text-order.ts";
 import type { SqliteDatabase, SqliteExecutor } from "./database.ts";
 
 declare const commitId: unique symbol;
@@ -102,9 +103,7 @@ function positive(value: number, label: string) {
 	if (!Number.isSafeInteger(value) || value < 1) throw new RangeError(`Invalid session history ${label}`);
 	return value;
 }
-function compareEdits<T>(a: SessionHistoryCommit<T>, b: SessionHistoryCommit<T>) {
-	return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-}
+const compareEdits = byText("id");
 function ordered<T>(commits: readonly SessionHistoryCommit<T>[]): SessionHistoryCommit<T>[] {
 	const ids = new Set(commits.map((commit) => commit.id));
 	if (ids.size !== commits.length) throw new TypeError("Duplicate session history edit");

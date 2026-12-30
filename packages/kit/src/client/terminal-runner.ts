@@ -6,7 +6,7 @@ import { cellAt, plain, terminalWidth } from "./terminal-text.ts";
 import { terminalFrame, viewport } from "./terminal-frame.ts";
 import type { TerminalMouseEvent } from "./terminal-mouse.ts";
 import type { TerminalKey } from "./terminal-keyboard.ts";
-import { terminalInput } from "./terminal-input.ts";
+import { endsWithStopKey, terminalInput } from "./terminal-input.ts";
 import type { TerminalContent, TerminalCapabilities } from "./terminal-content.ts";
 import { TerminalEditor } from "./terminal-editor.ts";
 import { visibleChoices, type TerminalPicker } from "./terminal-picker.ts";
@@ -416,7 +416,7 @@ async function runTerminal(app: TerminalApplication, options: TerminalOptions) {
 			if (paste === "collecting" && text && pasteBuffer.length <= input.limit) pasteBuffer += text;
 			return;
 		}
-		if (key.ctrl && (key.name === "c" || key.name === "d")) return stop();
+		if (endsWithStopKey(key.sequence)) return stop();
 		if (submitting) return;
 		const picker = (screen.overlay?.screen ?? screen).picker;
 		if (key.name === "tab" && app.completions && !picker && !screen.overlay) {

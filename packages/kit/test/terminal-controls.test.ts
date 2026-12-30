@@ -158,8 +158,7 @@ it("filters picker options by keyboard, keeps focus on stable IDs and cancels wi
 		await tick();
 		expect(chosen.at(-1)).toBe("1");
 		io.input.write("\x1b");
-		await new Promise((resolve) => setTimeout(resolve, 560));
-		expect(chosen.at(-1)).toBeNull();
+		await expect.poll(() => chosen.at(-1), { timeout: 5000 }).toBeNull();
 		io.input.write("/back\r");
 		await tick();
 		expect(lines).toEqual(["/back"]);
@@ -217,8 +216,7 @@ it("keeps confirmation on Cancel until an explicit selection, including after a 
 		await tick();
 		expect(decisions).toEqual([false, true]);
 		io.input.write("\x1b");
-		await new Promise((resolve) => setTimeout(resolve, 550));
-		expect(decisions).toEqual([false, true, false]);
+		await expect.poll(() => decisions, { timeout: 5000 }).toEqual([false, true, false]);
 	} finally {
 		io.input.write("\x03");
 		await done;

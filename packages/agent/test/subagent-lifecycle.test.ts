@@ -714,7 +714,7 @@ it("freezes a child request before inherited settings resolve", async () => {
 	expect(JSON.stringify((await chat.entries({}, 10)).items)).toContain("Original");
 });
 
-it.each(["missing", "unrelated"])("ignores later answers when the submission is %s", async (kind) => {
+it.each(["missing", "unrelated", "interrupted"])("ignores later answers when the submission is %s", async (kind) => {
 	const { runtime, parent, provider } = await family();
 	const child = await parent.spawnSubagent({ input: "First." });
 	await child.wait();
@@ -738,10 +738,18 @@ it.each(["missing", "unrelated"])("ignores later answers when the submission is 
 			},
 		],
 	});
-	vi.spyOn(runtime.store, "getSubmission").mockResolvedValueOnce(
-		kind === "missing" ? undefined : { ...saved, conversationId: other.id },
-	);
+	const read = vi.spyOn(runtime.store, "getSubmission");
+	if (kind === "interrupted") {
+		read.mockResolvedValueOnce({
+			...saved,
+			status: "unanswered",
+			settlement: { status: "unanswered", reason: "interrupted" },
+		});
+	} else {
+		read.mockResolvedValueOnce(kind === "missing" ? undefined : { ...saved, conversationId: other.id });
+	}
 	const listed = await parent.subagents();
-	expect(listed).toMatchObject([{ status: "failed", error: expect.stringMatching(/submission/i) }]);
+	const error = kind === "interrupted" ? "interrupted" : expect.stringMatching(/submission/i);
+	expect(listed).toMatchObject([{ status: "failed", error }]);
 	expect(JSON.stringify(listed)).not.toContain("Unrelated");
 });

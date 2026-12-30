@@ -3,6 +3,7 @@ import { lstat, realpath, opendir } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { createRefreshingView, type ResourceView } from "../client/resource-view.ts";
 import { notifyObserver } from "../state/observer.ts";
+import { byText } from "../text-order.ts";
 import { fileRevision } from "./revision.ts";
 import { watchFiles, type FileWatch, type FileWatchOptions } from "./watch.ts";
 
@@ -91,7 +92,7 @@ async function inventory(
 		await verify(folder);
 	}
 	signal?.throwIfAborted();
-	entries.sort((a, b) => (a.path === b.path ? 0 : a.path < b.path ? -1 : 1));
+	entries.sort(byText("path"));
 	const digest = createHash("sha256").update(rootVersion).update(String(recursive));
 	for (const entry of entries) digest.update(JSON.stringify(entry));
 	return Object.freeze({ entries: Object.freeze(entries), revision: digest.digest("hex"), recursive });

@@ -25,6 +25,8 @@ function roleNames(input: readonly string[] = []): string[] {
 export function rolePolicy(definitions: readonly RoleDefinition[]) {
 	const roles = new Map<string, Required<RoleDefinition>>();
 	const resolved = new Map<string, ReadonlySet<string>>();
+	const none = new Set<string>();
+	const permissionsFor = (id: string) => resolved.get(id) ?? none;
 	for (const { id, label, inherits, permissions } of definitions) {
 		if (!identifier(id) || roles.has(id) || typeof label !== "string" || !label.trim() || label.length > 96)
 			throw new Error("Invalid or duplicate role.");
@@ -33,15 +35,14 @@ export function rolePolicy(definitions: readonly RoleDefinition[]) {
 	for (const role of dependencyOrder(roles, (item) => item.inherits, "Role")) {
 		const permissions = new Set(role.permissions);
 		for (const parent of role.inherits) {
-			const inherited = resolved.get(parent);
-			if (inherited) for (const permission of inherited) permissions.add(permission);
+			for (const permission of permissionsFor(parent)) permissions.add(permission);
 		}
 		resolved.set(role.id, permissions);
 	}
 	return {
 		has: (id: string) => roles.has(id),
-		allows: (id: string, permission: string) => resolved.get(id)?.has(permission) ?? false,
-		permissions: (id: string): readonly string[] => [...(resolved.get(id) ?? [])],
+		allows: (id: string, permission: string) => permissionsFor(id).has(permission),
+		permissions: (id: string): readonly string[] => [...permissionsFor(id)],
 		definitions: (): readonly RoleDefinition[] =>
 			[...roles.values()].map((role) => ({
 				...role,
