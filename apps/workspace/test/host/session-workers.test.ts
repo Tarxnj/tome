@@ -506,6 +506,11 @@ it("routes a worker's typed widget request to its own chat and returns the revie
 	await post({ action: "enable", actions: [{ name: "average", input: "null", output: "number" }] });
 	tools.set("widget list", ["widget_action", {}]);
 	await host.runtime.sendMessage(id, { content: "widget list" });
+	// An open tab polls while the worker starts. Otherwise a slow model can outlive the widget session.
+	await vi.waitUntil(async () => {
+		await post({ action: "poll" });
+		return outputs.has("widget list");
+	}, workerPoll());
 	await complete(id);
 	expect(launches.length).toBeGreaterThan(0);
 	const widget = expectPresent(outputs.get("widget list")?.match(/[a-f0-9-]{36}/)?.[0]);

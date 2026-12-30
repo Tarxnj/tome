@@ -46,6 +46,9 @@ import { HostModules } from "../extensions/host-modules.js";
 import { existsSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { isIPv6, type Socket } from "node:net";
+import { promisify } from "node:util";
+import { constants, gzip } from "node:zlib";
+import { assetEncoding } from "@tome/kit/compression";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -126,6 +129,29 @@ export interface TomeServerInstance {
 		options?: import("@tome/kit").PluginReloadOptions,
 	): Promise<void>;
 	close(): Promise<void>;
+}
+
+const compressSnapshot = promisify(gzip);
+
+// The sidebar, search and active project all use the complete chat list on startup.
+async function sendBootstrap(res: ServerResponse, data: BootstrapData) {
+	const encoding = assetEncoding(res.req.headers["accept-encoding"], (kind) => kind === "gzip");
+	res.setHeader("Vary", "Accept-Encoding");
+	if (encoding === "identity") return sendJson(res, 200, data);
+	res.setHeader("Cache-Control", "no-store");
+	if (!encoding) {
+		res.writeHead(406).end();
+		return;
+	}
+	const body = await compressSnapshot(JSON.stringify(data), { level: constants.Z_BEST_SPEED });
+	if (res.destroyed) return;
+	res.writeHead(200, {
+		"content-type": "application/json; charset=utf-8",
+		"content-encoding": encoding,
+		"content-length": body.byteLength,
+		"x-content-type-options": "nosniff",
+	});
+	res.end(body);
 }
 
 /** Start a workspace host and return its bound URL and service handles. */
@@ -592,7 +618,7 @@ async function startWorkspace(options: CreateServerOptions, owner?: OwnerMount):
 						apps.usesBuiltin("connections") ? a2a.listPeers() : [],
 						liveDb.listActiveSubagents(),
 					]);
-				sendJson(res, 200, {
+				await sendBootstrap(res, {
 					settings: readSchema(UserSettingsSchema, settings),
 					...(session && { administration: session.administration }),
 					...((liveDb.policy.file || liveDb.policy.installation || liveDb.policy.plugins.available) && {
@@ -621,7 +647,7 @@ async function startWorkspace(options: CreateServerOptions, owner?: OwnerMount):
 					browserAvailable: liveComputer.browserAvailable,
 					defaultAgentId: DEFAULT_AGENT_ID,
 					isolateWorkspaces: isolate,
-				} satisfies BootstrapData);
+				});
 				return;
 			}
 

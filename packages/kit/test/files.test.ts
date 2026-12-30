@@ -10,6 +10,7 @@ vi.mock("node:fs", async (original) => ({ ...(await original<typeof fs>()) }));
 vi.mock("node:fs/promises", async (original) => ({ ...(await original<typeof fsp>()) }));
 
 afterEach(() => {
+	vi.useRealTimers();
 	vi.restoreAllMocks();
 });
 
@@ -100,6 +101,116 @@ it("shares watches, observes missing parents and follows a rebuild without a res
 	expect(refresh).not.toHaveBeenCalled();
 });
 
+function muteFirstWatch() {
+	const nativeWatch = fs.watch;
+	return vi.spyOn(fs, "watch").mockImplementationOnce((path) => nativeWatch(path, { persistent: false }));
+}
+
+it("finds a missing asset folder even when the parent never reports its creation", async () => {
+	const root = await folder();
+	const watch = muteFirstWatch();
+	const refresh = vi.fn();
+	const report = vi.fn();
+	vi.useFakeTimers();
+	using files = watchFiles(root, { delayMs: 10, onChange: refresh, onError: report });
+	files.track("assets/css/site.css");
+	files.track("assets/css/theme.css");
+	vi.advanceTimersByTime(250);
+	expect(refresh).not.toHaveBeenCalled();
+	const dir = join(root, "assets", "css");
+	await fsp.mkdir(dir, { recursive: true });
+	await fsp.writeFile(join(dir, "site.css"), "ready");
+	vi.advanceTimersByTime(1000);
+	expect(refresh).toHaveBeenCalledTimes(1);
+	const child = watch.mock.results.at(-1);
+	if (child?.type !== "return") throw new Error("Missing asset watch");
+	child.value.emit("change", "change", "theme.css");
+	vi.advanceTimersByTime(50);
+	expect(refresh).toHaveBeenCalledTimes(2);
+	expect(report).not.toHaveBeenCalled();
+});
+
+it.each(["clear", "close"] as const)("stops waiting for missing folders on %s", async (action) => {
+	const root = await folder();
+	const watch = vi.spyOn(fs, "watch");
+	const refresh = vi.fn();
+	vi.useFakeTimers();
+	using files = watchFiles(root, { onChange: refresh, onError: vi.fn() });
+	files.track("missing/page");
+	files[action]();
+	await fsp.mkdir(join(root, "missing"));
+	vi.advanceTimersByTime(60_000);
+	expect(watch).toHaveBeenCalledTimes(1);
+	expect(refresh).not.toHaveBeenCalled();
+});
+
+it.each(["clear", "close"] as const)("stops tracking descendants on %s from a watch error handler", async (action) => {
+	const root = await folder();
+	await fsp.mkdir(join(root, "assets"));
+	const watch = vi.spyOn(fs, "watch").mockImplementationOnce(() => {
+		throw new Error("No root watch");
+	});
+	using files = watchFiles(root, {
+		onChange: vi.fn(),
+		onError: () => files[action](),
+	});
+	files.track("assets/site.css");
+	expect(watch).toHaveBeenCalledTimes(1);
+});
+
+it("reports a failed retry once and forgets the missing directory", async () => {
+	const root = await folder();
+	const watch = muteFirstWatch();
+	const refresh = vi.fn();
+	const report = vi.fn();
+	vi.useFakeTimers();
+	using files = watchFiles(root, { onChange: refresh, onError: report });
+	files.track("missing/site.css");
+	watch.mockImplementationOnce(() => {
+		throw new Error("No asset watch");
+	});
+	await fsp.mkdir(join(root, "missing"));
+	vi.advanceTimersByTime(60_000);
+	expect(report).toHaveBeenCalledTimes(1);
+	expect(watch).toHaveBeenCalledTimes(2);
+	expect(refresh).not.toHaveBeenCalled();
+});
+
+it("checks a newly missing folder promptly when another one is still absent", async () => {
+	const root = await folder();
+	muteFirstWatch();
+	const refresh = vi.fn();
+	vi.useFakeTimers();
+	using files = watchFiles(root, { onChange: refresh, onError: vi.fn() });
+	files.track("unbuilt/page");
+	vi.advanceTimersByTime(60_000);
+	files.track("build/page");
+	await fsp.mkdir(join(root, "build"));
+	vi.advanceTimersByTime(1000);
+	expect(refresh).toHaveBeenCalledOnce();
+	vi.advanceTimersByTime(60_000);
+	expect(refresh).toHaveBeenCalledOnce();
+});
+
+it("skips the remaining retries when an error closes the view", async () => {
+	const root = await folder();
+	const watch = muteFirstWatch();
+	const refresh = vi.fn();
+	vi.useFakeTimers();
+	using files = watchFiles(root, { onChange: refresh, onError: () => files.close() });
+	files.track("first/page");
+	files.track("second/page");
+	watch.mockImplementationOnce(() => {
+		throw new Error("Watch failed");
+	});
+	await fsp.mkdir(join(root, "first"));
+	await fsp.mkdir(join(root, "second"));
+	vi.advanceTimersByTime(1000);
+	expect(files.signal.aborted).toBe(true);
+	expect(watch).toHaveBeenCalledTimes(2);
+	expect(refresh).not.toHaveBeenCalled();
+});
+
 it("ignores parent echoes while the child folder has its own watcher", async () => {
 	const root = await folder();
 	await fsp.mkdir(join(root, "assets"));
@@ -110,21 +221,17 @@ it("ignores parent echoes while the child folder has its own watcher", async () 
 	const [parent, child] = watch.mock.results;
 	if (parent?.type !== "return" || child?.type !== "return") throw new Error("Missing watches");
 	vi.useFakeTimers();
-	try {
-		parent.value.emit("change", "change", "assets");
-		child.value.emit("change", "rename", "other.css");
-		vi.runAllTimers();
-		expect(refresh).not.toHaveBeenCalled();
-		child.value.emit("change", "change", "site.css");
-		vi.runAllTimers();
-		expect(refresh).toHaveBeenCalledTimes(1);
-		parent.value.emit("change", "rename", "assets");
-		vi.runAllTimers();
-		expect(refresh).toHaveBeenCalledTimes(2);
-		expect(watch).toHaveBeenCalledTimes(3);
-	} finally {
-		vi.useRealTimers();
-	}
+	parent.value.emit("change", "change", "assets");
+	child.value.emit("change", "rename", "other.css");
+	vi.runAllTimers();
+	expect(refresh).not.toHaveBeenCalled();
+	child.value.emit("change", "change", "site.css");
+	vi.runAllTimers();
+	expect(refresh).toHaveBeenCalledTimes(1);
+	parent.value.emit("change", "rename", "assets");
+	vi.runAllTimers();
+	expect(refresh).toHaveBeenCalledTimes(2);
+	expect(watch).toHaveBeenCalledTimes(3);
 });
 
 it("drops stale notices, reports unavailable watches and retries on the next read", async () => {
@@ -211,16 +318,12 @@ it.each(["clear", "close"] as const)(
 		const parent = watch.mock.results[0];
 		if (parent?.type !== "return") throw new Error("Watch missing");
 		vi.useFakeTimers();
-		try {
-			watch.mockImplementationOnce(() => {
-				throw Error("closed by owner");
-			});
-			parent.value.emit("change", "rename", "assets");
-			vi.runAllTimers();
-			expect(initial.aborted).toBe(true);
-			expect(onChange).not.toHaveBeenCalled();
-		} finally {
-			vi.useRealTimers();
-		}
+		watch.mockImplementationOnce(() => {
+			throw Error("closed by owner");
+		});
+		parent.value.emit("change", "rename", "assets");
+		vi.runAllTimers();
+		expect(initial.aborted).toBe(true);
+		expect(onChange).not.toHaveBeenCalled();
 	},
 );

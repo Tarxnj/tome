@@ -130,6 +130,7 @@ it("opens distinct storage and model credentials on one address and preserves ea
 	const bootstrap = async (client: typeof a) => {
 		const response = await client.api("bootstrap");
 		expect(response.ok).toBe(true);
+		expect(response.headers.get("content-encoding")).toBe("gzip");
 		return response.json();
 	};
 	const own = await bootstrap(a);

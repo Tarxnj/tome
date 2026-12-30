@@ -412,7 +412,7 @@ Try “Make a one-page dashboard for my expenses.” You can ask for early draft
 
 Live preview follows local `.html`, `.htm` and `.pdf` files saved with file tools. During a shell command it also checks relative paths named in the command, including files in subfolders. Indirect names, remote edits and unrelated background writes may require explicit sharing. Incomplete files may need another save. The host keeps recent draft pointers in memory. HTML must be UTF-8 and fit in 256 KiB. PDFs can be up to 20 MiB.
 
-When a live HTML page loads scripts, styles or images from its folder, tome watches the requested files. A missing asset can appear during the build. Updates reload the page in batches. Navigating to a different page replaces the watch list. If file watching fails, reload Preview to reconnect.
+When a live HTML page loads scripts, styles or images from its folder, tome watches the requested files. If the build creates a missing folder later, tome checks for it again and reloads the page when it appears. After a long build this check can take up to five seconds. Updates reload the page in batches. Navigating to a different page replaces the watch list. If file watching fails, reload Preview to reconnect.
 
 ## Run a project
 

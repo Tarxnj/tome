@@ -37,6 +37,10 @@ export function watchFiles(root: string, options: FileWatchOptions): FileWatch {
 		throw new RangeError("Invalid file watch limits.");
 	const base = realpathSync.native(root);
 	const folders = new Map<string, Folder>();
+	const missing = new Map<string, Folder>();
+	const initialRetryMs = 200;
+	let retryMs = initialRetryMs;
+	let retry: ReturnType<typeof setTimeout> | undefined;
 	let count = 0;
 	let view = new AbortController();
 	let full = false;
@@ -57,12 +61,30 @@ export function watchFiles(root: string, options: FileWatchOptions): FileWatch {
 		}
 		const { signal } = view;
 		timer ??= setTimeout(() => {
+			for (const [dir, folder] of folders) {
+				if (!folder.watcher) attach(dir, folder);
+				if (signal.aborted) return;
+			}
 			timer = undefined;
-			for (const [dir, folder] of folders) if (!folder.watcher) attach(dir, folder);
-			if (!signal.aborted) notifyObserver(() => options.onChange(), report);
+			notifyObserver(() => options.onChange(), report);
 		}, delayMs);
 	}
+	function stopRetry() {
+		clearTimeout(retry);
+		retry = undefined;
+		retryMs = initialRetryMs;
+	}
+	function retryMissing() {
+		retry = undefined;
+		retryMs = Math.min(5000, retryMs * 2);
+		const { signal } = view;
+		for (const [dir, folder] of [...missing]) {
+			attach(dir, folder);
+			if (signal.aborted) return;
+		}
+	}
 	function attach(dir: string, folder: Folder) {
+		const waiting = missing.delete(dir);
 		try {
 			if (realpathSync.native(dir) !== dir) throw new Error("A watched folder must have a canonical path.");
 			const handle = watch(dir, { persistent: false }, (event, name) => {
@@ -76,13 +98,25 @@ export function watchFiles(root: string, options: FileWatchOptions): FileWatch {
 				report(error);
 			});
 		} catch (error) {
-			// Its parent is already watching for a new directory.
-			if (dir !== base && error instanceof Error && "code" in error && error.code === "ENOENT") return;
+			// A new folder can appear before its parent's native watch starts delivering events.
+			if (dir !== base && error instanceof Error && "code" in error && error.code === "ENOENT") {
+				if (!waiting && retryMs > initialRetryMs) stopRetry();
+				missing.set(dir, folder);
+				retry ??= setTimeout(retryMissing, retryMs).unref();
+				return;
+			}
+			if (waiting && !missing.size) stopRetry();
 			report(error);
+			return;
+		}
+		if (waiting) {
+			if (!missing.size) stopRetry();
+			invalidate(dir, null, false);
 		}
 	}
 	function track(path: string, directory = false) {
-		view.signal.throwIfAborted();
+		const { signal } = view;
+		signal.throwIfAborted();
 		const file = resolve(base, path);
 		const local = relative(base, file);
 		if ((!local && !directory) || local === ".." || local.startsWith(`..${sep}`) || isAbsolute(local))
@@ -106,12 +140,15 @@ export function watchFiles(root: string, options: FileWatchOptions): FileWatch {
 				count++;
 			}
 			if (!folder.watcher) attach(dir, folder);
+			if (signal.aborted) return;
 			if (name !== null) dir = resolve(dir, name);
 		}
 	}
 	function unwatch() {
 		for (const folder of folders.values()) reset(folder);
 		folders.clear();
+		missing.clear();
+		stopRetry();
 		count = 0;
 		full = false;
 		clearTimeout(timer);

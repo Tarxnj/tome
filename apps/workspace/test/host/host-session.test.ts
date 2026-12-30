@@ -24,6 +24,66 @@ it.runIf(Object.values(networkInterfaces()).some((addresses) => addresses?.some(
 	},
 );
 
+it("negotiates a fresh compressed workspace without changing chat summaries", async () => {
+	const app = await createTestHost();
+	onTestFinished(app.dispose);
+	const get = (accept: string) => app.request("/api/bootstrap", { headers: { "accept-encoding": accept } });
+	const { id } = await app.host.runtime.createChannel({ agentId: "agent-tome", opening: "Review Montréal ☀" });
+	const plain = await get("gzip;q=0, identity");
+	expect(plain.headers.get("content-encoding")).toBeNull();
+	expect(plain.headers.get("vary")).toBe("Accept-Encoding");
+	const original = await plain.text();
+	expect(original).toContain(id);
+	expect(original).toContain("Review Montréal ☀");
+
+	const zipped = await get("br, gzip, deflate");
+	expect(zipped.status).toBe(200);
+	expect(zipped.headers.get("content-encoding")).toBe("gzip");
+	expect(zipped.headers.get("vary")).toBe("Accept-Encoding");
+	expect(zipped.headers.get("cache-control")).toBe("no-store");
+	expect(zipped.headers.get("content-type")).toContain("application/json");
+	const size = Number(zipped.headers.get("content-length"));
+	expect(size).toBeGreaterThan(0);
+	expect(size).toBeLessThan(Buffer.byteLength(original));
+	expect(await zipped.text()).toBe(original);
+
+	const next = await app.host.runtime.createChannel({ agentId: "agent-tome", opening: "Updated" });
+	const refreshed = await get("gzip, identity;q=0");
+	expect(await refreshed.text()).toContain(next.id);
+	const unavailable = await get("br, *;q=0");
+	expect(unavailable.status).toBe(406);
+	expect(await unavailable.text()).toBe("");
+});
+
+it("serves a new workspace snapshot after a client disconnects during startup", async () => {
+	const app = await createTestHost();
+	onTestFinished(app.dispose);
+	const ready = Promise.withResolvers<void>();
+	const resume = Promise.withResolvers<void>();
+	const { runtime } = app.host;
+	const list = runtime.listChannels.bind(runtime);
+	vi.spyOn(runtime, "listChannels").mockImplementationOnce(async (...args) => {
+		const channels = await list(...args);
+		ready.resolve();
+		await resume.promise;
+		return channels;
+	});
+	const controller = new AbortController();
+	const request = app.request("/api/bootstrap", {
+		signal: controller.signal,
+		headers: { "accept-encoding": "gzip" },
+	});
+	try {
+		await ready.promise;
+		controller.abort();
+		await expect(request).rejects.toMatchObject({ name: "AbortError" });
+	} finally {
+		resume.resolve();
+	}
+	const chat = await runtime.createChannel({ agentId: "agent-tome" });
+	expect(await (await app.request("/api/bootstrap")).text()).toContain(chat.id);
+});
+
 it("interrupts a partial response when a streaming route fails", async () => {
 	const fail = Promise.withResolvers<void>();
 	const app = await createTestHost({
