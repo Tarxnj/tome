@@ -213,12 +213,15 @@ it("separates an activity wait from child cancellation and keeps the first commi
 
 it("replays an activity failure without retrying its side effect when the workflow resumes", async () => {
 	const db = fromPglite(new PGlite(), { ownsClient: true });
+	let now = 1000;
+	const pause = 100;
 	const engine = await PostgresDurableEngine.open(db, {
-		pollIntervalMs: 10,
+		now: () => now,
 		notifyChannel: false,
 		missingCodePolicy: "fail",
 	});
-	let attempts = 0;
+	const attempts: string[] = [];
+	const refusal = "RangeError/REFUSED: delivery refused";
 	const failures: string[] = [];
 	engine.register({
 		workflows: [
@@ -235,22 +238,32 @@ it("replays an activity failure without retrying its side effect when the workfl
 								: String(error),
 						);
 					}
-					await wf.sleepUntil("pause", (await wf.now("start")) + 100);
+					await wf.sleepUntil("pause", (await wf.now("start")) + pause);
 					if (input === "renamed") return wf.step("send", "renamed", null);
 					return "handled";
 				},
 			},
 		],
 		activities: {
-			async send() {
-				attempts++;
+			async send(_, ctx) {
+				attempts.push(ctx.runId);
 				throw Object.assign(new RangeError("delivery refused"), { code: "REFUSED" });
 			},
 		},
 	});
 	try {
 		for (const id of ["normal", "renamed", "unknown"]) {
+			failures.length = 0;
 			await engine.startRun({ runId: id, workflow: "recover", input: id });
+			if (id !== "unknown") {
+				const wakeAt = now + pause;
+				await expect
+					.poll(() => engine.getRunRecord(id), { timeout: 10000 })
+					.toMatchObject({ status: "suspended", wakeAt });
+				expect(failures).toEqual([refusal]);
+				now = wakeAt;
+				await engine.drive();
+			}
 			const result = await engine.waitForRun(id, AbortSignal.timeout(10000));
 			if (id === "normal") expect(result).toEqual({ status: "completed", value: "handled" });
 			else
@@ -258,10 +271,9 @@ it("replays an activity failure without retrying its side effect when the workfl
 					status: "failed",
 					error: { message: expect.stringContaining(id === "renamed" ? "Replay mismatch" : "Unknown activity") },
 				});
+			expect(failures).toEqual(id === "unknown" ? [] : [refusal, refusal]);
 		}
-		expect(attempts).toBe(2);
-		expect(failures.length).toBeGreaterThanOrEqual(4);
-		expect(new Set(failures)).toEqual(new Set(["RangeError/REFUSED: delivery refused"]));
+		expect(attempts).toEqual(["normal", "renamed"]);
 	} finally {
 		await engine.close();
 		await db.close();

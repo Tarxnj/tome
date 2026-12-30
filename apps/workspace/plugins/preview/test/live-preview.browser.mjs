@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fauxProvider, fauxToolCall, fauxAssistantMessage } from "@tome/ai";
-import { createTestHost, collectPage, swipeScreen, webDistDir } from "../../../test/browser/browser-host.mjs";
+import {
+	clickInsideFrame,
+	createTestHost,
+	collectPage,
+	swipeScreen,
+	webDistDir,
+} from "../../../test/browser/browser-host.mjs";
 
 async function waitForPreviewFit(screen) {
 	await screen.page().waitForFunction(
@@ -61,13 +67,7 @@ export async function checkLivePreview(browser) {
 		const runCopy = async (name) => {
 			await button("Run this copy").click();
 			const target = pane.frameLocator('iframe[sandbox="allow-scripts"]').getByRole("button", { name, exact: true });
-			// A new sandbox can paint before Chromium routes pointer events into the frame.
-			const deadline = performance.now() + timeoutMs;
-			do {
-				await target.hover();
-				assert.ok(performance.now() < deadline, "The interactive copy must receive pointer events");
-			} while (!(await target.evaluate((element) => element.matches(":hover"))));
-			await target.click();
+			await clickInsideFrame(target);
 		};
 		const generate = async (title, path = "report.html") => {
 			const fragment =

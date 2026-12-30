@@ -16,7 +16,7 @@ import { useProfile, WorkspaceScope } from "../../plugins/agents/web/workspace-s
 import { useMessageRequest } from "../../plugins/chat/web/use-message-request";
 import { WorkspaceSurface } from "../../plugins/appearance/web/workspace-backdrop";
 import { pageExtensions } from "./extensions/pages";
-import { useProjectView, writeProjectView } from "../../plugins/workspace/web/project-view";
+import { useProjectView, updateProjectView } from "../../plugins/workspace/web/project-view";
 import { isCompositionKey, type BootstrapData, type ChannelSummary, type CreateChannelInput } from "@tome/shared";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -490,7 +490,10 @@ function WorkspaceRouter() {
 	};
 
 	function recover() {
-		if (projectId && view.workspace) writeProjectView(projectId, { ...view, workspace: "" });
+		if (projectId && view.workspace)
+			updateProjectView(projectId, (latest) => {
+				if (latest.workspace === view.workspace) latest.workspace = "";
+			});
 		else resetWorkspace();
 	}
 	const reset = workspaceId ? recover : undefined;

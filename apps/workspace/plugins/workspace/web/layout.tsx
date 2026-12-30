@@ -1,4 +1,4 @@
-import { unlinkProjectViews, writeProjectView, type ProjectView } from "./project-view";
+import { unlinkProjectViews, updateProjectView, type ProjectView } from "./project-view";
 import { LayoutPreferencesSchema, readSchema, type WorkspaceLayout } from "@tome/shared";
 import { DashboardSquare01Icon } from "@hugeicons/core-free-icons";
 import type { WorkspacePage } from "@/extensions/pages";
@@ -112,7 +112,9 @@ function usePreferences(
 		projectId && named
 			? arrange({ ...named.layout, ...view.adjustments }, (patch) => {
 					try {
-						writeProjectView(projectId, { ...view, adjustments: { ...view.adjustments, ...patch } });
+						updateProjectView(projectId, (latest) => {
+							if (latest.layout === named.name) latest.adjustments = { ...latest.adjustments, ...patch };
+						});
 						setError(false);
 					} catch {
 						setError(true);

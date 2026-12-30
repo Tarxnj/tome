@@ -86,7 +86,19 @@ export async function checkProjectWorkspaces({ page, server, browser, faux }) {
 	await field("Project").selectOption(site.id);
 	await field("Workspace").selectOption("local:studio");
 	await field("Saved layout").selectOption("Beside my work");
+	const viewKey = `tome.project.view.${site.id}`;
+	// Another tab has changed the workspace, but this tab has yet to receive the storage event.
+	await page.evaluate((key) => {
+		const latest = JSON.parse(localStorage.getItem(key));
+		localStorage.setItem(key, JSON.stringify({ ...latest, workspace: "" }));
+	}, viewKey);
 	await field("Open beside chat").selectOption("preview");
+	assert.deepEqual(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), viewKey), {
+		layout: "Beside my work",
+		panel: "preview",
+		workspace: "",
+	});
+	await field("Workspace").selectOption("local:studio");
 	await field("Project").selectOption(play.id);
 	assert.equal(await field("Saved layout").inputValue(), "");
 	await field("Workspace").selectOption({ label: "Standard" });
@@ -106,7 +118,7 @@ export async function checkProjectWorkspaces({ page, server, browser, faux }) {
 	const divider = page.getByRole("separator", { name: /^Resize .* panel$/i });
 	const width = () => divider.getAttribute("aria-valuenow");
 	const initialWidth = await width();
-	await rejectNextWrite(page, `tome.project.view.${site.id}`);
+	await rejectNextWrite(page, viewKey);
 	await divider.press("ArrowRight");
 	assert.equal(await width(), initialWidth);
 	await divider.press("ArrowRight");
@@ -186,7 +198,7 @@ export async function checkProjectWorkspaces({ page, server, browser, faux }) {
 	await field("Project").selectOption(site.id);
 	assert.equal(await field("Workspace").inputValue(), "local:studio");
 	assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-	await rejectNextWrite(page, `tome.project.view.${site.id}`);
+	await rejectNextWrite(page, viewKey);
 	await button("Delete Beside my work").click();
 	await page.getByText("This browser could not save the layout.").waitFor();
 	assert.equal(await field("Saved layout").inputValue(), "Beside my work");
@@ -231,7 +243,7 @@ export async function checkProjectWorkspaces({ page, server, browser, faux }) {
 	await open(first);
 	const recover = button("Use standard workspace");
 	await recover.waitFor();
-	await rejectNextWrite(page, `tome.project.view.${site.id}`);
+	await rejectNextWrite(page, viewKey);
 	await clickToReload(page, recover);
 	await device.waitFor();
 	assert.equal(new URL(page.url()).pathname, "/settings/extensions");

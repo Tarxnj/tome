@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { fauxAssistantMessage, fauxToolCall } from "@tome/ai";
-import { visitPage, collectPage } from "../../../test/browser/browser-host.mjs";
+import { clickInsideFrame, visitPage, collectPage } from "../../../test/browser/browser-host.mjs";
 
 export async function checkWidgets({ page, server, faux }, screenshot) {
 	const agent = await server.db.createProject({ name: "Chat widgets" });
@@ -58,7 +58,7 @@ export async function checkWidgets({ page, server, faux }, screenshot) {
 	await button("Run widget").click();
 	await reserved(0);
 	const add = frame.getByRole("button", { name: "Add seat" });
-	await add.dblclick();
+	await clickInsideFrame(add, { clickCount: 2 });
 	await reserved(2);
 	await page.getByText("Saved · 2", { exact: true }).waitFor();
 	await preview();
@@ -95,7 +95,7 @@ export async function checkWidgets({ page, server, faux }, screenshot) {
 		await page.getByText("Open in 2 connections").waitFor();
 		const other = second.frameLocator('iframe[title="Seats widget"]');
 		await other.getByText("1 reserved", { exact: true }).waitFor();
-		await other.getByRole("button", { name: "Add seat" }).click();
+		await clickInsideFrame(other.getByRole("button", { name: "Add seat" }));
 		await second.getByText("Saved · 4", { exact: true }).waitFor();
 		await page.getByText("New changes saved. Reload to see them.").waitFor();
 		const editor = frame.locator("body");

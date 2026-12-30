@@ -60,7 +60,7 @@ Choose a role, how many people may join, the link lifetime and the length of eac
 
 A role never grants access to approvals, sign-in credentials or the terminal. Grant steering, preview interaction and private history separately. An administrator cannot appoint more administrators. They can share only items visible to them. If an item is read-only or allows selected actions, they can share it for reading only. Unused links from a former administrator stop working when they lose authority. Review the sessions they already granted and withdraw them when necessary.
 
-For more help, choose a scope under **Roles** and assign **Administrator** directly to a person. Two optional permissions start off. They apply only to the selected scope, even if the role also grants access to child discussions.
+For more help, choose a scope under **Roles** and assign **Administrator** directly to a person. The two optional permissions above **Effective access** start off. Each change saves automatically. They apply only to the selected scope, even if the role also grants access to child discussions.
 
 - **Manage groups and see guests in this scope** lets the person create and edit groups using guests who joined at that scope. They can assign group roles within their own permissions. They cannot change individual roles, blocks, groups with stronger permissions or groups with guests from other scopes. They must close active links before deleting a group.
 - **Close other people’s links and withdraw their grants in this scope** lets the person stop new joins or withdraw access from ordinary links, including links created by the owner. Links granting stronger permissions directly or through a group stay protected.

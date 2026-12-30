@@ -50,16 +50,26 @@ function subscribe(notify: () => void) {
 	};
 }
 
-export function writeProjectView(id: string, view: ProjectView) {
+function writeProjectView(id: string, view: ProjectView) {
 	const key = prefix + id;
 	if (Object.keys(view).length) localStorage.setItem(key, JSON.stringify(view));
 	else localStorage.removeItem(key);
 	changes.dispatchEvent(new Event("change"));
 }
 
+export type ProjectViewEdit = "reset" | ((current: ProjectView) => void);
+
+export function updateProjectView(id: string, edit: ProjectViewEdit) {
+	if (edit === "reset") return writeProjectView(id, {});
+	const current = parse(localStorage.getItem(prefix + id));
+	edit(current);
+	writeProjectView(id, current);
+}
+
 export function assignWorkspace(id: string, workspace: string) {
-	const view = parse(localStorage.getItem(prefix + id));
-	writeProjectView(id, { ...view, workspace });
+	updateProjectView(id, (current) => {
+		current.workspace = workspace;
+	});
 }
 
 export function unlinkProjectViews(field: "workspace" | "layout", name: string) {

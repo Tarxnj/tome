@@ -305,8 +305,8 @@ function Manager({ path, request, refresh, temporary }: Props) {
 								const current = manual?.role ?? "remove";
 								return (
 									<div key={item.id} className="grid min-w-0 gap-2">
-										<label className="grid min-w-0 grid-cols-2 items-center gap-2">
-											<span className="break-words">
+										<label className="flex min-w-0 flex-wrap items-center gap-2">
+											<span className="min-w-0 flex-[1_1_7rem] break-words">
 												<bdi>{item.name}</bdi> · {subject.kind === "group" ? t("Group") : t("Guest")}
 												{assignments
 													.filter((a) => a.source !== "manual")
@@ -317,7 +317,7 @@ function Manager({ path, request, refresh, temporary }: Props) {
 													))}
 											</span>
 											<select
-												className={field}
+												className={`${field} flex-[1_1_max-content]`}
 												value={current}
 												aria-label={t("Assigned role for {name}", { name: item.name })}
 												onChange={(e) => {
@@ -332,6 +332,37 @@ function Manager({ path, request, refresh, temporary }: Props) {
 										</label>
 										{data.local && subject.kind === "member" && (
 											<>
+												{current === "admin" && (
+													<fieldset className="grid min-w-0 gap-2" aria-label={item.name}>
+														{(["groups", "links"] as const).map((key) => (
+															<label key={key} className="flex items-start gap-2 py-1 leading-relaxed">
+																<input
+																	type="checkbox"
+																	className="mt-1 shrink-0"
+																	checked={manual?.delegation?.[key] ?? false}
+																	onChange={(e) =>
+																		void save("/roles", "PUT", {
+																			subject,
+																			target,
+																			role: "admin",
+																			delegation: {
+																				groups: false,
+																				links: false,
+																				...manual?.delegation,
+																				[key]: e.target.checked,
+																			},
+																		})
+																	}
+																/>
+																{key === "groups"
+																	? t("Manage groups and see guests in this scope")
+																	: t(
+																			"Close other people’s links and withdraw their grants in this scope",
+																		)}
+															</label>
+														))}
+													</fieldset>
+												)}
 												<button
 													type="button"
 													className="group inline-flex min-h-6 items-center gap-1 justify-self-start text-xs hover:text-foreground aria-expanded:text-foreground"
@@ -356,35 +387,6 @@ function Manager({ path, request, refresh, temporary }: Props) {
 													/>
 												)}
 											</>
-										)}
-										{data.local && subject.kind === "member" && current === "admin" && (
-											<fieldset className="grid min-w-0 gap-2" aria-label={item.name}>
-												{(["groups", "links"] as const).map((key) => (
-													<label key={key} className="flex items-start gap-2 py-1 leading-relaxed">
-														<input
-															type="checkbox"
-															className="mt-1 shrink-0"
-															checked={manual?.delegation?.[key] ?? false}
-															onChange={(e) =>
-																void save("/roles", "PUT", {
-																	subject,
-																	target,
-																	role: "admin",
-																	delegation: {
-																		groups: false,
-																		links: false,
-																		...manual?.delegation,
-																		[key]: e.target.checked,
-																	},
-																})
-															}
-														/>
-														{key === "groups"
-															? t("Manage groups and see guests in this scope")
-															: t("Close other people’s links and withdraw their grants in this scope")}
-													</label>
-												))}
-											</fieldset>
 										)}
 									</div>
 								);

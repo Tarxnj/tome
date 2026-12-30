@@ -54,14 +54,18 @@ describe("engine repair compatibility", () => {
 		it(`keeps the first selected child across reopen${legacy ? " from legacy wait-child journal rows" : ""}`, async () => {
 			const directory = mkdtempSync(join(tmpdir(), "tome-wait-any-"));
 			const path = join(directory, "engine.sqlite");
-			let engine = await openNodeSqliteEngine(path, { pollIntervalMs: 10 });
+			const start = 1000;
+			const slowAt = start + 40;
+			const resumeAt = start + 160;
+			let clock = start;
+			const options = { now: () => clock, hostTimers: false };
+			let engine = await openNodeSqliteEngine(path, options);
 			let calls = 0;
-			const childStarted = Promise.withResolvers<void>();
 			const parent = (old: boolean): WorkflowDefinition => ({
 				name: "parent",
 				async run(ctx) {
-					await ctx.startChild("slow", { runId: "slow", workflow: "child", input: { delay: 40 } });
-					await ctx.startChild("fast", { runId: "fast", workflow: "child", input: { delay: 0 } });
+					await ctx.startChild("slow", { runId: "slow", workflow: "child", input: slowAt });
+					await ctx.startChild("fast", { runId: "fast", workflow: "child", input: start });
 					const selected = old
 						? await Promise.race(
 								["slow", "fast"].map((runId, index) =>
@@ -70,17 +74,14 @@ describe("engine repair compatibility", () => {
 							)
 						: await waitForAnyChild(ctx, "choice", ["slow", "fast"]);
 					const recorded = await ctx.step("record", "record", selected.runId);
-					const now = await ctx.now("hold");
-					await ctx.sleepUntil("hold", now + 160);
+					await ctx.sleepUntil("hold", resumeAt);
 					return { selected: selected.runId, recorded };
 				},
 			});
-			const child: WorkflowDefinition<{ delay: number }, string> = {
+			const child: WorkflowDefinition<number, string> = {
 				name: "child",
-				async run(ctx, input) {
-					if (ctx.runId === "slow") childStarted.resolve();
-					const now = await ctx.now("start");
-					await ctx.sleepUntil("delay", now + input.delay);
+				async run(ctx, readyAt) {
+					await ctx.sleepUntil("delay", readyAt);
 					return ctx.runId;
 				},
 			};
@@ -93,17 +94,21 @@ describe("engine repair compatibility", () => {
 			try {
 				engine.register({ workflows: [parent(legacy), child], activities });
 				await engine.startRun({ runId: "parent", workflow: "parent", input: null });
-				await childStarted.promise;
-				await engine.waitForRun("slow", AbortSignal.timeout(2_000));
-				await new Promise((resolve) => setTimeout(resolve, 15));
+				expect(await engine.drive()).toMatchObject({ at: slowAt });
+				clock = slowAt;
+				expect(await engine.drive()).toMatchObject({ at: resumeAt });
+				expect(await engine.getRunRecord("slow")).toMatchObject({ status: "completed" });
+				expect(await engine.getRunRecord("parent")).toMatchObject({ status: "suspended" });
 				expect(
 					(await engine.getRunHistory("parent")).some(
 						(entry) => entry.stepKey === "step:record" && entry.value === "fast",
 					),
 				).toBe(true);
 				await engine.close();
-				engine = await openNodeSqliteEngine(path, { pollIntervalMs: 10 });
+				engine = await openNodeSqliteEngine(path, options);
 				engine.register({ workflows: [parent(false), child], activities });
+				clock = resumeAt;
+				await engine.drive();
 				expect(await engine.waitForRun("parent", AbortSignal.timeout(2_000))).toEqual({
 					status: "completed",
 					value: { selected: "fast", recorded: "fast" },

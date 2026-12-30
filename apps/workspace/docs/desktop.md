@@ -110,7 +110,7 @@ Open **Settings → Appearance**, or type `/theme` in a conversation. **Black** 
 
 ## Set up a project workspace
 
-Open **Settings → Layout → Project workspace**. Pick your project and choose what opens beside the conversation. Try **Preview** for a site, **Files** for a code review or **Notes** for a report. A phone opens the conversation first. If you have saved layouts or installed workspace modules, you can assign them here too. Select **Use device defaults** to clear this project's choices. [Workspace options](ui-extensions.md#choose-a-workspace-per-project)
+Open **Settings → Layout → Project workspace**. Pick your project and choose what opens beside the conversation. Try **Preview** for a site, **Files** for a code review or **Notes** for a report. A phone opens the conversation first. If you have saved layouts or installed workspace modules, you can assign them here too. Changing one setting keeps the other choices already saved in another tab. Select **Use device defaults** to clear this project's choices. [Workspace options](ui-extensions.md#choose-a-workspace-per-project)
 
 ## Configure tome
 

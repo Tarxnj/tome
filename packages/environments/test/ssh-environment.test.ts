@@ -108,16 +108,18 @@ describe.each(workers)("$kind worker file operations", ({ start }) => {
 			const remote = await remoteWorker(start);
 			const scope = `${remote.cwd}-build`;
 			const sessions = new TerminalSessions({ scope, cwd: remote.cwd, remote });
+			// tmux can echo the input before the login shell is ready. Allow one remote command timeout.
+			const paneOutput = { timeout: 5000 };
 			try {
 				await sessions.open("build");
 				await sessions.send("build", "printf 'WORK_%s\\n' started", "Enter");
-				await expect.poll(() => sessions.read("build")).toContain("WORK_started");
+				await expect.poll(() => sessions.read("build"), paneOutput).toContain("WORK_started");
 				const first = await sessions.observe("build");
 				await remote.cleanup();
 				const restored = new TerminalSessions({ scope, cwd: remote.cwd, remote });
 				expect(await restored.list()).toEqual(["build"]);
 				await restored.send("build", "printf 'BUILD_%s\\n' done", "Enter");
-				await expect.poll(() => restored.capture("build")).toContain("BUILD_done");
+				await expect.poll(() => restored.capture("build"), paneOutput).toContain("BUILD_done");
 				const after = await restored.observe("build", first.cursor);
 				expect(after.text).toContain("BUILD_done");
 				expect(after.text).not.toContain("WORK_started");

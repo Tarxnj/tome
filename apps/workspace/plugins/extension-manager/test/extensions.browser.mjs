@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { mkdir } from "node:fs/promises";
 import {
+	clickInsideFrame,
 	clickToReload,
 	collectPage,
 	createTomeServer,
@@ -423,11 +424,6 @@ export async function checkUiExtensions(page, server) {
 	const addFile = (html) =>
 		input.setInputFiles({ name: "board.html", mimeType: "text/html", buffer: Buffer.from(html) });
 	const frame = (name) => page.frameLocator(`iframe[title="${name}"]`);
-	async function clickInsideFrame(target) {
-		// A fresh sandbox can be visible while Chromium still sends pointer events to the outer frame.
-		await target.hover();
-		await target.click();
-	}
 	await visit("/settings/extensions");
 	await button("Install from file").waitFor();
 	const board = fileURLToPath(new URL("./fixtures/board.html", import.meta.url));

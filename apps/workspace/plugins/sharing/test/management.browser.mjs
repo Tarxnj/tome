@@ -158,8 +158,9 @@ export async function checkTeamInvitations(browser, host, model) {
 		await button(owner, "Roles").click();
 		const sunny = owner.getByLabel("Assigned role for Sunny");
 		await sunny.locator("..").getByText("Via link · Participant", { exact: true }).waitFor();
+		const accessRoute = "**/sharing/management/access/*";
 		await owner.route(
-			"**/sharing/management/access/*",
+			accessRoute,
 			(route) => route.fulfill({ status: 503, json: { error: "Access temporarily unavailable" } }),
 			{ times: 1 },
 		);
@@ -186,8 +187,25 @@ export async function checkTeamInvitations(browser, host, model) {
 		const manageLinks = owner.getByLabel("Close other people’s links and withdraw their grants in this scope");
 		assert.equal(await manageGroups.isChecked(), false);
 		assert.equal(await manageLinks.isChecked(), false);
-		await manageGroups.click();
-		await manageLinks.click();
+		// Let the access summary finish loading between pointer down and up on the second permission.
+		const summary = Promise.withResolvers();
+		const holdSummary = async (route) => {
+			await summary.promise;
+			await route.continue();
+		};
+		await owner.route(accessRoute, holdSummary);
+		try {
+			await manageGroups.click();
+			await owner.getByRole("checkbox", { name: /Manage groups/, checked: true, disabled: false }).waitFor();
+			await manageLinks.hover();
+			await owner.mouse.down();
+			summary.resolve();
+			await access.getByText(/Session leads/).waitFor();
+			await owner.mouse.up();
+		} finally {
+			summary.resolve();
+			await owner.unroute(accessRoute, holdSummary);
+		}
 		await owner.getByRole("checkbox", { name: /Close other people/, checked: true, disabled: false }).waitFor();
 		await button(guest, "Refresh").last().click();
 		const pat = guest.getByText("Pat", { exact: true }).locator("../..");

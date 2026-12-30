@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { contentText, fauxAssistantMessage, fauxToolCall } from "@tome/ai";
 import { conversationId } from "@tome/agent";
-import { collectPage, visitPage } from "../../../test/browser/browser-host.mjs";
+import { clickInsideFrame, collectPage, visitPage } from "../../../test/browser/browser-host.mjs";
 
 const suggestion = "Use the flexible plan with two seats.";
 
@@ -77,7 +77,7 @@ export async function checkWidgetDrafts({ page, server, faux }) {
 	await frame.getByText("2,140", { exact: true }).waitFor();
 	assert.equal(await button("Remove local.csv").count(), 0);
 	assert.equal(await frame.locator("body").evaluate(() => "draft" in tome || "send" in tome), false);
-	await frame.getByRole("button", { name: "Suggest this message" }).click();
+	await clickInsideFrame(frame.getByRole("button", { name: "Suggest this message" }));
 	await review.waitFor();
 	assert.equal(await review.getByLabel("Suggested message", { exact: true }).inputValue(), suggestion);
 	assert.equal(await input.inputValue(), "Keep my note.");
@@ -95,7 +95,7 @@ export async function checkWidgetDrafts({ page, server, faux }) {
 		await frame.locator("body").evaluate(() => JSON.stringify(window.received).includes("Keep my note")),
 		false,
 	);
-	await frame.getByRole("button", { name: "Save selection" }).click();
+	await clickInsideFrame(frame.getByRole("button", { name: "Save selection" }));
 	await page.getByText("Saved · 1", { exact: true }).waitFor();
 	await checkWidgetDownload(page, frame);
 	await checkWidgetActions(page, frame, chat, server, faux);
@@ -116,7 +116,7 @@ export async function checkWidgetDrafts({ page, server, faux }) {
 	await button("Run widget").click();
 	assert.equal(await local.inputValue(), "");
 	assert.deepEqual(await frame.locator("body").evaluate(() => tome.state), { seats: 4 });
-	await frame.getByRole("button", { name: "Suggest this message" }).click();
+	await clickInsideFrame(frame.getByRole("button", { name: "Suggest this message" }));
 	await review.waitFor();
 	await review.getByRole("button", { name: "Dismiss widget suggestion", exact: true }).click();
 	assert.equal(await page.evaluate(() => document.activeElement?.tagName), "IFRAME");
@@ -127,7 +127,7 @@ export async function checkWidgetDrafts({ page, server, faux }) {
 	assert.equal(await review.count(), 0);
 	await button("Stop widget").click();
 	await button("Run widget").click();
-	await frame.getByRole("button", { name: "Suggest this message" }).click();
+	await clickInsideFrame(frame.getByRole("button", { name: "Suggest this message" }));
 	await review.waitFor();
 	await button("Stop widget").click();
 	assert.equal(await review.count(), 0);
@@ -384,7 +384,7 @@ export async function checkWidgetDraftReview({ page, server, faux }) {
 		"\n",
 	);
 	await frame.getByRole("textbox", { name: "Proposal" }).fill(long);
-	await frame.getByRole("button", { name: "Suggest this message" }).click();
+	await clickInsideFrame(frame.getByRole("button", { name: "Suggest this message" }));
 	await review.waitFor();
 	const text = review.getByLabel("Suggested message", { exact: true });
 	assert.equal(await text.inputValue(), long);
@@ -407,7 +407,7 @@ export async function checkWidgetDraftReview({ page, server, faux }) {
 	await button("Preview plans.html").click();
 	await button("Run widget").click();
 	await frame.getByRole("textbox", { name: "Proposal" }).fill("/compact keep this literal request");
-	await frame.getByRole("button", { name: "Suggest this message" }).click();
+	await clickInsideFrame(frame.getByRole("button", { name: "Suggest this message" }));
 	await review.getByRole("button", { name: "Add to draft", exact: true }).click();
 	await input.waitFor({ state: "visible" });
 	assert.equal(await input.inputValue(), "/compact keep this literal request");
@@ -438,7 +438,7 @@ export async function checkWidgetDraftIsolation({ page, server, faux }) {
 	await button("Preview plans.html").click();
 	await button("Run widget").click();
 	const frame = page.frameLocator('iframe[title="Plan chooser widget"]');
-	await frame.getByRole("button", { name: "Suggest this message" }).click();
+	await clickInsideFrame(frame.getByRole("button", { name: "Suggest this message" }));
 	await review.waitFor();
 	await page.getByLabel("Widget version", { exact: true }).selectOption({ label: "Version 2" });
 	assert.equal(await review.count(), 0);
@@ -605,9 +605,9 @@ export async function checkWidgetCollaboration(browser, server, faux) {
 				.evaluate(() => tome.state === window.beforeMovement),
 			true,
 		);
-		await frame(page).getByRole("button", { name: "Save selection" }).click();
+		await clickInsideFrame(frame(page).getByRole("button", { name: "Save selection" }));
 		await frame(guest).locator("#watched").filter({ hasText: '"seats":2' }).waitFor();
-		await frame(page).getByRole("button", { name: "Suggest this message" }).click();
+		await clickInsideFrame(frame(page).getByRole("button", { name: "Suggest this message" }));
 		await page.getByRole("region", { name: "Widget suggestion" }).waitFor();
 		assert.doesNotMatch(
 			await frame(guest).locator("#watched").textContent(),

@@ -85,6 +85,15 @@ export async function waitForResult(label, read) {
 	throw new Error(`Timed out waiting for ${label}`);
 }
 
+export async function clickInsideFrame(target, options) {
+	// A sandbox can paint before the browser sends pointer events into it. Repeat only the hover.
+	await waitForResult("the control inside the frame to receive pointer events", async () => {
+		await target.hover();
+		return target.evaluate((element) => element.matches(":hover"));
+	});
+	await target.click(options);
+}
+
 export async function visitPage(page, url) {
 	await collectPage(page);
 	return url ? page.goto(url) : page.reload();

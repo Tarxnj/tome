@@ -5,7 +5,7 @@ import { bundledWorkspaces, currentWorkspace, installedWorkspaces } from "@/exte
 import { useLabels } from "@/lib/language";
 import { useWorkspaceScope } from "../../agents/web/workspace-scope";
 import { useLayout } from "./layout";
-import { availablePanels, type ProjectView, useProjectView, writeProjectView } from "./project-view";
+import { availablePanels, type ProjectViewEdit, useProjectView, updateProjectView } from "./project-view";
 
 export const selectClass =
 	"min-h-10 min-w-0 w-full truncate rounded-lg border border-border bg-background px-2.5 text-sm focus-visible:outline-ring";
@@ -35,9 +35,9 @@ function ProjectChoices({ id }: { id: string }) {
 	const [error, setError] = useState(false);
 	const workspaces = [...bundledWorkspaces.keys(), ...installedWorkspaces()];
 	const panels = availablePanels(disabled);
-	function change(next: ProjectView) {
+	function change(edit: ProjectViewEdit) {
 		try {
-			writeProjectView(id, next);
+			updateProjectView(id, edit);
 			setError(false);
 		} catch {
 			setError(true);
@@ -51,12 +51,12 @@ function ProjectChoices({ id }: { id: string }) {
 					<select
 						className={selectClass}
 						value={view.workspace === undefined ? inherit : currentWorkspace(view.workspace)}
-						onChange={(event) => {
-							const next = { ...view };
-							if (event.target.value === inherit) delete next.workspace;
-							else next.workspace = event.target.value;
-							change(next);
-						}}
+						onChange={(event) =>
+							change((next) => {
+								if (event.target.value === inherit) delete next.workspace;
+								else next.workspace = event.target.value;
+							})
+						}
 					>
 						<option value={inherit}>{t("Device default")}</option>
 						<option value="">{t("Standard")}</option>
@@ -74,13 +74,13 @@ function ProjectChoices({ id }: { id: string }) {
 					<select
 						className={selectClass}
 						value={view.layout ?? ""}
-						onChange={(event) => {
-							const next = { ...view };
-							delete next.adjustments;
-							if (event.target.value) next.layout = event.target.value;
-							else delete next.layout;
-							change(next);
-						}}
+						onChange={(event) =>
+							change((next) => {
+								delete next.adjustments;
+								if (event.target.value) next.layout = event.target.value;
+								else delete next.layout;
+							})
+						}
 					>
 						<option value="">{t("Device default")}</option>
 						{saved.map(({ name }) => (
@@ -95,13 +95,13 @@ function ProjectChoices({ id }: { id: string }) {
 					<select
 						className={selectClass}
 						value={view.panel ?? ""}
-						onChange={(event) => {
-							const next = { ...view };
-							const panel = panels.find((p) => p === event.target.value);
-							if (panel) next.panel = panel;
-							else delete next.panel;
-							change(next);
-						}}
+						onChange={(event) =>
+							change((next) => {
+								const panel = panels.find((p) => p === event.target.value);
+								if (panel) next.panel = panel;
+								else delete next.panel;
+							})
+						}
 					>
 						<option value="">{t("Chat only")}</option>
 						{panels.map((p) => (
@@ -119,7 +119,7 @@ function ProjectChoices({ id }: { id: string }) {
 							{t("Could not save the workspace. Check available storage and site permissions.")}
 						</p>
 					)}
-					<Button type="button" variant="ghost" size="sm" onClick={() => change({})}>
+					<Button type="button" variant="ghost" size="sm" onClick={() => change("reset")}>
 						{t("Use device defaults")}
 					</Button>
 				</div>
