@@ -35,6 +35,13 @@ function sameOutput(before: TerminalReadCursor | undefined, after: TerminalReadC
 	return before?.instance === after.instance && before.offset === after.offset && before.digest === after.digest;
 }
 
+function hasCommandOutput(text: string, line: string) {
+	const echo = text.indexOf(line);
+	// With echo off, wait for a line break. A prompt or partial echo can arrive on its own.
+	if (echo < 0) return text.includes("\n") && !line.startsWith(text);
+	return text.slice(echo + line.length).trim().length > 0;
+}
+
 export async function terminalOutput(
 	api: ToolExecutionApi,
 	sessions: TerminalSessions,
@@ -52,26 +59,26 @@ export async function terminalOutput(
 	const deadline = condition ? AbortSignal.timeout(timeoutMs) : undefined;
 	const signal = deadline ? AbortSignal.any([api.signal, deadline]) : api.signal;
 	let sample: TerminalObservation | undefined;
-	let previous: TerminalObservation | undefined;
+	let pendingLine = input?.[1] === "Enter" && before?.foreground !== "program" ? input[0].trimEnd() : undefined;
+	let idleCursor: TerminalReadCursor | undefined;
 	let timedOut = false;
 	try {
 		for (;;) {
-			const submitted = !sample && input?.[1] === "Enter";
 			sample = await sessions.observe(name, before?.cursor ?? cursor, signal);
 			if (!condition) break;
-			// Skip one input echo. The program can repeat that text in its response.
-			const output = input?.[0] ? sample.text.replace(input[0], "") : sample.text;
-			if (condition === "output" && output.trim()) break;
-			if (typeof condition === "object" && output.includes(condition.pattern)) break;
-			if (
-				condition === "shell" &&
-				sample.foreground === "shell" &&
-				previous &&
-				(previous.foreground === "program" || sameOutput(previous.cursor, sample.cursor))
-			)
-				break;
-			// The first echo can precede the foreground poll. Compare idle samples only after that poll.
-			if (!submitted || sample.foreground === "program") previous = sample;
+			if (condition === "shell") {
+				if (sample.foreground === "program") pendingLine = undefined;
+				// The foreground report can arrive before the job's final output.
+				const idle =
+					sample.foreground === "shell" &&
+					(pendingLine === undefined || hasCommandOutput(sample.text, pendingLine));
+				if (idle && sameOutput(idleCursor, sample.cursor)) break;
+				idleCursor = idle ? sample.cursor : undefined;
+			} else {
+				// Skip one input echo. The program can repeat that text in its response.
+				const output = input?.[0] ? sample.text.replace(input[0], "") : sample.text;
+				if (condition === "output" ? output.trim() : output.includes(condition.pattern)) break;
+			}
 			await delay(100, undefined, { signal });
 		}
 	} catch (error) {

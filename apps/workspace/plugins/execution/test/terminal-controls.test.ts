@@ -205,21 +205,49 @@ function screen(text: string, foreground: "shell" | "program" = "shell") {
 	};
 }
 
-it.skipIf(!supported)("waits past a stable input echo while the foreground report catches up", async () => {
+const command = "sleep 1; echo ready";
+const echo = screen(command);
+const running = screen(command, "program");
+const barePrompt = screen("$");
+const promptEcho = screen(`$ ${command}`);
+const result = screen(`${command}\nready\n$`);
+
+it.skipIf(!supported).each([
+	["an input echo before the program starts", [echo, echo, echo, running], result],
+	["a prompt before the input echo", [barePrompt, barePrompt, promptEcho, promptEcho, running], result],
+	["a partly echoed command", [screen("sleep"), screen("sleep"), echo, running], result],
+	["a shell status before the last output arrives", [running, echo], result],
+	["a prompt with input echo disabled", [barePrompt, barePrompt], screen("\nready\n$")],
+] as const)("waits past %s", async (_, samples, settled) => {
 	const { exchange, close } = await fixture();
-	const command = "sleep 1; echo ready";
 	const send = vi.spyOn(TerminalSessions.prototype, "send").mockResolvedValue(undefined);
-	const observe = vi
-		.spyOn(TerminalSessions.prototype, "observe")
-		.mockResolvedValueOnce(screen(""))
-		.mockResolvedValueOnce(screen(command))
-		.mockResolvedValueOnce(screen(command))
-		.mockResolvedValueOnce(screen(command, "program"))
-		.mockResolvedValue(screen(`${command}\nready\n$`));
+	const observe = vi.spyOn(TerminalSessions.prototype, "observe").mockResolvedValueOnce(screen(""));
+	for (const sample of samples) observe.mockResolvedValueOnce(sample);
+	observe.mockResolvedValue(settled);
 	try {
 		const results = await exchange(call("run", { action: "send", command, waitFor: "shell" }));
 		expect(results.get("run")).toContain("\nready\n");
+		expect(send).toHaveBeenCalledOnce();
 		expect(results.get("run")).not.toMatch(/timed out/i);
+	} finally {
+		observe.mockRestore();
+		send.mockRestore();
+		await close();
+	}
+});
+
+it.skipIf(!supported)("matches text before a repeated input when the program disables echo", async () => {
+	const { exchange, close } = await fixture();
+	const send = vi.spyOn(TerminalSessions.prototype, "send").mockResolvedValue(undefined);
+	const observe = vi
+		.spyOn(TerminalSessions.prototype, "observe")
+		.mockResolvedValueOnce(screen("", "program"))
+		.mockResolvedValue(screen("Received: blue", "program"));
+	try {
+		const results = await exchange(
+			call("answer", { action: "send", text: "blue", key: "Enter", pattern: "Received:", timeoutMs: 500 }),
+		);
+		expect(results.get("answer")).toBe("Received: blue");
 	} finally {
 		observe.mockRestore();
 		send.mockRestore();

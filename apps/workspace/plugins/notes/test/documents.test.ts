@@ -13,7 +13,8 @@ const origin = "https://review.example.test";
 const config = { devMode: true, phone: { port: 0, origin, sharing: true }, disabledExtensions: ["codemode"] as const };
 const send = (value: object) => ({
 	method: "POST",
-	headers: { "content-type": "application/json" },
+	// Large JSON fixtures can block the in-process client past the server's idle socket timeout.
+	headers: { "content-type": "application/json", connection: "close" },
 	body: JSON.stringify(value),
 });
 const add = (from: number, insert: string, to = from) => [{ from, to, insert }];
