@@ -439,6 +439,8 @@ Leave Preview open if the connection drops. If the host already started the app,
 
 If the project folder changes or you reconnect a forwarded port, start a fresh preview. A guest’s permission to use the previous preview ends with that viewer.
 
+On a cold start, tome allows up to 30 seconds to connect to Chromium. The project’s development server can take additional time to start. If the browser times out, check that Chrome or Chromium opens on the host, then try again.
+
 When nobody is watching, tome pauses frame capture after two seconds. The project can keep running for up to three idle minutes. Reopening Preview resumes the same session while it is available. The host supports three simultaneous previews. If the browser disconnects or the development server exits, tome releases its slot. Fix the startup error and run the project again. Phone view simulates a screen size. Test touch, keyboards and hardware features on a real device before shipping.
 
 ### Can the agent test the app I see?

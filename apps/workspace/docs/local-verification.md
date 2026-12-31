@@ -1,5 +1,7 @@
 # Verify a local build
 
+The [browser startup tests](../plugins/computer/test/devtools.test.ts) simulate a browser that announces its port after 25 seconds, a late tab and a stalled launch. The [worker preview test](../test/host/session-workers.test.ts) checks that the preview stays closed until approval, then verifies the tool result, completed turn and page title.
+
 On Linux, the [package checks](../../../.github/workflows/verify.yml) and [catalog review](../../../.github/workflows/catalog.yml) use [the same Chrome installation](../../../.github/use-chrome.sh) for the host and browser tests. If a local test reports `No usable sandbox`, set `TOME_BROWSER_PATH` and `CHROMIUM_BIN` to the absolute path of a working system Chrome or Chromium executable. Keep its sandbox enabled.
 
 If Chromium exits with `Socket path too long`, check `TMPDIR`. On Unix the test runners use `/tmp` when the resolved temporary path exceeds 55 bytes to leave room for browser and worker sockets. This applies to test processes only. The desktop updater can still build in a separate temporary directory on disk.

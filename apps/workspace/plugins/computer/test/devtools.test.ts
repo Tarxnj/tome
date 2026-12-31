@@ -104,6 +104,12 @@ it("isolates broken event handlers and closes pending commands and navigation wa
 	await expect(ChromiumDevTools.connect(url)).rejects.toThrow();
 });
 
+const announcingBrowser = [
+	"-e",
+	'console.error("DevTools listening on ws://127.0.0.1:9001/browser");setInterval(()=>{},1000)',
+	"--",
+];
+
 it("releases every unfinished error response when browser discovery retries and finally fails", async () => {
 	const profile = await mkdtemp(join(tmpdir(), "tome-unavailable-browser-"));
 	const cancel = vi.fn();
@@ -114,8 +120,7 @@ it("releases every unfinished error response when browser discovery retries and 
 		await expect(launchChromiumPage(join(profile, "missing"), profile, 640, 480)).rejects.toMatchObject({
 			code: "ENOENT",
 		});
-		const child = 'console.error("DevTools listening on ws://127.0.0.1:9001/browser");setInterval(()=>{},1000)';
-		await expect(launchChromiumPage(process.execPath, profile, 640, 480, ["-e", child, "--"])).rejects.toMatchObject({
+		await expect(launchChromiumPage(process.execPath, profile, 640, 480, announcingBrowser)).rejects.toMatchObject({
 			message: "Could not find a Chromium page target.",
 			cause: { message: "Chromium target discovery returned HTTP 503" },
 		});
@@ -200,13 +205,38 @@ it("shuts down a live browser when its host disappears without sending a stop co
 	}
 }, 30_000);
 
+it.each([false, true])("shares the cold browser startup deadline with tab discovery (late tab: %s)", async (late) => {
+	const profile = await mkdtemp(join(tmpdir(), "tome-cold-browser-"));
+	const page = "ws://127.0.0.1:9001/page";
+	const discover = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+		if (late) vi.advanceTimersByTime(5_001);
+		return Response.json([{ type: "page", webSocketDebuggerUrl: page }]);
+	});
+	const connect = vi.spyOn(ChromiumDevTools, "connect").mockRejectedValue(new Error("Handshake attempted"));
+	try {
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+		const pending = launchChromiumPage(process.execPath, profile, 640, 480, announcingBrowser);
+		// Advance before the child's first output can reach the parent.
+		vi.advanceTimersByTime(25_000);
+		await expect(pending).rejects.toThrow(late ? "Timed out starting Chromium" : "Handshake attempted");
+		expect(discover).toHaveBeenCalledOnce();
+		if (late) expect(connect).not.toHaveBeenCalled();
+		else expect(connect).toHaveBeenCalledWith(page, 5_000);
+	} finally {
+		vi.useRealTimers();
+		connect.mockRestore();
+		discover.mockRestore();
+		await rm(profile, { recursive: true, force: true });
+	}
+});
+
 it("stops a launcher that never reports the browser address", async () => {
 	const profile = await mkdtemp(join(tmpdir(), "tome-stalled-launch-"));
 	try {
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 		const pending = launchChromiumPage(process.execPath, profile, 300, 600, ["-e", "setInterval(()=>{},5000)", "--"]);
 		const check = expect(pending).rejects.toThrow("Timed out starting Chromium");
-		vi.advanceTimersByTime(15001);
+		vi.advanceTimersByTime(30_001);
 		vi.useRealTimers();
 		await check;
 	} finally {
@@ -215,11 +245,13 @@ it("stops a launcher that never reports the browser address", async () => {
 	}
 });
 
-it("releases a stalled handshake", async () => {
+it.each([2_000, 25_000])("releases a stalled handshake with %i ms left in startup", async (remaining) => {
 	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 	try {
-		const pending = expect(ChromiumDevTools.connect("ws://127.0.0.1:1")).rejects.toThrow("Timed out connecting");
-		vi.advanceTimersByTime(10_001);
+		const pending = expect(ChromiumDevTools.connect("ws://127.0.0.1:1", remaining)).rejects.toThrow(
+			"Timed out connecting",
+		);
+		vi.advanceTimersByTime(Math.min(10_000, remaining) + 1);
 		await pending;
 	} finally {
 		vi.useRealTimers();

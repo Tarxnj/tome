@@ -72,6 +72,15 @@ export async function launchChromiumPage(
 		stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"],
 	});
 
+	// A cold launch can spend most of its time before announcing the port.
+	// Tab discovery and the socket handshake share the same deadline.
+	const startupMs = 30_000;
+	const deadline = performance.now() + startupMs;
+	function remainingMs() {
+		const remaining = Math.ceil(deadline - performance.now());
+		if (remaining <= 0) throw new Error("Timed out starting Chromium.");
+		return remaining;
+	}
 	try {
 		const devToolsUrl = await new Promise<string>((resolve, reject) => {
 			let stderr = "";
@@ -83,8 +92,9 @@ export async function launchChromiumPage(
 			};
 			const timer = setTimeout(() => {
 				cleanupListeners();
-				reject(new Error(`Timed out starting Chromium: ${stderr.slice(-400)}`));
-			}, 15_000);
+				const detail = stderr.slice(-400).trim();
+				reject(new Error(detail ? `Timed out starting Chromium: ${detail}` : "Timed out starting Chromium."));
+			}, startupMs);
 
 			const onStderr = (chunk: Buffer) => {
 				stderr = (stderr + chunk.toString("utf8")).slice(-8192);
@@ -113,9 +123,10 @@ export async function launchChromiumPage(
 		let pageWsUrl: string | undefined;
 		let lastError: unknown;
 		for (let attempt = 0; attempt < 15; attempt++) {
-			if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 150));
+			if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, Math.min(150, remainingMs())));
+			const signal = AbortSignal.timeout(Math.min(2_000, remainingMs()));
 			try {
-				const res = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(2_000) });
+				const res = await fetch(`http://127.0.0.1:${port}/json/list`, { signal });
 				if (!res.ok) {
 					cancelStream(res.body);
 					throw new Error(`Chromium target discovery returned HTTP ${res.status}`);
@@ -139,7 +150,7 @@ export async function launchChromiumPage(
 			throw new Error("Could not find a Chromium page target.", { cause: lastError });
 		}
 
-		return { child, cdp: await ChromiumDevTools.connect(pageWsUrl) };
+		return { child, cdp: await ChromiumDevTools.connect(pageWsUrl, remainingMs()) };
 	} catch (error) {
 		if (child.exitCode === null && child.signalCode === null) await killProcessGroup(child.pid);
 		throw error;

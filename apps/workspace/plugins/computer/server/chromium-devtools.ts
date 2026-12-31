@@ -87,13 +87,14 @@ export class ChromiumDevTools {
 		this.#listeners.clear();
 	}
 
-	static connect(wsUrl: string): Promise<ChromiumDevTools> {
+	static connect(wsUrl: string, remainingMs = Infinity): Promise<ChromiumDevTools> {
 		return new Promise((resolve, reject) => {
 			const ws = new WebSocket(wsUrl, { maxPayload: 32 * 1024 * 1024 });
+			const timeoutMs = Math.min(10_000, remainingMs);
 			const timer = setTimeout(() => {
 				ws.terminate();
 				reject(new Error("Timed out connecting to Chromium DevTools."));
-			}, 10_000);
+			}, timeoutMs);
 			ws.once("open", () => {
 				clearTimeout(timer);
 				resolve(new ChromiumDevTools(ws));

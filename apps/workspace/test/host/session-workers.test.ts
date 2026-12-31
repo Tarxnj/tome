@@ -549,14 +549,16 @@ it("opens a worker preview on the host only after the owner approves it", async 
 	const headers = { "x-tome-token": host.token };
 	expect(await (await fetch(`${url}?active=1`, { headers })).json()).toEqual({ active: false });
 	await host.runtime.decideApproval(expectPresent((await pending())[0]).id, "allow_once");
-	await complete(id);
+	// A cold browser can need 30 seconds before the worker can resume the model turn.
+	await expect.poll(() => outputs.get("approval"), { timeout: 40_000 }).toBeDefined();
 	expect(outputs.get("approval")).toContain("Live preview open");
+	await complete(id);
 	const frame = async () => {
 		const response = await fetch(url, { headers });
 		return (await response.json()).title;
 	};
 	await expect.poll(frame, { timeout: 5000 }).toBe("Session view");
-});
+}, 90_000);
 
 it("isolates chats, forwards live progress and recovers a safe tool after a worker dies", async () => {
 	const { host, agentId, send, complete, calls, launches } = await fixture();
