@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { expect } from "vitest";
+import { expect, onTestFinished } from "vitest";
 
 export async function withPhoneHost(
 	dir: string,
@@ -25,29 +25,33 @@ export async function withPhoneHost(
 			...options,
 		},
 		stdio: ["pipe", "pipe", "inherit"],
-		timeout: 15000,
 	});
 	const exited = once(child, "exit");
 	const lines = createInterface({ input: child.stdout });
+	const stop = async () => {
+		if (child.exitCode !== null || child.signalCode !== null) return;
+		if (process.platform === "win32") child.stdin.end();
+		else child.kill("SIGTERM");
+		const force = setTimeout(() => child.kill("SIGKILL"), 5000).unref();
+		await exited.finally(() => clearTimeout(force));
+	};
+	// A slow startup can consume most of the test budget. Bound shutdown separately.
+	onTestFinished(stop);
 	try {
+		let url: string | undefined;
 		for await (const line of lines) {
-			const url = /^tome ready at (http:\/\/127\.0\.0\.1:\d+)$/.exec(line)?.[1];
-			if (!url) continue;
-			const session = await fetch(`${url}/api/session`, { headers: { origin: url } });
-			const data: unknown = await session.json();
-			if (!data || typeof data !== "object" || !("token" in data) || typeof data.token !== "string")
-				throw new Error("Phone host did not establish a local session");
-			const { token } = data;
-			await inspect(url, { "x-tome-token": token });
-			if (process.platform === "win32") child.stdin.end();
-			else child.kill("SIGTERM");
-			expect(await exited).toEqual([0, null]);
-			return;
+			url = /^tome ready at (http:\/\/127\.0\.0\.1:\d+)$/.exec(line)?.[1];
+			if (url) break;
 		}
-		throw new Error("Phone host exited before startup");
+		if (!url) throw new Error("Phone host exited before startup");
+		const session = await fetch(`${url}/api/session`, { headers: { origin: url } });
+		const data: unknown = await session.json();
+		if (!data || typeof data !== "object" || !("token" in data) || typeof data.token !== "string")
+			throw new Error("Phone host did not establish a local session");
+		await inspect(url, { "x-tome-token": data.token });
 	} finally {
 		lines.close();
-		if (child.exitCode === null && child.signalCode === null) child.kill();
-		await exited;
+		await stop();
 	}
+	expect(await exited).toEqual([0, null]);
 }
