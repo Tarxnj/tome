@@ -714,17 +714,20 @@ it("sends the current picture to a new viewer during a slow page script", async 
 	expect((await act({ action: "start", entry })).status).toBe(200);
 	await expect.poll(async () => (await read()).title).toBe("The draft");
 	const current = await picture();
-	const started = Promise.withResolvers<void>();
 	const blocked = Promise.withResolvers<[string, string]>();
-	vi.spyOn(ChromiumDevTools.prototype, "evaluate").mockImplementationOnce(() => {
-		started.resolve();
-		return blocked.promise;
-	});
-	try {
-		const joined = read();
-		await started.promise;
-		const received = await Promise.race([joined, delay(500, undefined, { ref: false })]);
+	const readTitle = vi.spyOn(ChromiumDevTools.prototype, "evaluate").mockReturnValue(blocked.promise);
+	const expectCurrentFrame = async () => {
+		const received = await Promise.race([read(), delay(500, undefined, { ref: false })]);
 		expect(received?.image === current.image).toBe(true);
+	};
+	try {
+		// The picture can arrive while an earlier title read is still in flight.
+		await waitFor(async () => {
+			await expectCurrentFrame();
+			return readTitle.mock.calls.length ? true : undefined;
+		});
+		await expectCurrentFrame();
+		expect(readTitle).toHaveBeenCalledOnce();
 	} finally {
 		blocked.resolve(["The draft", ""]);
 	}

@@ -160,7 +160,7 @@ it("keeps a verified installation available if the separate package offer is dam
 	await expect(f.restart()).rejects.toThrow(/Installed module content changed/);
 }, 20000);
 
-it("evicts only the oldest of five concurrent package reviews and refuses changed or disabled installs", async () => {
+it("evicts only the oldest of five pending package reviews and refuses a changed bundle", async () => {
 	const f = await remote();
 	const source = await f.commit("1.0.0");
 	const stage = async () => {
@@ -181,11 +181,25 @@ it("evicts only the oldest of five concurrent package reviews and refuses change
 	expect((await f.post(next)).status).toBe(409);
 	await expect(readFile(f.marker)).rejects.toMatchObject({ code: "ENOENT" });
 	expect((await f.post(latest)).ok).toBe(true);
+	expect(await f.value()).toBe("1.0.0");
+});
+
+it("keeps a disabled plugin disabled when an update is submitted", async () => {
+	const f = await remote();
+	expect((await f.post(await f.stage("1.0.0"))).status).toBe(200);
 	const [item] = await f.modules();
 	expect((await f.request("/api/host-modules", { action: "disable", id: item.id })).ok).toBe(true);
 	const disabled = await f.post(await f.stage("2.0.0"));
 	expect(disabled.status).toBe(409);
 	expect(await disabled.text()).toContain("Enable the installed plugin");
+	expect(await f.modules()).toMatchObject([{ id: item.id, installed: true, enabled: false, revision: item.revision }]);
+});
+
+it("rejects a missing Git commit without loading the plugin", async () => {
+	const f = await remote();
+	const source = await f.commit("1.0.0");
 	const missing = await f.post({ action: "stage", source: { ...source, commit: "f".repeat(40) } });
 	expect(missing.status).toBe(400);
-}, 30000);
+	expect(await f.modules()).toEqual([]);
+	await expect(readFile(f.marker)).rejects.toMatchObject({ code: "ENOENT" });
+});
