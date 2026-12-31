@@ -14,7 +14,9 @@ it.each(["workflow", "explicit", "timeout", "unobserved"])(
 	async (mode) => {
 		const db = await openNodeSqliteDatabase(":memory:");
 		const engine = await SqliteDurableEngine.open(db, { ...manual, concurrency: 2, leaseMs: 30000 });
+		const timeoutMs = 3000;
 		let transferred = false;
+		let assignmentSignal: AbortSignal | undefined;
 		const handover = async () => {
 			await db.run("UPDATE tome_engine_runs SET lease_owner='new',lease_epoch=lease_epoch+1 WHERE run_id='parent'");
 			transferred = true;
@@ -31,7 +33,7 @@ it.each(["workflow", "explicit", "timeout", "unobserved"])(
 								await handle.cancel("stale");
 								return null;
 							}
-							return wf.step("assign", "assign", null, { timeoutMs: mode === "timeout" ? 100 : 3000 });
+							return wf.step("assign", "assign", null, { timeoutMs });
 						},
 					},
 					{
@@ -45,17 +47,29 @@ it.each(["workflow", "explicit", "timeout", "unobserved"])(
 				activities: {
 					async assign(_input: unknown, ctx: ActivityContext) {
 						if (!ctx.startChild) throw new Error("no activity children");
+						assignmentSignal = ctx.signal;
 						const handle = await ctx.startChild("job", child);
 						await handover();
 						if (mode === "explicit") await handle.cancel("stale");
-						if (mode === "timeout") await handle.result();
+						if (mode === "timeout") {
+							vi.advanceTimersByTime(timeoutMs);
+							await handle.result();
+						}
 						return "done";
 					},
 				},
 			});
 			await engine.startRun(parent);
-			await engine.drive({ signal: AbortSignal.timeout(3000) });
+			// The deadline must fire after the lease changes, before the wait detects the loss.
+			if (mode === "timeout") vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+			try {
+				await engine.drive({ signal: AbortSignal.timeout(3000) });
+			} finally {
+				if (mode === "timeout") vi.useRealTimers();
+			}
 			expect(transferred).toBe(true);
+			if (mode === "timeout")
+				expect(assignmentSignal?.reason).toMatchObject({ message: `Step assign timed out after ${timeoutMs}ms` });
 			expect(await db.get("SELECT status,lease_owner FROM tome_engine_runs WHERE run_id='parent'")).toEqual({
 				status: "running",
 				lease_owner: "new",
