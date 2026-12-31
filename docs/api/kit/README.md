@@ -29,7 +29,7 @@ Shared application state, context, data adapters, plugin host, browser client an
 | `@tome/kit/json` | 12 | [Reference](json.md) |
 | `@tome/kit/live` | 7 | [Reference](live.md) |
 | `@tome/kit/messages` | 17 | [Reference](messages.md) |
-| `@tome/kit/objects` | 57 | [Reference](objects.md) |
+| `@tome/kit/objects` | 59 | [Reference](objects.md) |
 | `@tome/kit/observer` | 6 | [Reference](observer.md) |
 | `@tome/kit/offline` | 7 | [Reference](offline.md) |
 | `@tome/kit/output` | 22 | [Reference](output.md) |
@@ -40,13 +40,13 @@ Shared application state, context, data adapters, plugin host, browser client an
 | `@tome/kit/plugins/node` | 17 | [Reference](plugins/node.md) |
 | `@tome/kit/policy` | 13 | [Reference](policy.md) |
 | `@tome/kit/policy/node` | 2 | [Reference](policy/node.md) |
-| `@tome/kit/protocol` | 9 | [Reference](protocol.md) |
+| `@tome/kit/protocol` | 11 | [Reference](protocol.md) |
 | `@tome/kit/react` | 12 | [Reference](react.md) |
 | `@tome/kit/references` | 6 | [Reference](references.md) |
-| `@tome/kit/registries` | 8 | [Reference](registries.md) |
+| `@tome/kit/registries` | 12 | [Reference](registries.md) |
 | `@tome/kit/resources` | 6 | [Reference](resources.md) |
 | `@tome/kit/schema` | 3 | [Reference](schema.md) |
-| `@tome/kit/sqlite` | 46 | [Reference](sqlite.md) |
+| `@tome/kit/sqlite` | 49 | [Reference](sqlite.md) |
 | `@tome/kit/sqlite/cloudflare` | 3 | [Reference](sqlite/cloudflare.md) |
 | `@tome/kit/sqlite/expo` | 2 | [Reference](sqlite/expo.md) |
 | `@tome/kit/sqlite/jsonl/node` | 2 | [Reference](sqlite/jsonl/node.md) |
@@ -57,7 +57,7 @@ Shared application state, context, data adapters, plugin host, browser client an
 | `@tome/kit/testing` | 1 | [Reference](testing.md) |
 | `@tome/kit/watch` | 6 | [Reference](watch.md) |
 | `@tome/kit/web` | 15 | [Reference](web.md) |
-| `@tome/kit/workers` | 8 | [Reference](workers.md) |
+| `@tome/kit/workers` | 10 | [Reference](workers.md) |
 
 ## Export conditions
 

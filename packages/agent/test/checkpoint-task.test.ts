@@ -1,6 +1,12 @@
 import { createModels } from "@tome/ai";
 import { expect, it } from "vitest";
-import { type CheckpointTaskDefinition, createRuntime, defineCheckpointTask, defineWorkflow } from "../src/index.ts";
+import {
+	type CheckpointTaskDefinition,
+	createRuntime,
+	defineCheckpointTask,
+	defineWorkflow,
+	ReplayTestEngine,
+} from "../src/index.ts";
 
 it.each(["group", "individual"])("resumes a checkpoint after timers and %s child waits", async (mode) => {
 	const leaf = defineWorkflow<string, string>({
@@ -203,3 +209,41 @@ it("replays the original initializer and wakes a supervised checkpoint at its si
 		await runtime.close();
 	}
 });
+
+it.each(["external", "intentional-repeat", undefined] as const)(
+	"keeps phase identities across replay with progress %s",
+	async (progress) => {
+		const engine = new ReplayTestEngine();
+		const calls: number[] = [];
+		const task = defineCheckpointTask<null, { phase: "work" }, string>({
+			name: "batch",
+			initial: () => ({ phase: "work" }),
+			phases: {
+				async work({ checkpoint, stepIndex }) {
+					calls.push(stepIndex);
+					if (stepIndex === 5) return { status: "completed", result: "done" };
+					return { status: "running", checkpoint, ...(progress && { progress }) };
+				},
+			},
+		});
+		try {
+			engine.register({ workflows: [task.workflow], activities: task.activities });
+			engine.injectCrashAfterActivityOnce("order", "phase:4:work");
+			await engine.startRun({ workflow: task.name, runId: "order", input: null });
+			expect(await engine.waitForRun("order")).toEqual({ status: "completed", value: "done" });
+			expect(calls).toEqual([0, 1, 2, 3, 4, 4, 5]);
+			expect(engine.journalKeys("order")).toEqual([
+				"version:checkpoint-task.initial",
+				"step:initial",
+				"step:phase:0:work",
+				"step:phase:1:work",
+				"step:phase:2:work",
+				"step:phase:3:work",
+				"step:phase:4:work",
+				"step:phase:5:work",
+			]);
+		} finally {
+			await engine.close();
+		}
+	},
+);

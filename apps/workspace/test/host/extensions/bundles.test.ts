@@ -717,3 +717,34 @@ it.each(["bundle", "context"])(
 	},
 	45_000,
 );
+
+it("reports the saved decision and running host revision independently after a rejected update and restart", async () => {
+	const f = await fixture();
+	const status = async () => {
+		const result = await fetch(`${f.host.url}/api/host-modules/status`, {
+			headers: { "x-tome-token": f.host.token },
+		});
+		expect(result.status).toBe(200);
+		return (await result.json())[0];
+	};
+	await f.offer("1");
+	expect((await f.change("install")).ok).toBe(true);
+	const { revision: selected } = await f.list();
+	expect(await status()).toMatchObject({ selected, active: selected, decision: { state: "settled" }, workers: [] });
+	await f.offer("2", 'throw Error("private");');
+	const rejected = (await f.list()).sourceRevision;
+	expect((await f.change("update")).ok).toBe(false);
+	await f.restart();
+	const stale = await status();
+	expect(stale).toMatchObject({ selected, active: selected, decision: { state: "rejected", revision: rejected } });
+	expect(JSON.stringify(stale)).not.toContain("private");
+	expect(await (await f.route()).text()).toBe("1");
+	await f.offer("3");
+	expect((await f.change("update")).ok).toBe(true);
+	const next = (await f.list()).revision;
+	expect(next).not.toBe(selected);
+	expect(await status()).toMatchObject({ selected: next, active: next, decision: { state: "settled" } });
+	expect(await (await f.route()).text()).toBe("3");
+	expect((await f.change("disable")).ok).toBe(true);
+	expect(await status()).toMatchObject({ selected: next, active: null });
+});

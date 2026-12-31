@@ -264,3 +264,39 @@ it("reports format conversion independently from resizing and rejects zero-sized
 		width.mockRestore();
 	}
 });
+
+it("stops a batch between images and never reports cancellation as an unreadable file", async () => {
+	const controller = new AbortController();
+	const image = { type: "image" as const, mimeType: "image/png", data: "YQ==" };
+	const processor = {
+		prepare: vi.fn(async () => {
+			controller.abort();
+			return undefined;
+		}),
+	};
+	const limits = imageLimits(undefined);
+	await expect(fitImages([image, image], limits, processor, controller.signal)).rejects.toBe(controller.signal.reason);
+	expect(processor.prepare).toHaveBeenCalledOnce();
+	await expect(fitImages([], limits, processor, controller.signal)).rejects.toBe(controller.signal.reason);
+	const inline = await createNodePhotonImages({ worker: false });
+	await expect(inline.prepare(new Uint8Array(), image.mimeType, limits, controller.signal)).rejects.toBe(
+		controller.signal.reason,
+	);
+	await expect(fitImage(new Uint8Array(), image.mimeType, limits, processor, controller.signal)).rejects.toBe(
+		controller.signal.reason,
+	);
+	expect(processor.prepare).toHaveBeenCalledOnce();
+});
+
+it("reopens the Node decoder after cancelling an in-flight request", async () => {
+	const processor = await createNodePhotonImages({ idleMs: 1 });
+	const image = fromBase64(
+		"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AP8AAP8FAAH/+lyI0QAAAABJRU5ErkJggg==",
+	);
+	const controller = new AbortController();
+	const limits = imageLimits(undefined);
+	const interrupted = processor.prepare(image, "image/png", limits, controller.signal);
+	controller.abort();
+	await expect(interrupted).rejects.toBe(controller.signal.reason);
+	await expect(processor.prepare(image, "image/png", limits)).resolves.toMatchObject({ mimeType: "image/png" });
+});

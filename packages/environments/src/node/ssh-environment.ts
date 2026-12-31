@@ -1,3 +1,4 @@
+import { registerRemoteTerminals } from "./ssh-terminal.ts";
 import { stopSsh } from "./ssh-access.ts";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
@@ -23,6 +24,7 @@ type Transport = {
 	id: string;
 	lifetime?: AbortSignal | undefined;
 	cwd: string;
+	attach?: () => Promise<ChildProcessWithoutNullStreams>;
 	start: (signal: AbortSignal) => ChildProcessWithoutNullStreams | Promise<ChildProcessWithoutNullStreams>;
 };
 type PendingRequest = {
@@ -44,7 +46,40 @@ export function startWorker(body: Uint8Array, launch: (loader: string) => ChildP
 }
 
 export function connectEnvironment(config: Transport): ExecutionEnv {
-	return session(config).env;
+	const { env, request } = session(config);
+	if (config.attach) {
+		const attach = config.attach;
+		let viewers = new Set<ChildProcessWithoutNullStreams>();
+		const cleanup = env.cleanup.bind(env);
+		env.cleanup = async () => {
+			const previous = viewers;
+			viewers = new Set();
+			for (const child of previous) stopSsh(child);
+			await cleanup();
+		};
+		registerRemoteTerminals(
+			env,
+			async () => {
+				const current = viewers;
+				const child = await attach();
+				if (current !== viewers) {
+					stopSsh(child);
+					throw new Error("Terminal disconnected while opening.");
+				}
+				current.add(child);
+				child.once("close", () => current.delete(child));
+				return child;
+			},
+			(args, signal) =>
+				request(
+					"terminal",
+					args,
+					signal ? withAbortSignal(signal, BACKGROUND_CONTEXT) : BACKGROUND_CONTEXT,
+					(value) => value,
+				),
+		);
+	}
+	return env;
 }
 
 export function connectBackup(config: Transport) {
@@ -263,6 +298,7 @@ function session({ id, cwd, start, lifetime }: Transport) {
 		},
 		readBinaryFile: (p, c) => file("readBinaryFile", [p], c),
 		createFile: (p, v, c) => file("createFile", [p, v], c),
+		replaceFile: (p, expected, v, c) => file("replaceFile", [p, expected, v], c),
 		writeFile: (p, v, c) => file("writeFile", [p, v], c),
 		appendFile: (p, v, c) => file("appendFile", [p, v], c),
 		truncateFile: (p, v, c) => file("truncateFile", [p, v], c),

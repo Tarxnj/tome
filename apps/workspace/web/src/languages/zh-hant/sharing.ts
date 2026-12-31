@@ -1,4 +1,8 @@
 export default {
+	"Make read-only in this chat": "在此聊天中設為唯讀",
+	"Remove this chat’s limit": "移除此聊天的限制",
+	"Existing roles stay in place.": "保留現有角色。",
+	"Access changed. Review again before saving.": "存取權限已變更，請重新確認後再儲存。",
 	"Effective access": "實際權限",
 	"Effective access for {name}": "{name} 的實際權限",
 	"Direct access": "直接授權",

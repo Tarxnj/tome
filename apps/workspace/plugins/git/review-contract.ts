@@ -13,7 +13,7 @@ export const ReviewSelectionSchema = Type.Union([
 ]);
 export type ReviewSelection = Static<typeof ReviewSelectionSchema>;
 export const ReviewLineSchema = Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER });
-const ReviewAnchorSchema = Type.Object(
+export const ReviewAnchorSchema = Type.Object(
 	{
 		side: Type.Union([Type.Literal("old"), Type.Literal("new")]),
 		line: ReviewLineSchema,
@@ -32,6 +32,22 @@ export function reviewHunk(hunks: readonly StructuredPatchHunk[], { side, line }
 	return undefined;
 }
 
+const location = {
+	review: id,
+	selection: ReviewSelectionSchema,
+	path,
+	anchor: ReviewAnchorSchema,
+	quote: Type.String(),
+};
+const suggestion = Type.Object({
+	...location,
+	thread: id,
+	version,
+	body,
+	choices: Type.Array(ReviewAnchorSchema),
+});
+export type ReviewSuggestion = Static<typeof suggestion>;
+
 const post = Type.Object({ id, body, at: Type.Integer(), author: Type.Optional(Type.Literal("agent")) });
 export const ReviewThreadSchema = Type.Object({
 	id,
@@ -40,6 +56,7 @@ export const ReviewThreadSchema = Type.Object({
 	resolved: Type.Boolean(),
 	version,
 	posts: Type.Array(post),
+	origin: Type.Optional(Type.Object({ ...location, movedAtVersion: version })),
 });
 export type ReviewThread = Static<typeof ReviewThreadSchema>;
 const ReviewFileSchema = Type.Object({ path, status: Type.String() });
@@ -55,6 +72,8 @@ export const ReviewSchema = Type.Object({
 	patch: Type.String(),
 	outdated: Type.Boolean(),
 	threads: Type.Array(ReviewThreadSchema),
+	suggestions: Type.Array(suggestion),
+	moved: Type.Array(Type.Object({ ...location, thread: id })),
 });
 export type Review = Static<typeof ReviewSchema>;
 export const ReviewHistorySchema = Type.Array(
@@ -87,6 +106,19 @@ export const ReviewActionSchema = Type.Union([
 			path,
 			anchor: ReviewAnchorSchema,
 			body,
+		},
+		{ additionalProperties: false },
+	),
+	Type.Object(
+		{
+			kind: Type.Literal("move"),
+			requestId: id,
+			review: id,
+			thread: id,
+			version,
+			selection: ReviewSelectionSchema,
+			path,
+			anchor: ReviewAnchorSchema,
 		},
 		{ additionalProperties: false },
 	),

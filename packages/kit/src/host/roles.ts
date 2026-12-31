@@ -93,6 +93,8 @@ export interface RoleRequest {
 	readonly resource: string;
 	readonly resources: readonly RoleResource[];
 	readonly assignments: readonly RoleAssignment[];
+	/** Intersect this decision with these permissions. Roles and sources still describe the original grants. */
+	readonly permissionLimit?: readonly string[];
 }
 
 /** Evaluate current assignments. Missing parents, cycles and blocks fail closed. */
@@ -137,6 +139,11 @@ export function explainRoles(options: RoleRequest) {
 		roles.add(assignment.role);
 		sources.add(assignment.source);
 		for (const permission of options.policy.permissions(assignment.role)) permissions.add(permission);
+	}
+	const { permissionLimit } = options;
+	if (permissionLimit !== undefined) {
+		const allowed = new Set(roleNames(permissionLimit));
+		for (const permission of permissions) if (!allowed.has(permission)) permissions.delete(permission);
 	}
 	return {
 		access: { roles: [...roles], permissions: [...permissions], sources: [...sources], blocked: false },

@@ -1,4 +1,7 @@
 export default {
+	"Unused arguments": "未使用的引數",
+	"Include unused arguments": "包含未使用的引數",
+	"Omit unused arguments": "略過未使用的引數",
 	"Could not load project prompts.": "無法載入專案提示詞。",
 	"Review local {path} files before the agent can find them. Changes need a fresh review.":
 		"請先稽核本地 {path} 檔案，智慧代理才能發現這些檔案。更改後需重新稽核。",

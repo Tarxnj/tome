@@ -1,9 +1,10 @@
-import { MachineStatusSchema } from "@tome/shared";
+import { MachineStatusSchema, ChatLinkSchema } from "@tome/shared";
 import { Type, type Static, type TSchema } from "typebox";
 import { useQuery } from "@tanstack/react-query";
 import { requestData } from "@/lib/http-client";
 
 const DirectorySchema = Type.Object({
+	history: Type.Optional(Type.Array(ChatLinkSchema)),
 	machines: Type.Array(MachineStatusSchema),
 	pending: Type.Array(Type.Object({ machine: Type.String(), id: Type.String(), digest: Type.String() })),
 });

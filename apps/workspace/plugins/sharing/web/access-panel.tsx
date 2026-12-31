@@ -5,6 +5,7 @@ import {
 	DiscussionReaderSchema,
 	type Invite,
 	type Member,
+	type MemberChange,
 	type SharedDiscussion,
 	type SessionGrant,
 } from "@tome/shared";
@@ -131,6 +132,7 @@ export function ShareDialog({
 	const { data, error, refetch } = useDiscussion(channelId, true);
 	const client = useQueryClient();
 	const [selected, select] = useState("");
+	const [draft, propose] = useState<MemberChange>();
 	const focusName = useCallback((input: HTMLInputElement | null) => input?.focus(), []);
 	const [invite, setInvite] = useState(false);
 	const [name, setName] = useState("");
@@ -363,6 +365,7 @@ export function ShareDialog({
 						setOnline(false);
 						setProblem("");
 						select("");
+						propose(undefined);
 						setLink(undefined);
 					}}
 				>
@@ -457,6 +460,7 @@ export function ShareDialog({
 								disabled={busy}
 								onClick={() => {
 									select(expanded ? "" : member.id);
+									propose(undefined);
 									setInvite(false);
 									setLink(undefined);
 								}}
@@ -510,11 +514,34 @@ export function ShareDialog({
 							</button>
 							{expanded && (
 								<div className="space-y-3 pb-4 text-xs">
-									{!busy && (
+									{!inherited && !member.managed && !member.resourceOnly && (
+										<div className="flex items-center justify-between">
+											{t("Role")}
+											<Role
+												label={t("Role for {name}", { name: member.name })}
+												disabled={busy}
+												role={draft?.kind === "direct" ? draft.role : member.role}
+												onChange={(next) =>
+													propose(next === member.role ? undefined : { kind: "direct", role: next })
+												}
+											/>
+										</div>
+									)}
+									{(!busy || draft) && (
 										<EffectiveAccess
 											path={path}
 											member={member}
-											viewer={!inherited && !member.managed && member.role === "viewer"}
+											viewer={
+												!inherited &&
+												!member.managed &&
+												(draft?.kind === "direct" ? draft.role : member.role) === "viewer"
+											}
+											key={JSON.stringify(draft)}
+											change={draft}
+											propose={propose}
+											refresh={() =>
+												Promise.all([refetch(), client.invalidateQueries({ queryKey: ["bootstrap"] })])
+											}
 										/>
 									)}
 									{inherited ? (
@@ -527,18 +554,8 @@ export function ShareDialog({
 										<p>{t("Only the linked item is shared. Change its role under Manage invitations.")}</p>
 									) : (
 										<>
-											{member.managed ? (
+											{member.managed && (
 												<p>{t("Manage the role for this link under Manage invitations.")}</p>
-											) : (
-												<div className="flex items-center justify-between">
-													{t("Role")}
-													<Role
-														label={t("Role for {name}", { name: member.name })}
-														disabled={busy}
-														role={member.role}
-														onChange={(next) => void change(member, next, member.control, member.history)}
-													/>
-												</div>
 											)}
 											<label className="flex items-center justify-between">
 												{t("Chat history")}

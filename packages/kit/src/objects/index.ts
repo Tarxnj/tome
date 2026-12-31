@@ -21,7 +21,7 @@ export {
 	type ObjectProvider,
 	type ObjectContext,
 } from "./service.ts";
-export { sqliteObject, type SqliteObjectHandlers } from "./sqlite.ts";
+export { sqliteObject, readSqliteObjects, type SqliteObjectHandlers, type SqliteObjectService } from "./sqlite.ts";
 export { openHttpObject, openObject, type ObjectView, type LiveObject } from "./client.ts";
 export { type ObjectChannel, objectInbox, connectObjects, serveObjects } from "./channel.ts";
 export { socketChannel, type ObjectSocketOptions } from "./socket.ts";

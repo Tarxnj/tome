@@ -1,4 +1,9 @@
 export default {
+	"Shortcuts changed during review. Import the file again.": "تغيّرت الاختصارات أثناء المراجعة. استورد الملف مرة أخرى.",
+	"Use physical keys": "استخدام مواضع المفاتيح",
+	"Invalid shortcut": "اختصار غير صالح",
+	"Duplicate shortcut": "اختصار مكرر",
+	"Only selected shortcuts will change.": "ستتغير الاختصارات المحددة فقط.",
 	"Export shortcuts": "تصدير الاختصارات",
 	"Import shortcuts": "استيراد الاختصارات",
 	"Apply shortcuts": "تطبيق الاختصارات",

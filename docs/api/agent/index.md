@@ -4,7 +4,7 @@
 
 Source: [`packages/agent/src/index.ts`](../../../packages/agent/src/index.ts).
 
-356 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+365 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -39,6 +39,7 @@ Source: [`packages/agent/src/index.ts`](../../../packages/agent/src/index.ts).
 | [`CheckpointTaskDefinition`](../declarations/core/engine/checkpoint-task.md#symbol-checkpointtaskdefinition) | type | type | `CheckpointTaskDefinition` |
 | [`CheckpointTaskWake`](../declarations/core/engine/checkpoint-task.md#symbol-checkpointtaskwake) | type | type | `CheckpointTaskWake` |
 | [`CheckpointTransition`](../declarations/core/engine/checkpoint-task.md#symbol-checkpointtransition) | type | type | `CheckpointTransition` |
+| [`CheckpointWarning`](../declarations/core/engine/checkpoint-warning.md#symbol-checkpointwarning) | type | type | `CheckpointWarning` |
 | [`ChildRunHandle`](../declarations/core/engine/durable-engine.md#symbol-childrunhandle) | type | interface | `ChildRunHandle` |
 | [`ChildRunOptions`](../declarations/core/engine/durable-engine.md#symbol-childrunoptions) | type | type | `ChildRunOptions` |
 | [`ChildRunSelection`](../declarations/core/engine/durable-engine.md#symbol-childrunselection) | type | type | `ChildRunSelection` |
@@ -100,7 +101,9 @@ Source: [`packages/agent/src/index.ts`](../../../packages/agent/src/index.ts).
 | [`DocumentKeyPage`](../declarations/agent/documents/document-contracts.md#symbol-documentkeypage) | type | type | `DocumentKeyPage` |
 | [`DocumentQuery`](../declarations/agent/documents/document-contracts.md#symbol-documentquery) | type | type | `DocumentQuery` |
 | [`DocumentReader`](../declarations/agent/documents/document-contracts.md#symbol-documentreader) | type | interface | `DocumentReader` |
+| [`DocumentScalar`](../declarations/agent/documents/document-contracts.md#symbol-documentscalar) | type | type | `DocumentScalar` |
 | [`DocumentScope`](../declarations/agent/documents/document-contracts.md#symbol-documentscope) | type | type | `DocumentScope` |
+| [`DocumentSelection`](../declarations/agent/documents/document-contracts.md#symbol-documentselection) | type | type | `DocumentSelection` |
 | [`DocumentSnapshot`](../declarations/agent/documents/document-contracts.md#symbol-documentsnapshot) | type | type | `DocumentSnapshot` |
 | [`DocumentStorage`](../declarations/agent/documents/document-contracts.md#symbol-documentstorage) | type | interface | `DocumentStorage` |
 | [`DocumentTerminalScope`](../declarations/agent/documents/document-contracts.md#symbol-documentterminalscope) | type | type | `DocumentTerminalScope` |
@@ -268,8 +271,11 @@ Source: [`packages/agent/src/index.ts`](../../../packages/agent/src/index.ts).
 | [`ToolResultEntry`](../declarations/agent/conversations/entries.md#symbol-toolresultentry) | runtime | value | `ToolResultEntry` |
 | [`ToolSignalSubscription`](../declarations/agent/tools/tool-execution.md#symbol-toolsignalsubscription) | type | type | `ToolSignalSubscription` |
 | [`ToolWake`](../declarations/agent/tools/tool-input.md#symbol-toolwake) | type | type | `ToolWake` |
+| [`TranscriptCursor`](../declarations/agent/store/conversation-transcript.md#symbol-transcriptcursor) | type | type | `TranscriptCursor` |
 | [`TranscriptItem`](../declarations/agent/conversations/transcript.md#symbol-transcriptitem) | type | type | `TranscriptItem` |
+| [`TranscriptTurn`](../declarations/agent/store/conversation-transcript.md#symbol-transcriptturn) | type | type | `TranscriptTurn` |
 | [`TranscriptView`](../declarations/agent/conversations/transcript.md#symbol-transcriptview) | type | type | `TranscriptView` |
+| [`UnusedPromptArgument`](../declarations/agent/prompts.md#symbol-unusedpromptargument) | type | type | `UnusedPromptArgument` |
 | [`UpdateScheduleOptions`](../declarations/core/engine/schedules.md#symbol-updatescheduleoptions) | type | type | `UpdateScheduleOptions` |
 | [`UsageState`](../declarations/agent/conversations/conversation-records.md#symbol-usagestate) | type | type | `UsageState` |
 | [`UserEntry`](../declarations/agent/conversations/entries.md#symbol-userentry) | runtime | value | `UserEntry` |
@@ -286,6 +292,7 @@ Source: [`packages/agent/src/index.ts`](../../../packages/agent/src/index.ts).
 | [`addToolsToAgent`](../declarations/agent/agents/resolve-agent.md#symbol-addtoolstoagent) | runtime | function | `addToolsToAgent` |
 | [`applyAgentChange`](../declarations/agent/agents/resolve-agent.md#symbol-applyagentchange) | runtime | function | `applyAgentChange` |
 | [`cancelSubagents`](../declarations/agent/subagents/subagent-lifecycle.md#symbol-cancelsubagents) | runtime | function | `cancelSubagents` |
+| [`checkpointWarning`](../declarations/core/engine/checkpoint-warning.md#symbol-checkpointwarning-1) | runtime | function | `checkpointWarning` |
 | [`compactionMode`](../declarations/agent/observations.md#symbol-compactionmode) | runtime | function | `compactionMode` |
 | [`compactionPolicy`](../declarations/agent/agents/resolve-agent.md#symbol-compactionpolicy) | runtime | function | `compactionPolicy` |
 | [`computeArchiveChecksum`](../declarations/agent/store/archive.md#symbol-computearchivechecksum) | runtime | function | `computeArchiveChecksum` |
@@ -324,6 +331,7 @@ Source: [`packages/agent/src/index.ts`](../../../packages/agent/src/index.ts).
 | [`listSubagents`](../declarations/agent/subagents/subagent-lifecycle.md#symbol-listsubagents) | runtime | function | `listSubagents` |
 | [`nextScheduleRun`](../declarations/core/engine/schedules.md#symbol-nextschedulerun) | runtime | function | `nextScheduleRun` |
 | [`openConversationHistory`](../declarations/agent/store/offline-conversation.md#symbol-openconversationhistory) | runtime | function | `openConversationHistory` |
+| [`openConversationTranscript`](../declarations/agent/store/conversation-transcript.md#symbol-openconversationtranscript) | runtime | function | `openConversationTranscript` |
 | [`openDeferredDocument`](../declarations/agent/documents/deferred-writes.md#symbol-opendeferreddocument) | runtime | function | `openDeferredDocument` |
 | [`orderToolResults`](../declarations/agent/agents/model-context.md#symbol-ordertoolresults) | runtime | function | `orderToolResults` |
 | [`parkOrigins`](../declarations/agent/agents/tool-suspension.md#symbol-parkorigins) | runtime | value | `parkOrigins` |
@@ -333,6 +341,7 @@ Source: [`packages/agent/src/index.ts`](../../../packages/agent/src/index.ts).
 | [`parseStoreArchive`](../declarations/agent/store/archive.md#symbol-parsestorearchive) | runtime | function | `parseStoreArchive` |
 | [`parseStoreArchiveJsonl`](../declarations/agent/store/archive.md#symbol-parsestorearchivejsonl) | runtime | function | `parseStoreArchiveJsonl` |
 | [`planSystemEntries`](../declarations/agent/agents/prompt-builder.md#symbol-plansystementries) | runtime | function | `planSystemEntries` |
+| [`previewPromptTemplate`](../declarations/agent/prompts.md#symbol-previewprompttemplate) | runtime | function | `previewPromptTemplate` |
 | [`readActiveCompactions`](../declarations/agent/observations.md#symbol-readactivecompactions) | runtime | function | `readActiveCompactions` |
 | [`readContext`](../declarations/agent/agents/model-context.md#symbol-readcontext) | runtime | function | `readContext` |
 | [`readTaskGraph`](../declarations/agent/observations.md#symbol-readtaskgraph) | runtime | function | `readTaskGraph` |

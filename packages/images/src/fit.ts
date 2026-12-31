@@ -41,15 +41,19 @@ export async function fitImage(
 	mimeType: string,
 	limits: ImageLimits,
 	processor: ImageProcessor,
+	signal?: AbortSignal,
 ): Promise<FittedImage> {
+	signal?.throwIfAborted();
 	let effectiveMime = mimeType;
 	let prepared: PreparedImage | undefined;
 	try {
 		effectiveMime = detectSupportedImageMimeType(bytes) ?? mimeType;
-		prepared = await processor.prepare(bytes, effectiveMime, limits);
+		prepared = await processor.prepare(bytes, effectiveMime, limits, signal);
 	} catch (failure) {
+		signal?.throwIfAborted();
 		return omittedImage(effectiveMime, formatFailure(failure));
 	}
+	signal?.throwIfAborted();
 	if (prepared === undefined) return omittedImage(effectiveMime);
 	return {
 		kind: "fitted",
@@ -58,21 +62,28 @@ export async function fitImage(
 	};
 }
 
-async function fitBlock(image: ImageContent, limits: ImageLimits, processor: ImageProcessor): Promise<FittedImage> {
+async function fitBlock(
+	image: ImageContent,
+	limits: ImageLimits,
+	processor: ImageProcessor,
+	signal?: AbortSignal,
+): Promise<FittedImage> {
 	let decoded: Uint8Array;
 	try {
 		decoded = fromBase64(image.data);
 	} catch (failure) {
 		return omittedImage(image.mimeType, formatFailure(failure));
 	}
-	return fitImage(decoded, image.mimeType, limits, processor);
+	return fitImage(decoded, image.mimeType, limits, processor, signal);
 }
 
 export async function fitImages(
 	content: readonly (TextContent | ImageContent)[],
 	limits: ImageLimits,
 	processor: ImageProcessor,
+	signal?: AbortSignal,
 ): Promise<FittedImages> {
+	signal?.throwIfAborted();
 	const output: (TextContent | ImageContent)[] = [];
 	const notes: string[] = [];
 	let changed = false;
@@ -81,7 +92,8 @@ export async function fitImages(
 			output.push(block);
 			continue;
 		}
-		const result = await fitBlock(block, limits, processor);
+		const result = await fitBlock(block, limits, processor, signal);
+		signal?.throwIfAborted();
 		switch (result.kind) {
 			case "omitted":
 				changed = true;

@@ -68,7 +68,7 @@ export function WorkspaceFilesPane({ agentId, channelId }: { agentId: string; ch
 						);
 					})}
 				</div>
-				{filesQuery.data?.machine && (
+				{filesQuery.data?.machine && (selectedFile || filesQuery.data.upload !== false) && (
 					<RemoteTransfer
 						key={JSON.stringify([filesQuery.data.machine, dirPath, selectedFile])}
 						agentId={agentId}
@@ -131,17 +131,16 @@ export function WorkspaceFilesPane({ agentId, channelId }: { agentId: string; ch
 								{selectedFile.split("/").at(-1)}
 							</span>
 						</div>
-						{previewQuery.data?.version && (
-							<FileEditor
-								onSaved={saved}
-								key={selectedFile}
-								agentId={agentId}
-								channelId={channelId}
-								path={selectedFile}
-								content={previewQuery.data.content ?? ""}
-								version={previewQuery.data.version}
-							/>
-						)}
+						<FileEditor
+							onSaved={saved}
+							key={JSON.stringify([agentId, channelId, selectedFile])}
+							agentId={agentId}
+							channelId={channelId}
+							path={selectedFile}
+							content={previewQuery.data?.content ?? ""}
+							machine={previewQuery.data?.machine}
+							version={previewQuery.isError ? undefined : previewQuery.data?.version}
+						/>
 						{previewQuery.data?.content && (
 							<CopyButton
 								key={`copy:${selectedFile}`}

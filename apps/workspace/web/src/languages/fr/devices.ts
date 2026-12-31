@@ -1,4 +1,25 @@
 export default {
+	"Sync idle chats": "Synchroniser les discussions inactives",
+	"Review versions": "Comparer les versions",
+	"Allow the chat and replies on both computers. Only saved message text syncs. Files, tools and running tasks stay here.":
+		"Autorisez la discussion et les réponses sur les deux ordinateurs. Seul le texte des messages enregistrés est synchronisé. Les fichiers, les outils et les tâches en cours restent ici.",
+	"Offered chats": "Discussions proposées",
+	"Choose a chat to link": "Choisissez une discussion à associer",
+	"Chat copy": "Copie de la discussion",
+	"New empty chat": "Nouvelle discussion vide",
+	"Link chats": "Associer les discussions",
+	"Offer chat": "Proposer la discussion",
+	"Accept this chat on {machine}.": "Acceptez cette discussion sur {machine}.",
+	"Sync paused. Check access and wait for both chats to be idle.":
+		"Synchronisation en pause. Vérifiez les accès et attendez que les deux discussions soient inactives.",
+	"Both chats changed. Choose which version to continue. Both stay saved.":
+		"Les deux discussions ont changé. Choisissez la version à poursuivre. Les deux restent enregistrées.",
+	"Sync now": "Synchroniser maintenant",
+	"Stop syncing? Both chats stay saved. This removes the other versions from this computer.":
+		"Arrêter la synchronisation ? Les deux discussions restent enregistrées. Les autres versions seront supprimées de cet ordinateur.",
+	"Stop syncing": "Arrêter la synchronisation",
+	"Earlier version": "Version antérieure",
+	"Continue this version": "Continuer cette version",
 	"No more computers to link.": "Il n’y a plus d’ordinateurs à associer.",
 	"Link sign-outs": "Associer les déconnexions",
 	"Linked to {machine}": "Associé à {machine}",

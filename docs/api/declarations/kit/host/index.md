@@ -8,7 +8,7 @@ Source: [`packages/kit/src/host/index.ts`](../../../../../packages/kit/src/host/
 
 Kind: type.
 
-[Source declaration](../../../../../packages/kit/src/host/index.ts#L23).
+[Source declaration](../../../../../packages/kit/src/host/index.ts#L30).
 
 ```ts
 export type ActivePlugin<P> = {
@@ -22,7 +22,7 @@ export type ActivePlugin<P> = {
 
 Kind: type.
 
-[Source declaration](../../../../../packages/kit/src/host/index.ts#L33).
+[Source declaration](../../../../../packages/kit/src/host/index.ts#L40).
 
 ```ts
 type HostPlugin<Context, Request, Transaction, Principal, NoContext = void> = Omit<PluginDefinition<Context, Request, Transaction, Principal>, "start"> & {
@@ -36,7 +36,7 @@ Referenced declarations: [`PluginDefinition`](plugins.md#symbol-plugindefinition
 
 Kind: class.
 
-[Source declaration](../../../../../packages/kit/src/host/index.ts#L43).
+[Source declaration](../../../../../packages/kit/src/host/index.ts#L50).
 
 ```ts
 export declare class PluginHost<Context, Request, Transaction = never, P extends HostPlugin<Context, Request, Transaction, Principal> = Omit<PluginDefinition<Context, Request, Transaction>, "start">, Principal = Request> {
@@ -76,6 +76,8 @@ export declare class PluginHost<Context, Request, Transaction = never, P extends
 	pluginData(name: string, principal: Principal, scope: string): PluginData;
 	/** Observe the committed contributions and their live dependencies. */
 	registry<T>(registry: Registry<T>): ReadableState<readonly RegistryItem<T>[]>;
+	/** Read healthy entries with diagnostics, failing only on the caller's named dependencies. */
+	registryReport<T>(registry: Registry<T>, reader: RegistryReader): ReadableState<RegistryReport<T>>;
 	/** Publish externally prepared services with a worker or registry selection.
 	 * Keep existing instances in the list to retain them. New candidates are discarded on failure. */
 	mount(services: Iterable<PluginService<Request, Transaction, Principal>>, apply: (publish: (save?: () => void) => void) => Promise<void>): Promise<void>;
@@ -98,43 +100,44 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `constructor` | [Source](../../../../../packages/kit/src/host/index.ts#L69) |
-| `constructor` | [Source](../../../../../packages/kit/src/host/index.ts#L70) |
-| `plugins` | [Source](../../../../../packages/kit/src/host/index.ts#L80) |
-| `snapshot` | [Source](../../../../../packages/kit/src/host/index.ts#L85) |
-| `subscribe` | [Source](../../../../../packages/kit/src/host/index.ts#L98) |
-| `busy` | [Source](../../../../../packages/kit/src/host/index.ts#L113) |
-| `canReload` | [Source](../../../../../packages/kit/src/host/index.ts#L116) |
-| `coordinateReload` | [Source](../../../../../packages/kit/src/host/index.ts#L125) |
-| `track` | [Source](../../../../../packages/kit/src/host/index.ts#L132) |
-| `status` | [Source](../../../../../packages/kit/src/host/index.ts#L139) |
-| `extensions` | [Source](../../../../../packages/kit/src/host/index.ts#L144) |
-| `connectObjects` | [Source](../../../../../packages/kit/src/host/index.ts#L149) |
-| `revokeObjects` | [Source](../../../../../packages/kit/src/host/index.ts#L153) |
-| `presence` | [Source](../../../../../packages/kit/src/host/index.ts#L156) |
-| `invalidate` | [Source](../../../../../packages/kit/src/host/index.ts#L157) |
-| `catalog` | [Source](../../../../../packages/kit/src/host/index.ts#L158) |
-| `routeBase` | [Source](../../../../../packages/kit/src/host/index.ts#L166) |
-| `http` | [Source](../../../../../packages/kit/src/host/index.ts#L170) |
-| `webSocket` | [Source](../../../../../packages/kit/src/host/index.ts#L175) |
-| `pluginData` | [Source](../../../../../packages/kit/src/host/index.ts#L180) |
-| `registry` | [Source](../../../../../packages/kit/src/host/index.ts#L191) |
-| `mount` | [Source](../../../../../packages/kit/src/host/index.ts#L257) |
-| `start` | [Source](../../../../../packages/kit/src/host/index.ts#L336) |
-| `setEnabled` | [Source](../../../../../packages/kit/src/host/index.ts#L361) |
-| `reloadKeys` | [Source](../../../../../packages/kit/src/host/index.ts#L396) |
-| `reload` | [Source](../../../../../packages/kit/src/host/index.ts#L401) |
-| `withResources` | [Source](../../../../../packages/kit/src/host/index.ts#L486) |
-| `handle` | [Source](../../../../../packages/kit/src/host/index.ts#L505) |
-| `close` | [Source](../../../../../packages/kit/src/host/index.ts#L535) |
+| `constructor` | [Source](../../../../../packages/kit/src/host/index.ts#L76) |
+| `constructor` | [Source](../../../../../packages/kit/src/host/index.ts#L77) |
+| `plugins` | [Source](../../../../../packages/kit/src/host/index.ts#L87) |
+| `snapshot` | [Source](../../../../../packages/kit/src/host/index.ts#L92) |
+| `subscribe` | [Source](../../../../../packages/kit/src/host/index.ts#L105) |
+| `busy` | [Source](../../../../../packages/kit/src/host/index.ts#L120) |
+| `canReload` | [Source](../../../../../packages/kit/src/host/index.ts#L123) |
+| `coordinateReload` | [Source](../../../../../packages/kit/src/host/index.ts#L132) |
+| `track` | [Source](../../../../../packages/kit/src/host/index.ts#L139) |
+| `status` | [Source](../../../../../packages/kit/src/host/index.ts#L146) |
+| `extensions` | [Source](../../../../../packages/kit/src/host/index.ts#L151) |
+| `connectObjects` | [Source](../../../../../packages/kit/src/host/index.ts#L156) |
+| `revokeObjects` | [Source](../../../../../packages/kit/src/host/index.ts#L160) |
+| `presence` | [Source](../../../../../packages/kit/src/host/index.ts#L163) |
+| `invalidate` | [Source](../../../../../packages/kit/src/host/index.ts#L164) |
+| `catalog` | [Source](../../../../../packages/kit/src/host/index.ts#L165) |
+| `routeBase` | [Source](../../../../../packages/kit/src/host/index.ts#L173) |
+| `http` | [Source](../../../../../packages/kit/src/host/index.ts#L177) |
+| `webSocket` | [Source](../../../../../packages/kit/src/host/index.ts#L182) |
+| `pluginData` | [Source](../../../../../packages/kit/src/host/index.ts#L187) |
+| `registry` | [Source](../../../../../packages/kit/src/host/index.ts#L198) |
+| `registryReport` | [Source](../../../../../packages/kit/src/host/index.ts#L206) |
+| `mount` | [Source](../../../../../packages/kit/src/host/index.ts#L269) |
+| `start` | [Source](../../../../../packages/kit/src/host/index.ts#L348) |
+| `setEnabled` | [Source](../../../../../packages/kit/src/host/index.ts#L373) |
+| `reloadKeys` | [Source](../../../../../packages/kit/src/host/index.ts#L408) |
+| `reload` | [Source](../../../../../packages/kit/src/host/index.ts#L413) |
+| `withResources` | [Source](../../../../../packages/kit/src/host/index.ts#L498) |
+| `handle` | [Source](../../../../../packages/kit/src/host/index.ts#L517) |
+| `close` | [Source](../../../../../packages/kit/src/host/index.ts#L547) |
 
-Referenced declarations: [`ActivePlugin`](index.md#symbol-activeplugin), [`Catalog`](catalog.md#symbol-catalog), [`CatalogItem`](catalog.md#symbol-catalogitem), [`HostPlugin`](index.md#symbol-hostplugin), [`HttpAnswer`](../http/plugins.md#symbol-httpanswer), [`HttpSocket`](../http/plugin-sockets.md#symbol-httpsocket), [`ObjectContract`](../objects/contract.md#symbol-objectcontract), [`ObjectLink`](../objects/host.md#symbol-objectlink), [`ObjectMember`](../objects/contract.md#symbol-objectmember), [`ObjectVisitor`](../objects/host.md#symbol-objectvisitor), [`PluginData`](../sqlite/plugin-archive.md#symbol-plugindata), [`PluginDefinition`](plugins.md#symbol-plugindefinition), [`PluginHttpOptions`](../http/plugins.md#symbol-pluginhttpoptions), [`PluginReloadOptions`](reload.md#symbol-pluginreloadoptions), [`PluginReplacement`](index.md#symbol-pluginreplacement), [`PluginService`](plugin-service.md#symbol-pluginservice), [`PluginSocketOptions`](../http/plugin-sockets.md#symbol-pluginsocketoptions), [`ReadableState`](../state/derived.md#symbol-readablestate), [`Registry`](registries.md#symbol-registry), [`RegistryItem`](registries.md#symbol-registryitem), [`ResourceRegistry`](permissions.md#symbol-resourceregistry).
+Referenced declarations: [`ActivePlugin`](index.md#symbol-activeplugin), [`Catalog`](catalog.md#symbol-catalog), [`CatalogItem`](catalog.md#symbol-catalogitem), [`HostPlugin`](index.md#symbol-hostplugin), [`HttpAnswer`](../http/plugins.md#symbol-httpanswer), [`HttpSocket`](../http/plugin-sockets.md#symbol-httpsocket), [`ObjectContract`](../objects/contract.md#symbol-objectcontract), [`ObjectLink`](../objects/host.md#symbol-objectlink), [`ObjectMember`](../objects/contract.md#symbol-objectmember), [`ObjectVisitor`](../objects/host.md#symbol-objectvisitor), [`PluginData`](../sqlite/plugin-archive.md#symbol-plugindata), [`PluginDefinition`](plugins.md#symbol-plugindefinition), [`PluginHttpOptions`](../http/plugins.md#symbol-pluginhttpoptions), [`PluginReloadOptions`](reload.md#symbol-pluginreloadoptions), [`PluginReplacement`](index.md#symbol-pluginreplacement), [`PluginService`](plugin-service.md#symbol-pluginservice), [`PluginSocketOptions`](../http/plugin-sockets.md#symbol-pluginsocketoptions), [`ReadableState`](../state/derived.md#symbol-readablestate), [`Registry`](registries.md#symbol-registry), [`RegistryItem`](registries.md#symbol-registryitem), [`RegistryReader`](registries.md#symbol-registryreader), [`RegistryReport`](registries.md#symbol-registryreport), [`ResourceRegistry`](permissions.md#symbol-resourceregistry).
 
 ## Symbol `PluginReplacement`
 
 Kind: type.
 
-[Source declaration](../../../../../packages/kit/src/host/index.ts#L30).
+[Source declaration](../../../../../packages/kit/src/host/index.ts#L37).
 
 ```ts
 export type PluginReplacement<P> = {

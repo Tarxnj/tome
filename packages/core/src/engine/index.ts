@@ -24,6 +24,7 @@ export {
 	type CheckpointTransition,
 	type CompiledCheckpointTask,
 } from "./checkpoint-task.ts";
+export { checkpointWarning, checkpointWarningWindow, type CheckpointWarning } from "./checkpoint-warning.ts";
 export { createRunSession, type RunSessionKey } from "./run-session.ts";
 export { drainsOwnedChildren } from "./durable-engine.ts";
 export { defineEngineFactory, type EngineFactory } from "./engine-factory.ts";
@@ -112,6 +113,8 @@ export type {
 export {
 	decodeSignalSubscriptions,
 	decodePersistedRun,
+	decodeWorkerRun,
+	type WorkerRunRecord,
 	decodeCancellationRequest,
 	decodeJournalEntry,
 	type EngineJournalKind,

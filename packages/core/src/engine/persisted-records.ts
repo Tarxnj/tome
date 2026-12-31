@@ -1,7 +1,7 @@
 import { readSubscriptions } from "./signal-validation.ts";
 import { parseJson } from "@tome/kit/json";
 import { decodeRunSummary, type RunSummaryRow, type PersistedRunRecord } from "./run-record.ts";
-import type { EngineJsonValue, RunOutcome, SignalSubscription } from "./durable-engine.ts";
+import type { EngineJsonValue, RunOutcome, SignalSubscription, WorkflowDefinition } from "./durable-engine.ts";
 
 export type SqlNumber = number | string | bigint;
 /** Driver-specific number columns in a stored workflow run. */
@@ -133,6 +133,25 @@ export function decodePersistedRun(row: PersistedRunRow<SqlNumber>): PersistedRu
 		updatedAt: storedInteger(row.updated_at),
 		...(settledAt === null ? {} : { settledAt }),
 	};
+}
+
+/** A missing version describes this worker only. A peer can still claim the run. */
+export type WorkerRunRecord = PersistedRunRecord & { readonly missingWorkflowVersion?: number };
+
+export function decodeWorkerRun(
+	row: PersistedRunRow<SqlNumber>,
+	host: {
+		readonly worker: boolean;
+		readonly missingCodePolicy: "wait" | "fail";
+		resolveWorkflow(name: string, version?: number): WorkflowDefinition | undefined;
+	},
+): WorkerRunRecord {
+	const run = decodePersistedRun(row);
+	if (!host.worker || run.status !== "queued" || host.resolveWorkflow(run.workflow, run.version)) return run;
+	const latest = host.resolveWorkflow(run.workflow);
+	if (latest && (latest.version ?? 1) > run.version && (latest.migrate || host.missingCodePolicy === "fail"))
+		return run;
+	return { ...run, missingWorkflowVersion: run.version };
 }
 
 /** Validate a journal event before presenting its kind, outcome and decoded value. */

@@ -75,7 +75,7 @@ function fixture() {
 		serveObjects(host.connect(who), server);
 		return connectObjects(client);
 	};
-	return { host, grants, listeners, events, getCard, read, action, connect, frames, cards };
+	return { host, grants, listeners, events, getCard, read, action, connect, frames, cards, service };
 }
 
 it("subscribes to independent keys, fields and queries and invalidates only the selected rows", async () => {
@@ -600,6 +600,26 @@ it("allows a view-only service to serve the aggregate without opening member han
 			value: { title: "local" },
 		});
 	} finally {
+		await host.close();
+	}
+});
+
+it("detaches an active event and drops queued delivery when its provider closes", async () => {
+	const { service, events, host } = fixture();
+	const bound = service.bind("writer", "item", vi.fn());
+	const receive = vi.fn();
+	const signal = new AbortController().signal;
+	try {
+		const stop = await bound.listen?.({ kind: "event", name: "note" }, receive, signal);
+		expect(events.size).toBe(1);
+		for (const emit of events) emit("queued");
+		await bound.close();
+		expect(signal.aborted).toBe(false);
+		expect(events.size).toBe(0);
+		stop?.();
+		expect(receive).not.toHaveBeenCalled();
+	} finally {
+		await bound.close();
 		await host.close();
 	}
 });

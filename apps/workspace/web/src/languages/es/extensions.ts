@@ -1,4 +1,14 @@
 export default {
+	"Running versions": "Versiones en ejecución",
+	"Selected revision": "Revisión seleccionada",
+	Host: "Anfitrión",
+	"Worker {id}": "Proceso {id}",
+	"Not running": "Sin ejecutar",
+	"Not reported": "Sin información",
+	"Pending reload": "Recarga pendiente",
+	"Change rejected": "Cambio rechazado",
+	Retired: "Retirado",
+	"Could not read running versions.": "No se pudieron leer las versiones en ejecución.",
 	"Review agent requests to inspect or edit this widget.":
 		"Revisa las solicitudes del agente para inspeccionar o editar este widget.",
 	"This will update the saved data for everyone using this widget.":

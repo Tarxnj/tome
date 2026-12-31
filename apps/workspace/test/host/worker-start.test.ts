@@ -91,8 +91,10 @@ it("keeps the last valid connections after a rejected source reload", async () =
 		const replies = on(child, "message", { signal: AbortSignal.timeout(15000), close: ["close"] });
 		command({ kind: "reload", sources: [source, source] });
 		command({ kind: "modules", seq: 1, change: { phase: "stage", files: [] } });
-		expect((await replies.next()).value?.[0], errors).toEqual({ kind: "ready" });
+		expect((await replies.next()).value?.[0], errors).toEqual({ kind: "ready", revisions: [] });
 		expect((await replies.next()).value?.[0], errors).toEqual({ kind: "modules", seq: 1 });
+		command({ kind: "modules", seq: 2, change: { phase: "activate" } });
+		expect((await replies.next()).value?.[0], errors).toEqual({ kind: "modules", seq: 2, revisions: [] });
 		command({ kind: "heartbeat" });
 		expect((await replies.next()).value?.[0], errors).toEqual({ kind: "heartbeat" });
 		const input = objectInbox((frame) => command({ kind: "inspection", frame }));

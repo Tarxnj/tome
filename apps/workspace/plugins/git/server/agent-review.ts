@@ -17,6 +17,14 @@ export const reviewGrants = defineState<ReviewGrants>({
 	initial: () => ({}),
 });
 
+function grant(thread: ReviewThread, post: string) {
+	return thread.origin ? `${thread.origin.movedAtVersion}:${post}` : post;
+}
+
+function sharedContent({ origin: _origin, ...item }: ReviewThread) {
+	return item;
+}
+
 export async function prepareReview(db: TomeDb, channel: string, { project, folder, action }: ReviewDelivery) {
 	const saved = await reviews(db.sqlite, { project, folder, channel }).open(action.review);
 	const grants: Record<string, string> = {};
@@ -26,8 +34,8 @@ export async function prepareReview(db: TomeDb, channel: string, { project, fold
 		const last = item?.posts.at(-1);
 		if (!item || !last || item.version !== version)
 			throw new HttpError(409, "A selected thread changed. Refresh the review and check your selection.");
-		grants[id] = last.id;
-		return item;
+		grants[id] = grant(item, last.id);
+		return sharedContent(item);
 	});
 	const context = JSON.stringify({
 		review: saved.id,
@@ -56,10 +64,10 @@ export async function prepareReview(db: TomeDb, channel: string, { project, fold
 }
 
 function visible(thread: ReviewThread, grants: Record<string, string>) {
-	// A send can end on either author's post. Only a later owner reply makes it private again.
+	// A move or a later owner reply requires a new grant, even on a previously shared patch.
 	const through = grants[thread.id];
-	const boundary = thread.posts.findLast((post) => post.id === through || post.author !== "agent");
-	return boundary ? boundary.id === through : thread.posts.length > 0;
+	const boundary = thread.posts.findLast((post) => grant(thread, post.id) === through || post.author !== "agent");
+	return boundary ? grant(thread, boundary.id) === through : !thread.origin && thread.posts.length > 0;
 }
 
 const id = Type.String({ pattern: "^[a-f0-9-]{36,64}$" });
@@ -118,7 +126,7 @@ export function gitReviewTool(host: ExtensionHost) {
 					path: saved.path,
 					selection: saved.selection,
 					outdated: saved.outdated,
-					threads: saved.threads.filter(shared),
+					threads: saved.threads.filter(shared).map(sharedContent),
 				});
 			const comment = body?.trim() ?? "";
 			if (action !== "resolve" && !comment) throw new Error("Write a review comment.");

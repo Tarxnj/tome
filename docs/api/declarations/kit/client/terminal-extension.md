@@ -34,7 +34,8 @@ Kind: interface.
 
 ```ts
 export interface TerminalExtension {
-	readonly Sandbox: new (options: {
+	/** Override the default isolated worker from the optional @tome/codemode package. */
+	readonly Sandbox?: new (options: {
 		timeoutMs: number;
 		memoryLimitBytes: number;
 	}) => {
@@ -67,12 +68,12 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `Sandbox` | [Source](../../../../../packages/kit/src/client/terminal-extension.ts#L17) |
-| `source` | [Source](../../../../../packages/kit/src/client/terminal-extension.ts#L28) |
-| `read` | [Source](../../../../../packages/kit/src/client/terminal-extension.ts#L29) |
-| `submit` | [Source](../../../../../packages/kit/src/client/terminal-extension.ts#L30) |
-| `actions` | [Source](../../../../../packages/kit/src/client/terminal-extension.ts#L31) |
-| `subscribe` | [Source](../../../../../packages/kit/src/client/terminal-extension.ts#L32) |
+| `Sandbox` | [Source](../../../../../packages/kit/src/client/terminal-extension.ts#L18) |
+| `source` | [Source](../../../../../packages/kit/src/client/terminal-extension.ts#L29) |
+| `read` | [Source](../../../../../packages/kit/src/client/terminal-extension.ts#L30) |
+| `submit` | [Source](../../../../../packages/kit/src/client/terminal-extension.ts#L31) |
+| `actions` | [Source](../../../../../packages/kit/src/client/terminal-extension.ts#L32) |
+| `subscribe` | [Source](../../../../../packages/kit/src/client/terminal-extension.ts#L33) |
 
 Referenced declarations: [`TerminalAction`](terminal-extension.md#symbol-terminalaction), [`TerminalApplication`](terminal-runner.md#symbol-terminalapplication), [`TerminalSize`](terminal-runner.md#symbol-terminalsize).
 
@@ -80,7 +81,7 @@ Referenced declarations: [`TerminalAction`](terminal-extension.md#symbol-termina
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/client/terminal-extension.ts#L109).
+[Source declaration](../../../../../packages/kit/src/client/terminal-extension.ts#L128).
 
 ```ts
 export declare function launchTerminalExtension(extension: TerminalExtension, options?: TerminalOptions): Promise<void>;

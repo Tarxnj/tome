@@ -20,6 +20,7 @@ export { OperationQueue } from "./operation-queue.ts";
 export { defineHistory, RevisionUnavailable, type Revision, type History } from "./history.ts";
 export { openMirror, type Mirror, type MirrorOptions } from "./mirror.ts";
 export {
+	initializeSessionHistory,
 	openSessionHistory,
 	SessionHistoryConflict,
 	SessionHistoryCollision,
@@ -29,6 +30,8 @@ export {
 	type SessionHistoryCommit,
 	type SessionHistoryCommitId,
 	type SessionHistoryBundle,
+	type SessionHistoryChanges,
+	type SessionHistoryInventory,
 	type SessionHistoryEdit,
 	type SessionHistoryResolution,
 } from "./session-history.ts";

@@ -75,6 +75,9 @@ export default {
 		overview: "スケジューラー",
 		links: "関連するすべてのタスクを表示",
 		view: "タスクを調べる",
+		possibleLoop: "ループの可能性",
+		sameCheckpoint:
+			"ステップ {first} から {last} まで同じチェックポイントが保存されました。タスクは引き続き実行中です。",
 		totalSteps: "保存済みステップ",
 		created: "開始済み",
 		lease: "リース期限",

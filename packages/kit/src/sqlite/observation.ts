@@ -37,7 +37,7 @@ function listenersFor(identity: object, prefix: string): Set<() => unknown> {
 	return set;
 }
 
-async function changeCount(sql: SqliteExecutor): Promise<number> {
+export async function changeCount(sql: SqliteExecutor): Promise<number> {
 	const row = await sql.get<{ n: number }>("SELECT total_changes() AS n");
 	if (!row) throw new Error("SQLite change count is unavailable");
 	return row.n;

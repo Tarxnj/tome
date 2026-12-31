@@ -1,4 +1,15 @@
 export default {
+	"Unfinished runs": "未完了の実行",
+	"Pending approvals": "承認待ち",
+	"These records don’t show which runs or approvals can resume.":
+		"この記録からは、どの処理や承認待ちのリクエストを再開できるか判断できません。",
+	"Work can resume when you open this copy. Pending approvals still need your decision.":
+		"このコピーを開くと作業が再開することがあります。承認待ちのリクエストには引き続き判断が必要です。",
+	"Check external actions before retrying. They may have already run.":
+		"外部での操作はすでに完了している可能性があります。再試行する前に確認してください。",
+	"Original master.key verified.": "元の master.key を確認しました。",
+	"Imported chats are history only. Runs and pending approvals stay on the original host.":
+		"インポートしたチャットには履歴のみが含まれます。実行中の処理や承認待ちのリクエストは元のホストに残ります。",
 	"Merge {file} into this workspace, including saved tools and skills.":
 		"保存したツールとスキルを含め、{file} をこのワークスペースに統合します。",
 	"WebDAV folder URL": "WebDAV フォルダーの URL",
@@ -82,8 +93,8 @@ export default {
 	"Download backup": "バックアップをダウンロード",
 	"Download started.": "ダウンロードを開始しました。",
 	"Export JSON": "JSON をエクスポート",
-	"External projects are saved separately. Choose the copy of each project on this computer.":
-		"外部プロジェクトは別に保存されています。このコンピューター上の各プロジェクトのコピーを選んでください。",
+	"External projects are outside the backup. Choose each project’s copy on this computer.":
+		"外部プロジェクトはバックアップに含まれません。このコンピューター上で各プロジェクトのコピーを選択してください。",
 	"External projects to back up separately (": "個別のバックアップが必要な外部プロジェクト（",
 	"Find backups": "バックアップを検索",
 	"Finding backups…": "バックアップを検索中…",
@@ -111,8 +122,8 @@ export default {
 	"Review pending actions and keep the original host off. Stop this host, then open the restored copy with the folder above.":
 		"保留中の操作を確認し、元のホストは停止したままにしてください。このホストを停止し、上のフォルダーから復元したコピーを開きます。",
 	Revision: "版",
-	"Save a verified copy of the host database. Back up the master key, attachments and workspace files separately.":
-		"検証済みのホストデータベースのコピーを保存します。マスターキー、添付ファイル、ワークスペースのファイルは別にバックアップしてください。",
+	"Save a verified database copy with run records. Keep master.key, attachments and project files separately.":
+		"実行記録を含むデータベースの検証済みコピーを保存します。master.key、添付ファイル、プロジェクトファイルは別途保管してください。",
 	"Save chats, attachments and files inside tome to another drive every five minutes. Keep the last 48 revisions.":
 		"tome 内のチャット、添付ファイル、ファイルを 5 分ごとに別のドライブに保存し、直近 48 版を保持します。",
 	"Save the restored workspace in": "ワークスペースの復元先",

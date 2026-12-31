@@ -6,6 +6,7 @@ import {
 	sharedPreview,
 	sessionAccess,
 } from "./session-access.js";
+import { updateMemberRole } from "./member-access.js";
 import { sharingManagement } from "./management.js";
 import { canManageSharing, sharingRolePolicy, type SharingActor } from "./sharing-roles.js";
 import { createSharingInvitation, joinSharingInvitation } from "./invitations.js";
@@ -136,6 +137,7 @@ export async function ownerDiscussion(
 			policy,
 			origin ?? links?.origin,
 			links,
+			previews?.shareId(management[1]),
 		);
 	const match =
 		/^\/api\/channels\/([^/]+)\/sharing(?:\/(presence|access|audience|workspace|project|conversation|messages|members\/([a-f0-9-]{36})(?:\/(?:session|files\/(att-[a-f0-9-]{12})|resources\/([a-z][a-z0-9-]*)\/([a-zA-Z0-9_-]{1,96})))?))?$/.exec(
@@ -249,48 +251,11 @@ export async function ownerDiscussion(
 	} else if (memberId && (method === "PATCH" || method === "DELETE")) {
 		const update = method === "PATCH" ? parseSchema(ChangeRoleSchema, await readJsonBody(req, 1024)) : undefined;
 		await db.transaction(async (tx) => {
-			const expected = update?.expected;
-			if (expected) {
-				const current = await tx.get<Pick<Member, "role" | "control" | "history">>(
-					"SELECT role,control,history FROM tome_app_members WHERE id=? AND channel_id=? AND expires>?",
-					memberId,
-					channel,
-					Date.now(),
-				);
-				if (!current) throw missing();
-				if (
-					current.role !== expected.role ||
-					current.control !== expected.control ||
-					current.history !== expected.history
-				)
-					throw new HttpError(409, "These permissions changed. Review the current settings and try again.");
-			}
-			const changedRole = update && update.role !== expected?.role ? update.role : null;
-			const changed = update
-				? await tx.get(
-						"UPDATE tome_app_members SET role=?,control=?,history=?,read_only=CASE WHEN direct THEN coalesce(?='viewer',read_only) ELSE read_only END WHERE id=? AND channel_id=? AND expires>? RETURNING id",
-						update.role,
-						update.control ?? "none",
-						update.history ?? "none",
-						changedRole,
-						memberId,
-						channel,
-						Date.now(),
-					)
-				: await tx.get("DELETE FROM tome_app_members WHERE id=? AND channel_id=? RETURNING id", memberId, channel);
-			if (!changed) throw missing();
-			if (update && (changedRole === "viewer" || !update.history || update.history === "none"))
-				await tx.run(
-					"DELETE FROM tome_app_resource_grants WHERE member=? AND channel=? AND extension=':session'",
-					memberId,
-					channel,
-				);
-			if (changedRole === "viewer")
-				await tx.run(
-					"UPDATE tome_app_resource_grants SET access='read' WHERE member=? AND channel=? AND extension=':preview' AND access='edit'",
-					memberId,
-					channel,
-				);
+			if (update) return updateMemberRole(tx, channel, memberId, update);
+			if (
+				!(await tx.get("DELETE FROM tome_app_members WHERE id=? AND channel_id=? RETURNING id", memberId, channel))
+			)
+				throw missing();
 		});
 	} else throw missing();
 	sendJson(res, 200, { ok: true });

@@ -12,7 +12,7 @@ Pure TypeScript ExecutionEnv contract, NodeExecutionEnv, and environment conform
 | --- | --- | --- |
 | `@tome/environments` | 44 | [Reference](index.md) |
 | `@tome/environments/conformance` | 9 | [Reference](conformance.md) |
-| `@tome/environments/node` | 22 | [Reference](node.md) |
+| `@tome/environments/node` | 23 | [Reference](node.md) |
 
 ## Export conditions
 

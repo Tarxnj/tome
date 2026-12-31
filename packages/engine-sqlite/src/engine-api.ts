@@ -42,7 +42,7 @@ export type SqliteEngineOptions = {
 	readonly terminalParticipants?: readonly RunTerminalParticipant[];
 };
 
-export type { PersistedRunRecord as EngineRunRecord } from "@tome/core/engine";
+export type { WorkerRunRecord as EngineRunRecord } from "@tome/core/engine";
 
 export type { EngineJournalKind, EngineJournalEntry } from "@tome/core/engine";
 

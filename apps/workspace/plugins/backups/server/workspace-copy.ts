@@ -1,4 +1,5 @@
-import { readWorkspaceKey, writeKeyFile } from "../../../src/storage/workspace-key.js";
+import type { SnapshotWork } from "@tome/shared";
+import { keyFingerprint, readWorkspaceKey, writeKeyFile } from "../../../src/storage/workspace-key.js";
 import {
 	accessSync,
 	constants,
@@ -16,6 +17,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import { randomUUID } from "node:crypto";
 import { isRecord, parseJson } from "@tome/kit/json";
 import { recoveredApprovalsSchema } from "../../approvals/server/approval-store.js";
+import { APPROVAL_SIGNAL } from "../../approvals/server/approval-gate.js";
 import { fileApprovalField } from "../../approvals/server/policy.js";
 import { recoveryMarker, sha256Hex } from "../../../src/security.js";
 import { DatabaseSync } from "node:sqlite";
@@ -54,7 +56,7 @@ function workspacePaths(
 	db: DatabaseSync,
 	previous: string,
 	target: string,
-	mode: "inspect" | "verify" | "relocate",
+	mode: { paths: ReadonlyMap<string, boolean> } | "verify" | "relocate",
 	external?: ReadonlyMap<string, string>,
 ) {
 	const requested = new Set<string>();
@@ -85,10 +87,16 @@ function workspacePaths(
 				if (!replacement) continue;
 				next = replacement;
 			}
-			if (mode === "inspect") continue;
-			if (!existsSync(next)) throw new Error(`Missing workspace file or project: ${path}`);
-			if (table === "checkouts" && !lstatSync(join(next, ".git"), { throwIfNoEntry: false })?.isFile())
-				throw new Error(`Missing Git metadata for assigned worktree: ${path}`);
+			const index = typeof mode === "object" ? mode.paths : undefined;
+			const name = index ? relative(previous, path).split(sep).join("/") : "";
+			if (index ? index.get(name) !== (table !== "attachments") : !existsSync(next))
+				throw new Error(`Missing workspace file or project: ${path}`);
+			if (table === "checkouts") {
+				const git = index
+					? index.get(`${name}/.git`) === false
+					: lstatSync(join(next, ".git"), { throwIfNoEntry: false })?.isFile();
+				if (!git) throw new Error(`Missing Git metadata for assigned worktree: ${path}`);
+			}
 			if (row.id == null) throw new Error(`Missing key in ${table} workspace backup.`);
 			set?.run(next, row.id);
 		}
@@ -103,19 +111,77 @@ function workspacePaths(
 	}
 	return [...requested].sort();
 }
-export function sourceFingerprint(db: DatabaseSync, runningFingerprint?: string) {
+export function verifySourceKey(db: DatabaseSync, runningFingerprint?: string, originalKey?: Buffer) {
 	const fingerprint = db.prepare("SELECT fingerprint FROM tome_app_key_identity WHERE id=1").get()?.fingerprint;
 	if (typeof fingerprint !== "string") throw new Error("Missing workspace key identity in the backup.");
 	if (fingerprint === runningFingerprint)
 		throw new Error("This backup belongs to the running host. Stop it and use a new host for recovery.");
-	return fingerprint;
+	if (originalKey && fingerprint !== keyFingerprint(originalKey))
+		throw new Error("The original master.key does not match the saved workspace.");
 }
 
-export function verifyPortablePaths(snapshot: string, root: string, review?: { runningFingerprint: string }) {
+// Read the saved scheduler state in place. Opening the runtime would migrate the copy and claim work.
+function snapshotWork(db: DatabaseSync): SnapshotWork {
+	const missing = db
+		.prepare(`WITH required(name) AS (VALUES
+		('tome_engine_runs'),('tome_engine_journal'),('tome_engine_signals'),('tome_engine_signal_waits'),
+		('tome_engine_waiters'),('tome_engine_step_attempts'),('tome_conversations'),('tome_entries'),
+		('tome_submissions'),('tome_app_channels'),('tome_app_approvals'))
+		SELECT name FROM required EXCEPT SELECT name FROM sqlite_schema WHERE type='table'
+		UNION ALL SELECT 'call_key' WHERE NOT EXISTS (
+			SELECT 1 FROM pragma_table_info('tome_app_approvals') WHERE name='call_key'
+		) LIMIT 1`)
+		.get();
+	if (missing) return { kind: "unknown" };
+	const summary = db
+		.prepare(`WITH active AS (
+		SELECT run_id FROM tome_engine_runs WHERE status IN ('queued','running','suspended','completing')
+	), chats AS (
+		SELECT id, CASE WHEN json_valid(active_run_json) THEN json_extract(active_run_json,'$.runId') END AS run_id
+		FROM tome_conversations WHERE active_run_json IS NOT NULL
+	)
+	SELECT (SELECT count(*) FROM active) AS unfinishedRuns, count(*) AS pendingApprovals,
+		count(r.run_id) AS linked,
+		EXISTS(SELECT 1 FROM chats t WHERE NOT EXISTS (SELECT 1 FROM active WHERE run_id=t.run_id))
+		OR EXISTS(SELECT 1 FROM tome_engine_signal_waits w JOIN active r ON r.run_id=w.run_id
+			WHERE w.signal=? AND NOT EXISTS (
+				SELECT 1 FROM tome_app_approvals a WHERE a.run_id=w.run_id AND a.call_key=w.key
+			)) AS missing
+	FROM tome_app_approvals a
+	LEFT JOIN tome_app_channels c ON c.id=a.channel_id
+	LEFT JOIN chats t ON t.id=c.runtime_conversation_id
+	LEFT JOIN active r ON r.run_id=a.run_id AND t.run_id=r.run_id
+		AND EXISTS(SELECT 1 FROM tome_engine_journal j WHERE j.run_id=a.run_id)
+	WHERE a.status='pending'`)
+		.get(APPROVAL_SIGNAL);
+	if (!summary || summary.missing || summary.linked !== summary.pendingApprovals) return { kind: "unknown" };
+	return {
+		kind: "execution",
+		unfinishedRuns: Number(summary.unfinishedRuns),
+		pendingApprovals: Number(summary.pendingApprovals),
+	};
+}
+
+export function inspectSnapshot(
+	snapshot: string,
+	root: string,
+	review?: { runningFingerprint: string; originalKey?: Buffer; paths: ReadonlyMap<string, boolean> },
+) {
 	const db = new DatabaseSync(snapshot, { readOnly: true });
 	try {
-		if (review) sourceFingerprint(db, review.runningFingerprint);
-		return workspacePaths(db, root, root, review ? "inspect" : "verify", new Map());
+		if (review) verifySourceKey(db, review.runningFingerprint, review.originalKey);
+		const projectFolders = workspacePaths(db, root, root, review ?? "verify", new Map());
+		const work = snapshotWork(db);
+		if (review && work.kind === "execution" && work.pendingApprovals > 0) {
+			const tools = db
+				.prepare(`SELECT tool_name FROM tome_app_approvals
+				WHERE status='pending' ORDER BY created_at DESC LIMIT 3`)
+				.all();
+			work.pendingTools = tools.flatMap(({ tool_name }) =>
+				typeof tool_name === "string" && /^[a-zA-Z0-9_.-]{1,128}$/.test(tool_name) ? [tool_name] : [],
+			);
+		}
+		return { projectFolders, work };
 	} finally {
 		db.close();
 	}

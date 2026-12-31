@@ -75,6 +75,8 @@ export default {
 		overview: "스케줄러",
 		links: "연결된 모든 작업 보기",
 		view: "작업 검사",
+		possibleLoop: "반복 가능성",
+		sameCheckpoint: "{first}단계부터 {last}단계까지 같은 체크포인트를 저장했습니다. 작업은 계속 실행 중입니다.",
 		totalSteps: "저장된 단계",
 		created: "시작됨",
 		lease: "임대 만료",

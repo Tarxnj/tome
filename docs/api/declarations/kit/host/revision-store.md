@@ -69,12 +69,14 @@ export declare class RevisionStore {
 			outcome: "applied" | "failed";
 			revision?: string;
 			version?: string;
+			failure?: "activation" | "save" | "source" | "stale" | "validation";
 			reason?: string;
 		}[];
 	} | undefined;
 	file(id: string, hash: string): string;
 	verify(path: string, hash: string): void;
-	/** Recognize a staged file and check its contents before the application loads code. */
+	/** Verify a staged file and identify the revision without exposing its path. */
+	stagedRevision(path: string): LoadedModule | undefined;
 	isStaged(path: string): boolean;
 	stage(id: string, source: string): string;
 	publish(id: string, selected: ModuleSelection, event: Omit<ModuleChange, "number" | "at">): void;
@@ -92,12 +94,13 @@ Private members are omitted. Public and protected declarations retain their Type
 | `read` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L52) |
 | `file` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L63) |
 | `verify` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L69) |
-| `isStaged` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L74) |
-| `stage` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L82) |
-| `publish` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L93) |
-| `clean` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L133) |
+| `stagedRevision` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L74) |
+| `isStaged` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L82) |
+| `stage` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L86) |
+| `publish` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L97) |
+| `clean` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L137) |
 
-Referenced declarations: [`ModuleChange`](../transport/protocol.md#symbol-modulechange), [`ModuleSelection`](revision-store.md#symbol-moduleselection).
+Referenced declarations: [`LoadedModule`](../transport/protocol.md#symbol-loadedmodule), [`ModuleChange`](../transport/protocol.md#symbol-modulechange), [`ModuleSelection`](revision-store.md#symbol-moduleselection).
 
 ## Symbol `Selection`
 
@@ -130,6 +133,7 @@ declare const Selection: Type.TObject<{
 		outcome: Type.TEnum<["applied", "failed"]>;
 		revision: Type.TOptional<Type.TString>;
 		version: Type.TOptional<Type.TString>;
+		failure: Type.TOptional<Type.TEnum<["source", "stale", "validation", "activation", "save"]>>;
 		reason: Type.TOptional<Type.TString>;
 	}>>>;
 }>;

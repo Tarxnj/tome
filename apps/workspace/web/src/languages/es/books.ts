@@ -75,6 +75,8 @@ export default {
 		overview: "Programador",
 		links: "Ver todas las tareas vinculadas",
 		view: "Inspeccionar tarea",
+		possibleLoop: "Posible bucle",
+		sameCheckpoint: "Los pasos del {first} al {last} guardaron el mismo estado. La tarea sigue en curso.",
 		totalSteps: "Pasos guardados",
 		created: "Iniciado",
 		lease: "Vencimiento de la concesión",

@@ -9,6 +9,7 @@ export const WorkspaceFileEntrySchema = Type.Object({
 export type WorkspaceFileEntry = Static<typeof WorkspaceFileEntrySchema>;
 
 export const WorkspaceFilePreviewSchema = Type.Object({
+	machine: Type.Optional(Type.String()),
 	version: Type.Optional(Type.String()),
 	path: Type.String(),
 	name: Type.String(),
@@ -69,7 +70,7 @@ export const TerminalUpdateSchema = Type.Union([
 		cols: Type.Integer(),
 		rows: Type.Integer(),
 	}),
-	Type.Object({ type: Type.Enum(["ready", "reset"]) }),
+	Type.Object({ type: Type.Enum(["ready", "reset", "ended", "revoked"]) }),
 	Type.Object({ type: Type.Literal("snapshot"), data: Type.String() }),
 ]);
 export const BrowserUpdateSchema = Type.Union([

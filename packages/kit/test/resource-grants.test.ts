@@ -1,9 +1,13 @@
+import { Type } from "typebox";
+import { defineObject, ObjectClient, ObjectHost, provideObject } from "@tome/kit/objects";
 import { expect, it, vi } from "vitest";
 import {
 	canEditResource,
 	canGrantResource,
 	listResources,
 	resourceAccess,
+	rolePolicy,
+	resolveRoles,
 	type SharedResources,
 	type SharedItem,
 } from "@tome/kit/permissions";
@@ -158,6 +162,131 @@ it("stops routing requests and sharing resources before a service runs cleanup",
 		expect(handle).not.toHaveBeenCalled();
 		expect(await host.withResources(async (all) => all.size, [service])).toBe(0);
 	} finally {
+		await host.close();
+	}
+});
+
+it("revokes a live editor's fields, methods and events on only the limited item, including after reconnect", async () => {
+	const note = defineObject({
+		name: "note",
+		version: 1,
+		key: Type.String(),
+		view: Type.String(),
+		fields: { draft: { value: Type.String() } },
+		events: { draft: { value: Type.String() } },
+		methods: { edit: { input: Type.String(), result: Type.String() } },
+	});
+	const workspace = "one";
+	const policy = rolePolicy([{ id: "editor", label: "Editor", permissions: ["read", "write"] }]);
+	const limits = new Map<string, string[]>();
+	const listeners = new Set<() => void>();
+	const events = new Set<(draft: string) => void>();
+	const edits = new Map<string, string>();
+	function permissions({ principal, key }: { principal: string; key: string }) {
+		const source = "manual";
+		const permissionLimit = limits.get(key);
+		return resolveRoles({
+			policy,
+			workspace,
+			member: principal,
+			resource: key,
+			resources: [
+				{ workspace, id: "project" },
+				{ workspace, id: key, parent: "project" },
+			],
+			assignments: [
+				{
+					workspace,
+					source,
+					id: "editor",
+					resource: "project",
+					subject: { kind: "member", id: "maya" },
+					kind: "role",
+					role: "editor",
+				},
+				{
+					workspace,
+					source,
+					id: "block",
+					resource: "blocked",
+					subject: { kind: "member", id: "maya" },
+					kind: "block",
+				},
+			],
+			...(permissionLimit && { permissionLimit }),
+		}).permissions;
+	}
+	const host = new ObjectHost([
+		provideObject<typeof note, string>(note, {
+			allow: (context) => permissions(context).includes("read"),
+			permissions: {
+				grants: permissions,
+				fields: { draft: "write" },
+				events: { draft: "write" },
+				methods: { edit: "write" },
+				subscribe({ key }, changed) {
+					if (key === "a") listeners.add(changed);
+					return () => listeners.delete(changed);
+				},
+			},
+			open: ({ key }) => ({
+				read: () => key,
+				fields: { draft: () => "draft" },
+				events: {
+					draft(emit) {
+						events.add(emit);
+						return () => events.delete(emit);
+					},
+				},
+				methods: {
+					edit(value) {
+						edits.set(key, value);
+						return value;
+					},
+				},
+			}),
+		}),
+	]);
+	const client = new ObjectClient();
+	client.connect(host.connect("maya"));
+	const first = client.view(note, "a");
+	const second = client.view(note, "b");
+	const blocked = client.view(note, "blocked");
+	const draft = client.field(note, "a", "draft");
+	const received: string[] = [];
+	const stop = [first, second, blocked, draft].map((view) => view.subscribe(() => {}));
+	stop.push(client.on(note, "a", "draft", (value) => received.push(value)));
+	try {
+		await expect.poll(() => draft.getSnapshot()).toEqual({ status: "ready", value: "draft" });
+		await expect.poll(() => events.size).toBe(1);
+		for (const emit of events) emit("before");
+		await expect.poll(() => received).toEqual(["before"]);
+		expect(blocked.getSnapshot().status).toBe("unavailable");
+		await expect(first.call("edit", "before")).resolves.toBe("before");
+		limits.set("a", ["read"]);
+		limits.set("blocked", ["read"]);
+		for (const changed of listeners) changed();
+		for (const emit of events) emit("after");
+		await expect.poll(() => draft.getSnapshot().status).toBe("unavailable");
+		await expect(first.call("edit", "after")).rejects.toThrow();
+		await expect(second.call("edit", "after")).resolves.toBe("after");
+		client.connect(host.connect("maya"));
+		await expect.poll(() => first.getSnapshot()).toEqual({ status: "ready", value: "a" });
+		await expect.poll(() => draft.getSnapshot().status).toBe("unavailable");
+		expect(blocked.getSnapshot().status).toBe("unavailable");
+		await expect(first.call("edit", "again")).rejects.toThrow();
+		await expect(second.call("edit", "again")).resolves.toBe("again");
+		expect(edits).toEqual(
+			new Map([
+				["a", "before"],
+				["b", "again"],
+			]),
+		);
+		expect(events.size).toBe(0);
+		expect(received).toEqual(["before"]);
+	} finally {
+		for (const dispose of stop) dispose();
+		client.close();
 		await host.close();
 	}
 });

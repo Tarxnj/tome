@@ -15,7 +15,7 @@ import {
 import type { AppContext, HostSession } from "../../../src/extensions/app-registry.js";
 
 const retain = 32;
-const history = defineHistory("tome_app_widget_history", chatWidget.view.properties.json, { retain });
+const history = defineHistory("tome_app_widget_history", chatWidget.view.properties.json, { retain, compact: true });
 
 export async function initializeWidgets(tx: SqliteExecutor) {
 	await tx.exec(`CREATE TABLE IF NOT EXISTS tome_app_widgets (

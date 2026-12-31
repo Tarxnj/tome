@@ -190,9 +190,9 @@ export function sshSetup(db: TomeDb) {
 				id: randomUUID(),
 				...(key && { publicKey: key.publicKey }),
 			};
-			// A reused alias cannot inherit earlier agent permissions.
+			// A reused alias cannot inherit earlier permissions.
 			await db.sqlite.run(
-				"INSERT INTO tome_app_ssh_work(machine,agents,revision) VALUES(?,'[]',1) ON CONFLICT(machine) DO UPDATE SET agents='[]',projects=NULL,revision=revision+1",
+				"INSERT INTO tome_app_ssh_work(machine,agents,revision) VALUES(?,'[]',1) ON CONFLICT(machine) DO UPDATE SET agents='[]',projects=NULL,access=NULL,revision=revision+1",
 				machine,
 			);
 			signal.throwIfAborted();

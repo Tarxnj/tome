@@ -9,7 +9,7 @@ import { provisionNativeWorker, quotePosix, quotePowerShell, removeNativeWorker 
 
 import type { SshMachineOptions } from "./ssh-options.ts";
 
-type TerminalOptions = { tmuxSession: string };
+type TerminalOptions = { tmuxSession: string; attachOnly?: string };
 const interactive = ["-tt", "-e", "none"];
 
 function checkFolder(cwd: string) {
@@ -26,6 +26,10 @@ function interactiveCommand(cwd: string, options?: TerminalOptions) {
 		const path = quotePowerShell(win32.normalize(cwd));
 		const script = `try { Set-Location -LiteralPath ${path} -ErrorAction Stop } catch { Write-Error -ErrorRecord $_; exit 1 }`;
 		return `powershell.exe -NoLogo -NoProfile -NoExit -EncodedCommand ${Buffer.from(script, "utf16le").toString("base64")}`;
+	}
+	if (options?.attachOnly !== undefined) {
+		if (!/^[a-zA-Z][a-zA-Z0-9_-]{0,47}$/.test(options.attachOnly)) throw new Error("Invalid terminal session.");
+		return `cd ${quotePosix(cwd)} && exec tmux -L tome-${name} -f /dev/null attach-session -t =${options.attachOnly}`;
 	}
 	const shell = name ? `tmux -L tome-${name} new-session -A -c "$PWD" -s ${name}` : '"$SHELL" -i';
 	return `cd ${quotePosix(cwd)} && exec ${shell}`;
@@ -51,7 +55,7 @@ export class SshMachine {
 	#run = (command: string, options?: { input?: Uint8Array; signal?: AbortSignal | undefined }) =>
 		runSsh(this.#options, command, { ...options, signal: this.#signal(options?.signal) });
 
-	async #start(cwd: string, opening: AbortSignal) {
+	async #start(cwd: string, opening: AbortSignal, installed: (command?: string) => void) {
 		const mode = this.#options.worker ?? "auto";
 		const signal = this.#signal(opening);
 		signal?.throwIfAborted();
@@ -86,21 +90,41 @@ export class SshMachine {
 		const child = body
 			? startWorker(body, (loader) => launchSsh(launch, `node -e ${quotePosix(loader)}`))
 			: launchSsh(launch, native?.command);
+		installed(native?.command);
+		this.#track(child);
+		return child;
+	}
+	#track(child: ReturnType<typeof launchSsh>) {
 		const lifetime = this.#options.signal;
 		if (lifetime) {
 			const stop = () => stopSsh(child);
 			lifetime.addEventListener("abort", stop, { once: true });
 			child.once("close", () => lifetime.removeEventListener("abort", stop));
 		}
-		return child;
 	}
 	#session(cwd: string) {
 		checkFolder(cwd);
+		let installed: string | undefined;
 		return {
 			id: `ssh:${this.#options.host}`,
 			cwd,
 			lifetime: this.signal,
-			start: (signal: AbortSignal) => this.#start(cwd, signal),
+			start: (signal: AbortSignal) =>
+				this.#start(cwd, signal, (command) => {
+					installed = command;
+				}),
+			attach: async () => {
+				this.signal?.throwIfAborted();
+				if (!installed) throw new Error("No native terminal worker is available.");
+				const launch = await prepareSsh(this.#options, ["-T"], `${installed} --terminal-attach`);
+				if (this.signal?.aborted) {
+					releaseSsh(launch);
+					this.signal.throwIfAborted();
+				}
+				const child = launchSsh(launch);
+				this.#track(child);
+				return child;
+			},
 		};
 	}
 	/** Start on first use. The default selects a native worker for Windows and Unix hosts without a supported Node runtime. */

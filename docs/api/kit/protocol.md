@@ -4,12 +4,14 @@
 
 Source: [`packages/kit/src/transport/protocol.ts`](../../../packages/kit/src/transport/protocol.ts).
 
-9 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+11 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
+| [`LoadedModule`](../declarations/kit/transport/protocol.md#symbol-loadedmodule) | runtime, type | value | `LoadedModule` |
 | [`ModuleAction`](../declarations/kit/transport/protocol.md#symbol-moduleaction) | runtime, type | value | `ModuleAction` |
 | [`ModuleChange`](../declarations/kit/transport/protocol.md#symbol-modulechange) | runtime, type | value | `ModuleChange` |
+| [`ModuleFailure`](../declarations/kit/transport/protocol.md#symbol-modulefailure) | runtime, type | value | `ModuleFailure` |
 | [`ModuleRequest`](../declarations/kit/transport/protocol.md#symbol-modulerequest) | runtime, type | value | `ModuleRequest` |
 | [`ModuleRevision`](../declarations/kit/transport/protocol.md#symbol-modulerevision) | runtime | value | `ModuleRevision` |
 | [`ProcessSample`](../declarations/kit/transport/protocol.md#symbol-processsample) | runtime, type | value | `ProcessSample` |

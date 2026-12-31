@@ -1,5 +1,5 @@
 import type { Static } from "typebox";
-import type { SqliteDatabase, SqliteExecutor } from "../sqlite/database.ts";
+import { snapshotReader, type SqliteDatabase, type SqliteExecutor } from "../sqlite/database.ts";
 import {
 	grantSet,
 	permits,
@@ -50,18 +50,78 @@ export interface SqliteObjectHandlers<C extends ObjectContract, Principal, Scope
 	subscribe?(key: Static<C["key"]>, refresh: () => void, scope: Scope): () => void;
 }
 
+const readIn = Symbol("read object in a shared SQLite snapshot");
+
+export interface SqliteObjectService<Principal, C extends ObjectContract> extends ObjectService<Principal, C> {
+	readonly [readIn]: (
+		database: SqliteDatabase,
+		sql: SqliteExecutor,
+		principal: Principal,
+		key: Static<C["key"]>,
+		signal: AbortSignal,
+	) => Promise<Static<C["view"]>>;
+}
+
+type SnapshotReader<Principal> = <C extends ObjectContract>(
+	service: SqliteObjectService<Principal, C>,
+	key: Static<NoInfer<C>["key"]>,
+) => Promise<Static<C["view"]>>;
+
+/** Read related views on one database under each provider's current grants. The reader expires with the callback. */
+export function readSqliteObjects<Principal, Result>(
+	db: SqliteDatabase,
+	principal: Principal,
+	signal: AbortSignal,
+	snapshot: (read: SnapshotReader<Principal>) => Promise<Result>,
+): Promise<Result> {
+	const read = snapshotReader(db);
+	return read(async (sql) => {
+		signal.throwIfAborted();
+		let open = true;
+		try {
+			const value = await snapshot(async (service, key) => {
+				if (!open) throw new ObjectUnavailable();
+				signal.throwIfAborted();
+				return service[readIn](db, sql, principal, key, signal);
+			});
+			signal.throwIfAborted();
+			return value;
+		} finally {
+			open = false;
+		}
+	});
+}
+
 /** Validate the result before committing a method. Use the supplied executor for every participating write. */
 export function sqliteObject<C extends ObjectContract, Principal, Scope>(
 	contract: C,
 	db: SqliteDatabase,
 	handlers: SqliteObjectHandlers<C, Principal, Scope>,
-): ObjectService<Principal, C> {
+): SqliteObjectService<Principal, C> {
 	const rules = handlers.permissions;
 	validatePermissions(contract, rules);
 	const grants = (scope: Scope) => grantSet(rules?.grants(scope) ?? []);
-	const read = db.readTransaction?.bind(db) ?? db.transaction.bind(db);
+	const read = snapshotReader(db);
+	async function readView(
+		sql: SqliteExecutor,
+		principal: Principal,
+		key: Static<C["key"]>,
+		signal: AbortSignal,
+		observe?: (scope: Scope) => void,
+	) {
+		const scope = await handlers.authorize(sql, { principal, key, signal, action: "read" });
+		signal.throwIfAborted();
+		observe?.(scope);
+		const value = await handlers.read(sql, scope, signal);
+		signal.throwIfAborted();
+		return checked<C["view"]>(contract.view, projectView(rules, value, grants(scope)));
+	}
 	return {
 		contract,
+		[readIn](database, sql, principal, raw, signal) {
+			if (database !== db) throw new ObjectUnavailable();
+			return readView(sql, principal, checked<C["key"]>(contract.key, raw), signal);
+		},
 		canRead(principal, raw, signal) {
 			const key = checked<C["key"]>(contract.key, raw);
 			return read(async (sql) => {
@@ -86,13 +146,11 @@ export function sqliteObject<C extends ObjectContract, Principal, Scope>(
 				let stop = revoke && !handlers.subscribe ? db.observeCommits?.(refresh, revoke) : undefined;
 				return {
 					read: (signal) =>
-						read(async (sql) => {
-							const scope = await handlers.authorize(sql, { principal, key, signal, action: "read" });
-							signal.throwIfAborted();
-							if (revoke && !stop) stop = handlers.subscribe?.(key, refresh, scope);
-							const value = await handlers.read(sql, scope, signal);
-							return checked(contract.view, projectView(rules, value, grants(scope)));
-						}),
+						read((sql) =>
+							readView(sql, principal, key, signal, (scope) => {
+								if (revoke && !stop) stop = handlers.subscribe?.(key, refresh, scope);
+							}),
+						),
 					async readMember(selector, signal) {
 						const { member, value } = getMember(contract, selector);
 						return read(async (sql) => {

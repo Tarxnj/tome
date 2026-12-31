@@ -75,7 +75,12 @@ describe.each(["service", "tmux", "remote"] as const)("%s terminal observation",
 			await expect(shell.observe("build", undefined, stop)).rejects.toThrow("Cancelled terminal read.");
 			await expect(shell.observe("build", { instance: "none", offset: -1 })).rejects.toThrow("cursor");
 			if (mode === "remote") expect(() => shell.attach("build")).toThrow(/SSH/);
-			await shell.send("build", "printf 'START_%s\\n' now", "Enter");
+			// Hold the shell in a builtin so a late prompt cannot arrive between the two reads.
+			await shell.send(
+				"build",
+				"printf 'START_%s\\n' now; read -r gate; printf 'WORK_%s\\n' now; sleep 30",
+				"Enter",
+			);
 			await expect.poll(() => shell.read("build")).toContain("START_now");
 			const first = await shell.observe("build", undefined, AbortSignal.timeout(5000));
 			expect(first.text).toContain("START_now");
@@ -83,7 +88,7 @@ describe.each(["service", "tmux", "remote"] as const)("%s terminal observation",
 			expect(first.columns).toBeGreaterThan(0);
 			expect(first.rows).toBeGreaterThan(0);
 			expect((await shell.observe("build", first.cursor)).text.trim()).toBe("");
-			await shell.send("build", "printf 'WORK_%s\\n' now; sleep 30", "Enter");
+			await shell.send("build", "", "Enter");
 			await expect.poll(async () => (await shell.observe("build", first.cursor)).foreground).toBe("program");
 			const running = await shell.observe("build", first.cursor);
 			expect(running.text).toContain("WORK_now");

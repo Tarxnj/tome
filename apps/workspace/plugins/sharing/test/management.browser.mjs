@@ -79,6 +79,92 @@ async function checkSpentLinks(browser, host, channelId, guest) {
 	}
 }
 
+async function checkChatLimit(owner, guest, host) {
+	const chat = await host.runtime.createChannel({ agentId: "agent-tome", opening: "Review a shared draft" });
+	const other = await host.runtime.createChannel({ agentId: "agent-tome", opening: "Other draft" });
+	const api = (channel, suffix, method, body) =>
+		fetch(`${host.url}/api/channels/${channel}/sharing${suffix}`, {
+			method,
+			headers: { "x-tome-token": host.token, "content-type": "application/json" },
+			body: JSON.stringify(body),
+		});
+	for (const channel of [chat.id, other.id]) {
+		assert.equal(
+			(await api(channel, "/audience", "PUT", { extension: "reports", id: "draft", access: "edit" })).status,
+			200,
+		);
+	}
+	const target = { scope: "project" };
+	const response = await api(chat.id, "/management/invitations", "POST", {
+		name: "Rae",
+		role: "viewer",
+		accessRole: "editor",
+		target,
+	});
+	assert.equal(response.status, 201);
+	const link = new URL((await response.json()).url);
+	await visitPage(owner, `${host.url}/channel/${chat.id}`);
+	await button(owner, "Share").click();
+	await visitPage(guest, link.href);
+	await button(guest, "Join discussion").click();
+	await guest.getByLabel("Shared message", { exact: true }).waitFor();
+	const resource = (path = "") => `${link.origin}/api${link.pathname}${path}/resources/reports/draft`;
+	const headers = { origin: link.origin };
+	const read = async (path) => (await guest.request.get(resource(path), { headers })).json();
+	const edit = (path, revision, text) => guest.request.put(resource(path), { headers, data: { revision, text } });
+	const current = await read();
+	assert.equal(current.access, "edit");
+	await owner.getByRole("button", { name: /^Permissions for Rae\b/ }).press("Enter");
+	const access = owner.getByRole("region", { name: "Effective access for Rae" });
+	const limit = button(access, "Make read-only in this chat");
+	await limit.click();
+	await button(access, "Save changes").waitFor();
+	await button(access, "Cancel").press("Enter");
+	assert.equal((await read()).access, "edit");
+	assert.equal((await edit("", current.revision, "Reviewed")).status(), 200);
+	const pending = await read();
+	await limit.press("Enter");
+	const endpoint = "**/management/access/*";
+	const save = button(access, "Save changes");
+	await save.waitFor();
+	let attempts = 0;
+	await owner.route(endpoint, (route) => {
+		if (route.request().method() !== "PUT") return route.continue();
+		attempts++;
+		if (attempts > 1) return route.continue();
+		return route.fulfill({ status: 409, json: { error: "Conflict" } });
+	});
+	try {
+		await save.click();
+		await access.getByText(/Access changed. Review again/).waitFor();
+		assert.ok(await save.isDisabled());
+		const preview = owner.waitForResponse(
+			(response) => response.request().method() === "POST" && response.url().includes("/management/access/"),
+		);
+		await button(access, "Retry").press("Enter");
+		assert.equal((await preview).status(), 200);
+		await save.and(owner.locator(":enabled")).waitFor();
+		assert.ok(await access.evaluate((region) => region.contains(document.activeElement)));
+		assert.equal((await read()).access, "edit");
+		assert.equal(attempts, 1);
+		await save.press("Enter");
+		await button(access, "Remove this chat’s limit").waitFor();
+		assert.equal(attempts, 2);
+	} finally {
+		await owner.unroute(endpoint);
+	}
+	await guest.getByLabel("Shared message", { exact: true }).waitFor({ state: "detached" });
+	await visitPage(guest);
+	await guest.getByText("View only. Ask the owner to let you post.").waitFor();
+	assert.equal((await read()).access, "read");
+	assert.equal((await edit("", pending.revision, "Rejected")).status(), 403);
+	assert.equal((await read()).text, "Reviewed");
+	const second = `/in/${other.id}`;
+	assert.equal((await edit(second, (await read(second)).revision, "Accepted")).status(), 200);
+	assert.equal((await read(second)).text, "Accepted");
+	assert.ok(await owner.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+}
+
 export async function checkTeamInvitations(browser, host, model) {
 	const owner = await browser.newPage();
 	const guest = await browser.newPage({ ignoreHTTPSErrors: true, viewport: { width: 360, height: 740 } });
@@ -172,14 +258,19 @@ export async function checkTeamInvitations(browser, host, model) {
 			.click();
 		const access = owner.getByRole("region", { name: "Effective access for Sunny" });
 		await access.getByText("Viewer is only one role. Another grant still allows editing.").waitFor();
+		assert.ok(await access.evaluate((region) => region.contains(document.activeElement)));
 		await access.getByText(/Session leads/).waitFor();
 		await access.getByText(/Manage invitations/).waitFor();
+		await button(access, "Save changes").press("Enter");
+		await button(access, "Save changes").waitFor({ state: "detached" });
+		await access.getByText(/Session leads/).waitFor();
 		const details = owner.getByRole("button", { name: "Effective access for Sunny" });
 		await details.click();
 		await access.waitFor({ state: "detached" });
 		await details.click();
 		await access.getByText(/Session leads/).waitFor();
 		await sunny.selectOption("admin");
+		await button(access, "Save changes").click();
 		await access
 			.getByText("Viewer is only one role. Another grant still allows editing.")
 			.waitFor({ state: "detached" });
@@ -245,6 +336,8 @@ export async function checkTeamInvitations(browser, host, model) {
 			.waitFor();
 		await button(owner, "Roles").click();
 		await owner.getByLabel("Assigned role for Sunny").selectOption("remove");
+		await button(access, "Save changes").click();
+		await button(access, "Save changes").waitFor({ state: "detached" });
 		await owner.getByLabel("Assigned role for Session leads").selectOption("remove");
 		await panel(guest).waitFor({ state: "detached" });
 		await button(owner, "Links").click();
@@ -273,6 +366,7 @@ export async function checkTeamInvitations(browser, host, model) {
 		await button(owner, "Close link").click();
 		await owner.getByText("Review copy", { exact: true }).waitFor({ state: "detached" });
 		await checkSpentLinks(browser, host, chat.id, guest);
+		await checkChatLimit(owner, guest, host);
 		assert.deepEqual(errors, []);
 		await collectPage(guest);
 		await collectPage(owner);

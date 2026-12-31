@@ -183,4 +183,6 @@ Custom engines need an equivalent native transaction participant to promise atom
 
 For a bounded read, the built-in stores provide `scanPage({ scope, name, limit, after? })`. Use a positive safe integer for `limit` and omit `after` on the first page to include the empty key. Continue with the last key returned. Pages use Unicode code point order and exclude retired records. Read all pages in one `readTransaction` when they must describe the same revision. Custom stores can omit `scanPage` and continue to serve complete collections with `scan`.
 
+A reader can also implement `selectPage` to return live rows matching an optional set of keys and the intersection of named field filters. Values within one filter are alternatives. For a sorted page, the cursor includes the last field value and row key. The key always breaks ties in ascending order. A return value of `undefined` asks the caller to evaluate the selection with the portable reader. An empty array means the reader evaluated the selection and found no rows. The [typed table API](../packages/tables/README.md#read-a-live-page-across-tables) handles this distinction.
+
 The runnable [scoped documents example](../examples/scoped-documents.ts) uses the public runtime and document APIs without a model request.

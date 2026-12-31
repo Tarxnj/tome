@@ -1,5 +1,6 @@
+import { readSchema } from "@tome/kit/schema";
 import { expect, it } from "vitest";
-import { parseUiExtensionFile, readExtensionViews } from "../contract.js";
+import { HostModuleStatusSchema, parseUiExtensionFile, readExtensionViews } from "../contract.js";
 import { builtinName } from "../../tools/contract.js";
 
 it("separates an imported panel's manifest from its HTML and validates the result", () => {
@@ -30,4 +31,16 @@ it("requires a single valid revision and independent unique IDs before accepting
 		expect(() => readExtensionViews({ ...valid, ...change })).toThrow();
 	expect(builtinName("files")).toBe("files");
 	expect(() => builtinName("toString")).toThrow(/Unknown built-in.*files/);
+});
+
+it("requires an active revision for a running worker and excludes one for retired workers", () => {
+	const hash = "b".repeat(64);
+	const report = { id: "a".repeat(64), selected: hash, active: hash, lastChange: 2, decision: { state: "settled" } };
+	for (const worker of [
+		{ id: 1, state: "running", active: null },
+		{ id: 2, state: "inactive", active: hash },
+		{ id: 3, state: "retired", active: hash },
+		{ id: 4, state: "unreported", active: hash },
+	])
+		expect(() => readSchema(HostModuleStatusSchema, { ...report, workers: [worker] })).toThrow();
 });

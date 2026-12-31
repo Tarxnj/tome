@@ -1,4 +1,7 @@
 export default {
+	"Unused arguments": "未使用的参数",
+	"Include unused arguments": "包含未使用的参数",
+	"Omit unused arguments": "忽略未使用的参数",
 	"Could not load project prompts.": "无法加载项目提示词。",
 	"Review local {path} files before the agent can find them. Changes need a fresh review.":
 		"请先审核本地 {path} 文件，智能体才能发现这些文件。更改后需重新审核。",

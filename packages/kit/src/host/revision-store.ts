@@ -14,7 +14,7 @@ import { basename, dirname, join } from "node:path";
 import { createHash } from "node:crypto";
 import { type Static, Type } from "typebox";
 import { Check } from "typebox/value";
-import { ModuleChange, ModuleRevision } from "../transport/protocol.ts";
+import { ModuleChange, ModuleRevision, type LoadedModule } from "../transport/protocol.ts";
 
 export function sha256Hex(source: string) {
 	return createHash("sha256").update(source).digest("hex");
@@ -70,13 +70,17 @@ export class RevisionStore {
 		if (sha256Hex(readFileSync(path, "utf8")) !== hash) throw new Error("Installed module content changed.");
 	}
 
-	/** Recognize a staged file and check its contents before the application loads code. */
+	/** Verify a staged file and identify the revision without exposing its path. */
+	stagedRevision(path: string): LoadedModule | undefined {
+		if (dirname(path) !== this.#dir) return;
+		const match = /^([a-f0-9]{64})-([a-f0-9]{64})\.mjs$/.exec(basename(path));
+		if (!match?.[1] || !match[2]) return;
+		this.verify(path, match[2]);
+		return { id: match[1], revision: match[2] };
+	}
+
 	isStaged(path: string) {
-		if (dirname(path) !== this.#dir) return false;
-		const hash = /^[a-f0-9]{64}-([a-f0-9]{64})\.mjs$/.exec(basename(path))?.[1];
-		if (!hash) return false;
-		this.verify(path, hash);
-		return true;
+		return !!this.stagedRevision(path);
 	}
 
 	stage(id: string, source: string) {

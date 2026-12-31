@@ -111,5 +111,10 @@ export function createPhotonImages(
 	wasm: ArrayBuffer | ArrayBufferView<ArrayBuffer> | CompiledWasmModule,
 ): ImageProcessor {
 	initSync({ module: wasm });
-	return { prepare: async (bytes, mimeType, limits) => prepare(bytes, mimeType, limits) };
+	return {
+		async prepare(bytes, mimeType, limits, signal) {
+			signal?.throwIfAborted();
+			return prepare(bytes, mimeType, limits);
+		},
+	};
 }

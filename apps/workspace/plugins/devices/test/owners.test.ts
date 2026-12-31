@@ -88,6 +88,9 @@ it("requires host trust, issues keys once, and keeps a revoked account from reac
 	expect(viewer.result.headers.get("set-cookie")).toContain("HttpOnly");
 	expect((await viewer.api("device-owners")).status).toBe(403);
 	expect((await viewer.api("devices")).status).toBe(403);
+	const check = await viewer.api("device-session", "HEAD");
+	expect(check.headers.get("x-tome-device")).toBe("paired");
+	expect(check.headers.get("cache-control")).toBe("no-store");
 	const socket = viewer.socket();
 	const pulse = once(socket, "message", { signal: AbortSignal.timeout(5000) });
 	await once(socket, "open", { signal: AbortSignal.timeout(5000) });
@@ -98,6 +101,9 @@ it("requires host trust, issues keys once, and keeps a revoked account from reac
 	expect((await host(`/${dana.id}/sessions/${sessions.devices[0].id}`, "DELETE")).ok).toBe(true);
 	await closed;
 	expect((await viewer.api("bootstrap")).status).toBe(401);
+	const challenge = await viewer.api("device-session", "HEAD");
+	expect(challenge.status).toBe(401);
+	expect(challenge.headers.get("www-authenticate")).toBe("TomeDevice");
 	const next = await login(dana.key);
 	expect(next.result.status).toBe(303);
 	const rotate = await host(`/${dana.id}/rotate`, "POST", { trusted: true });

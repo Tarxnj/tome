@@ -44,7 +44,7 @@ export type CodemodeCallStatus = "ok" | "error" | "cancelled";
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L66).
+[Source declaration](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L68).
 
 ```ts
 export interface CodemodeDeclaredGlobal {
@@ -59,14 +59,14 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `name` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L67) |
-| `spread` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L68) |
+| `name` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L69) |
+| `spread` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L70) |
 
 ## Symbol `CodemodeDeclaredTool`
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L61).
+[Source declaration](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L63).
 
 ```ts
 export interface CodemodeDeclaredTool {
@@ -82,9 +82,9 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `name` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L62) |
-| `jsName` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L63) |
-| `description` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L64) |
+| `name` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L64) |
+| `jsName` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L65) |
+| `description` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L66) |
 
 ## Symbol `CodemodeDuring`
 
@@ -150,7 +150,7 @@ export type CodemodeErrorKind = "script" | "timeout" | "aborted" | "sandbox";
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L72).
+[Source declaration](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L74).
 
 ```ts
 export interface CodemodeExecuteOptions {
@@ -170,11 +170,11 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `pendingNamespaces` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L73) |
-| `executePending` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L74) |
-| `signal` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L79) |
-| `timeoutMs` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L80) |
-| `store` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L81) |
+| `pendingNamespaces` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L75) |
+| `executePending` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L76) |
+| `signal` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L81) |
+| `timeoutMs` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L82) |
+| `store` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L83) |
 
 Referenced declarations: [`CodemodeToolContext`](sandbox-types.md#symbol-codemodetoolcontext).
 
@@ -182,7 +182,7 @@ Referenced declarations: [`CodemodeToolContext`](sandbox-types.md#symbol-codemod
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L54).
+[Source declaration](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L56).
 
 ```ts
 export interface CodemodeHostCall {
@@ -200,11 +200,11 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `id` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L55) |
-| `target` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L56) |
-| `name` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L57) |
-| `namespace` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L58) |
-| `args` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L59) |
+| `id` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L57) |
+| `target` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L58) |
+| `name` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L59) |
+| `namespace` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L60) |
+| `args` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L61) |
 
 ## Symbol `CodemodeJsonSchema`
 
@@ -222,7 +222,7 @@ export type CodemodeJsonSchema = boolean | {
 
 Kind: type.
 
-[Source declaration](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L70).
+[Source declaration](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L72).
 
 ```ts
 export type CodemodeOutcome = {
@@ -276,7 +276,7 @@ Referenced declarations: [`CodemodeError`](sandbox-types.md#symbol-codemodeerror
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L92).
+[Source declaration](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L94).
 
 ```ts
 export interface CodemodeRun {
@@ -292,9 +292,9 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `result` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L93) |
-| `finished` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L94) |
-| `deliver` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L95) |
+| `result` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L95) |
+| `finished` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L96) |
+| `deliver` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L97) |
 
 Referenced declarations: [`CodemodeOutcome`](sandbox-types.md#symbol-codemodeoutcome), [`CodemodeResult`](sandbox-types.md#symbol-codemoderesult).
 
@@ -302,7 +302,7 @@ Referenced declarations: [`CodemodeOutcome`](sandbox-types.md#symbol-codemodeout
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L83).
+[Source declaration](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L85).
 
 ```ts
 export interface CodemodeRunOptions extends CodemodeExecuteOptions {
@@ -322,13 +322,13 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `startedAt` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L84) |
-| `seed` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L85) |
-| `tools` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L86) |
-| `globals` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L87) |
-| `onStarted` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L88) |
-| `onCall` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L89) |
-| `onIdle` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L90) |
+| `startedAt` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L86) |
+| `seed` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L87) |
+| `tools` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L88) |
+| `globals` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L89) |
+| `onStarted` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L90) |
+| `onCall` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L91) |
+| `onIdle` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L92) |
 
 Referenced declarations: [`CodemodeDeclaredGlobal`](sandbox-types.md#symbol-codemodedeclaredglobal), [`CodemodeDeclaredTool`](sandbox-types.md#symbol-codemodedeclaredtool), [`CodemodeExecuteOptions`](sandbox-types.md#symbol-codemodeexecuteoptions), [`CodemodeHostCall`](sandbox-types.md#symbol-codemodehostcall).
 
@@ -370,6 +370,8 @@ Kind: interface.
 export interface CodemodeSandboxOptions extends CodemodeSandboxBaseOptions {
 	wasm?: CodemodeWasmModule | Promise<CodemodeWasmModule>;
 	workerUrl?: string | URL;
+	/** Keep workers referenced until exit and wait for all of them in close(). */
+	drainOnClose?: boolean;
 	acquireWorker?(): () => void;
 	onWorkerStarted?(exited: Promise<void>): void;
 }
@@ -383,8 +385,9 @@ Private members are omitted. Public and protected declarations retain their Type
 | --- | --- |
 | `wasm` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L49) |
 | `workerUrl` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L50) |
-| `acquireWorker` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L51) |
-| `onWorkerStarted` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L52) |
+| `drainOnClose` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L52) |
+| `acquireWorker` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L53) |
+| `onWorkerStarted` | [Source](../../../../../packages/codemode/src/sandbox/sandbox-types.ts#L54) |
 
 Referenced declarations: [`CodemodeSandboxBaseOptions`](sandbox-types.md#symbol-codemodesandboxbaseoptions), [`CodemodeWasmModule`](load-wasm.md#symbol-codemodewasmmodule).
 

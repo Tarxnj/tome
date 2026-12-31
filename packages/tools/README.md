@@ -82,7 +82,7 @@ Use `createCodemodeExtension({ includeDetails: ["publish"] })` to keep a selecte
 
 For a short target label, set [`subject` on the tool](../../docs/runtime-contract.md#nested-call-targets). Code Mode records it under `details.calls[].subject` even when `includeDetails` is empty. The built-in write and edit tools identify the requested path. A successful operation’s reported path takes precedence for display. A subject alone never proves that a write succeeded.
 
-`createFitImagesExtension(processor)` fits top-level tool-result images to the selected model. Nested tool results are handled by their outer tool's result. Construct one processor for reuse; it has no close operation.
+`createFitImagesExtension(processor)` fits top-level tool-result images to the selected model. It passes the current tool’s abort signal to the processor so a cancelled batch stops before preparing another image. Nested tool results are handled by their outer tool's result. Construct one processor for reuse; it has no close operation.
 
 ## Diagnose a missing tool or failed command
 

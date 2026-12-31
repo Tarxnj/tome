@@ -15,13 +15,18 @@ export async function checkOfflinePhone(page, paired) {
 			for (const name of await caches.keys()) {
 				if (!name.startsWith("tome-phone-shell-")) continue;
 				const cache = await caches.open(name);
-				for (const request of await cache.keys()) endpoints.push(new URL(request.url).pathname);
+				for (const request of await cache.keys()) {
+					const response = await cache.match(request);
+					if (response?.headers.get("x-tome-offline") !== "1") throw new Error("Unexpected private cache entry");
+					endpoints.push(new URL(request.url).pathname);
+				}
 			}
 			if (endpoints.length >= count) return endpoints.sort();
 		}, expected.length),
 	);
 	assert.deepEqual(paths, expected);
 	const original = page.url();
+	const radio = (name) => page.getByRole("radio", { name, exact: true });
 	await context.setOffline(true);
 	try {
 		await visitPage(page);
@@ -30,6 +35,12 @@ export async function checkOfflinePhone(page, paired) {
 		assert.equal(await page.locator("meta[name=tome-device],meta[name=tome-token]").count(), 0);
 		assert.doesNotMatch(await page.locator("body").innerText(), /approved brief|Meeting confirmed|Pairing code/);
 		assert.ok(await page.evaluate(() => Array.from(document.images).every((img) => img.naturalWidth > 0)));
+		await page.getByRole("navigation", { name: "Open when connected" }).waitFor();
+		await radio("Files").tap();
+		assert.equal(await radio("Files").isChecked(), true);
+		await radio("Files").press("ArrowLeft");
+		assert.equal(await radio("Activity").isChecked(), true);
+		assert.equal(page.url(), original);
 		await page.getByRole("button", { name: "Try again" }).click();
 		await page.getByText(/host is still unavailable/).waitFor();
 		if (paired) {
@@ -38,6 +49,7 @@ export async function checkOfflinePhone(page, paired) {
 				await page.evaluate(() => localStorage.setItem("tome.language", "ar"));
 				await visitPage(page);
 				await page.getByRole("button", { name: "إعادة المحاولة" }).waitFor();
+				assert.equal(await radio("هذه الصفحة").isChecked(), true);
 				assert.equal(await page.locator("html").getAttribute("lang"), "ar");
 				assert.equal(await page.locator("html").getAttribute("dir"), "rtl");
 				assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
@@ -48,11 +60,28 @@ export async function checkOfflinePhone(page, paired) {
 				}, choice);
 			}
 		}
-	} finally {
+	} catch (error) {
 		await context.setOffline(false);
+		throw error;
 	}
-	if (paired) await page.locator('meta[name="tome-device"]').waitFor({ state: "attached" });
-	else await page.getByLabel("Pairing code").waitFor();
-	assert.equal(page.url(), original);
+	const checks = [];
+	const record = (request) => {
+		const path = new URL(request.url()).pathname;
+		if (request.isNavigationRequest() || path === "/api/device-session" || request.method() !== "GET")
+			checks.push([request.method(), path]);
+	};
+	page.on("request", record);
+	try {
+		await context.setOffline(false);
+		if (paired) await page.locator('meta[name="tome-device"]').waitFor({ state: "attached" });
+		else await page.getByLabel("Pairing code").waitFor();
+		assert.equal(page.url(), original);
+		assert.deepEqual(checks, [
+			["HEAD", "/api/device-session"],
+			["GET", new URL(original).pathname],
+		]);
+	} finally {
+		page.off("request", record);
+	}
 	console.log("Disconnected startup and reconnection passed", paired ? "paired" : "unpaired");
 }

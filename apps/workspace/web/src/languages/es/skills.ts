@@ -1,4 +1,7 @@
 export default {
+	"Unused arguments": "Argumentos sin usar",
+	"Include unused arguments": "Incluir argumentos sin usar",
+	"Omit unused arguments": "Omitir argumentos sin usar",
 	"Could not load project prompts.": "No se pudieron cargar las plantillas del proyecto.",
 	"Review local {path} files before the agent can find them. Changes need a fresh review.":
 		"Revisa los archivos locales de {path} para que el agente pueda encontrarlos. Si cambian, vuelve a revisarlos.",

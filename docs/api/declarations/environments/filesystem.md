@@ -8,7 +8,7 @@ Source: [`packages/environments/src/filesystem.ts`](../../../../packages/environ
 
 Kind: interface.
 
-[Source declaration](../../../../packages/environments/src/filesystem.ts#L48).
+[Source declaration](../../../../packages/environments/src/filesystem.ts#L50).
 
 ```ts
 export interface BinaryReader {
@@ -28,10 +28,10 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `info` | [Source](../../../../packages/environments/src/filesystem.ts#L49) |
-| `read` | [Source](../../../../packages/environments/src/filesystem.ts#L50) |
-| `scanLines` | [Source](../../../../packages/environments/src/filesystem.ts#L51) |
-| `close` | [Source](../../../../packages/environments/src/filesystem.ts#L52) |
+| `info` | [Source](../../../../packages/environments/src/filesystem.ts#L51) |
+| `read` | [Source](../../../../packages/environments/src/filesystem.ts#L52) |
+| `scanLines` | [Source](../../../../packages/environments/src/filesystem.ts#L53) |
+| `close` | [Source](../../../../packages/environments/src/filesystem.ts#L54) |
 
 Referenced declarations: [`Context`](../kit/context/index.md#symbol-context), [`FileError`](filesystem.md#symbol-fileerror), [`FileInfo`](filesystem.md#symbol-fileinfo), [`LineScan`](filesystem.md#symbol-linescan), [`Result`](result.md#symbol-result).
 
@@ -39,7 +39,7 @@ Referenced declarations: [`Context`](../kit/context/index.md#symbol-context), [`
 
 Kind: interface.
 
-[Source declaration](../../../../packages/environments/src/filesystem.ts#L54).
+[Source declaration](../../../../packages/environments/src/filesystem.ts#L56).
 
 ```ts
 export interface DirReader {
@@ -57,8 +57,8 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `next` | [Source](../../../../packages/environments/src/filesystem.ts#L55) |
-| `close` | [Source](../../../../packages/environments/src/filesystem.ts#L56) |
+| `next` | [Source](../../../../packages/environments/src/filesystem.ts#L57) |
+| `close` | [Source](../../../../packages/environments/src/filesystem.ts#L58) |
 
 Referenced declarations: [`Context`](../kit/context/index.md#symbol-context), [`FileError`](filesystem.md#symbol-fileerror), [`FileInfo`](filesystem.md#symbol-fileinfo), [`Result`](result.md#symbol-result).
 
@@ -66,7 +66,7 @@ Referenced declarations: [`Context`](../kit/context/index.md#symbol-context), [`
 
 Kind: type.
 
-[Source declaration](../../../../packages/environments/src/filesystem.ts#L63).
+[Source declaration](../../../../packages/environments/src/filesystem.ts#L65).
 
 ```ts
 export type FileChange = {
@@ -131,6 +131,8 @@ export interface FileInfo {
 	kind: FileKind;
 	size: number;
 	mtimeMs: number;
+	/** A no-follow binary reader can offer an opaque revision for conditional replacement. */
+	replaceRevision?: string;
 }
 ```
 
@@ -145,6 +147,7 @@ Private members are omitted. Public and protected declarations retain their Type
 | `kind` | [Source](../../../../packages/environments/src/filesystem.ts#L27) |
 | `size` | [Source](../../../../packages/environments/src/filesystem.ts#L28) |
 | `mtimeMs` | [Source](../../../../packages/environments/src/filesystem.ts#L29) |
+| `replaceRevision` | [Source](../../../../packages/environments/src/filesystem.ts#L31) |
 
 Referenced declarations: [`FileKind`](filesystem.md#symbol-filekind).
 
@@ -162,7 +165,7 @@ export type FileKind = "file" | "directory" | "symlink";
 
 Kind: interface.
 
-[Source declaration](../../../../packages/environments/src/filesystem.ts#L79).
+[Source declaration](../../../../packages/environments/src/filesystem.ts#L81).
 
 ```ts
 export interface FileListEntry {
@@ -177,8 +180,8 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `path` | [Source](../../../../packages/environments/src/filesystem.ts#L80) |
-| `kind` | [Source](../../../../packages/environments/src/filesystem.ts#L81) |
+| `path` | [Source](../../../../packages/environments/src/filesystem.ts#L82) |
+| `kind` | [Source](../../../../packages/environments/src/filesystem.ts#L83) |
 
 Referenced declarations: [`FileKind`](filesystem.md#symbol-filekind).
 
@@ -186,7 +189,7 @@ Referenced declarations: [`FileKind`](filesystem.md#symbol-filekind).
 
 Kind: interface.
 
-[Source declaration](../../../../packages/environments/src/filesystem.ts#L83).
+[Source declaration](../../../../packages/environments/src/filesystem.ts#L85).
 
 ```ts
 export interface FileListing {
@@ -201,8 +204,8 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `entries` | [Source](../../../../packages/environments/src/filesystem.ts#L84) |
-| `truncated` | [Source](../../../../packages/environments/src/filesystem.ts#L85) |
+| `entries` | [Source](../../../../packages/environments/src/filesystem.ts#L86) |
+| `truncated` | [Source](../../../../packages/environments/src/filesystem.ts#L87) |
 
 Referenced declarations: [`FileListEntry`](filesystem.md#symbol-filelistentry).
 
@@ -210,7 +213,7 @@ Referenced declarations: [`FileListEntry`](filesystem.md#symbol-filelistentry).
 
 Kind: interface.
 
-[Source declaration](../../../../packages/environments/src/filesystem.ts#L107).
+[Source declaration](../../../../packages/environments/src/filesystem.ts#L109).
 
 ```ts
 export interface FileSearch {
@@ -227,8 +230,8 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `query` | [Source](../../../../packages/environments/src/filesystem.ts#L108) |
-| `close` | [Source](../../../../packages/environments/src/filesystem.ts#L113) |
+| `query` | [Source](../../../../packages/environments/src/filesystem.ts#L110) |
+| `close` | [Source](../../../../packages/environments/src/filesystem.ts#L115) |
 
 Referenced declarations: [`Context`](../kit/context/index.md#symbol-context), [`FileError`](filesystem.md#symbol-fileerror), [`FileSearchResult`](filesystem.md#symbol-filesearchresult), [`Result`](result.md#symbol-result).
 
@@ -236,7 +239,7 @@ Referenced declarations: [`Context`](../kit/context/index.md#symbol-context), [`
 
 Kind: interface.
 
-[Source declaration](../../../../packages/environments/src/filesystem.ts#L94).
+[Source declaration](../../../../packages/environments/src/filesystem.ts#L96).
 
 ```ts
 export interface FileSearchMatch {
@@ -252,15 +255,15 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `path` | [Source](../../../../packages/environments/src/filesystem.ts#L95) |
-| `dir` | [Source](../../../../packages/environments/src/filesystem.ts#L96) |
-| `marks` | [Source](../../../../packages/environments/src/filesystem.ts#L97) |
+| `path` | [Source](../../../../packages/environments/src/filesystem.ts#L97) |
+| `dir` | [Source](../../../../packages/environments/src/filesystem.ts#L98) |
+| `marks` | [Source](../../../../packages/environments/src/filesystem.ts#L99) |
 
 ## Symbol `FileSearchOptions`
 
 Kind: interface.
 
-[Source declaration](../../../../packages/environments/src/filesystem.ts#L87).
+[Source declaration](../../../../packages/environments/src/filesystem.ts#L89).
 
 ```ts
 export interface FileSearchOptions {
@@ -277,16 +280,16 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `gitignore` | [Source](../../../../packages/environments/src/filesystem.ts#L88) |
-| `exclude` | [Source](../../../../packages/environments/src/filesystem.ts#L89) |
-| `defer` | [Source](../../../../packages/environments/src/filesystem.ts#L90) |
-| `maxEntries` | [Source](../../../../packages/environments/src/filesystem.ts#L91) |
+| `gitignore` | [Source](../../../../packages/environments/src/filesystem.ts#L90) |
+| `exclude` | [Source](../../../../packages/environments/src/filesystem.ts#L91) |
+| `defer` | [Source](../../../../packages/environments/src/filesystem.ts#L92) |
+| `maxEntries` | [Source](../../../../packages/environments/src/filesystem.ts#L93) |
 
 ## Symbol `FileSearchResult`
 
 Kind: interface.
 
-[Source declaration](../../../../packages/environments/src/filesystem.ts#L100).
+[Source declaration](../../../../packages/environments/src/filesystem.ts#L102).
 
 ```ts
 export interface FileSearchResult {
@@ -303,10 +306,10 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `matches` | [Source](../../../../packages/environments/src/filesystem.ts#L101) |
-| `scanned` | [Source](../../../../packages/environments/src/filesystem.ts#L102) |
-| `complete` | [Source](../../../../packages/environments/src/filesystem.ts#L103) |
-| `truncated` | [Source](../../../../packages/environments/src/filesystem.ts#L104) |
+| `matches` | [Source](../../../../packages/environments/src/filesystem.ts#L103) |
+| `scanned` | [Source](../../../../packages/environments/src/filesystem.ts#L104) |
+| `complete` | [Source](../../../../packages/environments/src/filesystem.ts#L105) |
+| `truncated` | [Source](../../../../packages/environments/src/filesystem.ts#L106) |
 
 Referenced declarations: [`FileSearchMatch`](filesystem.md#symbol-filesearchmatch).
 
@@ -314,7 +317,7 @@ Referenced declarations: [`FileSearchMatch`](filesystem.md#symbol-filesearchmatc
 
 Kind: interface.
 
-[Source declaration](../../../../packages/environments/src/filesystem.ts#L116).
+[Source declaration](../../../../packages/environments/src/filesystem.ts#L118).
 
 ```ts
 export interface FileSystem {
@@ -335,6 +338,11 @@ export interface FileSystem {
 	} | undefined, context: Context): Promise<Result<BinaryReader, FileError>>;
 	/** Publish the complete contents only if the path does not exist. Return false on collision. */
 	createFile?(path: string, content: string | Uint8Array, context: Context): Promise<Result<boolean, FileError>>;
+	/** Replace a regular file under cwd only if its revision and complete SHA-256 digest still match. Return false on conflict. */
+	replaceFile?(path: string, expected: {
+		revision: string;
+		sha256: string;
+	}, content: string | Uint8Array, context: Context): Promise<Result<boolean, FileError>>;
 	writeFile(path: string, content: string | Uint8Array, context: Context): Promise<Result<void, FileError>>;
 	appendFile(path: string, content: string | Uint8Array, context: Context): Promise<Result<void, FileError>>;
 	truncateFile(path: string, size: number, context: Context): Promise<Result<void, FileError>>;
@@ -372,36 +380,37 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `id` | [Source](../../../../packages/environments/src/filesystem.ts#L117) |
-| `cwd` | [Source](../../../../packages/environments/src/filesystem.ts#L118) |
-| `absolutePath` | [Source](../../../../packages/environments/src/filesystem.ts#L119) |
-| `joinPath` | [Source](../../../../packages/environments/src/filesystem.ts#L120) |
-| `pathCaseSensitive` | [Source](../../../../packages/environments/src/filesystem.ts#L122) |
-| `readTextFile` | [Source](../../../../packages/environments/src/filesystem.ts#L123) |
-| `openTextLineReader` | [Source](../../../../packages/environments/src/filesystem.ts#L124) |
-| `readTextLines` | [Source](../../../../packages/environments/src/filesystem.ts#L125) |
-| `readBinaryFile` | [Source](../../../../packages/environments/src/filesystem.ts#L130) |
-| `openBinaryReader` | [Source](../../../../packages/environments/src/filesystem.ts#L131) |
-| `createFile` | [Source](../../../../packages/environments/src/filesystem.ts#L137) |
-| `writeFile` | [Source](../../../../packages/environments/src/filesystem.ts#L138) |
-| `appendFile` | [Source](../../../../packages/environments/src/filesystem.ts#L139) |
-| `truncateFile` | [Source](../../../../packages/environments/src/filesystem.ts#L140) |
-| `flushFile` | [Source](../../../../packages/environments/src/filesystem.ts#L141) |
-| `flushDir` | [Source](../../../../packages/environments/src/filesystem.ts#L143) |
-| `renameFile` | [Source](../../../../packages/environments/src/filesystem.ts#L144) |
-| `fileInfo` | [Source](../../../../packages/environments/src/filesystem.ts#L145) |
-| `listDir` | [Source](../../../../packages/environments/src/filesystem.ts#L146) |
-| `openFileSearch` | [Source](../../../../packages/environments/src/filesystem.ts#L147) |
-| `listFiles` | [Source](../../../../packages/environments/src/filesystem.ts#L152) |
-| `openDirReader` | [Source](../../../../packages/environments/src/filesystem.ts#L157) |
-| `watch` | [Source](../../../../packages/environments/src/filesystem.ts#L158) |
-| `canonicalPath` | [Source](../../../../packages/environments/src/filesystem.ts#L163) |
-| `exists` | [Source](../../../../packages/environments/src/filesystem.ts#L164) |
-| `createDir` | [Source](../../../../packages/environments/src/filesystem.ts#L165) |
-| `remove` | [Source](../../../../packages/environments/src/filesystem.ts#L170) |
-| `createTempDir` | [Source](../../../../packages/environments/src/filesystem.ts#L175) |
-| `createTempFile` | [Source](../../../../packages/environments/src/filesystem.ts#L176) |
-| `cleanup` | [Source](../../../../packages/environments/src/filesystem.ts#L180) |
+| `id` | [Source](../../../../packages/environments/src/filesystem.ts#L119) |
+| `cwd` | [Source](../../../../packages/environments/src/filesystem.ts#L120) |
+| `absolutePath` | [Source](../../../../packages/environments/src/filesystem.ts#L121) |
+| `joinPath` | [Source](../../../../packages/environments/src/filesystem.ts#L122) |
+| `pathCaseSensitive` | [Source](../../../../packages/environments/src/filesystem.ts#L124) |
+| `readTextFile` | [Source](../../../../packages/environments/src/filesystem.ts#L125) |
+| `openTextLineReader` | [Source](../../../../packages/environments/src/filesystem.ts#L126) |
+| `readTextLines` | [Source](../../../../packages/environments/src/filesystem.ts#L127) |
+| `readBinaryFile` | [Source](../../../../packages/environments/src/filesystem.ts#L132) |
+| `openBinaryReader` | [Source](../../../../packages/environments/src/filesystem.ts#L133) |
+| `createFile` | [Source](../../../../packages/environments/src/filesystem.ts#L139) |
+| `replaceFile` | [Source](../../../../packages/environments/src/filesystem.ts#L141) |
+| `writeFile` | [Source](../../../../packages/environments/src/filesystem.ts#L147) |
+| `appendFile` | [Source](../../../../packages/environments/src/filesystem.ts#L148) |
+| `truncateFile` | [Source](../../../../packages/environments/src/filesystem.ts#L149) |
+| `flushFile` | [Source](../../../../packages/environments/src/filesystem.ts#L150) |
+| `flushDir` | [Source](../../../../packages/environments/src/filesystem.ts#L152) |
+| `renameFile` | [Source](../../../../packages/environments/src/filesystem.ts#L153) |
+| `fileInfo` | [Source](../../../../packages/environments/src/filesystem.ts#L154) |
+| `listDir` | [Source](../../../../packages/environments/src/filesystem.ts#L155) |
+| `openFileSearch` | [Source](../../../../packages/environments/src/filesystem.ts#L156) |
+| `listFiles` | [Source](../../../../packages/environments/src/filesystem.ts#L161) |
+| `openDirReader` | [Source](../../../../packages/environments/src/filesystem.ts#L166) |
+| `watch` | [Source](../../../../packages/environments/src/filesystem.ts#L167) |
+| `canonicalPath` | [Source](../../../../packages/environments/src/filesystem.ts#L172) |
+| `exists` | [Source](../../../../packages/environments/src/filesystem.ts#L173) |
+| `createDir` | [Source](../../../../packages/environments/src/filesystem.ts#L174) |
+| `remove` | [Source](../../../../packages/environments/src/filesystem.ts#L179) |
+| `createTempDir` | [Source](../../../../packages/environments/src/filesystem.ts#L184) |
+| `createTempFile` | [Source](../../../../packages/environments/src/filesystem.ts#L185) |
+| `cleanup` | [Source](../../../../packages/environments/src/filesystem.ts#L189) |
 
 Referenced declarations: [`BinaryReader`](filesystem.md#symbol-binaryreader), [`Context`](../kit/context/index.md#symbol-context), [`DirReader`](filesystem.md#symbol-dirreader), [`FileChange`](filesystem.md#symbol-filechange), [`FileError`](filesystem.md#symbol-fileerror), [`FileInfo`](filesystem.md#symbol-fileinfo), [`FileListing`](filesystem.md#symbol-filelisting), [`FileSearch`](filesystem.md#symbol-filesearch), [`FileSearchOptions`](filesystem.md#symbol-filesearchoptions), [`FileWatcher`](filesystem.md#symbol-filewatcher), [`ListFilesOptions`](filesystem.md#symbol-listfilesoptions), [`Result`](result.md#symbol-result), [`TextLineReader`](filesystem.md#symbol-textlinereader), [`WatchTarget`](filesystem.md#symbol-watchtarget).
 
@@ -409,7 +418,7 @@ Referenced declarations: [`BinaryReader`](filesystem.md#symbol-binaryreader), [`
 
 Kind: interface.
 
-[Source declaration](../../../../packages/environments/src/filesystem.ts#L67).
+[Source declaration](../../../../packages/environments/src/filesystem.ts#L69).
 
 ```ts
 export interface FileWatcher {
@@ -424,8 +433,8 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `mode` | [Source](../../../../packages/environments/src/filesystem.ts#L68) |
-| `stop` | [Source](../../../../packages/environments/src/filesystem.ts#L69) |
+| `mode` | [Source](../../../../packages/environments/src/filesystem.ts#L70) |
+| `stop` | [Source](../../../../packages/environments/src/filesystem.ts#L71) |
 
 Referenced declarations: [`Context`](../kit/context/index.md#symbol-context).
 
@@ -433,7 +442,7 @@ Referenced declarations: [`Context`](../kit/context/index.md#symbol-context).
 
 Kind: interface.
 
-[Source declaration](../../../../packages/environments/src/filesystem.ts#L39).
+[Source declaration](../../../../packages/environments/src/filesystem.ts#L41).
 
 ```ts
 export interface LineScan {
@@ -453,19 +462,19 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `newlines` | [Source](../../../../packages/environments/src/filesystem.ts#L40) |
-| `start` | [Source](../../../../packages/environments/src/filesystem.ts#L41) |
-| `end` | [Source](../../../../packages/environments/src/filesystem.ts#L42) |
-| `firstLineEnd` | [Source](../../../../packages/environments/src/filesystem.ts#L43) |
-| `lastLineStart` | [Source](../../../../packages/environments/src/filesystem.ts#L44) |
-| `selectedBytes` | [Source](../../../../packages/environments/src/filesystem.ts#L45) |
-| `firstLineBytes` | [Source](../../../../packages/environments/src/filesystem.ts#L46) |
+| `newlines` | [Source](../../../../packages/environments/src/filesystem.ts#L42) |
+| `start` | [Source](../../../../packages/environments/src/filesystem.ts#L43) |
+| `end` | [Source](../../../../packages/environments/src/filesystem.ts#L44) |
+| `firstLineEnd` | [Source](../../../../packages/environments/src/filesystem.ts#L45) |
+| `lastLineStart` | [Source](../../../../packages/environments/src/filesystem.ts#L46) |
+| `selectedBytes` | [Source](../../../../packages/environments/src/filesystem.ts#L47) |
+| `firstLineBytes` | [Source](../../../../packages/environments/src/filesystem.ts#L48) |
 
 ## Symbol `ListFilesOptions`
 
 Kind: interface.
 
-[Source declaration](../../../../packages/environments/src/filesystem.ts#L71).
+[Source declaration](../../../../packages/environments/src/filesystem.ts#L73).
 
 ```ts
 export interface ListFilesOptions {
@@ -484,18 +493,18 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `hidden` | [Source](../../../../packages/environments/src/filesystem.ts#L72) |
-| `gitignore` | [Source](../../../../packages/environments/src/filesystem.ts#L73) |
-| `exclude` | [Source](../../../../packages/environments/src/filesystem.ts#L74) |
-| `maxEntries` | [Source](../../../../packages/environments/src/filesystem.ts#L75) |
-| `maxBytes` | [Source](../../../../packages/environments/src/filesystem.ts#L76) |
-| `timeoutMs` | [Source](../../../../packages/environments/src/filesystem.ts#L77) |
+| `hidden` | [Source](../../../../packages/environments/src/filesystem.ts#L74) |
+| `gitignore` | [Source](../../../../packages/environments/src/filesystem.ts#L75) |
+| `exclude` | [Source](../../../../packages/environments/src/filesystem.ts#L76) |
+| `maxEntries` | [Source](../../../../packages/environments/src/filesystem.ts#L77) |
+| `maxBytes` | [Source](../../../../packages/environments/src/filesystem.ts#L78) |
+| `timeoutMs` | [Source](../../../../packages/environments/src/filesystem.ts#L79) |
 
 ## Symbol `TextLine`
 
 Kind: interface.
 
-[Source declaration](../../../../packages/environments/src/filesystem.ts#L31).
+[Source declaration](../../../../packages/environments/src/filesystem.ts#L33).
 
 ```ts
 export interface TextLine {
@@ -510,14 +519,14 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `text` | [Source](../../../../packages/environments/src/filesystem.ts#L32) |
-| `terminated` | [Source](../../../../packages/environments/src/filesystem.ts#L33) |
+| `text` | [Source](../../../../packages/environments/src/filesystem.ts#L34) |
+| `terminated` | [Source](../../../../packages/environments/src/filesystem.ts#L35) |
 
 ## Symbol `TextLineReader`
 
 Kind: interface.
 
-[Source declaration](../../../../packages/environments/src/filesystem.ts#L35).
+[Source declaration](../../../../packages/environments/src/filesystem.ts#L37).
 
 ```ts
 export interface TextLineReader {
@@ -532,8 +541,8 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `readLine` | [Source](../../../../packages/environments/src/filesystem.ts#L36) |
-| `close` | [Source](../../../../packages/environments/src/filesystem.ts#L37) |
+| `readLine` | [Source](../../../../packages/environments/src/filesystem.ts#L38) |
+| `close` | [Source](../../../../packages/environments/src/filesystem.ts#L39) |
 
 Referenced declarations: [`Context`](../kit/context/index.md#symbol-context), [`FileError`](filesystem.md#symbol-fileerror), [`Result`](result.md#symbol-result), [`TextLine`](filesystem.md#symbol-textline).
 
@@ -541,7 +550,7 @@ Referenced declarations: [`Context`](../kit/context/index.md#symbol-context), [`
 
 Kind: interface.
 
-[Source declaration](../../../../packages/environments/src/filesystem.ts#L58).
+[Source declaration](../../../../packages/environments/src/filesystem.ts#L60).
 
 ```ts
 export interface WatchTarget {
@@ -560,6 +569,6 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `path` | [Source](../../../../packages/environments/src/filesystem.ts#L59) |
-| `recursive` | [Source](../../../../packages/environments/src/filesystem.ts#L60) |
-| `exclude` | [Source](../../../../packages/environments/src/filesystem.ts#L61) |
+| `path` | [Source](../../../../packages/environments/src/filesystem.ts#L61) |
+| `recursive` | [Source](../../../../packages/environments/src/filesystem.ts#L62) |
+| `exclude` | [Source](../../../../packages/environments/src/filesystem.ts#L63) |

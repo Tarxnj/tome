@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import type { Readable } from "node:stream";
 import type { Socket } from "node:net";
 import { join } from "node:path";
 import { isRecord } from "@tome/kit/json";
@@ -82,7 +83,7 @@ export function send(socket: Socket, data: object) {
 }
 
 /** Pause just past the first line, retaining any following binary stream on the socket. */
-export function receive(socket: Socket): Promise<Record<string, unknown>> {
+export function receive(socket: Readable): Promise<Record<string, unknown>> {
 	return new Promise((resolve, reject) => {
 		let size = 0;
 		const parts: Buffer[] = [];

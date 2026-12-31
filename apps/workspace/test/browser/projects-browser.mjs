@@ -418,7 +418,7 @@ async function checkAppService(browser) {
 		await assert.rejects(fixture.host.reloadApp({ ...app, version: "bad value" }), /Invalid plugin version/);
 		assert.equal(await services.getByText("Live reload · revision 3", { exact: true }).isVisible(), true);
 		await services.getByText("Dependencies · chat", { exact: true }).waitFor();
-		await services.getByText("Restart required", { exact: true }).first().waitFor();
+		await services.getByText("Revision 1 · Restart required", { exact: true }).first().waitFor();
 		await collectPage(page);
 		await page.route("**/api/devices/programs", (route) =>
 			route.fulfill({ json: { tailscale: false, cloudflared: false } }),

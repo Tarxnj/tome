@@ -65,7 +65,7 @@ export async function terminalOutput(
 	try {
 		for (;;) {
 			sample = await sessions.observe(name, before?.cursor ?? cursor, signal);
-			if (!condition) break;
+			if (!condition || sample.closed) break;
 			if (condition === "shell") {
 				if (sample.foreground === "program") pendingLine = undefined;
 				// The foreground report can arrive before the job's final output.
@@ -96,7 +96,8 @@ export async function terminalOutput(
 	const reset = !!(sample?.reset || before?.reset);
 	const skipped = (sample?.skipped ?? 0) + (before?.skipped ?? 0);
 	const notes: string[] = [];
-	if (timedOut) notes.push(`Timed out after ${timeoutMs} ms. The command was not interrupted.`);
+	if (sample?.closed) notes.push("The terminal has ended.");
+	else if (timedOut) notes.push(`Timed out after ${timeoutMs} ms. The command was not interrupted.`);
 	else if (condition === "shell") notes.push("The shell is in the foreground.");
 	if (reset) notes.push("The terminal was replaced or its history changed. Showing the retained text.");
 	if (skipped) notes.push(`Skipped ${skipped} bytes of earlier output that the terminal no longer retains.`);
@@ -104,6 +105,7 @@ export async function terminalOutput(
 	return {
 		text: notes.join("\n") || "No new output.",
 		details: {
+			...(sample?.closed && { closed: true }),
 			timedOut,
 			foreground: sample?.foreground ?? "unknown",
 			skipped,

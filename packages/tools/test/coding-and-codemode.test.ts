@@ -10,7 +10,7 @@ import { createAgentActivities, createRuntime, defineExtension, defineTool, Tool
 import { openNodeSqliteStore } from "@tome/agent/store/sqlite/node";
 import { createModels, createProvider, fauxAssistantMessage, fauxProvider, fauxToolCall, Type } from "@tome/ai";
 import { InlineCodemodeSandbox, loadQuickJSWasm } from "@tome/codemode";
-import { BACKGROUND_CONTEXT as context } from "@tome/kit/context";
+import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@tome/kit/context";
 import { NodeExecutionEnv } from "@tome/environments";
 import { createNodePhotonImages } from "@tome/images/node";
 import { describe, expect, it, vi } from "vitest";
@@ -727,4 +727,21 @@ it("keeps image data available to the UI and warns only for a known text-only mo
 		await env.cleanup(context);
 		await rm(cwd, { recursive: true, force: true });
 	}
+});
+
+it("forwards the active tool cancellation to its image processor", async () => {
+	const owner = new AbortController();
+	const fit = expectPresent(
+		createFitImagesExtension({
+			async prepare(_bytes, _mime, _limits, signal) {
+				expect(signal).toBe(owner.signal);
+				owner.abort();
+				throw new Error("interrupted");
+			},
+		}).hooks?.afterTool,
+	);
+	const call = fauxToolCall("screenshot", {}, { id: "picture" });
+	const output = [{ type: "image" as const, mimeType: "image/png", data: "AQI=" }];
+	const request = fit(call, { output }, scriptHost().makeApi(), withAbortSignal(owner.signal, context));
+	await expect(request).rejects.toMatchObject({ name: "AbortError" });
 });

@@ -1,9 +1,14 @@
-import { parsePromptArguments, renderPromptTemplate } from "@tome/agent/prompts";
-import { mentionLabel, type ContextMention } from "@tome/shared";
+import { parsePromptArguments, previewPromptTemplate } from "@tome/agent/prompts";
+import { mentionLabel, type ContextMention, type SendMessageInput } from "@tome/shared";
 import { fileMentionRanges, maxFileMentions } from "../coding/file-mentions.js";
 
 /** Keep selected labels intact in both the preview and the model request. */
-export function renderMessagePrompt(template: string, text: string, mentions: readonly ContextMention[] = []) {
+export function renderMessagePrompt(
+	template: string,
+	text: string,
+	mentions: readonly ContextMention[] = [],
+	extras?: SendMessageInput["templateExtras"],
+) {
 	const selections = mentions.map((ref) => ({ start: ref.start, text: mentionLabel(ref) }));
 	const input = mentions.length ? text.trim() : text;
 	if (input.includes("@")) {
@@ -14,5 +19,5 @@ export function renderMessagePrompt(template: string, text: string, mentions: re
 		}
 		selections.sort((a, b) => a.start - b.start);
 	}
-	return renderPromptTemplate(template, parsePromptArguments(input, selections));
+	return previewPromptTemplate(template, parsePromptArguments(input, selections), extras);
 }

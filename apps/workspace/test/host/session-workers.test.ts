@@ -13,8 +13,15 @@ import { mkdtemp, realpath, readFile, rm, writeFile, symlink, mkdir, rename } fr
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { it, expect, vi, onTestFinished } from "vitest";
+import { Type } from "typebox";
 import { WebSocket } from "ws";
-import { endpointDefaults, PendingWorkSchema, readSchema, type ServerEvent } from "@tome/shared";
+import {
+	HostModuleStatusSchema,
+	endpointDefaults,
+	PendingWorkSchema,
+	readSchema,
+	type ServerEvent,
+} from "@tome/shared";
 import { chatFolder, requireIsolation } from "../../src/workers/workspace-isolation.js";
 import { createTomeServer } from "../../src/http/http-server.js";
 import { openEventsWs } from "./fixtures/test-server.js";
@@ -24,12 +31,13 @@ function workerPoll(starts: 1 | 2 = 1) {
 	return { timeout: starts * 20_000, interval: 100 };
 }
 
-async function fixture(isolateWorkspaces = false, standardLauncher = false) {
+async function fixture(isolateWorkspaces = false, standardLauncher = false, pairedOffers = false) {
 	const dir = await mkdtemp(join(tmpdir(), "tome-workers-"));
 	const bundle = join(dir, "extensions", "reports");
 	await mkdir(bundle, { recursive: true });
 	const path = join(bundle, "worker.mjs");
 	const offered = join(dir, "offered.mjs");
+	const companion = join(dir, "companion.mjs");
 	const helper = join(bundle, "helper.mjs");
 	await writeFile(helper, 'export const report="only this chat", action="record_once"');
 	const log = join(dir, "calls");
@@ -143,7 +151,7 @@ async function fixture(isolateWorkspaces = false, standardLauncher = false) {
 						],
 			isolateWorkspaces: isolateWorkspaces && !restart,
 			extensionFiles: [path],
-			offeredExtensions: isolateWorkspaces ? [] : [offered],
+			offeredExtensions: isolateWorkspaces ? [] : pairedOffers ? [offered, companion] : [offered],
 			watchExtensions: isolateWorkspaces,
 		});
 	let host = await start();
@@ -185,6 +193,7 @@ async function fixture(isolateWorkspaces = false, standardLauncher = false) {
 	};
 	return {
 		offered,
+		companion,
 		launches,
 		exits,
 		get host() {
@@ -1242,3 +1251,115 @@ it("resumes an approved worker only after its connected app is restored while ot
 		await new Promise<void>((resolve) => provider.close(() => resolve()));
 	}
 }, 90000);
+
+it("matches both warm workers' tool replies across independent updates, rejection and repair", async () => {
+	const { host, offered, companion, launches, agentId, send, complete, outputs, tools } = await fixture(
+		false,
+		false,
+		true,
+	);
+	const url = `${host.url}/api/host-modules`;
+	const headers = { "x-tome-token": host.token, "content-type": "application/json" };
+	const status = async () =>
+		readSchema(Type.Array(HostModuleStatusSchema), await (await fetch(`${url}/status`, { headers })).json());
+	const [first, second] = await (await fetch(url, { headers })).json();
+	const install = async (index: number, version: string, reject = false) => {
+		const name = index === 0 ? "scores" : "totals";
+		await writeFile(
+			index === 0 ? offered : companion,
+			`
+			${reject ? `if (process.pid !== ${process.pid}) throw new Error("worker rejected")` : ""}
+			export default { name:"${name}", bundle:{apiVersion:1,version:"${version}"},
+				tools:[{name:"${name}",description:"Read",parameters:{type:"object",properties:{}},
+				async execute(){return {output:[{type:"text",text:"${name} version ${version}"}]}}}]}
+		`,
+		);
+		const action = version === "1" ? "install" : "update";
+		const result = await fetch(url, {
+			headers,
+			method: "POST",
+			body: JSON.stringify({ id: index === 0 ? first.id : second.id, action }),
+		});
+		expect(result.status, await result.text()).toBe(reject ? 400 : 200);
+	};
+	await install(0, "1");
+	await install(1, "1");
+	await host.db.updateAgent(agentId, { enabledTools: ["scores", "totals"] });
+	tools.set("start one", ["scores", {}]);
+	tools.set("start two", ["totals", {}]);
+	const chats = await Promise.all([send("start one"), send("start two")]);
+	await Promise.all(chats.map((chat) => complete(chat, 2)));
+	expect(new Set(launches).size).toBe(2);
+	const before = await status();
+	await install(0, "2");
+	await install(1, "2", true);
+	const verify = async (totalVersion: string) => {
+		const [scores, totals] = await status();
+		expect(scores?.active).not.toBe(before[0]?.active);
+		if (totalVersion === "1") expect(totals?.active).toBe(before[1]?.active);
+		else expect(totals?.active).not.toBe(before[1]?.active);
+		for (const item of [scores, totals]) {
+			const report = expectPresent(item);
+			const rejected = item === totals && totalVersion === "1";
+			expect(report.decision.state).toBe(rejected ? "rejected" : "settled");
+			expect(report.active).toBe(report.selected);
+			expect(report.workers).toHaveLength(2);
+			for (const id of launches)
+				expect(report.workers).toContainEqual({
+					id,
+					state: rejected ? "rejected" : "running",
+					active: report.selected,
+				});
+		}
+		for (const [name, version] of [
+			["scores", "2"],
+			["totals", totalVersion],
+		] as const)
+			await Promise.all(
+				chats.map(async (chat, i) => {
+					const label = `${name} ${i} after ${totalVersion}`;
+					tools.set(label, [name, {}]);
+					await host.runtime.sendMessage(chat, { content: label });
+					await complete(chat);
+					expect(outputs.get(label)).toContain(`${name} version ${version}`);
+				}),
+			);
+	};
+	await verify("1");
+	await install(1, "2");
+	await verify("2");
+	expect(launches).toHaveLength(2);
+}, 60_000);
+
+it("releases the same session after a startup exit and again after a live tool exits", async () => {
+	const app = await fixture();
+	const initial = join(app.host.db.dataDir, "first-process");
+	await writeFile(
+		app.helper,
+		`import { existsSync, writeFileSync } from "node:fs";
+		const initial = ${JSON.stringify(initial)};
+		if (process.pid !== ${process.pid} && !existsSync(initial)) {
+			writeFileSync(initial, String(process.pid));
+			process.exit(1);
+		}
+		export const report="only this chat", action="record_once";`,
+	);
+	const chat = await app.send("startup");
+	await app.complete(chat, 2);
+	const worker = expectPresent(app.launches[0]);
+	expect(app.launches).toEqual([worker, worker]);
+	expect(app.exits).toEqual([worker]);
+	const [first] = await app.calls();
+	expect(first?.split(" ")[1]).not.toBe(await readFile(initial, "utf8"));
+	await app.host.runtime.sendMessage(chat, { content: "crash" });
+	await app.complete(chat, 2);
+	expect(app.launches).toEqual([worker, worker, worker]);
+	expect(app.exits).toEqual([worker, worker]);
+	const calls = await app.calls();
+	expect(calls.map((entry) => entry.split(" ")[0])).toEqual(["startup", "crash", "crash"]);
+	const pids = calls.map((entry) => entry.split(" ")[1]);
+	expect(pids[0]).toBe(pids[1]);
+	expect(pids[2]).not.toBe(pids[1]);
+	const active = await app.host.runtime.inspectWorkers(new AbortController().signal);
+	expect(active?.workers).toMatchObject([{ id: worker, sample: { pid: Number(pids[2]) } }]);
+}, 90_000);

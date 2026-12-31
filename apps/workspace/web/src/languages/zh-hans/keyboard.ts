@@ -1,4 +1,9 @@
 export default {
+	"Shortcuts changed during review. Import the file again.": "审核期间快捷键已更改。请重新导入文件。",
+	"Use physical keys": "使用物理按键",
+	"Invalid shortcut": "无效快捷键",
+	"Duplicate shortcut": "重复的快捷键",
+	"Only selected shortcuts will change.": "仅更改所选的快捷键。",
 	"Export shortcuts": "导出快捷键",
 	"Import shortcuts": "导入快捷键",
 	"Apply shortcuts": "应用快捷键",

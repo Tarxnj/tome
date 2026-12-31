@@ -60,7 +60,7 @@ Choose a role, how many people may join, the link lifetime and the length of eac
 
 A role never grants access to approvals, sign-in credentials or the terminal. Grant steering, preview interaction and private history separately. An administrator cannot appoint more administrators. They can share only items visible to them. If an item is read-only or allows selected actions, they can share it for reading only. Unused links from a former administrator stop working when they lose authority. Review the sessions they already granted and withdraw them when necessary.
 
-For more help, choose a scope under **Roles** and assign **Administrator** directly to a person. The two optional permissions above **Effective access** start off. Each change saves automatically. They apply only to the selected scope, even if the role also grants access to child discussions.
+For more help, choose a scope under **Roles** and assign **Administrator** directly to a person. Review the result and choose **Save changes**. The two optional permissions above **Effective access** start off. Changes to those checkboxes save automatically. They apply only to the selected scope, even if the role also grants access to child discussions.
 
 - **Manage groups and see guests in this scope** lets the person create and edit groups using guests who joined at that scope. They can assign group roles within their own permissions. They cannot change individual roles, blocks, groups with stronger permissions or groups with guests from other scopes. They must close active links before deleting a group.
 - **Close other people’s links and withdraw their grants in this scope** lets the person stop new joins or withdraw access from ordinary links, including links created by the owner. Links granting stronger permissions directly or through a group stay protected.
@@ -69,7 +69,15 @@ Clear either checkbox to withdraw that permission. Changing the assigned role cl
 
 To manage a team, use **Groups** to name it and select members. In **Roles**, add a role at the same scope. New links can enroll people in this group. Expired guests leave the selection. Deleting the group closes its links and releases unclaimed names. People who joined keep any access they hold separately.
 
-Open a person in **Share** or choose **Effective access** under **Roles**. The owner can see what this person may do in the current chat and which direct roles, group memberships, links and limits apply. For a specific shared item, select it under **Roles** to check its actual read or edit permission. Selecting **Viewer** adds a role. If another grant still allows editing, the panel explains why. Remove that grant or set a viewer limit before you rely on read-only access.
+### Review one person’s access
+
+Open a person in **Share** or choose **Effective access** under **Roles**. The owner can see the direct roles, groups, links and limits that apply in this chat. Select an item under **Roles** to check its read or edit permission.
+
+Choose a different role to preview the result. Review whether the guest can post, edit shared items, steer the agent, use the running preview or stop a task. Choose **Cancel** to keep the current settings or **Save changes** to apply them. If access changed in the meantime, choose **Retry**. Keyboard focus stays on the person’s access review. Check the new result and choose **Save changes** again.
+
+Under **Roles**, **Viewer** adds a role. For example, an editor in the Studio group can still edit after you assign Viewer. To limit this person without replacing their role, open the person in **Share** and choose **Make read-only in this chat**. Review the result and choose **Save changes**. The limit also pauses invitation management here. Other chats and host permissions stay the same.
+
+Choose **Remove this chat’s limit** to preview what the remaining grants would allow. A limit never grants access. If the guest loses the only role that let them read this chat, they lose access to it.
 
 Removing an extra role preserves independent grants. A block takes precedence. Access limits, including project limits and viewer restrictions under **People and groups**, can narrow a role. Plugin roles appear while their plugin is available.
 
@@ -103,7 +111,7 @@ Even a viewer invitation makes a chat shared. A reusable link counts before the 
 
 New requests in shared chats omit private history search (`search_history`) and app setup (`app_access`). Both tools recheck access when called. After all links and memberships end, the next request can use these tools if enabled. Grant **Work on this device** again if you still need it.
 
-To end steering, clear the checkbox. Changing the role to **Viewer** or choosing **Keep chat private** also clears it. A posting or history limit pauses steering. Revoking access blocks new requests. It does not cancel work the host already accepted.
+To end steering, clear the checkbox. Changing the direct invitation role to **Viewer** or choosing **Keep chat private** also clears it. A posting or history limit pauses steering. Revoking access blocks new requests. It does not cancel work the host already accepted.
 
 ## Share a running app
 
@@ -111,7 +119,7 @@ If the guest loses the screen, choose **Reconnect preview**. A failed insertion 
 
 Open a local HTML page or development project in [Live Preview](chat-and-voice.md#live-preview). While it runs, choose **Share**, select a person who joined this chat and set **Live preview** to **Watch** or **Interact**. Guests see a **Preview** tab when access is available. A viewer can watch. A collaborator with **Interact** can click, scroll and type. On a phone, swipe vertically to scroll. To type, tap a field and insert text using the box below the app.
 
-Everyone sees one shared screen. Actions can change the app and affect other viewers. Keep private data off that screen. Set the permission to **Private** to remove access. A posting restriction temporarily reduces interaction to watching. Changing the person’s role to **Viewer** sets **Live preview** to **Watch** if they could interact. A history restriction pauses the preview.
+Everyone sees one shared screen. Actions can change the app and affect other viewers. Keep private data off that screen. Set the permission to **Private** to remove access. A posting restriction temporarily reduces interaction to watching. Changing the person’s direct invitation role to **Viewer** sets **Live preview** to **Watch** if they could interact. A history restriction pauses the preview.
 
 Only the current local preview is shared. Stopping or restarting it ends the grant. The guest link never publishes a server port or grants desktop control. You cannot share a forwarded port this way. Project and workspace rules cannot grant steering or a preview in another conversation.
 
@@ -166,7 +174,7 @@ History includes up to 50 earlier and future messages. A guest can read up to 16
 
 To share a file with Maya, open **Share → Maya → Files and shared items → Files for Maya** and choose **Download** beside the attachment. To stop her downloads even when the whole discussion can download the file, choose **Block for this person**. This also stops new requests through a saved link. **No individual grant** removes her override and restores any discussion-wide access. Previously downloaded copies stay with the recipient.
 
-Choose **Share** and select a guest. Change a collaborator to a viewer to stop new posts, or remove the person to revoke their link and browser session. Removal applies to the next request. While a guest is reading, the host can report changes immediately. The browser checks back about every three seconds when nothing changes, pauses in a hidden tab and checks again when the guest returns. It cannot recall text someone already read or saved.
+Choose **Share** and select a guest. Choose **Make read-only in this chat** and **Save changes** to stop new posts, or remove the person to revoke their link and browser session. Removal applies to the next request. While a guest is reading, the host can report changes immediately. The browser checks back about every three seconds when nothing changes, pauses in a hidden tab and checks again when the guest returns. It cannot recall text someone already read or saved.
 
 Removing someone keeps their existing posts. Turning off the feature prevents access while disabled. Remove members before switching it off if they should stay revoked after you re-enable it. A full SQLite backup includes posts and hashed grants. The portable conversation export leaves them out.
 

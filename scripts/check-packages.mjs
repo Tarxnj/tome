@@ -160,6 +160,13 @@ for (const [name, { directory, value }] of packages) {
 	for (const field of ["dependencies", "peerDependencies", "optionalDependencies"])
 		for (const dependency of Object.keys(value[field] ?? {})) {
 			if (!dependency.startsWith("@tome/")) continue;
+			if (
+				name === "@tome/kit" &&
+				dependency === "@tome/codemode" &&
+				field === "peerDependencies" &&
+				value.peerDependenciesMeta?.[dependency]?.optional === true
+			)
+				continue;
 			if (!dependencies.includes(dependency)) failures.push(`${name}: forbidden ${field} entry ${dependency}`);
 		}
 	checkSourceFiles(path.join(root, directory, "src"), name);

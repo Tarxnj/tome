@@ -40,6 +40,14 @@ it("refuses a mismatched or damaged document before returning stored content", a
 			await expect(
 				store.documents.scanPage({ scope: { kind: "session", sessionId: "second" }, name: "note", limit: 1 }),
 			).rejects.toThrow(/scope/);
+			await expect(
+				store.documents.selectPage?.({
+					scope: { kind: "session", sessionId: "second" },
+					name: "note",
+					limit: 1,
+					filters: [],
+				}),
+			).rejects.toThrow(/scope/);
 			await db.query("DELETE FROM tome_store_documents WHERE seq=2");
 
 			for (const change of [
@@ -131,6 +139,71 @@ it("upgrades a populated collection and pages its latest live documents in Unico
 				return view.documents.scanPage({ ...range, limit: 1, after: "1" });
 			});
 			expect(single.map((record) => record.identity.key)).toEqual(["é"]);
+		} finally {
+			await store.close();
+		}
+	});
+});
+
+it("selects live rows by field and key in one snapshot and declines text PostgreSQL cannot decode", async () => {
+	await withDatabase(async (db) => {
+		const store = await PostgresConversationStore.open(db);
+		try {
+			const collection = { scope: { kind: "session", sessionId: "sales" }, name: "ticket" } as const;
+			const docs = store.documents;
+			if (!docs.selectPage) throw Error("Missing document selection");
+			const data = { incarnation: 1, version: 1, history: "latest", forkPolicy: "initial", retired: false } as const;
+			const write = (key: string, score: number | string | boolean | null, team = "sales") =>
+				docs.mutate({ ...collection, key }, () => ({
+					document: { ...data, value: { team, score } },
+					result: null,
+				}));
+			for (const [key, score] of [
+				["a", null],
+				["b", false],
+				["c", 1],
+				["d", 1],
+				["e", "1"],
+				["f", "á"],
+				["g", true],
+				["h", 4.2],
+				["i", "😀"],
+			] as const)
+				await write(key, score);
+			await write("x", 3, "office");
+			const filters = [{ field: "team", values: ["sales"] }];
+			const page = { ...collection, filters, limit: 3, order: { field: "score", direction: "asc" } } as const;
+			const keys = async (request: Parameters<NonNullable<typeof docs.selectPage>>[0]) =>
+				(await docs.selectPage?.(request))?.map((row) => row.identity.key);
+			expect(await keys(page)).toEqual(["a", "b", "g"]);
+			expect(await keys({ ...page, after: { value: null, key: "a" } })).toEqual(["b", "g", "c"]);
+			expect(await keys({ ...page, after: { value: "1", key: "e" } })).toEqual(["f", "i"]);
+			expect(await keys({ ...page, filters: [{ field: "team", values: ["a\0b"] }] })).toBeUndefined();
+			expect(
+				await keys({ ...page, filters: Array.from({ length: 33 }, () => ({ field: "team", values: ["sales"] })) }),
+			).toBeUndefined();
+			expect(await keys({ ...page, after: { value: true, key: "g" } })).toEqual(["c", "d", "h"]);
+			expect(await keys({ ...page, after: { value: 1, key: "c" } })).toEqual(["d", "h", "e"]);
+			expect(await keys({ ...page, order: { field: "score", direction: "desc" } })).toEqual(["i", "f", "e"]);
+			expect(
+				await keys({ ...page, order: { field: "score", direction: "desc" }, after: { value: 1, key: "c" } }),
+			).toEqual(["d", "g", "b"]);
+			expect(await keys({ ...page, keys: ["g", "x", "a", "b", "g"] })).toEqual(["a", "b", "g"]);
+			expect(await keys({ ...collection, limit: 10, filters: [{ field: "score", values: [1, "á"] }] })).toEqual([
+				"c",
+				"d",
+				"f",
+			]);
+			expect(await keys({ ...collection, limit: 2, filters, after: { key: "a" } })).toEqual(["b", "c"]);
+			await docs.mutate({ ...collection, key: "b" }, () => ({
+				document: { ...data, value: null, retired: true },
+				result: null,
+			}));
+			expect(await keys(page)).toEqual(["a", "g", "c"]);
+			await write("z", "a\0b");
+			expect(await keys(page)).toBeUndefined();
+			expect(await keys({ ...page, keys: ["c", "d"] })).toEqual(["c", "d"]);
+			expect((await docs.scan(collection)).some((r) => r.identity.key === "z")).toBe(true);
 		} finally {
 			await store.close();
 		}

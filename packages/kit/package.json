@@ -308,10 +308,14 @@
 		"typebox": "1.4.9"
 	},
 	"peerDependencies": {
+		"@tome/codemode": "0.0.1",
 		"esbuild": "^0.28.2",
 		"react": ">=18"
 	},
 	"peerDependenciesMeta": {
+		"@tome/codemode": {
+			"optional": true
+		},
 		"react": {
 			"optional": true
 		},

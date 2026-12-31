@@ -249,9 +249,13 @@ export async function checkBlockedStorage(page, server) {
 export async function checkHostRecovery(page, server) {
 	const endpoint = `${server.url}/api/host-modules`;
 	let phase = "offline";
+	let acknowledged = false;
+	let generation = 2;
+	let revision = "a".repeat(64);
 	const plugin = {
-		id: "schedule",
-		name: "schedule.ts",
+		id: "b".repeat(64),
+		// A prebuilt module relies on worker reports to refresh its catalog entry.
+		name: "schedule.mjs",
 		installed: false,
 		available: false,
 		enabled: false,
@@ -260,6 +264,24 @@ export async function checkHostRecovery(page, server) {
 	const retry = page.getByRole("button", { name: "Check again", exact: true });
 	const action = (name) => page.getByRole("button", { name, exact: true });
 	let installs = 0;
+	const status = `${endpoint}/status`;
+	await page.route(status, (route) =>
+		route.fulfill({
+			json: [
+				{
+					id: plugin.id,
+					selected: revision,
+					active: revision,
+					lastChange: acknowledged ? generation : 0,
+					decision: { state: "settled" },
+					workers: [
+						{ id: 7, state: "running", active: revision },
+						{ id: 8, state: "unreported" },
+					],
+				},
+			],
+		}),
+	);
 	await page.route(endpoint, async (route) => {
 		if (phase === "offline") return route.fulfill({ status: 503, json: { error: "Host offline" } });
 		if (phase === "broken") return route.fulfill({ json: [{ ...plugin, buildError: "No entry point." }] });
@@ -281,6 +303,7 @@ export async function checkHostRecovery(page, server) {
 					sourceRevision: phase === "changed" ? "fresh" : "old",
 					installed: phase === "active",
 					enabled: phase === "active",
+					...(phase === "active" && { revision, lastChange: generation, version: `1.0.${generation}` }),
 				},
 			],
 		});
@@ -296,9 +319,27 @@ export async function checkHostRecovery(page, server) {
 		await action("Install").click();
 		await page.getByText("This plugin changed. Review it again.").waitFor();
 		await action("Install").click();
-		await page.getByText("schedule.ts · Active").waitFor();
+		await page.getByText("schedule.mjs · Enabled · 1.0.2", { exact: true }).waitFor();
+		assert.equal(await page.getByText("Running versions", { exact: true }).count(), 0);
+		acknowledged = true;
+		await page.getByText("schedule.mjs · Active · 1.0.2", { exact: true }).waitFor();
+		await page.getByText("Running versions", { exact: true }).click();
+		await page.getByText("Selected revision", { exact: true }).waitFor();
+		const worker = page.getByText("Worker 7", { exact: true }).locator("xpath=following-sibling::dd[1]");
+		await worker.getByText("1.0.2").waitFor();
+		await page
+			.getByText("Worker 8", { exact: true })
+			.locator("xpath=following-sibling::dd[1]")
+			.getByText("Not reported", { exact: true })
+			.waitFor();
+		generation++;
+		revision = "c".repeat(64);
+		await worker.getByText("1.0.3").waitFor();
+		assert.equal(await worker.locator("code").getAttribute("title"), revision);
+		await page.getByText("schedule.mjs · Active · 1.0.3", { exact: true }).waitFor();
 		assert.equal(installs, 2);
 	} finally {
+		await page.unroute(status);
 		await page.unroute(endpoint);
 	}
 }

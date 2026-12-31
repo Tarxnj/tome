@@ -100,6 +100,97 @@ export async function checkRemoteFiles(browser) {
 		const received = await download;
 		assert.equal(received.suggestedFilename(), name);
 		assert.deepEqual(await readFile(await received.path()), content);
+		assert.equal(await button("Edit file").count(), 0);
+		const other = await browser.newPage({
+			viewport: { width: 390, height: 844 },
+			hasTouch: true,
+			reducedMotion: "reduce",
+		});
+		other.setDefaultTimeout(5000);
+		const control = (name) => other.getByRole("button", { name, exact: true });
+		try {
+			await fixture.open(other, "/settings/devices");
+			await other.getByText("Files and terminal", { exact: true }).press("Enter");
+			await other.getByText("Edit files · Off", { exact: true }).tap();
+			const adminOnly = other
+				.getByRole("group", { name: "Edit files", exact: true })
+				.getByLabel("Administrators only");
+			const targetHeight = () => adminOnly.evaluate((box) => box.labels[0].getBoundingClientRect().height);
+			assert.ok((await targetHeight()) >= 44);
+			await other.setViewportSize({ width: 1280, height: 800 });
+			assert.ok((await targetHeight()) >= 24);
+			await other.setViewportSize({ width: 390, height: 844 });
+			await adminOnly.check();
+			await other.getByText("Edit files by project", { exact: true }).tap();
+			await other.getByLabel("Edit files for Studio", { exact: true }).selectOption("allow");
+			await other.getByText("Terminal · All enabled", { exact: true }).tap();
+			await other.getByRole("group", { name: "Terminal", exact: true }).getByLabel("All projects").uncheck();
+			await other.getByText("Agent access · All enabled").tap();
+			await other.getByLabel("All profiles and projects with enabled tools").uncheck();
+			await control("Save SSH access").press("Enter");
+			await other.getByText("Agent access · Off").waitFor();
+			await other.getByText("Files and terminal", { exact: true }).tap();
+			await other.getByText("Terminal · Off", { exact: true }).waitFor();
+			await other.getByText("Edit files · Project rules", { exact: true }).waitFor();
+			assert.ok(await other.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+			await other.getByText("Edit files · Project rules", { exact: true }).tap();
+			assert.ok(await adminOnly.isChecked());
+			await collectPage(other);
+			await fixture.open(other, `/channel/${chat.id}`);
+			await control("Open navigation").tap();
+			await other
+				.getByRole("navigation", { name: "Mobile navigation" })
+				.getByRole("button", { name: "Files", exact: true })
+				.tap();
+			await control("assets").tap();
+			await other.getByRole("button", { name: /Résumé notes/ }).tap();
+			await control("Edit file").tap();
+			const draft = other.getByLabel("File text");
+			await draft.fill("Keep this draft");
+			await button("Refresh file preview").tap();
+			await button("Edit file").tap();
+			const first = page.getByLabel("File text");
+			await first.fill("Café 🌙\n");
+			await first.press("ControlOrMeta+s");
+			await first.waitFor({ state: "hidden" });
+			assert.equal(await readFile(join(root, "assets", name), "utf8"), "Café 🌙\n");
+			await control("Save file").tap();
+			await other
+				.getByRole("alert")
+				.filter({ hasText: /file changed/ })
+				.waitFor();
+			assert.equal(await draft.inputValue(), "Keep this draft");
+			assert.equal(await readFile(join(root, "assets", name), "utf8"), "Café 🌙\n");
+
+			await button("Edit file").tap();
+			await first.fill("Check the destination");
+			const url = "**/api/computers/*/file?*";
+			let attempts = 0;
+			await page.route(url, async (route) => {
+				if (route.request().method() !== "PATCH") return route.continue();
+				attempts++;
+				if (attempts === 2) assert.equal((await route.fetch()).status(), 200);
+				await route.abort();
+			});
+			const alert = page.getByRole("alert").filter({ hasText: /Could not confirm the remote save/ });
+			await button("Save file").tap();
+			await alert.waitFor();
+			assert.equal(await readFile(join(root, "assets", name), "utf8"), "Café 🌙\n");
+			const lost = page.waitForEvent("requestfailed", (request) => request.method() === "PATCH");
+			await button("Save file").tap();
+			await lost;
+			await alert.waitFor();
+			assert.equal(attempts, 2);
+			assert.equal(await first.inputValue(), "Check the destination");
+			assert.equal(await readFile(join(root, "assets", name), "utf8"), "Check the destination");
+			await page.unroute(url);
+			page.once("dialog", (dialog) => dialog.accept());
+			await button("Cancel").tap();
+			await first.waitFor({ state: "hidden" });
+		} finally {
+			await collectPage(other);
+			await other.close();
+		}
 		await button("Back").tap();
 		await button("workspace").tap();
 		await row.waitFor({ state: "hidden" });
@@ -131,6 +222,20 @@ export async function checkRemoteFiles(browser) {
 		await page.unroute(activity);
 		await button("Retry").tap();
 		await page.getByText("No computer activity yet").waitFor();
+
+		const sessions = "**/api/terminals?*";
+		await page.route(sessions, (route) => route.fulfill({ status: 503, json: { error: "Reconnecting" } }));
+		await page.setViewportSize({ width: 1360, height: 870 });
+		await button("Terminal").click();
+		const status = async (text) => page.getByText(text, { exact: true }).waitFor({ timeout: 15000 });
+		await status("Disconnected. Reconnecting…");
+		await page.route(sessions, (route) => route.fulfill({ json: ["build"] }));
+		await status("Choose a terminal");
+		const list = page.getByLabel("Terminal session", { exact: true });
+		assert.equal(await list.inputValue(), "-");
+		await page.unroute(sessions);
+		await status("Terminal access revoked");
+		assert.equal(await list.isDisabled(), true);
 	} finally {
 		try {
 			if (page) await collectPage(page);

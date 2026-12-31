@@ -12,6 +12,8 @@ export interface TerminalObservation {
 	readonly text: string;
 	readonly skipped: number;
 	readonly reset: boolean;
+	/** The shell exited. Its final bytes may still be available briefly. */
+	readonly closed?: true;
 	readonly columns: number;
 	readonly rows: number;
 	readonly foreground: "shell" | "program" | "unknown";
@@ -72,6 +74,7 @@ export function serviceObservation(
 		skipped,
 		text,
 		reset: !!cursor && cursor.instance !== instance,
+		...(reply.closed === true && { closed: true }),
 		columns,
 		rows,
 		foreground,

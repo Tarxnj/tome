@@ -1,12 +1,19 @@
 import { canAdministerWorkspace } from "../../../src/extensions/app-registry.js";
-import { workRules } from "./machine-work.js";
+import { machineAccessChanged, workRules } from "./machine-work.js";
 import { sshSetup } from "./ssh-setup.js";
 import type { SshMachine } from "@tome/environments/node";
 import { MachineWorkSchema, OpenForwardSchema, RenameForwardSchema, type MachineList } from "@tome/shared";
 import type { AppExtension } from "../../../src/extensions/app-registry.js";
 import { HttpError, parseSchema, readJsonBody, sendJson } from "@tome/kit/http";
 
-import { chatTerminals, hasNamedTerminals } from "./terminals.js";
+import { remoteTerminalsEnabled, WorkspaceUnavailable } from "./remote-workspace.js";
+import {
+	authorizeRemoteTerminal,
+	chatTerminals,
+	hasNamedTerminals,
+	remoteChatTerminals,
+	namedRemoteBackend,
+} from "./terminals.js";
 type Forward = { machine: string; remote: number; name: string; close(): void };
 const activeForwards = new WeakMap<object, Map<number, Forward>>();
 export function forwardForPreview(db: object, port: number) {
@@ -29,18 +36,36 @@ export const executionApp: AppExtension = {
 				if (url.pathname === "/api/terminals" && method === "GET") {
 					const channel = url.searchParams.get("channelId") ?? "";
 					const agent = await db.getAgent(url.searchParams.get("agentId") ?? "", channel);
-					if (
-						db.isolateWorkspaces ||
-						options.disabledExtensions?.includes("terminals") ||
-						!hasNamedTerminals() ||
-						!agent?.enabledTools.includes("terminal") ||
-						(await db.getChannel(channel))?.agentId !== agent.id ||
-						(await runtime.remoteWorkspace(agent, channel))
-					) {
+					if (!agent || db.isolateWorkspaces || (await db.getChannel(channel))?.agentId !== agent.id) {
 						sendJson(res, 200, []);
 						return true;
 					}
-					sendJson(res, 200, await chatTerminals(db.dataDir, channel, agent.workspaceDir).list());
+					const remote = await runtime.remoteWorkspace(agent, channel);
+					const enabled =
+						!options.disabledExtensions?.includes("terminals") &&
+						hasNamedTerminals() &&
+						agent.enabledTools.includes("terminal");
+					if (remote) {
+						const named =
+							enabled &&
+							remote.env.id === `ssh:${agent.projectMachine}` &&
+							remoteTerminalsEnabled(agent, remote.env.cwd);
+						try {
+							await authorizeRemoteTerminal(db, agent, remote.env, named, request);
+						} catch (error) {
+							if (!(error instanceof WorkspaceUnavailable)) throw error;
+							// The owner can still use a personal shell when only agent work is disabled.
+							sendJson(res, 200, []);
+							return true;
+						}
+						const sessions = named ? remoteChatTerminals(db, channel, remote.env) : undefined;
+						sendJson(res, 200, sessions && (await namedRemoteBackend(sessions)) ? await sessions.list() : []);
+					} else
+						sendJson(
+							res,
+							200,
+							enabled ? await chatTerminals(db.dataDir, channel, agent.workspaceDir).list() : [],
+						);
 					return true;
 				}
 				if (url.pathname !== "/api/machines" && url.pathname !== "/api/machines/work") return false;
@@ -48,25 +73,32 @@ export const executionApp: AppExtension = {
 				const targets = enabled ? db.ssh.targets() : new Map<string, SshMachine>();
 				if (url.pathname === "/api/machines/work") {
 					if (method !== "PUT") return false;
-					const { machine, agents, projects, revision } = parseSchema(MachineWorkSchema, await readJsonBody(req));
+					const { machine, agents, projects, access, revision } = parseSchema(
+						MachineWorkSchema,
+						await readJsonBody(req),
+					);
 					if (!targets.has(machine)) throw new HttpError(404, "Unknown machine.");
 					const json = JSON.stringify(agents);
+					const permissions = access ? JSON.stringify(access) : null;
 					const scopes = projects && Object.keys(projects).length ? JSON.stringify(projects) : null;
 					const updated = revision
 						? await db.sqlite.runCounted(
-								"UPDATE tome_app_ssh_work SET agents=?,projects=?,revision=revision+1 WHERE machine=? AND revision=?",
+								"UPDATE tome_app_ssh_work SET agents=?,projects=?,access=coalesce(?,access),revision=revision+1 WHERE machine=? AND revision=?",
 								json,
 								scopes,
+								permissions,
 								machine,
 								revision,
 							)
 						: await db.sqlite.runCounted(
-								"INSERT OR IGNORE INTO tome_app_ssh_work(machine,agents,projects,revision) VALUES (?,?,?,1)",
+								"INSERT OR IGNORE INTO tome_app_ssh_work(machine,agents,projects,access,revision) VALUES (?,?,?,?,1)",
 								machine,
 								json,
 								scopes,
+								permissions,
 							);
 					if (!updated) throw new HttpError(409, "Machine access changed. Reload Devices before saving.");
+					machineAccessChanged(db, machine);
 					sendJson(res, 200, { ok: true });
 					return true;
 				}

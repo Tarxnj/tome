@@ -12,7 +12,7 @@ export function remoteTerminalsEnabled(agent: Agent, root?: string) {
 	return (
 		!!root?.startsWith("/") &&
 		agent.kind === "project" &&
-		process.env.TOME_REMOTE_TMUX === "1" &&
+		process.env.TOME_REMOTE_TMUX !== "0" &&
 		agent.enabledTools.includes("remote_command") &&
 		agent.enabledTools.includes("terminal")
 	);

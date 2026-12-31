@@ -27,6 +27,7 @@ import { readPreference, writePreference } from "@/lib/device-preferences";
 import { QuoteSelection } from "./quote-selection";
 import { WorkLocation } from "../../devices/web/work-location";
 import { groupMessages, MessageQueue, SendingMessage } from "./message-queue";
+import { renderMessagePrompt } from "../message-prompt";
 import { editMentions } from "./mention-ranges";
 import type { MessagePayload } from "./opening-input";
 import { AgentBar } from "../../subagents/web/agent-bar";
@@ -255,7 +256,7 @@ export function ChannelPage({
 		inputDraft,
 		workspace.select,
 	);
-	const { isolateWorkspaces } = useWorkspaceScope();
+	const { isolateWorkspaces, id: profileId } = useWorkspaceScope();
 	const attachPassage =
 		!discussion &&
 		!isolateWorkspaces &&
@@ -333,13 +334,15 @@ export function ChannelPage({
 	const reportError = (error: unknown) => setStreamError(error instanceof Error ? error.message : String(error));
 	const refresh = (cancelRefetch = true) =>
 		queryClient.invalidateQueries({ queryKey: ["channel", channelId] }, { cancelRefetch });
-	const messageData = (message: TranscriptMessage, replacement?: string) => ({
+	const messageData = (message: TranscriptMessage, replacement?: string): Omit<MessagePayload, "content"> => ({
 		...(message.mentions && {
 			mentions: editMentions(message.content, replacement?.trim() ?? message.content, message.mentions),
 		}),
 		attachmentIds: message.attachments?.map((a) => a.id) ?? [],
 		skillSlug: message.skillSlug ?? null,
 		...(message.templateRevision && { templateRevision: message.templateRevision }),
+		...(replacement === undefined &&
+			message.templateRevision && { templateExtras: message.templateExtras ?? "omit" }),
 	});
 
 	const quote = channel.movedTo
@@ -383,22 +386,39 @@ export function ChannelPage({
 		}
 	};
 
-	const branch = async (original: TranscriptMessage, atEntryId?: number, replacement?: string) => {
+	const branch = async (
+		original: TranscriptMessage,
+		atEntryId?: number,
+		replacement?: string,
+		extras?: TranscriptMessage["templateExtras"],
+	) => {
 		setStreamError(null);
 		const boundary = atEntryId ?? 0;
-		const input = { ...messageData(original, replacement), ...model, content: replacement ?? original.content };
+		const input = {
+			...messageData(original, replacement),
+			...model,
+			content: replacement ?? original.content,
+			...(extras && { templateExtras: extras }),
+		};
+		if (replacement !== undefined && original.templateRevision && original.skillSlug) {
+			const templates = await api.promptTemplates(agent.id, channelId, profileId);
+			const prompt = templates.find((item) => item.slug === original.skillSlug);
+			if (!prompt || prompt.template?.revision !== original.templateRevision)
+				throw new Error(t("This template changed. Remove it and select the command again."));
+			const mentions = input.mentions ?? [];
+			const preview = renderMessagePrompt(prompt.instructions, replacement, mentions, extras);
+			if (!extras && preview.unused.length)
+				return { template: prompt.instructions, content: replacement, mentions, preview };
+			if (!preview.text.trim()) throw new Error(t("Enter arguments that produce a non-empty prompt."));
+		}
 		await sendBranch(`${channelId}/${boundary}`, input, async (request) => {
 			const { id } = await api.forkChannel(channelId, boundary, request.requestId);
 			await api.sendMessage(id, request);
 			await onChatCreated(id);
 		});
+		return undefined;
 	};
 
-	const handleEditAndFork = async (index: number, replacement?: string) => {
-		const original = messages[index];
-		if (original?.role === "user")
-			await branch(original, index === 0 ? earlierThrough : messages[index - 1]?.forkEntryId, replacement);
-	};
 	const handleRegenerate = (index: number) => {
 		void previousInput(channelId, detail, index)
 			.then(({ message, boundary }) => branch(message, boundary))
@@ -595,7 +615,9 @@ export function ChannelPage({
 									}
 									{...(earlierThrough !== undefined && { onLoadEarlier: loadEarlier })}
 									{...quote}
-									onEditAndFork={handleEditAndFork}
+									onEditAndFork={(original, previous, replacement, extras) =>
+										branch(original, previous ? previous.forkEntryId : earlierThrough, replacement, extras)
+									}
 									onForkFromEntry={(entryId) => void handleFork(entryId).catch(reportError)}
 									onQuickPrompt={(text) => {
 										void handleSend({ content: text, attachmentIds: [], skillSlug: null }).catch(reportError);

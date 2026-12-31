@@ -11,6 +11,7 @@ import { emptyLocation, complete, LocationKind, RemoteLocation } from "./remote-
 import type { RemoteRestoreRequest, RemoteBackupConnection } from "@tome/shared";
 import { Button, Modal, Input } from "@/components/ui/primitives";
 import { requestData } from "@/lib/http-client";
+import { SavedWork } from "./saved-revision";
 import { FolderInput } from "../../workspace/web/folder-input";
 
 export function RestoreBackup() {
@@ -39,6 +40,10 @@ function Recovery({ onClose }: { onClose: () => void }) {
 	const [revisions, setRevisions] = useState<number[]>([]);
 	const [revision, select] = useState(0);
 	const [review, setReview] = useState<RestoreReview>();
+	const summary = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		if (review) summary.current?.focus();
+	}, [review]);
 	const [projects, setProjects] = useState<Record<string, string>>({});
 	const [parent, setParent] = useState("");
 	const [confirmed, confirm] = useState(false);
@@ -197,9 +202,27 @@ function Recovery({ onClose }: { onClose: () => void }) {
 					<fieldset disabled={busy} className="grid min-w-0 gap-4 text-sm">
 						{review ? (
 							<>
-								<p>
-									{t("Revision")} {revision} · {new Date(review.createdAt).toLocaleString(locale)}
-								</p>
+								<div
+									className="grid gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-4"
+									ref={summary}
+									tabIndex={-1}
+								>
+									<p className="font-medium">
+										{t("Revision")} {revision} · {new Date(review.createdAt).toLocaleString(locale)}
+									</p>
+									<SavedWork work={review.work} />
+									{review.work?.kind === "execution" && review.work.unfinishedRuns > 0 && (
+										<p>
+											{t(
+												"Work can resume when you open this copy. Pending approvals still need your decision.",
+											)}
+										</p>
+									)}
+									<p className="text-muted-foreground">
+										{t("Check external actions before retrying. They may have already run.")}
+									</p>
+									{!location && review.work && <p>{t("Original master.key verified.")}</p>}
+								</div>
 								{location && (
 									<>
 										<label className="flex items-start gap-2">
@@ -230,15 +253,10 @@ function Recovery({ onClose }: { onClose: () => void }) {
 										)}
 									</>
 								)}
-								{field(id, t("Save the restored workspace in"), parent, setParent)}
-								<p className="text-muted-foreground">
-									{t("tome creates a private folder named")} <code>tome-restored-{revision}</code>{" "}
-									{t("here. This workspace stays open.")}
-								</p>
 								{review.projectFolders.length > 0 && (
 									<p>
 										{t(
-											"External projects are saved separately. Choose the copy of each project on this computer.",
+											"External projects are outside the backup. Choose each project’s copy on this computer.",
 										)}
 									</p>
 								)}
@@ -250,6 +268,11 @@ function Recovery({ onClose }: { onClose: () => void }) {
 										(value) => setProjects({ ...projects, [path]: value }),
 									),
 								)}
+								{field(id, t("Save the restored workspace in"), parent, setParent)}
+								<p className="text-muted-foreground">
+									{t("tome creates a private folder named")} <code>tome-restored-{revision}</code>{" "}
+									{t("here. This workspace stays open.")}
+								</p>
 								<label className="flex items-start gap-2">
 									<input
 										className="mt-1 accent-foreground"

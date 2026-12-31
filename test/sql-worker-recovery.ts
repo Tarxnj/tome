@@ -28,6 +28,41 @@ export type OpenSqlWorker = (options: {
 
 export function sqlWorkerRecoveryCases(withDatabase: (check: (open: OpenSqlWorker) => Promise<void>) => Promise<void>) {
 	runSessionCases(withDatabase);
+	it("identifies a version missing on this worker and resumes a saved signal when it arrives", () =>
+		withDatabase(async (open) => {
+			const id = "draft";
+			const gate = { signal: "approve", key: "review" };
+			const saved: WorkflowDefinition = {
+				name: "draft",
+				version: 1,
+				run: (wf) => wf.waitForSignal("decision", [gate]),
+			};
+			const first = await open({ pollIntervalMs: 20 });
+			try {
+				first.register({ workflows: [saved], activities: {} });
+				await first.startRun({ workflow: saved.name, runId: id, input: null });
+				await expect.poll(() => first.getRunRecord(id), { timeout: 5000 }).toMatchObject({ status: "suspended" });
+			} finally {
+				await first.close();
+			}
+			const worker = await open({ pollIntervalMs: 20 });
+			const reader = await open({ worker: false, pollIntervalMs: 20 });
+			try {
+				worker.register({ workflows: [{ ...saved, version: 2 }], activities: {} });
+				expect(await worker.sendSignal({ runId: id, ...gate, payload: true })).toBe("delivered");
+				expect(await worker.getRunRecord(id)).toMatchObject({ status: "queued", missingWorkflowVersion: 1 });
+				expect(await reader.getRunRecord(id)).not.toHaveProperty("missingWorkflowVersion");
+				worker.register({ workflows: [saved], activities: {} });
+				expect(await worker.waitForRun(id, AbortSignal.timeout(5000))).toEqual({
+					status: "completed",
+					value: { kind: "signal", ...gate, value: true },
+				});
+				expect(await worker.getRunRecord(id)).not.toHaveProperty("missingWorkflowVersion");
+			} finally {
+				await worker.close();
+				await reader.close();
+			}
+		}));
 	it("rejects invalid interruption budgets before they can silently disable recovery limits", () =>
 		withDatabase(async (open) => {
 			for (const maxReclaims of [NaN, -Infinity, -1, 0.5, Number.MAX_SAFE_INTEGER + 1]) {

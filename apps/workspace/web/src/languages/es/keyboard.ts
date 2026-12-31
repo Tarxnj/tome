@@ -1,4 +1,10 @@
 export default {
+	"Shortcuts changed during review. Import the file again.":
+		"Los atajos cambiaron durante la revisión. Vuelve a importar el archivo.",
+	"Use physical keys": "Usar teclas físicas",
+	"Invalid shortcut": "Atajo no válido",
+	"Duplicate shortcut": "Atajo duplicado",
+	"Only selected shortcuts will change.": "Solo cambiarán los atajos seleccionados.",
 	"Export shortcuts": "Exportar atajos",
 	"Import shortcuts": "Importar atajos",
 	"Apply shortcuts": "Aplicar atajos",

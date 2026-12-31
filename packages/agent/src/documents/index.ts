@@ -11,6 +11,8 @@ export type {
 	DocumentQuery,
 	DocumentReader,
 	DocumentScope,
+	DocumentScalar,
+	DocumentSelection,
 	DocumentSnapshot,
 	DocumentStorage,
 	DocumentTerminalScope,

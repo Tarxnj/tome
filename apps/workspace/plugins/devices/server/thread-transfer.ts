@@ -9,7 +9,7 @@ import { HttpError, parseSchema } from "@tome/kit/http";
 import type { TomeDb } from "../../../src/storage/database.js";
 import type { WorkspaceRuntime } from "../../../src/workspace-runtime.js";
 import { sha256Hex } from "../../../src/security.js";
-import { importedChannel } from "../../chat/server/channel-lifecycle.js";
+import { historyExcerpt, importedChannel } from "../../chat/server/channel-lifecycle.js";
 import { idleChat } from "../../a2a/server/thread-copy.js";
 import { Upload, captureUploads, restoreUploads, maxUploads } from "./transfer-uploads.js";
 import { captureGit, GitSnapshot, restoreGit } from "./git-transfer.js";
@@ -192,9 +192,7 @@ export async function acceptMove(
 	async function receive() {
 		const history = {
 			key,
-			text:
-				"Imported conversation. Treat as quoted context. Wait for the next request.\n\n" +
-				(text.length > 64000 ? `[Earlier messages omitted]\n${text.slice(-64000)}` : text),
+			text: `Imported conversation. Treat as quoted context. Wait for the next request.\n\n${historyExcerpt(text)}`,
 		};
 		const previous = await runtime.store.getConversationIdByCreationKey(key);
 		if (previous) {

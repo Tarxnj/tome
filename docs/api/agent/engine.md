@@ -4,7 +4,7 @@
 
 Source: [`packages/agent/src/engine/index.ts`](../../../packages/agent/src/engine/index.ts).
 
-65 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+67 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -19,6 +19,7 @@ Source: [`packages/agent/src/engine/index.ts`](../../../packages/agent/src/engin
 | [`CheckpointTaskDefinition`](../declarations/core/engine/checkpoint-task.md#symbol-checkpointtaskdefinition) | type | type | `CheckpointTaskDefinition` |
 | [`CheckpointTaskWake`](../declarations/core/engine/checkpoint-task.md#symbol-checkpointtaskwake) | type | type | `CheckpointTaskWake` |
 | [`CheckpointTransition`](../declarations/core/engine/checkpoint-task.md#symbol-checkpointtransition) | type | type | `CheckpointTransition` |
+| [`CheckpointWarning`](../declarations/core/engine/checkpoint-warning.md#symbol-checkpointwarning) | type | type | `CheckpointWarning` |
 | [`ChildRunHandle`](../declarations/core/engine/durable-engine.md#symbol-childrunhandle) | type | interface | `ChildRunHandle` |
 | [`ChildRunOptions`](../declarations/core/engine/durable-engine.md#symbol-childrunoptions) | type | type | `ChildRunOptions` |
 | [`ChildRunSelection`](../declarations/core/engine/durable-engine.md#symbol-childrunselection) | type | type | `ChildRunSelection` |
@@ -64,6 +65,7 @@ Source: [`packages/agent/src/engine/index.ts`](../../../packages/agent/src/engin
 | [`WorkflowJournalSnapshotEntry`](../declarations/core/engine/durable-engine.md#symbol-workflowjournalsnapshotentry) | type | type | `WorkflowJournalSnapshotEntry` |
 | [`WorkflowMigrationContext`](../declarations/core/engine/durable-engine.md#symbol-workflowmigrationcontext) | type | type | `WorkflowMigrationContext` |
 | [`WorkflowMigrationResult`](../declarations/core/engine/durable-engine.md#symbol-workflowmigrationresult) | type | type | `WorkflowMigrationResult` |
+| [`checkpointWarning`](../declarations/core/engine/checkpoint-warning.md#symbol-checkpointwarning-1) | runtime | function | `checkpointWarning` |
 | [`defineCheckpointTask`](../declarations/core/engine/checkpoint-task.md#symbol-definecheckpointtask) | runtime | function | `defineCheckpointTask` |
 | [`defineEngineFactory`](../declarations/core/engine/engine-factory.md#symbol-defineenginefactory) | runtime | function | `defineEngineFactory` |
 | [`defineSignal`](../declarations/agent/engine/signal-definitions.md#symbol-definesignal) | runtime | function | `defineSignal` |

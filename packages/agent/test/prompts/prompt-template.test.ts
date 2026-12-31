@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { parsePromptArguments, PromptTemplateError, renderPromptTemplate } from "../../src/prompts.ts";
+import {
+	parsePromptArguments,
+	previewPromptTemplate,
+	PromptTemplateError,
+	renderPromptTemplate,
+} from "../../src/prompts.ts";
 
 describe("prompt templates", () => {
 	it("renders quoted positional arguments, named arguments, defaults, and slices", () => {
@@ -117,4 +122,59 @@ describe("prompt templates", () => {
 			PromptTemplateError,
 		);
 	});
+});
+
+it("reports unused values by argument identity in input order and keeps the string API", () => {
+	const input = 'checkout audience="two teams" checkout --when=now tests tests';
+	const template = "Review {{1}} for {{team|us}} with {{3..4}} and {{3}}.";
+	const text = "Review checkout for us with tests tests and tests.";
+	expect(renderPromptTemplate(template, input)).toBe(text);
+	expect(previewPromptTemplate(template, input)).toEqual({
+		text,
+		unused: [
+			{ kind: "named", name: "audience", value: "two teams" },
+			{ kind: "positional", index: 2, value: "checkout" },
+			{ kind: "named", name: "when", value: "now" },
+		],
+	});
+	expect(previewPromptTemplate(template, input, "include").text).toEqual(
+		`${text} audience=two teams checkout when=now`,
+	);
+	expect(previewPromptTemplate("{{*}}", '"" "" value=""').unused).toEqual([
+		{ kind: "named", name: "value", value: "" },
+	]);
+	expect(previewPromptTemplate("{{1}}", 'book "two words" {{literal}}', "include").text).toBe(
+		"book two words {{literal}}",
+	);
+});
+
+it("never rolls omitted selections or oversized extras into a prompt", () => {
+	const parsed = parsePromptArguments("checkout notes.txt", [{ start: 9, text: "notes.txt" }]);
+	expect(() => previewPromptTemplate("{{1}}", parsed, "include")).toThrowError(/omits.*notes.txt/);
+	expect(() => previewPromptTemplate("{{1}}{{1}}.", `${"x".repeat(16380)} abc`, "include")).not.toThrow();
+	expect(() => previewPromptTemplate("{{1}}{{1}}....", `${"x".repeat(16381)} ab`, "include")).toThrowError(
+		/rendered prompt/,
+	);
+});
+
+it("keeps names distinct from positional indices even when a name parses as a number", () => {
+	expect(previewPromptTemplate("Test", "Infinity=here", "include")).toEqual({
+		text: "Test Infinity=here",
+		unused: [{ kind: "named", name: "Infinity", value: "here" }],
+	});
+});
+
+it("retains empty arguments and rejects an order that would silently drop or repeat an input", () => {
+	const input = { positional: ["", "later"], named: { who: "Ada" } };
+	expect(() =>
+		previewPromptTemplate("{{1}}", { positional: ["today"], named: { "1": "discarded" } }, "include"),
+	).toThrow(/name/);
+	expect(previewPromptTemplate("", input, "include").text).toBe('"" later who=Ada');
+	for (const order of [
+		["1", "2"],
+		["1", "who", "who"],
+		["1", "who", "other"],
+	]) {
+		expect(() => previewPromptTemplate("{{1}}", { ...input, order }, "include")).toThrow(/order/);
+	}
 });

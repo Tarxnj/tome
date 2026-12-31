@@ -10,7 +10,14 @@ import { objectRoute, HttpError, sendJson } from "@tome/kit/http";
 import { openNodeJsonlDatabase } from "../src/sqlite/jsonl/node.ts";
 import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import type { SqliteDatabase, SqliteExecutor } from "@tome/kit/sqlite";
-import { defineObject, sqliteObject, openHttpObject, ObjectHost, openObject } from "@tome/kit/objects";
+import {
+	defineObject,
+	sqliteObject,
+	readSqliteObjects,
+	openHttpObject,
+	ObjectHost,
+	openObject,
+} from "@tome/kit/objects";
 
 const list = defineObject({
 	name: "list",
@@ -154,6 +161,8 @@ it("uses the writer transaction to read when there is no separate reader and rej
 	const source = sqliteObject(list, db, { authorize: async () => true, read: async () => 0, methods });
 	const host = new ObjectHost([source]);
 	try {
+		const signal = new AbortController().signal;
+		expect(await readSqliteObjects(db, null, signal, (read) => read(source, "one"))).toBe(0);
 		const view = await openObject(host.connect(null), list, "one");
 		expect(view.getSnapshot()).toMatchObject({ value: 0 });
 		Reflect.deleteProperty(methods, "add");
@@ -283,4 +292,40 @@ it("subscribes once on first field read and declines declared event streams", as
 		await db.close();
 	}
 	expect(cleanups).toBe(1);
+});
+
+it("reads two authorized objects at one SQLite revision while a second writer moves the balance", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "snapshot-"));
+	const path = join(dir, "snapshot.sqlite");
+	const db = await setup(path);
+	const other = await openNodeSqliteDatabase(path);
+	try {
+		await db.exec("INSERT INTO lists VALUES ('left',7),('right',3)");
+		const left = collection(db);
+		const right = collection(db);
+		const signal = new AbortController().signal;
+		let again: (() => Promise<number>) | undefined;
+		const total = await readSqliteObjects(db, "reader", signal, async (read) => {
+			again = () => read(left, "left");
+			const n = await read(left, "left");
+			await other.run("UPDATE lists SET n=10-n");
+			return n + (await read(right, "right"));
+		});
+		expect(total).toBe(10);
+		await expect(again?.()).rejects.toThrow();
+		const second = await readSqliteObjects(db, "reader", signal, (read) => read(left, "left"));
+		expect(second).toBe(3);
+		await expect(
+			readSqliteObjects(db, "reader", signal, (read) => read(collection(other), "right")),
+		).rejects.toThrow();
+		await other.run("DELETE FROM grants WHERE actor='reader'");
+		await expect(readSqliteObjects(db, "reader", signal, (read) => read(right, "right"))).rejects.toThrow("Denied");
+		await expect(
+			readSqliteObjects(db, "editor", AbortSignal.abort(), (read) => read(right, "right")),
+		).rejects.toThrow();
+	} finally {
+		await db.close();
+		await other.close();
+		await rm(dir, { recursive: true, force: true });
+	}
 });

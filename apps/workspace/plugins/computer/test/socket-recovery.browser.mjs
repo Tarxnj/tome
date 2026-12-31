@@ -33,8 +33,9 @@ export async function checkSocketRecovery(page, server) {
 	await button("Computer").click();
 	await selectPanel(page, "Terminal");
 	const ready = page.getByText("Interactive shell ready", { exact: true });
-	await ready.waitFor();
 	const shell = await connected.promise;
+	shell.send(JSON.stringify({ type: "ready" }));
+	await ready.waitFor();
 	const input = Promise.withResolvers();
 	shell.onMessage((raw) => {
 		const msg = JSON.parse(String(raw));
@@ -79,26 +80,28 @@ export async function checkSocketRecovery(page, server) {
 	shell.send(JSON.stringify({ type: "reset" }));
 	await output.getByText("Restored shell").waitFor({ state: "hidden" });
 	await page.getByLabel("Terminal session").selectOption("build");
-	await ready.waitFor();
 	const next = await named.promise;
 	const position = { type: "scrollback", id: "build-one", offset: 0, end: 13, skipped: 0, cols: 80, rows: 24 };
 	next.send(JSON.stringify(position));
 	next.send(Buffer.from("Build session"));
+	next.send(JSON.stringify({ type: "ready" }));
+	await ready.waitFor();
 	await output.getByText("Build session").waitFor();
 	assert.equal(await failure.count(), 0);
 	assert.equal(await reset.count(), 0);
 	await next.close();
-	await page.getByText("Connecting shell…").waitFor();
-	await ready.waitFor();
+	await page.getByText("Disconnected. Reconnecting…").waitFor();
 	const reconnect = await resumed.promise;
 	const address = new URL(reconnect.url());
 	assert.equal(address.searchParams.get("offset"), "13");
 	assert.equal(address.searchParams.get("instance"), "build-one");
 	reconnect.send(JSON.stringify({ ...position, offset: 13, end: 16 }));
 	reconnect.send(Buffer.from(" ok"));
+	reconnect.send(JSON.stringify({ type: "ready" }));
+	await ready.waitFor();
 	await output.getByText("Build session ok").waitFor();
 	await reconnect.close();
-	await page.getByText("Connecting shell…").waitFor();
+	await page.getByText("Disconnected. Reconnecting…").waitFor();
 	const replacement = await reconnected.promise;
 	assert.equal(new URL(replacement.url()).searchParams.get("offset"), "16");
 	replacement.send(JSON.stringify({ ...position, id: "build-two", offset: 450, end: 461, skipped: 450 }));
@@ -115,6 +118,11 @@ export async function checkSocketRecovery(page, server) {
 	if (page.viewportSize().width > 768) {
 		const selector = page.getByLabel("Terminal session");
 		names = [];
+		replacement.send(JSON.stringify({ type: "ended" }));
+		await page.getByText("Terminal ended").waitFor();
+		assert.equal(await reset.count(), 0);
+		assert.equal(await selector.inputValue(), "build");
+		await selector.selectOption("");
 		await reset.waitFor();
 		await selector.waitFor({ state: "detached" });
 		names = ["build"];

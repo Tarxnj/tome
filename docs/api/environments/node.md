@@ -4,7 +4,7 @@
 
 Source: [`packages/environments/src/node/index.ts`](../../../packages/environments/src/node/index.ts).
 
-22 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+23 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -19,6 +19,7 @@ Source: [`packages/environments/src/node/index.ts`](../../../packages/environmen
 | [`SshMachineOptions`](../declarations/environments/node/ssh-options.md#symbol-sshmachineoptions) | type | type | `SshMachineOptions` |
 | [`TerminalBuffer`](../declarations/environments/node/terminal-stream.md#symbol-terminalbuffer) | runtime, type | class | `TerminalBuffer` |
 | [`TerminalCursor`](../declarations/environments/node/terminal-connection.md#symbol-terminalcursor) | type | interface | `TerminalCursor` |
+| [`TerminalEnded`](../declarations/environments/node/ssh-terminal.md#symbol-terminalended) | runtime, type | class | `TerminalEnded` |
 | [`TerminalObservation`](../declarations/environments/node/terminal-observation.md#symbol-terminalobservation) | type | interface | `TerminalObservation` |
 | [`TerminalReadCursor`](../declarations/environments/node/terminal-observation.md#symbol-terminalreadcursor) | type | interface | `TerminalReadCursor` |
 | [`TerminalSessions`](../declarations/environments/node/terminals.md#symbol-terminalsessions) | runtime, type | class | `TerminalSessions` |

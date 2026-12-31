@@ -190,6 +190,20 @@ export async function checkKeyboardShortcuts({ page, server }) {
 	await recorder(page).focus();
 	assert.equal(await recorder(page).evaluate((node) => node === document.activeElement), true);
 	await recorder(page).press("Escape");
+	await edit(page, "palette");
+	await page.getByRole("checkbox", { name: "Use physical keys" }).check();
+	await recorder(page).press("Control+Shift+g");
+	await button(page, "Add step").click();
+	await recorder(page).press("h");
+	assert.equal(await recorder(page).inputValue(), "Ctrl + Shift + [KeyG] → [KeyH]");
+	await button(page, "Save shortcut").click();
+	await visitPage(page);
+	const heading = page.getByRole("heading", { name: "Keyboard shortcuts", exact: true });
+	await heading.dispatchEvent("keydown", { key: "J", code: "KeyG", ctrlKey: true, shiftKey: true });
+	await heading.dispatchEvent("keydown", { key: "é", code: "KeyH" });
+	await palette.waitFor();
+	await page.keyboard.press("Escape");
+	await palette.waitFor({ state: "hidden" });
 	await page.emulateMedia({ colorScheme: "light", forcedColors: "active" });
 	assert.equal(await button(page, `Change ${labels.palette} shortcut`).isVisible(), true);
 }
@@ -466,6 +480,7 @@ export async function checkContextualShortcuts({ page, server, faux }) {
 	const typed = Promise.withResolvers();
 	await page.routeWebSocket(/\/ws\/computers\/.+\/terminal/, (socket) => {
 		shell = socket;
+		socket.send(JSON.stringify({ type: "ready" }));
 		socket.onMessage((raw) => {
 			const message = JSON.parse(String(raw));
 			if (message.type === "input") {

@@ -120,6 +120,11 @@ export async function memberRoles(
 	member: string,
 	policy: RolePolicy,
 ) {
+	const readOnly = !!(await tx.get(
+		"SELECT 1 FROM tome_app_chat_viewers WHERE channel=? AND member=?",
+		channel,
+		member,
+	));
 	const names = new Map(
 		(
 			await tx.all<{ id: string; name: string }>(
@@ -158,9 +163,13 @@ export async function memberRoles(
 			resource,
 			resources: target.scope === "resource" ? [...tree, { workspace, id: resource, parent: chat }] : tree,
 			assignments,
+			...(readOnly &&
+				(target.scope === "conversation" || target.scope === "resource") && {
+					permissionLimit: policy.permissions("viewer"),
+				}),
 		});
 	}
-	return { names, projects, assignments, explain };
+	return { names, projects, assignments, explain, readOnly };
 }
 
 async function actorRoles(
@@ -180,7 +189,7 @@ async function actorRoles(
 	);
 	if (!row) throw new HttpError(401, "Access ended. Ask the owner for a new invitation.");
 	const { principal: member, extension, item, can_edit: canEdit } = row;
-	const { assignments, explain } = await memberRoles(tx, channel, project, member, policy);
+	const { assignments, explain, readOnly } = await memberRoles(tx, channel, project, member, policy);
 	if (!assignments.some((r) => r.kind === "role" && policy.allows(r.role, "sharing.manage"))) return;
 	const grants = new Map(
 		items.map(({ extension, id, editable }) => [
@@ -189,6 +198,7 @@ async function actorRoles(
 		]),
 	);
 	function capabilities(target: SharingTarget): readonly string[] {
+		if (readOnly && (target.scope === "workspace" || target.scope === "project")) return [];
 		if (extension && (target.scope !== "resource" || extension !== target.extension || item !== target.id)) return [];
 		const resource = resourceOf(channel, project, target);
 		const editable = target.scope === "resource" ? grants.get(resource) : true;

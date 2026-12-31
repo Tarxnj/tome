@@ -103,11 +103,42 @@ For a [configured SSH target](app-extensions.md#run-a-command-on-another-machine
 
 To share access with linked descendants, open **SSH work by project**. Choose **Allow** on a parent and **Block** on any branch to keep private. A block takes precedence over individual selections and even **All profiles and projects with enabled tools**. **Inherit** removes the local rule. Save with no individual or project grants and the workspace checkbox cleared to turn agent access off. Review the rule if you point an SSH alias at a different computer.
 
-This controls tome’s built-in remote tools. The owner can still use the file browser and terminal. Choosing a project folder sets a working directory. A shell can reach anything the SSH account can access. Use a restricted account or an isolated environment to enforce a filesystem boundary.
+The agent settings control built-in tools. A project folder sets the starting directory. Shell commands can reach anything the SSH account can access. Use a restricted account or an isolated environment to enforce a filesystem boundary.
+
+### Choose file and terminal access
+
+Under an SSH target with a project folder, open **Files and terminal**. These permissions apply to the host and its paired devices. Linked computers and guests keep their own permissions.
+
+| Setting          | What it permits                                                         | Default |
+| ---------------- | ----------------------------------------------------------------------- | ------- |
+| **Browse files** | List, preview and download files                                        | On      |
+| **Upload**       | Create a file with an unused name                                       | On      |
+| **Edit files**   | Save an existing text file with **Browse files** enabled                | Off     |
+| **Terminal**     | Open an interactive shell or use an otherwise authorized named terminal | On      |
+
+Expand a setting. Choose **All projects** or clear it and allow specific projects under **by project**. A block also covers linked children. Select **Administrators only** to exclude ordinary paired devices. Select **Save SSH access**. An administrator can change these settings again.
+
+For example, to let a paired device edit one project, allow browsing and editing there. Turn off uploads, terminal access and **Agent access**. Check the project rules for each setting. Enabling agent work can still let an agent run commands and edit files with its tools. The SSH permissions leave other connections to the account unchanged.
+
+### Edit a remote file
 
 With a remote folder configured, open **Computer → Files** in the project chat. The list shows up to 300 entries per page, with folders first. Use **Next page** and **Previous page** in larger folders. **Refresh workspace files** reloads the list. **Refresh file preview** reloads the selected file. Text previews show up to 256 KiB. Use **Upload** in a folder or **Download** in a preview to transfer one file up to 8 MiB.
 
+Choose **Edit file** on a complete UTF-8 preview up to 256 KiB. Save with Ctrl+S or ⌘S while the project is idle. The POSIX Node.js worker and the standalone workers for Linux, Android and macOS support conditional saves for writable, regular files owned by the SSH user. Windows previews stay read-only. Files with multiple links or special mode bits, binary files and previews from unsupported workers stay read-only. A save replaces the file and preserves its basic Unix mode. Use a separate editor for files that need extended metadata.
+
+When two previews start at the same revision, only the first save succeeds. A conflict leaves the other draft open. Copy that draft before you refresh. If the connection breaks during a save, reopen the file to check which version arrived before you retry. Shell commands and other tools can still change files independently.
+
 When you cancel an agent command or write in an SSH workspace, tome waits up to 1.5 seconds for the remote worker to reply. If the outcome is unknown, check the remote files or process before trying again.
+
+## Join a remote terminal
+
+In a project with a Unix SSH folder, allow agent work and terminal access on that machine. Enable `terminal` and `remote_command` for the project and active profile. Ask the agent to open a named terminal. In the same chat, open **Computer → Terminal** and select its name. You and the agent now share a shell. Anyone attached can type or resize it. Choose **Your shell** for a separate session.
+
+On a supported native Linux or macOS worker, the panel reconnects to the same shell after an SSH interruption. Wait for **Interactive shell ready** before typing. Input is never resent automatically. Check that your last command ran before repeating it. Each shell keeps the most recent 128 KiB of output. A notice appears when earlier output was lost. A shell with no viewers or requests expires after 30 minutes. Closing the program or restarting the remote computer ends the session.
+
+The Node.js worker and some operating systems cannot keep a named terminal. On a Unix machine with tmux, start the host with `TOME_REMOTE_TMUX=1` to use tmux for named shells and reconnect your personal shell. tmux redraws the pane on reattachment. Set `TOME_REMOTE_TMUX=0` to disable named remote terminals.
+
+Ask the agent to close named shells before changing folders or removing access. Withdrawing terminal access disconnects viewers and prevents them from rejoining. If tome cannot reach the machine, jobs can continue there. Check the remote machine before restarting a build.
 
 ## Run or follow work
 
@@ -118,11 +149,26 @@ When you cancel an agent command or write in an SSH workspace, tome waits up to 
 - Long saved messages show the first 12,000 characters. A live reply shows the latest 12,000. Open the receiving host to see the full text, tools, approvals and files.
 - A paired phone accesses a single host. Linking machines and viewing the group are desktop owner operations. Pair with the other host separately for direct phone access.
 
+## Sync idle chats
+
+Use this when you own both linked computers and want to continue a chat while either one is offline. Both owners must opt in. Sync shares the saved user and assistant text visible in that chat, including messages before a fork. It skips drafts, failed or cancelled answers, private tool output, compaction summaries, uploads and project files. Each computer keeps its own agent, permissions and working folder.
+
+1. On the first computer, select the other computer in **Settings → Devices → Machine map**. Under **Access to this host**, select one user chat, allow **Reply to accessible chats** and save access. Reply permission also allows the other computer to submit real work. Use a computer you trust.
+2. Open **Sync idle chats**, select that local conversation and choose **Offer chat**. An offer stays available to that enrollment until you cancel it or link a chat.
+3. On the second computer, select the first computer. Under **Sync idle chats**, choose **New empty chat** to start with a blank copy, or select an existing idle chat. Under **Access to this host**, allow that local chat and replies, then save access.
+4. Select the first chat under **Offered chats** and choose **Link chats**. If both chats already have messages, review both versions before continuing.
+
+Work on either computer while disconnected. When the hosts reconnect, they check for missing revisions at startup and every 15 seconds. Choose **Sync now** on either computer to check sooner. Wait for runs, pending decisions and subagents to finish. Sync never starts an agent, repeats a command or moves a running task. The next request uses the receiving chat’s own permissions. Synced text enters the model as quoted background, with up to 64,000 UTF-16 code units from the end of each batch. If the limit splits a character, the excerpt starts with the next whole character. The chat retains the full turns.
+
+If both chats changed, open **Review versions**. Read the alternatives, then choose **Continue this version** under the one you want. Both computers continue that version. Choose **Earlier version** to read the other transcript while the link exists. Only the selected earlier version loads. Further independent changes require another choice. An existing fork keeps its original history.
+
+Choose **Stop syncing** on either computer to stop exchanges. Confirm to remove the link’s saved alternatives on that computer. The current chat on each computer stays intact. Save any earlier version you need before confirming. Remove the old link on the other computer before linking its chat again. Each computer keeps its local chat. Revoking read or reply access pauses sync. A blocked project, a moved chat or a new machine enrollment also prevents exchange. Each chat can have one link. A link stores up to 4,096 revisions and 12 MiB of history, including earlier versions. At the limit, keep the existing chats and start a fresh pair.
+
 ## Move one conversation
 
 Select the destination in the map. Choose **Move a Git conversation here**, an idle local conversation and **Review transfer**. Check the branch, commit, chat text, uploads, total size and new files. Review the contents of any uploads before sending. The review lists their names and sizes. **Review all tracked files and branch history for secrets**, including deleted files in earlier commits. When ready, select **Move to** and the destination name.
 
-A successful move preserves the current branch and its reachable commit history, staged and unstaged changes, and regular untracked files that Git does not ignore. The destination displays the transferred turns and their uploads. Its agent receives the last 64,000 characters as quoted text, with a notice when earlier text was omitted. You can still open the earlier messages and download the files. In the receiving conversation, connected image and classification tools can use the transferred images when the selected model supports image input. It uses its own settings, credentials and tools. The original files stay in place and the original chat stops accepting messages. Changes after transfer are independent.
+A successful move preserves the current branch and its reachable commit history, staged and unstaged changes, and regular untracked files that Git does not ignore. The destination displays the transferred turns and their uploads. Its agent receives the same length of quoted context as a synced chat, with a notice when earlier text was omitted. You can still open the earlier messages and download the files. In the receiving conversation, connected image and classification tools can use the transferred images when the selected model supports image input. It uses its own settings, credentials and tools. The original files stay in place and the original chat stops accepting messages. Changes after transfer are independent.
 
 Use **Fork here** on the last transferred message to branch with the full transferred history. You can edit requests and regenerate replies added on this host. Both actions keep the transferred history together.
 

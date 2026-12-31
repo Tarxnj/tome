@@ -63,6 +63,8 @@ export default {
 		overview: "Scheduler",
 		links: "See all linked tasks",
 		view: "Inspect task",
+		possibleLoop: "Possible loop",
+		sameCheckpoint: "Steps {first} to {last} saved the same checkpoint. The task is still running.",
 		totalSteps: "Saved steps",
 		created: "Started",
 		lease: "Lease expires",

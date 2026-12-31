@@ -4,7 +4,7 @@
 
 Source: [`packages/kit/src/sqlite/index.ts`](../../../packages/kit/src/sqlite/index.ts).
 
-46 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+49 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -28,11 +28,13 @@ Source: [`packages/kit/src/sqlite/index.ts`](../../../packages/kit/src/sqlite/in
 | [`RevisionUnavailable`](../declarations/kit/sqlite/history.md#symbol-revisionunavailable) | runtime, type | class | `RevisionUnavailable` |
 | [`SessionHistory`](../declarations/kit/sqlite/session-history.md#symbol-sessionhistory) | type | interface | `SessionHistory` |
 | [`SessionHistoryBundle`](../declarations/kit/sqlite/session-history.md#symbol-sessionhistorybundle) | type | type | `SessionHistoryBundle` |
+| [`SessionHistoryChanges`](../declarations/kit/sqlite/session-history.md#symbol-sessionhistorychanges) | type | type | `SessionHistoryChanges` |
 | [`SessionHistoryCollision`](../declarations/kit/sqlite/session-history.md#symbol-sessionhistorycollision) | runtime, type | class | `SessionHistoryCollision` |
 | [`SessionHistoryCommit`](../declarations/kit/sqlite/session-history.md#symbol-sessionhistorycommit) | type | type | `SessionHistoryCommit` |
 | [`SessionHistoryCommitId`](../declarations/kit/sqlite/session-history.md#symbol-sessionhistorycommitid) | type | type | `SessionHistoryCommitId` |
 | [`SessionHistoryConflict`](../declarations/kit/sqlite/session-history.md#symbol-sessionhistoryconflict) | runtime, type | class | `SessionHistoryConflict` |
 | [`SessionHistoryEdit`](../declarations/kit/sqlite/session-history.md#symbol-sessionhistoryedit) | type | type | `SessionHistoryEdit` |
+| [`SessionHistoryInventory`](../declarations/kit/sqlite/session-history.md#symbol-sessionhistoryinventory) | type | type | `SessionHistoryInventory` |
 | [`SessionHistoryOptions`](../declarations/kit/sqlite/session-history.md#symbol-sessionhistoryoptions) | type | interface | `SessionHistoryOptions` |
 | [`SessionHistoryResolution`](../declarations/kit/sqlite/session-history.md#symbol-sessionhistoryresolution) | type | type | `SessionHistoryResolution` |
 | [`SessionHistoryState`](../declarations/kit/sqlite/session-history.md#symbol-sessionhistorystate) | type | type | `SessionHistoryState` |
@@ -44,6 +46,7 @@ Source: [`packages/kit/src/sqlite/index.ts`](../../../packages/kit/src/sqlite/in
 | [`TransactionalChangeFeed`](../declarations/kit/sqlite/change-feed.md#symbol-transactionalchangefeed) | type | interface | `TransactionalChangeFeed` |
 | [`applySqliteMigrations`](../declarations/kit/sqlite/migrations.md#symbol-applysqlitemigrations) | runtime | function | `applySqliteMigrations` |
 | [`defineHistory`](../declarations/kit/sqlite/history.md#symbol-definehistory) | runtime | function | `defineHistory` |
+| [`initializeSessionHistory`](../declarations/kit/sqlite/session-history.md#symbol-initializesessionhistory) | runtime | function | `initializeSessionHistory` |
 | [`openChangeFeed`](../declarations/kit/sqlite/change-feed.md#symbol-openchangefeed) | runtime | function | `openChangeFeed` |
 | [`openDocuments`](../declarations/kit/sqlite/documents.md#symbol-opendocuments) | runtime | function | `openDocuments` |
 | [`openMirror`](../declarations/kit/sqlite/mirror.md#symbol-openmirror) | runtime | function | `openMirror` |

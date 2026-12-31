@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { fork } from "node:child_process";
 import { once } from "node:events";
-import { CodemodeSandbox } from "@tome/codemode";
 import { createCallClient, createCallHandler } from "@tome/kit/calls";
 import { connectReference, createReferenceHost, type ReferenceRequest } from "@tome/kit/references";
 import { launchTerminalExtension } from "@tome/kit/terminal";
@@ -69,7 +68,6 @@ async function open() {
 			}
 			await launchTerminalExtension(
 				{
-					Sandbox: CodemodeSandbox,
 					source:
 						'return {title:"Shared notes", lines:load("view"), status:"Type a note or /quit. This session lasts five minutes."}',
 					read,

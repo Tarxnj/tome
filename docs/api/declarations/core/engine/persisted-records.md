@@ -117,6 +117,20 @@ export type WaitRow = {
 
 Referenced declarations: [`SqlNumber`](persisted-records.md#symbol-sqlnumber).
 
+## Symbol `WorkerRunRecord`
+
+Kind: type.
+
+[Source declaration](../../../../../packages/core/src/engine/persisted-records.ts#L139).
+
+```ts
+export type WorkerRunRecord = PersistedRunRecord & {
+	readonly missingWorkflowVersion?: number;
+};
+```
+
+Referenced declarations: [`PersistedRunRecord`](run-record.md#symbol-persistedrunrecord).
+
 ## Symbol `decodeCancellationRequest`
 
 Kind: function.
@@ -135,7 +149,7 @@ Referenced declarations: [`PersistedRunRow`](persisted-records.md#symbol-persist
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/persisted-records.ts#L139).
+[Source declaration](../../../../../packages/core/src/engine/persisted-records.ts#L158).
 
 ```ts
 export declare function decodeJournalEntry(row: PersistedJournalRow<SqlNumber>): EngineJournalEntry;
@@ -166,6 +180,22 @@ export declare function decodeSignalSubscriptions(json: string): SignalSubscript
 ```
 
 Referenced declarations: [`SignalSubscription`](durable-engine.md#symbol-signalsubscription).
+
+## Symbol `decodeWorkerRun`
+
+Kind: function.
+
+[Source declaration](../../../../../packages/core/src/engine/persisted-records.ts#L141).
+
+```ts
+export declare function decodeWorkerRun(row: PersistedRunRow<SqlNumber>, host: {
+	readonly worker: boolean;
+	readonly missingCodePolicy: "wait" | "fail";
+	resolveWorkflow(name: string, version?: number): WorkflowDefinition | undefined;
+}): WorkerRunRecord;
+```
+
+Referenced declarations: [`PersistedRunRow`](persisted-records.md#symbol-persistedrunrow), [`SqlNumber`](persisted-records.md#symbol-sqlnumber), [`WorkerRunRecord`](persisted-records.md#symbol-workerrunrecord), [`WorkflowDefinition`](durable-engine.md#symbol-workflowdefinition).
 
 ## Symbol `journalKinds`
 

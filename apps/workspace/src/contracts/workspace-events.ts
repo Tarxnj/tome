@@ -32,6 +32,7 @@ export const ServerEventSchema = Type.Union([
 	}),
 	Type.Object({ type: Type.Literal("discussion.updated"), channelId: Type.String() }),
 	Type.Object({ type: Type.Literal("skills.updated") }),
+	Type.Object({ type: Type.Literal("channel.synced"), channelId: Type.String() }),
 	Type.Object({ type: Type.Literal("channel.updated"), channel: ChannelSummarySchema }),
 	Type.Object({ type: Type.Literal("channel.deleted"), channelId: Type.String() }),
 	Type.Object({ type: Type.Literal("queue.updated"), channelId: Type.String() }),

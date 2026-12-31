@@ -594,3 +594,142 @@ it("deduplicates a linked host's tasks and replies across lost confirmations and
 		await rm(dataDir, { recursive: true, force: true });
 	}
 });
+
+it.for(["desk", "mini"])(
+	"keeps both offline chat edits when %s reconnects first, then syncs one continuation",
+	{ timeout: 45000 },
+	async (first, { onTestFinished }) => {
+		const { open, hosts } = await machines(onTestFinished);
+		let desk = await open("desk"),
+			mini = await open("mini");
+		const api = async (host: TomeServerInstance, body?: object, status = 200) => {
+			const response = await fetch(`${host.url}/api/devices/network`, {
+				headers: { "x-tome-token": host.token, "content-type": "application/json" },
+				method: body ? "POST" : "GET",
+				body: JSON.stringify(body),
+			});
+			const result = await response.json();
+			expect(response.status, JSON.stringify(result)).toBe(status);
+			return result;
+		};
+		await expect.poll(async () => (await api(desk)).machines[0]?.online).toBe(true);
+		const peer = async (host: TomeServerInstance) => {
+			const member = (await api(host)).machines[0];
+			return { machine: member.id, accessId: member.accessId };
+		};
+		const right = await peer(desk),
+			left = await peer(mini);
+		const grants = { chats: "all", reply: true, run: false, imports: false };
+		const a = await desk.runtime.createChannel({ agentId: "agent-tome", opening: "Local notes" });
+		const b = await mini.runtime.createChannel({ agentId: "agent-tome", opening: "Remote notes" });
+		const append = async (host: TomeServerInstance, chat: typeof a, content: string) => {
+			await host.runtime.store.appendEntries(conversationId(chat.runtimeConversationId), [
+				{ kind: UserEntry.kind, data: { displayText: content, renderedPrompt: "do not share this" } },
+			]);
+		};
+		const texts = async (host: TomeServerInstance, chat: typeof a) =>
+			(await host.runtime.getChannelDetail(chat.id))?.messages.map((m) => m.content);
+		const history = (host: TomeServerInstance, op: object, status = 200) =>
+			api(host, { action: "history", ...(host === desk ? right : left), op }, status);
+		const offer = { kind: "offer", id: a.id };
+		await append(desk, a, "first");
+		await history(desk, offer, 403);
+		await api(desk, { action: "access", ...right, revision: 0, grants: { ...grants, chats: [a.id] } });
+		await api(mini, { action: "access", ...left, revision: 0, grants: { ...grants, chats: [b.id] } });
+		const source = await history(desk, offer);
+		const browse = await api(mini, { action: "browse", ...left });
+		expect(browse.threads[0].historyOffer).toBe(source.id);
+		const link = { kind: "link", id: b.id, remote: a.id, offer: source.id };
+		const copy = await history(mini, link);
+		expect(await texts(mini, b)).toEqual(["first"]);
+		const check = async (host: TomeServerInstance) => (await api(host)).history[0];
+		const inspect = (host: TomeServerInstance) =>
+			history(host, { kind: "inspect", id: host === desk ? source.id : copy.id });
+		expect(JSON.stringify(await inspect(mini))).not.toContain("do not share");
+		const sync = (host: TomeServerInstance, status = 200) =>
+			history(host, { kind: "sync", id: host === desk ? source.id : copy.id }, status);
+		const active = conversationId(a.runtimeConversationId);
+		await desk.runtime.store.admitSubmission(
+			active,
+			{ type: "input", content: "still active" },
+			{ now: Date.now(), runIdFactory: () => "live" },
+		);
+		await sync(desk, 409);
+		await sync(mini, 502);
+		expect(await texts(mini, b)).toEqual(["first"]);
+		await desk.runtime.store.clearActiveRun(active, "live");
+		await sync(mini);
+		expect(await texts(mini, b)).toEqual(["first", "still active"]);
+		await append(mini, b, "from mini");
+		await sync(desk);
+		expect(await texts(desk, a)).toEqual(["first", "still active", "from mini"]);
+		await append(desk, a, "from desk");
+		await sync(mini);
+		expect(await texts(mini, b)).toEqual(["first", "still active", "from mini", "from desk"]);
+		const offline = async (host: TomeServerInstance, chat: typeof a, message: string) => {
+			await host.close();
+			const disconnected = await createTomeServer({ dataDir: host.db.dataDir, port: 0, webDistDir: null });
+			try {
+				await append(disconnected, chat, message);
+			} finally {
+				await disconnected.close();
+			}
+		};
+		await Promise.all([offline(desk, a, "desk edit"), offline(mini, b, "mini edit")]);
+		hosts.splice(0);
+		if (first === "desk") {
+			desk = await open("desk", true);
+			mini = await open("mini", true);
+		} else {
+			mini = await open("mini", true);
+			desk = await open("desk", true);
+		}
+		await expect.poll(async () => (await check(mini))?.conflict, { timeout: 22500 }).toBe(true);
+		await expect.poll(async () => (await check(desk))?.conflict).toBe(true);
+		const chooser = first === "desk" ? desk : mini;
+		const versions = (await inspect(chooser)).versions;
+		expect(versions.map((v: { turns: { content: string }[] }) => v.turns.at(-1)?.content).sort()).toEqual([
+			"desk edit",
+			"mini edit",
+		]);
+		const keep = versions.find(
+			(v: { turns: { content: string }[] }) => v.turns.at(-1)?.content === `${first} edit`,
+		).id;
+		await history(chooser, {
+			kind: "choose",
+			id: chooser === desk ? source.id : copy.id,
+			expected: versions.map((v: { id: string }) => v.id),
+			keep,
+		});
+		const wanted = ["first", "still active", "from mini", "from desk", `${first} edit`];
+		expect(await texts(desk, a)).toEqual(wanted);
+		expect(await texts(mini, b)).toEqual(wanted);
+		await mini.close();
+		hosts.splice(hosts.indexOf(mini), 1);
+		mini = await open("mini", true);
+		await expect.poll(async () => (await api(desk)).machines[0]?.online).toBe(true);
+		await sync(mini);
+		await sync(desk);
+		expect(await texts(desk, a)).toEqual(wanted);
+		expect(await texts(mini, b)).toEqual(wanted);
+		const overview = (await inspect(mini)).versions;
+		expect(overview).toHaveLength(2);
+		const archived = overview.find((v: { current: boolean }) => !v.current);
+		expect(archived).not.toHaveProperty("turns");
+		const full = await history(mini, { kind: "inspect", id: copy.id, earlier: archived.id });
+		const other = full.versions.find((v: { id: string }) => v.id === archived.id);
+		expect(other.turns.map((turn: { content: string }) => turn.content)).toEqual([
+			...wanted.slice(0, -1),
+			first === "desk" ? "mini edit" : "desk edit",
+		]);
+		await api(desk, { action: "access", ...right, revision: 1, grants: { ...grants, reply: false } });
+		await append(mini, b, "not authorized");
+		await sync(mini, 502);
+		await sync(desk, 403);
+		expect(await texts(desk, a)).toEqual(wanted);
+		expect(await desk.runtime.currentRunId(a.id)).toBeUndefined();
+		expect(await mini.runtime.currentRunId(b.id)).toBeUndefined();
+		await history(mini, { kind: "stop", id: copy.id });
+		expect((await api(mini)).history).toEqual([]);
+	},
+);

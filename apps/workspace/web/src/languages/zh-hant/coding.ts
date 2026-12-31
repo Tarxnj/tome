@@ -24,6 +24,12 @@ export default {
 	"Compare resolves both revisions to commits. The selected commits stay pinned when branches move.":
 		"對比會確定兩個版本各自對應的提交。即使分支更新，所選提交也會保持固定。",
 	"Compared files": "已對比的檔案",
+	"Suggested location": "建議位置",
+	"Choose a matching location": "選擇相符的位置",
+	"Move thread": "移動討論",
+	"Original patch": "原始修補檔",
+	"Moved to {file}": "已移至 {file}",
+	"Open current thread": "開啟目前的討論",
 	"File review": "檔案審查",
 	"Head revision": "目標版本",
 	"Through line": "結束行",
@@ -93,13 +99,24 @@ export default {
 	"Confirm discard": "確認丟棄",
 	"Connect to a remote service from this computer. Closing the host ends the connection.":
 		"從本機連線到遠端服務。關閉主機將斷開連線。",
+	"Disconnected. Reconnecting…": "已中斷連線。正在重新連線…",
+	"Terminal ended": "終端機已結束",
+	"Terminal access revoked": "終端機存取權已撤銷",
+	"Choose a terminal": "選擇終端機",
 	"Connecting shell…": "正在連線 Shell…",
 	"Connecting to browser…": "正在連線瀏覽器…",
-	"Controls new agent work through tome SSH. Owners keep direct access. Shell commands can reach anything the SSH account can access.":
-		"控制智慧代理通過 tome SSH 發起的新工作。所有者保留直接訪問許可權。Shell 命令可以訪問該 SSH 賬號有權訪問的所有內容。",
+	"Controls agent work through SSH. Shell commands can reach anything the SSH account can access.":
+		"控制智慧代理透過 SSH 執行的工作。Shell 指令可以存取 SSH 帳戶有權存取的所有內容。",
+	"Files and terminal": "檔案和終端機",
+	"Editing requires file access. A terminal can reach anything the SSH account can access.":
+		"編輯需要檔案存取權限。終端機可以存取 SSH 帳戶有權存取的所有內容。",
+	"Administrators only": "僅限管理員",
+	"Save SSH access": "儲存 SSH 存取權限",
 	"Copy patch": "複製補丁",
 	"Copy written content": "複製已寫入的內容",
 	"Could not display a browser frame.": "無法顯示瀏覽器畫面。",
+	"Could not confirm the remote save. Check the file before retrying.":
+		"無法確認遠端儲存是否成功。請先檢查檔案再重試。",
 	"Could not load activity.": "無法載入活動。",
 	"Could not open the app.": "無法開啟應用。",
 	"Could not reach the preview. Retrying…": "無法連線預覽。正在重試…",

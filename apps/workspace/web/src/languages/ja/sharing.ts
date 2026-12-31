@@ -1,4 +1,8 @@
 export default {
+	"Make read-only in this chat": "このチャットでは閲覧のみ許可",
+	"Remove this chat’s limit": "このチャットの制限を解除",
+	"Existing roles stay in place.": "現在のロールはそのまま維持されます。",
+	"Access changed. Review again before saving.": "アクセス権が変更されました。保存する前にもう一度確認してください。",
 	"Effective access": "実際のアクセス権",
 	"Effective access for {name}": "{name} の実際の権限",
 	"Direct access": "直接付与",

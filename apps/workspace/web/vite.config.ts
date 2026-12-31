@@ -35,18 +35,24 @@ export default defineConfig({
 					minify: true,
 					target: "es2022",
 				});
-				const hash = createHash("sha256");
-				for (const name of ["offline.html", "offline.css", "offline.js"])
-					hash.update(readFileSync(resolve(dir, name)));
+				const integrity: Record<string, string> = {};
+				for (const name of ["offline.html", "offline.css", "offline.js", "tome-icon.png"]) {
+					const digest = createHash("sha256")
+						.update(readFileSync(resolve(dir, name)))
+						.digest("base64");
+					integrity[`/${name}`] = `sha256-${digest}`;
+				}
 				const worker = resolve(dir, "phone-worker.js");
 				// Notification images can bypass the shell cache and hold up delivery on a slow network.
 				const icon = readFileSync(resolve(dir, "tome-icon.png"), "base64");
-				const body = readFileSync(worker, "utf8").replace(
-					'const notificationIcon = "/tome-icon.png";',
-					`const notificationIcon = "data:image/png;base64,${icon}";`,
-				);
+				const body = readFileSync(worker, "utf8")
+					.replace("const shellIntegrity = {};", `const shellIntegrity = ${JSON.stringify(integrity)};`)
+					.replace(
+						'const notificationIcon = "/tome-icon.png";',
+						`const notificationIcon = "data:image/png;base64,${icon}";`,
+					);
 				// A worker-only upgrade must not overwrite the previous worker's offline cache while installing.
-				hash.update(body);
+				const hash = createHash("sha256").update(body);
 				writeFileSync(
 					worker,
 					body.replace(

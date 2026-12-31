@@ -68,12 +68,21 @@ function TaskList({
 								<span className={task.waits[0]?.kind === "approval" ? "text-warning" : "font-medium"}>
 									{status(task)}
 								</span>
+								{task.checkpointWarning && <span className="ms-2 text-warning">{text("possibleLoop")}</span>}
 								<span className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
 									<span className="font-mono">{text("task", { id: task.id })}</span>
 									<span>{text("chat", { id: task.channelId })}</span>
 								</span>
 							</summary>
 							<div className="grid min-w-0 gap-3 px-2 pb-3 text-xs">
+								{task.checkpointWarning && (
+									<p className="pt-2 leading-normal [overflow-wrap:anywhere]">
+										{text("sameCheckpoint", {
+											first: task.checkpointWarning.firstStep.toLocaleString(locale),
+											last: task.checkpointWarning.lastStep.toLocaleString(locale),
+										})}
+									</p>
+								)}
 								<dl className="grid min-w-0 gap-x-4 gap-y-1 sm:grid-cols-[auto_minmax(0,1fr)] [&>dt]:text-muted-foreground [&>dd]:[overflow-wrap:anywhere]">
 									<dt>{text("state")}</dt>
 									<dd>{text(task.status)}</dd>

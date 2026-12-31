@@ -1,4 +1,7 @@
 export default {
+	"Unused arguments": "الوسائط غير المستخدمة",
+	"Include unused arguments": "تضمين الوسائط غير المستخدمة",
+	"Omit unused arguments": "تجاهل الوسائط غير المستخدمة",
 	"Could not load project prompts.": "تعذر تحميل قوالب المشروع.",
 	"Review local {path} files before the agent can find them. Changes need a fresh review.":
 		"راجع الملفات المحلية في {path} حتى يتمكن الوكيل من العثور عليها. أي تغيير يتطلّب مراجعة جديدة.",

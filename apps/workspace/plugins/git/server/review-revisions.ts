@@ -86,17 +86,35 @@ export function reviewRevisions(scope: ReviewScope) {
 		} else patch = await command.diff(path, selection.staged, selection.snapshot);
 		return { id: reviewId(scope, selection, path), selection, path, patch };
 	}
-	async function outdated(selection: ReviewSelection) {
-		if (selection.kind === "commits") return (await command.head()) !== selection.head;
-		return (await command.status()).snapshot !== selection.snapshot;
+	async function inspect({ selection, path, patch }: ReviewCapture) {
+		if (selection.kind === "commits") {
+			return { outdated: (await command.head()) !== selection.head, added: /^new file mode /m.test(patch) };
+		}
+		const repo = await command.status();
+		const file = repo.files.find((item) => item.path === path);
+		// Git can stage the rename while leaving edits in the working copy.
+		return {
+			outdated: repo.snapshot !== selection.snapshot,
+			added: file?.index === "A" || file?.worktree === "?" || file?.worktree === "A",
+		};
 	}
-	return { compare, capture, outdated };
+	return { compare, capture, inspect };
+}
+
+// A saved patch can still be displayed when it has no reliable line numbers.
+export function reviewHunks(patch: string) {
+	try {
+		const [file, second] = parsePatch(patch);
+		return file && !second ? file.hunks : [];
+	} catch {
+		return [];
+	}
 }
 
 export function reviewQuote(patch: string, anchor: ReviewAnchor) {
-	const files = parsePatch(patch);
-	if (files.length !== 1) throw new HttpError(409, "This diff has no commentable text lines.");
-	const section = reviewHunk(files[0]?.hunks ?? [], anchor);
+	const hunks = reviewHunks(patch);
+	if (!hunks.length) throw new HttpError(409, "This diff has no commentable text lines.");
+	const section = reviewHunk(hunks, anchor);
 	const end = anchor.endLine ?? anchor.line;
 	if (section && end >= anchor.line && end <= section.end) {
 		const sign = anchor.side === "old" ? "-" : "+";

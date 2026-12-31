@@ -1,4 +1,25 @@
 export default {
+	"Sync idle chats": "유휴 채팅 동기화",
+	"Review versions": "버전 검토",
+	"Allow the chat and replies on both computers. Only saved message text syncs. Files, tools and running tasks stay here.":
+		"두 컴퓨터에서 채팅 접근과 답장을 허용하세요. 저장된 메시지 본문만 동기화됩니다. 파일, 도구, 실행 중인 작업은 여기에 남습니다.",
+	"Offered chats": "연결 요청을 받은 채팅",
+	"Choose a chat to link": "연결할 채팅 선택",
+	"Chat copy": "채팅 사본",
+	"New empty chat": "빈 채팅 만들기",
+	"Link chats": "채팅 연결",
+	"Offer chat": "채팅 연결 요청",
+	"Accept this chat on {machine}.": "{machine}에서 이 채팅을 수락하세요.",
+	"Sync paused. Check access and wait for both chats to be idle.":
+		"동기화가 일시 중지되었습니다. 접근 권한을 확인하고 두 채팅의 작업이 끝날 때까지 기다리세요.",
+	"Both chats changed. Choose which version to continue. Both stay saved.":
+		"두 채팅 모두 변경되었습니다. 계속할 버전을 선택하세요. 두 버전 모두 저장됩니다.",
+	"Sync now": "지금 동기화",
+	"Stop syncing? Both chats stay saved. This removes the other versions from this computer.":
+		"동기화를 중지할까요? 두 채팅은 모두 유지됩니다. 이 컴퓨터에서 다른 버전은 삭제됩니다.",
+	"Stop syncing": "동기화 중지",
+	"Earlier version": "이전 버전",
+	"Continue this version": "이 버전으로 계속",
 	"No more computers to link.": "더 이상 연결할 컴퓨터가 없습니다.",
 	"Link sign-outs": "로그아웃 연동",
 	"Linked to {machine}": "{machine}에 연동됨",

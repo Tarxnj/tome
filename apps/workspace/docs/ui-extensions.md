@@ -189,6 +189,10 @@ Use `useMessage(notice)` for a registered catalog. For labels private to a contr
 
 `useLanguage()` returns the selected `language`, formatting `locale` and reading `direction`. Use `dir="auto"` for user text and `dir="ltr"` for code, paths and commands. The [message registry](../../../packages/kit/README.md#contribute-messages-from-another-module) can carry the same message references outside the workspace.
 
+With the system language selected, the workspace chooses a catalog in a compatible script. A request for `zh-Hant-MO` uses `zh-Hant` messages and keeps `zh-Hant-MO` formatting. A request for `ar-Latn` skips the Arabic-script `ar` catalog. If no later preference matches, the workspace uses English and left-to-right layout. A missing key within the selected catalog falls back to its source text when no compatible parent supplies it.
+
+Use the [translation checker](local-verification.md#check-translations) to review edits to built-in catalogs. For a separate workspace module, compare the module’s own message books with `inspectTranslations` from `@tome/kit/messages`. Keep the original references in saved events so each reader can change languages.
+
 ## Replace one control
 
 The [workspace types](../web/src/extensions/workspace-context.ts) describe the inputs. Return just the keys you need. Each control below receives the built-in React element as `children`. Render it once to keep the usual behavior, or return your own accessible control. Return `children` for inputs your module does not handle.

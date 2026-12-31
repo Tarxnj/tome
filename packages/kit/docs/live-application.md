@@ -43,6 +43,20 @@ Run one job with `runNext(run, finish)`. Keep the slow work in `run`. Use `finis
 
 The reader gets a new count through the journal. For a custom source, supply `subscribe(key, refresh, scope)` and return its cleanup function. A custom subscription replaces the journal watch. Include permission changes in your invalidations. If a grant disappears, revoke the connection or invalidate its object immediately.
 
+### Read two related views together
+
+Two independent calls can see different commits. If both providers were created with `sqliteObject` on the same database handle, use `readSqliteObjects` from `@tome/kit/objects` on the host. It checks each key, the current caller’s access and the allowed view fields in one SQLite snapshot.
+
+```ts
+const summary = await readSqliteObjects(db, member, signal, async (read) => {
+	const budget = await read(budgets, projectId);
+	const expenses = await read(totals, projectId);
+	return { remaining: budget.limit - expenses.spent };
+});
+```
+
+Await all reads inside the callback. The reader expires when the callback returns. A denied view, an aborted request or a provider from another database fails the operation. Read each live view independently when the calls need different databases or hosts.
+
 ## Connect a second process
 
 Authenticate the connection in your application. Select the principal on the server. A client sends the object type, version, and key. Never derive the principal from those fields.

@@ -175,3 +175,36 @@ it("repairs a cleared cache on an active registration without downloading comple
 	expect(assets.size).toBe(mime.size);
 	expect(network).toHaveBeenCalledTimes(mime.size + 2);
 });
+
+it("never replaces a cached build with a partial refresh or uses an unmarked HTML response", async () => {
+	const { dispatch, network, assets, visit } = await shell();
+	await dispatch("install");
+	assets.delete("/offline.css");
+	assets.delete("/offline.js");
+	network
+		.mockResolvedValueOnce(
+			new Response("new css", { headers: { "content-type": "text/css", "x-tome-offline": "1" } }),
+		)
+		.mockRejectedValueOnce(new TypeError("Build changed"));
+	await expect(dispatch("message", { data: "check-shell" })).rejects.toThrow();
+	expect(assets.has("/offline.css")).toBe(false);
+	expect(assets.has("/offline.js")).toBe(false);
+	assets.set("/offline.html", new Response("wrong page", { headers: { "content-type": "text/html" } }));
+	network.mockRejectedValueOnce(new TypeError("Offline"));
+	expect((await visit("/"))?.type).toBe("error");
+	await dispatch("message", { data: "check-shell" });
+	expect(await assets.get("/offline.html")?.text()).toBe("/offline.html");
+});
+
+it("keeps a public retry screen for gateway outages while forwarding access decisions", async () => {
+	const { dispatch, network, assets, visit } = await shell();
+	await dispatch("install");
+	for (const status of [502, 503, 504]) {
+		network.mockResolvedValueOnce(new Response("Host offline", { status }));
+		expect(await visit("/activity")).toBe(assets.get("/offline.html"));
+	}
+	for (const status of [401, 403, 404]) {
+		network.mockResolvedValueOnce(new Response("Denied", { status }));
+		expect((await visit("/activity"))?.status).toBe(status);
+	}
+});

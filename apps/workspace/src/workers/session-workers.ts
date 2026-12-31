@@ -4,6 +4,7 @@ import type { RequestWidget } from "../../plugins/attachments/server/widget-acti
 import type { LocalDiagnostics } from "../../plugins/workspace/server/local-diagnostics.js";
 import type { WorkspacePolicy, WorkspacePolicyDocument } from "../../plugins/workspace/server/managed-policy.js";
 import { createCallHandler, type CallRequest, type CallReply } from "@tome/kit/calls";
+import type { LoadedModule } from "@tome/kit/protocol";
 import { objectInbox } from "@tome/kit/objects";
 import {
 	connectProcessSamples,
@@ -59,10 +60,10 @@ export type SessionCommand =
 export type SessionEvent =
 	| { kind: "heartbeat" }
 	| { kind: "inspection"; frame: object }
-	| { kind: "ready" }
+	| { kind: "ready"; revisions?: LoadedModule[] }
 	| { kind: "idleUntil"; deadline: number }
 	| { kind: "timing"; epoch: number; entry: StepTiming }
-	| { kind: "modules"; seq: number; error?: string }
+	| { kind: "modules"; seq: number; error?: string; revisions?: LoadedModule[] }
 	| { kind: "stream"; event: ChatStreamEvent }
 	| { kind: "event"; event: ServerEvent }
 	| { kind: "activity"; entry: Parameters<ToolComputer["recordActivity"]>[0] }
@@ -131,6 +132,7 @@ function startWorker(id: number, host: SessionHost, sessionKey: Buffer): Session
 	const child = forkWorker(host.settings, id);
 	let closing: "requested" | "failed" | undefined;
 	let ready = false;
+	let moduleRevisions: LoadedModule[] | undefined;
 	let unanswered = 0;
 	const health = setInterval(() => {
 		if (ready && unanswered < 2) {
@@ -148,7 +150,7 @@ function startWorker(id: number, host: SessionHost, sessionKey: Buffer): Session
 		child.kill("SIGKILL");
 	};
 	let sequence = 0;
-	let pending: { seq: number; settle(error?: string): void } | undefined;
+	let pending: { seq: number; settle(error?: string, revisions?: LoadedModule[]): void } | undefined;
 	const send = (message: SessionCommand) => {
 		if (child.connected)
 			child.send(message, (error) => {
@@ -177,6 +179,8 @@ function startWorker(id: number, host: SessionHost, sessionKey: Buffer): Session
 			case "inspection":
 				return inbox.receive(message.frame);
 			case "ready":
+				if (ready || closing) return;
+				moduleRevisions = message.revisions;
 				ready = true;
 				return;
 			case "heartbeat":
@@ -186,7 +190,7 @@ function startWorker(id: number, host: SessionHost, sessionKey: Buffer): Session
 				host.diagnostics?.record(message.epoch, message.entry);
 				return;
 			case "modules":
-				if (pending?.seq === message.seq) pending.settle(message.error);
+				if (pending?.seq === message.seq && !closing) pending.settle(message.error, message.revisions);
 				return;
 			case "call":
 			case "abort":
@@ -243,6 +247,9 @@ function startWorker(id: number, host: SessionHost, sessionKey: Buffer): Session
 		get ready() {
 			return ready;
 		},
+		get moduleRevisions() {
+			return moduleRevisions;
+		},
 		inspect: samples.inspect,
 		supportsBundles: true,
 		lastActive: Date.now(),
@@ -251,11 +258,11 @@ function startWorker(id: number, host: SessionHost, sessionKey: Buffer): Session
 			if (!child.connected || closing) throw new Error("Chat worker is closing.");
 			if (pending) throw new Error("Chat worker is already updating extensions.");
 			const seq = ++sequence;
-			const { promise, resolve, reject } = Promise.withResolvers<void>();
+			const { promise, resolve, reject } = Promise.withResolvers<LoadedModule[] | undefined>();
 			pending = {
 				seq,
-				settle(error) {
-					if (error === undefined) resolve();
+				settle(error, revisions) {
+					if (error === undefined) resolve(revisions);
 					else reject(new Error(error));
 				},
 			};
@@ -265,7 +272,8 @@ function startWorker(id: number, host: SessionHost, sessionKey: Buffer): Session
 			}, 10_000);
 			try {
 				send({ kind: "modules", seq, change });
-				await promise;
+				const revisions = await promise;
+				if (change.phase === "activate") moduleRevisions = revisions;
 			} finally {
 				clearTimeout(timer);
 				pending = undefined;

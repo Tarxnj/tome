@@ -27,6 +27,8 @@ export interface FileInfo {
 	kind: FileKind;
 	size: number;
 	mtimeMs: number;
+	/** A no-follow binary reader can offer an opaque revision for conditional replacement. */
+	replaceRevision?: string;
 }
 export interface TextLine {
 	text: string;
@@ -135,6 +137,13 @@ export interface FileSystem {
 	): Promise<Result<BinaryReader, FileError>>;
 	/** Publish the complete contents only if the path does not exist. Return false on collision. */
 	createFile?(path: string, content: string | Uint8Array, context: Context): Promise<Result<boolean, FileError>>;
+	/** Replace a regular file under cwd only if its revision and complete SHA-256 digest still match. Return false on conflict. */
+	replaceFile?(
+		path: string,
+		expected: { revision: string; sha256: string },
+		content: string | Uint8Array,
+		context: Context,
+	): Promise<Result<boolean, FileError>>;
 	writeFile(path: string, content: string | Uint8Array, context: Context): Promise<Result<void, FileError>>;
 	appendFile(path: string, content: string | Uint8Array, context: Context): Promise<Result<void, FileError>>;
 	truncateFile(path: string, size: number, context: Context): Promise<Result<void, FileError>>;

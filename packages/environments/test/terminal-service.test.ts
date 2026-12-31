@@ -377,14 +377,16 @@ test("shuts down cleanly if service state becomes unreadable and preserves the r
 	expect(await readFile(marker, "utf8")).toBe("changed");
 }, 10000);
 
-test.skipIf(windows).each(["SIGINT", "SIGTERM"] as const)(
-	"releases active viewers and the terminal endpoint on %s",
-	async (signal) => {
+test
+	.skipIf(windows)
+	.each([{ signals: ["SIGINT"] }, { signals: ["SIGTERM"] }, { signals: ["SIGINT", "SIGTERM"] }] as const)(
+	"releases active viewers and the terminal endpoint on $signals",
+	async ({ signals }) => {
 		const { worker, session, marker, done } = await startWorker();
 		await session.open("work");
 		const viewer = await session.connect("work");
 		try {
-			worker.kill(signal);
+			for (const signal of signals) worker.kill(signal);
 			for await (const chunk of viewer.output) expect(chunk.byteLength).toBeGreaterThan(0);
 			expect(await done).toEqual([0, null]);
 			expect(existsSync(marker)).toBe(false);

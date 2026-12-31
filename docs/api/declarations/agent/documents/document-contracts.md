@@ -8,7 +8,7 @@ Source: [`packages/agent/src/documents/document-contracts.ts`](../../../../../pa
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/documents/document-contracts.ts#L90).
+[Source declaration](../../../../../packages/agent/src/documents/document-contracts.ts#L102).
 
 ```ts
 export type DocumentAddress<D extends DocumentDefinition> = Omit<Extract<DocumentScope, {
@@ -45,7 +45,7 @@ Referenced declarations: [`DocumentHistory`](document-contracts.md#symbol-docume
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/documents/document-contracts.ts#L73).
+[Source declaration](../../../../../packages/agent/src/documents/document-contracts.ts#L85).
 
 ```ts
 export type DocumentDefinition<Schema extends TSchema = TSchema, Scope extends DocumentScope["kind"] = DocumentScope["kind"], History extends DocumentHistory = DocumentHistory, Keyed extends boolean = boolean> = {
@@ -67,7 +67,7 @@ Referenced declarations: [`DocumentForkPolicy`](document-contracts.md#symbol-doc
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/documents/document-contracts.ts#L63).
+[Source declaration](../../../../../packages/agent/src/documents/document-contracts.ts#L75).
 
 ```ts
 export type DocumentForkPolicy<Scope extends DocumentScope["kind"], History extends DocumentHistory> = Scope extends "conversation" ? History extends "rewindable" ? ForkStatePolicy : Exclude<ForkStatePolicy, "asOf"> : "initial";
@@ -79,7 +79,7 @@ Referenced declarations: [`DocumentHistory`](document-contracts.md#symbol-docume
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/documents/document-contracts.ts#L96).
+[Source declaration](../../../../../packages/agent/src/documents/document-contracts.ts#L108).
 
 ```ts
 export type DocumentHandle<D extends DocumentDefinition = DocumentDefinition> = {
@@ -153,7 +153,7 @@ Referenced declarations: [`DocumentScope`](document-contracts.md#symbol-document
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/agent/src/documents/document-contracts.ts#L46).
+[Source declaration](../../../../../packages/agent/src/documents/document-contracts.ts#L56).
 
 ```ts
 export interface DocumentReader {
@@ -164,6 +164,8 @@ export interface DocumentReader {
 	scan(query?: DocumentQuery): Promise<readonly StoredDocument[]>;
 	/** Return up to limit current, non-retired records strictly after the given key. */
 	scanPage?(page: DocumentKeyPage): Promise<readonly StoredDocument[]>;
+	/** Return the exact selection or undefined to request a portable query. Never return partial matches. */
+	selectPage?(page: DocumentSelection): Promise<readonly StoredDocument[] | undefined>;
 }
 ```
 
@@ -173,11 +175,22 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `snapshot` | [Source](../../../../../packages/agent/src/documents/document-contracts.ts#L47) |
-| `scan` | [Source](../../../../../packages/agent/src/documents/document-contracts.ts#L51) |
-| `scanPage` | [Source](../../../../../packages/agent/src/documents/document-contracts.ts#L53) |
+| `snapshot` | [Source](../../../../../packages/agent/src/documents/document-contracts.ts#L57) |
+| `scan` | [Source](../../../../../packages/agent/src/documents/document-contracts.ts#L61) |
+| `scanPage` | [Source](../../../../../packages/agent/src/documents/document-contracts.ts#L63) |
+| `selectPage` | [Source](../../../../../packages/agent/src/documents/document-contracts.ts#L65) |
 
-Referenced declarations: [`DocumentIdentity`](document-contracts.md#symbol-documentidentity), [`DocumentKeyPage`](document-contracts.md#symbol-documentkeypage), [`DocumentQuery`](document-contracts.md#symbol-documentquery), [`StoredDocument`](document-contracts.md#symbol-storeddocument).
+Referenced declarations: [`DocumentIdentity`](document-contracts.md#symbol-documentidentity), [`DocumentKeyPage`](document-contracts.md#symbol-documentkeypage), [`DocumentQuery`](document-contracts.md#symbol-documentquery), [`DocumentSelection`](document-contracts.md#symbol-documentselection), [`StoredDocument`](document-contracts.md#symbol-storeddocument).
+
+## Symbol `DocumentScalar`
+
+Kind: type.
+
+[Source declaration](../../../../../packages/agent/src/documents/document-contracts.ts#L46).
+
+```ts
+export type DocumentScalar = null | boolean | number | string;
+```
 
 ## Symbol `DocumentScope`
 
@@ -200,11 +213,38 @@ export type DocumentScope = {
 
 Referenced declarations: [`ConversationId`](../conversations/record-ids.md#symbol-conversationid).
 
+## Symbol `DocumentSelection`
+
+Kind: type.
+
+[Source declaration](../../../../../packages/agent/src/documents/document-contracts.ts#L48).
+
+```ts
+export type DocumentSelection = Pick<DocumentIdentity, "scope" | "name"> & {
+	readonly limit: number;
+	readonly keys?: readonly string[];
+	readonly filters: readonly {
+		readonly field: string;
+		readonly values: readonly DocumentScalar[];
+	}[];
+	readonly order?: {
+		readonly field: string;
+		readonly direction: "asc" | "desc";
+	};
+	readonly after?: {
+		readonly key: string;
+		readonly value?: DocumentScalar;
+	};
+};
+```
+
+Referenced declarations: [`DocumentIdentity`](document-contracts.md#symbol-documentidentity), [`DocumentScalar`](document-contracts.md#symbol-documentscalar).
+
 ## Symbol `DocumentSnapshot`
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/documents/document-contracts.ts#L103).
+[Source declaration](../../../../../packages/agent/src/documents/document-contracts.ts#L115).
 
 ```ts
 export type DocumentSnapshot<T> = {
@@ -219,7 +259,7 @@ export type DocumentSnapshot<T> = {
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/agent/src/documents/document-contracts.ts#L56).
+[Source declaration](../../../../../packages/agent/src/documents/document-contracts.ts#L68).
 
 ```ts
 export interface DocumentStorage extends DocumentReader {
@@ -236,7 +276,7 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `mutate` | [Source](../../../../../packages/agent/src/documents/document-contracts.ts#L57) |
+| `mutate` | [Source](../../../../../packages/agent/src/documents/document-contracts.ts#L69) |
 
 Referenced declarations: [`DocumentBody`](document-contracts.md#symbol-documentbody), [`DocumentIdentity`](document-contracts.md#symbol-documentidentity), [`DocumentReader`](document-contracts.md#symbol-documentreader), [`StoredDocument`](document-contracts.md#symbol-storeddocument).
 
@@ -244,7 +284,7 @@ Referenced declarations: [`DocumentBody`](document-contracts.md#symbol-documentb
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/documents/document-contracts.ts#L110).
+[Source declaration](../../../../../packages/agent/src/documents/document-contracts.ts#L122).
 
 ```ts
 export type DocumentTerminalScope = RunTerminalScope;
@@ -256,7 +296,7 @@ Referenced declarations: [`RunTerminalScope`](../../core/engine/durable-engine.m
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/documents/document-contracts.ts#L93).
+[Source declaration](../../../../../packages/agent/src/documents/document-contracts.ts#L105).
 
 ```ts
 export type DocumentValue<D extends DocumentDefinition> = Static<D["schema"]>;
@@ -283,7 +323,7 @@ Referenced declarations: [`DocumentBody`](document-contracts.md#symbol-documentb
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/agent/src/documents/document-contracts.ts#L112).
+[Source declaration](../../../../../packages/agent/src/documents/document-contracts.ts#L124).
 
 ```ts
 export interface TaskDocumentStore {
@@ -300,8 +340,8 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `prepareTaskDocumentStart` | [Source](../../../../../packages/agent/src/documents/document-contracts.ts#L113) |
-| `prepareTaskDocumentRetirement` | [Source](../../../../../packages/agent/src/documents/document-contracts.ts#L118) |
+| `prepareTaskDocumentStart` | [Source](../../../../../packages/agent/src/documents/document-contracts.ts#L125) |
+| `prepareTaskDocumentRetirement` | [Source](../../../../../packages/agent/src/documents/document-contracts.ts#L130) |
 
 Referenced declarations: [`DocumentTerminalScope`](document-contracts.md#symbol-documentterminalscope).
 
@@ -309,7 +349,7 @@ Referenced declarations: [`DocumentTerminalScope`](document-contracts.md#symbol-
 
 Kind: value.
 
-[Source declaration](../../../../../packages/agent/src/documents/document-contracts.ts#L94).
+[Source declaration](../../../../../packages/agent/src/documents/document-contracts.ts#L106).
 
 ```ts
 declare const documentHandleBrand: unique symbol;

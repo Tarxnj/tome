@@ -45,6 +45,14 @@ export const SharingGroupSchema = Type.Object(
 	strict,
 );
 export const RevokeInvitationSchema = Type.Object({ removeAccess: Type.Boolean() }, strict);
+export const MemberChangeSchema = Type.Union([
+	Type.Object({ kind: Type.Literal("role"), target: SharingTargetSchema, role: SharingRoleIdSchema }, strict),
+	Type.Object({ kind: Type.Literal("direct"), role: Type.Enum(["viewer", "collaborator"]) }, strict),
+	Type.Object({ kind: Type.Literal("limit"), readOnly: Type.Boolean() }, strict),
+]);
+export type MemberChange = Static<typeof MemberChangeSchema>;
+const revision = Type.String({ pattern: "^[a-f0-9]{64}$" });
+export const SaveMemberChangeSchema = Type.Object({ change: MemberChangeSchema, revision }, strict);
 export const MemberAccessSchema = Type.Object(
 	{
 		discussion: Type.Enum(["none", "read", "post"]),
@@ -52,6 +60,9 @@ export const MemberAccessSchema = Type.Object(
 		editableItems: Type.Optional(Type.Array(Type.String())),
 		manage: Type.Boolean(),
 		steer: Type.Boolean(),
+		preview: Type.Enum(["none", "read", "edit"]),
+		control: Type.Enum(["none", "status", "stop"]),
+		readOnly: Type.Boolean(),
 		joined: Type.Boolean(),
 		item: Type.Optional(Type.Enum(["none", "read", "edit"])),
 		sources: Type.Array(
@@ -60,6 +71,7 @@ export const MemberAccessSchema = Type.Object(
 					scope: Type.Enum(["workspace", "project", "conversation", "resource"]),
 					kind: Type.Enum(["direct", "invitation", "group", "limit", "rule", "audience"]),
 					role: Type.String(),
+					allowsEditing: Type.Optional(Type.Boolean()),
 					label: Type.Optional(Type.String()),
 					item: Type.Optional(Type.String()),
 				},
@@ -70,6 +82,7 @@ export const MemberAccessSchema = Type.Object(
 	strict,
 );
 export type MemberAccess = Static<typeof MemberAccessSchema>;
+export const MemberPreviewSchema = Type.Object({ access: MemberAccessSchema, revision }, strict);
 
 export const SharingManagementSchema = Type.Object({
 	local: Type.Boolean(),

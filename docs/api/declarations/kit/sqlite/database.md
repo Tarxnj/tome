@@ -8,7 +8,7 @@ Source: [`packages/kit/src/sqlite/database.ts`](../../../../../packages/kit/src/
 
 Kind: value.
 
-[Source declaration](../../../../../packages/kit/src/sqlite/database.ts#L48).
+[Source declaration](../../../../../packages/kit/src/sqlite/database.ts#L55).
 
 ```ts
 declare const BOUND_LIMIT = "LIMIT +?";

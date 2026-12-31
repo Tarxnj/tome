@@ -75,6 +75,10 @@ it("pairs a phone once, keeps its workspace after restart, and disconnects it on
 		expect(setCookie).toContain("Secure; HttpOnly; SameSite=Strict");
 		const cookie = expectPresent(setCookie.split(";")[0]);
 		const access = (path: string, method = "GET") => fetch(phone() + path, { headers: { cookie, origin }, method });
+		const check = await access("/api/device-session", "HEAD");
+		expect(check.status).toBe(200);
+		expect(check.headers.get("x-tome-device")).toBe("paired");
+		expect(check.headers.get("cache-control")).toBe("no-store");
 		expect((await access("/api/activity/tasks")).status).toBe(200);
 		for (const name of ["saved-reports", "discord"]) {
 			const enabled = await fetch(`${app.url}/api/optional-apps`, {
@@ -228,6 +232,10 @@ it("pairs a phone once, keeps its workspace after restart, and disconnects it on
 		expect(signedOut.status).toBe(200);
 		expect(signedOut.headers.get("set-cookie")).toContain("Max-Age=0");
 		expect((await session("GET")).status).toBe(401);
+		const challenge = await session("HEAD");
+		expect(challenge.status).toBe(401);
+		expect(challenge.headers.get("www-authenticate")).toBe("TomeDevice");
+		expect(challenge.headers.has("x-tome-device")).toBe(false);
 		expect((await instructions()).status).toBe(401);
 		const replacement = await pair(await code());
 		const nextCookie = expectPresent(expectPresent(replacement.headers.get("set-cookie")).split(";")[0]);

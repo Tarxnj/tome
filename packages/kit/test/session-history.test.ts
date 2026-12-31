@@ -252,3 +252,74 @@ it("checks the combined history budget and keeps a read-only copy usable", async
 	expect(await other.read()).toEqual({ kind: "ready", head: first });
 	await expect(other.append({ expected: first.id, value: [] })).rejects.toThrow();
 });
+
+it("exchanges only missing revisions, in either order, while rejecting gaps and conflicting retries", async () => {
+	const { history: a } = await setup("writer");
+	const { history: b } = await setup("reader");
+	const start = await a.append({ expected: null, value: [text("root")] });
+	await b.applyChanges(await a.changes(await b.inventory()));
+	const next = await a.append({ expected: start.id, value: [text("second")] });
+	const last = await a.append({ expected: next.id, value: [text("third")] });
+	const patch = await a.changes(await b.inventory());
+	expect(patch.commits).toEqual([next, last]);
+	await expect(b.branch({ expected: next.id, value: [] })).rejects.toThrow(/ancestry/);
+	await expect(b.applyChanges({ ...patch, commits: [next, next] })).rejects.toThrow(/Duplicate/);
+	await expect(b.applyChanges({ ...patch, commits: [last] })).rejects.toThrow(/ancestry/);
+	expect(await b.read()).toEqual({ kind: "ready", head: start });
+	expect(await b.applyChanges({ ...patch, commits: [last, next] })).toBe(2);
+	expect(await b.applyChanges(patch)).toBe(0);
+	expect(await b.bundle()).toEqual(await a.bundle());
+	expect((await b.changes(await a.inventory())).commits).toEqual([]);
+	await expect(b.applyChanges({ ...patch, commits: [{ ...next, value: [] }] })).rejects.toThrow(
+		SessionHistoryCollision,
+	);
+	await expect(b.applyChanges({ ...patch, session: "other" })).rejects.toThrow();
+	await expect(a.changes({ ...(await b.inventory()), session: "other" })).rejects.toThrow();
+	await expect(a.changes({ ...(await b.inventory()), ids: [next.id, next.id] })).rejects.toThrow();
+	await expect(b.exchange(patch)).rejects.toThrow();
+});
+
+it("keeps a late offline edit as a branch and checks grants for both directions", async () => {
+	let allowed = true;
+	const { history } = await setup("writer", { authorize: async () => allowed });
+	const root = await history.append({ expected: null, value: [] });
+	const first = await history.append({ expected: root.id, value: [text("first")] });
+	const late = await history.branch({ expected: root.id, value: [text("late")] });
+	expect((await history.read()).kind).toBe("conflict");
+	expect(await history.get(first.id)).toEqual(first);
+	expect(await history.get(late.id)).toEqual(late);
+	const ids = await history.inventory();
+	const patch = await history.changes(ids);
+	allowed = false;
+	await expect(history.inventory()).rejects.toThrow(/denied/);
+	await expect(history.changes(ids)).rejects.toThrow(/denied/);
+	await expect(history.applyChanges(patch)).rejects.toThrow(/denied/);
+	await expect(history.branch({ expected: root.id, value: [] })).rejects.toThrow(/denied/);
+});
+
+it("respects a smaller budget after reopening a history while keeping incremental reads usable", async () => {
+	const { history, db } = await setup("host");
+	const root = await history.append({ expected: null, value: [text("shared history")] });
+	const inventory = await history.inventory();
+	const last = await history.append({ expected: root.id, value: [text("recent")] });
+	const bundle = await history.bundle();
+	const empty = { ...inventory, ids: [] };
+	const reader = (limits: { maxCommits?: number; maxBytes?: number }) =>
+		openSessionHistory(db, {
+			replica: "host",
+			session: inventory.session,
+			value: schema,
+			authorize: async () => true,
+			...limits,
+		});
+	const fewer = await reader({ maxCommits: 1 });
+	await expect(fewer.inventory()).rejects.toThrow(/commit limit/);
+	await expect(fewer.bundle()).rejects.toThrow(/commit limit/);
+	const smaller = await reader({ maxBytes: Buffer.byteLength(JSON.stringify(bundle)) - 1 });
+	for (const limit of [fewer, smaller]) {
+		await expect(limit.changes(empty)).rejects.toThrow(/exchange limit/);
+		expect((await limit.changes(inventory)).commits).toEqual([last]);
+	}
+	await expect(smaller.bundle()).rejects.toThrow(/byte limit/);
+	expect(await history.bundle()).toEqual(bundle);
+});

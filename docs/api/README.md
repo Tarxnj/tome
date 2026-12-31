@@ -7,10 +7,10 @@ Entrypoint tables list importable names. Declaration pages also contain supporti
 | Package | Entrypoints | Reference |
 | --- | --- | --- |
 | `@tome/telemetry` | 6 | [API](telemetry/README.md) |
+| `@tome/codemode` | 6 | [API](codemode/README.md) |
 | `@tome/kit` | 48 | [API](kit/README.md) |
 | `@tome/core` | 2 | [API](core/README.md) |
 | `@tome/ai` | 206 | [API](ai/README.md) |
-| `@tome/codemode` | 6 | [API](codemode/README.md) |
 | `@tome/environments` | 3 | [API](environments/README.md) |
 | `@tome/tunnel` | 2 | [API](tunnel/README.md) |
 | `@tome/images` | 4 | [API](images/README.md) |
@@ -26,7 +26,7 @@ Entrypoint tables list importable names. Declaration pages also contain supporti
 
 ## Coverage
 
-316 entrypoints expose 3504 named export bindings. The reference contains 2759 declarations and 3019 class and interface member signatures. [Machine-readable inventory](coverage.json).
+316 entrypoints expose 3546 named export bindings. The reference contains 2798 declarations and 3055 class and interface member signatures. [Machine-readable inventory](coverage.json).
 
 Availability distinguishes JavaScript values from TypeScript types. A class or enum has both forms. Function overloads and inferred return types come from the compiler's declaration output. Class declarations omit private members. TypeBox declarations retain their [dependency license](declarations/dependencies/typebox/LICENSE).
 

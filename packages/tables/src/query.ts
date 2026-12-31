@@ -1,4 +1,5 @@
-import type { ConversationReadStore, ConversationStore } from "@tome/agent";
+import { compareDocumentValues as compare } from "@tome/agent/store/records";
+import type { ConversationReadStore, ConversationStore, DocumentSelection, DocumentScalar } from "@tome/agent";
 import { compareRecordKeys } from "@tome/core/engine";
 import { createSnapshotView, type ResourceView, type ResourceViewOptions } from "@tome/kit/client";
 import { BACKGROUND_CONTEXT, type Context } from "@tome/kit/context";
@@ -6,9 +7,13 @@ import { cloneJson, copyJson, isRecord, jsonEqual } from "@tome/kit/json";
 import type { Table, TableRow } from "./index.ts";
 
 /** Scalar values have a deterministic order. Use null for an absent sort field. */
-export type QueryScalar = null | boolean | number | string;
+export type QueryScalar = DocumentScalar;
 type Direction = "asc" | "desc";
 type ReadStore = Pick<ConversationReadStore, "documents">;
+type SortField<T> = Extract<
+	{ [K in keyof T]-?: Exclude<T[K], undefined> extends QueryScalar ? K : never }[keyof T],
+	string
+>;
 type Selector<T, Value> = (row: TableRow<T>) => Value;
 type OrderedCondition<Value> =
 	| ([Value] extends [string | number] ? { readonly op: "lt" | "lte" | "gt" | "gte"; readonly value: Value } : never)
@@ -41,15 +46,28 @@ export type TablePage<T> = { readonly items: readonly TableRow<T>[]; readonly ne
 /** An immutable plan. Join and select before ordering; both start a new ordering. */
 export interface TableQuery<T> {
 	readonly [rowsFor]: Load<T>;
+	/** Named fields let stores filter the collection before decoding rows. */
+	where<Field extends Extract<keyof T, string>>(
+		field: Field,
+		condition: NoInfer<TableCondition<T[Field]>>,
+	): TableQuery<T>;
 	where<Value extends string>(select: Selector<T, Value>, condition: NoInfer<TableCondition<Value>>): TableQuery<T>;
 	where<Value extends number>(select: Selector<T, Value>, condition: NoInfer<TableCondition<Value>>): TableQuery<T>;
 	where<Value>(select: Selector<T, Value>, condition: NoInfer<TableCondition<Value>>): TableQuery<T>;
 	/** Null join keys never match. Duplicate keys produce one result per matching pair. */
+	innerJoin<Right>(
+		right: TableQuery<Right>,
+		leftKey: Selector<T, string | null>,
+	): TableQuery<{ left: T; right: Right }>;
 	innerJoin<Right, Key extends QueryScalar>(
 		right: TableQuery<Right>,
 		leftKey: Selector<T, Key>,
 		rightKey: Selector<Right, NoInfer<Key> | null>,
 	): TableQuery<{ left: T; right: Right }>;
+	leftJoin<Right>(
+		right: TableQuery<Right>,
+		leftKey: Selector<T, string | null>,
+	): TableQuery<{ left: T; right: Right | null }>;
 	leftJoin<Right, Key extends QueryScalar>(
 		right: TableQuery<Right>,
 		leftKey: Selector<T, Key>,
@@ -58,16 +76,18 @@ export interface TableQuery<T> {
 	/** Preserve row identity while projecting its value. */
 	select<Value>(project: Selector<T, Value>): TableQuery<Value>;
 	/** Replace the ordering. The unique result key always breaks ties. */
-	orderBy(select: Selector<T, QueryScalar>, direction?: Direction): TableQuery<T>;
-	thenBy(select: Selector<T, QueryScalar>, direction?: Direction): TableQuery<T>;
+	orderBy(select: Selector<T, QueryScalar> | SortField<T>, direction?: Direction): TableQuery<T>;
+	thenBy(select: Selector<T, QueryScalar> | SortField<T>, direction?: Direction): TableQuery<T>;
 	/** The caller supplies one authorized read transaction. Prefer createQueryProjection at a service boundary. */
 	page(store: ReadStore, options: TablePageOptions): Promise<TablePage<T>>;
 }
 
-type Ordering<T> = { select: Selector<T, QueryScalar>; direction: Direction };
+type Ordering<T> = { select: Selector<T, QueryScalar>; direction: Direction; field?: string };
 type Execution = { store: ReadStore; maxRows: number };
-type LoadPage<T> = (store: ReadStore, limit: number, after?: string) => Promise<readonly TableRow<T>[]> | undefined;
-type Load<T> = (execution: Execution) => Promise<readonly TableRow<T>[]>;
+type Selection = Omit<DocumentSelection, "name" | "scope">;
+type LoadPage<T> = (store: ReadStore, selection: Selection) => Promise<readonly TableRow<T>[] | undefined>;
+type Collection<T> = { read: LoadPage<T>; filters: DocumentSelection["filters"] };
+type Load<T> = (execution: Execution, keys?: readonly string[]) => Promise<readonly TableRow<T>[]>;
 const rowsFor = Symbol("Rows for a table query");
 
 function bound(rows: number, maximum: number) {
@@ -78,23 +98,11 @@ function scalar(value: unknown): QueryScalar {
 	if (typeof value === "number" && Number.isFinite(value)) return value;
 	throw new TypeError("A query sort or join key must be a finite JSON scalar");
 }
-function rank(value: QueryScalar) {
-	return value === null ? 0 : typeof value === "boolean" ? 1 : typeof value === "number" ? 2 : 3;
-}
-function compare(left: QueryScalar, right: QueryScalar): number {
-	if (left === right) return 0;
-	if (typeof left !== typeof right) return rank(left) - rank(right);
-	if (typeof left === "string" && typeof right === "string") return compareRecordKeys(left, right);
-	if (typeof left === "number" && typeof right === "number") return left < right ? -1 : 1;
-	return left === false ? -1 : 1;
-}
 function checkedDirection(direction: Direction): Direction {
 	if (direction !== "asc" && direction !== "desc") throw new TypeError("Invalid query ordering");
 	return direction;
 }
-function conditionTest(input: unknown): (value: unknown) => boolean {
-	const condition = copyJson(input);
-	if (!isRecord(condition)) throw new TypeError("Invalid table filter");
+function conditionTest(condition: Record<string, unknown>): (value: unknown) => boolean {
 	const { op } = condition;
 	switch (op) {
 		case "eq":
@@ -157,39 +165,94 @@ function pageOptions(options: TablePageOptions, directions: readonly Direction[]
 	}
 	return { limit, maxRows, after };
 }
-function query<T>(load: Load<T>, ordering: readonly Ordering<T>[] = [], readPage?: LoadPage<T>): TableQuery<T> {
+function fieldValue<T>(row: TableRow<T>, field: string) {
+	const value = row.value;
+	return isRecord(value) && Object.hasOwn(value, field) ? value[field] : undefined;
+}
+function orderingFor<T>(select: Selector<T, QueryScalar> | SortField<T>, direction: Direction): Ordering<T> {
+	checkedDirection(direction);
+	return typeof select === "string"
+		? { field: select, select: (row) => scalar(fieldValue(row, select) ?? null), direction }
+		: { select, direction };
+}
+function fieldFilter(
+	field: string,
+	request: Record<string, unknown>,
+): DocumentSelection["filters"][number] | undefined {
+	const values =
+		request.op === "eq"
+			? [request.value]
+			: request.op === "in" && Array.isArray(request.values)
+				? request.values
+				: undefined;
+	if (
+		!values?.every(
+			(value): value is QueryScalar =>
+				value === null || typeof value === "boolean" || typeof value === "string" || typeof value === "number",
+		)
+	)
+		return undefined;
+	return { field, values };
+}
+
+function query<T>(fallback: Load<T>, ordering: readonly Ordering<T>[] = [], collection?: Collection<T>): TableQuery<T> {
+	async function load(execution: Execution, keys?: readonly string[]) {
+		if (keys && !keys.length) return [];
+		if (collection && (keys || collection.filters.length)) {
+			const result = await collection.read(execution.store, {
+				limit: Math.min(Number.MAX_SAFE_INTEGER, execution.maxRows + 1),
+				filters: collection.filters,
+				...(keys && { keys }),
+			});
+			if (result) {
+				bound(result.length, execution.maxRows);
+				return result;
+			}
+		}
+		return fallback(execution);
+	}
 	function join<Right, Key extends QueryScalar>(
 		right: TableQuery<Right>,
 		leftKey: Selector<T, Key>,
-		rightKey: Selector<Right, Key>,
+		rightKey: Selector<Right, Key> | undefined,
 		outer: false,
 	): TableQuery<{ left: T; right: Right }>;
 	function join<Right, Key extends QueryScalar>(
 		right: TableQuery<Right>,
 		leftKey: Selector<T, Key>,
-		rightKey: Selector<Right, Key>,
+		rightKey: Selector<Right, Key> | undefined,
 		outer: true,
 	): TableQuery<{ left: T; right: Right | null }>;
 	function join<Right, Key extends QueryScalar>(
 		right: TableQuery<Right>,
 		leftKey: Selector<T, Key>,
-		rightKey: Selector<Right, Key>,
+		rightKey: Selector<Right, Key> | undefined,
 		outer: boolean,
 	) {
 		return query<{ left: T; right: Right | null }>(async (execution) => {
 			const leftRows = await load(execution);
-			const rightRows = await right[rowsFor](execution);
+			// When the right key is omitted, look up the referenced row IDs in one batch.
+			const refs = rightKey ? undefined : leftRows.map((row) => scalar(leftKey(row)));
+			const keys = refs && [
+				...new Set(
+					refs.filter(
+						(key): key is string =>
+							typeof key === "string" && key.length > 0 && !key.includes("\0") && key.isWellFormed(),
+					),
+				),
+			];
+			const rightRows = await right[rowsFor](execution, keys);
 			const index = new Map<QueryScalar, TableRow<Right>[]>();
 			for (const row of rightRows) {
-				const key = scalar(rightKey(row));
+				const key = rightKey ? scalar(rightKey(row)) : row.key;
 				if (key === null) continue;
 				const bucket = index.get(key);
 				if (bucket) bucket.push(row);
 				else index.set(key, [row]);
 			}
 			const rows: TableRow<{ left: T; right: Right | null }>[] = [];
-			for (const left of leftRows) {
-				const key = scalar(leftKey(left));
+			for (const [i, left] of leftRows.entries()) {
+				const key = refs ? (refs[i] ?? null) : scalar(leftKey(left));
 				const matches = key === null ? undefined : index.get(key);
 				if (matches) {
 					for (const right of matches) {
@@ -214,22 +277,50 @@ function query<T>(load: Load<T>, ordering: readonly Ordering<T>[] = [], readPage
 	}
 	const plan: TableQuery<T> = {
 		[rowsFor]: load,
-		where(select: Selector<T, unknown>, condition: unknown) {
+		where(select: Selector<T, unknown> | string, input: unknown) {
+			const condition = copyJson(input);
+			if (!isRecord(condition)) throw new TypeError("Invalid table filter");
 			const matches = conditionTest(condition);
-			return query(async (execution) => (await load(execution)).filter((row) => matches(select(row))), ordering);
+			const filter = typeof select === "string" && collection ? fieldFilter(select, condition) : undefined;
+			const choose = typeof select === "string" ? (row: TableRow<T>) => fieldValue(row, select) : select;
+			return query<T>(
+				async (execution) => (await load(execution)).filter((row) => matches(choose(row))),
+				ordering,
+				collection && filter ? { ...collection, filters: [...collection.filters, filter] } : undefined,
+			);
 		},
-		innerJoin: (right, leftKey, rightKey) => join(right, leftKey, rightKey, false),
-		leftJoin: (right, leftKey, rightKey) => join(right, leftKey, rightKey, true),
+		innerJoin: <Right, Key extends QueryScalar>(
+			right: TableQuery<Right>,
+			leftKey: Selector<T, Key>,
+			rightKey?: Selector<Right, Key | null>,
+		) => join(right, leftKey, rightKey, false),
+		leftJoin: <Right, Key extends QueryScalar>(
+			right: TableQuery<Right>,
+			leftKey: Selector<T, Key>,
+			rightKey?: Selector<Right, Key | null>,
+		) => join(right, leftKey, rightKey, true),
 		select: (project) =>
 			query(async (execution) => (await load(execution)).map((row) => ({ ...row, value: cloneJson(project(row)) }))),
-		orderBy: (select, direction = "asc") => query(load, [{ select, direction: checkedDirection(direction) }]),
-		thenBy: (select, direction = "asc") =>
-			query(load, [...ordering, { select, direction: checkedDirection(direction) }]),
+		orderBy: (select, direction = "asc") => query(fallback, [orderingFor(select, direction)], collection),
+		thenBy: (select, direction = "asc") => query(fallback, [...ordering, orderingFor(select, direction)], collection),
 		async page(store, options) {
 			const directions = ordering.map((order) => order.direction);
 			const { limit, maxRows, after } = pageOptions(options, directions);
-			// Only the original key ordering can use a storage cursor without skipping matches.
-			const loaded = await (readPage?.(store, Math.min(limit, maxRows) + 1, after?.key) ?? load({ store, maxRows }));
+			const [first] = ordering;
+			const nativeOrder =
+				first?.field && ordering.length === 1 ? { field: first.field, direction: first.direction } : undefined;
+			const direct =
+				(ordering.length === 0 || nativeOrder) && collection
+					? await collection.read(store, {
+							limit: Math.min(limit, maxRows) + 1,
+							filters: collection.filters,
+							...(nativeOrder && { order: nativeOrder }),
+							...(after && {
+								after: { key: after.key, ...(nativeOrder && { value: after.values[0] ?? null }) },
+							}),
+						})
+					: undefined;
+			const loaded = direct ?? (await load({ store, maxRows }));
 			bound(loaded.length, maxRows);
 			const eligible: { row: TableRow<T>; key: string; values: QueryScalar[] }[] = [];
 			function compareKeys(
@@ -277,7 +368,7 @@ export function tableQuery<T>(table: Table<T>, readPage: LoadPage<T>): TableQuer
 			return result;
 		},
 		[],
-		readPage,
+		{ read: readPage, filters: [] },
 	);
 }
 

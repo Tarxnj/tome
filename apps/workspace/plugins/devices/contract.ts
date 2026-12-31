@@ -53,6 +53,7 @@ export const MachineStatusSchema = Type.Object({
 export type MachineStatus = Static<typeof MachineStatusSchema>;
 
 export const MachineThreadSchema = Type.Object({
+	historyOffer: Type.Optional(Type.String()),
 	id: Type.String(),
 	title: Type.String(),
 	busy: Type.Boolean(),
@@ -117,6 +118,59 @@ const target = {
 	accessId: Type.String({ pattern: "^[a-zA-Z0-9_-]{43}$" }),
 };
 const strict = { additionalProperties: false };
+const chatId = Type.String({ minLength: 1, maxLength: 128 });
+const revisionId = Type.String({ minLength: 1, maxLength: 256 });
+export const ChatSyncActionSchema = Type.Union([
+	Type.Object(
+		{ kind: Type.Literal("empty"), requestId: id, title: Type.String({ minLength: 1, maxLength: 72 }) },
+		strict,
+	),
+	Type.Object({ kind: Type.Literal("offer"), id: chatId }, strict),
+	Type.Object({ kind: Type.Literal("link"), id: chatId, remote: chatId, offer: id }, strict),
+	Type.Object({ kind: Type.Literal("inspect"), id, earlier: Type.Optional(revisionId) }, strict),
+	Type.Object({ kind: Type.Enum(["sync", "stop"]), id }, strict),
+	Type.Object(
+		{
+			kind: Type.Literal("choose"),
+			id,
+			expected: Type.Array(revisionId, { minItems: 2, uniqueItems: true }),
+			keep: revisionId,
+		},
+		strict,
+	),
+]);
+export type ChatSyncAction = Static<typeof ChatSyncActionSchema>;
+export const ChatLinkSchema = Type.Object({
+	id,
+	channel: chatId,
+	machine: Type.String(),
+	accessId: Type.String(),
+	title: Type.String(),
+	remote: Type.Union([chatId, Type.Null()]),
+	conflict: Type.Boolean(),
+	paused: Type.Boolean(),
+});
+export type ChatLink = Static<typeof ChatLinkSchema>;
+export const ChatVersionsSchema = Type.Object({
+	versions: Type.Array(
+		Type.Object({
+			id: revisionId,
+			current: Type.Boolean(),
+			local: Type.Boolean(),
+			at: Type.Number(),
+			turns: Type.Optional(
+				Type.Array(
+					Type.Object({
+						role: Type.Enum(["user", "assistant"]),
+						content: Type.String(),
+						createdAt: Type.String(),
+					}),
+				),
+			),
+		}),
+	),
+});
+
 export const SignOutActionSchema = Type.Union([
 	Type.Object({ action: Type.Literal("offers"), ...target }, strict),
 	Type.Object({ action: Type.Literal("offer"), ...target, device: id }, strict),

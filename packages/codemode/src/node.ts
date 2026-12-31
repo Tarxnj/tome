@@ -10,7 +10,7 @@ import {
 } from "./vm-execution.ts";
 import { errorMessage } from "./errors.ts";
 import type { WorkerData } from "./worker-messages.ts";
-function launcher(options: CodemodeSandboxOptions): VmLauncher {
+function launcher(options: CodemodeSandboxOptions, workers?: Set<Promise<void>>): VmLauncher {
 	observeWasm(options.wasm);
 	return async (data, events) => {
 		let wasm: CodemodeWasmModule;
@@ -67,19 +67,33 @@ function launcher(options: CodemodeSandboxOptions): VmLauncher {
 		const stop = async (): Promise<void> => {
 			Atomics.store(new Int32Array(interrupt), 0, 1);
 			void worker.terminate().catch(ignoreShutdownError);
-			worker.unref();
+			if (!workers) worker.unref();
 		};
-		try {
-			options.onWorkerStarted?.(new Promise<void>((resolve) => worker.once("exit", () => resolve())));
-		} catch (error) {
-			void stop();
-			throw error;
+		if (workers || options.onWorkerStarted) {
+			const exited = new Promise<void>((resolve) => worker.once("exit", () => resolve()));
+			if (workers) {
+				workers.add(exited);
+				void exited.then(() => workers.delete(exited));
+			}
+			try {
+				options.onWorkerStarted?.(exited);
+			} catch (error) {
+				void stop();
+				throw error;
+			}
 		}
 		return { post: (message) => worker.postMessage(message), stop };
 	};
 }
 export class CodemodeSandbox extends CodemodeSandboxBase {
+	readonly #workers: Set<Promise<void>> | undefined;
 	constructor(options: CodemodeSandboxOptions = {}) {
-		super(options, launcher(options));
+		const workers = options.drainOnClose ? new Set<Promise<void>>() : undefined;
+		super(options, launcher(options, workers));
+		this.#workers = workers;
+	}
+	override async close() {
+		await super.close();
+		if (this.#workers) await Promise.all(this.#workers);
 	}
 }

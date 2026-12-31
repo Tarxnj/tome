@@ -285,7 +285,17 @@ export async function checkSettingsNavigation(browser) {
 		await button("Settings for Waterline").click();
 		await page.getByLabel("Project instructions", { exact: true }).waitFor();
 		await button("Settings").click();
-		await button(/^Agent settings\b/, sections).click();
+		async function openAgentSettings() {
+			await button(/^Agent settings\b/, sections).press("Enter");
+			const back = button("Back to home");
+			await back.waitFor();
+			const region = page.getByRole("region", { name: "tome", exact: true });
+			assert.ok(await region.isVisible(), "Agent settings should announce the agent name");
+			assert.ok(await region.evaluate((element) => element === document.activeElement));
+			await page.keyboard.press("Tab");
+			assert.ok(await back.evaluate((element) => element === document.activeElement));
+		}
+		await openAgentSettings();
 		const personal = page.getByLabel("Workspace directory", { exact: true });
 		await personal.fill(`${next}-personal`);
 		await button("Save changes").click();
@@ -298,6 +308,8 @@ export async function checkSettingsNavigation(browser) {
 		await button("Saved").waitFor();
 		assert.equal((await host.db.getAgent("agent-tome")).workspaceDir, next);
 		await page.setViewportSize({ width: 390, height: 844 });
+		await visitPage(page, `${host.url}/settings`);
+		await openAgentSettings();
 		await visitPage(page, `${host.url}/settings/devices`);
 		await page.getByRole("heading", { name: "Devices", exact: true }).waitFor();
 		assert.ok(

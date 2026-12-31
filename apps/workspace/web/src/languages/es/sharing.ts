@@ -1,4 +1,8 @@
 export default {
+	"Make read-only in this chat": "Permitir solo lectura en este chat",
+	"Remove this chat’s limit": "Quitar la restricción de este chat",
+	"Existing roles stay in place.": "Se conservan los roles actuales.",
+	"Access changed. Review again before saving.": "El acceso ha cambiado. Revísalo de nuevo antes de guardar.",
 	"Effective access": "Acceso efectivo",
 	"Effective access for {name}": "Acceso efectivo de {name}",
 	"Direct access": "Acceso directo",

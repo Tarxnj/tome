@@ -1,7 +1,18 @@
 import { raceWithAbort, isTimerInterval } from "../platform.ts";
-import { ProcessSample, type SessionReport } from "../transport/protocol.ts";
+import { ProcessSample, type SessionReport, LoadedModule } from "../transport/protocol.ts";
 import { readJsonSchema } from "../transport/schema.ts";
 import { errorMessage } from "../error-message.ts";
+import { Type } from "typebox";
+
+const loadedModules = Type.Array(LoadedModule);
+
+/** A worker refused a coordinated change before publication. */
+export class WorkerModuleError extends Error {
+	constructor(cause: unknown) {
+		super(errorMessage(cause), { cause });
+		this.name = "WorkerModuleError";
+	}
+}
 
 /** The host's queue of runnable session IDs and callback for worker exits. */
 export interface SessionSource {
@@ -16,11 +27,18 @@ export interface SessionSource {
 export type WorkerModuleChange =
 	{ phase: "stage"; files: readonly string[]; contract?: string } | { phase: "activate" | "rollback" };
 
+/** A worker can confirm a selection only after startup or activation succeeds. */
+export type WorkerModuleStatus =
+	| { id: number; state: "starting" | "unreported" | "retired" }
+	| { id: number; state: "reported"; revisions: readonly LoadedModule[]; rejected?: true };
+
 /** Controls and completion signal returned by a session launcher. */
 export type SessionProcess = {
 	readonly done: Promise<boolean>;
 	readonly supportsBundles?: boolean;
 	readonly ready?: boolean;
+	/** Active revisions reported by this worker. Omit if the launcher has no confirmation. */
+	readonly moduleRevisions?: readonly LoadedModule[] | undefined;
 	inspect?(signal: AbortSignal): Promise<ProcessSample>;
 	/** Optional idle deadline in epoch milliseconds. Queued work still takes precedence. */
 	readonly idleUntil?: number;
@@ -30,6 +48,19 @@ export type SessionProcess = {
 	syncProviders(): void;
 	close(): Promise<unknown>;
 };
+
+function reportedRevisions(worker: SessionProcess) {
+	try {
+		const report = worker.moduleRevisions;
+		if (report === undefined) return;
+		const revisions = readJsonSchema(loadedModules, report);
+		return new Set(revisions.map(({ id }) => id)).size === revisions.length ? revisions : undefined;
+	} catch {
+		// A custom launcher may throw or supply an invalid report. Only a confirmed list can indicate success.
+		return undefined;
+	}
+}
+
 export interface SessionPoolOptions {
 	capacity?: number;
 	idleMs?: number;
@@ -41,6 +72,8 @@ export interface SessionPoolOptions {
 export class SessionPool<Host extends SessionSource> {
 	readonly #running = new Map<number, { worker: SessionProcess; started: number }>();
 	readonly #waiting = new Map<number, number>();
+	readonly #retired = new Set<number>();
+	#rejected = new WeakSet<SessionProcess>();
 	readonly #recovering = new WeakSet<SessionProcess>();
 	readonly #options: Required<SessionPoolOptions>;
 	#active = new Set<number>();
@@ -109,8 +142,10 @@ export class SessionPool<Host extends SessionSource> {
 					process.emitWarning(`Unable to start session worker ${id}: ${errorMessage(error)}`);
 					continue;
 				}
+				this.#retired.delete(id);
 				this.#running.set(id, { worker, started: now });
 				const exited = async (failed: boolean) => {
+					if (this.#changing) this.#retired.add(id);
 					this.#recovering.add(worker);
 					// Hold the session ID through recovery, but stop sending commands as soon as the worker exits.
 					const receipt = Promise.resolve()
@@ -149,6 +184,26 @@ export class SessionPool<Host extends SessionSource> {
 			if (!this.#closed) this.#timer = setTimeout(() => this.#poll(), this.#options.pollMs).unref();
 		}
 	}
+	/** Read worker acknowledgements without probing processes or inferring success from the saved selection. */
+	moduleStatus(): WorkerModuleStatus[] {
+		const entries: WorkerModuleStatus[] = [];
+		for (const [id, { worker }] of this.#running) {
+			if (this.#retiring.has(worker)) {
+				entries.push({ id, state: "retired" });
+				continue;
+			}
+			if (worker.ready === false) {
+				entries.push({ id, state: "starting" });
+				continue;
+			}
+			const revisions = reportedRevisions(worker);
+			if (revisions === undefined) entries.push({ id, state: "unreported" });
+			else entries.push({ id, state: "reported", revisions, ...(this.#rejected.has(worker) && { rejected: true }) });
+		}
+		for (const id of this.#retired) if (!this.#running.has(id)) entries.push({ id, state: "retired" });
+		return entries;
+	}
+
 	/** Read current capacity, queued sessions and optional per-worker samples. A stalled probe cannot delay work. */
 	async inspect(signal?: AbortSignal): Promise<SessionReport> {
 		signal?.throwIfAborted();
@@ -211,6 +266,8 @@ export class SessionPool<Host extends SessionSource> {
 	/** Save the module selection before activating staged workers. A failed save rolls back the staged modules. */
 	async changeModules(files: readonly string[], publish: () => void | Promise<void>, contract?: string) {
 		if (this.#closed || this.#changing) throw new Error("Extension update unavailable. Try again.");
+		this.#retired.clear();
+		this.#rejected = new WeakSet();
 		const selection = Object.freeze([...files]);
 		const workers = this.#live();
 		const coordinated = !!(contract || this.#host.settings.contract);
@@ -220,10 +277,17 @@ export class SessionPool<Host extends SessionSource> {
 		const legacy = workers.filter((worker) => !worker.supportsBundles);
 		const apply = async (targets: SessionProcess[], change: WorkerModuleChange) => {
 			const results = await Promise.allSettled(
-				this.#live(targets).map(async (worker) => worker.changeModules?.(change)),
+				this.#live(targets).map(async (worker) => {
+					try {
+						await worker.changeModules?.(change);
+					} catch (error) {
+						this.#rejected.add(worker);
+						throw error;
+					}
+				}),
 			);
 			const failure = results.find((result) => result.status === "rejected");
-			if (failure) throw failure.reason;
+			if (failure) throw new WorkerModuleError(failure.reason);
 		};
 		const finish = (targets: SessionProcess[], phase: "activate" | "rollback") =>
 			Promise.all(

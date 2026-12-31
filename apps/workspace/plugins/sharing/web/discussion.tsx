@@ -104,7 +104,7 @@ export function Discussion({
 			<div
 				role="log"
 				aria-label={t("Shared messages")}
-				className="[overflow-anchor:none] min-h-24 flex-1 overflow-auto px-5 py-4"
+				className="scroll-feed min-h-24 flex-1 overflow-auto px-5 py-4"
 			>
 				<div ref={contentRef}>
 					{posts.length === 0 && (

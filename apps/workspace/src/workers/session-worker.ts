@@ -38,10 +38,11 @@ class SessionEvents extends EventHub {
 
 async function loadModules(dataDir: string, paths: readonly string[], contract?: string) {
 	const modules = new ModuleStore(dataDir);
-	const extensions = (await Promise.all(paths.map((file) => modules.load(file)))).flat();
+	const files = await Promise.all(paths.map((file) => modules.load(file)));
+	const extensions = files.flatMap((file) => file.extensions);
 	if (bundleContract(extensions) !== contract)
 		throw new Error("Chat worker and host disagree on the extension bundle.");
-	return extensions;
+	return { extensions, revisions: files.flatMap(({ loaded }) => (loaded ? [loaded] : [])) };
 }
 
 let timingEpoch = 0;
@@ -106,10 +107,13 @@ async function start({ settings, id, sources, sessionKey }: Extract<SessionComma
 			toolsChanged: () => send({ kind: "tools" }),
 		},
 	});
-	const current = await loadModules(dataDir, files, settings.contract);
+	let current = await loadModules(dataDir, files, settings.contract);
 	let staged: typeof current | undefined;
-	await runtime.init(current);
+	await runtime.init(current.extensions);
 	return {
+		get revisions() {
+			return current.revisions;
+		},
 		syncProviders: () => auth.init(),
 		async reload(updated: typeof sources) {
 			await runtime.refreshSavedTools(undefined, updated);
@@ -118,12 +122,15 @@ async function start({ settings, id, sources, sessionKey }: Extract<SessionComma
 		async modules(change: Extract<SessionCommand, { kind: "modules" }>["change"]) {
 			if (change.phase === "stage") {
 				staged = await loadModules(dataDir, change.files, change.contract);
-				runtime.validateExtensions(staged);
+				runtime.validateExtensions(staged.extensions);
 				return;
 			}
 			const next = change.phase === "activate" ? staged : undefined;
 			staged = undefined;
-			if (next) await runtime.refreshSavedTools(next);
+			if (next) {
+				await runtime.refreshSavedTools(next.extensions);
+				current = next;
+			}
 		},
 		async close() {
 			await runtime.close();
@@ -169,7 +176,7 @@ process.on("message", (message: SessionCommand) => {
 					return;
 				case "start":
 					session = await start(message);
-					send({ kind: "ready" });
+					send({ kind: "ready", revisions: session.revisions });
 					return;
 				case "providers":
 					return session?.syncProviders();
@@ -181,7 +188,11 @@ process.on("message", (message: SessionCommand) => {
 					try {
 						if (!session) throw new Error("Chat worker is not ready.");
 						await session.modules(message.change);
-						send({ kind: "modules", seq: message.seq });
+						send({
+							kind: "modules",
+							seq: message.seq,
+							...(message.change.phase === "activate" && { revisions: session.revisions }),
+						});
 					} catch (error) {
 						send({
 							kind: "modules",

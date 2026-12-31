@@ -83,9 +83,15 @@ it.skipIf(process.platform === "win32" || spawnSync("tmux", ["-V"]).status !== 0
 			remote.id = "ssh:other";
 			expect(await use((await openChat()).id, "list")).toMatch(/selected remote workspace is unavailable/i);
 			remote.id = "ssh:studio";
+			const names = () => api(`/api/terminals?agentId=${project.id}&channelId=${first.id}`);
+			vi.stubEnv("TOME_REMOTE_TMUX", undefined);
+			expect(await use((await openChat()).id, "open")).toMatch(/cannot keep a terminal/i);
+			expect((await names()).data).toEqual([]);
 			expect(execute).not.toHaveBeenCalled();
+			vi.stubEnv("TOME_REMOTE_TMUX", "1");
 			const opened = await use(first.id, "open", { command: "printf 'SSH_%s\\n' here; pwd", pattern: "SSH_here" });
 			expect(opened).toContain("SSH_here");
+			expect((await names()).data).toEqual(["main"]);
 			expect(await use(first.id, "list")).toContain("main");
 			expect(await use(other.id, "list")).toMatch(/no running/i);
 			expect(

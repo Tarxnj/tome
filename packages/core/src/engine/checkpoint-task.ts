@@ -24,7 +24,12 @@ export type CheckpointTaskWake =
 
 /** A handler's decision to advance, wait or finish. */
 export type CheckpointTransition<C extends CheckpointPhase, R extends EngineJsonValue> =
-	| { readonly status: "running"; readonly checkpoint: C }
+	| {
+			readonly status: "running";
+			readonly checkpoint: C;
+			/** Report work outside the checkpoint or an expected repeat to readers of the journal. */
+			readonly progress?: "external" | "intentional-repeat";
+	  }
 	| {
 			readonly status: "sleeping";
 			readonly checkpoint: C;

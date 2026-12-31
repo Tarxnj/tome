@@ -195,9 +195,22 @@ The browser checks move panels with mouse and keyboard, verify **Tunnel connecte
 
 ## Check translations
 
-Run `npm run check:languages` after building the framework. The check reads the current catalog files as data. It compares English keys and named values, including the four built-in plugin message books and the offline phone screen. Duplicate keys, missing messages, unexpected entries and incorrect placeholders fail the check. The normal app check includes it.
+Run `npm run check:languages` at the repository root after installing dependencies. The [checker](../scripts/check-languages.mjs) reads the built-in labels, plugin messages and offline screen as data. Duplicate, missing, blank or obsolete entries, invalid plurals and mismatched placeholders fail the check. The normal app check includes it.
 
-For named messages, unchanged translations of edited English text also need review. Use `npm run check:languages -- --base <commit>` to require that review against a chosen revision. The default checks the working tree against the current commit, or the last commit against its parent in CI when available. A catalog check cannot judge tone, meaning or layout. Check narrow windows, live language changes, dates, plurals, code and user-entered text on screen.
+Use `npm run check:languages -- --base <commit>` to compare the working tree with a specific revision. An unavailable revision fails the command. Without `--base`, the checker tries `HEAD` locally and `HEAD^` in GitHub Actions. If Git or that history is unavailable, it still validates the current catalogs.
+
+A `stale` finding means the English text of a named message changed while its translation stayed the same. It fails the command only with `--base`. For example, changing `activity.child` in [books.ts](../web/src/languages/books.ts) can produce this warning.
+
+```text
+fr/activity: stale · child
+  - en "Subtask of {name}" · parameters {name}
+  + en "Child task of {name}" · parameters {name}
+    fr "Sous-tâche de {name}" · parameters {name}
+```
+
+Read `-` as the previous text and `+` as the current text. The checker prints unchanged text once. It shows each plural form by name. Update `activity.child` in the [French book](../web/src/languages/fr/books.ts), keep `{name}` and repeat the command. Other languages stay on the review list until their translations change. Inline labels use English text as the key, so a rename can appear as a missing label and an obsolete one.
+
+Check tone, meaning, wrapping, dates, plurals and reading direction on screen. [Language selection](ui-extensions.md#translate-a-workspace-control) can skip a whole catalog when the requested script differs.
 
 ## Phone and desktop
 

@@ -284,6 +284,7 @@ export const api = {
 				page: Type.Optional(Type.Integer({ minimum: 1 })),
 				pages: Type.Optional(Type.Integer({ minimum: 1 })),
 				machine: Type.Optional(Type.String()),
+				upload: Type.Optional(Type.Boolean()),
 			}),
 			`/api/computers/${encodeURIComponent(agentId)}/files?${new URLSearchParams({ path, channelId, ...(page > 1 && { page: String(page) }) })}`,
 		),

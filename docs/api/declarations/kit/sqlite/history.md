@@ -8,7 +8,7 @@ Source: [`packages/kit/src/sqlite/history.ts`](../../../../../packages/kit/src/s
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/sqlite/history.ts#L16).
+[Source declaration](../../../../../packages/kit/src/sqlite/history.ts#L17).
 
 ```ts
 export interface History<T> {
@@ -32,11 +32,11 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `schema` | [Source](../../../../../packages/kit/src/sqlite/history.ts#L18) |
-| `read` | [Source](../../../../../packages/kit/src/sqlite/history.ts#L19) |
-| `list` | [Source](../../../../../packages/kit/src/sqlite/history.ts#L20) |
-| `append` | [Source](../../../../../packages/kit/src/sqlite/history.ts#L21) |
-| `restore` | [Source](../../../../../packages/kit/src/sqlite/history.ts#L22) |
+| `schema` | [Source](../../../../../packages/kit/src/sqlite/history.ts#L19) |
+| `read` | [Source](../../../../../packages/kit/src/sqlite/history.ts#L20) |
+| `list` | [Source](../../../../../packages/kit/src/sqlite/history.ts#L21) |
+| `append` | [Source](../../../../../packages/kit/src/sqlite/history.ts#L22) |
+| `restore` | [Source](../../../../../packages/kit/src/sqlite/history.ts#L23) |
 
 Referenced declarations: [`Revision`](history.md#symbol-revision), [`SqliteExecutor`](database.md#symbol-sqliteexecutor).
 
@@ -44,7 +44,7 @@ Referenced declarations: [`Revision`](history.md#symbol-revision), [`SqliteExecu
 
 Kind: type.
 
-[Source declaration](../../../../../packages/kit/src/sqlite/history.ts#L15).
+[Source declaration](../../../../../packages/kit/src/sqlite/history.ts#L16).
 
 ```ts
 export type Revision = {
@@ -58,7 +58,7 @@ export type Revision = {
 
 Kind: class.
 
-[Source declaration](../../../../../packages/kit/src/sqlite/history.ts#L9).
+[Source declaration](../../../../../packages/kit/src/sqlite/history.ts#L10).
 
 ```ts
 export declare class RevisionUnavailable extends RangeError {
@@ -72,17 +72,18 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `constructor` | [Source](../../../../../packages/kit/src/sqlite/history.ts#L10) |
+| `constructor` | [Source](../../../../../packages/kit/src/sqlite/history.ts#L11) |
 
 ## Symbol `defineHistory`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/sqlite/history.ts#L31).
+[Source declaration](../../../../../packages/kit/src/sqlite/history.ts#L37).
 
 ```ts
-export declare function defineHistory<S extends TSchema>(name: string, valueSchema: S, { retain }: {
+export declare function defineHistory<S extends TSchema>(name: string, valueSchema: S, { retain, compact }: {
 	retain: number;
+	compact?: boolean;
 }): History<Static<S>>;
 ```
 

@@ -1,6 +1,15 @@
 import { useCallback, useRef } from "react";
 
-/** Place the ref on the growing content, directly inside its scroll container. */
+// A browser clamp followed by a new row in the same frame looks like a scroll up.
+// Keep the previous end reachable until the next measurement of the content.
+export function preserveScrollRange(list: HTMLElement, column: HTMLElement) {
+	const style = getComputedStyle(list);
+	const viewport = list.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+	const distance = Math.max(0, column.offsetHeight - viewport);
+	list.style.gridTemplateRows = `minmax(calc(100% + ${distance}px), max-content)`;
+}
+
+/** Place the ref on the growing content directly inside a scroll-feed container. */
 export function useFollowLatest({
 	active = true,
 	pause,
@@ -30,16 +39,21 @@ export function useFollowLatest({
 				lastEnd = end;
 			};
 			const align = () => update();
+			const resize = () => {
+				preserveScrollRange(box, content);
+				align();
+			};
 			jump.current = () => update(true);
-			align();
+			resize();
 			box.addEventListener("scroll", align);
-			const observer = new ResizeObserver(align);
-			observer.observe(content);
+			const observer = new ResizeObserver(resize);
+			observer.observe(content, { box: "border-box" });
 			observer.observe(box);
 			return () => {
 				jump.current = null;
 				box.removeEventListener("scroll", align);
 				observer.disconnect();
+				box.style.removeProperty("grid-template-rows");
 			};
 		},
 		[active, pause, resume],

@@ -18,20 +18,16 @@ const byteClients = new WeakSet<WebSocket>();
 
 function replay(ws: WebSocket, session: AgentTerminalSession, from?: TerminalResume) {
 	const cursor = from && from.id === session.id && from.offset <= session.output.position ? from.offset : 0;
-	const part = session.output.read(cursor);
-	// Only an overrun may drop the opening bytes of a code point. A resumed
-	// decoder knows how to combine continuation bytes with its previous frame.
-	let trim = 0;
-	if (part.skipped > 0) while (trim < 3 && ((part.bytes[trim] ?? 0) & 0xc0) === 0x80) trim++;
-	const retained = part.bytes.subarray(trim);
+	const part = session.output.resume(cursor);
+	const retained = part.bytes;
 	if (byteClients.has(ws)) {
 		ws.send(
 			JSON.stringify({
 				type: "scrollback",
 				id: session.id,
-				offset: part.offset + trim,
+				offset: part.offset,
 				end: part.next,
-				skipped: part.skipped + trim,
+				skipped: part.skipped,
 				cols: session.cols,
 				rows: session.rows,
 			}),
@@ -160,13 +156,14 @@ export async function attachTerminalClient(
 
 	ws.on("message", async (raw) => {
 		try {
-			if (!state.terminalClients.has(ws)) return;
+			if (ws.readyState !== WebSocket.OPEN || !state.terminalClients.has(ws)) return;
 			const msg: unknown = JSON.parse(raw.toString());
 			if (!Check(TerminalInputSchema, msg)) return ws.close(1007, "Invalid terminal message");
 			if (msg.type === "input") {
 				const active = ensure();
 				const session = active instanceof Promise ? await active : active;
-				if (state.terminalClients.has(ws)) sendPtyFrame(session.child, 0, Buffer.from(msg.data, "utf8"));
+				if (ws.readyState === WebSocket.OPEN && state.terminalClients.has(ws))
+					sendPtyFrame(session.child, 0, Buffer.from(msg.data, "utf8"));
 			} else if (state.terminal && msg.cols >= 10 && msg.rows >= 4) {
 				const current = state.terminal;
 				const cols = Math.min(400, msg.cols);

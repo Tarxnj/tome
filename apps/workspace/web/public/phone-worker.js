@@ -1,5 +1,6 @@
 // This cache contains public disconnected UI only. Never cache authenticated pages or application data.
 const shellRevision = "development";
+const shellIntegrity = {};
 const notificationIcon = "/tome-icon.png";
 const shellPrefix = "tome-phone-shell-";
 const shellCache = `${shellPrefix}${shellRevision}`;
@@ -11,25 +12,43 @@ const shellAssets = new Map([
 ]);
 const shellRoute = (path) =>
 	/^\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]*$/.test(path) &&
-	!/^\/(?:api|ws|assets|guest|share|pair|oauth|auth|preview)(?:\/|$)/.test(path);
+	!/^\/(?:api|ws|assets|guest|share|pair|owner-login|oauth|auth|app-sign-in-callback|preview)(?:\/|$)/.test(path);
+
+function publicAsset(path, response) {
+	return (
+		response?.status === 200 &&
+		!response.redirected &&
+		response.headers.get("x-tome-offline") === "1" &&
+		response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() === shellAssets.get(path)
+	);
+}
+
+async function download(path) {
+	const response = await fetch(
+		new Request(new URL(path, self.location.origin), {
+			cache: "reload",
+			credentials: "omit",
+			redirect: "error",
+			integrity: shellIntegrity[path],
+		}),
+	);
+	if (!publicAsset(path, response)) throw new Error("Disconnected shell is unavailable");
+	return response;
+}
 
 async function loadShell(repair) {
 	const cache = await caches.open(shellCache);
-	for (const [path, type] of shellAssets) {
-		if (repair && (await cache.match(path))) continue;
-		const response = await fetch(
-			new Request(new URL(path, self.location.origin), { cache: "reload", credentials: "omit" }),
-		);
-		const mime = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
-		if (
-			response.status !== 200 ||
-			response.redirected ||
-			mime !== type ||
-			response.headers.get("x-tome-offline") !== "1"
-		)
-			throw new Error("Disconnected shell is unavailable");
-		await cache.put(path, response);
+	const updates = [];
+	for (const path of shellAssets.keys()) {
+		if (repair && publicAsset(path, await cache.match(path))) continue;
+		updates.push([path, await download(path)]);
 	}
+	for (const [path, response] of updates) await cache.put(path, response);
+}
+
+async function cached(path) {
+	const response = await (await caches.open(shellCache)).match(path);
+	return publicAsset(path, response) ? response : undefined;
 }
 
 self.addEventListener("install", (event) => {
@@ -72,15 +91,13 @@ self.addEventListener("fetch", (event) => {
 	if (request.method !== "GET" || url.origin !== self.location.origin || url.search || request.headers.has("range"))
 		return;
 	if (shellAssets.has(url.pathname)) {
-		event.respondWith((async () => (await (await caches.open(shellCache)).match(url.pathname)) ?? fetch(request))());
+		event.respondWith(cached(url.pathname).then((asset) => asset ?? download(url.pathname)));
 	} else if (request.mode === "navigate" && shellRoute(url.pathname)) {
 		event.respondWith(
 			(async () => {
-				try {
-					return await fetch(request);
-				} catch {
-					return (await (await caches.open(shellCache)).match("/offline.html")) ?? Response.error();
-				}
+				const response = await fetch(request).catch(() => Response.error());
+				if (![0, 502, 503, 504].includes(response.status)) return response;
+				return (await cached("/offline.html")) ?? response;
 			})(),
 		);
 	}

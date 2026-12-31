@@ -146,6 +146,13 @@ export function RepositoryActions({
 		execute.reset();
 		void query.refetch();
 	}
+	async function refreshWorking() {
+		const { data } = await query.refetch();
+		if (!data || data.snapshot === snapshot) return false;
+		const file = data.files.find((item) => item.path === selection?.path);
+		if (!file || (selection?.staged ? file.index : file.worktree) === ".") select(null);
+		return true;
+	}
 	const staged = repo.files.filter((file) => file.index !== ".");
 	const conflicts = repo.files.filter((file) => file.conflict);
 	const unstaged = repo.files.filter((file) => !file.conflict && file.worktree !== ".");
@@ -312,6 +319,7 @@ export function RepositoryActions({
 						{selection && (
 							<ReviewFile
 								endpoint={reviewEndpoint(url)}
+								refreshWorking={refreshWorking}
 								refresh={repo.snapshot}
 								source={
 									"&snapshot=" +

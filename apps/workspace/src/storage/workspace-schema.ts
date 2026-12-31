@@ -3,7 +3,7 @@ import { initializeSettingPreferences } from "../../plugins/workspace/server/man
 import { initializePromptCache } from "../../plugins/providers/server/prompt-cache.js";
 import { initializeWidgets } from "../../plugins/attachments/server/widgets.js";
 import { initializeOwners } from "../../plugins/devices/server/owner-schema.js";
-import { initializeSharingManagement } from "../../plugins/sharing/server/management-schema.js";
+import { initializeChatViewers, initializeSharingManagement } from "../../plugins/sharing/server/management-schema.js";
 import { channelSearchText } from "../../plugins/workspace/server/search.js";
 import { pairingSchema } from "@tome/kit/auth/node";
 import { initializeHelperApprovals } from "../../plugins/subagents/server/subagent-store.js";
@@ -77,7 +77,15 @@ const migrations = [
 	initializeDeviceAdministration,
 	initializeScriptLimits,
 	initializePluginPreferences,
+	initializeSshPermissions,
+	initializeChatViewers,
 ];
+
+async function initializeSshPermissions(tx: SqliteExecutor) {
+	if (!(await tx.get("SELECT 1 FROM pragma_table_info('tome_app_ssh_work') WHERE name='access'")))
+		await tx.exec("ALTER TABLE tome_app_ssh_work ADD COLUMN access TEXT CHECK(access IS NULL OR json_valid(access))");
+	await tx.run("INSERT INTO tome_app_migrations VALUES(36,'ssh-permissions',?)", new Date().toISOString());
+}
 
 async function initializePluginPreferences(tx: SqliteExecutor) {
 	await tx.exec(`CREATE TABLE IF NOT EXISTS tome_app_plugin_preferences(

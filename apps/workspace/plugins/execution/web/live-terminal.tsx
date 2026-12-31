@@ -1,5 +1,6 @@
 import { useShortcuts } from "@/lib/use-shortcuts";
 import { useLabels } from "@/lib/language";
+import { ResponseError } from "@tome/kit/client";
 import { TerminalUpdateSchema } from "@tome/shared";
 import { Check } from "typebox/value";
 import { RefreshIcon } from "@hugeicons/core-free-icons";
@@ -31,7 +32,15 @@ function terminalTheme(resolvedTheme: "light" | "dark") {
 			};
 }
 
-export function LiveTerminalPane({ agentId, channelId }: { agentId: string; channelId: string }) {
+export function LiveTerminalPane({
+	agentId,
+	channelId,
+	remote,
+}: {
+	agentId: string;
+	channelId: string;
+	remote: boolean;
+}) {
 	const t = useLabels();
 	const shortcuts = useShortcuts();
 	const shortcutsRef = useRef(shortcuts);
@@ -42,16 +51,30 @@ export function LiveTerminalPane({ agentId, channelId }: { agentId: string; chan
 	const resolvedThemeRef = useRef(resolvedTheme);
 	resolvedThemeRef.current = resolvedTheme;
 	const termRef = useRef<Terminal | null>(null);
-	const [attached, select] = useState("");
-	const { data: sessions = [] } = useQuery({
+	const [attached, select] = useState<string | null | undefined>(remote ? undefined : "");
+	const {
+		data: sessions = [],
+		isPending,
+		error,
+	} = useQuery({
 		queryKey: ["terminal-sessions", agentId, channelId],
 		queryFn: () => api.terminals(agentId, channelId),
 		refetchInterval: 4000,
 	});
+	const denied = error instanceof ResponseError && error.status === 403;
+	const [status, setStatus] = useState<"connecting" | "live" | "disconnected" | "ended" | "revoked">("connecting");
 	useEffect(() => {
-		if (attached && !sessions.includes(attached)) select("");
-	}, [attached, sessions]);
-	const [connected, setConnected] = useState(false);
+		if (denied) {
+			setStatus("revoked");
+			return;
+		}
+		if (attached !== undefined || isPending) return;
+		if (error) {
+			setStatus("disconnected");
+			return;
+		}
+		select(sessions.length ? null : "");
+	}, [attached, isPending, error, sessions, denied]);
 	const [lostOutput, setLostOutput] = useState(false);
 	const [updateFailed, setUpdateFailed] = useState(false);
 	const reset = useMutation({ mutationFn: () => api.resetTerminal(agentId, channelId) });
@@ -64,10 +87,11 @@ export function LiveTerminalPane({ agentId, channelId }: { agentId: string; chan
 
 	useEffect(() => {
 		const el = containerRef.current;
-		if (!el) return;
+		if (!el || denied || typeof attached !== "string") return;
 
 		const term = new Terminal({
 			cursorBlink: true,
+			disableStdin: true,
 			fontSize: 13,
 			fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
 			theme: terminalTheme(resolvedThemeRef.current),
@@ -81,19 +105,19 @@ export function LiveTerminalPane({ agentId, channelId }: { agentId: string; chan
 		}
 		termRef.current = term;
 
-		setConnected(false);
+		setStatus("connecting");
 		let ws: WebSocket | null = null;
 
 		const sendResize = () => {
 			if (el.clientWidth <= 0 || el.clientHeight <= 0) return;
 			fitAddon.fit();
-			if (ws && ws.readyState === WebSocket.OPEN) {
+			if (!term.options.disableStdin && ws && ws.readyState === WebSocket.OPEN) {
 				ws.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
 			}
 		};
 
 		const dataDisposable = term.onData((data) => {
-			if (ws && ws.readyState === WebSocket.OPEN) {
+			if (!term.options.disableStdin && ws && ws.readyState === WebSocket.OPEN) {
 				ws.send(JSON.stringify({ type: "input", data }));
 			}
 		});
@@ -111,9 +135,7 @@ export function LiveTerminalPane({ agentId, channelId }: { agentId: string; chan
 				opened(socket, reconnected) {
 					if (reconnected && !instance) term.reset();
 					ws = socket;
-					setConnected(true);
 					setUpdateFailed(false);
-					sendResize();
 				},
 				message: (ev) => {
 					if (ev.data instanceof ArrayBuffer) {
@@ -124,7 +146,16 @@ export function LiveTerminalPane({ agentId, channelId }: { agentId: string; chan
 							const msg: unknown = JSON.parse(ev.data);
 							if (!Check(TerminalUpdateSchema, msg)) throw new Error("Invalid terminal update");
 							if (msg.type !== "ready") setUpdateFailed(false);
-							if (msg.type === "scrollback") {
+							if (msg.type === "ready") {
+								term.options.disableStdin = false;
+								setStatus("live");
+								sendResize();
+							} else if (msg.type === "ended" || msg.type === "revoked") {
+								term.options.disableStdin = true;
+								setStatus(msg.type);
+								ws = null;
+								disconnect();
+							} else if (msg.type === "scrollback") {
 								if (msg.end < msg.offset) throw new Error("Invalid terminal cursor");
 								if (msg.id !== instance || msg.offset !== offset) {
 									term.reset();
@@ -148,7 +179,8 @@ export function LiveTerminalPane({ agentId, channelId }: { agentId: string; chan
 				},
 				disconnected() {
 					ws = null;
-					setConnected(false);
+					term.options.disableStdin = true;
+					setStatus("disconnected");
 				},
 			},
 		);
@@ -159,27 +191,47 @@ export function LiveTerminalPane({ agentId, channelId }: { agentId: string; chan
 			term.dispose();
 			termRef.current = null;
 		};
-	}, [agentId, channelId, attached]);
+	}, [agentId, channelId, attached, denied]);
 
 	return (
 		<div className="flex h-full flex-col">
-			<div className="flex items-center justify-between border-b border-border px-3 py-1.5 text-xs text-muted-foreground">
-				<span className="inline-flex items-center gap-1.5">
-					<span className={cn("size-2 rounded-full", connected ? "bg-success" : "bg-muted-foreground/40")} />
-					{connected ? t("Interactive shell ready") : t("Connecting shell…")}
+			<div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-border px-3 py-1.5 text-xs text-muted-foreground">
+				<span role="status" className="inline-flex items-center gap-1.5">
+					<span
+						className={cn("size-2 rounded-full", status === "live" ? "bg-success" : "bg-muted-foreground/40")}
+					/>
+					{attached === null && !denied
+						? t("Choose a terminal")
+						: {
+								live: t("Interactive shell ready"),
+								disconnected: t("Disconnected. Reconnecting…"),
+								ended: t("Terminal ended"),
+								revoked: t("Terminal access revoked"),
+								connecting: t("Connecting shell…"),
+							}[status]}
 				</span>
-				{sessions.length > 0 && (
+				{(sessions.length > 0 || attached || attached === null) && (
 					<select
 						aria-label={t("Terminal session")}
 						className="max-w-40 rounded border border-border bg-background p-1"
-						value={attached}
-						disabled={reset.isPending}
+						value={attached ?? "-"}
+						disabled={reset.isPending || denied}
 						onChange={(e) => {
 							reset.reset();
 							select(e.target.value);
 						}}
 					>
+						{attached === null && (
+							<option value="-" disabled>
+								{t("Terminal session")}
+							</option>
+						)}
 						<option value="">{t("Your shell")}</option>
+						{attached && !sessions.includes(attached) && (
+							<option value={attached} disabled>
+								{attached}
+							</option>
+						)}
 						{sessions.map((name) => (
 							<option key={name} value={name}>
 								{name}
@@ -187,8 +239,8 @@ export function LiveTerminalPane({ agentId, channelId }: { agentId: string; chan
 						))}
 					</select>
 				)}
-				{!attached && (
-					<Button disabled={reset.isPending} onClick={() => reset.mutate()} size="sm" variant="ghost">
+				{attached === "" && (
+					<Button disabled={reset.isPending || denied} onClick={() => reset.mutate()} size="sm" variant="ghost">
 						<HugeiconsIcon icon={RefreshIcon} size={13} />
 						<span>{t("Reset")}</span>
 					</Button>

@@ -1,4 +1,25 @@
 export default {
+	"Sync idle chats": "待機中のチャットを同期",
+	"Review versions": "各バージョンを確認",
+	"Allow the chat and replies on both computers. Only saved message text syncs. Files, tools and running tasks stay here.":
+		"両方のコンピュータでチャットへのアクセスと返信を許可してください。保存済みのメッセージ本文のみ同期します。ファイル、ツール、実行中のタスクは移動しません。",
+	"Offered chats": "リンク候補のチャット",
+	"Choose a chat to link": "リンクするチャットを選択",
+	"Chat copy": "チャットのコピー",
+	"New empty chat": "空のチャットを作成",
+	"Link chats": "チャットをリンク",
+	"Offer chat": "チャットのリンクを提案",
+	"Accept this chat on {machine}.": "{machine} でこのチャットを承認してください。",
+	"Sync paused. Check access and wait for both chats to be idle.":
+		"同期を一時停止しました。アクセス権を確認し、両方のチャットの処理が終わるまでお待ちください。",
+	"Both chats changed. Choose which version to continue. Both stay saved.":
+		"両方のチャットが変更されました。続けるバージョンを選んでください。どちらも保存されます。",
+	"Sync now": "今すぐ同期",
+	"Stop syncing? Both chats stay saved. This removes the other versions from this computer.":
+		"同期を停止しますか？両方のチャットは保存されます。このコンピューターから他のバージョンを削除します。",
+	"Stop syncing": "同期を停止",
+	"Earlier version": "以前のバージョン",
+	"Continue this version": "このバージョンで続ける",
 	"No more computers to link.": "リンクできる他のコンピュータはありません。",
 	"Link sign-outs": "サインアウトを連動",
 	"Linked to {machine}": "{machine} と連動中",

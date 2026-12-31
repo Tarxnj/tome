@@ -25,6 +25,7 @@ import { cn } from "@/lib/class-names";
 
 import { CopyButton } from "@/components/copy-button";
 import { DocumentPreview } from "../../attachments/web/document-preview";
+import { PromptReview, type PromptReviewInput } from "./prompt-review";
 import { Button, Textarea } from "@/components/ui/primitives";
 
 function SecondaryActions({ children, label }: { children: ReactNode; label?: string }) {
@@ -49,19 +50,31 @@ function SecondaryActions({ children, label }: { children: ReactNode; label?: st
 
 const ReportProposal = lazy(() => import("../../reports/web/proposal"));
 
-export interface MessageActions<EditResult = Promise<void>> {
+type EditResult = Promise<undefined | PromptReviewInput>;
+export interface MessageActions<Result = EditResult> {
 	onQuote?: (body: string) => void;
 	onShowSteps?: (id: string) => void;
 	onRetry?: (index: number) => void;
 	onRegenerate?: (index: number) => void;
-	onEditAndFork?: (index: number, content: string) => EditResult;
+	onEditAndFork?: (
+		original: TranscriptMessage,
+		previous: TranscriptMessage | undefined,
+		content: string,
+		extras?: TranscriptMessage["templateExtras"],
+	) => Result;
 	onForkFromEntry?: (entryId: number) => void;
 }
-export type MessageEdit = { id: string; content: string; saving?: boolean; error?: string } | null;
+export type MessageEdit = {
+	id: string;
+	content: string;
+	saving?: boolean;
+	error?: string;
+	review?: PromptReviewInput;
+} | null;
 
 export const SavedMessage = memo(function SavedMessage({
 	msg,
-	previousId,
+	previous,
 	showSummary,
 	expandTools,
 	index,
@@ -76,9 +89,9 @@ export const SavedMessage = memo(function SavedMessage({
 	onRegenerate,
 	onShowSteps,
 	onForkFromEntry,
-}: MessageActions<Promise<void> | undefined> & {
+}: MessageActions<EditResult | undefined> & {
 	msg: TranscriptMessage;
-	previousId: string;
+	previous: TranscriptMessage | undefined;
 	showSummary: boolean;
 	expandTools: boolean;
 	index: number;
@@ -102,6 +115,18 @@ export const SavedMessage = memo(function SavedMessage({
 			<HugeiconsIcon icon={GitBranchIcon} size={15} />
 		</Button>
 	);
+	async function sendEdit(extras?: TranscriptMessage["templateExtras"]) {
+		const content = edit?.content.trim();
+		if (!edit || !content || busy || !onEditAndFork) return;
+		const draft = { id: msg.id, content: edit.content };
+		setEdit({ ...draft, saving: true });
+		try {
+			const review = await onEditAndFork(msg, previous, content, extras);
+			setEdit(review ? { ...draft, review } : null);
+		} catch (error) {
+			setEdit({ ...draft, error: error instanceof Error ? error.message : String(error) });
+		}
+	}
 	if (msg.role === "user") {
 		return (
 			<div data-message="" className="flex flex-col items-end gap-1.5">
@@ -171,19 +196,19 @@ export const SavedMessage = memo(function SavedMessage({
 				{edit?.id === msg.id && onEditAndFork ? (
 					<form
 						className="w-full max-w-xl space-y-2"
-						onSubmit={async (event) => {
+						onSubmit={(event) => {
 							event.preventDefault();
-							const content = edit.content.trim();
-							if (!content || busy) return;
-							setEdit({ id: msg.id, content: edit.content, saving: true });
-							try {
-								await onEditAndFork(index, content);
-								setEdit(null);
-							} catch (error) {
-								setEdit({ ...edit, error: error instanceof Error ? error.message : String(error) });
-							}
+							void sendEdit();
 						}}
 					>
+						{edit.review && (
+							<PromptReview
+								{...edit.review}
+								action={t("Send as new branch")}
+								confirm={(choice) => void sendEdit(choice)}
+								close={() => setEdit({ id: msg.id, content: edit.content })}
+							/>
+						)}
 						<Textarea
 							aria-label={t("Edited message")}
 							readOnly={edit.saving}
@@ -255,7 +280,7 @@ export const SavedMessage = memo(function SavedMessage({
 			{msg.content && (
 				<AssistantReply
 					content={msg.content}
-					turn={previousId}
+					turn={previous?.id ?? ""}
 					stage={latest ? "latest" : "history"}
 					canAddToDraft={!msg.errorMessage && (!msg.toolCalls?.length || msg.isToolAnswer === true)}
 				>

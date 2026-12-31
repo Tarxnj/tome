@@ -269,21 +269,31 @@ console.log("Verified end-to-end runtime execution from packed tarballs.");
 			JSON.stringify({ private: true, type: "module", dependencies }),
 		);
 		writeFileSync(path.join(directory, "package-lock.json"), releaseLock);
-		runNpm(["install", ...installFlags, "--offline"], directory);
+		// npm 10 can keep optional peers from the complete bundle's lockfile in a minimal install.
+		runNpm(["install", ...installFlags, "--offline", "--omit=peer"], directory);
 		return directory;
 	}
 	const kitAppDir = installSubset("kit-only", ["@tome/kit", "@tome/telemetry"]);
+	const packages = readdirSync(path.join(kitAppDir, "node_modules/@tome"));
+	if (packages.sort().join(",") !== "kit,telemetry") throw new Error(`Unexpected kit dependencies: ${packages}`);
 	runChecked(
 		process.execPath,
 		[
 			"--input-type=module",
 			"-e",
-			'import { renderTerminal } from "@tome/kit/terminal"; if(renderTerminal({title:"tome",lines:[],status:""}, {rows:6,columns:20})[0]!=="tome") throw Error("Terminal entry failed.");',
+			`
+import assert from "node:assert/strict";
+import { launchTerminalExtension, renderTerminal } from "@tome/kit/terminal";
+assert.equal(renderTerminal({title:"tome",lines:[],status:""}, {rows:6,columns:20})[0], "tome");
+await assert.rejects(launchTerminalExtension({
+  source: 'return {title:"tome",lines:[],status:""}',
+  read: async () => assert.fail("Read a view without a renderer"),
+  submit: async () => {},
+}, {mode:"plain"}), { message: /Install @tome\\/codemode/ });
+`,
 		],
 		kitAppDir,
 	);
-	const packages = readdirSync(path.join(kitAppDir, "node_modules/@tome"));
-	if (packages.sort().join(",") !== "kit,telemetry") throw new Error(`Unexpected kit dependencies: ${packages}`);
 	for (const example of [
 		"plugin-application.ts",
 		"live-application.ts",

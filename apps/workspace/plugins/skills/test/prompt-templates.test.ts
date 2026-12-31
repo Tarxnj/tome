@@ -225,7 +225,12 @@ it("requires a selected workspace file to appear in the rendered prompt and keep
 		const command = (await api<Skill[]>(path)).data[0];
 		return api(`/api/channels/${channel.id}/messages`, {
 			method: "POST",
-			body: JSON.stringify({ content, skillSlug: "review", templateRevision: command?.template?.revision }),
+			body: JSON.stringify({
+				content,
+				skillSlug: "review",
+				templateRevision: command?.template?.revision,
+				templateExtras: "omit",
+			}),
 		});
 	};
 	const omitted = await send("Check {{3}}.");
@@ -243,4 +248,88 @@ it("requires a selected workspace file to appear in the rendered prompt and keep
 	await expect.poll(() => server.runtime.isChannelRunning(channel.id)).toBe(false);
 	expect(received).toContain("The launch is on Tuesday.");
 	expect((await server.runtime.getChannelDetail(channel.id))?.messages[0]?.renderedPrompt).toBe(`Review ${selected}.`);
+});
+
+it("requires a decision for unused values and delivers only the reviewed prompt", async () => {
+	const { api, server, channel, file, path, faux } = await fixture();
+	await writeFile(file, "Review {{1}}");
+	const command = (await api<Skill[]>(path)).data[0];
+	const send = (templateExtras?: string) =>
+		api(`/api/channels/${channel.id}/messages`, {
+			method: "POST",
+			body: JSON.stringify({
+				content: 'checkout urgently --owner="Pat Lee"',
+				skillSlug: "review",
+				templateRevision: command?.template?.revision,
+				templateExtras,
+			}),
+		});
+	const delivered: unknown[] = [];
+	faux.setResponses([
+		(ctx) => {
+			delivered.push(ctx.messages.at(-1)?.content);
+			return fauxAssistantMessage("Reviewed.");
+		},
+		(ctx) => {
+			delivered.push(ctx.messages.at(-1)?.content);
+			return fauxAssistantMessage("Done.");
+		},
+	]);
+	expect((await send()).status).toBe(400);
+	expect((await send("discard")).status).toBe(400);
+	const stray = await api(`/api/channels/${channel.id}/messages`, {
+		method: "POST",
+		body: JSON.stringify({ content: "checkout", templateExtras: "include" }),
+	});
+	expect(stray.status).toBe(400);
+	expect(stray.data).toMatchObject({ error: expect.stringContaining("Choose a prompt template") });
+	expect((await server.runtime.getChannelDetail(channel.id))?.messages).toEqual([]);
+	for (const choice of ["include", "omit"]) {
+		expect((await send(choice)).status).toBe(200);
+		await expect.poll(() => server.runtime.isChannelRunning(channel.id)).toBe(false);
+	}
+	expect(delivered).toEqual(["Review checkout urgently owner=Pat Lee", "Review checkout"]);
+	expect((await server.runtime.getChannelDetail(channel.id))?.messages.filter((m) => m.role === "user")).toMatchObject(
+		[
+			{ templateExtras: "include", renderedPrompt: delivered[0] },
+			{ templateExtras: "omit", renderedPrompt: delivered[1] },
+		],
+	);
+	await writeFile(file, "Replace {{1}}");
+	expect((await send("include")).status).toBe(409);
+});
+
+it("opens a chat with the reviewed text once and treats a different choice as a different request", async () => {
+	const { api, server, faux, file, path, project } = await fixture();
+	await writeFile(file, "Review {{1}}");
+	const revision = (await api<Skill[]>(path)).data[0]?.template?.revision;
+	const open = (templateExtras: "include" | "omit") =>
+		api<{ channel: { id: string } }>("/api/channels", {
+			method: "POST",
+			body: JSON.stringify({
+				projectId: project.id,
+				requestId: "review-open",
+				message: "checkout promptly",
+				skillSlug: "review",
+				templateRevision: revision,
+				templateExtras,
+			}),
+		});
+	const prompts: unknown[] = [];
+	faux.setResponses([
+		({ messages }) => {
+			prompts.push(messages.at(-1)?.content);
+			return fauxAssistantMessage("Got it.");
+		},
+	]);
+	const first = await open("include");
+	expect(first.status).toBe(201);
+	const { id } = first.data.channel;
+	await expect.poll(() => server.runtime.isChannelRunning(id)).toBe(false);
+	expect((await open("include")).data.channel.id).toBe(id);
+	expect((await open("omit")).status).toBe(409);
+	expect(prompts).toEqual(["Review checkout promptly"]);
+	expect(
+		(await server.runtime.getChannelDetail(id))?.messages.filter((message) => message.role === "user"),
+	).toHaveLength(1);
 });

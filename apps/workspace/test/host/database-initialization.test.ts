@@ -378,3 +378,31 @@ it("keeps existing skills manual when upgrading a workspace and respects disable
 		await rm(dir, { force: true, recursive: true });
 	}
 });
+
+it("upgrades SSH grants and per-chat limits together without broadening existing access", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "tome-access-upgrade-"));
+	let db = await TomeDb.open(dir);
+	try {
+		await db.sqlite.exec(`
+			ALTER TABLE tome_app_ssh_work DROP COLUMN access;
+			DROP VIEW tome_app_guest_access;
+			DROP TABLE tome_app_chat_viewers;
+			DELETE FROM tome_app_migrations WHERE id >= 36;
+			INSERT INTO tome_app_ssh_work(machine, agents, revision, projects)
+				VALUES('studio', '[]', 5, '{"project":"blocked"}');
+		`);
+		await db.close();
+		db = await TomeDb.open(dir);
+		expect(await db.sqlite.get("SELECT * FROM tome_app_ssh_work WHERE machine='studio'")).toMatchObject({
+			agents: "[]",
+			projects: '{"project":"blocked"}',
+			revision: 5,
+			access: null,
+		});
+		expect(await db.sqlite.all("SELECT * FROM tome_app_chat_viewers")).toEqual([]);
+		expect(await db.sqlite.all("SELECT * FROM tome_app_guest_access")).toEqual([]);
+	} finally {
+		await db.close();
+		await rm(dir, { recursive: true, force: true });
+	}
+});

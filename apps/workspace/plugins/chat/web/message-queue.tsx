@@ -69,7 +69,7 @@ export function MessageQueue<T extends QueuedInput | AgentRequest>({
 		<section
 			aria-label={role ? t("{queue} for {role}", { queue: name, role }) : name}
 			aria-live="polite"
-			className="[overflow-anchor:none] my-1.5 max-h-[min(22dvh,10rem)] overflow-y-auto overscroll-contain rounded-xl border border-border/70 bg-secondary/45 px-3 text-[13px]"
+			className="scroll-feed my-1.5 max-h-[min(22dvh,10rem)] overflow-y-auto overscroll-contain rounded-xl border border-border/70 bg-secondary/45 px-3 text-[13px]"
 		>
 			<ol ref={contentRef} className="divide-y divide-border/60">
 				{messages.map((message) => (

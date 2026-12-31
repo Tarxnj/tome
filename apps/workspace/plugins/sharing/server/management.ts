@@ -1,9 +1,14 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { stringifyOrderedJson } from "@tome/kit/json";
 import type { SqliteDatabase, SqliteExecutor } from "@tome/kit/sqlite";
 import type { RolePolicy } from "@tome/kit/permissions";
 import { HttpError, parseSchema, readJsonBody, sendJson, type ApiRequest } from "@tome/kit/http";
 import {
 	AssignSharingRoleSchema,
+	MemberChangeSchema,
+	SaveMemberChangeSchema,
+	type MemberChange,
+	type Member,
 	SharingTargetSchema,
 	RevokeInvitationSchema,
 	SharingGroupSchema,
@@ -12,7 +17,7 @@ import {
 } from "@tome/shared";
 import type { GuestLinks } from "./guest-links.js";
 import type { Resources } from "./resources.js";
-import { memberAccess } from "./member-access.js";
+import { memberAccess, updateMemberRole } from "./member-access.js";
 import { assignmentStore } from "./management-schema.js";
 import {
 	actorId,
@@ -346,6 +351,78 @@ async function saveGroup(
 	return { ok: true, id: groupId };
 }
 
+async function changeMemberAccess(
+	tx: SqliteExecutor,
+	actor: Extract<SharingActor, { kind: "owner" }>,
+	channel: string,
+	member: string,
+	auth: Authority,
+	policy: RolePolicy,
+	resources: Resources,
+	previewId: string | undefined,
+	change: MemberChange,
+	expected?: string,
+) {
+	const target = change.kind === "role" ? change.target : { scope: "conversation" as const };
+	const read = () => memberAccess(tx, channel, auth.project, member, policy, resources, target, previewId);
+	const before = await read();
+	const current = await tx.get<Required<Pick<Member, "role" | "control" | "history">> & { direct: number }>(
+		`SELECT role,control,history,direct AND channel_id=? AS direct,expires,read_only,
+		(SELECT max(id) FROM tome_app_sharing_audit WHERE subject=m.id AND outcome='allowed') AS last_change
+		FROM tome_app_members m WHERE id=?`,
+		channel,
+		member,
+	);
+	if (!current) throw unavailable();
+	const groups = await tx.all(
+		`SELECT g.id,g.revision,m.source FROM tome_app_sharing_groups g
+		 JOIN tome_app_sharing_group_members m ON g.id=m.group_id
+		 WHERE m.member=? ORDER BY g.id,m.source`,
+		member,
+	);
+	// Preview the real write against the guest views, including its effects on session grants.
+	if (!expected) await tx.exec("SAVEPOINT preview_member");
+	switch (change.kind) {
+		case "role":
+			await assign(tx, actor, channel, auth, { target, role: change.role, subject: { kind: "member", id: member } });
+			break;
+		case "direct":
+			if (!current.direct) throw unavailable();
+			await updateMemberRole(tx, channel, member, {
+				role: change.role,
+				control: current.control,
+				history: current.history,
+				expected: current,
+			});
+			break;
+		case "limit":
+			if (change.readOnly) await tx.run("INSERT OR IGNORE INTO tome_app_chat_viewers VALUES(?,?)", channel, member);
+			else await tx.run("DELETE FROM tome_app_chat_viewers WHERE channel=? AND member=?", channel, member);
+			await audit(tx, actor, change.readOnly ? "limit.viewer" : "limit.remove", `conversation:${channel}`, member);
+			break;
+	}
+	const access = await read();
+	const revision = createHash("sha256")
+		.update(
+			stringifyOrderedJson({
+				channel,
+				project: auth.project,
+				member,
+				current,
+				groups,
+				previewId: previewId ?? null,
+				change,
+				before,
+				access,
+			}),
+		)
+		.digest("hex");
+	if (!expected) await tx.exec("ROLLBACK TO preview_member; RELEASE preview_member");
+	else if (expected !== revision)
+		throw new HttpError(409, "These permissions changed. Review the current settings and try again.");
+	return { access, revision };
+}
+
 export async function sharingManagement(
 	request: ApiRequest,
 	db: SqliteDatabase,
@@ -355,6 +432,7 @@ export async function sharingManagement(
 	policy: RolePolicy,
 	endpoint: string | undefined,
 	links?: GuestLinks,
+	previewId?: string,
 ) {
 	const { req, res, url, method } = request;
 	const suffix = url.pathname.slice(url.pathname.indexOf("/management") + "/management".length);
@@ -383,14 +461,31 @@ export async function sharingManagement(
 		const value = await db.transaction(async (tx) => {
 			const auth = await authority(tx, actor, channel, resources, policy);
 			if (!suffix && method === "GET") return managementSnapshot(tx, channel, actor, auth, policy);
-			if (id && action === "access" && method === "GET") {
+			if (id && action === "access") {
 				if (actor.kind !== "owner") throw forbidden();
+				if (method === "POST" || method === "PUT") {
+					const save = method === "PUT" ? parseSchema(SaveMemberChangeSchema, raw) : undefined;
+					const change = save?.change ?? parseSchema(MemberChangeSchema, raw);
+					return changeMemberAccess(
+						tx,
+						actor,
+						channel,
+						id,
+						auth,
+						policy,
+						resources,
+						previewId,
+						change,
+						save?.revision,
+					);
+				}
+				if (method !== "GET") throw unavailable();
 				const target = parseSchema(
 					SharingTargetSchema,
 					url.search ? Object.fromEntries(url.searchParams) : { scope: "conversation" },
 				);
 				await auth.authorize(target);
-				return memberAccess(tx, channel, auth.project, id, policy, resources, target);
+				return memberAccess(tx, channel, auth.project, id, policy, resources, target, previewId);
 			}
 			// Evaluate the same scoped roster and roles the guest sees, inside the write transaction.
 			const view = actor.kind === "guest" ? await managementAccess(tx, channel, actor, auth) : undefined;
@@ -431,7 +526,7 @@ export async function sharingManagement(
 			throw unavailable();
 		});
 		sendJson(res, 200, value);
-		return method === "GET" ? undefined : channel;
+		return method === "GET" || (method === "POST" && action === "access") ? undefined : channel;
 	} catch (error) {
 		if (error instanceof HttpError && error.status === 403)
 			await audit(

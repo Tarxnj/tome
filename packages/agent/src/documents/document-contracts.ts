@@ -42,6 +42,16 @@ export type DocumentKeyPage = Pick<DocumentIdentity, "scope" | "name"> & {
 	readonly after?: string;
 	readonly limit: number;
 };
+/** A scalar field of a stored JSON value. */
+export type DocumentScalar = null | boolean | number | string;
+/** A keyset page with optional key and field intersections. A missing sort field orders as null. */
+export type DocumentSelection = Pick<DocumentIdentity, "scope" | "name"> & {
+	readonly limit: number;
+	readonly keys?: readonly string[];
+	readonly filters: readonly { readonly field: string; readonly values: readonly DocumentScalar[] }[];
+	readonly order?: { readonly field: string; readonly direction: "asc" | "desc" };
+	readonly after?: { readonly key: string; readonly value?: DocumentScalar };
+};
 /** Storage operations for reading an individual snapshot or scanning a collection. */
 export interface DocumentReader {
 	snapshot(
@@ -51,6 +61,8 @@ export interface DocumentReader {
 	scan(query?: DocumentQuery): Promise<readonly StoredDocument[]>;
 	/** Return up to limit current, non-retired records strictly after the given key. */
 	scanPage?(page: DocumentKeyPage): Promise<readonly StoredDocument[]>;
+	/** Return the exact selection or undefined to request a portable query. Never return partial matches. */
+	selectPage?(page: DocumentSelection): Promise<readonly StoredDocument[] | undefined>;
 }
 /** Adds atomic read-modify-write operations to the document reader. */
 export interface DocumentStorage extends DocumentReader {

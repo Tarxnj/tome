@@ -1,4 +1,15 @@
 export default {
+	"Unfinished runs": "Exécutions inachevées",
+	"Pending approvals": "Approbations en attente",
+	"These records don’t show which runs or approvals can resume.":
+		"Les données disponibles ne permettent pas de savoir quelles exécutions ou approbations peuvent reprendre.",
+	"Work can resume when you open this copy. Pending approvals still need your decision.":
+		"Le travail peut reprendre à l’ouverture de cette copie. Les demandes en attente nécessitent toujours votre décision.",
+	"Check external actions before retrying. They may have already run.":
+		"Vérifiez les actions externes avant de les relancer. Elles ont peut-être déjà eu lieu.",
+	"Original master.key verified.": "Fichier master.key d’origine vérifié.",
+	"Imported chats are history only. Runs and pending approvals stay on the original host.":
+		"Les discussions importées contiennent uniquement l’historique. Les exécutions et les approbations en attente restent sur l’hôte d’origine.",
 	"Merge {file} into this workspace, including saved tools and skills.":
 		"Fusionner {file} avec cet espace de travail, y compris les outils et les compétences enregistrés.",
 	"WebDAV folder URL": "URL du dossier WebDAV",
@@ -82,8 +93,8 @@ export default {
 	"Download backup": "Télécharger la sauvegarde",
 	"Download started.": "Téléchargement lancé.",
 	"Export JSON": "Exporter en JSON",
-	"External projects are saved separately. Choose the copy of each project on this computer.":
-		"Les projets externes sont sauvegardés séparément. Choisissez la copie de chaque projet sur cet ordinateur.",
+	"External projects are outside the backup. Choose each project’s copy on this computer.":
+		"La sauvegarde exclut les projets externes. Choisissez la copie de chaque projet sur cet ordinateur.",
 	"External projects to back up separately (": "Projets externes à sauvegarder séparément (",
 	"Find backups": "Trouver les sauvegardes",
 	"Finding backups…": "Recherche des sauvegardes…",
@@ -111,8 +122,8 @@ export default {
 	"Review pending actions and keep the original host off. Stop this host, then open the restored copy with the folder above.":
 		"Vérifiez les tâches en attente. Laissez l’hôte d’origine éteint. Arrêtez cet hôte, puis ouvrez la copie restaurée depuis le dossier ci-dessus.",
 	Revision: "Version",
-	"Save a verified copy of the host database. Back up the master key, attachments and workspace files separately.":
-		"Enregistrez une copie vérifiée de la base de l’hôte. Sauvegardez séparément la clé principale, les pièces jointes et les fichiers de travail.",
+	"Save a verified database copy with run records. Keep master.key, attachments and project files separately.":
+		"Enregistrez une copie vérifiée de la base avec les données d’exécution. Conservez master.key, les pièces jointes et les fichiers des projets séparément.",
 	"Save chats, attachments and files inside tome to another drive every five minutes. Keep the last 48 revisions.":
 		"Enregistrez les discussions, pièces jointes et fichiers internes de tome sur un autre disque toutes les cinq minutes. Les 48 dernières versions sont conservées.",
 	"Save the restored workspace in": "Enregistrer l’espace restauré dans",

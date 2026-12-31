@@ -50,6 +50,13 @@ export function channelPreview(text: string, limit = 280) {
 	return text.slice(0, characters.segment(text).containing(limit)?.index ?? limit);
 }
 
+export function historyExcerpt(text: string) {
+	const limit = 64_000;
+	const lastOmitted = characters.segment(text).containing(text.length - limit - 1);
+	if (!lastOmitted) return text;
+	return `[Earlier messages omitted]\n${text.slice(lastOmitted.index + lastOmitted.segment.length)}`;
+}
+
 export function initialChannelTitle(text: string): string {
 	const oneLine = text.replace(/\s+/g, " ").trim();
 	if (oneLine.length <= 72) return oneLine;

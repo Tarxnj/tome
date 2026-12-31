@@ -16,6 +16,8 @@ export interface TerminalObservation {
 	readonly text: string;
 	readonly skipped: number;
 	readonly reset: boolean;
+	/** The shell exited. Its final bytes may still be available briefly. */
+	readonly closed?: true;
 	readonly columns: number;
 	readonly rows: number;
 	readonly foreground: "shell" | "program" | "unknown";
@@ -33,10 +35,11 @@ Private members are omitted. Public and protected declarations retain their Type
 | `text` | [Source](../../../../../packages/environments/src/node/terminal-observation.ts#L12) |
 | `skipped` | [Source](../../../../../packages/environments/src/node/terminal-observation.ts#L13) |
 | `reset` | [Source](../../../../../packages/environments/src/node/terminal-observation.ts#L14) |
-| `columns` | [Source](../../../../../packages/environments/src/node/terminal-observation.ts#L15) |
-| `rows` | [Source](../../../../../packages/environments/src/node/terminal-observation.ts#L16) |
-| `foreground` | [Source](../../../../../packages/environments/src/node/terminal-observation.ts#L17) |
-| `command` | [Source](../../../../../packages/environments/src/node/terminal-observation.ts#L18) |
+| `closed` | [Source](../../../../../packages/environments/src/node/terminal-observation.ts#L16) |
+| `columns` | [Source](../../../../../packages/environments/src/node/terminal-observation.ts#L17) |
+| `rows` | [Source](../../../../../packages/environments/src/node/terminal-observation.ts#L18) |
+| `foreground` | [Source](../../../../../packages/environments/src/node/terminal-observation.ts#L19) |
+| `command` | [Source](../../../../../packages/environments/src/node/terminal-observation.ts#L20) |
 
 Referenced declarations: [`TerminalReadCursor`](terminal-observation.md#symbol-terminalreadcursor).
 

@@ -64,7 +64,7 @@ Referenced declarations: [`TerminalGrants`](terminal-catalog.md#symbol-terminalg
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/client/terminal-catalog.ts#L91).
+[Source declaration](../../../../../packages/kit/src/client/terminal-catalog.ts#L93).
 
 ```ts
 export interface TerminalDiscovery {
@@ -82,10 +82,10 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `url` | [Source](../../../../../packages/kit/src/client/terminal-catalog.ts#L93) |
-| `headers` | [Source](../../../../../packages/kit/src/client/terminal-catalog.ts#L94) |
-| `signal` | [Source](../../../../../packages/kit/src/client/terminal-catalog.ts#L95) |
-| `send` | [Source](../../../../../packages/kit/src/client/terminal-catalog.ts#L96) |
+| `url` | [Source](../../../../../packages/kit/src/client/terminal-catalog.ts#L95) |
+| `headers` | [Source](../../../../../packages/kit/src/client/terminal-catalog.ts#L96) |
+| `signal` | [Source](../../../../../packages/kit/src/client/terminal-catalog.ts#L97) |
+| `send` | [Source](../../../../../packages/kit/src/client/terminal-catalog.ts#L98) |
 
 ## Symbol `TerminalGrants`
 
@@ -113,7 +113,7 @@ Referenced declarations: [`TerminalExtension`](terminal-extension.md#symbol-term
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/client/terminal-catalog.ts#L100).
+[Source declaration](../../../../../packages/kit/src/client/terminal-catalog.ts#L102).
 
 ```ts
 export declare function discoverTerminals({ url, headers, signal, send, }: TerminalDiscovery): Promise<readonly RemoteTerminal[]>;
@@ -125,7 +125,7 @@ Referenced declarations: [`RemoteTerminal`](terminal-catalog.md#symbol-remoteter
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/client/terminal-catalog.ts#L52).
+[Source declaration](../../../../../packages/kit/src/client/terminal-catalog.ts#L54).
 
 ```ts
 export declare function terminalCatalog<P>(extensions: readonly PublishedTerminal[], allow: (principal: P, name: string) => boolean): PluginHttpRoutes<P>;

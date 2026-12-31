@@ -143,9 +143,13 @@ The host queues notifications in SQLite and retries temporary delivery failures.
 
 ### Reopen while disconnected
 
-After a successful visit in a browser that allows service workers and offline storage, reopen the phone app to see the connection status. The page uses this browser’s language preference for tome, falling back to a supported device language. It pauses automatic retries while hidden. Select **Try again** to check the host immediately. Reconnecting opens the current address after a fresh session check. A revoked device returns to pairing.
+Open tome once while connected. If your browser allows service workers and offline storage, you can reopen it during an outage. The connection screen uses this browser’s tome language and light or dark mode. If the network is up but the host is unavailable, check that the computer is awake and reachable on your private network.
 
-The offline cache holds a public page, script, stylesheet and icon. An update keeps the previous cache until the new phone worker has downloaded and verified all four files. If your browser clears the files while keeping the worker active, reopening the app or pairing page online restores the missing files. The cache excludes your chat history, drafts, uploads, owner token and API responses. A loaded page can still display content while offline. Reopening does not run the agent on your phone. Push permission is optional.
+Under **Open when connected**, keep **This page** to return to the current address or choose **Home**, **Activity**, or **Files**. On one of those pages, its name is already selected. The choice lasts only until you leave or reload the screen. You need a connection to read chats, open files, send messages, or start work. The screen queues nothing.
+
+Select **Try again** to check the host now. Automatic checks pause while the page is hidden and resume when you return. The host checks the current sign-in before the selected page opens. If access has ended, the host asks you to pair again. A page that was already open can still show content during an outage.
+
+The offline cache contains one public page, script, stylesheet, and icon. An update keeps the previous set until all four files match the new build. If your browser clears the cache, open the app or pairing page online to restore it. Chats, drafts, uploads, account credentials, and API responses stay out of this cache. Push permission is optional.
 
 ## Offer tome to another person
 

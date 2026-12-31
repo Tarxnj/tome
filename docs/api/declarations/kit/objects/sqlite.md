@@ -4,6 +4,18 @@
 
 Source: [`packages/kit/src/objects/sqlite.ts`](../../../../../packages/kit/src/objects/sqlite.ts).
 
+## Symbol `SnapshotReader`
+
+Kind: type.
+
+[Source declaration](../../../../../packages/kit/src/objects/sqlite.ts#L65).
+
+```ts
+type SnapshotReader<Principal> = <C extends ObjectContract>(service: SqliteObjectService<Principal, C>, key: Static<NoInfer<C>["key"]>) => Promise<Static<C["view"]>>;
+```
+
+Referenced declarations: [`ObjectContract`](contract.md#symbol-objectcontract), [`SqliteObjectService`](sqlite.md#symbol-sqliteobjectservice).
+
 ## Symbol `SqliteObjectHandlers`
 
 Kind: interface.
@@ -46,14 +58,58 @@ Private members are omitted. Public and protected declarations retain their Type
 
 Referenced declarations: [`MethodInput`](contract.md#symbol-methodinput), [`MethodName`](contract.md#symbol-methodname), [`MethodResult`](contract.md#symbol-methodresult), [`ObjectContext`](service.md#symbol-objectcontext), [`ObjectContract`](contract.md#symbol-objectcontract), [`ObjectMember`](contract.md#symbol-objectmember), [`ObjectReaders`](service.md#symbol-objectreaders), [`ObjectRules`](permissions.md#symbol-objectrules), [`SqliteExecutor`](../sqlite/database.md#symbol-sqliteexecutor).
 
+## Symbol `SqliteObjectService`
+
+Kind: interface.
+
+[Source declaration](../../../../../packages/kit/src/objects/sqlite.ts#L55).
+
+```ts
+export interface SqliteObjectService<Principal, C extends ObjectContract> extends ObjectService<Principal, C> {
+	readonly [readIn]: (database: SqliteDatabase, sql: SqliteExecutor, principal: Principal, key: Static<C["key"]>, signal: AbortSignal) => Promise<Static<C["view"]>>;
+}
+```
+
+### Members
+
+Private members are omitted. Public and protected declarations retain their TypeScript modifiers.
+
+| Member | Declaration |
+| --- | --- |
+| `[readIn]` | [Source](../../../../../packages/kit/src/objects/sqlite.ts#L56) |
+
+Referenced declarations: [`ObjectContract`](contract.md#symbol-objectcontract), [`ObjectService`](service.md#symbol-objectservice), [`SqliteDatabase`](../sqlite/database.md#symbol-sqlitedatabase), [`SqliteExecutor`](../sqlite/database.md#symbol-sqliteexecutor), [`readIn`](sqlite.md#symbol-readin).
+
+## Symbol `readIn`
+
+Kind: value.
+
+[Source declaration](../../../../../packages/kit/src/objects/sqlite.ts#L53).
+
+```ts
+declare const readIn: unique symbol;
+```
+
+## Symbol `readSqliteObjects`
+
+Kind: function.
+
+[Source declaration](../../../../../packages/kit/src/objects/sqlite.ts#L71).
+
+```ts
+export declare function readSqliteObjects<Principal, Result>(db: SqliteDatabase, principal: Principal, signal: AbortSignal, snapshot: (read: SnapshotReader<Principal>) => Promise<Result>): Promise<Result>;
+```
+
+Referenced declarations: [`SnapshotReader`](sqlite.md#symbol-snapshotreader), [`SqliteDatabase`](../sqlite/database.md#symbol-sqlitedatabase).
+
 ## Symbol `sqliteObject`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/objects/sqlite.ts#L54).
+[Source declaration](../../../../../packages/kit/src/objects/sqlite.ts#L96).
 
 ```ts
-export declare function sqliteObject<C extends ObjectContract, Principal, Scope>(contract: C, db: SqliteDatabase, handlers: SqliteObjectHandlers<C, Principal, Scope>): ObjectService<Principal, C>;
+export declare function sqliteObject<C extends ObjectContract, Principal, Scope>(contract: C, db: SqliteDatabase, handlers: SqliteObjectHandlers<C, Principal, Scope>): SqliteObjectService<Principal, C>;
 ```
 
-Referenced declarations: [`ObjectContract`](contract.md#symbol-objectcontract), [`ObjectService`](service.md#symbol-objectservice), [`SqliteDatabase`](../sqlite/database.md#symbol-sqlitedatabase), [`SqliteObjectHandlers`](sqlite.md#symbol-sqliteobjecthandlers).
+Referenced declarations: [`ObjectContract`](contract.md#symbol-objectcontract), [`SqliteDatabase`](../sqlite/database.md#symbol-sqlitedatabase), [`SqliteObjectHandlers`](sqlite.md#symbol-sqliteobjecthandlers), [`SqliteObjectService`](sqlite.md#symbol-sqliteobjectservice).

@@ -378,3 +378,39 @@ it("preserves duplicate values and refuses implicit TEXT conversion of numbers",
 	await dest.restore(save("two", "1", "1"));
 	expect(await dest.export()).toBe(save("1", "1", "two"));
 });
+
+it("preserves another plugin's linked rows when an archive would cascade outside its scope", async () => {
+	const app = await workspace();
+	await app.db.exec("PRAGMA foreign_keys=ON");
+	await app.db.exec(
+		"CREATE TABLE links(owner TEXT, scope TEXT, id TEXT, FOREIGN KEY(scope,id) REFERENCES attachments(scope,id) ON DELETE CASCADE) STRICT",
+	);
+	await app.seed("project");
+	const owned = app.open("project");
+	const saved = await owned.export();
+	const key = pluginScope("editor", "project");
+	const link = pluginScope("board", "external");
+	await app.db.run("INSERT INTO links VALUES(?,?,?)", link, key, "book");
+	const rows = async () => app.db.all("SELECT owner FROM links");
+	await expect(owned.restore(saved, { expected: saved })).rejects.toThrow(/indirect/);
+	expect(await rows()).toEqual([{ owner: link }]);
+	await expect(owned.remove(saved)).rejects.toThrow(/indirect/);
+	expect(await owned.export()).toEqual(saved);
+	expect(await rows()).toEqual([{ owner: link }]);
+	await app.db.run("DELETE FROM links WHERE owner=?", link);
+	await owned.remove(saved);
+	expect(await app.db.get("SELECT id FROM attachments WHERE scope=?", key)).toBeUndefined();
+});
+
+it("rolls back a trigger that writes another scope without rewriting the archived rows", async () => {
+	const app = await workspace();
+	await app.seed("source");
+	const saved = await app.open("source").export();
+	await app.db.exec(
+		"CREATE TRIGGER spill AFTER INSERT ON attachments WHEN NEW.id='book' BEGIN INSERT INTO attachments VALUES ('outside','link',null); END",
+	);
+	await expect(app.open("empty").restore(saved, { from: "source" })).rejects.toThrow(/indirect/);
+	expect(await app.db.all("SELECT scope,id FROM attachments")).toEqual([
+		{ scope: pluginScope("editor", "source"), id: "book" },
+	]);
+});

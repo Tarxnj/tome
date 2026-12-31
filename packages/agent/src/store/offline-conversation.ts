@@ -30,7 +30,7 @@ const copySchema = Type.Object(
 /** Portable archive for a single selected conversation and its ancestors. */
 export type ConversationCopy = Static<typeof copySchema>;
 export type ConversationHistoryOptions = Omit<SessionHistoryOptions<typeof copySchema>, "value" | "validate">;
-export interface ConversationHistory extends Omit<SessionHistory<ConversationCopy>, "append"> {
+export interface ConversationHistory extends Omit<SessionHistory<ConversationCopy>, "append" | "branch"> {
 	save(
 		store: ConversationStore,
 		selected: ConversationId,
@@ -61,7 +61,11 @@ export async function openConversationHistory(
 	db: SqliteDatabase,
 	options: ConversationHistoryOptions,
 ): Promise<ConversationHistory> {
-	const { append, ...history } = await openSessionHistory(db, {
+	const {
+		append,
+		branch: _branch,
+		...history
+	} = await openSessionHistory(db, {
 		...options,
 		value: copySchema,
 		validate: async (copy) => {

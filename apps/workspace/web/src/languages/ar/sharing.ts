@@ -1,4 +1,8 @@
 export default {
+	"Make read-only in this chat": "تعيين القراءة فقط في هذه المحادثة",
+	"Remove this chat’s limit": "إزالة قيد هذه المحادثة",
+	"Existing roles stay in place.": "تبقى الأدوار الحالية كما هي.",
+	"Access changed. Review again before saving.": "تغيّرت صلاحيات الوصول. راجعها مجددًا قبل الحفظ.",
 	"Effective access": "الوصول الفعلي",
 	"Effective access for {name}": "الصلاحيات الفعلية لـ {name}",
 	"Direct access": "وصول مباشر",

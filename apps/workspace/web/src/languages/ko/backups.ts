@@ -1,4 +1,15 @@
 export default {
+	"Unfinished runs": "미완료 실행",
+	"Pending approvals": "승인 대기",
+	"These records don’t show which runs or approvals can resume.":
+		"이 기록만으로는 어떤 실행이나 승인 요청을 재개할 수 있는지 알 수 없습니다.",
+	"Work can resume when you open this copy. Pending approvals still need your decision.":
+		"이 사본을 열면 작업이 재개될 수 있습니다. 대기 중인 승인 요청에는 여전히 결정이 필요합니다.",
+	"Check external actions before retrying. They may have already run.":
+		"외부 작업을 다시 시도하기 전에 확인하세요. 이미 실행되었을 수 있습니다.",
+	"Original master.key verified.": "원본 master.key를 확인했습니다.",
+	"Imported chats are history only. Runs and pending approvals stay on the original host.":
+		"가져온 채팅에는 기록만 포함됩니다. 실행 및 대기 중인 승인 요청은 원래 호스트에 남습니다.",
 	"Merge {file} into this workspace, including saved tools and skills.":
 		"저장된 도구와 스킬을 포함해 {file} 파일을 이 작업 공간에 병합합니다.",
 	"WebDAV folder URL": "WebDAV 폴더 URL",
@@ -81,8 +92,8 @@ export default {
 	"Download backup": "백업 다운로드",
 	"Download started.": "다운로드를 시작했습니다.",
 	"Export JSON": "JSON 내보내기",
-	"External projects are saved separately. Choose the copy of each project on this computer.":
-		"외부 프로젝트는 별도로 저장됩니다. 이 컴퓨터에서 각 프로젝트의 사본을 선택하세요.",
+	"External projects are outside the backup. Choose each project’s copy on this computer.":
+		"외부 프로젝트는 백업에 포함되지 않습니다. 이 컴퓨터에서 각 프로젝트의 사본을 선택하세요.",
 	"External projects to back up separately (": "별도로 백업할 외부 프로젝트(",
 	"Find backups": "백업 찾기",
 	"Finding backups…": "백업 찾는 중…",
@@ -110,8 +121,8 @@ export default {
 	"Review pending actions and keep the original host off. Stop this host, then open the restored copy with the folder above.":
 		"대기 중인 작업을 확인하고 원래 호스트는 꺼 두세요. 이 호스트를 중지한 후 위 폴더에서 복원한 사본을 여세요.",
 	Revision: "버전",
-	"Save a verified copy of the host database. Back up the master key, attachments and workspace files separately.":
-		"검증된 호스트 데이터베이스 사본을 저장합니다. 마스터 키, 첨부 파일, 작업 공간 파일은 따로 백업하세요.",
+	"Save a verified database copy with run records. Keep master.key, attachments and project files separately.":
+		"실행 기록이 포함된 검증된 데이터베이스 사본을 저장합니다. master.key, 첨부 파일, 프로젝트 파일은 별도로 보관하세요.",
 	"Save chats, attachments and files inside tome to another drive every five minutes. Keep the last 48 revisions.":
 		"tome의 채팅, 첨부 파일, 파일을 5분마다 다른 드라이브에 저장하고 최근 48개 버전을 보관합니다.",
 	"Save the restored workspace in": "복원된 작업 공간 저장 위치",

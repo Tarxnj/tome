@@ -39,6 +39,8 @@ Use the memory engine with the memory conversation store, or open the SQLite eng
 
 Use `defineTable("support.tickets", schema)` from `@tome/tables`. Values are JSON validated against the supplied TypeBox schema. A row's key is a string. Table names are part of the stored identity. Put, delete or read several tables through the same `tx.store`. Their row sequences and transcript entry sequences reflect the same commit. To observe several commits in a UI, use the conversation store’s committed observation API.
 
+Use [typed field queries](../packages/tables/README.md#read-a-live-page-across-tables) to filter and page in a read transaction. Give the query a field name for a stored value and a selector for a computed one. Bind the query with `createQueryProjection` to recheck read access in the same snapshot as each page.
+
 The [runnable example](../examples/task-owned-conversation.ts) opens SQLite, stages the supervisor, writes the ticket and conversation, checks the sequences and settles the supervisor.
 
 ## Choose the storage boundary

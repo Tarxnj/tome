@@ -103,10 +103,12 @@ it.skipIf(!posix)(
 			host: "editor",
 			connection: { ...base, authentication: { kind: "password", password: secret } },
 		});
+		vi.stubEnv("DISPLAY", ":99");
 		const launch = await target.prepareTerminal("/srv/editor");
 		const helper = launch.environment.SSH_ASKPASS;
 		if (!helper) throw new Error("Missing password helper");
 		try {
+			expect(launch.environment.DISPLAY).toBe(":99");
 			expect(JSON.stringify(launch)).not.toContain(secret);
 			expect(await readFile(helper, "utf8")).not.toContain(secret);
 			expect(launch.argv).toEqual(
@@ -492,10 +494,15 @@ it.skipIf(!posix && !existsSync(workerPath))(
 			host: "editor",
 			connection: { ...base, authentication: { kind: "password", password: "test only" } },
 		});
+		vi.stubEnv("DISPLAY", undefined);
+		onTestFinished(() => {
+			vi.unstubAllEnvs();
+		});
 		const launch = await target.prepareTerminal("/srv/editor");
 		const client = createConnection(Number(launch.environment.TOME_SSH_ASKPASS_PORT), "127.0.0.1");
 		try {
 			await once(client, "connect");
+			expect(launch.environment.DISPLAY).toBe("tome-ssh");
 			await Promise.all([expectPromptClosed(client, 1500), launch.close()]);
 		} finally {
 			client.destroy();

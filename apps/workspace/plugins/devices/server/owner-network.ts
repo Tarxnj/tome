@@ -2,13 +2,14 @@ import type { LinkedDevices } from "./linked-devices.js";
 import type { AuthManager } from "../../providers/server/auth-manager.js";
 import { Type } from "typebox";
 import type { MachineNetwork } from "@tome/tunnel";
-import { projectAccess, projectPaths } from "../../projects/server/inheritance.js";
+import { localGrants, readableChats, noAccess } from "./machine-grants.js";
+import { ChatExchange, type ChatSync } from "./chat-sync.js";
 import { requestHash } from "../../chat/server/message-receipts.js";
 import {
 	canReadChats,
 	MachineGrantsSchema,
 	SendMessageSchema,
-	type MachineGrants,
+	ChatSyncActionSchema,
 	type MachineStatus,
 	type TranscriptPage,
 } from "@tome/shared";
@@ -33,6 +34,7 @@ const requestId = SendMessageSchema.properties.requestId;
 const run = { action: Type.Literal("run"), content, requestId };
 const reply = { action: Type.Literal("reply"), content, requestId, id };
 const Incoming = Type.Union([
+	ChatExchange,
 	Type.Object({ action: Type.Literal("sign-out"), message: Type.Unknown() }, { additionalProperties: false }),
 	Type.Object({ action: Type.Literal("status") }),
 	Type.Object(browse),
@@ -44,6 +46,10 @@ const Incoming = Type.Union([
 const enrollment = Type.String({ pattern: "^[A-Za-z0-9_-]{43}$" });
 const destination = { machine, accessId: Type.Optional(enrollment) };
 const Outgoing = Type.Union([
+	Type.Object(
+		{ action: Type.Literal("history"), machine, accessId: enrollment, op: ChatSyncActionSchema },
+		{ additionalProperties: false },
+	),
 	Type.Object(
 		{
 			action: Type.Literal("access"),
@@ -61,15 +67,6 @@ const Outgoing = Type.Union([
 	Type.Object({ machine, action: Type.Literal("review"), id }),
 	Type.Object({ ...destination, action: Type.Literal("move"), id, digest: Digest }),
 ]);
-
-const noAccess: MachineGrants = { chats: [], reply: false, run: false, imports: false };
-async function localGrants(db: TomeDb, peer: string) {
-	const stored = await db.sqlite.get<{ grants: string }>(
-		"SELECT grants FROM tome_app_machine_access WHERE access_id=?",
-		peer,
-	);
-	return stored ? parseSchema(MachineGrantsSchema, JSON.parse(stored.grants)) : noAccess;
-}
 
 async function machineMessages(runtime: WorkspaceRuntime, id: string, recent: TranscriptPage, before?: string) {
 	const changed = () => new HttpError(409, "The conversation changed. Return to the latest messages.");
@@ -112,36 +109,26 @@ export async function machineRequest(
 	peer: string,
 	body: unknown,
 	linked?: LinkedDevices,
+	history?: ChatSync,
 ) {
 	const request = parseSchema(Incoming, body);
 	if (request.action === "sign-out") {
 		if (!linked) throw new HttpError(409, "Linked sign-out is unavailable.");
 		return linked.receive(peer, request.message);
 	}
-	const grants = await localGrants(db, peer);
+	if (request.action === "history") {
+		if (!history) throw new HttpError(409, "Chat sync is unavailable.");
+		return history.receive(peer, request);
+	}
+	const grants = await localGrants(db.sqlite, peer);
 	const canRead = canReadChats(grants);
 	const denied = () => new HttpError(403, "This host has not allowed that machine action.");
 	const checksChats = request.action === "read" || request.action === "reply" || request.action === "browse";
-	const paths =
-		checksChats && grants.projects && Object.keys(grants.projects).length ? await projectPaths(db.sqlite) : undefined;
-	let allowed: Set<string> | undefined;
-	function mayRead(id: string, agentId: string) {
-		return projectAccess(grants.projects, paths?.get(agentId), !allowed || allowed.has(id));
-	}
-	if (checksChats) {
-		if (!canRead || (request.action === "reply" && !grants.reply)) throw denied();
-		if (grants.chats !== "all") {
-			allowed = new Set(grants.chats);
-			const created = await db.sqlite.all<{ channel: string; origin: string }>(
-				"SELECT channel,origin FROM tome_app_machine_chats WHERE access_id=?",
-				peer,
-			);
-			for (const row of created) if (row.origin === "run" ? grants.run : grants.imports) allowed.add(row.channel);
-		}
-		if (request.action !== "browse") {
-			const chat = await db.getChannel(request.id);
-			if (chat?.startedBy !== "user" || !mayRead(request.id, chat.agentId)) throw denied();
-		}
+	if (checksChats && (!canRead || (request.action === "reply" && !grants.reply))) throw denied();
+	const mayRead = checksChats ? await readableChats(db.sqlite, peer, grants) : () => false;
+	if (checksChats && request.action !== "browse") {
+		const chat = await db.getChannel(request.id);
+		if (chat?.startedBy !== "user" || !mayRead(request.id, chat.agentId)) throw denied();
 	}
 	async function remember(id: string, origin: "run" | "import") {
 		await db.sqlite.run(
@@ -169,18 +156,21 @@ export async function machineRequest(
 				...visibility,
 			};
 		}
-		case "browse":
+		case "browse": {
+			const offers = grants.reply && history ? await history.offers(peer) : undefined;
 			return {
 				threads: (await runtime.listChannels())
 					.filter((c) => c.startedBy === "user" && mayRead(c.id, c.agentId))
 					.map((c) => ({
 						id: c.id,
+						historyOffer: offers?.get(c.id),
 						title: c.summary || c.opening || "Untitled thread",
 						busy: c.busy || c.waitingApproval,
 						movedTo: c.movedTo,
 						movePending: c.movePending,
 					})),
 			};
+		}
 		case "read": {
 			const detail = await runtime.getChannelDetail(request.id, "page");
 			if (detail?.channel.startedBy !== "user") throw new HttpError(404, "Thread not found.");
@@ -257,16 +247,27 @@ async function inventory(db: TomeDb, network: MachineNetwork): Promise<MachineSt
 		}),
 	);
 }
-export async function ownerRequest(db: TomeDb, runtime: WorkspaceRuntime, network: MachineNetwork, body: unknown) {
+export async function ownerRequest(
+	db: TomeDb,
+	runtime: WorkspaceRuntime,
+	network: MachineNetwork,
+	body: unknown,
+	history?: ChatSync,
+) {
 	try {
 		if (body === undefined)
 			return {
 				machines: await inventory(db, network),
+				history: (await history?.list()) ?? [],
 				pending: await db.sqlite.all(
 					"SELECT channel AS id,machine,digest FROM tome_app_moves WHERE receipt IS NULL",
 				),
 			};
 		const request = parseSchema(Outgoing, body);
+		if (request.action === "history") {
+			if (!history) throw new HttpError(409, "Chat sync is unavailable.");
+			return await history.manage(request.machine, request.accessId, request.op);
+		}
 		let target = request.machine;
 		if (request.action === "access") {
 			const peer = (await network.list()).find((member) => member.id === target);

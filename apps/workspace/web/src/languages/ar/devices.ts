@@ -1,4 +1,25 @@
 export default {
+	"Sync idle chats": "مزامنة المحادثات الخاملة",
+	"Review versions": "مراجعة الإصدارات",
+	"Allow the chat and replies on both computers. Only saved message text syncs. Files, tools and running tasks stay here.":
+		"اسمح بالوصول إلى المحادثة والرد عليها على كلا الجهازين. تتم مزامنة نص الرسائل المحفوظة فقط. تبقى الملفات والأدوات والمهام الجارية هنا.",
+	"Offered chats": "المحادثات المعروضة",
+	"Choose a chat to link": "اختر محادثة لربطها",
+	"Chat copy": "نسخة المحادثة",
+	"New empty chat": "محادثة فارغة جديدة",
+	"Link chats": "ربط المحادثات",
+	"Offer chat": "عرض المحادثة",
+	"Accept this chat on {machine}.": "اقبل هذه المحادثة على {machine}.",
+	"Sync paused. Check access and wait for both chats to be idle.":
+		"توقفت المزامنة مؤقتًا. تحقق من الأذونات وانتظر حتى تنتهي المهام في المحادثتين.",
+	"Both chats changed. Choose which version to continue. Both stay saved.":
+		"تغيرت المحادثتان. اختر الإصدار الذي تريد متابعته. سيبقى الإصداران محفوظين.",
+	"Sync now": "المزامنة الآن",
+	"Stop syncing? Both chats stay saved. This removes the other versions from this computer.":
+		"هل تريد إيقاف المزامنة؟ ستظل المحادثتان محفوظتين. ستُحذف الإصدارات الأخرى من هذا الكمبيوتر.",
+	"Stop syncing": "إيقاف المزامنة",
+	"Earlier version": "إصدار سابق",
+	"Continue this version": "متابعة هذا الإصدار",
 	"No more computers to link.": "لا توجد أجهزة كمبيوتر أخرى لربطها.",
 	"Link sign-outs": "ربط تسجيل الخروج",
 	"Linked to {machine}": "مرتبط بـ {machine}",

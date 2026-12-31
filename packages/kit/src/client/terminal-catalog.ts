@@ -39,6 +39,8 @@ const ListingSchema = Type.Array(
 	{ maxItems: 128 },
 );
 const limit = 65536;
+class TerminalUnavailable extends Error {}
+
 function parse(value: unknown): readonly Listing[] {
 	const parsed = readSchema(ListingSchema, value);
 	if (new Set(parsed.map(({ name }) => name)).size !== parsed.length) throw new Error("Duplicate terminal name.");
@@ -122,7 +124,10 @@ export async function discoverTerminals({
 			if (combined.aborted || response.status !== 200 || response.redirected) {
 				discard(response);
 				combined.throwIfAborted();
-				throw new Error(`Terminal request failed (${response.status}).`);
+				const message = `Terminal request failed (${response.status}).`;
+				if (response.redirected || [401, 403, 404, 410].includes(response.status))
+					throw new TerminalUnavailable(message);
+				throw new Error(message);
 			}
 			return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
 				await readBytes({ body: response.body, signal: combined }, limit),
@@ -135,7 +140,7 @@ export async function discoverTerminals({
 		async function download(signal?: AbortSignal) {
 			const source = await fetchText(`/${item.name}/${item.digest}`, signal);
 			if (item.digest !== fingerprint(item, source))
-				throw new Error("Terminal extension failed its integrity check.");
+				throw new TerminalUnavailable("Terminal extension failed its integrity check.");
 			return source;
 		}
 		return Object.freeze({
@@ -155,17 +160,28 @@ async function start(
 	download: (signal?: AbortSignal) => Promise<string>,
 	options: TerminalOptions,
 ) {
-	let pending: TerminalScreen | undefined;
+	let hostScreen: TerminalScreen | undefined;
 	function request(label: string, run: (signal: AbortSignal) => Promise<void>) {
-		pending = terminalConfirm({
+		if (hostScreen) return;
+		hostScreen = terminalConfirm({
 			title: "Allow action",
 			message: `${item.name} · ${label}`,
 			confirm: "Allow once",
 			cancel: "Cancel",
 			async choose(accepted, signal) {
-				pending = undefined;
+				hostScreen = undefined;
 				if (!accepted) return;
-				await download(signal);
+				try {
+					await download(signal);
+				} catch (error) {
+					if (!(error instanceof TerminalUnavailable)) throw error;
+					hostScreen = {
+						title: "Terminal unavailable",
+						lines: ["Press Ctrl+D to close."],
+						status: error.message,
+					};
+					return;
+				}
 				signal.throwIfAborted();
 				await run(signal);
 			},
@@ -174,7 +190,7 @@ async function start(
 	const submit = grants.submit?.bind(grants);
 	if (item.submit && !submit) throw new Error("Terminal submission needs permission.");
 	const extension: Omit<TerminalExtension, "source"> = {
-		Sandbox: grants.Sandbox,
+		...(grants.Sandbox && { Sandbox: grants.Sandbox }),
 		read: grants.read.bind(grants),
 		...(grants.subscribe && { subscribe: grants.subscribe.bind(grants) }),
 		actions: item.actions.map((id) => {
@@ -198,12 +214,12 @@ async function start(
 	};
 	const source = await download(options.signal);
 	options.signal?.throwIfAborted();
-	const view = bindTerminalExtension({ ...extension, source });
+	const view = await bindTerminalExtension({ ...extension, source });
 	await launchTerminal(
 		{
 			...view,
 			async read(signal, size) {
-				return pending ?? view.read(signal, size);
+				return hostScreen ?? view.read(signal, size);
 			},
 		},
 		options,

@@ -338,3 +338,87 @@ it("keeps plugin sockets and headers under local owner access and closes retired
 		await dispose();
 	}
 });
+
+it("keeps dependent services together when one registration fails and reports the running revisions", async () => {
+	const labels = defineRegistry("labels", {
+		version: 2,
+		parse(value: unknown) {
+			if (typeof value !== "string") throw new TypeError("Missing label");
+			return value;
+		},
+	});
+	const source = (version: string) =>
+		definePlugin({
+			name: "source",
+			version,
+			reload: "live",
+			start: () => ({ registries: [labels.item("title", version)] }),
+		});
+	const reader = (version: string, reject = false) =>
+		definePlugin({
+			name: "reader",
+			version,
+			reload: "live",
+			requires: ["source"],
+			start({ objects }) {
+				if (!objects) throw new Error("Missing host.");
+				const report = objects.registryReport(labels, {
+					consumer: "reader",
+					required: [{ plugin: "source", id: "title" }],
+				});
+				return {
+					registries: [
+						labels.computed("subtitle", () => {
+							if (reject) throw new Error("private");
+							return version;
+						}),
+					],
+					handle({ url, res }) {
+						if (url.pathname !== "/api/labels") return false;
+						res.end(JSON.stringify(report.getSnapshot().items.map((item) => item.value)));
+						return true;
+					},
+				};
+			},
+		});
+	const clock = (version: string) =>
+		definePlugin({
+			name: "clock",
+			version,
+			reload: "live",
+			start: () => ({
+				handle({ url, res }) {
+					if (url.pathname !== "/api/clock") return false;
+					res.end(version);
+					return true;
+				},
+			}),
+		});
+	const { host, request, dispose } = await createTestHost({ appExtensions: [source("1"), reader("1"), clock("1")] });
+	try {
+		await expect(host.reloadApp([source("2"), reader("2", true), clock("2")])).rejects.toMatchObject({
+			updated: ["clock"],
+			failed: [
+				{
+					plugins: ["source", "reader"],
+					cause: {
+						diagnostic: { kind: "registration", plugin: "reader", revision: 2, version: 2, id: "subtitle" },
+					},
+				},
+			],
+		});
+		expect(await (await request("/api/clock")).text()).toBe("2");
+		expect(await (await request("/api/labels")).json()).toEqual(["1", "1"]);
+		expect(await (await request("/api/app-services")).json()).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ name: "source", revision: 1 }),
+				expect.objectContaining({ name: "reader", revision: 1 }),
+				expect.objectContaining({ name: "clock", revision: 2 }),
+			]),
+		);
+		await host.reloadApp([source("2"), reader("2")]);
+		expect(await (await request("/api/labels")).json()).toEqual(["2", "2"]);
+	} finally {
+		await dispose();
+	}
+});

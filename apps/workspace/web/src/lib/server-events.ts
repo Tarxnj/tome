@@ -193,6 +193,10 @@ export function startEventSocket(queryClient: QueryClient, onReconnecting: (pend
 			case "queue.updated":
 				refreshTranscript(event.channelId, true);
 				break;
+			case "channel.synced":
+				refreshTranscript(event.channelId, true);
+				refreshSnapshot(["owner-machines"]);
+				break;
 			case "channel.updated": {
 				if (!event.channel.busy) void queryClient.invalidateQueries({ queryKey: ["chat-files"] });
 				updateBootstrap((prev) => {

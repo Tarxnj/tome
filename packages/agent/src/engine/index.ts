@@ -1,5 +1,6 @@
 export { InProcessEngine, type InProcessEngineOptions } from "./in-process-engine.ts";
 export {
+	checkpointWarning,
 	defineCheckpointTask,
 	defineEngineFactory,
 	nextScheduleRun,
@@ -12,6 +13,7 @@ export {
 	type CheckpointTaskDefinition,
 	type CheckpointTaskWake,
 	type CheckpointTransition,
+	type CheckpointWarning,
 	type CompiledCheckpointTask,
 	type CreateScheduleOptions,
 	type EngineFactory,

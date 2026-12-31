@@ -49,6 +49,25 @@ async function setup() {
 	return { directory, start, stop, service, enable, connection, passphrase };
 }
 
+async function projectAndAttachment(app: TomeServerInstance, directory: string, channelId: string) {
+	const external = join(directory, "outside");
+	const mapped = join(directory, "reconnected");
+	await mkdir(mapped);
+	await app.db.updateSettings({ defaultWorkspaceDir: external });
+	const media = Buffer.alloc(400000, 87);
+	const path = join(app.db.attachmentsDir, "book.bin");
+	await writeFile(path, media);
+	const file = await app.db.createAttachment({
+		channelId,
+		filename: "book.bin",
+		mimeType: "application/octet-stream",
+		sizeBytes: media.length,
+		modality: "document",
+		diskPath: path,
+	});
+	return { media, file, external, mapped };
+}
+
 it.each(["original", "reset"])(
 	"recovers encrypted media, chat history and credential mode %s with the original machine offline",
 	async (mode) => {
@@ -57,17 +76,7 @@ it.each(["original", "reset"])(
 		const { app, request, remote } = await start(origin);
 		const chat = await app.runtime.createChannel({ agentId: "agent-tome" });
 		await app.db.sqlite.run("UPDATE tome_app_channels SET name=? WHERE id=?", "A private draft", chat.id);
-		const media = Buffer.alloc(400000, 87);
-		const path = join(app.db.attachmentsDir, "book.bin");
-		await writeFile(path, media);
-		const file = await app.db.createAttachment({
-			channelId: chat.id,
-			filename: "book.bin",
-			mimeType: "application/octet-stream",
-			sizeBytes: media.length,
-			modality: "document",
-			diskPath: path,
-		});
+		const { media, file, external, mapped } = await projectAndAttachment(app, directory, chat.id);
 		expect((await request("ai/api-key", { provider: "anthropic", apiKey: "sk-ant-offline-example" })).ok).toBe(true);
 		const master = await readFile(join(origin, "master.key"));
 		const box = new SecretBox(origin);
@@ -110,7 +119,11 @@ it.each(["original", "reset"])(
 		const review = { connection, passphrase, revision: 3, action: "review" };
 		expect((await recover({ ...review, passphrase: `${passphrase} wrong` })).status).toBe(400);
 		const item = await (await recover(review)).json();
-		expect(item).toMatchObject({ receipt: expect.stringMatching(/^[0-9a-f]{64}$/), projectFolders: [] });
+		expect(item).toMatchObject({
+			receipt: expect.stringMatching(/^[0-9a-f]{64}$/),
+			projectFolders: [external],
+			work: { kind: "execution", unfinishedRuns: 0, pendingApprovals: 0 },
+		});
 		const keyDirectory = join(directory, "keys");
 		await mkdir(keyDirectory);
 		const credentials = mode === "reset" ? { mode } : { mode, keyDirectory };
@@ -120,7 +133,7 @@ it.each(["original", "reset"])(
 			parent: directory,
 			credentials,
 			sourceStopped: true,
-			projects: {},
+			projects: { [external]: mapped },
 			receipt: item.receipt,
 		};
 		expect((await recover({ ...body, receipt: "0".repeat(64) })).status).toBe(400);
@@ -136,6 +149,7 @@ it.each(["original", "reset"])(
 		expect(await restored.json()).toEqual({ directory: target });
 		expect((await recover(body)).status).toBe(400);
 		const { app: copy, request: read } = await start(target);
+		expect((await copy.db.getSettings()).defaultWorkspaceDir).toBe(mapped);
 		expect((await copy.db.getChannel(chat.id))?.name).toBe("A private draft");
 		const bots = await copy.db.sqlite.all("SELECT name,paused FROM tome_app_discord_bots");
 		expect(bots).toEqual(mode === "original" ? [{ name: "Test", paused: 1 }] : []);
@@ -153,6 +167,15 @@ it.each(["original", "reset"])(
 		);
 		expect((await readFile(join(target, "master.key"))).equals(master)).toBe(mode === "original");
 		expect(await (await read("backups/remote")).json()).toMatchObject({ enabled: false });
+		if (mode === "original") {
+			await copy.auth.removeConnection("anthropic");
+			await stop(copy);
+			const reopened = await start(target);
+			const signedOut = (await (await reopened.request("bootstrap")).json()).catalogue;
+			expect(
+				signedOut.connections.some((c: { id: string; ready: boolean }) => c.id === "anthropic" && c.ready),
+			).toBe(false);
+		}
 	},
 	60000,
 );
@@ -322,6 +345,8 @@ it.skipIf(process.platform === "win32")(
 		const connection = { destination: { kind: "ssh", directory: remoteFolder, machine: "unknown" } };
 		expect((await first.remote({ ...enable, connection })).status).toBe(400);
 		connection.destination.machine = "registered-host";
+		const chat = await first.app.runtime.createChannel({ agentId: "agent-tome" });
+		const { media, file, external, mapped } = await projectAndAttachment(first.app, directory, chat.id);
 		await writeFile(join(origin, "workspaces", "default", "document.md"), "# Overview");
 		expect(await (await first.remote({ ...enable, connection })).json()).toMatchObject({
 			enabled: true,
@@ -331,18 +356,23 @@ it.skipIf(process.platform === "win32")(
 		await rm(origin, { recursive: true });
 		const second = await start(join(directory, "empty"));
 		const source = { connection, passphrase, revision: 1 };
-		const { receipt } = await (await second.recover({ ...source, action: "review" })).json();
+		const { receipt, projectFolders, work } = await (await second.recover({ ...source, action: "review" })).json();
 		expect(receipt).toMatch(/^[a-f0-9]{64}$/);
+		expect(projectFolders).toEqual([external]);
+		expect(work).toEqual({ kind: "execution", unfinishedRuns: 0, pendingApprovals: 0 });
 		const result = await second.recover({
 			...source,
 			action: "restore",
 			receipt,
 			sourceStopped: true,
 			parent: directory,
-			projects: {},
+			projects: { [external]: mapped },
 			credentials: { mode: "reset" },
 		});
 		expect(result.status).toBe(201);
+		const copy = await start(join(directory, "tome-restored-1"));
+		expect((await copy.app.db.getSettings()).defaultWorkspaceDir).toBe(mapped);
+		expect(Buffer.from(await (await copy.request(`attachments/${file.id}`)).arrayBuffer()).equals(media)).toBe(true);
 		expect(await readFile(join(directory, "tome-restored-1", "workspaces", "default", "document.md"), "utf8")).toBe(
 			"# Overview",
 		);

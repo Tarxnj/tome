@@ -19,11 +19,27 @@ export const AgentWorkSchema = Type.Union([
 	Type.Array(Type.String({ minLength: 1, maxLength: 128 }), { maxItems: 256, uniqueItems: true }),
 ]);
 export type AgentWork = Static<typeof AgentWorkSchema>;
+const machinePermission = Type.Object(
+	{ all: Type.Boolean(), adminsOnly: Type.Boolean(), projects: Type.Optional(ProjectAccessSchema) },
+	{ additionalProperties: false },
+);
+export const MachineAccessSchema = Type.Object(
+	{ read: machinePermission, upload: machinePermission, write: machinePermission, terminal: machinePermission },
+	{ additionalProperties: false },
+);
+export type MachineAccess = Static<typeof MachineAccessSchema>;
+export const defaultMachineAccess: MachineAccess = {
+	read: { all: true, adminsOnly: false },
+	upload: { all: true, adminsOnly: false },
+	write: { all: false, adminsOnly: false },
+	terminal: { all: true, adminsOnly: false },
+};
 export const MachineWorkSchema = Type.Object(
 	{
 		machine: Type.String({ minLength: 1 }),
 		projects: Type.Optional(ProjectAccessSchema),
 		agents: AgentWorkSchema,
+		access: Type.Optional(MachineAccessSchema),
 		revision: Type.Integer({ minimum: 0 }),
 	},
 	{ additionalProperties: false },

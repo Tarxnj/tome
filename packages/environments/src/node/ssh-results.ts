@@ -20,8 +20,8 @@ import {
 } from "../execution-env.ts";
 
 type Operations = ExecutionEnv & BinaryReader & DirReader & FileSearch & TextLineReader;
-export type SshMethod = Exclude<keyof Operations, "id" | "cwd"> | "stop" | "backup";
-export type FileMethod = Exclude<SshMethod, "backup" | "stop" | "close" | "cleanup" | "exec">;
+export type SshMethod = Exclude<keyof Operations, "id" | "cwd"> | "stop" | "backup" | "terminal";
+export type FileMethod = Exclude<SshMethod, "terminal" | "backup" | "stop" | "close" | "cleanup" | "exec">;
 export type OpenMethod = Extract<FileMethod, `open${string}`>;
 type FileValues = {
 	[M in FileMethod]: M extends OpenMethod
@@ -49,7 +49,9 @@ function isInfo(value: unknown): value is FileInfo {
 		isEntry(value) &&
 		typeof value.name === "string" &&
 		isCount(value.size) &&
-		Number.isFinite(value.mtimeMs)
+		Number.isFinite(value.mtimeMs) &&
+		(value.replaceRevision === undefined ||
+			(typeof value.replaceRevision === "string" && /^[0-9a-f]{64}$/.test(value.replaceRevision)))
 	);
 }
 
@@ -81,6 +83,7 @@ const fileValues: { [K in FileMethod]: (value: unknown, id: number) => value is 
 	readBinaryFile: isBytes,
 	read: isBytes,
 	createFile: (value) => typeof value === "boolean",
+	replaceFile: (value) => typeof value === "boolean",
 	writeFile: isEmpty,
 	appendFile: isEmpty,
 	truncateFile: isEmpty,
@@ -136,6 +139,7 @@ export function isSshMethod(op: unknown): op is SshMethod {
 			op === "cleanup" ||
 			op === "close" ||
 			op === "stop" ||
+			op === "terminal" ||
 			op === "backup")
 	);
 }

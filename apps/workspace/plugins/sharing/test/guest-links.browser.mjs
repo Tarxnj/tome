@@ -154,6 +154,7 @@ setInterval(()=>{},1000);`,
 		const maya = owner.getByRole("button", { name: /^Permissions for Maya\b/ });
 		await maya.press("Enter");
 		await owner.getByLabel("Role for Maya").selectOption("collaborator");
+		await button(owner.getByRole("region", { name: "Effective access for Maya" }), "Save changes").click();
 		const draft = guest.getByLabel("Shared message", { exact: true });
 		await draft.fill("Review this example");
 		await guest.route(

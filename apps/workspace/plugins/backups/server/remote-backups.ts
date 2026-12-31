@@ -23,7 +23,7 @@ import type { TomeDb } from "../../../src/storage/database.js";
 import { readWorkspaceKey } from "../../../src/storage/workspace-key.js";
 import { SecretBox } from "../../../src/security.js";
 import { systemErrorCode } from "../../../src/system-error.js";
-import { recoverySnapshot, persistBackupOptions } from "./continuous.js";
+import { recoverySnapshot, persistBackupOptions, type SnapshotDetails } from "./continuous.js";
 import { useBackupStore } from "./remote-destination.js";
 
 const preferencesSchema = Type.Object(
@@ -148,7 +148,7 @@ export async function remoteBackups(db: TomeDb, options?: { checkIntervalMs?: nu
 					return;
 				}
 				if (action.action === "enable") await persist(preference);
-				const projectFolders: string[] = [];
+				const details: SnapshotDetails = {};
 				const schedule = currentSetup.schedule;
 				const info = await writeRemoteReplica({
 					store,
@@ -156,7 +156,7 @@ export async function remoteBackups(db: TomeDb, options?: { checkIntervalMs?: nu
 					writer: preference.writer,
 					origin: db.dataDir,
 					stagingDirectory: db.backupsDir,
-					files: recoverySnapshot(db, projectFolders, db.backupsDir),
+					files: recoverySnapshot(db, details, db.backupsDir),
 					signal,
 				});
 				await checkRecoverySettings(store, signal, settings);
@@ -191,7 +191,7 @@ export async function remoteBackups(db: TomeDb, options?: { checkIntervalMs?: nu
 					revision: info.revision,
 					createdAt: info.createdAt,
 					bytesSent: info.bytesSent,
-					projectFolders,
+					...details,
 					...(current.revision === info.revision && current.verifiedAt && { verifiedAt: current.verifiedAt }),
 				};
 				due = now() + schedule.intervalMinutes * 60000;

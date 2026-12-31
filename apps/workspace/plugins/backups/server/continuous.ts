@@ -14,7 +14,7 @@ import { readStableFile } from "@tome/kit/files";
 import { systemErrorCode } from "../../../src/system-error.js";
 import { worktreeLinks } from "./restore-worktrees.js";
 import { replicaFolder } from "./restore.js";
-import { portableEntries, verifyPortablePaths } from "./workspace-copy.js";
+import { portableEntries, inspectSnapshot } from "./workspace-copy.js";
 
 const settings = Type.Object({
 	writer: Type.String({ minLength: 1 }),
@@ -68,13 +68,15 @@ async function* entries(root: string, path: string, optional = false): AsyncGene
 		throw new Error(changedFile);
 }
 
-export async function* recoverySnapshot(db: TomeDb, projectFolders: string[], directory: string) {
+export type SnapshotDetails = Pick<RecoveryStatus, "projectFolders" | "work">;
+export async function* recoverySnapshot(db: TomeDb, details: SnapshotDetails, directory: string) {
 	const temp = await mkdtemp(join(db.backupsDir, ".snapshot-"));
 	try {
 		const source = join(temp, "tome.sqlite");
 		await backupNodeSqliteDatabase(db.sqlite, source, { verifyIntegrity: true });
-		projectFolders.push(...verifyPortablePaths(source, db.dataDir));
-		if (projectFolders.some((path) => isPathInside(directory, path) || isPathInside(path, directory)))
+		const snapshot = inspectSnapshot(source, db.dataDir);
+		Object.assign(details, snapshot);
+		if (snapshot.projectFolders.some((path) => isPathInside(directory, path) || isPathInside(path, directory)))
 			throw new Error("Choose a backup folder outside your projects.");
 		yield { path: "tome.sqlite", source };
 		const links = worktreeLinks(db.dataDir, db.dataDir);
@@ -108,15 +110,15 @@ async function save(db: TomeDb, location: string, writer: string, initialize = f
 	const destination = { directory, key: readWorkspaceKey(db.dataDir), writer };
 	const head = await readReplica(destination);
 	if (!initialize && !head) throw new Error("Reconnect the original backup drive before saving.");
-	const projectFolders: string[] = [];
+	const details: SnapshotDetails = {};
 	const { revision, createdAt, bytesSent } = await writeReplica({
 		...destination,
 		origin: db.dataDir,
 		after: head?.revision ?? 0,
-		files: recoverySnapshot(db, projectFolders, directory),
+		files: recoverySnapshot(db, details, directory),
 	});
 	await pruneReplicas({ ...destination, keep: 48 });
-	return { directory: root, revision, createdAt, bytesSent, projectFolders };
+	return { directory: root, revision, createdAt, bytesSent, ...details };
 }
 
 export async function continuousBackups(db: TomeDb, intervalMs = 5 * 60 * 1000) {

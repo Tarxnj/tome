@@ -38,7 +38,9 @@ export function visibleThinking(content: AssistantMessage["content"]): string {
 		.join("\n");
 }
 
-const ImportedTurns = Type.Array(Type.Pick(TranscriptMessageSchema, ["role", "content", "createdAt", "attachments"]));
+export const ImportedTurns = Type.Array(
+	Type.Pick(TranscriptMessageSchema, ["role", "content", "createdAt", "attachments"]),
+);
 const { guest: Guest, attachments: Attachments } = TranscriptMessageSchema.properties;
 
 const ScriptStep = Type.Object({
@@ -133,6 +135,18 @@ export async function buildTranscript(
 			ordered.push(...page.items);
 		}
 	}
+	// A chosen remote continuation starts a fresh visible history. Older forks still stop at their own boundary.
+	const choice = ordered.findIndex(
+		(entry) =>
+			entry.kind === "workspace.user" &&
+			entry.head === entry.id &&
+			isRecord(entry.data) &&
+			entry.data.synced === true,
+	);
+	if (choice >= 0) {
+		ordered.length = choice + 1;
+		earlierThrough = undefined;
+	}
 	ordered.reverse();
 	const legacy: { target: TranscriptToolCall; call: LegacyApprovalCall }[] = [];
 	const messages: TranscriptMessage[] = [];
@@ -195,6 +209,9 @@ export async function buildTranscript(
 				...(attachments ? { attachments } : {}),
 				...(mentions && { mentions }),
 				...(typeof data.templateRevision === "string" && { templateRevision: data.templateRevision }),
+				...((data.templateExtras === "include" || data.templateExtras === "omit") && {
+					templateExtras: data.templateExtras,
+				}),
 				...(typeof data.renderedPrompt === "string" && { renderedPrompt: data.renderedPrompt }),
 				createdAt,
 			});

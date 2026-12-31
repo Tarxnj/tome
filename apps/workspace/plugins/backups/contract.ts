@@ -1,5 +1,17 @@
 import { type Static, Type } from "typebox";
 
+const count = Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
+const SnapshotWorkSchema = Type.Union([
+	Type.Object({
+		kind: Type.Literal("execution"),
+		unfinishedRuns: count,
+		pendingApprovals: count,
+		pendingTools: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 128 }), { maxItems: 3 })),
+	}),
+	Type.Object({ kind: Type.Literal("unknown") }),
+]);
+export type SnapshotWork = Static<typeof SnapshotWorkSchema>;
+
 export const RecoveryActionSchema = Type.Union([
 	Type.Object(
 		{ action: Type.Literal("enable"), directory: Type.String({ minLength: 1, maxLength: 4096 }) },
@@ -26,6 +38,7 @@ export const RecoveryStatusSchema = Type.Object({
 	createdAt: Type.Optional(Type.Integer()),
 	bytesSent: Type.Optional(Type.Integer()),
 	projectFolders: Type.Optional(Type.Array(Type.String())),
+	work: Type.Optional(SnapshotWorkSchema),
 });
 export type RecoveryStatus = Static<typeof RecoveryStatusSchema>;
 
@@ -53,6 +66,7 @@ export const RestoreHistorySchema = Type.Object({ revisions: Type.Array(revision
 export const RestoreReviewSchema = Type.Object({
 	createdAt: Type.Integer(),
 	projectFolders: Type.Array(Type.String()),
+	work: Type.Optional(SnapshotWorkSchema),
 	receipt,
 });
 export const RestoreResultSchema = Type.Object({ directory: path });
@@ -128,6 +142,7 @@ export const RemoteBackupStatusSchema = Type.Object({
 	bytesSent: Type.Optional(Type.Integer()),
 	verifiedAt: Type.Optional(Type.Integer()),
 	projectFolders: Type.Optional(Type.Array(Type.String())),
+	work: Type.Optional(SnapshotWorkSchema),
 });
 export type RemoteBackupStatus = Static<typeof RemoteBackupStatusSchema>;
 const remoteSource = { connection: RemoteBackupConnectionSchema };

@@ -24,6 +24,12 @@ export default {
 	"Compare resolves both revisions to commits. The selected commits stay pinned when branches move.":
 		"La comparación identifica los commits de ambas revisiones. Los commits quedan fijados aunque las ramas cambien.",
 	"Compared files": "Archivos comparados",
+	"Suggested location": "Ubicación sugerida",
+	"Choose a matching location": "Elige una ubicación que coincida",
+	"Move thread": "Mover hilo",
+	"Original patch": "Parche original",
+	"Moved to {file}": "Trasladado a {file}",
+	"Open current thread": "Abrir hilo actual",
 	"File review": "Revisión del archivo",
 	"Head revision": "Revisión de destino",
 	"Through line": "Hasta la línea",
@@ -96,13 +102,24 @@ export default {
 	"Confirm discard": "Confirmar descarte",
 	"Connect to a remote service from this computer. Closing the host ends the connection.":
 		"Conecta a un servicio remoto desde este ordenador. La conexión termina al cerrar el host.",
+	"Disconnected. Reconnecting…": "Sin conexión. Reconectando…",
+	"Terminal ended": "Terminal cerrada",
+	"Terminal access revoked": "Acceso a la terminal revocado",
+	"Choose a terminal": "Elige una terminal",
 	"Connecting shell…": "Conectando al intérprete…",
 	"Connecting to browser…": "Conectando al navegador…",
-	"Controls new agent work through tome SSH. Owners keep direct access. Shell commands can reach anything the SSH account can access.":
-		"Controla las nuevas tareas de agentes mediante SSH de tome. Los propietarios conservan acceso directo. Los comandos pueden acceder a todo lo que permita la cuenta SSH.",
+	"Controls agent work through SSH. Shell commands can reach anything the SSH account can access.":
+		"Controla el trabajo de los agentes por SSH. Los comandos tienen el mismo acceso que la cuenta SSH.",
+	"Files and terminal": "Archivos y terminal",
+	"Editing requires file access. A terminal can reach anything the SSH account can access.":
+		"Para editar se necesita acceso a los archivos. El terminal tiene el mismo acceso que la cuenta SSH.",
+	"Administrators only": "Solo administradores",
+	"Save SSH access": "Guardar acceso SSH",
 	"Copy patch": "Copiar parche",
 	"Copy written content": "Copiar contenido escrito",
 	"Could not display a browser frame.": "No se pudo mostrar una imagen del navegador.",
+	"Could not confirm the remote save. Check the file before retrying.":
+		"No se pudo confirmar el guardado remoto. Revisa el archivo antes de volver a intentarlo.",
 	"Could not load activity.": "No se pudo cargar la actividad.",
 	"Could not open the app.": "No se pudo abrir la app.",
 	"Could not reach the preview. Retrying…": "No se pudo conectar con la vista previa. Reintentando…",

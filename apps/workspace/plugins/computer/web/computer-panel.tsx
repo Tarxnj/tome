@@ -158,7 +158,14 @@ export function ComputerPanel({ agent, tab, channelId }: { channelId: string; ag
 			)}
 			<div className="min-h-0 flex-1 overflow-hidden">
 				{tab === "screen" && <LiveScreenPane agentId={agent.id} onTakeControl={toggleControl} status={status} />}
-				{tab === "terminal" && <LiveTerminalPane channelId={channelId} agentId={agent.id} />}
+				{tab === "terminal" && (
+					<LiveTerminalPane
+						key={channelId}
+						channelId={channelId}
+						agentId={agent.id}
+						remote={!!agent.projectMachine}
+					/>
+				)}
 				{tab === "files" && <WorkspaceFilesPane channelId={channelId} agentId={agent.id} />}
 				{tab === "activity" && <ActivityLogPane agentId={agent.id} />}
 			</div>

@@ -312,6 +312,7 @@ it("keeps guest access scoped to authorized discussions through retries, role ch
 		await expect(cancelled.response).rejects.toMatchObject({ name: "AbortError" });
 		const revoked = await follow(fileTag);
 		expect((await owner(member, "DELETE")).ok).toBe(true);
+		expect((await owner(member, "DELETE")).status).toBe(404);
 		expect((await revoked.response).status).toBe(401);
 		expect((await read(fileTag)).status).toBe(401);
 		expect((await download(report.id)).status).toBe(404);

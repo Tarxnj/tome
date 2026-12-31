@@ -1,3 +1,4 @@
+import { LinkedChat, SyncChats } from "./sync-chats";
 import { useLabels } from "@/lib/language";
 import { MachineThreadSchema, MachineReceiptSchema, type MachineReceipt } from "@tome/shared";
 import { Type } from "typebox";
@@ -102,8 +103,16 @@ export function OwnerMachines() {
 				{t("Reconnect to machine group")}
 			</Button>
 		);
+	const detached = (directory.data.history ?? [])
+		.filter((link) => !machines.some((m) => m.accessId === link.accessId))
+		.map((link) => <LinkedChat key={link.id} link={link} online={false} />);
 	if (!machines.length)
-		return <p className="mt-2 text-xs text-muted-foreground">{t("No other computers enrolled in this group.")}</p>;
+		return (
+			<>
+				<p className="mt-2 text-xs text-muted-foreground">{t("No other computers enrolled in this group.")}</p>
+				{detached}
+			</>
+		);
 	const chat = thread && machine?.online && machine.read && !detail.error ? detail.data : undefined;
 	const canRun = thread
 		? !!chat && !chat.movedTo && machine?.reply
@@ -150,6 +159,7 @@ export function OwnerMachines() {
 					</button>
 				))}
 			</div>
+			{detached}
 			{machine && <MachineAccess key={machine.accessId} machine={machine} />}
 			<div className="space-y-2 rounded-xl bg-muted/40 p-3">
 				<div className="grid gap-2 sm:grid-cols-2">
@@ -265,6 +275,14 @@ export function OwnerMachines() {
 					</p>
 				)}
 			</div>
+			{machine && directory.data.history && (
+				<SyncChats
+					key={machine.accessId}
+					machine={machine}
+					links={directory.data.history}
+					threads={machine.online && machine.read && !tasks.error ? (tasks.data?.threads ?? []) : []}
+				/>
+			)}
 			{machine?.imports && (
 				<MoveThread key={machine.accessId} destination={machine} pending={directory.data.pending} opened={opened} />
 			)}

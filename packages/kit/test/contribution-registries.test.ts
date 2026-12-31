@@ -254,7 +254,163 @@ it("checks producer version and source contracts before publishing a registry", 
 		start: () => ({ registries: [{ registry: "text", id: "save", version: 1, source: JSON.parse("{}") }] }),
 	});
 	const host = new PluginHost([feature]);
-	await expect(host.start()).rejects.toThrow(/registry source/);
+	await expect(host.start()).rejects.toMatchObject({
+		message: expect.stringMatching(/registry source/),
+		diagnostic: { kind: "registration", reason: "source", plugin: "menu", registry: "text", id: "save", version: 1 },
+	});
 	expect(host.snapshot()).toEqual([]);
+	await host.close();
+});
+
+it("keeps independent entries available and identifies failed conversions without leaking values", async () => {
+	const previous = defineRegistry("labels", { version: 1, parse: text });
+	const future = defineRegistry("labels", { version: 3, parse: text });
+	const convert = vi.fn((value: unknown) => {
+		if (value === "private") throw new Error(`secret from ${value}`);
+		return text(value);
+	});
+	const labels = defineRegistry("labels", { version: 2, parse: text, adapters: { 1: convert } });
+	const title = memoryState("private");
+	const edit = definePlugin({
+		name: "editor",
+		version: "1",
+		reload: "live",
+		start: () => ({ registries: [previous.source("edit", title), future.item("copy", "secret")] }),
+	});
+	const host = new PluginHost([
+		edit,
+		definePlugin({ name: "reader", version: "1", start: () => ({ registries: [previous.item("read", "Read")] }) }),
+		definePlugin({ name: "writer", version: "1", start: () => ({ registries: [labels.item("write", "Write")] }) }),
+	]);
+	await host.start();
+	const report = host.registryReport(labels, { consumer: "menu" });
+	const stop = report.subscribe(() => {});
+	try {
+		const initial = report.getSnapshot();
+		expect(initial.items.map((item) => item.value)).toEqual(["Read", "Write"]);
+		const source = { plugin: "editor", revision: 1, consumer: "menu", registry: "labels", readerVersion: 2 };
+		expect(initial.diagnostics).toEqual([
+			{ ...source, id: "edit", version: 1, kind: "conversion" },
+			{ ...source, id: "copy", version: 3, kind: "unsupported" },
+		]);
+		expect(report.getSnapshot()).toBe(initial);
+		expect(convert).toHaveBeenCalledTimes(2);
+		const missing = defineRegistry("missing", { version: 1, parse: text });
+		expect(host.registryReport(missing, { consumer: "menu" }).getSnapshot()).toEqual({ items: [], diagnostics: [] });
+		expect(() =>
+			host.registryReport(labels, {
+				consumer: "menu",
+				required: [
+					{ plugin: "editor", id: "edit" },
+					{ plugin: "writer", id: "edit" },
+				],
+			}),
+		).toThrow(/Duplicate registry dependency/);
+		const required = host.registryReport(labels, { consumer: "menu", required: [{ plugin: "editor", id: "edit" }] });
+		expect(() => required.getSnapshot()).toThrow(
+			expect.objectContaining({
+				diagnostic: initial.diagnostics[0],
+				message: expect.stringMatching(/labels\/edit.*version 1.*editor.*menu.*version 2/),
+			}),
+		);
+		title.set("Edit");
+		expect(report.getSnapshot().diagnostics).toEqual([initial.diagnostics[1]]);
+		expect(convert).toHaveBeenCalledTimes(4);
+		const old = report.getSnapshot().items[0];
+		await host.reload({ ...edit, version: "2", start: () => ({ registries: [labels.item("copy", "Copy")] }) });
+		await expect(old?.invoke(text)).rejects.toBeInstanceOf(RegistryUnavailable);
+		expect(report.getSnapshot().items.map((item) => item.value)).toEqual(["Copy", "Read", "Write"]);
+		expect(report.getSnapshot().diagnostics).toEqual([]);
+		expect(convert).toHaveBeenCalledTimes(4);
+		title.set("retired");
+		expect(report.getSnapshot().diagnostics).toEqual([]);
+	} finally {
+		stop();
+		await host.close();
+	}
+});
+
+it("rejects a missing or failed required provider and observes recovery of computed values", async () => {
+	const source = memoryState("Open");
+	const labels = defineRegistry("labels", { version: 1, parse: text });
+	const feature = definePlugin({
+		name: "editor",
+		version: "1",
+		start: () => ({
+			registries: [
+				labels.computed("open", (read) => {
+					if (!read(source)) throw new Error("secret");
+					return "Open";
+				}),
+			],
+		}),
+	});
+	const host = new PluginHost([feature]);
+	const entry = { plugin: "editor", id: "open" };
+	const menu = host.registryReport(labels, { consumer: "menu", required: [entry] });
+	const optional = host.registryReport(labels, { consumer: "toolbar" });
+	const failed = vi.fn();
+	const stop = menu.subscribe(() => {}, failed);
+	try {
+		expect(failed).toHaveBeenCalledWith(
+			expect.objectContaining({ diagnostic: expect.objectContaining({ ...entry, kind: "missing" }) }),
+		);
+		await host.start();
+		expect(menu.getSnapshot().items[0]?.value).toBe("Open");
+		source.set("");
+		expect(optional.getSnapshot().diagnostics).toMatchObject([{ ...entry, kind: "source" }]);
+		expect(() => menu.getSnapshot()).toThrow(
+			expect.objectContaining({
+				diagnostic: {
+					...entry,
+					kind: "source",
+					plugin: "editor",
+					consumer: "menu",
+					registry: "labels",
+					readerVersion: 1,
+					version: 1,
+					revision: 1,
+				},
+			}),
+		);
+		expect(String(failed.mock.lastCall?.[0])).not.toMatch(/secret/);
+		source.set("again");
+		expect(menu.getSnapshot().diagnostics).toEqual([]);
+		await host.setEnabled(feature, false, () => {});
+		expect(() => menu.getSnapshot()).toThrow(/missing/);
+	} finally {
+		stop();
+		await host.close();
+	}
+});
+
+it("rejects a candidate with a typed, redacted registration failure", async () => {
+	const labels = defineRegistry("labels", { version: 2, parse: text });
+	const host = new PluginHost([
+		definePlugin({
+			name: "menu",
+			version: "1",
+			start: () => ({
+				registries: [
+					labels.computed("open", () => {
+						throw new Error("secret");
+					}),
+				],
+			}),
+		}),
+	]);
+	await expect(host.start()).rejects.toMatchObject({
+		name: "ContributionError",
+		diagnostic: {
+			kind: "registration",
+			reason: "source",
+			plugin: "menu",
+			revision: 1,
+			registry: "labels",
+			id: "open",
+			version: 2,
+		},
+		message: expect.not.stringContaining("secret"),
+	});
 	await host.close();
 });

@@ -29,6 +29,24 @@ describe("terminal byte cursors", () => {
 			}
 		}
 	});
+	it("resumes at a character boundary only when the requested bytes have been lost", () => {
+		const lastByte = new TerminalBuffer(1);
+		lastByte.append(Buffer.from("🙂"));
+		expect(lastByte.resume()).toEqual({ offset: 4, next: 4, skipped: 4, bytes: Buffer.alloc(0) });
+		const data = Buffer.from("a🙂end");
+		for (let start = 1; start < 6; start++) {
+			const history = new TerminalBuffer(data.length - start);
+			history.append(data);
+			const offset = start === 1 ? 1 : 5;
+			expect(history.resume()).toEqual({
+				offset,
+				bytes: data.subarray(offset),
+				next: data.length,
+				skipped: offset,
+			});
+			expect(history.resume(start)).toEqual(history.read(start));
+		}
+	});
 	it("defers an unfinished UTF-8 sequence only until all its bytes have arrived", () => {
 		const start = Buffer.from("cmd ");
 		for (const char of ["a", "ø", "花", "🪐"]) {

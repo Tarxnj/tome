@@ -1,5 +1,6 @@
 import {
 	assertRunId,
+	decodeWorkerRun,
 	decodeRunOutcome,
 	decodeRunSummary,
 	type RunSummaryRow,
@@ -11,7 +12,6 @@ import {
 import type { PostgresValue } from "./database.ts";
 import {
 	decodePgJournalEntry,
-	decodePgRunRecord,
 	type PgJournalRow,
 	type PgRunRow,
 	type PostgresJournalEntry,
@@ -37,7 +37,7 @@ export async function getRun<R extends EngineJsonValue = EngineJsonValue>(
 
 export async function getRunRecord(host: PostgresEngineHost, runId: string): Promise<PostgresRunRecord | undefined> {
 	const row = await readRun(host, runId);
-	return row ? decodePgRunRecord(row) : undefined;
+	return row ? decodeWorkerRun(row, host) : undefined;
 }
 
 export async function listRunRecords(host: PostgresEngineHost): Promise<readonly RunRecord[]> {
@@ -88,7 +88,7 @@ export async function listRuns(
 			params,
 		)
 	).rows;
-	return rows.map(decodePgRunRecord);
+	return rows.map((row) => decodeWorkerRun(row, host));
 }
 
 export async function getRunHistory(host: PostgresEngineHost, runId: string): Promise<readonly PostgresJournalEntry[]> {

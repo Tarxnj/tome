@@ -19,7 +19,10 @@ import type { SecretBox } from "../security.js";
 export type AppContext = Pick<TomeServerInstance, "db" | "runtime" | "auth" | "computer" | "mcp" | "a2a"> & {
 	readonly previews?: ReturnType<typeof appPreviews>;
 	readonly events: EventHub;
-	readonly objects?: Pick<AppExtensions, "presence" | "invalidate" | "catalog" | "registry" | "pluginData">;
+	readonly objects?: Pick<
+		AppExtensions,
+		"presence" | "invalidate" | "catalog" | "registry" | "registryReport" | "pluginData"
+	>;
 	readonly secrets: SecretBox;
 	readonly options: Readonly<CreateServerOptions>;
 };

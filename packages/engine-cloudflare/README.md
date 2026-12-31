@@ -47,7 +47,17 @@ An owner accepts new reservations while live. A reservation records an instance 
 
 Keep the coordinator and workflow binding available together. Their commits are separate. A client that loses a start response should retry the same run ID. On a creation conflict the adapter checks the remote instance before it clears the pending start. The retrying client uses the reserved workflow and version to validate signals. A binding alone cannot identify the original workflow after a conflict. Pass an explicit validator if several registered workflows use that signal name. Retrying the same turn ID after its owner settles returns `created: false`. A new turn starts independently.
 
-If a child fails to stop, cancellation still reaches its siblings. The coordinator keeps the pending cancellation in the active graph. After the service recovers, retry `cancelRun(parentId)` even if the parent already failed. The call rejects while cleanup still fails. Once cleanup succeeds, it returns `"settled"` for a failed parent and preserves its error. Detached work keeps running. A provider-side termination outside the engine can bypass cleanup. This adapter does not expose a shared SQL transaction across Cloudflare Workflows. SQLite inside a Durable Object uses the separate SQLite engine and alarm path. [Local binding tests](test/cloudflare-workflows.test.ts)
+If a child fails to stop, cancellation still reaches its siblings. The coordinator keeps the pending cancellation in the active graph. After the service recovers, retry `cancelRun(parentId)` even if the parent already failed. The call rejects while cleanup still fails. Once cleanup succeeds, it returns `"settled"` for a failed parent and preserves its error. Detached work keeps running.
+
+## Cancellation and recovery
+
+On Cloudflare Workflows, `cancelRun()` terminates the workflow instance. If you configure a coordinator, the engine asks it to stop owned children first. Both engine cancellation and direct provider termination can stop a waiting workflow without entering `finally`, `withCleanup()` or a checkpoint task’s `abort` handler. A cancelled status confirms that the instance stopped. If a resource must be released, give it an expiry or track it in a separate coordinator that can retry the release.
+
+A retry can reach a service that already accepted the previous attempt. For one external action per activity step, use the same pair of `runId` and `stepKey` on every attempt. The receiving service must record that key with the action and return the saved result on a retry. Cloudflare Workflows and your service cannot share a SQL transaction.
+
+SQLite inside a Durable Object uses the separate SQLite engine and alarm path. [Local binding tests](test/cloudflare-workflows.test.ts)
+
+## Steps and replay
 
 Workflow steps and activities can both start children when the binding is present. They send the same parent ID, close policy, version, trace and concurrency key. `waitForAnyChild` records the selected run and outcome for replay. Cancel any remaining children explicitly when their work is no longer needed.
 

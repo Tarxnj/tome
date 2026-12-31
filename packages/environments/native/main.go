@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -25,6 +26,8 @@ import (
 
 const protocol = 1
 const maxFrame = 64 * 1024 * 1024
+
+var sha256Pattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 type request struct {
 	ID     int64             `json:"id"`
@@ -139,16 +142,17 @@ func localURL(raw string) string {
 }
 
 type resource struct {
-	kind   string
-	path   string
-	file   *os.File
-	lines  *bufio.Reader
-	first  bool
-	names  []string
-	offset int
-	search *fileIndex
-	stop   context.CancelFunc
-	done   chan struct{}
+	noFollow bool
+	kind     string
+	path     string
+	file     *os.File
+	lines    *bufio.Reader
+	first    bool
+	names    []string
+	offset   int
+	search   *fileIndex
+	stop     context.CancelFunc
+	done     chan struct{}
 }
 
 func (r *resource) close() {
@@ -310,6 +314,9 @@ func main() {
 		return
 	}
 
+	if len(os.Args) == 2 && terminalCommand(os.Args[1]) {
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "--version" {
 		fmt.Printf("tome-worker %d %s %s\n", protocol, runtime.GOOS, runtime.GOARCH)
 		return

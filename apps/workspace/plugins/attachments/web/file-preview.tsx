@@ -1,4 +1,5 @@
-import { code, type HighlightResult } from "@streamdown/code";
+import type { HighlightResult } from "@streamdown/code";
+import { code } from "@/lib/code-highlight";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 
 const languages = new Map(code.getSupportedLanguages().map((name) => [String(name), name]));
@@ -33,11 +34,18 @@ export function useCodeHighlight(path: string, content: string, live = false) {
 export function highlightedLine(line: HighlightResult["tokens"][number], raw: string) {
 	const prefix = line.map((token) => token.content).join("");
 	if (!raw.startsWith(prefix)) return raw;
-	const spans = line.map((token) => (
-		<span key={token.offset} style={token.htmlStyle}>
-			{token.content}
-		</span>
-	));
+	// Light syntax colors need extra contrast on tinted additions and deletions.
+	const spans = line.map(({ offset, content, htmlStyle }) => {
+		const color = htmlStyle?.color;
+		return (
+			<span
+				key={offset}
+				style={color ? { ...htmlStyle, color: `color-mix(in srgb, ${color} 78%, black)` } : htmlStyle}
+			>
+				{content}
+			</span>
+		);
+	});
 	return prefix.length === raw.length ? (
 		spans
 	) : (

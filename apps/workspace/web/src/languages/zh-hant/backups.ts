@@ -1,4 +1,13 @@
 export default {
+	"Unfinished runs": "未完成的執行",
+	"Pending approvals": "待核准的要求",
+	"These records don’t show which runs or approvals can resume.": "無法根據這些記錄判斷哪些執行或核准要求可以復原。",
+	"Work can resume when you open this copy. Pending approvals still need your decision.":
+		"開啟此副本時，工作可能會繼續。待核准的要求仍需由你決定。",
+	"Check external actions before retrying. They may have already run.": "重試前請檢查外部操作。這些操作可能已經執行。",
+	"Original master.key verified.": "已驗證原始 master.key。",
+	"Imported chats are history only. Runs and pending approvals stay on the original host.":
+		"匯入的聊天只包含歷史記錄。執行和待核准的要求會保留在原主機上。",
 	"Merge {file} into this workspace, including saved tools and skills.":
 		"將 {file} 合併到此工作區，包括已儲存的工具和技能。",
 	"WebDAV folder URL": "WebDAV 資料夾網址",
@@ -80,8 +89,8 @@ export default {
 	"Download backup": "下載備份",
 	"Download started.": "已開始下載。",
 	"Export JSON": "匯出 JSON",
-	"External projects are saved separately. Choose the copy of each project on this computer.":
-		"外部專案單獨儲存。請在本機選擇各專案的副本。",
+	"External projects are outside the backup. Choose each project’s copy on this computer.":
+		"備份不包含外部專案。請在這部電腦上選取各專案的副本。",
 	"External projects to back up separately (": "需單獨備份的外部專案（",
 	"Find backups": "查詢備份",
 	"Finding backups…": "正在查詢備份…",
@@ -108,8 +117,8 @@ export default {
 	"Review pending actions and keep the original host off. Stop this host, then open the restored copy with the folder above.":
 		"檢查待處理操作，並保持原主機關閉。停止當前主機，然後從上方資料夾開啟恢復的副本。",
 	Revision: "版本",
-	"Save a verified copy of the host database. Back up the master key, attachments and workspace files separately.":
-		"儲存已驗證的主機資料庫副本。請單獨備份主金鑰、附件和工作區檔案。",
+	"Save a verified database copy with run records. Keep master.key, attachments and project files separately.":
+		"儲存已驗證的資料庫副本，其中包含執行記錄。請另外保存 master.key、附件和專案檔案。",
 	"Save chats, attachments and files inside tome to another drive every five minutes. Keep the last 48 revisions.":
 		"每五分鐘將 tome 內的對話、附件和檔案儲存到另一個驅動器，保留最近 48 個版本。",
 	"Save the restored workspace in": "將恢復的工作區儲存到",

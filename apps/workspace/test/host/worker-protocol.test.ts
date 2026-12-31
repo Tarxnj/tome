@@ -355,3 +355,33 @@ it("correlates private worker inspection with the correct session and coalesces 
 		stop();
 	}
 });
+
+it("reports the local worker's last active revision across staging, rejection and recovery", async () => {
+	const { worker, receive, change, stop } = workerPair();
+	const id = "a".repeat(64);
+	const before = [{ id, revision: "1".repeat(64) }];
+	const after = [{ id, revision: "2".repeat(64) }];
+	try {
+		expect(worker.moduleRevisions).toBeUndefined();
+		receive({ kind: "ready", revisions: before });
+		expect(worker.moduleRevisions).toEqual(before);
+		const stage = change({ phase: "stage", files: ["updated.mjs"] });
+		receive({ kind: "modules", seq: 0, revisions: after });
+		expect(worker.moduleRevisions).toEqual(before);
+		receive({ kind: "modules", seq: 1, error: "rejected" });
+		await expect(stage).rejects.toThrow("rejected");
+		expect(worker.moduleRevisions).toEqual(before);
+		const retry = change({ phase: "stage", files: ["updated.mjs"] });
+		receive({ kind: "modules", seq: 2, revisions: after });
+		await retry;
+		expect(worker.moduleRevisions).toEqual(before);
+		const apply = change({ phase: "activate" });
+		expect(worker.moduleRevisions).toEqual(before);
+		receive({ kind: "modules", seq: 3, revisions: after });
+		receive({ kind: "modules", seq: 3, revisions: before });
+		await apply;
+		expect(worker.moduleRevisions).toEqual(after);
+	} finally {
+		stop();
+	}
+});

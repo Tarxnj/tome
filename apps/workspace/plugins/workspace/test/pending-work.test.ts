@@ -2,7 +2,7 @@ import { fauxAssistantMessage, fauxToolCall } from "@tome/ai";
 import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { defineExtension, defineTool } from "@tome/agent";
+import { defineCheckpointTask, defineExtension, defineTool } from "@tome/agent";
 import { Type } from "typebox";
 import { PendingWorkSchema, readSchema } from "@tome/shared";
 import { expect, it, vi, onTestFinished } from "vitest";
@@ -274,3 +274,75 @@ it.each(privateFolders ? ["shared", "private"] : ["shared"])(
 		await expect.poll(async () => (await (await call(endpoint)).json()).tasks, { timeout: 10000 }).toEqual([]);
 	},
 );
+
+it("warns on a repeating chat workflow and clears the warning when its checkpoint advances", async () => {
+	const reached = Promise.withResolvers<void>();
+	const resume = Promise.withResolvers<void>();
+	const advanced = Promise.withResolvers<void>();
+	const finish = Promise.withResolvers<void>();
+	const task = defineCheckpointTask<null, { phase: "private-phase"; count: number }, null>({
+		name: "private-task",
+		initial: () => ({ phase: "private-phase", count: 0 }),
+		phases: {
+			async "private-phase"({ checkpoint, stepIndex }) {
+				if (stepIndex === 4) {
+					reached.resolve();
+					await resume.promise;
+					return { status: "running", checkpoint: { ...checkpoint, count: 1 } };
+				}
+				if (stepIndex === 5) {
+					advanced.resolve();
+					await finish.promise;
+					return { status: "completed", result: null };
+				}
+				return { status: "running", checkpoint };
+			},
+		},
+	});
+	const tool = defineTool({
+		name: "inspection_work",
+		description: "Run a checkpoint task",
+		parameters: Type.Object({}),
+		replay: "safe",
+		async execute(_args, api) {
+			if (!api.runWorkflow) throw new Error("Missing workflow launcher");
+			await api.runWorkflow("inspect", { workflow: task.name, input: null });
+			return { output: [{ type: "text", text: "Done." }] };
+		},
+	});
+	const { live, call, faux } = await start({
+		extensions: [
+			defineExtension({
+				name: "inspection",
+				tools: [tool],
+				workflows: [task.workflow],
+				activities: task.activities,
+			}),
+		],
+	});
+	const inspect = async () => readSchema(PendingWorkSchema, await (await call(endpoint)).json());
+	await live.db.updateAgent("agent-tome", { enabledTools: ["inspection_work"] });
+	const chat = await live.runtime.createChannel({ agentId: "agent-tome", approvalMode: "auto_approve" });
+	faux.setResponses([
+		fauxAssistantMessage([fauxToolCall("inspection_work", {})], { stopReason: "toolUse" }),
+		fauxAssistantMessage("Finished."),
+	]);
+	try {
+		await live.runtime.sendMessage(chat.id, { content: "private-request" });
+		await reached.promise;
+		const report = await inspect();
+		expect(JSON.stringify(report)).not.toMatch(/private-|__phase|inspection_work/);
+		expect(report.tasks.filter((task) => task.checkpointWarning)).toMatchObject([
+			{ channelId: chat.id, status: "running", waits: [], checkpointWarning: { firstStep: 0, lastStep: 3 } },
+		]);
+		resume.resolve();
+		await advanced.promise;
+		const next = await inspect();
+		expect(next.tasks.length).toBeGreaterThan(0);
+		expect(next.tasks.some((task) => task.checkpointWarning)).toBe(false);
+	} finally {
+		resume.resolve();
+		finish.resolve();
+	}
+	await expect.poll(async () => (await inspect()).tasks).toEqual([]);
+});

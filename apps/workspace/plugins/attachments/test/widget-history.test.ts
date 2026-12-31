@@ -225,3 +225,24 @@ it("stores a one MiB UTF-8 state, keeps the full base for an edit and rejects la
 	expect(after.data.revision).toBe(3);
 	expect(after.data.json === multibyte).toBe(true);
 });
+
+it("restores large widget states across retained snapshots and copies only the latest value", async () => {
+	const { api, channel, share, action, path } = await fixture();
+	const first = await share(channel.id);
+	const text = "concert 🪕 ".repeat(600);
+	const state = (tickets: number) => JSON.stringify({ text, tickets });
+	for (let expected = 0; expected < 33; expected++) {
+		expect(await action(first.id, "save", { expected, json: state(expected + 1) })).toMatchObject({
+			status: 200,
+			data: expected + 1,
+		});
+	}
+	expect(await action(first.id, "restore", { expected: 33, from: 1 })).toMatchObject({ status: 404 });
+	expect(await action(first.id, "restore", { expected: 33, from: 2 })).toMatchObject({ status: 200, data: 34 });
+	expect((await api(path(first.id))).data).toMatchObject({ json: state(2), revision: 34 });
+	const next = await share(channel.id);
+	expect(await action(next.id, "copyState", { id: first.id, revision: 34, version: 1 })).toMatchObject({
+		status: 200,
+	});
+	expect((await api(path(next.id))).data).toMatchObject({ json: state(2), revision: 1 });
+});

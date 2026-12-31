@@ -41,6 +41,7 @@ export {
 } from "./conversations/transcript.ts";
 
 export {
+	checkpointWarning,
 	defineCheckpointTask,
 	defineEngineFactory,
 	defineSignal,
@@ -62,6 +63,7 @@ export {
 	type CheckpointTaskDefinition,
 	type CheckpointTaskWake,
 	type CheckpointTransition,
+	type CheckpointWarning,
 	type ChildRunHandle,
 	type ChildRunOptions,
 	type ChildRunSelection,
@@ -163,7 +165,14 @@ export {
 } from "./errors.ts";
 
 export * from "./conversations/record-ids.ts";
-export { parsePromptArguments, PromptTemplateError, renderPromptTemplate, type PromptArguments } from "./prompts.ts";
+export {
+	parsePromptArguments,
+	previewPromptTemplate,
+	PromptTemplateError,
+	renderPromptTemplate,
+	type PromptArguments,
+	type UnusedPromptArgument,
+} from "./prompts.ts";
 export * from "./conversations/conversation-records.ts";
 export * from "./agents/agent-options.ts";
 export * from "./tools/tool-execution.ts";

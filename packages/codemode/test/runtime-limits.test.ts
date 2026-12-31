@@ -136,3 +136,29 @@ test.each([false, true])(
 		}
 	},
 );
+
+test("draining a sandbox waits for worker exit after a completed run and an interrupted run", async () => {
+	const started = Promise.withResolvers<void>();
+	let running = 0;
+	let launches = 0;
+	const sandbox = new CodemodeSandbox({
+		drainOnClose: true,
+		acquireWorker() {
+			running++;
+			return () => running--;
+		},
+		onWorkerStarted() {
+			if (++launches === 2) started.resolve();
+		},
+	});
+	try {
+		expect(await sandbox.execute("return 42")).toMatchObject({ ok: true, value: 42 });
+		const pending = sandbox.execute("while (true) {}");
+		await started.promise;
+		await sandbox.close();
+		expect(running).toBe(0);
+		expect(await pending).toMatchObject({ ok: false, error: { kind: "aborted" } });
+	} finally {
+		await sandbox.close();
+	}
+});

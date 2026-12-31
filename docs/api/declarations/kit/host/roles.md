@@ -81,6 +81,8 @@ export interface RoleRequest {
 	readonly resource: string;
 	readonly resources: readonly RoleResource[];
 	readonly assignments: readonly RoleAssignment[];
+	/** Intersect this decision with these permissions. Roles and sources still describe the original grants. */
+	readonly permissionLimit?: readonly string[];
 }
 ```
 
@@ -97,6 +99,7 @@ Private members are omitted. Public and protected declarations retain their Type
 | `resource` | [Source](../../../../../packages/kit/src/host/roles.ts#L93) |
 | `resources` | [Source](../../../../../packages/kit/src/host/roles.ts#L94) |
 | `assignments` | [Source](../../../../../packages/kit/src/host/roles.ts#L95) |
+| `permissionLimit` | [Source](../../../../../packages/kit/src/host/roles.ts#L97) |
 
 Referenced declarations: [`RoleAssignment`](roles.md#symbol-roleassignment), [`RolePolicy`](roles.md#symbol-rolepolicy), [`RoleResource`](roles.md#symbol-roleresource).
 
@@ -143,7 +146,7 @@ export type RoleSubject = {
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/host/roles.ts#L104).
+[Source declaration](../../../../../packages/kit/src/host/roles.ts#L106).
 
 ```ts
 export declare function explainRoles(options: RoleRequest): {
@@ -178,7 +181,7 @@ Referenced declarations: [`RoleDefinition`](roles.md#symbol-roledefinition).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/host/roles.ts#L99).
+[Source declaration](../../../../../packages/kit/src/host/roles.ts#L101).
 
 ```ts
 export declare function resolveRoles(options: RoleRequest): {
@@ -195,7 +198,7 @@ Referenced declarations: [`RoleRequest`](roles.md#symbol-rolerequest).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/host/roles.ts#L148).
+[Source declaration](../../../../../packages/kit/src/host/roles.ts#L155).
 
 ```ts
 export declare function roleAssignments(prefix: string): {

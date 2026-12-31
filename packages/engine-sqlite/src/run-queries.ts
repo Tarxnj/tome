@@ -1,16 +1,11 @@
 import { cloneJson } from "@tome/kit/json";
 import type { SqliteEngineHost, LocalWaiter } from "./run-host.ts";
 import { readTaskTree, readTaskGraph } from "./task-tree.ts";
-import {
-	isSettledStatus,
-	decodeJournalEntry,
-	decodeRunRecord,
-	type JournalRow,
-	type RunRow,
-} from "./engine-records.ts";
+import { isSettledStatus, decodeJournalEntry, type JournalRow, type RunRow } from "./engine-records.ts";
 import { raceWithAbort } from "@tome/kit/platform";
 import {
 	assertRunId,
+	decodeWorkerRun,
 	decodeRunOutcome,
 	type EngineJsonValue,
 	type RunId,
@@ -40,12 +35,12 @@ export async function getRun<R extends EngineJsonValue = EngineJsonValue>(
 
 export async function getRunRecord(host: SqliteEngineHost, runId: string): Promise<EngineRunRecord | undefined> {
 	const row = await readRun(host, runId);
-	return row ? decodeRunRecord(row) : undefined;
+	return row ? decodeWorkerRun(row, host) : undefined;
 }
 
 export async function listRunRecords(host: SqliteEngineHost): Promise<readonly EngineRunRecord[]> {
 	const rows = await host.db.all<RunRow>(`SELECT * FROM ${host.prefix}runs ORDER BY run_id`);
-	return rows.map(decodeRunRecord);
+	return rows.map((row) => decodeWorkerRun(row, host));
 }
 
 export function taskTreeSource(host: SqliteEngineHost, rootRunId: string): SnapshotSource<TaskTree> {
@@ -124,7 +119,7 @@ export async function listRuns(
 	const slice = hasMore ? rows.slice(0, limit) : rows;
 	const last = slice.at(-1);
 	return {
-		items: slice.map(decodeRunRecord),
+		items: slice.map((row) => decodeWorkerRun(row, host)),
 		...(hasMore && last ? { next: last.run_id } : {}),
 	};
 }

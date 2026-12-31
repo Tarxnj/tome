@@ -17,6 +17,8 @@ export declare class TerminalBuffer {
 	append(chunk: Uint8Array): void;
 	/** Return an owned copy suitable for sending asynchronously while output continues. */
 	read(cursor?: number): TerminalSlice;
+	/** Replay for a UTF-8 stream. Only skip continuation bytes after an overrun resets the decoder. */
+	resume(cursor?: number): TerminalSlice;
 }
 ```
 
@@ -30,6 +32,7 @@ Private members are omitted. Public and protected declarations retain their Type
 | `position` | [Source](../../../../../packages/environments/src/node/terminal-stream.ts#L21) |
 | `append` | [Source](../../../../../packages/environments/src/node/terminal-stream.ts#L24) |
 | `read` | [Source](../../../../../packages/environments/src/node/terminal-stream.ts#L37) |
+| `resume` | [Source](../../../../../packages/environments/src/node/terminal-stream.ts#L51) |
 
 Referenced declarations: [`TerminalSlice`](terminal-stream.md#symbol-terminalslice).
 

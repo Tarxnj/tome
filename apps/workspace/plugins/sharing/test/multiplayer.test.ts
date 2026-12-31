@@ -156,6 +156,16 @@ it("shares one running development preview without sharing its port, lifecycle o
 	expect((await maya.visit(path, { action: "click", x: 25, y: 15, viewportId })).ok).toBe(true);
 	expect((await maya.visit(path, { ...type, viewportId })).ok).toBe(true);
 	await expect.poll(async () => (await (await owner("/preview/app")).json()).title).toBe("Reviewed");
+	const member = `/sharing/management/access/${maya.id}`;
+	for (const readOnly of [true, false]) {
+		const change = { kind: "limit", readOnly };
+		const { access, revision } = await (await owner(member, "POST", change)).json();
+		expect(access.preview).toBe(readOnly ? "read" : "edit");
+		expect((await maya.feed()).preview.access).toBe(readOnly ? "edit" : "read");
+		expect((await owner(member, "PUT", { change, revision })).status).toBe(200);
+		expect((await maya.feed()).preview.access).toBe(access.preview);
+		if (readOnly) expect((await maya.visit(path, type)).status).toBe(403);
+	}
 	const limits = { posting: true, history: true, downloads: true, stop: true };
 	await owner("/sharing/conversation", "PUT", { ...limits, posting: false });
 	expect((await maya.feed()).preview.access).toBe("read");

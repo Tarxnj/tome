@@ -76,7 +76,7 @@ export function GuestAgent({
 	}
 	return (
 		<section className="min-h-0 flex-1 flex flex-col" aria-label={t("Shared agent")}>
-			<div className="[overflow-anchor:none] min-h-24 flex-1 overflow-auto px-4 pb-4 text-sm" role="log">
+			<div className="scroll-feed min-h-24 flex-1 overflow-auto px-4 pb-4 text-sm" role="log">
 				<div ref={contentRef}>
 					<SharedMessages messages={feed.messages ?? []} />
 				</div>

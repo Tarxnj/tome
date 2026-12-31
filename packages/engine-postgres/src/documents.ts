@@ -1,3 +1,4 @@
+import { selectionQuery } from "./document-selection.ts";
 import { cloneJson, parseJson, isRecord } from "@tome/kit/json";
 import {
 	conversationId as parseConversationId,
@@ -55,11 +56,20 @@ function decode(row: DocumentRow): StoredDocument {
 	return { identity, sequence, ...checkedBody({ incarnation, history, version, forkPolicy, retired, value }) };
 }
 
-async function records(sql: PostgresExecutor, p: string, scope?: DocumentScope, max = Number.MAX_SAFE_INTEGER) {
+async function records(
+	sql: PostgresExecutor,
+	p: string,
+	scope?: DocumentScope,
+	max = Number.MAX_SAFE_INTEGER,
+	name?: string,
+) {
+	const params: (string | number)[] = [max];
+	if (scope) params.push(scope.kind, documentScopeId(scope));
+	if (name !== undefined) params.push(name);
 	const result = await sql.query<DocumentRow>(
 		`SELECT DISTINCT ON (document_key) document_key, seq, record_json FROM ${p}documents WHERE seq <= $1
- ${scope ? "AND scope_kind=$2 AND scope_id=$3" : ""} ORDER BY document_key,seq DESC`,
-		scope ? [max, scope.kind, documentScopeId(scope)] : [max],
+ ${scope ? "AND scope_kind=$2 AND scope_id=$3" : ""} ${name === undefined ? "" : `AND (document_key::json->>2)=$${params.length}`} ORDER BY document_key,seq DESC`,
+		params,
 	);
 	return result.rows.map(decode);
 }
@@ -121,6 +131,18 @@ ORDER BY seq DESC`,
 			if (selected) return decode(selected);
 			return current && current.sequence <= atSequence ? current : undefined;
 		},
+		async selectPage(request) {
+			const query = selectionQuery(p, request);
+			if (!query) return undefined;
+			const { rows } = await sql.query<DocumentRow & { unsupported: boolean }>(query.statement, query.params);
+			if (rows[0]?.unsupported) return undefined;
+			return rows.map((row) => {
+				const record = decode(row);
+				if (!matchesDocument(record, query))
+					throw new TypeError("Stored document scope does not match the selection");
+				return record;
+			});
+		},
 		async scanPage(request) {
 			const page = captureDocumentPage(request);
 			return read((tx) => readPage(tx, p, page));
@@ -128,7 +150,7 @@ ORDER BY seq DESC`,
 		async scan(input = {}) {
 			const query = cloneJson(input);
 			if (query.name !== undefined) validateStorageKey(query.name, "Document name");
-			const rows = await records(sql, p, query.scope);
+			const rows = await records(sql, p, query.scope, undefined, query.name);
 			return rows
 				.filter((item) => matchesDocument(item, query))
 				.sort(

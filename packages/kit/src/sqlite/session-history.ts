@@ -3,7 +3,7 @@ import { Check } from "typebox/value";
 import { copyJson, isRecord, jsonEqual, parseJson, stringifyJson } from "../json.ts";
 import { raceWithAbort } from "../platform.ts";
 import { byText } from "../text-order.ts";
-import type { SqliteDatabase, SqliteExecutor } from "./database.ts";
+import { snapshotReader, type SqliteDatabase, type SqliteExecutor } from "./database.ts";
 
 declare const commitId: unique symbol;
 /** A globally unique edit ID. Supply the same ID when retrying an interrupted edit. */
@@ -13,7 +13,7 @@ export type SessionHistoryCommit<T> = {
 	readonly parents: readonly SessionHistoryCommitId[];
 	readonly writer: string;
 	readonly at: number;
-	/** A complete application-defined history snapshot, never an executable command. */
+	/** Application-defined history data, never an executable command. */
 	readonly value: T;
 };
 export type SessionHistoryState<T> =
@@ -22,6 +22,18 @@ export type SessionHistoryState<T> =
 	| { readonly kind: "conflict"; readonly heads: readonly SessionHistoryCommit<T>[] };
 export type SessionHistoryBundle<T> = {
 	readonly version: 1;
+	readonly session: string;
+	readonly commits: readonly SessionHistoryCommit<T>[];
+};
+/** Known immutable revisions in one authenticated session. */
+export type SessionHistoryInventory = {
+	readonly version: 1;
+	readonly session: string;
+	readonly ids: readonly SessionHistoryCommitId[];
+};
+/** Revisions whose parents can be present on the receiver. Distinct from a self-contained bundle. */
+export type SessionHistoryChanges<T> = {
+	readonly version: 2;
 	readonly session: string;
 	readonly commits: readonly SessionHistoryCommit<T>[];
 };
@@ -41,7 +53,7 @@ export interface SessionHistoryOptions<S extends TSchema> {
 	readonly replica: string;
 	readonly value: S;
 	/** Validate a snapshot before it enters this history. Throw on any application-level error. */
-	validate?(snapshot: Static<S>): void | Promise<void>;
+	validate?(snapshot: Static<S>, parents: readonly SessionHistoryCommitId[]): void | Promise<void>;
 	/** Check the current local grant in the same transaction as the operation. Throw or return false to deny. */
 	authorize(sql: SqliteExecutor, action: "read" | "append" | "resolve" | "exchange"): Promise<boolean>;
 	/** Full-snapshot exchange is bounded. Defaults to 10,000 commits and 32 MiB per complete history. */
@@ -53,6 +65,13 @@ export interface SessionHistory<T> {
 	get(id: SessionHistoryCommitId): Promise<SessionHistoryCommit<T> | undefined>;
 	/** Refuse an independently changed or conflicted head. An identical edit ID is safe to retry. */
 	append(edit: SessionHistoryEdit<T>): Promise<SessionHistoryCommit<T>>;
+	/** Record edits made offline against a known revision, even if the head advanced in the meantime. */
+	branch(edit: SessionHistoryEdit<T>): Promise<SessionHistoryCommit<T>>;
+	inventory(): Promise<SessionHistoryInventory>;
+	/** Return only the edits absent from the peer's inventory. */
+	changes(inventory: unknown): Promise<SessionHistoryChanges<T>>;
+	/** Reject ancestry gaps atomically. Return the number of new revisions, including zero for a retry. */
+	applyChanges(changes: unknown): Promise<number>;
 	/** A resolution records every expected head as a parent and retains every alternative. */
 	resolve(resolution: SessionHistoryResolution<T>): Promise<SessionHistoryCommit<T>>;
 	bundle(): Promise<SessionHistoryBundle<T>>;
@@ -104,18 +123,22 @@ function positive(value: number, label: string) {
 	return value;
 }
 const compareEdits = byText("id");
-function ordered<T>(commits: readonly SessionHistoryCommit<T>[]): SessionHistoryCommit<T>[] {
+function ordered<T>(
+	commits: readonly SessionHistoryCommit<T>[],
+	known?: ReadonlySet<SessionHistoryCommitId>,
+): SessionHistoryCommit<T>[] {
 	const ids = new Set(commits.map((commit) => commit.id));
 	if (ids.size !== commits.length) throw new TypeError("Duplicate session history edit");
 	const children = new Map<SessionHistoryCommitId, { commit: SessionHistoryCommit<T>; remaining: number }[]>();
 	const ready: SessionHistoryCommit<T>[] = [];
 	for (const commit of [...commits].sort(compareEdits)) {
-		if (!commit.parents.length) {
+		const parents = known ? commit.parents.filter((parent) => !known.has(parent)) : commit.parents;
+		if (!parents.length) {
 			ready.push(commit);
 			continue;
 		}
-		const child = { commit, remaining: commit.parents.length };
-		for (const parent of commit.parents) {
+		const child = { commit, remaining: parents.length };
+		for (const parent of parents) {
 			if (!ids.has(parent)) throw new TypeError("Incomplete session history ancestry");
 			const entries = children.get(parent);
 			if (entries) entries.push(child);
@@ -128,10 +151,6 @@ function ordered<T>(commits: readonly SessionHistoryCommit<T>[]): SessionHistory
 	if (ready.length !== commits.length) throw new TypeError("Cyclic session history ancestry");
 	return ready;
 }
-function heads<T>(commits: readonly SessionHistoryCommit<T>[]): SessionHistoryCommit<T>[] {
-	const parents = new Set(commits.flatMap((commit) => commit.parents));
-	return commits.filter((commit) => !parents.has(commit.id)).sort(compareEdits);
-}
 function state<T>(latest: readonly SessionHistoryCommit<T>[]): SessionHistoryState<T> {
 	const first = latest[0];
 	return first === undefined
@@ -141,9 +160,19 @@ function state<T>(latest: readonly SessionHistoryCommit<T>[]): SessionHistorySta
 			: { kind: "conflict", heads: latest };
 }
 
+/** Prepare the history table before creating dependent triggers in a host migration. */
+export async function initializeSessionHistory(sql: SqliteExecutor): Promise<void> {
+	await sql.exec(`CREATE TABLE IF NOT EXISTS tome_session_history (
+ session TEXT NOT NULL, id TEXT NOT NULL, body TEXT NOT NULL, tip INTEGER NOT NULL CHECK(tip IN(0,1)),
+ octets INTEGER NOT NULL CHECK(octets>0), PRIMARY KEY(session,id)
+ ) STRICT, WITHOUT ROWID`);
+	await sql.exec("CREATE INDEX IF NOT EXISTS tome_session_tips ON tome_session_history(session,id) WHERE tip=1");
+	await sql.exec("CREATE INDEX IF NOT EXISTS tome_session_sizes ON tome_session_history(session,octets)");
+}
+
 /** Store and exchange immutable history snapshots. Independent edits are retained as explicit heads. */
 export async function openSessionHistory<S extends TSchema>(
-	db: SqliteDatabase,
+	db: Pick<SqliteDatabase, "transaction" | "readTransaction" | "readOnly">,
 	options: SessionHistoryOptions<S>,
 ): Promise<SessionHistory<Static<S>>> {
 	const session = identifier(options.session);
@@ -153,16 +182,8 @@ export async function openSessionHistory<S extends TSchema>(
 	if (typeof options.authorize !== "function") throw new TypeError("Session history requires an authorization check");
 	const envelope = size(stringifyJson({ version: 1, session, commits: [] }));
 	if (envelope > maxBytes) throw new RangeError("Session history exceeded its byte limit");
-	if (!db.readOnly)
-		await db.transaction(async (sql) => {
-			await sql.exec(`CREATE TABLE IF NOT EXISTS tome_session_history (
- session TEXT NOT NULL, id TEXT NOT NULL, body TEXT NOT NULL, tip INTEGER NOT NULL CHECK(tip IN(0,1)),
- octets INTEGER NOT NULL CHECK(octets>0), PRIMARY KEY(session,id)
- ) STRICT, WITHOUT ROWID`);
-			await sql.exec("CREATE INDEX IF NOT EXISTS tome_session_tips ON tome_session_history(session,id) WHERE tip=1");
-			await sql.exec("CREATE INDEX IF NOT EXISTS tome_session_sizes ON tome_session_history(session,octets)");
-		});
-	const readTransaction = db.readTransaction?.bind(db) ?? db.transaction.bind(db);
+	if (!db.readOnly) await db.transaction(initializeSessionHistory);
+	const readTransaction = snapshotReader(db);
 	async function grant(sql: SqliteExecutor, action: "read" | "append" | "resolve" | "exchange") {
 		if ((await options.authorize(sql, action)) !== true) throw new Error("Session history access denied");
 		if (action === "exchange") await grant(sql, "read");
@@ -195,18 +216,20 @@ export async function openSessionHistory<S extends TSchema>(
 		if (size(stringifyJson(bundle)) > maxBytes) throw new RangeError("Session history exceeded its byte limit");
 		return bundle;
 	}
-	function parseBundle(input: unknown) {
+	function parseEdits(input: unknown, version: 1 | 2) {
 		const captured = copyJson(input);
 		if (
 			!isRecord(captured) ||
 			Object.keys(captured).length !== 3 ||
-			captured.version !== 1 ||
+			captured.version !== version ||
 			captured.session !== session ||
 			!Array.isArray(captured.commits)
 		)
 			throw new TypeError("Invalid bundle for this session history");
 		if (captured.commits.length > maximum) throw new RangeError("Session history exceeded its commit limit");
-		return pack(captured.commits.map(parseCommit));
+		const commits = captured.commits.map(parseCommit);
+		if (size(stringifyJson(captured)) > maxBytes) throw new RangeError("Session history exceeded its byte limit");
+		return commits;
 	}
 	type Edit = SessionHistoryCommit<Static<S>>;
 	type Row = { id: string; body: string; octets: number };
@@ -235,8 +258,8 @@ export async function openSessionHistory<S extends TSchema>(
 		const rows = await sql.all<Row>("SELECT id,body,octets FROM tome_session_history WHERE session=?", session);
 		return pack(rows.map(decode));
 	}
-	async function insert(sql: SqliteExecutor, commit: Edit, body = stringifyJson(commit)) {
-		if (options.validate) await options.validate(value(commit.value));
+	async function insert(sql: SqliteExecutor, commit: Edit, body: string) {
+		if (options.validate) await options.validate(value(commit.value), [...commit.parents]);
 		const count = await sql.runCounted(
 			"INSERT INTO tome_session_history(session,id,body,tip,octets) VALUES(?,?,?,1,?)",
 			session,
@@ -254,23 +277,53 @@ export async function openSessionHistory<S extends TSchema>(
 			if (updated !== 1) throw new Error("Session history parent was not updated");
 		}
 	}
-	async function receive(sql: SqliteExecutor, incoming: SessionHistoryBundle<Static<S>>) {
-		const prior = await load(sql);
-		const byId = new Map(prior.commits.map((commit) => [commit.id, commit]));
-		const fresh: SessionHistoryCommit<Static<S>>[] = [];
-		for (const commit of incoming.commits) {
-			const old = byId.get(commit.id);
-			if (old && !jsonEqual(old, commit)) throw new SessionHistoryCollision(commit.id);
-			if (!old) {
-				byId.set(commit.id, commit);
-				fresh.push(commit);
-			}
+	async function ids(sql: SqliteExecutor) {
+		const rows = await sql.all<{ id: string }>(
+			"SELECT id FROM tome_session_history WHERE session=? ORDER BY id",
+			session,
+		);
+		if (rows.length > maximum) throw new RangeError("Session history exceeded its commit limit");
+		return rows.map((row) => identifier(row.id));
+	}
+	async function write(sql: SqliteExecutor, pending: readonly Edit[]) {
+		if (!pending.length) return 0;
+		const stats = await sql.get<{ count: number; total: number }>(
+			"SELECT count(*) AS count,coalesce(sum(octets),0) AS total FROM tome_session_history WHERE session=?",
+			session,
+		);
+		if (!stats || stats.count + pending.length > maximum)
+			throw new RangeError("Session history exceeded its commit limit");
+		const edits = pending.map((commit) => ({ commit, body: stringifyJson(commit) }));
+		// Every record after the first adds one comma to the complete bundle.
+		const bytes = edits.reduce(
+			(total, edit) => total + size(edit.body) + 1,
+			envelope + stats.total + stats.count - 1,
+		);
+		if (bytes > maxBytes) throw new RangeError("Session history exceeded its byte limit");
+		for (const { commit, body } of edits) await insert(sql, commit, body);
+		return edits.length;
+	}
+	async function receive(sql: SqliteExecutor, incoming: readonly Edit[]) {
+		if (!incoming.length) return 0;
+		const known = new Set(await ids(sql));
+		const retries = incoming.filter((commit) => known.has(commit.id));
+		if (retries.length) {
+			const rows = await sql.all<Row>(
+				"SELECT id,body,octets FROM tome_session_history WHERE session=? AND id IN (SELECT value FROM json_each(?))",
+				session,
+				stringifyJson(retries.map((commit) => commit.id)),
+			);
+			const saved = new Map(rows.map((row) => [row.id, decode(row)]));
+			for (const commit of retries)
+				if (!jsonEqual(saved.get(commit.id), commit)) throw new SessionHistoryCollision(commit.id);
 		}
-		const next = pack([...byId.values()]);
-		if (fresh.some((item) => item.parents.length <= 1)) await grant(sql, "append");
-		if (fresh.some((item) => item.parents.length > 1)) await grant(sql, "resolve");
-		for (const commit of fresh) await insert(sql, commit);
-		return next;
+		const pending = ordered(
+			incoming.filter((commit) => !known.has(commit.id)),
+			known,
+		);
+		if (pending.some((item) => item.parents.length <= 1)) await grant(sql, "append");
+		if (pending.some((item) => item.parents.length > 1)) await grant(sql, "resolve");
+		return write(sql, pending);
 	}
 	function editId(input: string | undefined) {
 		return identifier(input ?? crypto.randomUUID());
@@ -280,6 +333,7 @@ export async function openSessionHistory<S extends TSchema>(
 		id: SessionHistoryCommitId,
 		parents: readonly SessionHistoryCommitId[],
 		next: Static<S>,
+		branch = false,
 	) {
 		const existing = await lookup(sql, id);
 		if (existing) {
@@ -287,20 +341,26 @@ export async function openSessionHistory<S extends TSchema>(
 				throw new SessionHistoryCollision(id);
 			return existing;
 		}
-		const latest = (await tips(sql)).map((head) => head.id);
-		if (!jsonEqual(latest, parents)) throw new SessionHistoryConflict(latest);
+		if (branch) {
+			for (const parent of parents)
+				if (!(await sql.get("SELECT 1 FROM tome_session_history WHERE session=? AND id=?", session, parent)))
+					throw new TypeError("Incomplete session history ancestry");
+		} else {
+			const latest = (await tips(sql)).map((head) => head.id);
+			if (!jsonEqual(latest, parents)) throw new SessionHistoryConflict(latest);
+		}
 		const commit = { id, parents, at: Date.now(), writer, value: next };
-		const body = stringifyJson(commit);
-		const stats = await sql.get<{ count: number; total: number }>(
-			"SELECT count(*) AS count,coalesce(sum(octets),0) AS total FROM tome_session_history WHERE session=?",
-			session,
-		);
-		if (!stats || stats.count >= maximum) throw new RangeError("Session history exceeded its commit limit");
-		// Each previous record contributes one comma to the new bundle.
-		if (envelope + stats.total + stats.count + size(body) > maxBytes)
-			throw new RangeError("Session history exceeded its byte limit");
-		await insert(sql, commit, body);
+		await write(sql, [commit]);
 		return commit;
+	}
+	async function append(edit: SessionHistoryEdit<Static<S>>, branch: boolean) {
+		const id = editId(edit.id);
+		const next = value(edit.value);
+		const parents = edit.expected === null ? [] : [identifier(edit.expected)];
+		return db.transaction(async (sql) => {
+			await grant(sql, "append");
+			return save(sql, id, parents, next, branch);
+		});
 	}
 	return {
 		read: () =>
@@ -315,13 +375,46 @@ export async function openSessionHistory<S extends TSchema>(
 				return lookup(sql, id);
 			});
 		},
-		async append(edit) {
-			const id = editId(edit.id);
-			const next = value(edit.value);
-			const parents = edit.expected === null ? [] : [identifier(edit.expected)];
+		append: (edit) => append(edit, false),
+		branch: (edit) => append(edit, true),
+		inventory: () =>
+			readTransaction(async (sql) => {
+				await grant(sql, "exchange");
+				return { version: 1, session, ids: await ids(sql) };
+			}),
+		async changes(input) {
+			const peer = copyJson(input);
+			if (
+				!isRecord(peer) ||
+				Object.keys(peer).length !== 3 ||
+				peer.version !== 1 ||
+				peer.session !== session ||
+				!Array.isArray(peer.ids) ||
+				peer.ids.length > maximum
+			)
+				throw new TypeError("Invalid session history inventory");
+			const known = new Set(peer.ids.map(identifier));
+			if (known.size !== peer.ids.length) throw new TypeError("Duplicate session history edit");
+			return readTransaction(async (sql) => {
+				await grant(sql, "exchange");
+				const rows = await sql.all<Row>(
+					"SELECT id,body,octets FROM tome_session_history WHERE session=? AND id NOT IN (SELECT value FROM json_each(?))",
+					session,
+					stringifyJson(peer.ids),
+				);
+				const commits = ordered(rows.map(decode), known);
+				if (commits.length > maximum || rows.reduce((sum, row) => sum + row.octets + 1, envelope) - 1 > maxBytes)
+					throw new RangeError("Session history exceeded its exchange limit");
+				return { version: 2, session, commits };
+			});
+		},
+		async applyChanges(input) {
+			const commits = parseEdits(input, 2);
+			if (new Set(commits.map((commit) => commit.id)).size !== commits.length)
+				throw new TypeError("Duplicate session history edit");
 			return db.transaction(async (sql) => {
-				await grant(sql, "append");
-				return save(sql, id, parents, next);
+				await grant(sql, "exchange");
+				return receive(sql, commits);
 			});
 		},
 		async resolve(resolution) {
@@ -352,11 +445,12 @@ export async function openSessionHistory<S extends TSchema>(
 			}),
 		async exchange(input, signal) {
 			signal?.throwIfAborted();
-			const incoming = parseBundle(input);
+			const incoming = ordered(parseEdits(input, 1));
 			return db.transaction(async (sql) => {
 				await grant(sql, "exchange");
 				signal?.throwIfAborted();
-				const next = await receive(sql, incoming);
+				await receive(sql, incoming);
+				const next = await load(sql);
 				signal?.throwIfAborted();
 				return next;
 			});
@@ -368,14 +462,15 @@ export async function openSessionHistory<S extends TSchema>(
 				return load(sql);
 			});
 			signal?.throwIfAborted();
-			const incoming = parseBundle(await raceWithAbort(peer(outgoing, signal), signal));
+			const incoming = ordered(parseEdits(await raceWithAbort(peer(outgoing, signal), signal), 1));
 			signal?.throwIfAborted();
 			return db.transaction(async (sql) => {
 				await grant(sql, "exchange");
 				signal?.throwIfAborted();
-				const next = await receive(sql, incoming);
+				await receive(sql, incoming);
+				const latest = await tips(sql);
 				signal?.throwIfAborted();
-				return state(heads(next.commits));
+				return state(latest);
 			});
 		},
 	};

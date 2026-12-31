@@ -537,3 +537,119 @@ it("keeps a worker available until its requested deadline unless queued work nee
 		await pool.close();
 	}
 });
+
+it("reports only acknowledged revisions and keeps a worker lost during activation visible until replacement", async () => {
+	vi.useFakeTimers();
+	const warning = vi.spyOn(process, "emitWarning").mockImplementation(() => {});
+	const id = "a".repeat(64);
+	const initial = [{ id, revision: "1".repeat(64) }];
+	const next = [{ id, revision: "2".repeat(64) }];
+	const recovering = Promise.withResolvers<void>();
+	const paused = Promise.withResolvers<void>();
+	let refuse = true;
+	const saved = Promise.withResolvers<void>();
+	const first = Promise.withResolvers<boolean>();
+	let launched = 0;
+	const pool = new SessionPool(
+		{ settings: { files: ["old"] }, runnable: async () => [1, 2, 3], exited: () => recovering.promise },
+		(worker) => {
+			const done = worker === 1 && !launched++ ? first : Promise.withResolvers<boolean>();
+			let modules = done === first || worker === 2 ? initial : next;
+			return {
+				done: done.promise,
+				lastActive: Date.now(),
+				supportsBundles: true,
+				get moduleRevisions() {
+					return worker === 3 ? undefined : modules;
+				},
+				reload() {},
+				syncProviders() {},
+				async changeModules(change) {
+					if (refuse && change.phase === "stage" && worker === 2) throw Error("cannot load");
+					if (change.phase !== "activate") return;
+					if (worker === 1) throw new Error("stopped");
+					await paused.promise;
+					modules = next;
+				},
+				async close() {
+					done.resolve(false);
+				},
+			};
+		},
+	);
+	try {
+		await vi.advanceTimersByTimeAsync(0);
+		expect(pool.moduleStatus()).toEqual([
+			{ id: 1, state: "reported", revisions: initial },
+			{ id: 2, state: "reported", revisions: initial },
+			{ id: 3, state: "unreported" },
+		]);
+		await expect(pool.changeModules(["broken"], saved.resolve, "rejected")).rejects.toThrow();
+		expect(pool.moduleStatus()).toContainEqual({ id: 2, state: "reported", revisions: initial, rejected: true });
+		refuse = false;
+		const applying = pool.changeModules(["new"], saved.resolve, "version");
+		await saved.promise;
+		await first.promise;
+		await vi.advanceTimersByTimeAsync(0);
+		expect(pool.moduleStatus().filter(({ id }) => id === 1)).toEqual([{ id: 1, state: "retired" }]);
+		recovering.resolve();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(pool.moduleStatus()).toContainEqual({ id: 1, state: "retired" });
+		expect(pool.moduleStatus()).toContainEqual({ id: 2, state: "reported", revisions: initial });
+		paused.resolve();
+		await applying;
+		expect(pool.moduleStatus()).toContainEqual({ id: 2, state: "reported", revisions: next });
+		expect(warning).toHaveBeenCalledWith(expect.stringContaining("activate"));
+		await vi.advanceTimersByTimeAsync(201);
+		expect(pool.moduleStatus()).toContainEqual({ id: 1, state: "reported", revisions: next });
+		expect(pool.moduleStatus()).toHaveLength(3);
+	} finally {
+		recovering.resolve();
+		paused.resolve();
+		await pool.close();
+	}
+});
+
+it("keeps malformed worker revision reports separate from confirmed empty selections", async () => {
+	vi.useFakeTimers();
+	const id = "a".repeat(64);
+	const pool = new SessionPool(
+		{ settings: { files: [] }, runnable: async () => [1, 2, 3, 4, 5], exited: async () => {} },
+		(worker) => {
+			const done = Promise.withResolvers<boolean>();
+			return {
+				done: done.promise,
+				lastActive: Date.now(),
+				ready: worker !== 4,
+				get moduleRevisions() {
+					if (worker === 1) return [{ id, revision: "private" }];
+					if (worker === 5) throw new Error("Worker unavailable");
+					if (worker === 2)
+						return [
+							{ id, revision: "b".repeat(64) },
+							{ id, revision: "c".repeat(64) },
+						];
+					return [];
+				},
+				reload() {},
+				syncProviders() {},
+				async close() {
+					done.resolve(false);
+				},
+			};
+		},
+		{ capacity: 5 },
+	);
+	try {
+		await vi.advanceTimersByTimeAsync(0);
+		expect(pool.moduleStatus()).toEqual([
+			{ id: 1, state: "unreported" },
+			{ id: 2, state: "unreported" },
+			{ id: 3, state: "reported", revisions: [] },
+			{ id: 4, state: "starting" },
+			{ id: 5, state: "unreported" },
+		]);
+	} finally {
+		await pool.close();
+	}
+});

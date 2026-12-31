@@ -5,9 +5,10 @@ import { tmpdir } from "node:os";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { createTomeServer, type TomeServerInstance } from "../../../src/http/http-server.js";
 import { writeReplica } from "@tome/kit/backup/node";
-import { DEFAULT_AGENT_ID } from "../../../src/storage/database.js";
+import { openHostKey } from "../../../src/storage/credential-store.js";
+import { DEFAULT_AGENT_ID, TomeDb } from "../../../src/storage/database.js";
 import { fauxAssistantMessage, fauxToolCall, fauxProvider } from "@tome/ai";
-import { waitFor } from "../../../test/host/fixtures/test-server.js";
+import { startServer, waitFor } from "../../../test/host/fixtures/test-server.js";
 import { runCli } from "../../../cli.js";
 import { continuousBackups } from "../server/continuous.js";
 
@@ -76,10 +77,12 @@ it("does not advertise an unrecoverable external project as a success", async ()
 it("schedules revisions, fails closed on a missing drive and resumes when it comes back", async () => {
 	const { start, volume, root } = await setup();
 	const { host } = await start("scheduled");
+	const draft = join("workspaces", "default", "scheduled.txt");
+	await writeFile(join(host.db.dataDir, draft), "original");
 	const job = await continuousBackups(host.db, 60);
 	try {
 		await job.change({ action: "enable", directory: volume });
-		await writeFile(join(host.db.dataDir, "workspaces", "default", "scheduled.txt"), "auto");
+		await writeFile(join(host.db.dataDir, draft), "auto");
 		await expect.poll(() => job.status().revision).toBe(2);
 		expect(await job.change({ action: "verify", revision: 2 })).toHaveProperty("verifiedAt");
 		await rename(volume, join(root, "away"));
@@ -93,6 +96,21 @@ it("schedules revisions, fails closed on a missing drive and resumes when it com
 	} finally {
 		await job.close();
 	}
+	const { host: fresh } = await start("fresh");
+	const source = { directory: volume, keyDirectory: host.db.dataDir, revision: 1 };
+	const review = await restoreOn(fresh, { action: "review", ...source });
+	const { receipt } = await review.json();
+	const restore = await restoreOn(fresh, {
+		action: "restore",
+		...source,
+		receipt,
+		projects: {},
+		parent: root,
+		sourceStopped: true,
+	});
+	expect(restore.status).toBe(201);
+	expect(await readFile(join(root, "tome-restored-1", draft), "utf8")).toBe("original");
+	expect(await readFile(join(host.db.dataDir, draft), "utf8")).toBe("auto");
 });
 
 it("backs up live sessions incrementally and reopens on a second host with no inherited device access", async () => {
@@ -226,7 +244,23 @@ it.each([
 		const pending = (app: TomeServerInstance) => app.db.approvals.list({ channelId: chat.id, status: "pending" });
 		const parked = await waitFor(async () => (await pending(host))[0]);
 		const backup = await request({ action: "enable", directory: volume });
-		expect(await backup.json()).toMatchObject({ enabled: true, revision: 1 });
+		const work = { kind: "execution", unfinishedRuns: 1, pendingApprovals: 1 };
+		const saved = await backup.json();
+		expect(saved).toMatchObject({ enabled: true, revision: 1 });
+		expect(saved.work).toEqual(work);
+		const { host: reviewer } = await start("reviewer");
+		const review = await restoreOn(reviewer, {
+			action: "review",
+			directory: volume,
+			keyDirectory: host.db.dataDir,
+			revision: 1,
+		});
+		expect(await review.json()).toMatchObject({
+			work: { ...work, pendingTools: ["write"] },
+			projectFolders: external ? [folder("before")] : [],
+		});
+		expect(await pending(reviewer)).toEqual([]);
+		expect(await reviewer.runtime.isChannelRunning(chat.id)).toBe(false);
 		await stop();
 		const target = join(root, "after");
 		await runCli([
@@ -542,6 +576,100 @@ function restoreOn(host: TomeServerInstance, body: unknown, signal?: AbortSignal
 	});
 }
 
+it("reports unknown work for a pre-engine workspace and still restores its files", async () => {
+	const { root, volume, start } = await setup();
+	const old = await TomeDb.open(join(root, "legacy"));
+	const draft = "workspaces/default/saved.md";
+	try {
+		await openHostKey(old.sqlite, old.dataDir);
+		await writeFile(join(old.dataDir, draft), "Legacy notes");
+	} finally {
+		await old.close();
+	}
+	const directory = join(volume, "tome-recovery");
+	await mkdir(directory);
+	await writeReplica({
+		directory,
+		key: readMasterKey(join(old.dataDir, "master.key")),
+		writer: "fixture",
+		origin: old.dataDir,
+		files: ["tome.sqlite", draft].map((path) => ({ path, source: join(old.dataDir, path) })),
+	});
+	const { host } = await start("fresh");
+	const source = { directory: volume, keyDirectory: old.dataDir, revision: 1 };
+	const review = await restoreOn(host, { action: "review", ...source });
+	expect(review.status).toBe(200);
+	const item = await review.json();
+	expect(item.work).toEqual({ kind: "unknown" });
+	const install = await restoreOn(host, {
+		action: "restore",
+		...source,
+		receipt: item.receipt,
+		projects: {},
+		parent: root,
+		sourceStopped: true,
+	});
+	expect(install.status).toBe(201);
+	const { host: restored } = await start("tome-restored-1");
+	expect(await readFile(join(restored.db.dataDir, draft), "utf8")).toBe("Legacy notes");
+	expect(await restored.db.approvals.list({ status: "pending" })).toEqual([]);
+});
+
+it("does not claim an approval can resume when the snapshot has lost its run", async () => {
+	const { start, volume } = await setup();
+	const { host, request } = await start("original");
+	const chat = await host.runtime.createChannel({ agentId: DEFAULT_AGENT_ID });
+	await host.db.approvals.request({
+		runId: "missing",
+		channelId: chat.id,
+		agentId: DEFAULT_AGENT_ID,
+		toolCallId: "request",
+		toolName: "write",
+		args: { path: "private.txt" },
+		argsHash: "missing",
+		scope: "write",
+		reason: "draft",
+	});
+	expect((await request({ action: "enable", directory: volume })).status).toBe(200);
+	const { host: fresh } = await start("fresh");
+	const review = await restoreOn(fresh, {
+		action: "review",
+		directory: volume,
+		keyDirectory: host.db.dataDir,
+		revision: 1,
+	});
+	expect(review.status).toBe(200);
+	expect((await review.json()).work).toEqual({ kind: "unknown" });
+	expect(await fresh.db.approvals.list({ status: "pending" })).toEqual([]);
+	expect(await fresh.db.listChannels()).toEqual([]);
+});
+
+it("reports unknown work when a run is still waiting on a missing approval", async () => {
+	const { volume, start } = await setup();
+	const { server, faux, api } = await startServer();
+	const chat = await server.runtime.createChannel({ agentId: DEFAULT_AGENT_ID, approvalMode: "ask_always" });
+	faux.setResponses([
+		fauxAssistantMessage([fauxToolCall("write", { path: "note.md", content: "pending" })], { stopReason: "toolUse" }),
+	]);
+	await server.runtime.sendMessage(chat.id, { content: "Write a note" });
+	await waitFor(() => server.db.sqlite.get("SELECT 1 FROM tome_engine_runs WHERE status='suspended'"));
+	await server.db.sqlite.run("DELETE FROM tome_app_approvals WHERE status='pending'");
+	const saved = await api("/api/backups/continuous", {
+		method: "POST",
+		body: JSON.stringify({ action: "enable", directory: volume }),
+	});
+	expect(saved.status).toBe(200);
+	const { host } = await start("reviewer");
+	const review = await restoreOn(host, {
+		action: "review",
+		directory: volume,
+		keyDirectory: server.db.dataDir,
+		revision: 1,
+	});
+	expect((await review.json()).work).toEqual({ kind: "unknown" });
+	expect(await host.db.approvals.list()).toEqual([]);
+});
+
 it("reviews the chosen backup on a new host, reconnects projects and restores without changing the active host", async () => {
 	const { root, volume, start } = await setup();
 	const { request, host } = await start("original");
@@ -570,7 +698,12 @@ it("reviews the chosen backup on a new host, reconnects projects and restores wi
 	const info = await restoreOn(fresh, review);
 	expect(info.status).toBe(200);
 	const selected = await info.json();
-	expect(selected).toEqual({ createdAt: expect.any(Number), projectFolders: [original], receipt: expect.any(String) });
+	expect(selected).toEqual({
+		createdAt: expect.any(Number),
+		projectFolders: [original],
+		receipt: expect.any(String),
+		work: { kind: "execution", unfinishedRuns: 0, pendingApprovals: 0 },
+	});
 	const restore = {
 		action: "restore",
 		...location,
@@ -655,6 +788,33 @@ it("keeps backup inspection local, refuses concurrent checks and recovers from a
 	}
 	await expect.poll(async () => (await restoreOn(host, list)).status).toBe(400);
 });
+
+it.each(["missing project", "mismatched key"])(
+	"rejects an incomplete review before choosing a destination (%s)",
+	async (reason) => {
+		const { start, volume, stop } = await setup();
+		const original = (await start("original")).host.db.dataDir;
+		const alternate = (await start("alternate")).host.db.dataDir;
+		await stop();
+		const directory = join(volume, "tome-recovery");
+		const keyDirectory = reason === "missing project" ? original : alternate;
+		await mkdir(directory);
+		await writeReplica({
+			directory,
+			key: readMasterKey(join(keyDirectory, "master.key")),
+			writer: "fixture",
+			origin: original,
+			files: [{ path: "tome.sqlite", source: join(original, "tome.sqlite") }],
+		});
+		const { host } = await start("fresh");
+		const review = await restoreOn(host, { action: "review", directory: volume, keyDirectory, revision: 1 });
+		expect(review.status).toBe(400);
+		expect(await review.text()).toMatch(
+			reason === "missing project" ? /Missing workspace/ : /master.key does not match/,
+		);
+		expect(await readdir(host.db.backupsDir)).toEqual([]);
+	},
+);
 
 it("rejects an unexpected entry even if a replica opens with the right key", async () => {
 	const { root, volume, start, stop } = await setup();

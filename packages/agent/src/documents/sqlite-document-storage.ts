@@ -1,3 +1,5 @@
+import { captureDocumentSelection } from "./document-selection.ts";
+import { sqliteSelection, type SelectionSql } from "./sqlite-selection.ts";
 import type { HistorySegment } from "../store/fork-history.ts";
 import { readForkDocuments } from "./fork-documents.ts";
 import { writeOne } from "../store/sqlite/write-one.ts";
@@ -20,6 +22,7 @@ import type {
 	DocumentBody,
 	DocumentIdentity,
 	DocumentKeyPage,
+	DocumentSelection,
 	DocumentQuery,
 	DocumentScope,
 	DocumentStorage,
@@ -115,7 +118,8 @@ export class SqliteDocumentStorage implements DocumentStorage {
 		{
 			through = Number.MAX_SAFE_INTEGER,
 			page,
-		}: { through?: number; page?: Pick<DocumentKeyPage, "after" | "limit"> } = {},
+			selection,
+		}: { through?: number; page?: Pick<DocumentKeyPage, "after" | "limit">; selection?: SelectionSql } = {},
 	): Promise<readonly StoredDocument[]> {
 		const where: string[] = [];
 		const params: (string | number)[] = [];
@@ -135,14 +139,26 @@ export class SqliteDocumentStorage implements DocumentStorage {
 			where.push("d.doc_key > ?");
 			params.push(page.after);
 		}
+		if (selection) {
+			where.push(...selection.conditions);
+			params.push(...selection.params);
+		}
 		params.push(through);
+		if (selection) params.push(...selection.orderParams);
 		if (page) params.push(page.limit);
 		const filterSql = where.length > 0 ? `${where.join(" AND ")} AND ` : "";
 		const rows = await sql.all<DocumentRow>(
-			`SELECT d.* FROM ${this.#context.prefix}documents d WHERE ${filterSql}d.seq = (SELECT MAX(h.seq) FROM ${this.#context.prefix}documents h WHERE h.scope_kind = d.scope_kind AND h.scope_id = d.scope_id AND h.name = d.name AND h.doc_key = d.doc_key AND h.seq <= ?) ORDER BY d.scope_kind, d.scope_id, d.name, d.doc_key${page ? " LIMIT ?" : ""}`,
+			`SELECT d.* FROM ${this.#context.prefix}documents d WHERE ${filterSql}d.seq = (SELECT MAX(h.seq) FROM ${this.#context.prefix}documents h WHERE h.scope_kind = d.scope_kind AND h.scope_id = d.scope_id AND h.name = d.name AND h.doc_key = d.doc_key AND h.seq <= ?) ORDER BY ${selection?.order ?? "d.scope_kind, d.scope_id, d.name, d.doc_key"}${page ? " LIMIT ?" : ""}`,
 			...params,
 		);
 		return rows.map(fromRow);
+	}
+	async selectPage(request: DocumentSelection) {
+		const page = captureDocumentSelection(request);
+		const { scope, name, limit } = page;
+		const selection = sqliteSelection(page);
+		if (!selection) return undefined;
+		return this.#context.read((sql) => this.#scan(sql, { scope, name }, { page: { limit }, selection }));
 	}
 	async scanPage(request: DocumentKeyPage) {
 		const { scope, name, ...page } = captureDocumentPage(request);

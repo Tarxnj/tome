@@ -81,7 +81,7 @@ export function DataSettings() {
 			<PageSection
 				title={t("Database backups")}
 				description={t(
-					"Save a verified copy of the host database. Back up the master key, attachments and workspace files separately.",
+					"Save a verified database copy with run records. Keep master.key, attachments and project files separately.",
 				)}
 			>
 				<Button onClick={() => action.mutate(create)} disabled={action.isPending}>
@@ -136,6 +136,9 @@ export function DataSettings() {
 					"Move conversations, agents, tools and skills as JSON. Store exports privately. Only import files you trust.",
 				)}
 			>
+				<p className="text-sm">
+					{t("Imported chats are history only. Runs and pending approvals stay on the original host.")}
+				</p>
 				<Button
 					variant="outline"
 					disabled={action.isPending}

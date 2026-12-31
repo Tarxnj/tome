@@ -16,7 +16,7 @@ function CommandOutput({ text, live }: { text: string; live: boolean }) {
 	const { contentRef } = useFollowLatest({ active: live, resume: 12 });
 	return (
 		<section className="file-preview" aria-label={t("Command output")}>
-			<pre className="[overflow-anchor:none] max-h-56 overflow-auto p-3 font-mono text-xs leading-relaxed text-foreground whitespace-pre-wrap break-all">
+			<pre className="scroll-feed max-h-56 overflow-auto p-3 font-mono text-xs leading-relaxed text-foreground whitespace-pre-wrap break-all">
 				<span ref={contentRef} className="block">
 					<CommandText text={text} live={live} />
 				</span>

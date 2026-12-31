@@ -1,4 +1,10 @@
 export {
+	openConversationTranscript,
+	type TranscriptTurn,
+	type TranscriptCursor,
+	type ConversationTranscript,
+} from "./conversation-transcript.ts";
+export {
 	openConversationHistory,
 	type ConversationHistory,
 	type ConversationCopy,

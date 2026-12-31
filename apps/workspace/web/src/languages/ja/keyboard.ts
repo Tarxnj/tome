@@ -1,4 +1,10 @@
 export default {
+	"Shortcuts changed during review. Import the file again.":
+		"確認中にショートカットが変更されました。ファイルをもう一度インポートしてください。",
+	"Use physical keys": "物理キーを使用",
+	"Invalid shortcut": "無効なショートカット",
+	"Duplicate shortcut": "重複するショートカット",
+	"Only selected shortcuts will change.": "選択したショートカットのみ変更します。",
 	"Export shortcuts": "ショートカットを書き出す",
 	"Import shortcuts": "ショートカットを読み込む",
 	"Apply shortcuts": "ショートカットを適用",

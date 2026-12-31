@@ -8,7 +8,13 @@ import { remoteTransferLimit as limit } from "../contract.js";
 
 const encodedLimit = 4 * Math.ceil(limit / 3);
 
-export async function transferFile(req: IncomingMessage, res: ServerResponse, env: ExecutionEnv, path: string) {
+export async function transferFile(
+	req: IncomingMessage,
+	res: ServerResponse,
+	env: ExecutionEnv,
+	path: string,
+	authorize: () => Promise<unknown>,
+) {
 	if (
 		!path ||
 		path.includes("\\") ||
@@ -25,6 +31,7 @@ export async function transferFile(req: IncomingMessage, res: ServerResponse, en
 			if (size > limit) throw new HttpError(413, "Download files up to 8 MiB.");
 			const bytes = getOrThrow(await reader.read(0, size, ctx));
 			if (bytes.length !== size) throw new HttpError(409, "The file changed. Retry the download.");
+			await authorize();
 			res.writeHead(200, {
 				"content-type": "application/octet-stream",
 				"cache-control": "no-store",
@@ -44,6 +51,7 @@ export async function transferFile(req: IncomingMessage, res: ServerResponse, en
 	const bytes = Buffer.from(dataBase64, "base64");
 	if (bytes.length > limit || bytes.toString("base64") !== dataBase64)
 		throw new HttpError(400, "Upload a valid file up to 8 MiB.");
+	await authorize();
 	await createRemoteFile(env, file, bytes);
 	sendJson(res, 201, { path });
 }

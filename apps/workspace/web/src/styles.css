@@ -10,6 +10,14 @@
 @source "../../../../node_modules/@streamdown/math/dist/*.js";
 
 @layer components {
+  .scroll-feed {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    align-content: start;
+    overflow-anchor: none;
+  }
+
   .typeset-reply {
     font-size: var(--chat-text-size);
     line-height: 1.6;

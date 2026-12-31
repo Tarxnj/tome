@@ -1,4 +1,15 @@
 export default {
+	"Unfinished runs": "عمليات تشغيل غير مكتملة",
+	"Pending approvals": "موافقات معلّقة",
+	"These records don’t show which runs or approvals can resume.":
+		"لا توضّح هذه السجلات أي عمليات تشغيل أو طلبات موافقة يمكن استئنافها.",
+	"Work can resume when you open this copy. Pending approvals still need your decision.":
+		"قد يُستأنف العمل عند فتح هذه النسخة. لا تزال طلبات الموافقة المعلّقة تتطلب قرارك.",
+	"Check external actions before retrying. They may have already run.":
+		"تحقّق من الإجراءات الخارجية قبل إعادة المحاولة. فربما نُفّذت بالفعل.",
+	"Original master.key verified.": "تم التحقّق من ملف master.key الأصلي.",
+	"Imported chats are history only. Runs and pending approvals stay on the original host.":
+		"تقتصر المحادثات المستوردة على السجل. تبقى عمليات التشغيل والموافقات المعلّقة على المضيف الأصلي.",
 	"Merge {file} into this workspace, including saved tools and skills.":
 		"ادمج {file} في مساحة العمل هذه بما في ذلك الأدوات والمهارات المحفوظة.",
 	"WebDAV folder URL": "رابط مجلد WebDAV",
@@ -82,8 +93,8 @@ export default {
 	"Download backup": "تنزيل النسخة الاحتياطية",
 	"Download started.": "بدأ التنزيل.",
 	"Export JSON": "تصدير JSON",
-	"External projects are saved separately. Choose the copy of each project on this computer.":
-		"تُحفظ المشاريع الخارجية بشكل منفصل. اختر نسخة كل مشروع على هذا الكمبيوتر.",
+	"External projects are outside the backup. Choose each project’s copy on this computer.":
+		"لا تشمل النسخة الاحتياطية المشاريع الخارجية. اختر نسخة كل مشروع على هذا الكمبيوتر.",
 	"External projects to back up separately (": "المشاريع الخارجية المطلوب نسخها بشكل منفصل (",
 	"Find backups": "البحث عن نسخ احتياطية",
 	"Finding backups…": "جارٍ البحث عن نسخ…",
@@ -111,8 +122,8 @@ export default {
 	"Review pending actions and keep the original host off. Stop this host, then open the restored copy with the folder above.":
 		"راجع الإجراءات المعلقة واترك المضيف الأصلي متوقفًا. أوقف هذا المضيف وافتح النسخة المستعادة من المجلد أعلاه.",
 	Revision: "الإصدار",
-	"Save a verified copy of the host database. Back up the master key, attachments and workspace files separately.":
-		"احفظ نسخة موثقة من قاعدة بيانات المضيف. انسخ المفتاح الرئيسي والمرفقات وملفات مساحة العمل بشكل منفصل.",
+	"Save a verified database copy with run records. Keep master.key, attachments and project files separately.":
+		"احفظ نسخة مُتحقّقًا منها لقاعدة البيانات مع سجلات التشغيل. احتفظ بملف master.key والمرفقات وملفات المشاريع بشكل منفصل.",
 	"Save chats, attachments and files inside tome to another drive every five minutes. Keep the last 48 revisions.":
 		"احفظ محادثات tome ومرفقاته وملفاته كل خمس دقائق على قرص آخر، واحتفظ بآخر 48 إصدارًا.",
 	"Save the restored workspace in": "حفظ مساحة العمل المستعادة في",

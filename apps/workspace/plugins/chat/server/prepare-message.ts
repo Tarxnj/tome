@@ -58,12 +58,17 @@ export async function prepareMessage({
 	let skillPrefix = "";
 	let renderedPrompt: string | undefined;
 	let skillMeta: { slug: string; title: string } | undefined;
+	if (input.templateExtras && !input.templateRevision)
+		throw new HttpError(400, "Choose a prompt template before reviewing its arguments.");
 	if (input.templateRevision) {
 		if (!skills || !files || !owner || !input.skillSlug || (ctx.allowedTools && !ctx.allowedTools.includes("read")))
 			throw new HttpError(403, "Prompt templates require owner access and workspace reading.");
 		const prompt = await selectedPromptTemplate(db, agent, channel.id, input.skillSlug, input.templateRevision);
 		try {
-			renderedPrompt = renderMessagePrompt(prompt.instructions, input.content, input.mentions);
+			const preview = renderMessagePrompt(prompt.instructions, input.content, input.mentions, input.templateExtras);
+			if (preview.unused.length && !input.templateExtras)
+				throw new Error("Choose whether to include the unused prompt arguments.");
+			renderedPrompt = preview.text;
 			if (!renderedPrompt.trim()) throw new Error("Enter arguments that produce a non-empty prompt.");
 		} catch (error) {
 			throw new HttpError(400, error instanceof Error ? error.message : "The prompt arguments are invalid.");
@@ -145,7 +150,11 @@ export async function prepareMessage({
 				...(guest ? { guest } : {}),
 				...(skillMeta ? { skillSlug: skillMeta.slug, skillTitle: skillMeta.title } : {}),
 				...(input.templateRevision && renderedPrompt !== undefined
-					? { templateRevision: input.templateRevision, renderedPrompt }
+					? {
+							templateRevision: input.templateRevision,
+							renderedPrompt,
+							...(input.templateExtras && { templateExtras: input.templateExtras }),
+						}
 					: {}),
 				...(attachments.length > 0
 					? {

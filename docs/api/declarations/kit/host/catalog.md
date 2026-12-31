@@ -8,7 +8,7 @@ Source: [`packages/kit/src/host/catalog.ts`](../../../../../packages/kit/src/hos
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/host/catalog.ts#L13).
+[Source declaration](../../../../../packages/kit/src/host/catalog.ts#L14).
 
 ```ts
 export interface Catalog<S extends TSchema> {
@@ -24,9 +24,9 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `name` | [Source](../../../../../packages/kit/src/host/catalog.ts#L14) |
-| `schema` | [Source](../../../../../packages/kit/src/host/catalog.ts#L15) |
-| `item` | [Source](../../../../../packages/kit/src/host/catalog.ts#L16) |
+| `name` | [Source](../../../../../packages/kit/src/host/catalog.ts#L15) |
+| `schema` | [Source](../../../../../packages/kit/src/host/catalog.ts#L16) |
+| `item` | [Source](../../../../../packages/kit/src/host/catalog.ts#L17) |
 
 Referenced declarations: [`Contribution`](catalog.md#symbol-contribution).
 
@@ -34,7 +34,7 @@ Referenced declarations: [`Contribution`](catalog.md#symbol-contribution).
 
 Kind: type.
 
-[Source declaration](../../../../../packages/kit/src/host/catalog.ts#L6).
+[Source declaration](../../../../../packages/kit/src/host/catalog.ts#L7).
 
 ```ts
 export type CatalogItem<T> = {
@@ -48,7 +48,7 @@ export type CatalogItem<T> = {
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/host/catalog.ts#L7).
+[Source declaration](../../../../../packages/kit/src/host/catalog.ts#L8).
 
 ```ts
 export interface Contribution {
@@ -65,16 +65,16 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `catalog` | [Source](../../../../../packages/kit/src/host/catalog.ts#L8) |
-| `schema` | [Source](../../../../../packages/kit/src/host/catalog.ts#L9) |
-| `id` | [Source](../../../../../packages/kit/src/host/catalog.ts#L10) |
-| `value` | [Source](../../../../../packages/kit/src/host/catalog.ts#L11) |
+| `catalog` | [Source](../../../../../packages/kit/src/host/catalog.ts#L9) |
+| `schema` | [Source](../../../../../packages/kit/src/host/catalog.ts#L10) |
+| `id` | [Source](../../../../../packages/kit/src/host/catalog.ts#L11) |
+| `value` | [Source](../../../../../packages/kit/src/host/catalog.ts#L12) |
 
 ## Symbol `defineCatalog`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/host/catalog.ts#L25).
+[Source declaration](../../../../../packages/kit/src/host/catalog.ts#L26).
 
 ```ts
 export declare function defineCatalog<const S extends TSchema>(name: string, schema: S): Catalog<S>;

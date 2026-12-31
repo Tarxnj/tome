@@ -1,3 +1,4 @@
+import { ResponseError } from "@tome/kit/client";
 import { shortcutDefinition } from "@tome/shared";
 import { useShortcuts } from "@/lib/use-shortcuts";
 import { useLabels } from "@/lib/language";
@@ -7,6 +8,7 @@ import { api } from "@/lib/workspace-api";
 import { Button, Modal } from "@/components/ui/primitives";
 
 interface FileEdit {
+	machine: string | undefined;
 	version: string;
 	original: string;
 	text: string;
@@ -17,6 +19,7 @@ export function FileEditor({
 	agentId,
 	channelId,
 	path,
+	machine,
 	version,
 	content,
 }: {
@@ -24,7 +27,8 @@ export function FileEditor({
 	agentId: string;
 	channelId: string;
 	path: string;
-	version: string;
+	machine: string | undefined;
+	version: string | undefined;
 	content: string;
 }) {
 	const t = useLabels();
@@ -33,6 +37,8 @@ export function FileEditor({
 	const [draft, setDraft] = useState<FileEdit | null>(null);
 	const cache = useQueryClient();
 	const save = useMutation({
+		retry: false,
+		networkMode: "always",
 		mutationFn: ({ version, original, text }: FileEdit) => {
 			const crlf = original.includes("\r\n") && !/(^|[^\r])\n/.test(original);
 			return api.saveWorkspaceFile(agentId, path, channelId, version, crlf ? text.replace(/\r?\n/g, "\r\n") : text);
@@ -49,26 +55,31 @@ export function FileEditor({
 			setDraft(null);
 		},
 	});
+	const unconfirmed =
+		draft?.machine && save.error && (!(save.error instanceof ResponseError) || save.error.status >= 500);
 	const dirty = draft && draft.text !== draft.original;
 	function close() {
 		if (!save.isPending && (!dirty || window.confirm(t("Discard your unsaved changes?")))) setDraft(null);
 	}
 	return (
 		<>
-			<Button
-				size="sm"
-				variant="ghost"
-				onClick={() => {
-					save.reset();
-					setDraft({ version, original: content, text: content });
-				}}
-			>
-				{t("Edit file")}
-			</Button>
+			{version && (
+				<Button
+					className="max-md:min-h-11"
+					size="sm"
+					variant="ghost"
+					onClick={() => {
+						save.reset();
+						setDraft({ version, original: content, text: content, machine });
+					}}
+				>
+					{t("Edit file")}
+				</Button>
+			)}
 			<Modal
 				maxWidth="max-w-4xl"
 				title={t("Edit file")}
-				description={path}
+				description={draft?.machine ? `${draft.machine} · ${path}` : path}
 				open={Boolean(draft)}
 				onOpenChange={(open) => {
 					if (!open) close();
@@ -93,7 +104,9 @@ export function FileEditor({
 						/>
 						{save.error && (
 							<p role="alert" className="mt-2 text-sm text-destructive">
-								{save.error.message}
+								{unconfirmed
+									? t("Could not confirm the remote save. Check the file before retrying.")
+									: save.error.message}
 							</p>
 						)}
 						<div className="mt-3 flex items-center justify-end gap-2">

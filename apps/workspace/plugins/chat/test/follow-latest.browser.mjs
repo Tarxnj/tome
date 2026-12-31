@@ -235,8 +235,11 @@ export async function checkFollowSteps({ page, server, faux }) {
 	const events = steps.getByRole("list").first();
 	const atEnd = () =>
 		page.waitForFunction(() => {
-			const box = document.querySelector(".chat-steps")?.parentElement;
-			return box && box.scrollHeight > box.clientHeight && box.scrollHeight - box.scrollTop - box.clientHeight < 2;
+			const list = document.querySelector(".chat-steps");
+			const box = list?.parentElement;
+			if (!box || box.scrollHeight <= box.clientHeight) return false;
+			const bottom = box.getBoundingClientRect().bottom - parseFloat(getComputedStyle(box).paddingBottom);
+			return Math.abs(list.getBoundingClientRect().bottom - bottom) < 2;
 		});
 	const move = (bottom) =>
 		events.evaluate((list, bottom) => {
@@ -264,6 +267,13 @@ export async function checkFollowSteps({ page, server, faux }) {
 		assert.equal(top, 0, "Reading earlier steps must hold position as the agent adds work");
 		await move(true);
 		await atEnd();
+		// A streaming row can collapse and be replaced in one frame before the scroll event arrives.
+		await events.evaluate((list) => {
+			list.style.removeProperty("padding-bottom");
+			void list.parentElement.scrollTop;
+			list.style.paddingBottom = "180px";
+		});
+		await atEnd();
 		await events.evaluate((list) => list.style.removeProperty("padding-bottom"));
 		final.resolve(step("Third"));
 		await steps.getByText(/^Third\. Reviewing/).waitFor();
@@ -273,6 +283,7 @@ export async function checkFollowSteps({ page, server, faux }) {
 		final.resolve(step("Third"));
 		finish.resolve(fauxAssistantMessage("Ready."));
 	}
+	await page.getByRole("button", { name: "Close steps panel" }).click();
 	await page
 		.getByRole("region", { name: "Conversation history" })
 		.getByText("Ready.", { exact: true })

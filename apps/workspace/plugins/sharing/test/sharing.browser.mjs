@@ -306,8 +306,29 @@ export async function checkSharing(browser, owner, host, model) {
 		await changed.waitFor({ state: "detached" });
 		await history.selectOption("none");
 		await owner.getByLabel("Role for Maya").selectOption("collaborator");
+		const saveRole = button(owner.getByRole("region", { name: "Effective access for Maya" }), "Save changes");
+		await saveRole.waitFor();
 		const resource = owner.getByLabel("Project brief for Maya");
-		await resource.selectOption("edit");
+		const release = Promise.withResolvers();
+		await owner.route(
+			"**/sharing/management/access/*",
+			async (route) => {
+				const response = await route.fetch();
+				await release.promise;
+				await route.fulfill({ response });
+			},
+			{ times: 1 },
+		);
+		try {
+			await saveRole.click();
+			await guest.getByLabel("Shared message", { exact: true }).waitFor();
+			await resource.selectOption("edit");
+			await button(guest, "Open Project brief").waitFor();
+			await owner.getByRole("combobox", { name: "Project brief for Maya", disabled: false }).waitFor();
+		} finally {
+			release.resolve();
+		}
+		await saveRole.waitFor({ state: "detached", timeout: 5000 });
 		await button(guest, "Open Project brief").click();
 		const editor = guest.getByLabel("Project brief", { exact: true });
 		assert.equal(await editor.inputValue(), "Original text");

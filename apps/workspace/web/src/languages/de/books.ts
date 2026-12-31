@@ -75,6 +75,9 @@ export default {
 		overview: "Zeitplaner",
 		links: "Alle verknüpften Aufgaben ansehen",
 		view: "Aufgabe prüfen",
+		possibleLoop: "Mögliche Schleife",
+		sameCheckpoint:
+			"Die Schritte {first} bis {last} haben denselben Zwischenstand gespeichert. Die Aufgabe läuft weiter.",
 		totalSteps: "Gespeicherte Schritte",
 		created: "Gestartet",
 		lease: "Lease läuft ab",

@@ -18,6 +18,7 @@ import {
 	type TextLine,
 	type TextLineReader,
 } from "../execution-env.ts";
+import { replaceRevision } from "./conditional-file.ts";
 import { LineScanner } from "../line-scanner.ts";
 
 export function reportCloseFailure() {
@@ -187,16 +188,21 @@ class FileBytes implements BinaryReader {
 	readonly #handle: FileHandle;
 	readonly #path: string;
 	#closed = false;
-	constructor(handle: FileHandle, path: string) {
+	readonly #noFollow: boolean;
+	constructor(handle: FileHandle, path: string, noFollow: boolean) {
+		this.#noFollow = noFollow;
 		this.#handle = handle;
 		this.#path = path;
 	}
 	info(context: Context): Promise<Result<FileInfo, FileError>> {
 		return fileOperation(this.#path, context, async () => {
 			requireOpen(this.#closed, this.#path, "Binary reader");
-			const info = describeFile(this.#path, await this.#handle.stat());
+			const stat = await this.#handle.stat();
+			const info = describeFile(this.#path, stat);
 			checkFileContext(context, this.#path);
 			if (info === undefined) throw new FileError("invalid", "Not a regular file", this.#path);
+			const revision = this.#noFollow && replaceRevision(stat);
+			if (revision) info.replaceRevision = revision;
 			return info;
 		});
 	}
@@ -375,7 +381,7 @@ export async function openBytes(
 		try {
 			const handle = await openFile(path, constants.O_RDONLY, noFollow ? "noFollow" : undefined);
 			await checkAcquisition(handle, context, path);
-			return new FileBytes(handle, path);
+			return new FileBytes(handle, path, noFollow);
 		} catch (error) {
 			if (
 				noFollow &&

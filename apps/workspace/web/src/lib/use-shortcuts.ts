@@ -4,7 +4,7 @@ import { useManagedPolicy } from "./use-managed-policy";
 import { readPreference, persistPreference } from "./device-preferences";
 import {
 	resolveShortcuts,
-	checkShortcutConflicts,
+	previewShortcutImport,
 	type ShortcutBinding,
 	type ShortcutAction,
 	type ShortcutOverrides,
@@ -80,10 +80,11 @@ export function useShortcuts() {
 			const value = personal[id];
 			if (value !== undefined) portable[id] = value;
 		}
-		function apply(bindings: ShortcutOverrides) {
+		function apply(bindings: ShortcutOverrides, replace = true) {
 			let persisted = true;
 			for (const { id } of editable) {
 				const value = bindings[id];
+				if (!replace && value === undefined) continue;
 				persisted = persistPreference(prefix + id, value === undefined ? null : JSON.stringify(value)) && persisted;
 			}
 			refresh();
@@ -95,8 +96,24 @@ export function useShortcuts() {
 			const candidate = { ...base, ...current, ...managed?.locks };
 			return shortcutChange(id, binding === undefined ? base[id] : binding, candidate, platform);
 		}
-		const events = shortcutEvents(active, platform);
+		function reviewImport(file: unknown, skip: ReadonlySet<string>, original = personal) {
+			const plan = previewShortcutImport(file, { ...managed, personal: original }, skip);
+			const canApply = plan.replace || Object.keys(plan.changes).length > 0;
+			return {
+				...plan,
+				canApply,
+				apply() {
+					if (!canApply || JSON.stringify(original) !== JSON.stringify(read())) {
+						refresh();
+						return undefined;
+					}
+					return apply(plan.changes, plan.replace);
+				},
+			};
+		}
+		const events = shortcutEvents(active, platform, managed?.locks);
 		return {
+			personal,
 			overrides,
 			fields,
 			portable,
@@ -134,12 +151,7 @@ export function useShortcuts() {
 				refresh();
 				return { kind: "valid", persisted };
 			},
-			importBindings(bindings: ShortcutOverrides, save: boolean) {
-				if (Object.keys(bindings).some((key) => !editable.some((action) => action.id === key)))
-					throw new Error("Cannot replace managed shortcuts.");
-				checkShortcutConflicts({ ...managed?.installation, ...managed?.defaults, ...bindings, ...managed?.locks });
-				return !save || apply(bindings);
-			},
+			reviewImport,
 			reset: () => apply({}),
 		};
 	}, [managed, policy?.label, personal, platform]);

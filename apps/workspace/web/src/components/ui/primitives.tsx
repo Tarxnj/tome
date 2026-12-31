@@ -1,4 +1,5 @@
 import { useLabels } from "@/lib/language";
+import { isModalOpen } from "@/lib/use-viewport";
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
 import { Cancel01Icon, ArrowLeft01Icon } from "@hugeicons/core-free-icons";
@@ -180,6 +181,10 @@ export function Modal({
 	);
 }
 
+function focusPage(page: HTMLElement | null) {
+	if (page && !page.contains(document.activeElement) && !isModalOpen()) page.focus({ preventScroll: true });
+}
+
 export function PageShell({
 	lang,
 	title,
@@ -203,7 +208,17 @@ export function PageShell({
 }) {
 	const widthClass = width === "full" ? "max-w-none" : width === "wide" ? "max-w-5xl" : "max-w-3xl";
 	return (
-		<div data-page-shell="" lang={lang} className={cn("page-arrival h-full overflow-y-auto", className)}>
+		<section
+			data-page-shell=""
+			lang={lang}
+			ref={onBack ? focusPage : undefined}
+			tabIndex={onBack ? -1 : undefined}
+			aria-label={onBack ? title : undefined}
+			className={cn(
+				"page-arrival h-full overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring/60",
+				className,
+			)}
+		>
 			<div className={cn("mx-auto w-full px-6 py-8 md:px-10 md:py-10", widthClass)}>
 				{onBack && (
 					<button
@@ -226,7 +241,7 @@ export function PageShell({
 				</div>
 				<div className="space-y-8">{children}</div>
 			</div>
-		</div>
+		</section>
 	);
 }
 

@@ -1,4 +1,7 @@
 export default {
+	"Unused arguments": "사용하지 않은 인수",
+	"Include unused arguments": "사용하지 않은 인수 포함",
+	"Omit unused arguments": "사용하지 않은 인수 제외",
 	"Could not load project prompts.": "프로젝트 프롬프트를 불러오지 못했습니다.",
 	"Review local {path} files before the agent can find them. Changes need a fresh review.":
 		"에이전트가 찾을 수 있도록 로컬 {path} 파일을 검토하세요. 변경하면 다시 검토해야 합니다.",

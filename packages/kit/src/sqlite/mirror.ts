@@ -4,7 +4,7 @@ import { raceWithAbort } from "../platform.ts";
 import { foldBatch, restoreFrame, type ReplicaSchema } from "../state/batch.ts";
 import type { ObservationSnapshot, ObservationCursor } from "../state/index.ts";
 import { validateFeedName } from "./change-feed.ts";
-import type { SqliteDatabase, SqliteExecutor } from "./database.ts";
+import { snapshotReader, type SqliteDatabase, type SqliteExecutor } from "./database.ts";
 
 export interface MirrorOptions<Value extends TSchema, Change extends TSchema> extends ReplicaSchema<Value, Change> {
 	/** A private, stable name per user and projection. */
@@ -43,7 +43,7 @@ export async function openMirror<Value extends TSchema, Change extends TSchema>(
 				crypto.randomUUID(),
 			);
 		});
-	const readTransaction = db.readTransaction?.bind(db) ?? db.transaction.bind(db);
+	const readTransaction = snapshotReader(db);
 	async function grant(sql: SqliteExecutor, action: "read" | "pull" | "clear") {
 		if (db.readOnly && action !== "read") throw new Error("Cannot change a read-only mirror");
 		if (options.authorize && (await options.authorize(sql, action)) !== true) throw new Error("Mirror access denied");

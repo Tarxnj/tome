@@ -4,7 +4,7 @@ import { isPluginName } from "../host/plugins.ts";
 import { isRecord, parseJson, stringifyJson } from "../json.ts";
 import { validateSqliteSchemaPrefix } from "./schema-prefix.ts";
 import { initializeDocuments, validateKey } from "./documents.ts";
-import type { ObservedSqliteDatabase } from "./observation.ts";
+import { changeCount, type ObservedSqliteDatabase } from "./observation.ts";
 import type { SqliteExecutor, SqliteValue } from "./database.ts";
 
 export interface ArchiveTable {
@@ -221,12 +221,14 @@ export async function openPluginArchive<P>(
 			const before = await snapshot(sql, scope, key);
 			if (expected === undefined ? before.count > 0 : expected !== before.text)
 				throw Error(expected === undefined ? "Plugin data target is not empty." : "Plugin data changed.");
-			for (const table of tables.toReversed()) await sql.run(table.remove, key);
+			const start = await changeCount(sql);
+			let direct = 0;
+			for (const table of tables.toReversed()) direct += await sql.runCounted(table.remove, key);
 			if (documents) {
 				const next = new Set(restored?.docs.map((doc) => doc.id));
 				for (const row of before.docs)
 					if (!next.has(row.id))
-						await sql.run(
+						direct += await sql.runCounted(
 							"UPDATE tome_spine_documents SET revision=revision+1,body=NULL WHERE scope=? AND id=?",
 							key,
 							row.id,
@@ -240,15 +242,19 @@ export async function openPluginArchive<P>(
 						doc.body,
 					);
 					if (saved !== 1) throw new Error("Plugin document was not restored.");
+					direct += saved;
 				}
 			}
 			for (const table of restored?.inserts ?? [])
 				for (const values of table.values) {
 					const inserted = await sql.runCounted(table.insert, key, ...values);
 					if (inserted !== 1) throw new Error("Plugin row was not restored.");
+					direct += inserted;
 				}
 			const after = await snapshot(sql, scope, key, restored);
 			if (after.count !== (restored?.count ?? 0)) throw new Error("Incomplete plugin data change.");
+			// Scoped snapshots cannot see writes a cascade or trigger made to another owner.
+			if ((await changeCount(sql)) - start !== direct) throw new Error("Plugin data change caused indirect writes.");
 			await grant(sql, restored ? "restore" : "remove");
 		}
 		return {

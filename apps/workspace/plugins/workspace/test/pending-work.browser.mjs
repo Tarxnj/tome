@@ -93,7 +93,7 @@ export async function checkPendingWork({ page, server, faux }) {
 	const child = "bbbbbbbbbbbbbbbb";
 	const tasks = [
 		{ ...task, id: parent, children: [child], nextWait: "8", hasMoreLinks: true, dependencies: ["cccccccccccccccc"] },
-		{ ...task, id: child, parent },
+		{ ...task, id: child, parent, steps: 16, checkpointWarning: { firstStep: 10, lastStep: 13 } },
 	];
 	const summaryStats = { queued: 0, running: 3, suspended: 0, completing: 0 };
 	const remote = { ...task, id: "cccccccccccccccc", parent, reclaims: 1, leaseUntil: Date.now() + 5000 };
@@ -134,6 +134,14 @@ export async function checkPendingWork({ page, server, faux }) {
 	await entry.getByRole("button", { name: new RegExp(child) }).click();
 	const target = list.locator("summary").filter({ hasText: child });
 	assert.ok(await target.evaluate((el) => document.activeElement === el));
+	await target.getByText("Possible loop", { exact: true }).waitFor();
+	const warning = list.getByText("Steps 10 to 13 saved the same checkpoint. The task is still running.");
+	await warning.waitFor();
+	await page.keyboard.press("Enter");
+	await warning.waitFor({ state: "hidden" });
+	await target.click();
+	await warning.waitFor();
+	assert.ok(await region.evaluate((node) => node.scrollWidth <= node.clientWidth));
 	await entry.getByRole("button", { name: /Inspect task/ }).click();
 	await list.getByText("Lease expires").waitFor();
 	await list.getByText("Recoveries").waitFor();

@@ -42,7 +42,7 @@ import { createQueryProjection } from "@tome/tables";
 
 const openTickets = tickets
 	.query()
-	.where(({ value }) => value.title, { op: "startsWith", value: "Invoice" })
+	.where("title", { op: "startsWith", value: "Invoice" })
 	.innerJoin(
 		owners.query(),
 		({ key }) => key,
@@ -63,10 +63,11 @@ const stop = view.subscribe(() => render(view.getSnapshot()));
 
 Here `owners` stores a string ticket ID and a name. `rights` stores a boolean per user. The host supplies the authenticated user ID and decides which rows, keys and sort values may leave the process. The authorization callback must return true in the same committed snapshot as the read. Denied reads clear the mounted data. Recheck grants when paging.
 
-- Chain `where` to require every condition. Use `eq`, `ne`, `in`, `notIn`, `isNull` or `isNotNull`. Strings and numbers also support ordered comparisons. Strings support `contains`, `startsWith` and `endsWith`. Text and ordered comparisons skip missing or null values.
-- `innerJoin` omits unmatched rows. `leftJoin` supplies a null right side. A null key on either side never matches. Duplicate keys yield one row per pair.
-- Each join or `select` starts a new ordering. Call `orderBy` on the result. Use `thenBy` for a second sort key. Ascending order puts null first, then booleans (false before true), numbers and strings in Unicode code point order. Row identity breaks ties. Pass the returned `next` cursor as `after` for another page. Changing the criteria requires a fresh first page.
+- Chain `where` to require every condition. Use a top-level field name for a stored value or a function for a computed value. Use `eq`, `ne`, `in`, `notIn`, `isNull` or `isNotNull`. Strings and numbers also support ordered comparisons. Strings support `contains`, `startsWith` and `endsWith`. Text and ordered comparisons skip missing or null values.
+- `innerJoin` omits unmatched rows. `leftJoin` supplies a null right side. A null key on either side never matches. Duplicate keys yield one row per pair. Omit the last selector when the left side stores the right row’s key. For example, `orders.query().innerJoin(customers.query(), row => row.value.customerId)` looks up each customer by ID.
+- Each join or `select` starts a new ordering. Call `orderBy` on the result. Use `thenBy` for a second sort key. Ascending order puts null first, then booleans (false before true), numbers and strings in Unicode code point order. Row identity breaks ties. A missing named sort field counts as null. Pass the returned `next` cursor as `after` for another page. Changing the criteria requires a fresh first page.
 - Request 1 to 1,000 results. For an unfiltered page in row key order, use `tickets.query().page(store, { limit: 20 })`. The built-in stores fetch the requested rows and one extra live row to decide whether a next page exists. SQLite and PostgreSQL use indexed keys. Memory sorts the matching keys and copies only the page.
-- Filters, joins, projections, custom orderings and stores without `scanPage` use a full scan of each source in the snapshot. The default `maxRows` is 100,000 per materialized relation, including intermediate joins and the extra row used to detect another page. The reader checks a relation after loading it. Use a server-side index and projection for a large filtered collection.
+- Prefer named fields for a large collection. For example, `orders.query().where("status", { op: "eq", value: "paid" }).orderBy("total", "desc")` lets a built-in store return a bounded page. The store can apply scalar `eq` and `in` filters together, look up a batch of right-hand row keys and order a single field. A filter can still scan the underlying data inside the database.
+- Other operations use the portable reader. Filter both sources before a join. Selectors, custom join keys, multiple sort fields, unsupported field names and older stores can require loading whole collections. PostgreSQL also falls back for JSON escapes it cannot safely decode. The default `maxRows` is 100,000 per materialized relation, including intermediate joins and the extra row used to detect another page. This bound governs rows returned to the query, not database work.
 
 Use `page.read()` for a single result. Call `view.refresh()` after changing application inputs such as sorting. A local write triggers a fresh read. Stores with an observation cursor check its position every 200 ms by default so other writers become visible without rerunning an unchanged query. Set `pollIntervalMs` explicitly to recheck external grants too. See the [query tests](test/query.test.ts).

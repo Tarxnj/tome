@@ -19,7 +19,7 @@ export function createFitImagesExtension(processor: ImageProcessor): Extension {
 				const agent = await api.agent(context);
 				const selected = agent.model;
 				const model = selected && api.models.getModel(selected.provider, selected.modelId);
-				const fitted = await fitImages(result.output, imageLimits(model), processor);
+				const fitted = await fitImages(result.output, imageLimits(model), processor, context.abortSignal);
 				if (fitted.kind === "unchanged") return undefined;
 				if (!fitted.notes.length) return { ...result, output: fitted.content };
 				return {

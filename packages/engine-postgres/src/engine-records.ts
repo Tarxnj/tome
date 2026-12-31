@@ -2,7 +2,7 @@ import type { PersistedJournalRow, PersistedRunRow, RunRecord } from "@tome/core
 export {
 	decodePersistedRun as decodePgRunRecord,
 	decodeJournalEntry as decodePgJournalEntry,
-	type PersistedRunRecord as PostgresRunRecord,
+	type WorkerRunRecord as PostgresRunRecord,
 	type EngineJournalEntry as PostgresJournalEntry,
 } from "@tome/core/engine";
 export type PostgresRunStatus = RunRecord["status"];

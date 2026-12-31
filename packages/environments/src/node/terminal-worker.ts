@@ -111,7 +111,7 @@ class Shell {
 			);
 	}
 	replay(frame: Record<string, unknown>) {
-		const output = this.history.read(
+		const output = this.history.resume(
 			frame.instance === this.instance && typeof frame.offset === "number" ? frame.offset : 0,
 		);
 		const info = {

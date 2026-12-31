@@ -1,6 +1,6 @@
 import { ModuleSource, ModuleSourceChanged } from "./module-source.ts";
 import type { ModuleSelection, RevisionStore } from "./revision-store.ts";
-import type { ModuleRequest } from "../transport/protocol.ts";
+import type { ModuleRequest, ModuleFailure } from "../transport/protocol.ts";
 import { warn, errorMessage } from "../error-message.ts";
 export { ModuleSource, ModuleSourceChanged };
 export { RevisionStore, sha256Hex, type BuildInputs, type ModuleSelection } from "./revision-store.ts";
@@ -18,6 +18,14 @@ export interface ModuleRollout<T extends ModuleSelection> {
 	/** Call publish once, synchronously with the handoff to the new service. */
 	activate(candidate: T, publish: () => void): Promise<void>;
 }
+
+const failureReasons = {
+	source: "Could not prepare the selected file.",
+	stale: "Source changed after review.",
+	validation: "Module validation failed.",
+	activation: "The service or a worker rejected the change.",
+	save: "Could not save the selection.",
+} satisfies Record<ModuleFailure, string>;
 
 const active = new WeakMap<RevisionStore, Set<string>>();
 
@@ -120,13 +128,13 @@ async function selectModule<T extends ModuleSelection>(change: ModuleRequest, ro
 
 	let published = false;
 	let expired = false;
-	let reason = "Could not prepare the selected file.";
+	let failure: ModuleFailure = "source";
 	try {
 		await stage(change, store, source, item);
 		if (item.hash === old.hash && item.enabled === old.enabled) return old;
 		if (item.hash && old.hash && item.hash !== old.hash)
 			item.previous = { hash: old.hash, ...(old.version !== undefined && { version: old.version }) };
-		reason = "Module validation failed.";
+		failure = "validation";
 		const { hash, enabled } = item;
 		const verifySelection = () => {
 			if (item.hash !== hash || item.enabled !== enabled)
@@ -135,14 +143,14 @@ async function selectModule<T extends ModuleSelection>(change: ModuleRequest, ro
 		rollout.check?.();
 		await rollout.prepare?.(item);
 		verifySelection();
-		reason = "The service or a worker rejected the change.";
+		failure = "activation";
 		await rollout.activate(item, () => {
 			if (expired) throw new Error("Module selection expired.");
 			expired = true;
 			rollout.check?.();
 			verifySelection();
 			if (hash) store.verify(store.file(id, hash), hash);
-			reason = "Could not save the selection.";
+			failure = "save";
 			const revision = item.hash ?? old.hash;
 			const version = item.version ?? (action === "remove" ? old.version : undefined);
 			store.publish(id, item, {
@@ -159,15 +167,17 @@ async function selectModule<T extends ModuleSelection>(change: ModuleRequest, ro
 		if (!published) {
 			store.clean(id, old);
 			try {
+				if (error instanceof ModuleSourceChanged) failure = "stale";
 				store.publish(id, old, {
 					action,
 					outcome: "failed",
-					reason: error instanceof ModuleSourceChanged ? "Source changed after review." : reason,
+					failure,
+					reason: failureReasons[failure],
 					...(item.hash !== undefined && { revision: item.hash }),
 					...(item.version !== undefined && { version: item.version }),
 				});
-			} catch (failure) {
-				warn(`Could not record extension failure: ${errorMessage(failure)}`);
+			} catch (writeError) {
+				warn(`Could not record extension failure: ${errorMessage(writeError)}`);
 			}
 		}
 		throw error;

@@ -1,4 +1,7 @@
 export default {
+	"Unused arguments": "Ungenutzte Argumente",
+	"Include unused arguments": "Ungenutzte Argumente anhängen",
+	"Omit unused arguments": "Ungenutzte Argumente weglassen",
 	"Could not load project prompts.": "Projektvorlagen konnten nicht geladen werden.",
 	"Review local {path} files before the agent can find them. Changes need a fresh review.":
 		"Prüfe lokale Dateien in {path}, bevor der Agent sie finden kann. Änderungen erfordern eine erneute Prüfung.",

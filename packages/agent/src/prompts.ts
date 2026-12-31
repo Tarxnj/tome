@@ -1,7 +1,10 @@
 /** Arguments supplied by an application. Values never come from the environment. */
 export interface PromptArguments {
 	readonly positional: readonly string[];
+	/** Keys start with an ASCII letter and contain up to 64 letters, digits, underscores or hyphens. */
 	readonly named: Readonly<Record<string, string>>;
+	/** Input order when named values precede positional arguments. List each one-based position and name exactly once. */
+	readonly order?: readonly string[];
 	/** Parameters with selected text must be used when rendering. */
 	readonly selected?: Readonly<Record<string, string>>;
 }
@@ -33,7 +36,8 @@ export function parsePromptArguments(
 		throw new PromptTemplateError("limit-exceeded", "Use up to 16,384 argument characters.");
 	const positional: string[] = [];
 	const named: Record<string, string> = Object.create(null);
-	let count = 0;
+	const order: string[] = [];
+	let interleaved = false;
 	let selection = 0;
 	const selected: Record<string, string> = Object.create(null);
 	let label: string | undefined;
@@ -43,14 +47,19 @@ export function parsePromptArguments(
 	let quote: "'" | '"' | undefined;
 	function finishWord() {
 		if (!started) return;
-		if (++count > 64) throw new PromptTemplateError("limit-exceeded", "Use up to 64 prompt arguments.");
+		if (order.length >= 64) throw new PromptTemplateError("limit-exceeded", "Use up to 64 prompt arguments.");
 		const assignment = canAssign ? /^(?:--)?([a-zA-Z][a-zA-Z0-9_-]{0,63})=([\s\S]*)$/.exec(word) : null;
 		if (assignment?.[1] !== undefined && assignment[2] !== undefined) {
 			const key = assignment[1];
 			if (Object.hasOwn(named, key)) throw new PromptTemplateError("invalid-arguments", `Supply ${key} once.`, key);
 			named[key] = assignment[2];
-		} else positional.push(word);
-		if (label) selected[assignment?.[1] ?? String(positional.length)] = label;
+		} else {
+			interleaved ||= order.length > positional.length;
+			positional.push(word);
+		}
+		const parameter = assignment?.[1] ?? String(positional.length);
+		order.push(parameter);
+		if (label) selected[parameter] = label;
 		label = undefined;
 		word = "";
 		started = false;
@@ -90,7 +99,7 @@ export function parsePromptArguments(
 	if (quote) throw new PromptTemplateError("invalid-arguments", "Close the quoted argument.");
 	if (selection !== literals.length) throw invalid();
 	finishWord();
-	return { positional, named, ...(selection && { selected }) };
+	return { positional, named, ...(interleaved ? { order } : {}), ...(selection && { selected }) };
 }
 
 /**
@@ -98,12 +107,25 @@ export function parsePromptArguments(
  * Prefix an opening marker with a backslash to keep it literal. Substitution is one pass.
  */
 export function renderPromptTemplate(template: string, input: string | PromptArguments): string {
+	return previewPromptTemplate(template, input).text;
+}
+
+export type UnusedPromptArgument =
+	| { readonly kind: "positional"; readonly index: number; readonly value: string }
+	| { readonly kind: "named"; readonly name: string; readonly value: string };
+
+/** Report unused arguments in input order. Selected parameters must occur in the template itself. */
+export function previewPromptTemplate(
+	template: string,
+	input: string | PromptArguments,
+	extras: "omit" | "include" = "omit",
+): { text: string; unused: UnusedPromptArgument[] } {
 	if (template.length > inputLimit)
 		throw new PromptTemplateError("limit-exceeded", "Use a template up to 16,384 characters.");
 	const args = typeof input === "string" ? parsePromptArguments(input) : input;
-	const unused = new Map(Object.entries(args.selected ?? {}));
+	const used = new Set<string>();
 	function slice(first: number, last: number) {
-		for (let index = first; index <= last && unused.size; index++) unused.delete(String(index));
+		for (let index = first; index <= Math.min(last, args.positional.length); index++) used.add(String(index));
 		return args.positional.slice(first - 1, last).join(" ");
 	}
 	let output = "";
@@ -126,7 +148,7 @@ export function renderPromptTemplate(template: string, input: string | PromptArg
 		const key = (divider < 0 ? expression : expression.slice(0, divider)).trim();
 		const fallback = divider < 0 ? undefined : expression.slice(divider + 1);
 		let value: string | undefined;
-		unused.delete(key);
+		used.add(key);
 		if (key === "*") value = slice(1, args.positional.length);
 		else if (/^[1-9]\d{0,2}$/.test(key)) value = args.positional[Number(key) - 1];
 		else if (/^[1-9]\d{0,2}\.\.(?:[1-9]\d{0,2})?$/.test(key)) {
@@ -146,13 +168,33 @@ export function renderPromptTemplate(template: string, input: string | PromptArg
 			throw new PromptTemplateError("limit-exceeded", "The rendered prompt exceeds 32,768 characters.");
 		cursor = closing + 2;
 	}
+	for (const [key, label] of Object.entries(args.selected ?? {})) {
+		if (!used.has(key))
+			throw new PromptTemplateError(
+				"invalid-arguments",
+				`This template omits “${label}”. Include parameter ${key} or remove the selection.`,
+				key,
+			);
+	}
+	const unused: UnusedPromptArgument[] = [];
+	const supplied = new Map(args.positional.map((value, i) => [String(i + 1), value]));
+	for (const [key, value] of Object.entries(args.named)) {
+		if (!name.test(key)) throw new PromptTemplateError("invalid-arguments", "Invalid prompt argument name.", key);
+		supplied.set(key, value);
+	}
+	const invalidOrder = () =>
+		new PromptTemplateError("invalid-arguments", "List each argument once in the input order.");
+	for (const key of args.order ?? supplied.keys()) {
+		const value = supplied.get(key);
+		if (value === undefined) throw invalidOrder();
+		supplied.delete(key);
+		if (used.has(key)) continue;
+		const index = Object.hasOwn(args.named, key) ? 0 : Number(key);
+		unused.push(index ? { kind: "positional", index, value } : { kind: "named", name: key, value });
+		if (extras === "include") output += (output ? " " : "") + (index ? value || '""' : `${key}=${value}`);
+	}
+	if (supplied.size) throw invalidOrder();
 	if (output.length > outputLimit)
 		throw new PromptTemplateError("limit-exceeded", "The rendered prompt exceeds 32,768 characters.");
-	for (const [key, label] of unused)
-		throw new PromptTemplateError(
-			"invalid-arguments",
-			`This template omits “${label}”. Include parameter ${key} or remove the selection.`,
-			key,
-		);
-	return output;
+	return { text: output, unused };
 }

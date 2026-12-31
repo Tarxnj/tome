@@ -1,3 +1,4 @@
+import { addAbortListener } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { extname } from "node:path";
@@ -61,18 +62,24 @@ class ImageWorker {
 	private idle(): void {
 		if (this.pending.size > 0) return;
 		this.worker.unref();
-		this.timer = setTimeout(() => {
-			this.exit();
-			void this.worker.terminate();
-		}, this.idleMs);
+		this.timer = setTimeout(() => this.stop(), this.idleMs);
 		this.timer.unref();
+	}
+	private stop(): void {
+		this.exit();
+		void this.worker.terminate();
 	}
 	private exit(): void {
 		clearTimeout(this.timer);
 		this.timer = undefined;
 		this.onExit(this);
 	}
-	prepare(bytes: Uint8Array, mimeType: string, limits: ImageLimits): Promise<PreparedImage | undefined> {
+	prepare(
+		bytes: Uint8Array,
+		mimeType: string,
+		limits: ImageLimits,
+		signal?: AbortSignal,
+	): Promise<PreparedImage | undefined> {
 		const id = this.next++;
 		// A Buffer's slice can alias pooled or caller-owned storage and cannot safely be transferred.
 		const copy = new Uint8Array(bytes);
@@ -82,7 +89,13 @@ class ImageWorker {
 		clearTimeout(this.timer);
 		this.timer = undefined;
 		this.worker.ref();
-		return reply.promise;
+		if (!signal) return reply.promise;
+		const listener = addAbortListener(signal, () => {
+			if (!this.pending.delete(id)) return;
+			reply.reject(signal.reason);
+			if (this.pending.size === 0) this.stop();
+		});
+		return reply.promise.finally(() => listener[Symbol.dispose]());
 	}
 }
 
@@ -92,20 +105,22 @@ export async function createNodePhotonImages(options: NodePhotonImagesOptions = 
 	let worker: ImageWorker | undefined;
 	let fallback: Promise<ImageProcessor> | undefined;
 	return {
-		async prepare(bytes, mimeType, limits) {
-			if (fallback !== undefined) return (await fallback).prepare(bytes, mimeType, limits);
+		async prepare(bytes, mimeType, limits, signal) {
+			signal?.throwIfAborted();
+			if (fallback !== undefined) return (await fallback).prepare(bytes, mimeType, limits, signal);
 			try {
 				worker ??= new ImageWorker(idleMs, (exited) => {
 					if (worker === exited) worker = undefined;
 				});
-				return await worker.prepare(bytes, mimeType, limits);
+				return await worker.prepare(bytes, mimeType, limits, signal);
 			} catch (error) {
+				signal?.throwIfAborted();
 				if (!(error instanceof WorkerUnavailable)) throw error;
 				fallback ??= inline().catch((inlineError) => {
 					fallback = undefined;
 					throw inlineError;
 				});
-				return (await fallback).prepare(bytes, mimeType, limits);
+				return (await fallback).prepare(bytes, mimeType, limits, signal);
 			}
 		},
 	};

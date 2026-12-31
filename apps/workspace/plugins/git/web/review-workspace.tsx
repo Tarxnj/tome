@@ -58,6 +58,7 @@ export function ReviewWorkspace({
 	const [head, setHead] = useState(selection?.kind === "commits" ? selection.head : "HEAD");
 	const [path, setPath] = useState(() => savedFile(fileKey));
 	const [previous, setPrevious] = useState(() => savedReview(reviewKey));
+	const [requestedThread, requestThread] = useState<string>();
 	const [historyOpen, showHistory] = useState(false);
 	const compare = useMutation({
 		mutationFn: () =>
@@ -110,6 +111,12 @@ export function ReviewWorkspace({
 			/* The file list still verifies the selected path on the host. */
 		}
 	}, [selection, path, fileKey]);
+	function openReview(id: string, thread?: string) {
+		requestThread(thread);
+		setPrevious(id);
+		showComparison(false);
+		onSelect();
+	}
 	const files = comparison.data?.files ?? [];
 	const chosen = files.some((file) => file.path === path) ? path : files[0]?.path;
 	return (
@@ -208,6 +215,7 @@ export function ReviewWorkspace({
 							<ReviewFile
 								key={chosen + selectionParams(selection)}
 								endpoint={endpoint}
+								openReview={openReview}
 								source={`${selectionParams(selection)}&file=${encodeURIComponent(chosen)}`}
 								refresh={refresh}
 							/>
@@ -231,11 +239,7 @@ export function ReviewWorkspace({
 						key={review.id}
 						className="dock-row min-w-0 flex-wrap"
 						aria-pressed={active && previous === review.id}
-						onClick={() => {
-							setPrevious(review.id);
-							showComparison(false);
-							onSelect();
-						}}
+						onClick={() => openReview(review.id)}
 					>
 						<span className="min-w-0 flex-1 break-all text-start">{review.path}</span>
 						<code className="text-[11px]">{revisionLabel(review.selection)}</code>
@@ -252,7 +256,14 @@ export function ReviewWorkspace({
 					<Button variant="ghost" size="sm" onClick={() => setPrevious("")}>
 						{t("Close previous review")}
 					</Button>
-					<ReviewFile key={previous} endpoint={endpoint} source={`&id=${previous}`} refresh={refresh} />
+					<ReviewFile
+						key={previous}
+						requestedThread={requestedThread}
+						endpoint={endpoint}
+						openReview={openReview}
+						source={`&id=${previous}`}
+						refresh={refresh}
+					/>
 				</div>
 			)}
 		</div>

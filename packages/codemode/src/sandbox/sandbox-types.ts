@@ -48,6 +48,8 @@ export interface CodemodeSandboxBaseOptions {
 export interface CodemodeSandboxOptions extends CodemodeSandboxBaseOptions {
 	wasm?: CodemodeWasmModule | Promise<CodemodeWasmModule>;
 	workerUrl?: string | URL;
+	/** Keep workers referenced until exit and wait for all of them in close(). */
+	drainOnClose?: boolean;
 	acquireWorker?(): () => void;
 	onWorkerStarted?(exited: Promise<void>): void;
 }

@@ -47,7 +47,7 @@ const task = defineCheckpointTask<{ title: string }, Progress, string>({
 });
 ```
 
-The `sleeping` transition records what to wait for. The process can exit. Other transitions can run the next phase immediately, wait for child runs, complete or fail. Use `abort` for cleanup when a task is cancelled.
+The `sleeping` transition records what to wait for. The process can exit. Other transitions can run the next phase immediately, wait for child runs, complete or fail. Use `abort` for cleanup when the engine delivers a cancellation to the task. [Managed workflow termination](../packages/engine-cloudflare/README.md#cancellation-and-recovery) can skip this handler.
 
 ## 3. Start and approve in separate processes
 
@@ -85,6 +85,21 @@ The engine journals the initial state and the result of each completed phase. It
 When you change the behavior of a task, give it a new `version`. Register both versions while older runs are open. Each run keeps its own initial state builder, phase handlers and cancellation handler. An unversioned start selects the highest registered version. For stored runs that need new code, see [upgrading workflows](operations.md).
 
 An external action can happen twice if the process dies after the service accepts the action and before the engine records the result. Build the service's idempotency key from `activity.runId` and `activity.stepKey` in the phase handler, or check the previous outcome before retrying. See [activities, tools and replay](runtime-contract.md#activities-tools-and-replay).
+
+## Check for a possible loop
+
+If a running task seems stuck, inspect one run’s saved steps on a trusted host. The SQLite and PostgreSQL engines expose `getRunHistory()`. The history can contain private inputs and results. Only send the warning’s step numbers to an inspector.
+
+```ts
+import { checkpointWarning } from "@tome/core/engine";
+
+const warning = checkpointWarning(await engine.getRunHistory("draft-1"));
+if (warning) console.log("Repeated checkpoint", warning.firstStep, warning.lastStep);
+```
+
+The warning identifies four consecutive `running` results for the same phase with the same saved state. Step numbers start at zero. A changed checkpoint, a timer, a signal wait or a child wait breaks the sequence. Reading the warning leaves the run and its journal unchanged. The worker continues normally.
+
+When a handler advances an external job without changing its checkpoint, return `{ status: "running", checkpoint, progress: "external" }`. Use `progress: "intentional-repeat"` for an expected repeat. Each declaration applies to that one result. A task that should wait for something can return `sleeping` or `waiting` instead.
 
 ## When to write a workflow directly
 

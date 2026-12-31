@@ -5,6 +5,31 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { visitPage } from "../../../test/browser/browser-host.mjs";
 
+async function checkAddedComment(comment) {
+	const ratio = await comment.evaluate((element) => {
+		const pixel = document.createElement("canvas").getContext("2d");
+		const paint = (color) => {
+			pixel.fillStyle = color;
+			pixel.fillRect(0, 0, 1, 1);
+		};
+		const brightness = () => {
+			const [r, g, b] = Array.from(pixel.getImageData(0, 0, 1, 1).data, (value) => {
+				const c = value / 255;
+				return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+			});
+			return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
+		};
+		const layers = [];
+		for (let node = element; node; node = node.parentElement) layers.push(getComputedStyle(node).backgroundColor);
+		for (const color of layers.reverse()) paint(color);
+		const background = brightness();
+		paint(getComputedStyle(element).color);
+		const foreground = brightness();
+		return Math.max(foreground, background) / Math.min(foreground, background);
+	});
+	assert.ok(ratio >= 4.5, `Expected readable comment text on an added line, got ${ratio}:1`);
+}
+
 export async function checkRevisionReviews({ page, server, faux }) {
 	const project = await server.db.createProject({ name: "Review studio", projectMachine: "" });
 	const cwd = project.workspaceDir;
@@ -39,7 +64,7 @@ export async function checkRevisionReviews({ page, server, faux }) {
 	await button("Compare").click();
 	await dialog.getByRole("alert").filter({ hasText: "Choose a commit or branch revision." }).waitFor();
 	await dialog.getByLabel("Base revision", { exact: true }).fill("HEAD~1");
-	await dialog.getByLabel("Head revision", { exact: true }).fill(head);
+	await dialog.getByLabel("Head revision", { exact: true }).fill("main");
 	await button("Compare").click();
 	await dialog.getByText(`${base.slice(0, 8)} → ${head.slice(0, 8)}`, { exact: true }).waitFor();
 	await dialog
@@ -198,6 +223,16 @@ export async function checkRevisionReviews({ page, server, faux }) {
 		.getByText("after", { exact: true })
 		.waitFor();
 	assert.equal(await dialog.getByText("third", { exact: true }).count(), 0, "Pinned head does not follow HEAD.");
+	await writeFile(join(cwd, "notes.txt"), "uncommitted\nkept\n");
+	await visitPage(page);
+	await open();
+	await dialog.getByText(`${base.slice(0, 8)} → ${head.slice(0, 8)}`, { exact: true }).waitFor();
+	await dialog
+		.getByRole("region", { name: "File changes for notes.txt" })
+		.getByText("after", { exact: true })
+		.waitFor();
+	await dialog.getByText("Unstaged · 1").waitFor();
+	assert.equal(await dialog.getByText("uncommitted", { exact: true }).count(), 0);
 	await button("Clear comparison").click();
 	await dialog.getByText("Previous reviews", { exact: true }).click();
 	await dialog.getByRole("button", { name: /notes\.txt.*3 open · 3 threads/ }).click();
@@ -317,4 +352,58 @@ export async function checkRevisionReviews({ page, server, faux }) {
 	await dialog.getByText("Sent to this chat.", { exact: true }).waitFor();
 	await newThread.getByText("I checked the saved revision.", { exact: true }).waitFor();
 	assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+
+	await button("Close previous review").click();
+	const renamed = join(cwd, "renamed.ts");
+	const block = "function retries() {\n  const attempts = 3;\n  return attempts;\n}\n";
+	await writeFile(renamed, block);
+	await button("Refresh").click();
+	await button(/^\? renamed\.ts$/).click();
+	await button("Comment on new line 2").click();
+	await dialog.getByLabel("Through line", { exact: true }).fill("3");
+	await commentField.fill("Check the retry limit.");
+	await button("Add comment").click();
+	const first = dialog.getByRole("article", { name: "Thread on new lines 2–3" });
+	await first.getByText("Check the retry limit.").waitFor();
+	const initial = await (await fetch(repoUrl, { headers: { "x-tome-token": server.token } })).json();
+	await writeFile(renamed, `// Retry policy\n${block}`);
+	await button("Refresh review").press("Enter");
+	const move = button("Move thread");
+	await dialog.getByText("Suggested location").waitFor();
+	await checkAddedComment(dialog.locator("code span").filter({ hasText: "// Retry policy" }).first());
+	assert.equal(await dialog.getByRole("article").count(), 0);
+	await move.press("Enter");
+	const moved = dialog.getByRole("article", { name: "Thread on new lines 3–4" });
+	await moved.getByText("Check the retry limit.").waitFor();
+	assert.ok(await moved.evaluate((node) => node === document.activeElement));
+	await moved.getByText("Original patch").click();
+	const original = moved.getByRole("region", { name: "File changes for renamed.ts" });
+	await original.waitFor();
+	assert.doesNotMatch(await original.innerText(), /Retry policy/);
+	await writeFile(renamed, `// first\n${block}// second\n${block}`);
+	await button("Refresh review").click();
+	await dialog.getByText("Choose a matching location").waitFor();
+	assert.ok(await move.isDisabled());
+	assert.equal(await dialog.getByRole("radio", { checked: true }).count(), 0);
+	assert.equal(await dialog.getByRole("radio").count(), 2);
+	assert.equal(await dialog.getByRole("article").count(), 0);
+	assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+	await dialog.getByRole("radio", { name: "New lines 8–9" }).check();
+	await move.click();
+	const chosen = dialog.getByRole("article", { name: "Thread on new lines 8–9" });
+	await chosen.getByText("Check the retry limit.").waitFor();
+	await chosen.getByText("Original patch").press("Enter");
+	await chosen.getByText("New lines 2–3", { exact: true }).waitFor();
+	await button("Refresh review").click();
+	await chosen.getByText("Check the retry limit.").waitFor();
+	assert.equal(await dialog.getByRole("article").count(), 1);
+	assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+	const history = dialog.getByText("Previous reviews", { exact: true });
+	if (!(await history.evaluate((summary) => summary.parentElement.open))) await history.click();
+	await dialog
+		.getByRole("button", { name: new RegExp(`renamed\\.ts.*${initial.snapshot.slice(0, 8)}.*0 open`) })
+		.click();
+	await button("Open current thread").press("Enter");
+	await chosen.getByText("Check the retry limit.").waitFor();
+	assert.ok(await chosen.evaluate((node) => node === document.activeElement));
 }

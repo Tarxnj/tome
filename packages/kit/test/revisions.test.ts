@@ -87,6 +87,8 @@ it("reopens a bounded history, keeps the rollback file and rejects a replaced re
 	store.clean(id, latest);
 	expect(existsSync(store.file(id, unused))).toBe(false);
 	expect(store.isStaged(store.file(id, old))).toBe(true);
+	expect(store.stagedRevision(store.file(id, old))).toEqual({ id, revision: old });
+	expect(store.stagedRevision(join(root, "separate.mjs"))).toBeUndefined();
 	expect(store.isStaged(join(root, "separate.mjs"))).toBe(false);
 	expect(store.isStaged(join(root, "modules", "unmanaged.mjs"))).toBe(false);
 	expect(store.stage(id, "selected")).toBe(hash);

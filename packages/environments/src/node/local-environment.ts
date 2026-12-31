@@ -38,6 +38,7 @@ import {
 	openLines,
 	withFile,
 } from "./file-operations.ts";
+import { replaceContents } from "./conditional-file.ts";
 import { listNodeFiles } from "./file-listing.ts";
 import { openNodeFileSearch } from "./file-search.ts";
 import { terminate } from "./process-tree.ts";
@@ -148,6 +149,16 @@ export class NodeExecutionEnv implements ExecutionEnv {
 			await mkdir(dirname(target), { recursive: true });
 			return publishFile(target, content, context.abortSignal);
 		});
+	}
+	replaceFile(
+		path: string,
+		expected: { revision: string; sha256: string },
+		content: string | Uint8Array,
+		context: Context,
+	) {
+		const target = this.resolvePath(path);
+		const cwd = this.cwd;
+		return fileOperation(target, context, () => replaceContents(cwd, target, expected, content, context));
 	}
 	writeFile(path: string, content: string | Uint8Array, context: Context): Promise<Result<void, FileError>> {
 		return withFile(this.resolvePath(path), context, constants.O_WRONLY | constants.O_CREAT, async (file) => {

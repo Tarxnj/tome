@@ -74,6 +74,8 @@ export default {
 		overview: "排程器",
 		links: "檢視所有關聯任務",
 		view: "檢查任務",
+		possibleLoop: "可能陷入迴圈",
+		sameCheckpoint: "第 {first} 至第 {last} 步儲存了相同的檢查點。工作仍在執行中。",
 		totalSteps: "已儲存的步驟",
 		created: "已啟動",
 		lease: "租約到期時間",

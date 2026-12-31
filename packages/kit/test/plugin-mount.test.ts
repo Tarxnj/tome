@@ -139,3 +139,38 @@ it("validates mounted handlers and identities before publishing a replacement", 
 		await host.close();
 	}
 });
+
+it("names the incompatible catalog registration and leaves the prior service active", async () => {
+	const host = new PluginHost<void, string>([]);
+	const running = extension("original");
+	await host.start(undefined, [running]);
+	try {
+		const malformed = new PluginService<string, never>(
+			"broken",
+			{
+				contributions: [{ ...commands.item("new", "Menu"), value: { private: "never publish" } }],
+			},
+			4,
+		);
+		await expect(host.mount([running, malformed], async (publish) => publish())).rejects.toMatchObject({
+			name: "ContributionError",
+			diagnostic: { plugin: "broken", revision: 4, catalog: "commands", id: "new", reason: "value" },
+		});
+		const alternate = defineCatalog(commands.name, Type.Number());
+		const conflict = new PluginService<string, never>("conflict", { contributions: [alternate.item("new", 42)] }, 5);
+		await expect(host.mount([running, conflict], async (publish) => publish())).rejects.toMatchObject({
+			name: "ContributionError",
+			diagnostic: {
+				kind: "registration",
+				reason: "schema",
+				plugin: "conflict",
+				revision: 5,
+				catalog: "commands",
+				id: "new",
+			},
+		});
+		expect(await host.handle("original")).toBe(true);
+	} finally {
+		await host.close();
+	}
+});

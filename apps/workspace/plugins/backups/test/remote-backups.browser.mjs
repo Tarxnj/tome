@@ -86,7 +86,13 @@ export async function checkRemoteBackups({ page, server }) {
 		await revision.selectOption("1");
 		await fill("Recovery passphrase", phrase);
 		await button("Review backup").click();
+		const dialog = page.getByRole("dialog", { name: "Restore a workspace" });
+		await dialog.getByText("Pending approvals", { exact: true }).waitFor();
+		assert.deepEqual(await dialog.getByRole("definition").allTextContents(), ["0", "0"]);
+		assert.equal(await dialog.getByText("Original master.key verified.").count(), 0);
+		await dialog.getByLabel("Folder with the original master.key").waitFor();
 		await page.getByLabel("Restore without saved sign-ins").check();
+		await dialog.getByText(/The new copy will use a fresh master.key/).waitFor();
 		await page.getByLabel("Save the restored workspace in").fill(parent);
 		await page.getByRole("checkbox", { name: /I stopped the original host/ }).check();
 		await button("Restore revision 1").click();

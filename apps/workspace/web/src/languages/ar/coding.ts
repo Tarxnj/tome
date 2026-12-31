@@ -24,6 +24,12 @@ export default {
 	"Compare resolves both revisions to commits. The selected commits stay pinned when branches move.":
 		"تحدد المقارنة التزامَي Git للإصدارين. يظل الالتزامان ثابتين حتى لو تغيّرت الفروع.",
 	"Compared files": "الملفات المقارَنة",
+	"Suggested location": "الموضع المقترح",
+	"Choose a matching location": "اختر موضعًا مطابقًا",
+	"Move thread": "نقل النقاش",
+	"Original patch": "التغييرات الأصلية",
+	"Moved to {file}": "نُقل إلى {file}",
+	"Open current thread": "فتح النقاش الحالي",
 	"File review": "مراجعة الملف",
 	"Head revision": "الإصدار المستهدف",
 	"Through line": "حتى السطر",
@@ -93,13 +99,24 @@ export default {
 	"Confirm discard": "تأكيد التجاهل",
 	"Connect to a remote service from this computer. Closing the host ends the connection.":
 		"اتصل بخدمة بعيدة من هذا الكمبيوتر. ينتهي الاتصال عند إغلاق المضيف.",
+	"Disconnected. Reconnecting…": "انقطع الاتصال. جارٍ إعادة الاتصال…",
+	"Terminal ended": "انتهت جلسة الطرفية",
+	"Terminal access revoked": "أُلغي الوصول إلى الطرفية",
+	"Choose a terminal": "اختر طرفية",
 	"Connecting shell…": "جارٍ توصيل الصدفة…",
 	"Connecting to browser…": "جارٍ الاتصال بالمتصفح…",
-	"Controls new agent work through tome SSH. Owners keep direct access. Shell commands can reach anything the SSH account can access.":
-		"يتحكم في عمل الوكلاء الجديد عبر SSH في tome. يحتفظ المالكون بالوصول المباشر. تصل أوامر الصدفة إلى كل ما يتيحه حساب SSH.",
+	"Controls agent work through SSH. Shell commands can reach anything the SSH account can access.":
+		"يحدد عمل الوكلاء عبر SSH. تملك أوامر الصدفة كل صلاحيات حساب SSH.",
+	"Files and terminal": "الملفات والطرفية",
+	"Editing requires file access. A terminal can reach anything the SSH account can access.":
+		"يتطلب التعديل إذن الوصول إلى الملفات. تملك الطرفية كل صلاحيات حساب SSH.",
+	"Administrators only": "المشرفون فقط",
+	"Save SSH access": "حفظ أذونات SSH",
 	"Copy patch": "نسخ الرقعة",
 	"Copy written content": "نسخ المحتوى المكتوب",
 	"Could not display a browser frame.": "تعذر عرض إطار المتصفح.",
+	"Could not confirm the remote save. Check the file before retrying.":
+		"تعذّر تأكيد الحفظ عن بُعد. تحقّق من الملف قبل إعادة المحاولة.",
 	"Could not load activity.": "تعذر تحميل النشاط.",
 	"Could not open the app.": "تعذر فتح التطبيق.",
 	"Could not reach the preview. Retrying…": "تعذر الوصول إلى المعاينة. جارٍ إعادة المحاولة…",

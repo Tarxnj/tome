@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Dir, Dirent } from "node:fs";
 import { mkdtemp, readFile, readdir, realpath, rm, writeFile, type FileHandle } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -19,6 +20,7 @@ import { backupOperation } from "../src/node/ssh-backup.ts";
 const boundary = vi.hoisted(
 	(): {
 		refuse?: string;
+		stagingError?: Error;
 		file?: (handle: FileHandle) => void;
 		directory?: (dir: Dir) => void;
 		stat?: (path: string) => void;
@@ -33,6 +35,7 @@ vi.mock("node:fs/promises", async (original) => {
 			return fs.rm(...args);
 		},
 		async open(...args: Parameters<typeof fs.open>) {
+			if (args[1] === "wx" && boundary.stagingError) throw boundary.stagingError;
 			const handle = await fs.open(...args);
 			const action = boundary.file;
 			delete boundary.file;
@@ -55,6 +58,7 @@ vi.mock("node:fs/promises", async (original) => {
 
 const directories: string[] = [];
 afterEach(async () => {
+	delete boundary.stagingError;
 	delete boundary.file;
 	delete boundary.directory;
 	delete boundary.stat;
@@ -396,4 +400,85 @@ test("a byte reader reports unrecognized metadata after it opens", async () => {
 	} finally {
 		await stream.close(context);
 	}
+});
+
+test.skipIf(process.platform === "win32").each(["truncate", "edit", "delete", "busy", "full", "abort", "group"])(
+	"leaves no staged copy after another file operation during a conditional save (%s)",
+	async (scenario) => {
+		const { cwd, env } = await fixture();
+		const path = join(cwd, "data");
+		const reader = getOrThrow(await env.openBinaryReader(path, { noFollow: true }, context));
+		const { replaceRevision: revision } = getOrThrow(await reader.info(context));
+		await reader.close(context);
+		if (!revision) throw Error("No revision");
+		const expected = { revision, sha256: createHash("sha256").update("saved data").digest("hex") };
+		expect(await env.replaceFile(cwd, expected, "new", context)).toMatchObject({
+			ok: false,
+			error: { code: "invalid" },
+		});
+		const handles: FileHandle[] = [];
+		const controller = new AbortController();
+		boundary.file = (input) => {
+			handles.push(input);
+			if (scenario === "truncate") {
+				const stat = input.stat.bind(input);
+				vi.spyOn(input, "stat").mockImplementationOnce(async () => {
+					const before = await stat();
+					await input.truncate(0);
+					return before;
+				});
+			}
+			if (scenario === "full" || scenario === "busy")
+				boundary.stagingError = Object.assign(new Error("staging"), {
+					code: scenario === "full" ? "ENOSPC" : "EEXIST",
+				});
+			boundary.file = (output) => {
+				handles.push(output);
+				if (scenario === "group") {
+					const stat = output.stat.bind(output);
+					vi.spyOn(output, "stat").mockImplementationOnce(async () => {
+						const info = await stat();
+						return Object.assign(info, { gid: info.gid + 1 });
+					});
+					vi.spyOn(output, "chown").mockRejectedValueOnce(new Error("Cannot restore group"));
+				}
+				const sync = output.sync.bind(output);
+				vi.spyOn(output, "sync").mockImplementationOnce(async () => {
+					await sync();
+					if (scenario === "edit") await writeFile(path, "other writer");
+					if (scenario === "delete") await rm(path);
+					if (scenario === "abort") controller.abort();
+				});
+			};
+		};
+		const saved = await env.replaceFile(path, expected, "new", withAbortSignal(controller.signal, context));
+		if (scenario === "full" || scenario === "abort" || scenario === "group") expect(saved.ok).toBe(false);
+		else expect(getOrThrow(saved)).toBe(false);
+		expect(handles.map((handle) => handle.fd)).toEqual(
+			["edit", "delete", "abort", "group"].includes(scenario) ? [-1, -1] : [-1],
+		);
+		expect(await readdir(cwd)).toEqual(scenario === "delete" ? [] : ["data"]);
+		if (scenario !== "delete")
+			expect(await readFile(path, "utf8")).toBe(
+				scenario === "truncate" ? "" : scenario === "edit" ? "other writer" : "saved data",
+			);
+	},
+);
+
+test("keeps Windows file replacement unsupported while allowing a backup to be removed", async () => {
+	const { cwd, env } = await fixture();
+	const root = await realpath(cwd);
+	const platform = Object.getOwnPropertyDescriptor(process, "platform");
+	if (!platform) throw Error("Missing platform");
+	try {
+		Object.defineProperty(process, "platform", { value: "win32" });
+		expect(await env.replaceFile("data", { revision: "", sha256: "" }, "new", context)).toMatchObject({
+			ok: false,
+			error: { code: "not_supported" },
+		});
+		expect(await backupOperation(root, ["remove", "data"], new AbortController().signal)).toBe(true);
+	} finally {
+		Object.defineProperty(process, "platform", platform);
+	}
+	expect(await readdir(cwd)).toEqual([]);
 });

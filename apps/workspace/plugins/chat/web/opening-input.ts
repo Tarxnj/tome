@@ -3,7 +3,7 @@ import type { ContextMention, SendMessageInput } from "@tome/shared";
 import { editMentions } from "./mention-ranges";
 import type { MessageDraft } from "./conversation-draft";
 
-export type MessagePayload = Pick<SendMessageInput, "content" | "mentions" | "templateRevision"> & {
+export type MessagePayload = Pick<SendMessageInput, "content" | "mentions" | "templateRevision" | "templateExtras"> & {
 	attachmentIds: string[];
 	skillSlug: string | null;
 	delivery?: "steer" | "followUp";

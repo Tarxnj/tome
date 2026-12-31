@@ -8,7 +8,7 @@ Source: [`packages/tables/src/query.ts`](../../../../packages/tables/src/query.t
 
 Kind: type.
 
-[Source declaration](../../../../packages/tables/src/query.ts#L10).
+[Source declaration](../../../../packages/tables/src/query.ts#L11).
 
 ```ts
 type Direction = "asc" | "desc";
@@ -18,7 +18,7 @@ type Direction = "asc" | "desc";
 
 Kind: type.
 
-[Source declaration](../../../../packages/tables/src/query.ts#L68).
+[Source declaration](../../../../packages/tables/src/query.ts#L86).
 
 ```ts
 type Execution = {
@@ -33,10 +33,10 @@ Referenced declarations: [`ReadStore`](query.md#symbol-readstore).
 
 Kind: type.
 
-[Source declaration](../../../../packages/tables/src/query.ts#L70).
+[Source declaration](../../../../packages/tables/src/query.ts#L90).
 
 ```ts
-type Load<T> = (execution: Execution) => Promise<readonly TableRow<T>[]>;
+type Load<T> = (execution: Execution, keys?: readonly string[]) => Promise<readonly TableRow<T>[]>;
 ```
 
 Referenced declarations: [`Execution`](query.md#symbol-execution), [`TableRow`](index.md#symbol-tablerow).
@@ -45,7 +45,7 @@ Referenced declarations: [`Execution`](query.md#symbol-execution), [`TableRow`](
 
 Kind: type.
 
-[Source declaration](../../../../packages/tables/src/query.ts#L13).
+[Source declaration](../../../../packages/tables/src/query.ts#L18).
 
 ```ts
 type OrderedCondition<Value> = ([Value] extends [string | number] ? {
@@ -61,7 +61,7 @@ type OrderedCondition<Value> = ([Value] extends [string | number] ? {
 
 Kind: interface.
 
-[Source declaration](../../../../packages/tables/src/query.ts#L290).
+[Source declaration](../../../../packages/tables/src/query.ts#L381).
 
 ```ts
 export interface QueryProjection<T> {
@@ -77,8 +77,8 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `read` | [Source](../../../../packages/tables/src/query.ts#L291) |
-| `live` | [Source](../../../../packages/tables/src/query.ts#L293) |
+| `read` | [Source](../../../../packages/tables/src/query.ts#L382) |
+| `live` | [Source](../../../../packages/tables/src/query.ts#L384) |
 
 Referenced declarations: [`Context`](../kit/context/index.md#symbol-context), [`ResourceView`](../kit/client/resource-view.md#symbol-resourceview), [`ResourceViewOptions`](../kit/client/resource-view.md#symbol-resourceviewoptions), [`TablePage`](query.md#symbol-tablepage).
 
@@ -86,7 +86,7 @@ Referenced declarations: [`Context`](../kit/context/index.md#symbol-context), [`
 
 Kind: type.
 
-[Source declaration](../../../../packages/tables/src/query.ts#L284).
+[Source declaration](../../../../packages/tables/src/query.ts#L375).
 
 ```ts
 export type QueryProjectionOptions<T> = {
@@ -103,17 +103,19 @@ Referenced declarations: [`ConversationReadStore`](../agent/store/conversation-s
 
 Kind: type.
 
-[Source declaration](../../../../packages/tables/src/query.ts#L9).
+[Source declaration](../../../../packages/tables/src/query.ts#L10).
 
 ```ts
-export type QueryScalar = null | boolean | number | string;
+export type QueryScalar = DocumentScalar;
 ```
+
+Referenced declarations: [`DocumentScalar`](../agent/documents/document-contracts.md#symbol-documentscalar).
 
 ## Symbol `ReadStore`
 
 Kind: type.
 
-[Source declaration](../../../../packages/tables/src/query.ts#L11).
+[Source declaration](../../../../packages/tables/src/query.ts#L12).
 
 ```ts
 type ReadStore = Pick<ConversationReadStore, "documents">;
@@ -125,7 +127,7 @@ Referenced declarations: [`ConversationReadStore`](../agent/store/conversation-s
 
 Kind: type.
 
-[Source declaration](../../../../packages/tables/src/query.ts#L12).
+[Source declaration](../../../../packages/tables/src/query.ts#L17).
 
 ```ts
 type Selector<T, Value> = (row: TableRow<T>) => Value;
@@ -133,11 +135,25 @@ type Selector<T, Value> = (row: TableRow<T>) => Value;
 
 Referenced declarations: [`TableRow`](index.md#symbol-tablerow).
 
+## Symbol `SortField`
+
+Kind: type.
+
+[Source declaration](../../../../packages/tables/src/query.ts#L13).
+
+```ts
+type SortField<T> = Extract<{
+	[K in keyof T]-?: Exclude<T[K], undefined> extends QueryScalar ? K : never;
+}[keyof T], string>;
+```
+
+Referenced declarations: [`QueryScalar`](query.md#symbol-queryscalar).
+
 ## Symbol `TableCondition`
 
 Kind: type.
 
-[Source declaration](../../../../packages/tables/src/query.ts#L20).
+[Source declaration](../../../../packages/tables/src/query.ts#L25).
 
 ```ts
 export type TableCondition<Value> = {
@@ -157,7 +173,7 @@ Referenced declarations: [`OrderedCondition`](query.md#symbol-orderedcondition).
 
 Kind: type.
 
-[Source declaration](../../../../packages/tables/src/query.ts#L39).
+[Source declaration](../../../../packages/tables/src/query.ts#L44).
 
 ```ts
 export type TablePage<T> = {
@@ -172,7 +188,7 @@ Referenced declarations: [`TablePageCursor`](query.md#symbol-tablepagecursor), [
 
 Kind: type.
 
-[Source declaration](../../../../packages/tables/src/query.ts#L27).
+[Source declaration](../../../../packages/tables/src/query.ts#L32).
 
 ```ts
 export type TablePageCursor = {
@@ -189,7 +205,7 @@ Referenced declarations: [`Direction`](query.md#symbol-direction), [`QueryScalar
 
 Kind: type.
 
-[Source declaration](../../../../packages/tables/src/query.ts#L33).
+[Source declaration](../../../../packages/tables/src/query.ts#L38).
 
 ```ts
 export type TablePageOptions = {
@@ -206,18 +222,28 @@ Referenced declarations: [`TablePageCursor`](query.md#symbol-tablepagecursor).
 
 Kind: interface.
 
-[Source declaration](../../../../packages/tables/src/query.ts#L42).
+[Source declaration](../../../../packages/tables/src/query.ts#L47).
 
 ```ts
 export interface TableQuery<T> {
 	readonly [rowsFor]: Load<T>;
+	/** Named fields let stores filter the collection before decoding rows. */
+	where<Field extends Extract<keyof T, string>>(field: Field, condition: NoInfer<TableCondition<T[Field]>>): TableQuery<T>;
 	where<Value extends string>(select: Selector<T, Value>, condition: NoInfer<TableCondition<Value>>): TableQuery<T>;
 	where<Value extends number>(select: Selector<T, Value>, condition: NoInfer<TableCondition<Value>>): TableQuery<T>;
 	where<Value>(select: Selector<T, Value>, condition: NoInfer<TableCondition<Value>>): TableQuery<T>;
 	/** Null join keys never match. Duplicate keys produce one result per matching pair. */
+	innerJoin<Right>(right: TableQuery<Right>, leftKey: Selector<T, string | null>): TableQuery<{
+		left: T;
+		right: Right;
+	}>;
 	innerJoin<Right, Key extends QueryScalar>(right: TableQuery<Right>, leftKey: Selector<T, Key>, rightKey: Selector<Right, NoInfer<Key> | null>): TableQuery<{
 		left: T;
 		right: Right;
+	}>;
+	leftJoin<Right>(right: TableQuery<Right>, leftKey: Selector<T, string | null>): TableQuery<{
+		left: T;
+		right: Right | null;
 	}>;
 	leftJoin<Right, Key extends QueryScalar>(right: TableQuery<Right>, leftKey: Selector<T, Key>, rightKey: Selector<Right, NoInfer<Key> | null>): TableQuery<{
 		left: T;
@@ -226,8 +252,8 @@ export interface TableQuery<T> {
 	/** Preserve row identity while projecting its value. */
 	select<Value>(project: Selector<T, Value>): TableQuery<Value>;
 	/** Replace the ordering. The unique result key always breaks ties. */
-	orderBy(select: Selector<T, QueryScalar>, direction?: Direction): TableQuery<T>;
-	thenBy(select: Selector<T, QueryScalar>, direction?: Direction): TableQuery<T>;
+	orderBy(select: Selector<T, QueryScalar> | SortField<T>, direction?: Direction): TableQuery<T>;
+	thenBy(select: Selector<T, QueryScalar> | SortField<T>, direction?: Direction): TableQuery<T>;
 	/** The caller supplies one authorized read transaction. Prefer createQueryProjection at a service boundary. */
 	page(store: ReadStore, options: TablePageOptions): Promise<TablePage<T>>;
 }
@@ -239,24 +265,27 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `[rowsFor]` | [Source](../../../../packages/tables/src/query.ts#L43) |
-| `where` | [Source](../../../../packages/tables/src/query.ts#L44) |
-| `where` | [Source](../../../../packages/tables/src/query.ts#L45) |
-| `where` | [Source](../../../../packages/tables/src/query.ts#L46) |
-| `innerJoin` | [Source](../../../../packages/tables/src/query.ts#L48) |
-| `leftJoin` | [Source](../../../../packages/tables/src/query.ts#L53) |
-| `select` | [Source](../../../../packages/tables/src/query.ts#L59) |
-| `orderBy` | [Source](../../../../packages/tables/src/query.ts#L61) |
-| `thenBy` | [Source](../../../../packages/tables/src/query.ts#L62) |
-| `page` | [Source](../../../../packages/tables/src/query.ts#L64) |
+| `[rowsFor]` | [Source](../../../../packages/tables/src/query.ts#L48) |
+| `where` | [Source](../../../../packages/tables/src/query.ts#L50) |
+| `where` | [Source](../../../../packages/tables/src/query.ts#L54) |
+| `where` | [Source](../../../../packages/tables/src/query.ts#L55) |
+| `where` | [Source](../../../../packages/tables/src/query.ts#L56) |
+| `innerJoin` | [Source](../../../../packages/tables/src/query.ts#L58) |
+| `innerJoin` | [Source](../../../../packages/tables/src/query.ts#L62) |
+| `leftJoin` | [Source](../../../../packages/tables/src/query.ts#L67) |
+| `leftJoin` | [Source](../../../../packages/tables/src/query.ts#L71) |
+| `select` | [Source](../../../../packages/tables/src/query.ts#L77) |
+| `orderBy` | [Source](../../../../packages/tables/src/query.ts#L79) |
+| `thenBy` | [Source](../../../../packages/tables/src/query.ts#L80) |
+| `page` | [Source](../../../../packages/tables/src/query.ts#L82) |
 
-Referenced declarations: [`Direction`](query.md#symbol-direction), [`Load`](query.md#symbol-load), [`QueryScalar`](query.md#symbol-queryscalar), [`ReadStore`](query.md#symbol-readstore), [`Selector`](query.md#symbol-selector), [`TableCondition`](query.md#symbol-tablecondition), [`TablePage`](query.md#symbol-tablepage), [`TablePageOptions`](query.md#symbol-tablepageoptions), [`rowsFor`](query.md#symbol-rowsfor).
+Referenced declarations: [`Direction`](query.md#symbol-direction), [`Load`](query.md#symbol-load), [`QueryScalar`](query.md#symbol-queryscalar), [`ReadStore`](query.md#symbol-readstore), [`Selector`](query.md#symbol-selector), [`SortField`](query.md#symbol-sortfield), [`TableCondition`](query.md#symbol-tablecondition), [`TablePage`](query.md#symbol-tablepage), [`TablePageOptions`](query.md#symbol-tablepageoptions), [`rowsFor`](query.md#symbol-rowsfor).
 
 ## Symbol `createQueryProjection`
 
 Kind: function.
 
-[Source declaration](../../../../packages/tables/src/query.ts#L297).
+[Source declaration](../../../../packages/tables/src/query.ts#L388).
 
 ```ts
 export declare function createQueryProjection<T>(store: Pick<ConversationStore, "observationSource">, options: QueryProjectionOptions<T>): QueryProjection<T>;
@@ -268,7 +297,7 @@ Referenced declarations: [`ConversationStore`](../agent/store/conversation-store
 
 Kind: value.
 
-[Source declaration](../../../../packages/tables/src/query.ts#L71).
+[Source declaration](../../../../packages/tables/src/query.ts#L91).
 
 ```ts
 declare const rowsFor: unique symbol;

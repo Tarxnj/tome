@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLabels, useLanguage } from "@/lib/language";
 import { requestData } from "@/lib/http-client";
@@ -10,6 +10,8 @@ import {
 	type ReviewAction,
 	type ReviewAnchor,
 	type ReviewSelection,
+	type ReviewSuggestion,
+	type ReviewThread,
 } from "../review-contract";
 import { fileChanges } from "../../coding/web/patches";
 import { GitPatch } from "./git-patch";
@@ -28,6 +30,9 @@ export function revisionLabel(selection: ReviewSelection) {
 	return selection.kind === "commits"
 		? `${selection.base.slice(0, 8)} → ${selection.head.slice(0, 8)}`
 		: selection.snapshot.slice(0, 8);
+}
+function revisionTitle(selection: ReviewSelection) {
+	return selection.kind === "commits" ? `${selection.base} → ${selection.head}` : selection.snapshot;
 }
 type NewAction = ReviewAction extends infer Action
 	? Action extends ReviewAction
@@ -106,11 +111,120 @@ function CommentForm({
 	);
 }
 
+function MoveSuggestion({
+	item,
+	lineLabel,
+	pending,
+	move,
+}: {
+	item: ReviewSuggestion;
+	lineLabel: (anchor: ReviewAnchor) => string;
+	pending: boolean;
+	move: (choice: ReviewAnchor) => void;
+}) {
+	const t = useLabels();
+	const group = useId();
+	const [selected, select] = useState<number>();
+	const unique = item.choices.length === 1;
+	const choice = unique ? item.choices[0] : item.choices.find((candidate) => candidate.line === selected);
+	return (
+		<fieldset className="min-w-0 space-y-2 rounded-lg border border-border bg-card p-3" disabled={pending}>
+			<legend className="px-1 text-xs font-medium">
+				{unique ? t("Suggested location") : t("Choose a matching location")}
+			</legend>
+			<p className="break-all text-xs text-muted-foreground">
+				<bdi>{item.path}</bdi> · <code title={revisionTitle(item.selection)}>{revisionLabel(item.selection)}</code>{" "}
+				· {lineLabel(item.anchor)}
+			</p>
+			<p className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{item.body}</p>
+			<pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded bg-secondary/60 px-2 py-1 font-mono text-xs">
+				{item.quote}
+			</pre>
+			<div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+				{item.choices.map((candidate) =>
+					unique ? (
+						<span key={candidate.line}>{lineLabel(candidate)}</span>
+					) : (
+						<label
+							key={candidate.line}
+							className="inline-flex min-h-8 cursor-pointer items-center gap-2 pointer-coarse:min-h-11"
+						>
+							<input
+								type="radio"
+								name={group}
+								className="size-4 accent-current"
+								checked={candidate.line === selected}
+								onChange={() => select(candidate.line)}
+							/>
+							{lineLabel(candidate)}
+						</label>
+					),
+				)}
+				<Button
+					className="ms-auto pointer-coarse:min-h-11"
+					size="sm"
+					variant="outline"
+					disabled={!choice}
+					onClick={() => choice && move(choice)}
+				>
+					{t("Move thread")}
+				</Button>
+			</div>
+		</fieldset>
+	);
+}
+
+function OriginalPatch({
+	endpoint,
+	origin,
+	line,
+}: {
+	endpoint: string;
+	origin: NonNullable<ReviewThread["origin"]>;
+	line: string;
+}) {
+	const t = useLabels();
+	const [open, show] = useState(false);
+	const original = useQuery({
+		queryKey: ["git-review", endpoint, `&id=${origin.review}`],
+		queryFn: ({ signal }) => requestData(ReviewSchema, `${endpoint}&id=${origin.review}`, { signal }),
+		enabled: open,
+		staleTime: Infinity,
+		retry: false,
+	});
+	return (
+		<details className="mb-2 min-w-0 text-xs" onToggle={(event) => show(event.currentTarget.open)}>
+			<summary className="cursor-pointer py-2 font-medium pointer-coarse:min-h-11">{t("Original patch")}</summary>
+			<p className="break-all text-muted-foreground">
+				<bdi>{origin.path}</bdi> ·{" "}
+				<code title={revisionTitle(origin.selection)}>{revisionLabel(origin.selection)}</code> · <span>{line}</span>
+			</p>
+			<pre className="my-2 overflow-auto whitespace-pre-wrap break-all rounded bg-secondary/60 px-2 py-1 font-mono">
+				{origin.quote}
+			</pre>
+			{open &&
+				(original.data ? (
+					<GitPatch path={origin.path} patch={original.data.patch} />
+				) : original.isError ? (
+					<p role="alert" className="text-destructive">
+						{original.error.message}
+					</p>
+				) : (
+					t("Reading diff…")
+				))}
+		</details>
+	);
+}
+
 function Comments({
 	review,
 	endpoint,
 	accept,
+	openReview,
+	requestedThread,
 }: {
+	openReview: ((id: string, thread: string) => void) | undefined;
+	requestedThread: string | undefined;
 	review: Review;
 	endpoint: string;
 	accept: (review: Review) => void;
@@ -119,6 +233,8 @@ function Comments({
 	const cache = useQueryClient();
 	const [anchor, select] = useState<ReviewAnchor>();
 	const [reply, setReply] = useState<string>();
+	const [focused, focus] = useState(requestedThread);
+	const focusArticle = useCallback((element: HTMLElement | null) => element?.focus(), []);
 	const [selected, setSelected] = useState<Record<string, number>>({});
 	const threads = review.threads
 		.filter((item) => selected[item.id] === item.version)
@@ -132,7 +248,17 @@ function Comments({
 			for (const [payload, id] of retries.current) {
 				if (id === action.requestId) retries.current.delete(payload);
 			}
-			accept(result);
+			accept({
+				...result,
+				suggestions:
+					action.kind === "move"
+						? review.suggestions.filter((item) => item.thread !== action.thread)
+						: review.suggestions,
+			});
+			if (action.kind === "move") {
+				focus(action.thread);
+				void cache.invalidateQueries({ queryKey: ["git-review", endpoint], refetchType: "none" });
+			}
 			if (action.kind === "send") {
 				setSelected({});
 				void cache.invalidateQueries({ queryKey: ["git-review", endpoint] });
@@ -154,7 +280,7 @@ function Comments({
 		const key = `${thread.anchor.side}:${thread.anchor.line}`;
 		counts[key] = (counts[key] ?? 0) + 1;
 	}
-	const changes = fileChanges(review.patch);
+	const changes = useMemo(() => fileChanges(review.patch), [review.patch]);
 	const section = anchor && changes && reviewHunk(changes.hunks, anchor);
 	function lineLabel({ side, line, endLine }: ReviewAnchor, thread = false) {
 		if (endLine && endLine > line) {
@@ -209,12 +335,57 @@ function Comments({
 					/>
 				</section>
 			)}
+			{review.suggestions.map((item) => (
+				<MoveSuggestion
+					key={item.thread + item.version}
+					item={item}
+					lineLabel={lineLabel}
+					pending={change.isPending}
+					move={(anchor) =>
+						send({
+							kind: "move",
+							review: item.review,
+							thread: item.thread,
+							version: item.version,
+							selection: review.selection,
+							path: review.path,
+							anchor,
+						})
+					}
+				/>
+			))}
+			{review.moved.map((item) => (
+				<div key={item.thread} className="space-y-2 rounded-lg border border-border p-3 text-xs">
+					<p>{lineLabel(item.anchor)}</p>
+					<pre className="overflow-auto whitespace-pre-wrap break-all rounded bg-secondary/60 px-2 py-1 font-mono">
+						{item.quote}
+					</pre>
+					<div className="flex flex-wrap items-center gap-2">
+						<span className="me-auto break-all text-muted-foreground">
+							{t("Moved to {file}", { file: item.path })} ·{" "}
+							<code title={revisionTitle(item.selection)}>{revisionLabel(item.selection)}</code>
+						</span>
+						{openReview && (
+							<Button
+								className="pointer-coarse:min-h-11"
+								variant="ghost"
+								size="sm"
+								onClick={() => openReview(item.review, item.thread)}
+							>
+								{t("Open current thread")}
+							</Button>
+						)}
+					</div>
+				</div>
+			))}
 			{review.threads.length > 0 && (
 				<section aria-label={t("Review threads")} className="space-y-3">
 					{review.threads.map((thread) => (
 						<article
 							key={thread.id}
-							className="rounded-lg border border-border bg-card p-3"
+							tabIndex={-1}
+							ref={thread.id === focused ? focusArticle : undefined}
+							className="rounded-lg border border-border bg-card p-3 focus-visible:outline-2 focus-visible:outline-ring"
 							aria-label={lineLabel(thread.anchor, true)}
 						>
 							<div className="flex flex-wrap items-center gap-2 text-xs">
@@ -253,6 +424,13 @@ function Comments({
 							<pre className="my-2 overflow-auto whitespace-pre-wrap break-all rounded bg-secondary/60 px-2 py-1 font-mono text-xs">
 								{thread.quote}
 							</pre>
+							{thread.origin && (
+								<OriginalPatch
+									endpoint={endpoint}
+									origin={thread.origin}
+									line={lineLabel(thread.origin.anchor)}
+								/>
+							)}
 							{thread.posts.map((post) => (
 								<div key={post.id} className="border-t border-border py-2 text-sm">
 									<p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{post.body}</p>
@@ -322,7 +500,21 @@ function Comments({
 	);
 }
 
-export function ReviewFile({ endpoint, source, refresh }: { endpoint: string; source: string; refresh: string }) {
+export function ReviewFile({
+	endpoint,
+	source,
+	refresh,
+	openReview,
+	refreshWorking,
+	requestedThread,
+}: {
+	endpoint: string;
+	source: string;
+	refresh: string;
+	openReview?: (id: string, thread: string) => void;
+	requestedThread?: string | undefined;
+	refreshWorking?: () => Promise<boolean>;
+}) {
 	const t = useLabels();
 	const cache = useQueryClient();
 	const queryKey = ["git-review", endpoint, source, refresh];
@@ -341,15 +533,7 @@ export function ReviewFile({ endpoint, source, refresh }: { endpoint: string; so
 				{review && (
 					<>
 						<span className="me-auto min-w-0 break-all font-mono">{review.path}</span>
-						<code
-							title={
-								review.selection.kind === "commits"
-									? `${review.selection.base} → ${review.selection.head}`
-									: review.selection.snapshot
-							}
-						>
-							{revisionLabel(review.selection)}
-						</code>
+						<code title={revisionTitle(review.selection)}>{revisionLabel(review.selection)}</code>
 						<span className={review.outdated ? "text-warning" : "text-muted-foreground"}>
 							{review.outdated
 								? t("Out of date")
@@ -361,7 +545,14 @@ export function ReviewFile({ endpoint, source, refresh }: { endpoint: string; so
 						</span>
 					</>
 				)}
-				<Button size="sm" variant="ghost" disabled={query.isFetching} onClick={() => void query.refetch()}>
+				<Button
+					size="sm"
+					variant="ghost"
+					disabled={query.isFetching}
+					onClick={async () => {
+						if (!(await refreshWorking?.())) void query.refetch();
+					}}
+				>
 					{t("Refresh review")}
 				</Button>
 			</div>
@@ -375,6 +566,8 @@ export function ReviewFile({ endpoint, source, refresh }: { endpoint: string; so
 				<Comments
 					key={review.id}
 					review={review}
+					openReview={openReview}
+					requestedThread={requestedThread}
 					endpoint={endpoint}
 					accept={(value) => cache.setQueryData(queryKey, value)}
 				/>

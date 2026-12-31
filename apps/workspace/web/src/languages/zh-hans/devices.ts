@@ -1,4 +1,24 @@
 export default {
+	"Sync idle chats": "同步空闲聊天",
+	"Review versions": "查看版本",
+	"Allow the chat and replies on both computers. Only saved message text syncs. Files, tools and running tasks stay here.":
+		"请在两台电脑上允许访问此聊天和回复。仅同步已保存的消息文本。文件、工具和运行中的任务将留在本机。",
+	"Offered chats": "可关联的聊天",
+	"Choose a chat to link": "选择要关联的聊天",
+	"Chat copy": "聊天副本",
+	"New empty chat": "新建空聊天",
+	"Link chats": "关联聊天",
+	"Offer chat": "邀请关联聊天",
+	"Accept this chat on {machine}.": "请在 {machine} 上接受此聊天。",
+	"Sync paused. Check access and wait for both chats to be idle.": "同步已暂停。请检查访问权限，等待两个聊天都空闲。",
+	"Both chats changed. Choose which version to continue. Both stay saved.":
+		"两个聊天均有更改。请选择要继续的版本。两个版本都会保留。",
+	"Sync now": "立即同步",
+	"Stop syncing? Both chats stay saved. This removes the other versions from this computer.":
+		"停止同步？两边的聊天记录都会保留，此电脑上的其他版本将被删除。",
+	"Stop syncing": "停止同步",
+	"Earlier version": "早期版本",
+	"Continue this version": "继续使用此版本",
 	"No more computers to link.": "没有其他可关联的电脑。",
 	"Link sign-outs": "关联退出登录",
 	"Linked to {machine}": "已关联 {machine}",

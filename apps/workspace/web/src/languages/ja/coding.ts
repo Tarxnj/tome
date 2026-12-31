@@ -24,6 +24,12 @@ export default {
 	"Compare resolves both revisions to commits. The selected commits stay pinned when branches move.":
 		"比較時に両方のリビジョンをコミットに解決します。ブランチが進んでも選択したコミットは固定されます。",
 	"Compared files": "比較したファイル",
+	"Suggested location": "移動先の候補",
+	"Choose a matching location": "一致する箇所を選択",
+	"Move thread": "スレッドを移動",
+	"Original patch": "元の差分",
+	"Moved to {file}": "{file} に移動済み",
+	"Open current thread": "現在のスレッドを開く",
 	"File review": "ファイルレビュー",
 	"Head revision": "比較先のリビジョン",
 	"Through line": "終了行",
@@ -96,13 +102,24 @@ export default {
 	"Confirm discard": "破棄を確定",
 	"Connect to a remote service from this computer. Closing the host ends the connection.":
 		"このコンピューターからリモートサービスに接続します。ホストを閉じると接続は終了します。",
+	"Disconnected. Reconnecting…": "切断されました。再接続中…",
+	"Terminal ended": "ターミナルが終了しました",
+	"Terminal access revoked": "ターミナルへのアクセスが取り消されました",
+	"Choose a terminal": "ターミナルを選択",
 	"Connecting shell…": "シェルに接続中…",
 	"Connecting to browser…": "ブラウザーに接続中…",
-	"Controls new agent work through tome SSH. Owners keep direct access. Shell commands can reach anything the SSH account can access.":
-		"tome の SSH 経由でエージェントが始める作業を制御します。所有者は直接アクセスできます。シェルコマンドは SSH アカウントの権限の範囲すべてにアクセスできます。",
+	"Controls agent work through SSH. Shell commands can reach anything the SSH account can access.":
+		"SSH 経由でのエージェントの作業を管理します。シェルコマンドは SSH アカウントの全権限で実行されます。",
+	"Files and terminal": "ファイルとターミナル",
+	"Editing requires file access. A terminal can reach anything the SSH account can access.":
+		"編集にはファイルへのアクセス権が必要です。ターミナルには SSH アカウントと同じ権限があります。",
+	"Administrators only": "管理者のみ",
+	"Save SSH access": "SSH のアクセス権を保存",
 	"Copy patch": "パッチをコピー",
 	"Copy written content": "書き込んだ内容をコピー",
 	"Could not display a browser frame.": "ブラウザーのフレームを表示できませんでした。",
+	"Could not confirm the remote save. Check the file before retrying.":
+		"リモートでの保存を確認できませんでした。再試行する前にファイルを確認してください。",
 	"Could not load activity.": "アクティビティを読み込めませんでした。",
 	"Could not open the app.": "アプリを開けませんでした。",
 	"Could not reach the preview. Retrying…": "プレビューに接続できません。再試行中…",

@@ -1,4 +1,13 @@
 export default {
+	"Unfinished runs": "未完成的运行",
+	"Pending approvals": "待审批请求",
+	"These records don’t show which runs or approvals can resume.": "无法根据这些记录判断哪些运行或审批请求可以恢复。",
+	"Work can resume when you open this copy. Pending approvals still need your decision.":
+		"打开此副本时，工作可能会继续。待审批请求仍需你决定。",
+	"Check external actions before retrying. They may have already run.": "重试前请检查外部操作。这些操作可能已经执行。",
+	"Original master.key verified.": "原始 master.key 已验证。",
+	"Imported chats are history only. Runs and pending approvals stay on the original host.":
+		"导入的聊天仅包含历史记录。运行和待审批请求会保留在原主机上。",
 	"Merge {file} into this workspace, including saved tools and skills.":
 		"将 {file} 合并到此工作区，包括已保存的工具和技能。",
 	"WebDAV folder URL": "WebDAV 文件夹网址",
@@ -80,8 +89,8 @@ export default {
 	"Download backup": "下载备份",
 	"Download started.": "已开始下载。",
 	"Export JSON": "导出 JSON",
-	"External projects are saved separately. Choose the copy of each project on this computer.":
-		"外部项目单独保存。请在本机选择各项目的副本。",
+	"External projects are outside the backup. Choose each project’s copy on this computer.":
+		"备份不包含外部项目。请在这台电脑上选择各项目的副本。",
 	"External projects to back up separately (": "需单独备份的外部项目（",
 	"Find backups": "查找备份",
 	"Finding backups…": "正在查找备份…",
@@ -108,8 +117,8 @@ export default {
 	"Review pending actions and keep the original host off. Stop this host, then open the restored copy with the folder above.":
 		"检查待处理操作，并保持原主机关闭。停止当前主机，然后从上方文件夹打开恢复的副本。",
 	Revision: "版本",
-	"Save a verified copy of the host database. Back up the master key, attachments and workspace files separately.":
-		"保存已验证的主机数据库副本。请单独备份主密钥、附件和工作区文件。",
+	"Save a verified database copy with run records. Keep master.key, attachments and project files separately.":
+		"保存经验证的数据库副本，其中包括运行记录。请另行保存 master.key、附件和项目文件。",
 	"Save chats, attachments and files inside tome to another drive every five minutes. Keep the last 48 revisions.":
 		"每五分钟将 tome 内的对话、附件和文件保存到另一个驱动器，保留最近 48 个版本。",
 	"Save the restored workspace in": "将恢复的工作区保存到",

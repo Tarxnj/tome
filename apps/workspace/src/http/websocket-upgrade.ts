@@ -5,10 +5,12 @@ import { serveObjects, socketChannel } from "@tome/kit/objects";
 import type { Server } from "node:http";
 import type { WebSocket, WebSocketServer } from "ws";
 import type { PhoneAccess } from "../../plugins/devices/server/phone-access.js";
+import { finishTerminal, prepareRemoteTerminal } from "../../plugins/execution/server/remote-terminal.js";
 import { chatTerminals } from "../../plugins/execution/server/terminals.js";
+import { WorkspaceUnavailable } from "../../plugins/execution/server/remote-workspace.js";
 import type { AppContext, AppExtensions } from "../extensions/app-registry.js";
 import type { RequestAuth } from "../security.js";
-import { safeDecodeParam } from "@tome/kit/http";
+import { HttpError, safeDecodeParam } from "@tome/kit/http";
 import { upgradePlugin } from "./plugin-socket.js";
 
 export function socketHandler({
@@ -92,7 +94,7 @@ export function socketHandler({
 				const openComputer = async (attach: (ws: WebSocket) => void) => {
 					if (access && (await access.identify(req))?.device !== device) return unauthorized();
 					wss.handleUpgrade(req, socket, head, (ws) => {
-						if (device) access?.track(ws, device);
+						if (session) access?.track(ws, session.device, session.administration);
 						attach(ws);
 					});
 				};
@@ -117,22 +119,36 @@ export function socketHandler({
 							: undefined;
 
 					const remote = await runtime.remoteWorkspace(agent, chatId);
-					let attach: Parameters<typeof computer.attachTerminalSocket>[4] = remote?.attach;
-					if (named) {
-						if (
-							remote ||
-							isolate ||
+					if (
+						named &&
+						(isolate ||
 							!apps.usesBuiltin("execution") ||
 							terminalsDisabled ||
 							!agent.enabledTools.includes("terminal") ||
-							(await db.getChannel(chatId))?.agentId !== agent.id
-						) {
-							socket.destroy();
-							return;
-						}
+							(await db.getChannel(chatId))?.agentId !== agent.id)
+					) {
+						socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+						return;
+					}
+					if (remote) {
+						const attach = await prepareRemoteTerminal(
+							{ db, computer, events },
+							remote,
+							agent,
+							chatId,
+							named,
+							resume,
+							session,
+						);
+						await openComputer(attach);
+						return;
+					}
+					let attach: readonly string[] | undefined;
+					if (named) {
 						const sessions = chatTerminals(dataDir, chatId, agent.workspaceDir);
 						if (!(await sessions.list()).includes(named)) {
-							socket.destroy();
+							if (resume) await openComputer((ws) => finishTerminal(ws, "ended"));
+							else socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
 							return;
 						}
 						attach = sessions.attach(named);
@@ -142,7 +158,7 @@ export function socketHandler({
 							agent.id,
 							agent.workspaceDir,
 							ws,
-							named ? JSON.stringify([chatId, agent.workspaceDir, named]) : (remote?.session ?? channelId),
+							named ? JSON.stringify([chatId, agent.workspaceDir, named]) : channelId,
 							attach,
 							resume,
 						);
@@ -164,7 +180,11 @@ export function socketHandler({
 				}
 				socket.write("HTTP/1.1 404 Not Found\r\n\r\n");
 				socket.destroy();
-			} catch {
+			} catch (error) {
+				if (error instanceof WorkspaceUnavailable || (error instanceof HttpError && error.status === 403)) {
+					socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+					return;
+				}
 				socket.destroy();
 			}
 		});

@@ -58,6 +58,7 @@ export const chatApp: AppExtension = {
 									...(body.attachmentIds !== undefined && { attachmentIds: body.attachmentIds }),
 									...(body.skillSlug !== undefined && { skillSlug: body.skillSlug }),
 									...(body.templateRevision !== undefined && { templateRevision: body.templateRevision }),
+									...(body.templateExtras && { templateExtras: body.templateExtras }),
 									...(body.mentions && { mentions: body.mentions }),
 									...(body.provider !== undefined && { provider: body.provider }),
 									...(body.modelId !== undefined && { modelId: body.modelId }),

@@ -4,7 +4,7 @@
 
 Source: [`packages/kit/src/objects/index.ts`](../../../packages/kit/src/objects/index.ts).
 
-57 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+59 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -49,6 +49,7 @@ Source: [`packages/kit/src/objects/index.ts`](../../../packages/kit/src/objects/
 | [`PresenceOptions`](../declarations/kit/objects/presence.md#symbol-presenceoptions) | type | interface | `PresenceOptions` |
 | [`PresenceValue`](../declarations/kit/objects/presence.md#symbol-presencevalue) | type | type | `PresenceValue` |
 | [`SqliteObjectHandlers`](../declarations/kit/objects/sqlite.md#symbol-sqliteobjecthandlers) | type | interface | `SqliteObjectHandlers` |
+| [`SqliteObjectService`](../declarations/kit/objects/sqlite.md#symbol-sqliteobjectservice) | type | interface | `SqliteObjectService` |
 | [`SuspendObject`](../declarations/kit/objects/service.md#symbol-suspendobject) | type | type | `SuspendObject` |
 | [`acceptObjectVersion`](../declarations/kit/objects/versions.md#symbol-acceptobjectversion) | runtime | function | `acceptObjectVersion` |
 | [`bytes`](../declarations/kit/objects/values.md#symbol-bytes) | runtime | function | `bytes` |
@@ -62,6 +63,7 @@ Source: [`packages/kit/src/objects/index.ts`](../../../packages/kit/src/objects/
 | [`openHttpObject`](../declarations/kit/objects/client.md#symbol-openhttpobject) | runtime | function | `openHttpObject` |
 | [`openObject`](../declarations/kit/objects/client.md#symbol-openobject) | runtime | function | `openObject` |
 | [`provideObject`](../declarations/kit/objects/service.md#symbol-provideobject) | runtime | function | `provideObject` |
+| [`readSqliteObjects`](../declarations/kit/objects/sqlite.md#symbol-readsqliteobjects) | runtime | function | `readSqliteObjects` |
 | [`serveObjects`](../declarations/kit/objects/channel.md#symbol-serveobjects) | runtime | function | `serveObjects` |
 | [`socketChannel`](../declarations/kit/objects/socket.md#symbol-socketchannel) | runtime | function | `socketChannel` |
 | [`sqliteObject`](../declarations/kit/objects/sqlite.md#symbol-sqliteobject) | runtime | function | `sqliteObject` |

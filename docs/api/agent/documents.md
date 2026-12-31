@@ -4,7 +4,7 @@
 
 Source: [`packages/agent/src/documents/index.ts`](../../../packages/agent/src/documents/index.ts).
 
-25 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+27 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -19,7 +19,9 @@ Source: [`packages/agent/src/documents/index.ts`](../../../packages/agent/src/do
 | [`DocumentKeyPage`](../declarations/agent/documents/document-contracts.md#symbol-documentkeypage) | type | type | `DocumentKeyPage` |
 | [`DocumentQuery`](../declarations/agent/documents/document-contracts.md#symbol-documentquery) | type | type | `DocumentQuery` |
 | [`DocumentReader`](../declarations/agent/documents/document-contracts.md#symbol-documentreader) | type | interface | `DocumentReader` |
+| [`DocumentScalar`](../declarations/agent/documents/document-contracts.md#symbol-documentscalar) | type | type | `DocumentScalar` |
 | [`DocumentScope`](../declarations/agent/documents/document-contracts.md#symbol-documentscope) | type | type | `DocumentScope` |
+| [`DocumentSelection`](../declarations/agent/documents/document-contracts.md#symbol-documentselection) | type | type | `DocumentSelection` |
 | [`DocumentSnapshot`](../declarations/agent/documents/document-contracts.md#symbol-documentsnapshot) | type | type | `DocumentSnapshot` |
 | [`DocumentStorage`](../declarations/agent/documents/document-contracts.md#symbol-documentstorage) | type | interface | `DocumentStorage` |
 | [`DocumentTerminalScope`](../declarations/agent/documents/document-contracts.md#symbol-documentterminalscope) | type | type | `DocumentTerminalScope` |

@@ -50,6 +50,8 @@ The SQLite and PostgreSQL readers reject corrupt scheduling records. A stored ca
 
 `listRuns({ status, workflow, concurrencyKey, parentRunId, limit, cursor })` lists native records and returns a next cursor when more exist. A `suspended` run may be waiting normally. A supervised parent in `completing` has finished its body and still owns unfinished work. A `failed` outcome has an error to inspect before retrying. [Ownership and waits](runtime-contract.md#child-waits-and-ownership)
 
+On a SQLite or PostgreSQL worker, `getRunRecord()` and `listRuns()` can show `missingWorkflowVersion` for a queued run. That worker lacks code for the saved version and is waiting for compatible code. Register the saved version or [supply a migration](#upgrade-in-flight-workflows). A peer may already have the right code. The shared task graph and non-worker readers omit this local diagnosis.
+
 For UI observation, use [committed task/document watches](../packages/agent/docs/observation.md). A watch supplies full values and cursors. The workflow journal records keyed execution history.
 
 ## Resume normal work

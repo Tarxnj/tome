@@ -1,4 +1,7 @@
 export default {
+	"Unused arguments": "未使用の引数",
+	"Include unused arguments": "未使用の引数を含める",
+	"Omit unused arguments": "未使用の引数を省く",
 	"Could not load project prompts.": "プロジェクトのプロンプトを読み込めませんでした。",
 	"Review local {path} files before the agent can find them. Changes need a fresh review.":
 		"エージェントが見つけられるように、ローカルの {path} ファイルを確認してください。変更後は再確認が必要です。",

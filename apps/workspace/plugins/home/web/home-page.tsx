@@ -182,6 +182,7 @@ export function StartConversation({
 			attachmentIds: payload.attachmentIds,
 			skillSlug: payload.skillSlug,
 			...(payload.templateRevision && { templateRevision: payload.templateRevision }),
+			...(payload.templateExtras && { templateExtras: payload.templateExtras }),
 			provider: activeProvider,
 			modelId: activeModelId,
 			thinkingLevel: activeThinking,

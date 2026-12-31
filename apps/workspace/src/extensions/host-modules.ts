@@ -1,5 +1,12 @@
+import { WorkerModuleError } from "@tome/kit/workers";
 import { AuthoredPlugins } from "../../plugins/extension-manager/server/plugin-drafts.js";
-import { type HostModule, type HostModuleChange, HostModuleChangeSchema, PluginInstallRequest } from "@tome/shared";
+import {
+	type HostModule,
+	type HostModuleStatus,
+	type HostModuleChange,
+	HostModuleChangeSchema,
+	PluginInstallRequest,
+} from "@tome/shared";
 import { basename } from "node:path";
 import { readFileSync } from "node:fs";
 import { createRegistry } from "@tome/agent";
@@ -27,6 +34,7 @@ type ModuleEntry = ModuleSelection & {
 	authored?: string;
 	package?: { pin: string | null };
 	extensions: readonly AgentExtension[];
+	loaded?: string;
 	service?: ExtensionBundleService;
 };
 
@@ -40,7 +48,8 @@ export class HostModules {
 	#staging = false;
 	#watcher?: ExtensionWatcher;
 	#configured: readonly AgentExtension[] = [];
-	#changing = false;
+	#changing: { previous: ModuleEntry; change: HostModuleChange } | undefined;
+	#workerRejection: string | undefined;
 	#closed = false;
 	#updates = Promise.resolve();
 
@@ -183,7 +192,9 @@ export class HostModules {
 
 	async #load(item: ModuleEntry, previous?: ModuleEntry) {
 		if (!item.enabled || !item.hash) return;
-		const extensions: readonly AgentExtension[] = await this.#store.load(this.#store.file(item.id, item.hash));
+		const { extensions, loaded } = await this.#store.load(this.#store.file(item.id, item.hash));
+		if (!loaded) throw new Error("Expected an installed module.");
+		item.loaded = loaded.revision;
 		const bundled = extensions.some((extension) => extension.bundle !== undefined) && bundleContract(extensions);
 		const first = extensions[0];
 		if (item.authored && (extensions.length !== 1 || first?.name !== item.authored))
@@ -322,6 +333,43 @@ export class HostModules {
 			}),
 		);
 	}
+	#status({ runtime }: AppContext): HostModuleStatus[] {
+		const { active, workers } = runtime.moduleStatus();
+		return Array.from(this.#items.values(), (item): HostModuleStatus => {
+			const last = item.history?.at(-1);
+			const expected = item.enabled ? item.hash : null;
+			const pending = this.#changing?.previous === item ? this.#changing.change : undefined;
+			const running =
+				item.loaded && item.extensions.every((extension) => active.has(extension)) ? item.loaded : null;
+			const decision: HostModuleStatus["decision"] = pending
+				? { state: "pending", ...(pending.sourceRevision && { revision: pending.sourceRevision }) }
+				: last?.outcome === "failed"
+					? {
+							state: "rejected",
+							...(last.revision && { revision: last.revision }),
+							...(last.failure && { failure: last.failure }),
+						}
+					: { state: "settled" };
+			return {
+				id: item.id,
+				selected: item.hash ?? null,
+				active: running,
+				lastChange: last?.number ?? 0,
+				decision,
+				workers: workers.map((worker): HostModuleStatus["workers"][number] => {
+					if (worker.state !== "reported") return { id: worker.id, state: worker.state };
+					const revision = worker.revisions.find(({ id }) => id === item.id)?.revision ?? null;
+					const rejected = worker.rejected && this.#workerRejection === item.id && decision.state === "rejected";
+					if (rejected) return { id: worker.id, state: "rejected", active: revision };
+					if (revision !== expected) return { id: worker.id, state: "pending", active: revision };
+					return revision
+						? { id: worker.id, state: "running", active: revision }
+						: { id: worker.id, state: "inactive", active: null };
+				}),
+			};
+		});
+	}
+
 	readonly app: AppExtension = {
 		name: "modules",
 		start: (context) => ({
@@ -335,8 +383,14 @@ export class HostModules {
 					return true;
 				}
 				const history = /^\/api\/host-modules\/([a-f0-9]{64})\/history$/.exec(url.pathname);
-				if (!history && url.pathname !== "/api/host-modules") return false;
+				const status = url.pathname === "/api/host-modules/status";
+				if (!history && !status && url.pathname !== "/api/host-modules") return false;
 				if (device) throw new HttpError(403, "Manage modules on the host.");
+				if (status) {
+					if (method !== "GET") return false;
+					sendJson(res, 200, this.#status(context));
+					return true;
+				}
 				if (history?.[1]) {
 					if (method !== "GET") return false;
 					const item = this.#items.get(history[1]);
@@ -367,7 +421,8 @@ export class HostModules {
 			change.sourceRevision !== old.package.pin
 		)
 			throw new HttpError(409, "Review the current package revision.");
-		this.#changing = true;
+		this.#changing = { previous: old, change };
+		this.#workerRejection = undefined;
 		try {
 			await this.#queue(async () => {
 				await applyModule(change, {
@@ -378,6 +433,7 @@ export class HostModules {
 					prepare: (candidate) => {
 						candidate.extensions = [];
 						delete candidate.service;
+						delete candidate.loaded;
 						return this.#load(candidate, change.action === "update" ? old : undefined);
 					},
 					activate: (candidate, publish) => this.#replace(context, old, candidate, publish),
@@ -390,9 +446,10 @@ export class HostModules {
 		} catch (error) {
 			if (error instanceof HttpError) throw error;
 			if (error instanceof ModuleSourceChanged) throw new HttpError(409, error.message);
+			if (error instanceof WorkerModuleError) this.#workerRejection = change.id;
 			throw new HttpError(400, error instanceof Error ? error.message : "Module change failed.");
 		} finally {
-			this.#changing = false;
+			this.#changing = undefined;
 		}
 	}
 

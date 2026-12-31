@@ -69,3 +69,32 @@ it("falls back to a local catalog when the device language has no known script",
 	const t = createTranslator({ language: "und", messages: { ready: "Ready" } }, "und");
 	expect(t.text("ready")).toBe("Ready");
 });
+
+it("skips incompatible scripts even when every message is translated", () => {
+	for (const [preferred, language, text] of [
+		["zh-Hant-MO", "zh", "活动"],
+		["ar-Latn", "ar", "النشاط"],
+	] as const) {
+		const t = createTranslator(
+			{ language: "en", messages: { title: "Activity" }, translations: { [language]: { title: text } } },
+			preferred,
+		);
+		expect(t.text("title")).toBe("Activity");
+		expect(t).toMatchObject({ locale: "en", formatLocale: "en", direction: "ltr" });
+	}
+	expect(matchLocale(["en", "ar", "fr"], ["ar-Latn", "fr-CA"])).toEqual({
+		language: "fr",
+		locale: "fr-CA",
+		direction: "ltr",
+	});
+	expect(matchLocale(["en", "ar", "ar-Latn"], ["ar-Latn"])).toEqual({
+		language: "ar-Latn",
+		locale: "ar-Latn",
+		direction: "ltr",
+	});
+	expect(matchLocale(["en", "zh-Hans", "zh-Hant"], ["zh-Hant-MO"])).toEqual({
+		language: "zh-Hant",
+		locale: "zh-Hant-MO",
+		direction: "ltr",
+	});
+});

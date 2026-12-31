@@ -105,32 +105,7 @@ export async function initializeSharingManagement(tx: SqliteExecutor) {
 	 ) SELECT channel,member,max(blocked) AS blocked,max(cap) AS cap,
 	 max(posting) AS posting,max(reading) AS reading,max(editing) AS editing
 	 FROM rules GROUP BY channel,member;
-	CREATE VIEW tome_app_guest_access AS
-	WITH access AS (
-	 SELECT m.id,m.name,m.channel_id,m.session_hash,m.expires,
-	 coalesce(i.cap,0) OR m.read_only AS capped,
-	 (m.direct AND m.role='collaborator') OR i.posting OR r.posting AS posting,
-	 m.direct OR i.reading OR r.reading AS reading,
-	 (m.direct AND m.role='collaborator') OR i.editing OR r.editing AS editing,
-	 m.history,m.control,m.id AS principal,m.resource_extension,m.resource_id
-	 FROM tome_app_members m LEFT JOIN tome_app_inherited i ON i.member=m.id AND i.channel=m.channel_id
-	 LEFT JOIN tome_app_scoped_access r ON r.member=m.id AND r.channel=m.channel_id
-	 AND r.extension=m.resource_extension AND r.item=m.resource_id
-	 WHERE coalesce(i.blocked,0)=0 AND CASE WHEN m.resource_extension IS NULL
-	 THEN m.direct OR i.member IS NOT NULL ELSE r.reading AND NOT r.blocked END
-	 UNION ALL
-	 SELECT m.id||':'||i.channel,m.name,i.channel,m.session_hash,m.expires,
-	 i.cap,i.posting,i.reading,i.editing,'none','none',m.id,NULL,NULL
-	 FROM tome_app_inherited i JOIN tome_app_members m ON m.id=i.member
-	 WHERE i.channel!=m.channel_id AND NOT i.blocked AND m.resource_extension IS NULL
-	 )
-	 SELECT m.id,m.name,m.channel_id,m.session_hash,m.expires,m.principal,m.resource_extension,m.resource_id,
-	 CASE WHEN p.posting AND NOT m.capped AND m.posting THEN 'collaborator' ELSE 'viewer' END AS role,
-	 CASE WHEN p.history AND m.resource_extension IS NULL THEN m.history ELSE 'none' END AS history,
-	 CASE WHEN m.resource_extension IS NOT NULL THEN 'none' WHEN p.stop=0 AND m.control='stop' THEN 'status' ELSE m.control END AS control,
-	 p.downloads AND m.reading AS downloads,p.history AND m.reading AND m.resource_extension IS NULL AS notebooks,
-	 p.history AND m.reading AS items,p.posting AND NOT m.capped AS can_edit,m.editing
-	 FROM access m JOIN tome_app_effective_limits p ON p.channel=m.channel_id AND p.rooted;
+	${guestAccess}
 	CREATE VIEW tome_app_shared_resources AS
 	WITH grants(channel,member,extension,resource,access,scoped) AS (
 	 SELECT channel,member,extension,resource,access,0 FROM tome_app_resource_grants
@@ -152,4 +127,43 @@ export async function initializeSharingManagement(tx: SqliteExecutor) {
 	 ON g.channel_id=n.channel AND g.extension=':notes' AND n.id=g.resource WHERE n.access!='private';
 	`);
 	await tx.run("INSERT INTO tome_app_migrations VALUES(31,'sharing-management',?)", new Date().toISOString());
+}
+
+const guestAccess = `
+	CREATE TABLE IF NOT EXISTS tome_app_chat_viewers(
+	 channel TEXT NOT NULL REFERENCES tome_app_channels(id) ON DELETE CASCADE,
+	 member TEXT NOT NULL REFERENCES tome_app_members(id) ON DELETE CASCADE,
+	 PRIMARY KEY(channel,member));
+	DROP VIEW IF EXISTS tome_app_guest_access;
+	CREATE VIEW tome_app_guest_access AS
+	WITH access AS (
+	 SELECT m.id,m.name,m.channel_id,m.session_hash,m.expires,
+	 coalesce(i.cap,0) OR m.read_only AS capped,
+	 (m.direct AND m.role='collaborator') OR i.posting OR r.posting AS posting,
+	 m.direct OR i.reading OR r.reading AS reading,
+	 (m.direct AND m.role='collaborator') OR i.editing OR r.editing AS editing,
+	 m.history,m.control,m.id AS principal,m.resource_extension,m.resource_id
+	 FROM tome_app_members m LEFT JOIN tome_app_inherited i ON i.member=m.id AND i.channel=m.channel_id
+	 LEFT JOIN tome_app_scoped_access r ON r.member=m.id AND r.channel=m.channel_id
+	 AND r.extension=m.resource_extension AND r.item=m.resource_id
+	 WHERE coalesce(i.blocked,0)=0 AND CASE WHEN m.resource_extension IS NULL
+	 THEN m.direct OR i.member IS NOT NULL ELSE r.reading AND NOT r.blocked END
+	 UNION ALL
+	 SELECT m.id||':'||i.channel,m.name,i.channel,m.session_hash,m.expires,
+	 i.cap,i.posting,i.reading,i.editing,'none','none',m.id,NULL,NULL
+	 FROM tome_app_inherited i JOIN tome_app_members m ON m.id=i.member
+	 WHERE i.channel!=m.channel_id AND NOT i.blocked AND m.resource_extension IS NULL
+	 )
+	 SELECT m.id,m.name,m.channel_id,m.session_hash,m.expires,m.principal,m.resource_extension,m.resource_id,
+	 CASE WHEN p.posting AND NOT m.capped AND v.member IS NULL AND m.posting THEN 'collaborator' ELSE 'viewer' END AS role,
+	 CASE WHEN p.history AND m.resource_extension IS NULL THEN m.history ELSE 'none' END AS history,
+	 CASE WHEN m.resource_extension IS NOT NULL THEN 'none' WHEN (p.stop=0 OR v.member IS NOT NULL) AND m.control='stop' THEN 'status' ELSE m.control END AS control,
+	 p.downloads AND m.reading AS downloads,p.history AND m.reading AND m.resource_extension IS NULL AS notebooks,
+	 p.history AND m.reading AS items,p.posting AND NOT m.capped AND v.member IS NULL AS can_edit,m.editing
+	 FROM access m JOIN tome_app_effective_limits p ON p.channel=m.channel_id AND p.rooted
+	LEFT JOIN tome_app_chat_viewers v ON v.channel=m.channel_id AND v.member=m.principal;`;
+
+export async function initializeChatViewers(tx: SqliteExecutor) {
+	await tx.exec(guestAccess);
+	await tx.run("INSERT INTO tome_app_migrations VALUES(37,'chat-viewers',?)", new Date().toISOString());
 }

@@ -1,4 +1,5 @@
 import { lstat } from "node:fs/promises";
+import { readCheckpointWarning } from "@tome/engine-sqlite";
 import type { TaskGraphView } from "@tome/agent";
 import { PendingWorkSchema, readSchema, type PendingTask, type PendingWork, type TaskPage } from "@tome/shared";
 import type { TomeDb } from "../../../src/storage/database.js";
@@ -29,7 +30,7 @@ async function bytes(file: string) {
 	return undefined;
 }
 
-/** Read scheduler metadata only. Workflow names, keys, values and paths never cross this boundary. */
+/** Return scheduler metadata and warning ranges only. Workflow names, keys, values and paths stay private. */
 export async function pendingWork(
 	db: Pick<TomeDb, "dbPath" | "sqlite">,
 	graph: TaskGraphView,
@@ -52,11 +53,11 @@ export async function pendingWork(
 		const runs = await sql.all<Run>(
 			`SELECT r.run_id,r.status,r.updated_at,r.created_at,r.lease_expires_at,r.reclaim_count,
  (SELECT COUNT(*) FROM tome_engine_journal j WHERE j.run_id=r.run_id) AS steps,
- (SELECT j.activity FROM tome_engine_journal j WHERE j.run_id=r.run_id ORDER BY j.created_at DESC,j.step_key DESC LIMIT 1) AS last_activity,
- EXISTS(SELECT 1 FROM tome_app_approvals a WHERE a.run_id=r.run_id AND a.status='pending') AS pending,
- (SELECT j.step_key FROM tome_engine_journal j WHERE j.run_id=r.run_id
- ORDER BY j.created_at DESC,j.step_key DESC LIMIT 1) AS last_step
- FROM tome_engine_runs r WHERE r.run_id IN (SELECT value FROM json_each(?))
+ j.activity AS last_activity, j.step_key AS last_step,
+ EXISTS(SELECT 1 FROM tome_app_approvals a WHERE a.run_id=r.run_id AND a.status='pending') AS pending
+ FROM tome_engine_runs r LEFT JOIN tome_engine_journal j ON j.rowid=(
+ SELECT rowid FROM tome_engine_journal WHERE run_id=r.run_id ORDER BY created_at DESC,rowid DESC LIMIT 1)
+ WHERE r.run_id IN (SELECT value FROM json_each(?))
  AND r.status IN ('queued','running','suspended','completing')`,
 			ids,
 		);
@@ -69,6 +70,10 @@ export async function pendingWork(
 			if (!run) continue;
 			const pageOfWaits = waitPages.get(node.runId);
 			if (pageOfWaits?.nextWait) truncated = true;
+			const checkpointWarning =
+				run.status === "running" && !run.pending && !node.blocked.length && run.last_step?.startsWith("step:phase:")
+					? await readCheckpointWarning(sql, node.runId)
+					: undefined;
 			const links = index.links(entry);
 			const hasMoreLinks = links.children.length > edgeLimit || links.dependencies.length > edgeLimit;
 			if (hasMoreLinks || links.missing) truncated = true;
@@ -79,6 +84,7 @@ export async function pendingWork(
 				agentId: owner.agent_id,
 				profileId: owner.profile_id,
 				status: run.status,
+				...(checkpointWarning && { checkpointWarning }),
 				...(parent && { parent }),
 				children: links.children.slice(0, edgeLimit),
 				dependencies: links.dependencies.slice(0, edgeLimit),

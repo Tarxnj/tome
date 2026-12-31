@@ -2,10 +2,13 @@ import { defineExtension, defineTool } from "@tome/agent";
 import { TerminalSessions } from "@tome/environments/node";
 import type { ExecutionEnv } from "@tome/environments";
 import { Type } from "typebox";
+import type { Agent } from "@tome/shared";
+import type { HostSession } from "../../../src/extensions/app-registry.js";
+import { HttpError } from "@tome/kit/http";
 import type { TomeDb } from "../../../src/storage/database.js";
 import type { ExtensionHost } from "../../../src/extensions/host-context.js";
 import { scrubbedChildEnv, sha256Hex } from "../../../src/security.js";
-import { requireWork } from "./machine-work.js";
+import { requireMachineAccess, requireWork } from "./machine-work.js";
 import { remoteTerminalsEnabled } from "./remote-workspace.js";
 import { forgetPosition, tail, terminalOutput } from "./terminal-output.js";
 import { mkdirSync, existsSync } from "node:fs";
@@ -35,18 +38,54 @@ function remoteScope(db: TomeDb, channel: string, machine: string, cwd: string) 
 	return JSON.stringify([db.dataDir, channel, machine, db.ssh.managed(machine)?.id, cwd]);
 }
 
+export async function authorizeRemoteTerminal(
+	db: TomeDb,
+	agent: Agent,
+	remote: ExecutionEnv,
+	named: boolean,
+	session?: HostSession,
+) {
+	const machine = remote.id.slice(4);
+	if (!remote.id.startsWith("ssh:") || remote.cwd !== db.ssh.root(machine))
+		throw new HttpError(403, "The selected remote workspace is unavailable.");
+	await requireMachineAccess(db, agent.id, machine, "terminal", session);
+	if (named) {
+		if (machine !== agent.projectMachine || !remoteTerminalsEnabled(agent, remote.cwd))
+			throw new HttpError(403, "Remote terminals require both terminal and remote command access.");
+		await requireWork(db, agent.id, machine);
+	}
+}
+
+export function remoteChatTerminals(db: TomeDb, channel: string, remote: ExecutionEnv) {
+	const scope = remoteScope(db, channel, remote.id.slice(4), remote.cwd);
+	return new TerminalSessions({ scope, remote, cwd: remote.cwd, tmux: process.env.TOME_REMOTE_TMUX === "1" });
+}
+
+export async function namedRemoteBackend(sessions: TerminalSessions) {
+	const backend = await sessions.backend();
+	if (backend === "tmux" && process.env.TOME_REMOTE_TMUX !== "1") return;
+	return backend;
+}
+
 async function cleanupFor(db: TomeDb, { id, folder, agentId, machine }: SessionFolder) {
 	if (!machine) return () => closeChatTerminals(db.dataDir, id, folder);
 	const agent = await db.getAgent(agentId, id);
 	if (!agent || !remoteTerminalsEnabled(agent, folder) || folder !== db.ssh.root(machine)) return;
 	await requireWork(db, agentId, machine);
+	await requireMachineAccess(db, agentId, machine, "terminal");
 	const target = db.ssh.targets().get(machine);
 	if (!target) return;
 	const scope = remoteScope(db, id, machine, folder);
 	return async () => {
 		const remote = target.environment(folder);
 		try {
-			await closeAll(new TerminalSessions({ remote, scope, cwd: folder }));
+			const terminals = new TerminalSessions({
+				remote,
+				scope,
+				cwd: folder,
+				tmux: process.env.TOME_REMOTE_TMUX === "1",
+			});
+			if (await namedRemoteBackend(terminals)) await closeAll(terminals);
 		} finally {
 			await remote.cleanup();
 		}
@@ -139,11 +178,11 @@ export function terminalExtension(host: ExtensionHost) {
 					(ctx.allowedTools && !ctx.allowedTools.includes("remote_command"))
 				)
 					throw new Error("Remote terminals require both terminal and remote command access.");
-				await requireWork(host.db, agent.id, machine);
+				await authorizeRemoteTerminal(host.db, agent, requireRemote(api.env, machine, workspaceDir), true);
 			} else if (api.env?.id.startsWith("ssh:")) throw new Error("No machine is selected for this chat.");
 			const scope = machine ? remoteScope(host.db, ctx.channelId, machine, workspaceDir) : workspaceDir;
 			const sessions = machine
-				? new TerminalSessions({ scope, cwd: workspaceDir, remote: requireRemote(api.env, machine, workspaceDir) })
+				? remoteChatTerminals(host.db, ctx.channelId, requireRemote(api.env, machine, workspaceDir))
 				: chatTerminals(host.db.dataDir, ctx.channelId, workspaceDir);
 			const position = sha256Hex(JSON.stringify([ctx.agentId, ctx.channelId, scope, name]));
 			if (command && (text || key)) throw new Error("Choose a command or interactive input.");
@@ -156,6 +195,10 @@ export function terminalExtension(host: ExtensionHost) {
 				throw new Error("Use open, send, read or wait to wait for output.");
 			if (timeoutMs && !condition) throw new Error("Specify what to wait for.");
 			api.signal.throwIfAborted();
+			if (machine && !(await namedRemoteBackend(sessions)))
+				throw new Error(
+					"This worker cannot keep a terminal. Choose a native Linux or macOS worker or enable remote tmux.",
+				);
 			if (action === "open") {
 				if (!machine) mkdirSync(workspaceDir, { recursive: true });
 				await host.db.sqlite.run(

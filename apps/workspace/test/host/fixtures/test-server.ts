@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fauxProvider, fauxToolCall } from "@tome/ai";
 import { readSchema, ServerEventSchema, type ServerEvent } from "@tome/shared";
-import { afterEach } from "vitest";
+import { afterEach, expect } from "vitest";
+import { expectPresent } from "../../../../../test/expect-present.ts";
 import { WebSocket } from "ws";
 import { type CreateServerOptions, type TomeServerInstance, createTomeServer } from "../../../src/http/http-server.js";
 
@@ -24,6 +25,8 @@ afterEach(async () => {
 	await closeInOrder(cleanups.splice(0).reverse());
 }, 30_000);
 
+const phoneOrigin = "https://receiver.example";
+
 export async function startServer(
 	remote = false,
 	{
@@ -39,7 +42,7 @@ export async function startServer(
 		extensions,
 		webDistDir: null,
 		useLock: false,
-		...(remote ? { phone: { port: 0, origin: "https://receiver.example", remoteTasks: true } } : {}),
+		...(remote ? { phone: { port: 0, origin: phoneOrigin, remoteTasks: true } } : {}),
 	});
 	cleanups.push(async () => {
 		try {
@@ -73,7 +76,23 @@ export async function startServer(
 		return { status: res.status, data: (text ? JSON.parse(text) : null) as T };
 	};
 
-	return { server, faux, api, dataDir: server.db.dataDir };
+	async function pairPhone() {
+		const listener = `http://127.0.0.1:${server.phonePort}`;
+		const {
+			data: { code },
+		} = await api<{ code: string }>("/api/devices/pair", { method: "POST" });
+		const paired = await fetch(`${listener}/pair`, {
+			method: "POST",
+			headers: { origin: phoneOrigin },
+			body: new URLSearchParams({ code, name: "Test" }),
+			redirect: "manual",
+		});
+		expect(paired.status).toBe(303);
+		const cookie = expectPresent(paired.headers.get("set-cookie")?.split(";")[0]);
+		return { origin: phoneOrigin, listener, cookie };
+	}
+
+	return { server, faux, api, pairPhone, dataDir: server.db.dataDir };
 }
 
 export function openEventsWs(server: TomeServerInstance): Promise<{ ws: WebSocket; events: ServerEvent[] }> {

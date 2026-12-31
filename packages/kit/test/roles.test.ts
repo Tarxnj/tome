@@ -288,3 +288,36 @@ it("rejects sparse and non-array permissions before a role can be used", () => {
 		expect(() => rolePolicy([{ id: "empty", label: "Empty", permissions }])).toThrow(/role/);
 	}
 });
+
+it("intersects one resource's effective permissions without granting a custom role or changing its sources", () => {
+	const reviewer: RoleAssignment = {
+		...grant,
+		id: "team",
+		resource: "document",
+		role: "reviews:reviewer",
+		subject: { kind: "group", id: "critics" },
+		source: "team",
+	};
+	const request = {
+		policy,
+		workspace: "one",
+		member: "maya",
+		groups: ["critics"],
+		resource: "document",
+		resources,
+		assignments: [grant, reviewer],
+	};
+	const access = resolveRoles(request);
+	expect(access.permissions.sort()).toEqual(["approve", "read", "share", "write"]);
+	const limit = policy.permissions("reviews:reviewer");
+	expect(explainRoles({ ...request, permissionLimit: limit })).toEqual({
+		matched: [grant, reviewer],
+		access: { ...access, permissions: ["read", "approve"] },
+	});
+	expect(resolveRoles({ ...request, groups: [], permissionLimit: limit }).permissions).toEqual(["read"]);
+	expect(resolveRoles({ ...request, permissionLimit: [] }).permissions).toEqual([]);
+	expect(resolveRoles({ ...request, permissionLimit: limit, resource: "private" }).permissions).toEqual([]);
+	const blocked = { ...request, assignments: [grant, { ...reviewer, kind: "block" as const }] };
+	expect(resolveRoles({ ...blocked, permissionLimit: limit })).toEqual(resolveRoles(blocked));
+	expect(resolveRoles(request).permissions).toContain("write");
+});

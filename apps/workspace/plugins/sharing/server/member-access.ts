@@ -1,6 +1,8 @@
 import type { RolePolicy } from "@tome/kit/permissions";
 import type { SqliteExecutor } from "@tome/kit/sqlite";
-import type { MemberAccess, SharingTarget } from "@tome/shared";
+import { HttpError } from "@tome/kit/http";
+import type { Static } from "typebox";
+import type { Member, MemberAccess, SharingTarget, ChangeRoleSchema } from "@tome/shared";
 import { available, type Resources } from "./resources.js";
 import { delegatedAdministrators, memberRoles, resourceOf, unavailable, workspace } from "./sharing-roles.js";
 
@@ -18,6 +20,8 @@ type AccessRow = {
 	extension: string | null;
 	itemId: string | null;
 	steering: number;
+	preview: MemberAccess["preview"] | null;
+	control: MemberAccess["control"] | null;
 };
 
 /** Owner-only projection. Access comes from the guest views, with the matching rules shown separately. */
@@ -29,6 +33,7 @@ export async function memberAccess(
 	policy: RolePolicy,
 	resources: Resources,
 	target: SharingTarget,
+	previewId?: string,
 ): Promise<MemberAccess> {
 	const row = await tx.get<AccessRow>(
 		`SELECT g.id,m.session_hash AS session,m.direct AND m.channel_id=? AS direct,m.role AS configured,
@@ -36,18 +41,20 @@ export async function memberAccess(
    m.resource_extension AS extension,m.resource_id AS itemId,
    g.id=g.principal AND g.history!='none' AND EXISTS (
     SELECT 1 FROM tome_app_shared_resources WHERE member=g.id AND extension=':session' AND resource='agent' AND access='edit'
-   ) AS steering
+   ) AS steering, g.control,
+   (SELECT access FROM tome_app_shared_resources WHERE member=g.id AND g.id=g.principal AND extension=':preview' AND resource=?) AS preview
    FROM tome_app_members m LEFT JOIN tome_app_guest_access g ON g.principal=m.id AND g.channel_id=?
    WHERE m.id=? AND m.expires>? AND (m.channel_id=? OR g.id IS NOT NULL)`,
 		channel,
 		channel,
+		previewId ?? "",
 		channel,
 		member,
 		Date.now(),
 		channel,
 	);
 	if (!row) throw unavailable();
-	const { names, projects, assignments, explain } = await memberRoles(tx, channel, project, member, policy);
+	const { names, projects, assignments, explain, readOnly } = await memberRoles(tx, channel, project, member, policy);
 	const projectNames = new Map<string, string>();
 	for (const [name, matches] of Map.groupBy(projects, (p) => p.name)) {
 		for (const { id } of matches) projectNames.set(`project:${id}`, matches.length > 1 ? `${name} (${id})` : name);
@@ -60,8 +67,14 @@ export async function memberAccess(
 				: undefined;
 	const { access, matched } = explain(selected ?? { scope: "conversation" });
 	const sources: MemberAccess["sources"] = [];
+	if (readOnly) sources.push({ scope: "conversation", kind: "limit", role: "viewer" });
 	if (row.direct)
-		sources.push({ scope: "conversation", kind: row.limited ? "limit" : "direct", role: row.configured });
+		sources.push({
+			scope: "conversation",
+			kind: row.limited ? "limit" : "direct",
+			role: row.configured,
+			...(row.configured === "collaborator" && !row.limited && { allowsEditing: true }),
+		});
 	const edits = !!(row.id && !row.extension && row.can_edit && row.editing && row.items);
 	const exceptions = new Map<string, string>();
 	if (
@@ -95,6 +108,7 @@ export async function memberAccess(
 			scope,
 			kind: group ? "group" : grant.source === "manual" ? "direct" : "invitation",
 			role: delegatedAdministrators.some((a) => a.id === role) ? "admin" : role,
+			...(policy.allows(role, "resource.edit") && { allowsEditing: true }),
 			...(group && { label: group }),
 			...(item && { item }),
 		});
@@ -112,6 +126,7 @@ export async function memberAccess(
 			scope: rule.chat ? "conversation" : rule.project ? "project" : "workspace",
 			kind: rule.role === "editor" ? "rule" : "limit",
 			role: rule.role,
+			...(rule.role === "editor" && row.id !== member && { allowsEditing: true }),
 			...(rule.team && { label: rule.team }),
 			...(item && { item }),
 		});
@@ -167,10 +182,61 @@ export async function memberAccess(
 		edits,
 		...(exceptions.size > 0 && { editableItems: [...exceptions.values()] }),
 		steer: !!row.steering,
+		preview: row.preview ?? "none",
+		control: row.control ?? "none",
+		readOnly,
 		joined: !!row.session,
 		manage:
 			!!row.id && (selected ? item !== "none" : !row.extension) && access.permissions.includes("sharing.manage"),
 		...(item && { item }),
 		sources,
 	};
+}
+
+export async function updateMemberRole(
+	tx: SqliteExecutor,
+	channel: string,
+	memberId: string,
+	update: Static<typeof ChangeRoleSchema>,
+) {
+	const expected = update.expected;
+	if (expected) {
+		const current = await tx.get<Pick<Member, "role" | "control" | "history">>(
+			"SELECT role,control,history FROM tome_app_members WHERE id=? AND channel_id=? AND expires>?",
+			memberId,
+			channel,
+			Date.now(),
+		);
+		if (!current) throw unavailable();
+		if (
+			current.role !== expected.role ||
+			current.control !== expected.control ||
+			current.history !== expected.history
+		)
+			throw new HttpError(409, "These permissions changed. Review the current settings and try again.");
+	}
+	const changedRole = update.role !== expected?.role ? update.role : null;
+	const changed = await tx.get(
+		"UPDATE tome_app_members SET role=?,control=?,history=?,read_only=CASE WHEN direct THEN coalesce(?='viewer',read_only) ELSE read_only END WHERE id=? AND channel_id=? AND expires>? RETURNING id",
+		update.role,
+		update.control ?? "none",
+		update.history ?? "none",
+		changedRole,
+		memberId,
+		channel,
+		Date.now(),
+	);
+	if (!changed) throw unavailable();
+	if (changedRole === "viewer" || !update.history || update.history === "none")
+		await tx.run(
+			"DELETE FROM tome_app_resource_grants WHERE member=? AND channel=? AND extension=':session'",
+			memberId,
+			channel,
+		);
+	if (changedRole === "viewer")
+		await tx.run(
+			"UPDATE tome_app_resource_grants SET access='read' WHERE member=? AND channel=? AND extension=':preview' AND access='edit'",
+			memberId,
+			channel,
+		);
 }

@@ -24,7 +24,7 @@ Referenced declarations: [`EngineJsonValue`](durable-engine.md#symbol-enginejson
 
 Kind: type.
 
-[Source declaration](../../../../../packages/core/src/engine/checkpoint-task.ts#L44).
+[Source declaration](../../../../../packages/core/src/engine/checkpoint-task.ts#L49).
 
 ```ts
 export type CheckpointPhaseContext<I extends EngineJsonValue, C extends CheckpointPhase> = {
@@ -44,7 +44,7 @@ Referenced declarations: [`ActivityContext`](durable-engine.md#symbol-activityco
 
 Kind: type.
 
-[Source declaration](../../../../../packages/core/src/engine/checkpoint-task.ts#L55).
+[Source declaration](../../../../../packages/core/src/engine/checkpoint-task.ts#L60).
 
 ```ts
 export type CheckpointPhaseHandlers<I extends EngineJsonValue, C extends CheckpointPhase, R extends EngineJsonValue> = {
@@ -60,7 +60,7 @@ Referenced declarations: [`CheckpointPhase`](checkpoint-task.md#symbol-checkpoin
 
 Kind: type.
 
-[Source declaration](../../../../../packages/core/src/engine/checkpoint-task.ts#L62).
+[Source declaration](../../../../../packages/core/src/engine/checkpoint-task.ts#L67).
 
 ```ts
 export type CheckpointTaskDefinition<I extends EngineJsonValue = EngineJsonValue, C extends CheckpointPhase = CheckpointPhase, R extends EngineJsonValue = EngineJsonValue> = {
@@ -111,6 +111,8 @@ Kind: type.
 export type CheckpointTransition<C extends CheckpointPhase, R extends EngineJsonValue> = {
 	readonly status: "running";
 	readonly checkpoint: C;
+	/** Report work outside the checkpoint or an expected repeat to readers of the journal. */
+	readonly progress?: "external" | "intentional-repeat";
 } | {
 	readonly status: "sleeping";
 	readonly checkpoint: C;
@@ -137,7 +139,7 @@ Referenced declarations: [`CheckpointPhase`](checkpoint-task.md#symbol-checkpoin
 
 Kind: type.
 
-[Source declaration](../../../../../packages/core/src/engine/checkpoint-task.ts#L84).
+[Source declaration](../../../../../packages/core/src/engine/checkpoint-task.ts#L89).
 
 ```ts
 export type CompiledCheckpointTask<I extends EngineJsonValue = EngineJsonValue, R extends EngineJsonValue = EngineJsonValue> = {
@@ -154,7 +156,7 @@ Referenced declarations: [`ActivityMap`](durable-engine.md#symbol-activitymap), 
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/checkpoint-task.ts#L122).
+[Source declaration](../../../../../packages/core/src/engine/checkpoint-task.ts#L127).
 
 ```ts
 export declare function defineCheckpointTask<I extends EngineJsonValue, C extends CheckpointPhase, R extends EngineJsonValue>(definition: CheckpointTaskDefinition<I, C, R>): CompiledCheckpointTask<I, R>;

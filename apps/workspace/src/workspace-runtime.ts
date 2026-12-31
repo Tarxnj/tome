@@ -668,6 +668,11 @@ export class WorkspaceRuntime {
 		return { git, preview, disabled, builtins };
 	}
 
+	/** Compare the live host registry with worker acknowledgements without probing processes. */
+	moduleStatus() {
+		return { active: new Set(this.#hostExtensions), workers: this.#workers?.moduleStatus() ?? [] };
+	}
+
 	async inspectWorkers(signal: AbortSignal) {
 		return this.#workers ? this.#workers.inspect(signal) : null;
 	}

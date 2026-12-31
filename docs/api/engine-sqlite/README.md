@@ -10,7 +10,7 @@ Full-capability SQLite durable execution engine for standalone workflows and tom
 
 | Import | Named exports | Reference |
 | --- | --- | --- |
-| `@tome/engine-sqlite` | 14 | [Reference](index.md) |
+| `@tome/engine-sqlite` | 15 | [Reference](index.md) |
 | `@tome/engine-sqlite/node` | 4 | [Reference](node.md) |
 
 ## Export conditions

@@ -34,7 +34,7 @@ Error kinds are `script`, `timeout`, `aborted` and `sandbox`. Script errors incl
 
 A signal or `close()` cancels pending calls and requests VM shutdown. Script failures resolve as results. After close, `execute()` rejects and `start()` throws. Closing is idempotent.
 
-On Node, each run has a worker thread. `acquireWorker()` reserves capacity after WASM loading and before construction. Its returned callback runs once on actual worker exit or constructor failure. `onWorkerStarted(exited)` receives the exit promise. Settled results and `close()` do not wait for worker exit. A throwing lifetime hook requests termination and still releases capacity when the worker exits.
+On Node, each run has a worker thread. `acquireWorker()` reserves capacity after WASM loading and before construction. Its returned callback runs once on actual worker exit or constructor failure. `onWorkerStarted(exited)` receives the exit promise. A run can settle before its worker exits. By default, `close()` also returns without waiting for exit. With `drainOnClose: true`, the sandbox keeps workers referenced until they exit and `close()` waits for all of them. A throwing lifetime hook requests termination and still releases capacity when the worker exits.
 
 Bundled applications can supply `workerUrl` and a compiled `wasm` module. `loadQuickJSWasm(path)` caches successful compilation per path and retries failed loads.
 

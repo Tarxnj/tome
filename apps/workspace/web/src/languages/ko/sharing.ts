@@ -1,4 +1,8 @@
 export default {
+	"Make read-only in this chat": "이 채팅에서 읽기만 허용",
+	"Remove this chat’s limit": "이 채팅의 제한 해제",
+	"Existing roles stay in place.": "기존 역할은 그대로 유지됩니다.",
+	"Access changed. Review again before saving.": "접근 권한이 변경되었습니다. 저장하기 전에 다시 확인하세요.",
 	"Effective access": "실제 접근 권한",
 	"Effective access for {name}": "{name}님의 실제 권한",
 	"Direct access": "직접 부여",

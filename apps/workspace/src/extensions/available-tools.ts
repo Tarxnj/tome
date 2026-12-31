@@ -1,7 +1,7 @@
 import type { Registry, ToolRegistration } from "@tome/agent";
 import { builtins, isManagementTool, managementTools, type Agent, type SavedTool } from "@tome/shared";
 import { onMachine } from "../../plugins/execution/server/remote-workspace.js";
-import { assignedMachines, requireWork } from "../../plugins/execution/server/machine-work.js";
+import { assignedMachines, machineAccess, requireWork } from "../../plugins/execution/server/machine-work.js";
 import { hasGuestAccess } from "../../plugins/sharing/server/inherited-access.js";
 import { READ_ONLY_TOOLS } from "../../plugins/approvals/server/policy.js";
 import type { Management } from "../../plugins/extension-manager/server/management-tools.js";
@@ -51,6 +51,12 @@ export function createToolSelector(host: {
 					(!readOnly || READ_ONLY_TOOLS.has(name)),
 			),
 		);
+		if (
+			agent.projectMachine &&
+			selected.has("terminal") &&
+			!(await machineAccess(db, agent.id, agent.projectMachine)).terminal
+		)
+			selected.delete("terminal");
 		if (!ownerChat) {
 			for (const name of builtins.documents) {
 				if (name === "read_document" && assignedDocument) continue;

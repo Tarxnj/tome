@@ -4,16 +4,16 @@
 
 Source: [`packages/kit/src/host/registries.ts`](../../../../../packages/kit/src/host/registries.ts).
 
-## Symbol `ContributionRegistries`
+## Symbol `ContributionError`
 
 Kind: class.
 
-[Source declaration](../../../../../packages/kit/src/host/registries.ts#L101).
+[Source declaration](../../../../../packages/kit/src/host/registries.ts#L70).
 
 ```ts
-export declare class ContributionRegistries {
-	constructor(owners?: readonly RegistryOwner[]);
-	read<T>(registry: Registry<T>, read: ReadState): readonly RegistryItem<T>[];
+export declare class ContributionError extends TypeError {
+	readonly diagnostic: RegistryDiagnostic | RegistrationDiagnostic;
+	constructor(diagnostic: RegistryDiagnostic | RegistrationDiagnostic);
 }
 ```
 
@@ -23,10 +23,50 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `constructor` | [Source](../../../../../packages/kit/src/host/registries.ts#L103) |
-| `read` | [Source](../../../../../packages/kit/src/host/registries.ts#L121) |
+| `diagnostic` | [Source](../../../../../packages/kit/src/host/registries.ts#L71) |
+| `constructor` | [Source](../../../../../packages/kit/src/host/registries.ts#L72) |
 
-Referenced declarations: [`ReadState`](registries.md#symbol-readstate), [`Registry`](registries.md#symbol-registry), [`RegistryItem`](registries.md#symbol-registryitem), [`RegistryOwner`](registries.md#symbol-registryowner).
+Referenced declarations: [`RegistrationDiagnostic`](registries.md#symbol-registrationdiagnostic), [`RegistryDiagnostic`](registries.md#symbol-registrydiagnostic).
+
+## Symbol `ContributionKey`
+
+Kind: type.
+
+[Source declaration](../../../../../packages/kit/src/host/registries.ts#L39).
+
+```ts
+type ContributionKey = {
+	readonly plugin: string;
+	readonly id: string;
+};
+```
+
+## Symbol `ContributionRegistries`
+
+Kind: class.
+
+[Source declaration](../../../../../packages/kit/src/host/registries.ts#L163).
+
+```ts
+export declare class ContributionRegistries {
+	constructor(owners?: readonly RegistryOwner[]);
+	read<T>(registry: Registry<T>, read: ReadState): readonly RegistryItem<T>[];
+	/** Collect optional entries independently. Each reader caches its own conversions by producer and input. */
+	static report<T>(selection: ReadableState<ContributionRegistries>, registry: Registry<T>, { consumer, required }: RegistryReader): ReadableState<RegistryReport<T>>;
+}
+```
+
+### Members
+
+Private members are omitted. Public and protected declarations retain their TypeScript modifiers.
+
+| Member | Declaration |
+| --- | --- |
+| `constructor` | [Source](../../../../../packages/kit/src/host/registries.ts#L165) |
+| `read` | [Source](../../../../../packages/kit/src/host/registries.ts#L198) |
+| `report` | [Source](../../../../../packages/kit/src/host/registries.ts#L207) |
+
+Referenced declarations: [`ReadState`](registries.md#symbol-readstate), [`ReadableState`](../state/derived.md#symbol-readablestate), [`Registry`](registries.md#symbol-registry), [`RegistryItem`](registries.md#symbol-registryitem), [`RegistryOwner`](registries.md#symbol-registryowner), [`RegistryReader`](registries.md#symbol-registryreader), [`RegistryReport`](registries.md#symbol-registryreport).
 
 ## Symbol `ReadState`
 
@@ -39,6 +79,28 @@ type ReadState = <T>(source: ReadableState<T>) => T;
 ```
 
 Referenced declarations: [`ReadableState`](../state/derived.md#symbol-readablestate).
+
+## Symbol `RegistrationDiagnostic`
+
+Kind: type.
+
+[Source declaration](../../../../../packages/kit/src/host/registries.ts#L61).
+
+```ts
+type RegistrationDiagnostic = ContributionKey & {
+	readonly kind: "registration";
+	readonly revision: number;
+} & ({
+	readonly registry: string;
+	readonly version: number;
+	readonly reason: "source" | "duplicate";
+} | {
+	readonly catalog: string;
+	readonly reason: "schema" | "duplicate" | "value";
+});
+```
+
+Referenced declarations: [`ContributionKey`](registries.md#symbol-contributionkey).
 
 ## Symbol `Registry`
 
@@ -101,6 +163,28 @@ Private members are omitted. Public and protected declarations retain their Type
 
 Referenced declarations: [`ReadableState`](../state/derived.md#symbol-readablestate).
 
+## Symbol `RegistryDiagnostic`
+
+Kind: type.
+
+[Source declaration](../../../../../packages/kit/src/host/registries.ts#L47).
+
+```ts
+export type RegistryDiagnostic = ContributionKey & {
+	readonly registry: string;
+	readonly consumer: string;
+	readonly readerVersion: number;
+} & ({
+	readonly kind: "missing";
+} | {
+	readonly kind: "source" | "unsupported" | "conversion";
+	readonly version: number;
+	readonly revision: number;
+});
+```
+
+Referenced declarations: [`ContributionKey`](registries.md#symbol-contributionkey).
+
 ## Symbol `RegistryItem`
 
 Kind: interface.
@@ -158,7 +242,7 @@ Private members are omitted. Public and protected declarations retain their Type
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/host/registries.ts#L91).
+[Source declaration](../../../../../packages/kit/src/host/registries.ts#L143).
 
 ```ts
 export interface RegistryOwner {
@@ -177,19 +261,68 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `plugin` | [Source](../../../../../packages/kit/src/host/registries.ts#L92) |
-| `revision` | [Source](../../../../../packages/kit/src/host/registries.ts#L93) |
-| `retained` | [Source](../../../../../packages/kit/src/host/registries.ts#L95) |
-| `contributions` | [Source](../../../../../packages/kit/src/host/registries.ts#L96) |
-| `invoke` | [Source](../../../../../packages/kit/src/host/registries.ts#L97) |
+| `plugin` | [Source](../../../../../packages/kit/src/host/registries.ts#L144) |
+| `revision` | [Source](../../../../../packages/kit/src/host/registries.ts#L145) |
+| `retained` | [Source](../../../../../packages/kit/src/host/registries.ts#L147) |
+| `contributions` | [Source](../../../../../packages/kit/src/host/registries.ts#L148) |
+| `invoke` | [Source](../../../../../packages/kit/src/host/registries.ts#L149) |
 
 Referenced declarations: [`RegistryContribution`](registries.md#symbol-registrycontribution).
+
+## Symbol `RegistryReader`
+
+Kind: interface.
+
+[Source declaration](../../../../../packages/kit/src/host/registries.ts#L41).
+
+```ts
+export interface RegistryReader {
+	readonly consumer: string;
+	/** Each required ID must still belong to the named provider. */
+	readonly required?: readonly ContributionKey[];
+}
+```
+
+### Members
+
+Private members are omitted. Public and protected declarations retain their TypeScript modifiers.
+
+| Member | Declaration |
+| --- | --- |
+| `consumer` | [Source](../../../../../packages/kit/src/host/registries.ts#L42) |
+| `required` | [Source](../../../../../packages/kit/src/host/registries.ts#L44) |
+
+Referenced declarations: [`ContributionKey`](registries.md#symbol-contributionkey).
+
+## Symbol `RegistryReport`
+
+Kind: interface.
+
+[Source declaration](../../../../../packages/kit/src/host/registries.ts#L56).
+
+```ts
+export interface RegistryReport<T> {
+	readonly items: readonly RegistryItem<T>[];
+	readonly diagnostics: readonly RegistryDiagnostic[];
+}
+```
+
+### Members
+
+Private members are omitted. Public and protected declarations retain their TypeScript modifiers.
+
+| Member | Declaration |
+| --- | --- |
+| `items` | [Source](../../../../../packages/kit/src/host/registries.ts#L57) |
+| `diagnostics` | [Source](../../../../../packages/kit/src/host/registries.ts#L58) |
+
+Referenced declarations: [`RegistryDiagnostic`](registries.md#symbol-registrydiagnostic), [`RegistryItem`](registries.md#symbol-registryitem).
 
 ## Symbol `RegistryUnavailable`
 
 Kind: class.
 
-[Source declaration](../../../../../packages/kit/src/host/registries.ts#L39).
+[Source declaration](../../../../../packages/kit/src/host/registries.ts#L90).
 
 ```ts
 export declare class RegistryUnavailable extends Error {
@@ -203,13 +336,13 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `constructor` | [Source](../../../../../packages/kit/src/host/registries.ts#L40) |
+| `constructor` | [Source](../../../../../packages/kit/src/host/registries.ts#L91) |
 
 ## Symbol `defineRegistry`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/host/registries.ts#L54).
+[Source declaration](../../../../../packages/kit/src/host/registries.ts#L105).
 
 ```ts
 export declare function defineRegistry<T>(name: string, options: RegistryOptions<T>): Registry<T>;

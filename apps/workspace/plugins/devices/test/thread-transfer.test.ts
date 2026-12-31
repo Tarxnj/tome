@@ -8,6 +8,7 @@ import { startServer } from "../../../test/host/fixtures/test-server.js";
 import { parseSchema } from "@tome/kit/http";
 import { AgentContextState } from "../../../src/agent-context.js";
 import { sha256Hex } from "../../../src/security.js";
+import { messageText } from "../../chat/server/transcript.js";
 import { ImportRequest, moveThread, reviewMove, acceptMove } from "../server/thread-transfer.js";
 
 async function project() {
@@ -123,6 +124,22 @@ it("skips blank turns and enforces the conversation length before sending", asyn
 	expect((await review()).text).toBe("User · Review the home page");
 	await append("x".repeat(512000));
 	await expect(review()).rejects.toMatchObject({ status: 413 });
+});
+
+it("preserves a complete leading character in the model excerpt of a moved chat", async () => {
+	const { review, transfer, append, network } = await project();
+	const tail = `📘${"z".repeat(63_998)}`;
+	await append(`Start ${tail}`);
+	await transfer((await review()).digest);
+	const packet = parseSchema(ImportRequest, network.call.mock.calls[0]?.[1]);
+	const {
+		server: { db, runtime },
+	} = await startServer();
+	const { id } = await acceptMove(db, runtime, packet, "sender");
+	const chat = expectPresent(await db.getChannel(id));
+	const page = await runtime.store.scanEntries({ conversationId: conversationId(chat.runtimeConversationId) }, 10);
+	const prompt = messageText(page.items.find((entry) => entry.kind === "workspace.user")?.model?.[0]);
+	expect(prompt.endsWith(`[Earlier messages omitted]\n${tail}`)).toBe(true);
 });
 
 it("refuses oversized upload lists before reading any of the files", async () => {

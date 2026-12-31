@@ -1,4 +1,10 @@
 export default {
+	"Shortcuts changed during review. Import the file again.":
+		"Die Tastenkürzel haben sich während der Prüfung geändert. Importiere die Datei erneut.",
+	"Use physical keys": "Physische Tasten verwenden",
+	"Invalid shortcut": "Ungültiges Tastenkürzel",
+	"Duplicate shortcut": "Doppeltes Tastenkürzel",
+	"Only selected shortcuts will change.": "Nur die ausgewählten Tastenkürzel ändern sich.",
 	"Export shortcuts": "Tastenkürzel exportieren",
 	"Import shortcuts": "Tastenkürzel importieren",
 	"Apply shortcuts": "Tastenkürzel anwenden",

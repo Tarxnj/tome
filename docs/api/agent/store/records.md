@@ -4,7 +4,7 @@
 
 Source: [`packages/agent/src/store/submission-admission.ts`](../../../../packages/agent/src/store/submission-admission.ts).
 
-50 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+53 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -15,13 +15,16 @@ Source: [`packages/agent/src/store/submission-admission.ts`](../../../../package
 | [`blocksContinuation`](../../declarations/agent/store/submission-admission.md#symbol-blockscontinuation) | runtime | function | `blocksContinuation` |
 | [`buildInputEntry`](../../declarations/agent/store/submission-admission.md#symbol-buildinputentry) | runtime | function | `buildInputEntry` |
 | [`captureDocumentPage`](../../declarations/agent/documents/document-records.md#symbol-capturedocumentpage) | runtime | function | `captureDocumentPage` |
+| [`captureDocumentSelection`](../../declarations/agent/documents/document-selection.md#symbol-capturedocumentselection) | runtime | function | `captureDocumentSelection` |
 | [`captureSignalTargets`](../../declarations/agent/store/record-validation.md#symbol-capturesignaltargets) | runtime | function | `captureSignalTargets` |
 | [`checkedBody`](../../declarations/agent/documents/document-records.md#symbol-checkedbody) | runtime | function | `checkedBody` |
 | [`checkedSequence`](../../declarations/agent/documents/document-records.md#symbol-checkedsequence) | runtime | function | `checkedSequence` |
 | [`cloneJson`](../../declarations/kit/json.md#symbol-clonejson) | runtime | function | `cloneJson` |
+| [`compareDocumentValues`](../../declarations/agent/documents/document-selection.md#symbol-comparedocumentvalues) | runtime | function | `compareDocumentValues` |
 | [`copyMetadata`](../../declarations/agent/store/record-validation.md#symbol-copymetadata) | runtime | function | `copyMetadata` |
 | [`documentKey`](../../declarations/agent/documents/document-records.md#symbol-documentkey) | runtime | function | `documentKey` |
 | [`documentReader`](../../declarations/agent/documents/document-records.md#symbol-documentreader) | runtime | function | `documentReader` |
+| [`documentScalarRank`](../../declarations/agent/documents/document-selection.md#symbol-documentscalarrank) | runtime | function | `documentScalarRank` |
 | [`documentScopeId`](../../declarations/agent/documents/document-records.md#symbol-documentscopeid) | runtime | function | `documentScopeId` |
 | [`duplicateAdmission`](../../declarations/agent/store/submission-admission.md#symbol-duplicateadmission) | runtime | function | `duplicateAdmission` |
 | [`entryBindings`](../../declarations/agent/store/submission-admission.md#symbol-entrybindings) | runtime | function | `entryBindings` |

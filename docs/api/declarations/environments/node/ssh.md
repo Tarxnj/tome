@@ -8,7 +8,7 @@ Source: [`packages/environments/src/node/ssh.ts`](../../../../../packages/enviro
 
 Kind: class.
 
-[Source declaration](../../../../../packages/environments/src/node/ssh.ts#L35).
+[Source declaration](../../../../../packages/environments/src/node/ssh.ts#L39).
 
 ```ts
 export declare class SshMachine {
@@ -56,15 +56,15 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `constructor` | [Source](../../../../../packages/environments/src/node/ssh.ts#L37) |
-| `signal` | [Source](../../../../../packages/environments/src/node/ssh.ts#L44) |
-| `environment` | [Source](../../../../../packages/environments/src/node/ssh.ts#L107) |
-| `backupStore` | [Source](../../../../../packages/environments/src/node/ssh.ts#L111) |
-| `removeWorker` | [Source](../../../../../packages/environments/src/node/ssh.ts#L115) |
-| `terminal` | [Source](../../../../../packages/environments/src/node/ssh.ts#L119) |
-| `prepareTerminal` | [Source](../../../../../packages/environments/src/node/ssh.ts#L124) |
-| `exec` | [Source](../../../../../packages/environments/src/node/ssh.ts#L134) |
-| `forward` | [Source](../../../../../packages/environments/src/node/ssh.ts#L157) |
+| `constructor` | [Source](../../../../../packages/environments/src/node/ssh.ts#L41) |
+| `signal` | [Source](../../../../../packages/environments/src/node/ssh.ts#L48) |
+| `environment` | [Source](../../../../../packages/environments/src/node/ssh.ts#L131) |
+| `backupStore` | [Source](../../../../../packages/environments/src/node/ssh.ts#L135) |
+| `removeWorker` | [Source](../../../../../packages/environments/src/node/ssh.ts#L139) |
+| `terminal` | [Source](../../../../../packages/environments/src/node/ssh.ts#L143) |
+| `prepareTerminal` | [Source](../../../../../packages/environments/src/node/ssh.ts#L148) |
+| `exec` | [Source](../../../../../packages/environments/src/node/ssh.ts#L158) |
+| `forward` | [Source](../../../../../packages/environments/src/node/ssh.ts#L181) |
 
 Referenced declarations: [`ExecutionEnv`](../execution-env.md#symbol-executionenv), [`SshMachineOptions`](ssh-options.md#symbol-sshmachineoptions), [`TerminalOptions`](ssh.md#symbol-terminaloptions).
 
@@ -77,5 +77,6 @@ Kind: type.
 ```ts
 type TerminalOptions = {
 	tmuxSession: string;
+	attachOnly?: string;
 };
 ```

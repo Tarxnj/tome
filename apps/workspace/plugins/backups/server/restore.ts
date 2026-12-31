@@ -8,7 +8,7 @@ import { restoreReplica, verifyReplica } from "@tome/kit/backup/node";
 import { isRecord, parseJson } from "@tome/kit/json";
 import { isPathInside } from "../../../src/security.js";
 import { readStableFile } from "@tome/kit/files";
-import { installRecoveredWorkspace, portableEntries, sourceFingerprint } from "./workspace-copy.js";
+import { installRecoveredWorkspace, portableEntries, verifySourceKey } from "./workspace-copy.js";
 
 export const replicaFolder = "tome-recovery";
 
@@ -54,12 +54,8 @@ type Keys = { key: Buffer; file: string } | null;
 function credentialKey(source: string, credentials: Keys, runningFingerprint?: string) {
 	const saved = new DatabaseSync(source);
 	try {
-		const expected = sourceFingerprint(saved, runningFingerprint);
-		if (credentials) {
-			if (expected !== keyFingerprint(credentials.key))
-				throw new Error("The original master.key does not match the saved workspace.");
-			return credentials.key;
-		}
+		verifySourceKey(saved, runningFingerprint, credentials?.key);
+		if (credentials) return credentials.key;
 		const fresh = randomBytes(32);
 		saved.exec(`PRAGMA foreign_keys=ON; BEGIN IMMEDIATE;
 			DELETE FROM tome_app_credentials;

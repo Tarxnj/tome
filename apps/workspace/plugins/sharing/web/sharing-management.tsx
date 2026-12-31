@@ -4,7 +4,7 @@ import { accessLabels, EffectiveAccess } from "./member-access";
 import { InvitationLink, useInvitationLink } from "./invitation-link";
 import { useLabels, useLanguage } from "@/lib/language";
 import { ResponseError } from "@tome/kit/client";
-import { SharingManagementSchema, type SharingManagement, type SharingTarget } from "@tome/shared";
+import { SharingManagementSchema, type MemberChange, type SharingManagement, type SharingTarget } from "@tome/shared";
 import { Check } from "typebox/value";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -41,6 +41,7 @@ function Manager({ path, request, refresh, temporary }: Props) {
 	const [data, setData] = useState<SharingManagement>();
 	const [scope, select] = useState<SharingTarget>({ scope: "conversation" });
 	const [expanded, inspect] = useState("");
+	const [draft, propose] = useState<MemberChange>();
 	const [chosenTab, setTab] = useState<"Links" | "Roles" | "Groups" | "Activity">("Links");
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
@@ -101,6 +102,8 @@ function Manager({ path, request, refresh, temporary }: Props) {
 		}
 	}
 	function reset() {
+		propose(undefined);
+		inspect("");
 		setLink(undefined);
 		setError("");
 	}
@@ -303,6 +306,7 @@ function Manager({ path, request, refresh, temporary }: Props) {
 								);
 								const manual = assignments.find((a) => a.source === "manual");
 								const current = manual?.role ?? "remove";
+								const next = expanded === item.id && draft?.kind === "role" ? draft.role : current;
 								return (
 									<div key={item.id} className="grid min-w-0 gap-2">
 										<label className="flex min-w-0 flex-wrap items-center gap-2">
@@ -318,10 +322,15 @@ function Manager({ path, request, refresh, temporary }: Props) {
 											</span>
 											<select
 												className={`${field} flex-[1_1_max-content]`}
-												value={current}
+												value={next}
 												aria-label={t("Assigned role for {name}", { name: item.name })}
 												onChange={(e) => {
-													if (subject.kind === "member") inspect(item.id);
+													if (subject.kind === "member") {
+														inspect(item.id);
+														const role = e.target.value;
+														propose(role === current ? undefined : { kind: "role", role, target });
+														return;
+													}
 													void save("/roles", "PUT", { subject, role: e.target.value, target });
 												}}
 											>
@@ -332,7 +341,7 @@ function Manager({ path, request, refresh, temporary }: Props) {
 										</label>
 										{data.local && subject.kind === "member" && (
 											<>
-												{current === "admin" && (
+												{current === "admin" && (expanded !== item.id || !draft) && (
 													<fieldset className="grid min-w-0 gap-2" aria-label={item.name}>
 														{(["groups", "links"] as const).map((key) => (
 															<label key={key} className="flex items-start gap-2 py-1 leading-relaxed">
@@ -368,7 +377,10 @@ function Manager({ path, request, refresh, temporary }: Props) {
 													className="group inline-flex min-h-6 items-center gap-1 justify-self-start text-xs hover:text-foreground aria-expanded:text-foreground"
 													aria-label={t("Effective access for {name}", { name: item.name })}
 													aria-expanded={expanded === item.id}
-													onClick={() => inspect(expanded === item.id ? "" : item.id)}
+													onClick={() => {
+														propose(undefined);
+														inspect(expanded === item.id ? "" : item.id);
+													}}
 												>
 													<HugeiconsIcon
 														icon={ArrowDown01Icon}
@@ -383,7 +395,14 @@ function Manager({ path, request, refresh, temporary }: Props) {
 														path={path}
 														member={item}
 														target={target}
-														viewer={current === "viewer"}
+														viewer={next === "viewer"}
+														key={JSON.stringify(draft)}
+														change={draft}
+														propose={propose}
+														refresh={async () => {
+															refresh?.();
+															await load();
+														}}
 													/>
 												)}
 											</>

@@ -23,7 +23,7 @@ Kind: interface.
 [Source declaration](../../../../../packages/agent/src/store/offline-conversation.ts#L33).
 
 ```ts
-export interface ConversationHistory extends Omit<SessionHistory<ConversationCopy>, "append"> {
+export interface ConversationHistory extends Omit<SessionHistory<ConversationCopy>, "append" | "branch"> {
 	save(store: ConversationStore, selected: ConversationId, edit: {
 		expected: SessionHistoryCommitId | null;
 		id?: string;

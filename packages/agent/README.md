@@ -146,7 +146,7 @@ The first declaration of a namespace specifies whether its tools are still conne
 
 ### Render a prompt with arguments
 
-Use `renderPromptTemplate` from `@tome/agent/prompts` to expand a reviewed template. The helper accepts a string of arguments or the result of `parsePromptArguments`. Positional indices start at one. Named values use `name=value`. Single quotes group words at the start of an argument or immediately after `=`. Apostrophes in words such as `don't` are literal. Use double quotes for a group that contains an apostrophe. A default applies to a missing value, including a missing slice. An explicit empty string stays empty.
+Use `renderPromptTemplate` from `@tome/agent/prompts` to expand a reviewed template. The helper accepts a string of arguments or the result of `parsePromptArguments`. Positional indices start at one. Named values use `name=value`. Names start with an ASCII letter and can contain up to 64 ASCII letters, digits, hyphens or underscores in total. Single quotes group words at the start of an argument or immediately after `=`. Apostrophes in words such as `don't` are literal. Use double quotes for a group that contains an apostrophe. A default applies to a missing value, including a missing slice. An explicit empty string stays empty.
 
 ```ts
 import { renderPromptTemplate } from "@tome/agent/prompts";
@@ -154,6 +154,8 @@ import { renderPromptTemplate } from "@tome/agent/prompts";
 const text = renderPromptTemplate("Check {{1}} for {{audience|maintainers}}. Cover {{2..}}.", '"the build" tests logs');
 console.log(text); // Check the build for maintainers. Cover tests logs.
 ```
+
+Use `previewPromptTemplate(template, input)` to inspect the rendered `text` and the `unused` arguments before sending. Each unused argument has a `value` and either a one-based positional `index` or a parameter `name`. If you supply `PromptArguments.order` yourself, include each one-based position and name exactly once. For example, use `["1", "team", "2"]` for `review team=ops today`. Passing `"include"` as the third argument appends unused values in input order and keeps names as `name=value`. The default `"omit"` gives the same text as `renderPromptTemplate`. Neither choice allows the template to omit a selection.
 
 For selections such as file or chat names, call `parsePromptArguments(input, selections)`. Supply each `{ start, text }` in order. The zero-based `start` is a UTF-16 offset into the original input. Selected text stays together inside its value, including spaces, quotes and equals signs. Pass the returned arguments to `renderPromptTemplate`. The renderer checks that the template uses every selected parameter. An outdated or omitted selection raises `PromptTemplateError` with code `invalid-arguments`.
 
@@ -365,6 +367,14 @@ Open `openConversationHistory(db, { session, replica, authorize })` from `@tome/
 4. Call `restore(store, chosen.id)` to import the chosen archive. A repeated restore of the same content returns the existing local conversation. If a saved import refers to a missing conversation, the restore stops and reports the missing record. A different branch restores separately. The original history remains available.
 
 The archive includes saved state, transcript entries and usage. It can contain private data. Transfer project files separately. Restoring a transcript does not restart tools or processes. See the [two-device test](test/offline-conversation.test.ts) and [history limits](../kit/README.md#synchronize-disconnected-histories).
+
+### Sync visible text
+
+For two independent chats, call `openConversationTranscript(transaction, options)` inside a SQLite conversation store transaction. Set `selected` to the local conversation ID. Authenticate the peer, authorize the selected chat and use one private session per pair. Call `capture(cursor, project)` before accepting changes. Your projection returns the visible user and assistant turns from each entry. The store scans only entries visible to the selected fork. When your projection returns turns for an entry with `head: "self"`, that entry starts a new context on both sides. This boundary survives separate captures. Entries your projection skips leave the shared text unchanged.
+
+Pass `versions((id, current) => current || id === earlierRevisionId)` to load only the current alternatives and one selected earlier version. Omitted versions retain their metadata. The ID identifies the revision to choose. The writer and time identify the last change to the text, even when a different computer chose it. Calling `versions()` includes every transcript. Both forms read one authorized snapshot.
+
+Exchange [inventories and missing revisions](../kit/README.md#synchronize-disconnected-histories) between transactions. Call `continuation(cursor.applied)` after applying changes. If it returns `ready`, append the returned turns as quoted history. When `replace` is true, start a fresh context at that entry. Persist the applied revision and last local entry ID in the same transaction. For a conflict, present `versions()` and use `choose(expected, keep)` with the exact current IDs and the user’s selection. The adapter never submits a message to an agent.
 
 ## Find work across conversations
 

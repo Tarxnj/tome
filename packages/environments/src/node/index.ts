@@ -1,3 +1,4 @@
+export { TerminalEnded } from "./ssh-terminal.ts";
 export { NodeExecutionEnv, type NodeWatchOptions } from "./local-environment.ts";
 export { TerminalBuffer, type TerminalSlice } from "./terminal-stream.ts";
 export { terminalCommand, terminalInput, terminalResize } from "./terminal-process.ts";

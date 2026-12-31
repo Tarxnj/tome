@@ -366,7 +366,7 @@ export default definePlugin({
 
 Open `report.state` with key `null` on the authenticated [object connection](http-api.md#event-streams-and-host-apis). The initial value is `"Ready"`. A file plugin's routes and live objects are host-only. A sandboxed panel receives no host socket credentials.
 
-Return `contributions` from `start` for entries that other services can read with `context.objects?.catalog(catalog)`. Use `context.objects?.presence` for counts and `context.objects?.invalidate` to announce changes. A duplicate catalog entry or object service rejects the replacement. Keep the old object contract compatible when you change the plugin's version. The [file plugin test](../test/host/extensions/module-updates.test.ts) exercises a live catalog over a WebSocket.
+Return `contributions` from `start` for entries that other services can read with `context.objects?.catalog(catalog)`. For independently versioned contributions, use `context.objects?.registryReport` with the [consumer name and required entries](../../../packages/kit/README.md#publish-live-plugin-contributions). Use `context.objects?.presence` for counts and `context.objects?.invalidate` to announce changes. A duplicate catalog entry or object service rejects the replacement. Keep the old object contract compatible when you change the plugin's version. The [file plugin test](../test/host/extensions/module-updates.test.ts) exercises a live catalog over a WebSocket.
 
 ### Restore an extension
 
@@ -375,6 +375,12 @@ Return `contributions` from `start` for entries that other services can read wit
 3. Choose **Restore** beside the previous version or hash. tome checks that copy and switches the tool, service and views back together. The original source can be missing. A disabled extension stays disabled.
 
 A successful restore swaps the two saved revisions. You can switch back again. The next successful update replaces the older fallback. A failed update preserves both copies. **Remove** clears both copies, so it also removes the restore option. Restoring code cannot undo changes the extension already made to files, accounts or data.
+
+### Check which revision is running
+
+In **Settings → Plugins → Trusted host plugins**, expand **Running versions**. Compare the selected revision with the host and each chat worker. The list stays open during updates and shows the new versions once the host confirms them. A disabled plugin keeps its saved revision. A worker can still run the previous revision after the host saves the new one.
+
+**Pending reload** means a change is in progress or a worker still needs the selected revision. **Change rejected** identifies a failed attempt. Open **Update history** to check the failure. **Retired** marks a worker that stopped taking work. Its replacement reads the saved selection. **Not reported** means the launcher has not confirmed which modules the worker runs.
 
 ### What happens during an update
 
@@ -387,6 +393,8 @@ After the host saves the selection, each worker switches to the new registration
 Only the host calls `start(context)` on a managed plugin. Return a service with `handle(request)`, `resources` or both. Supply `close()` to release resources. Keep the import and startup safe to repeat. Release partially acquired resources yourself if startup throws. Return a promise for the full duration of each request or tool. tome waits for active host calls before it calls `close()`. A worker tool runs in a separate process and must manage its own resources.
 
 [App services](#version-and-test-a-host-service) and bundles can replace shared resources live. Update service dependencies in one [coordinated reload](#reload-a-service). Replace a worker launcher while its session workers are idle. Restart the host when changing the list of local file offers or turning session workers on or off. Private chat folders have fixed mounts and require a restart for module changes. Native window changes require a desktop build.
+
+A custom launcher can provide `moduleRevisions` on each process handle. Report verified module IDs and hashes after startup and successful activation. Keep the previous report while staging a change.
 
 A custom worker needs `changeModules` for live changes. For bundles, providers and context sources, wrap [the local launcher](#choose-how-session-workers-start) or implement its [worker protocol](../src/workers/session-workers.ts). Set `supportsBundles: true` only if the worker checks the contract during `stage`, keeps old tools available until `activate` and discards an unpublished candidate on `rollback`.
 
@@ -594,9 +602,9 @@ TOME_MACHINES=studio TOME_MACHINE_ROOTS='{"studio":"/srv/project"}' npm exec --n
 
 Create a project on **studio**. Ask the assistant to list the files and print the working directory. tome can use its approved `read`, `write`, `edit`, `ls`, `find`, `grep` and `bash` tools in that folder. [Helpers can use a machine](subagents-and-a2a.md#give-a-helper-a-machine) too. No separate tome installation is needed there.
 
-Open **Computer → Files** to browse or preview that folder. Check the remote alias above the files before uploading. A fork retains the assigned machine and tool restrictions. The browser screen stays on the host. **Terminal** connects to the same machine and starts in that folder. By default, Reset opens a new remote shell. To reconnect after a host restart or dropped link, install tmux on the remote host and start tome with `TOME_REMOTE_TMUX=1`. tome gives each remote chat and folder its own tmux server. Reopen Terminal in the same chat. Reset then reconnects to that chat’s session. Exit the remote shell to end it. Remote reboot ends its processes. If the machine or folder is unavailable, the panels cannot switch to host files or a local shell.
+Open **Computer → Files** to browse or preview that folder. Check the remote alias above the files before uploading. A fork retains the assigned machine and tool restrictions. The browser screen stays on the host. **Computer → Terminal** connects to the selected machine and folder. If either is unavailable, the panels cannot switch to host files or a local shell.
 
-For a project with a Unix SSH folder and `TOME_REMOTE_TMUX=1`, you can also grant `terminal` and `remote_command` to both the project and the active profile. New remote projects start with named terminals disabled. The agent controls its own named tmux shells through the project’s SSH connection. The interactive Terminal panel stays separate. Ask the agent to list or close its shells before removing access or changing the folder. If the connection is unavailable or access has been revoked, deleting a chat can leave remote jobs running.
+For a project with a Unix SSH folder, grant `terminal` and `remote_command` to both the project and active profile. Also allow agent work and terminal access on this machine. New remote projects start with named terminals disabled. Choose a [named terminal in the same chat](machines.md#join-a-remote-terminal) to interact with the agent’s shell. **Your shell** opens a separate connection. With `TOME_REMOTE_TMUX=1`, Reset reconnects your shell through its dedicated tmux server. Otherwise Reset starts a fresh shell.
 
 Each `bash` or `remote_command` call starts a new shell. The remote account defines its privileges. A workspace sets the starting folder. A shell can reach other locations available to that account. File tools reject paths outside the configured folder and symbolic links in the requested path. The host keeps the agent, browser, connected apps and credentials. When reads are permitted, project instructions and file mentions come from the assigned machine. They never fall back to a matching local path.
 

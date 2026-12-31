@@ -127,12 +127,12 @@ export function HostSettings({ navigate }: { navigate: Navigate }) {
 								<span>
 									{service.reload === "live"
 										? t("Live reload · revision {revision}", { revision: service.revision })
-										: t("Restart required")}
+										: `${t("Revision {revision}", { revision: service.revision })} · ${t("Restart required")}`}
 								</span>
 							</div>
 							<p className="mt-1 text-muted-foreground">
 								{service.source === "builtin" ? t("Built-in") : t("Installed")}
-								{service.version && ` · Version ${service.version}`} {t("· API v")}
+								{service.version && ` · ${t("Version {version}", { version: service.version })}`} {t("· API v")}
 								{service.apiVersion} · {service.access.join(" · ")}
 							</p>
 							<p>

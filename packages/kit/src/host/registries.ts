@@ -36,6 +36,57 @@ export interface RegistryItem<T> {
 	invoke<R>(use: (value: T) => R | Promise<R>): Promise<R>;
 }
 
+type ContributionKey = { readonly plugin: string; readonly id: string };
+
+export interface RegistryReader {
+	readonly consumer: string;
+	/** Each required ID must still belong to the named provider. */
+	readonly required?: readonly ContributionKey[];
+}
+
+export type RegistryDiagnostic = ContributionKey & {
+	readonly registry: string;
+	readonly consumer: string;
+	readonly readerVersion: number;
+} & (
+		| { readonly kind: "missing" }
+		| { readonly kind: "source" | "unsupported" | "conversion"; readonly version: number; readonly revision: number }
+	);
+
+export interface RegistryReport<T> {
+	readonly items: readonly RegistryItem<T>[];
+	readonly diagnostics: readonly RegistryDiagnostic[];
+}
+
+type RegistrationDiagnostic = ContributionKey & {
+	readonly kind: "registration";
+	readonly revision: number;
+} & (
+		| { readonly registry: string; readonly version: number; readonly reason: "source" | "duplicate" }
+		| { readonly catalog: string; readonly reason: "schema" | "duplicate" | "value" }
+	);
+
+/** The public identity of a failed contribution. Never retain the input or a plugin's exception. */
+export class ContributionError extends TypeError {
+	readonly diagnostic: RegistryDiagnostic | RegistrationDiagnostic;
+	constructor(diagnostic: RegistryDiagnostic | RegistrationDiagnostic) {
+		const name = "registry" in diagnostic ? diagnostic.registry : diagnostic.catalog;
+		const version = "version" in diagnostic ? ` version ${diagnostic.version}` : "";
+		const entry = `${name}/${diagnostic.id}${version} from ${diagnostic.plugin}`;
+		const problem = diagnostic.kind === "registration" ? diagnostic.reason : diagnostic.kind;
+		const reason = problem === "source" ? "registry source" : problem;
+		const detail =
+			"consumer" in diagnostic ? ` for ${diagnostic.consumer} at version ${diagnostic.readerVersion}` : "";
+		super(
+			problem === "schema" ? `Incompatible catalog ${entry}.` : `Contribution ${entry}${detail} failed (${reason}).`,
+		);
+		this.name = "ContributionError";
+		this.diagnostic = Object.freeze(diagnostic);
+	}
+}
+
+class UnsupportedVersion extends TypeError {}
+
 export class RegistryUnavailable extends Error {
 	constructor() {
 		super("The contribution's plugin revision is no longer active.");
@@ -82,7 +133,8 @@ export function defineRegistry<T>(name: string, options: RegistryOptions<T>): Re
 		read(from: number, value: unknown): T {
 			if (from === version) return parse(value);
 			const adapt = adapters.get(from);
-			if (!adapt) throw new TypeError(`Unsupported registry version: ${name}@${from} for reader ${version}.`);
+			if (!adapt)
+				throw new UnsupportedVersion(`Unsupported registry version: ${name}@${from} for reader ${version}.`);
 			return parse(adapt(value));
 		},
 	});
@@ -97,6 +149,16 @@ export interface RegistryOwner {
 	invoke<T>(use: () => T | Promise<T>): Promise<T>;
 }
 
+function registryItem<T>(owner: RegistryOwner, id: string, value: T): RegistryItem<T> {
+	return Object.freeze({
+		plugin: owner.plugin,
+		revision: owner.revision,
+		id,
+		value,
+		invoke: <R>(use: (value: T) => R | Promise<R>) => owner.invoke(() => use(value)),
+	});
+}
+
 /** A staged selection. Live sources are observed only while a reader subscribes. */
 export class ContributionRegistries {
 	readonly #groups = new Map<string, Map<string, { owner: RegistryOwner; entry: RegistryContribution }>>();
@@ -106,14 +168,29 @@ export class ContributionRegistries {
 				checkName(entry.registry);
 				checkName(entry.id);
 				checkVersion(entry.version);
+				const failure = (reason: "source" | "duplicate") =>
+					new ContributionError({
+						kind: "registration",
+						reason,
+						plugin: owner.plugin,
+						revision: owner.revision,
+						registry: entry.registry,
+						id: entry.id,
+						version: entry.version,
+					});
 				if (typeof entry.source?.getSnapshot !== "function" || typeof entry.source.subscribe !== "function")
-					throw new TypeError("Invalid live registry source.");
-				if (!owner.retained) entry.source.getSnapshot();
+					throw failure("source");
+				if (!owner.retained) {
+					try {
+						entry.source.getSnapshot();
+					} catch {
+						throw failure("source");
+					}
+				}
 				const group =
 					this.#groups.get(entry.registry) ??
 					new Map<string, { owner: RegistryOwner; entry: RegistryContribution }>();
-				if (group.has(entry.id))
-					throw new TypeError(`Duplicate registry contribution: ${entry.registry}/${entry.id}.`);
+				if (group.has(entry.id)) throw failure("duplicate");
 				group.set(entry.id, { owner, entry });
 				this.#groups.set(entry.registry, group);
 			}
@@ -121,15 +198,59 @@ export class ContributionRegistries {
 	read<T>(registry: Registry<T>, read: ReadState): readonly RegistryItem<T>[] {
 		return Object.freeze(
 			Array.from(this.#groups.get(registry.name)?.values() ?? [], ({ owner, entry }) => {
-				const value = registry.read(entry.version, read(entry.source));
-				return Object.freeze({
-					plugin: owner.plugin,
-					revision: owner.revision,
-					id: entry.id,
-					value,
-					invoke: <R>(use: (value: T) => R | Promise<R>) => owner.invoke(() => use(value)),
-				});
+				return registryItem(owner, entry.id, registry.read(entry.version, read(entry.source)));
 			}),
 		);
+	}
+
+	/** Collect optional entries independently. Each reader caches its own conversions by producer and input. */
+	static report<T>(
+		selection: ReadableState<ContributionRegistries>,
+		registry: Registry<T>,
+		{ consumer, required = [] }: RegistryReader,
+	): ReadableState<RegistryReport<T>> {
+		checkName(consumer);
+		const dependencies = new Map<string, string>();
+		for (const { plugin, id } of required) {
+			checkName(id);
+			checkName(plugin);
+			if (dependencies.has(id)) throw new TypeError("Duplicate registry dependency.");
+			dependencies.set(id, plugin);
+		}
+		const reader = { registry: registry.name, consumer, readerVersion: registry.version };
+		const cache = new WeakMap<RegistryContribution, { input: unknown; value: T }>();
+		return derived((read) => {
+			const group = read(selection).#groups.get(registry.name);
+			for (const [id, plugin] of dependencies)
+				if (group?.get(id)?.owner.plugin !== plugin)
+					throw new ContributionError({ ...reader, plugin, id, kind: "missing" });
+			const items: RegistryItem<T>[] = [];
+			const diagnostics: RegistryDiagnostic[] = [];
+			for (const { owner, entry } of group?.values() ?? []) {
+				let source = true;
+				try {
+					const input = read(entry.source);
+					source = false;
+					let saved = cache.get(entry);
+					if (!saved || !Object.is(saved.input, input)) {
+						saved = { input, value: registry.read(entry.version, input) };
+						cache.set(entry, saved);
+					}
+					items.push(registryItem(owner, entry.id, saved.value));
+				} catch (error) {
+					const diagnostic: RegistryDiagnostic = {
+						...reader,
+						plugin: owner.plugin,
+						revision: owner.revision,
+						id: entry.id,
+						version: entry.version,
+						kind: source ? "source" : error instanceof UnsupportedVersion ? "unsupported" : "conversion",
+					};
+					if (dependencies.has(entry.id)) throw new ContributionError(diagnostic);
+					diagnostics.push(Object.freeze(diagnostic));
+				}
+			}
+			return Object.freeze({ items: Object.freeze(items), diagnostics: Object.freeze(diagnostics) });
+		});
 	}
 }

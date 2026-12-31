@@ -26,7 +26,12 @@ export type PreparedImage = {
 	readonly convertedFrom?: string;
 };
 export type ImageProcessor = {
-	prepare(bytes: Uint8Array, mimeType: string, limits: ImageLimits): Promise<PreparedImage | undefined>;
+	prepare(
+		bytes: Uint8Array,
+		mimeType: string,
+		limits: ImageLimits,
+		signal?: AbortSignal,
+	): Promise<PreparedImage | undefined>;
 };
 function coordinateScale(original: number, preview: number): string {
 	const ratio = original / preview;

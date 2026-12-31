@@ -229,7 +229,10 @@ it("runs only layout code in an isolated VM and submits input through the truste
 	expect(tty.input.isRaw).toBe(false);
 });
 it("rejects a terminal renderer that returns an invalid screen and handles a runaway extension", async () => {
-	for (const source of ["return {lines:[2]}", "while (true) {}"]) {
+	for (const [source, message] of [
+		["return {lines:[2]}", "Invalid terminal screen"],
+		["while (true) {}", "Terminal extension timed out"],
+	] as const) {
 		const tty = terminal();
 		const controller = new AbortController();
 		const finished = launchTerminalExtension(
@@ -237,7 +240,7 @@ it("rejects a terminal renderer that returns an invalid screen and handles a run
 			{ ...tty, signal: controller.signal, intervalMs: 60000 },
 		);
 		try {
-			await vi.waitFor(() => expect(tty.frames()).toMatch(/Invalid terminal screen|Terminal extension failed/), {
+			await vi.waitFor(() => expect(tty.frames()).toContain(message), {
 				timeout: 5500,
 			});
 		} finally {
@@ -484,7 +487,7 @@ it("coalesces eager subscriptions with the initial render and a resize in the sa
 it("allows only the actions displayed by a sandbox view, even if registration inputs change", async () => {
 	const first = { id: "show", label: "Show", hint: "View", run: vi.fn(async () => {}) };
 	const hidden = { id: "hide", label: "Hide", run: vi.fn(async () => {}) };
-	const app = bindTerminalExtension({
+	const app = await bindTerminalExtension({
 		Sandbox: CodemodeSandbox,
 		source: 'return { title: String(load("size").columns), status:"Ready", lines:[], actions:["show"] }',
 		actions: [first, hidden],
@@ -543,5 +546,63 @@ it("recovers from an oversized Markdown result instead of ending the active term
 	} finally {
 		cancel.abort();
 		await done;
+	}
+});
+
+it.each([
+	["export default () => 1", "Terminal extension failed"],
+	['return { title:"A", lines:[], status:"", content:[{kind:"video"}] }', "Invalid terminal content"],
+	['return { title:"A", lines:[], status:"", content:["x".repeat(262144)] }', "Invalid terminal screen"],
+	["while (true) {}", "Terminal extension timed out"],
+])("rejects unsupported, oversized or timed out renderers with the default sandbox (%s)", async (source, message) => {
+	const io = terminal();
+	await expect(
+		launchTerminalExtension({ source, read: async () => null, submit: idle.submit }, { ...io, mode: "plain" }),
+	).rejects.toThrow(message);
+	expect(io.frames()).toBe("");
+	expect(io.input.isRaw).toBe(false);
+});
+
+it("cancels an active default renderer and restores input when the view closes", async () => {
+	const io = terminal();
+	const controller = new AbortController();
+	const started = Promise.withResolvers<void>();
+	const detach = vi.fn();
+	const done = launchTerminalExtension(
+		{
+			source: "while (true) {}",
+			subscribe: () => detach,
+			async read() {
+				started.resolve();
+				return null;
+			},
+			submit: idle.submit,
+		},
+		{ ...io, signal: controller.signal },
+	);
+	try {
+		await Promise.race([started.promise, done]);
+		await next();
+	} finally {
+		controller.abort();
+		await done;
+	}
+	expect(io.input.isRaw).toBe(false);
+	expect(detach).toHaveBeenCalledOnce();
+	expect(io.frames()).not.toContain("failed");
+});
+
+it("explains how to install the optional terminal renderer before reading any extension data", async () => {
+	const read = vi.fn(async () => null);
+	vi.doMock("@tome/codemode", () => {
+		throw new Error("Module unavailable");
+	});
+	try {
+		await expect(bindTerminalExtension({ source: "return {}", read, submit: idle.submit })).rejects.toThrow(
+			"Install @tome/codemode or supply Sandbox",
+		);
+		expect(read).not.toHaveBeenCalled();
+	} finally {
+		vi.doUnmock("@tome/codemode");
 	}
 });

@@ -82,6 +82,7 @@ export function MachineMap({
 								<MachineWork
 									key={targets.data.work[row.ssh]?.revision ?? 0}
 									machine={row.ssh}
+									workspace={targets.data.workspaces.includes(row.ssh)}
 									rule={targets.data.work[row.ssh]}
 								/>
 							)}

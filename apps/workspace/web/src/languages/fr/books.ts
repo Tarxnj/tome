@@ -63,6 +63,8 @@ export default {
 		overview: "Ordonnanceur",
 		links: "Voir toutes les tâches liées",
 		view: "Examiner la tâche",
+		possibleLoop: "Boucle possible",
+		sameCheckpoint: "Les étapes {first} à {last} ont enregistré le même état. La tâche est toujours en cours.",
 		totalSteps: "Étapes enregistrées",
 		created: "Début",
 		lease: "Expiration du bail",

@@ -24,6 +24,12 @@ export default {
 	"Compare resolves both revisions to commits. The selected commits stay pinned when branches move.":
 		"对比会确定两个版本各自对应的提交。即使分支更新，所选提交也会保持固定。",
 	"Compared files": "已对比的文件",
+	"Suggested location": "建议位置",
+	"Choose a matching location": "选择匹配的位置",
+	"Move thread": "移动讨论",
+	"Original patch": "原始补丁",
+	"Moved to {file}": "已移至 {file}",
+	"Open current thread": "打开当前讨论",
 	"File review": "文件审查",
 	"Head revision": "目标版本",
 	"Through line": "结束行",
@@ -93,13 +99,24 @@ export default {
 	"Confirm discard": "确认丢弃",
 	"Connect to a remote service from this computer. Closing the host ends the connection.":
 		"从本机连接到远程服务。关闭主机将断开连接。",
+	"Disconnected. Reconnecting…": "已断开。正在重新连接…",
+	"Terminal ended": "终端已结束",
+	"Terminal access revoked": "终端访问权限已撤销",
+	"Choose a terminal": "选择终端",
 	"Connecting shell…": "正在连接 Shell…",
 	"Connecting to browser…": "正在连接浏览器…",
-	"Controls new agent work through tome SSH. Owners keep direct access. Shell commands can reach anything the SSH account can access.":
-		"控制智能体通过 tome SSH 发起的新工作。所有者保留直接访问权限。Shell 命令可以访问该 SSH 账号有权访问的所有内容。",
+	"Controls agent work through SSH. Shell commands can reach anything the SSH account can access.":
+		"控制智能体通过 SSH 执行的工作。Shell 命令可以访问 SSH 账户有权访问的所有内容。",
+	"Files and terminal": "文件和终端",
+	"Editing requires file access. A terminal can reach anything the SSH account can access.":
+		"编辑需要文件访问权限。终端可以访问 SSH 账户有权访问的所有内容。",
+	"Administrators only": "仅限管理员",
+	"Save SSH access": "保存 SSH 访问权限",
 	"Copy patch": "复制补丁",
 	"Copy written content": "复制已写入的内容",
 	"Could not display a browser frame.": "无法显示浏览器画面。",
+	"Could not confirm the remote save. Check the file before retrying.":
+		"无法确认远程保存是否成功。请先检查文件再重试。",
 	"Could not load activity.": "无法加载活动。",
 	"Could not open the app.": "无法打开应用。",
 	"Could not reach the preview. Retrying…": "无法连接预览。正在重试…",

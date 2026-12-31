@@ -11,7 +11,7 @@ Durable engine factories, workflows, checkpoints, activity deadlines and schedul
 | Import | Named exports | Reference |
 | --- | --- | --- |
 | `@tome/core` | 2 | [Reference](index.md) |
-| `@tome/core/engine` | 140 | [Reference](engine.md) |
+| `@tome/core/engine` | 145 | [Reference](engine.md) |
 
 ## Export conditions
 

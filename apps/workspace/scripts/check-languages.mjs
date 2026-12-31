@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { createTranslator, inspectTranslations } from "@tome/kit/messages";
+import { createTranslator, inspectTranslations, messageSignature } from "@tome/kit/messages";
 import { parseAst } from "vite";
 import { languagePacks } from "../web/src/languages/catalogs.ts";
 
@@ -11,13 +11,21 @@ const directory = join(root, folder);
 const git = (...args) =>
 	execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
 const [flag, ref, ...extra] = process.argv.slice(2);
-if (flag && (flag !== "--base" || !ref || extra.length))
-	throw new Error("Usage: npm run check:languages [-- --base <revision>]");
+if (flag !== undefined && (flag !== "--base" || !ref || extra.length)) {
+	console.error("Usage: npm run check:languages [-- --base <revision>]");
+	process.exit(1);
+}
 function previousRevision() {
-	if (ref) return git("rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`).trim();
+	const base = ref ?? (process.env.GITHUB_ACTIONS ? "HEAD^" : "HEAD");
 	try {
-		return git("rev-parse", "--verify", process.env.GITHUB_ACTIONS ? "HEAD^" : "HEAD").trim();
+		return git("rev-parse", "--verify", "--end-of-options", `${base}^{commit}`).trim();
 	} catch {
+		if (ref) {
+			console.error(
+				`Cannot read translation base ${JSON.stringify(ref)}. Check the revision and available Git history.`,
+			);
+			process.exit(1);
+		}
 		// Archive and shallow checkouts can still verify every current key.
 		return undefined;
 	}
@@ -51,7 +59,7 @@ const previous = revision
 	: new Set();
 function prior(name) {
 	const file = folder + name;
-	return previous.has(file) ? parse(file, git("show", `${revision}:${file}`)) : {};
+	return previous.has(file) ? parse(file, git("show", `${revision}:${file}`)) : Object.create(null);
 }
 function labels(tag) {
 	const result = Object.create(null);
@@ -72,17 +80,51 @@ for (const key of Object.keys(offline))
 	if (key !== "en" && !Object.hasOwn(languagePacks, key)) throw new Error(`Unknown offline language ${key}`);
 const books = read("books.ts");
 const before = prior("books.ts");
+const printable = (text) => JSON.stringify(text).slice(1, -1);
+function describe(message) {
+	if (message === undefined) return "(absent)";
+	const [, placeholders] = messageSignature(message).split(":");
+	const parameters = placeholders ? placeholders.split(",") : [];
+	if (typeof message !== "string" && !parameters.includes("{count}")) parameters.unshift("{count} (plural selector)");
+	const text =
+		typeof message === "string"
+			? JSON.stringify(message)
+			: Object.keys(message)
+					.sort()
+					.map((form) => `${printable(form)} ${JSON.stringify(message[form])}`)
+					.join(" · ");
+	return `${text} · parameters ${parameters.join(", ") || "none"}`;
+}
+function changes(tag, key, current, previous) {
+	const entry = (book) => describe(Object.hasOwn(book, key) ? book[key] : undefined);
+	const now = entry(current);
+	const was = previous && entry(previous);
+	return was && was !== now ? `  - ${tag} ${was}\n  + ${tag} ${now}` : `    ${tag} ${now}`;
+}
 let problems = 0;
 let stale = 0;
 function inspect(name, source, translation, reviewed) {
+	const tag = name.split("/")[0];
 	const findings = inspectTranslations(source, translation, reviewed);
+	if (findings.every(({ issue }) => issue === "stale")) {
+		try {
+			createTranslator({ language: "en", messages: source, translations: { [tag]: translation } });
+		} catch (error) {
+			console.error(printable(`${name}: ${error.message}`));
+			problems++;
+		}
+	}
 	for (const { issue, key } of findings) {
-		console.error(`${name}: ${issue} · ${key}`);
+		console.error(
+			[
+				printable(`${name}: ${issue} · ${key}`),
+				changes("en", key, source, reviewed?.source),
+				changes(tag, key, translation, reviewed?.translated),
+			].join("\n"),
+		);
 		if (issue === "stale") stale++;
 		else problems++;
 	}
-	if (!findings.length)
-		createTranslator({ language: "en", messages: source, translations: { [name.split("/")[0]]: translation } });
 }
 for (const tag of Object.keys(languagePacks)) {
 	const path = tag.toLowerCase();
@@ -90,7 +132,7 @@ for (const tag of Object.keys(languagePacks)) {
 		`${tag}/offline`,
 		offline.en,
 		offline[tag] ?? {},
-		offlineBefore[tag] && offlineBefore.en ? { source: offlineBefore.en, translated: offlineBefore[tag] } : undefined,
+		revision ? { source: offlineBefore.en ?? {}, translated: offlineBefore[tag] ?? {} } : undefined,
 	);
 	inspect(tag, english, tag === "fr" ? french : labels(path));
 	const ours = read(`${path}/books.ts`);
@@ -100,7 +142,7 @@ for (const tag of Object.keys(languagePacks)) {
 			`${tag}/${id}`,
 			book,
 			ours[id] ?? {},
-			old[id] && before[id] ? { source: before[id], translated: old[id] } : undefined,
+			revision ? { source: before[id] ?? {}, translated: old[id] ?? {} } : undefined,
 		);
 	}
 	for (const key of Object.keys(ours))

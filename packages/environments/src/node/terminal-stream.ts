@@ -47,6 +47,20 @@ export class TerminalBuffer {
 		}
 		return { offset, bytes, next: this.#position, skipped: offset - cursor };
 	}
+	/** Replay for a UTF-8 stream. Only skip continuation bytes after an overrun resets the decoder. */
+	resume(cursor = 0): TerminalSlice {
+		const part = this.read(cursor);
+		if (!part.skipped) return part;
+		let trim = 0;
+		while (trim < 3 && ((part.bytes[trim] ?? 0) & 0xc0) === 0x80) trim++;
+		if (!trim) return part;
+		return {
+			bytes: part.bytes.subarray(trim),
+			offset: part.offset + trim,
+			next: part.next,
+			skipped: part.skipped + trim,
+		};
+	}
 }
 
 // Leave a split UTF-8 character for the next text read. Raw attachments always receive every byte.

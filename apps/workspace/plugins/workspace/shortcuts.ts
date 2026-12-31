@@ -95,10 +95,36 @@ export function shortcutDefinition(id: ShortcutAction) {
 	return definition;
 }
 
+const punctuation = new Map(
+	Object.entries({
+		Backquote: "`",
+		Minus: "-",
+		Equal: "=",
+		BracketLeft: "[",
+		BracketRight: "]",
+		Backslash: "\\",
+		Semicolon: ";",
+		Quote: "'",
+		Comma: ",",
+		Period: ".",
+		Slash: "/",
+	}),
+);
+
+function positionKey(code: string) {
+	if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+	if (/^Digit[0-9]$/.test(code)) return code.slice(5);
+	if (/^(?:Enter|Escape|Tab|Space|F(?:[1-9]|1[0-2]))$/.test(code)) return code;
+	return punctuation.get(code);
+}
+
 function parseBinding(source: string) {
 	if (!source || source.length > 64) return;
 	const parts = source.split("+");
-	const last = parts.pop();
+	const token = parts.pop();
+	if (!token) return;
+	const position = token.startsWith("[") && token.endsWith("]");
+	const last = position ? positionKey(token.slice(1, -1)) : token;
 	if (!last) return;
 	const modifiers = new Set<Modifier>();
 	for (const part of parts) {
@@ -118,7 +144,8 @@ function parseBinding(source: string) {
 				: undefined;
 	if (!key) return;
 	if (key === "?") modifiers.delete("Shift");
-	return { key, modifiers, source: [...modifierOrder.filter((item) => modifiers.has(item)), key].join("+") };
+	const label = position ? token : key;
+	return { key, label, modifiers, source: [...modifierOrder.filter((item) => modifiers.has(item)), label].join("+") };
 }
 
 // The final key of a composition can arrive with isComposing already cleared.
@@ -126,7 +153,12 @@ export function isCompositionKey(event: KeyStroke) {
 	return event.isComposing || event.keyCode === 229;
 }
 
-function stroke(event: KeyStroke, platform: ShortcutPlatform, allowRepeat = false) {
+export function captureShortcut(
+	event: KeyStroke,
+	platform: ShortcutPlatform,
+	allowRepeat = false,
+	mode: "character" | "physical" = "character",
+) {
 	if (["Dead", "Process", "Unidentified", "AltGraph"].includes(event.key)) return;
 	if (
 		event.defaultPrevented ||
@@ -138,6 +170,10 @@ function stroke(event: KeyStroke, platform: ShortcutPlatform, allowRepeat = fals
 	let key = event.key === " " ? "Space" : event.key;
 	if (platform === "mac" && event.altKey && !event.ctrlKey && !event.metaKey && /^Key[A-Z]$/.test(event.code ?? ""))
 		key = event.code?.slice(3) ?? key;
+	if (mode === "physical") {
+		if (!event.code) return;
+		key = `[${event.code}]`;
+	}
 	const modifiers: Modifier[] = [];
 	if (platform === "mac" ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) modifiers.push("Mod");
 	else {
@@ -146,32 +182,53 @@ function stroke(event: KeyStroke, platform: ShortcutPlatform, allowRepeat = fals
 	}
 	if (event.altKey) modifiers.push("Alt");
 	if (event.shiftKey) modifiers.push("Shift");
-	return parseBinding([...modifiers, key].join("+"));
+	return parseBinding([...modifiers, key].join("+"))?.source;
 }
 
-export function captureShortcut(event: KeyStroke, platform: ShortcutPlatform, allowRepeat = false) {
-	return stroke(event, platform, allowRepeat)?.source;
+function resolvePrimary(source: string, platform: ShortcutPlatform) {
+	return source.startsWith("Mod+") ? `${platform === "mac" ? "Meta" : "Ctrl"}${source.slice(3)}` : source;
 }
 
-function stepSignature(binding: string, platform: ShortcutPlatform) {
+function stepSignature(binding: string, platform: ShortcutPlatform, purpose: "match" | "conflict") {
 	const parsed = parseBinding(binding);
 	if (!parsed) return;
-	const modifiers = new Set(parsed.modifiers);
-	if (modifiers.delete("Mod")) modifiers.add(platform === "mac" ? "Meta" : "Ctrl");
-	return [...modifierOrder.filter((item) => modifiers.has(item)), parsed.key].join("+");
+	const source =
+		purpose === "conflict" && parsed.label !== parsed.key
+			? parsed.source.slice(0, -parsed.label.length) + parsed.key
+			: parsed.source;
+	return resolvePrimary(source, platform);
 }
 
-export function shortcutSignature(binding: string, platform: ShortcutPlatform) {
-	if (!binding.includes(" ")) return stepSignature(binding, platform);
+export function shortcutSignature(
+	binding: string,
+	platform: ShortcutPlatform,
+	purpose: "match" | "conflict" = "match",
+) {
+	if (!binding.includes(" ")) return stepSignature(binding, platform, purpose);
 	const steps = binding.split(" ");
 	if (steps.length > 2) return;
-	const parts = steps.map((step) => stepSignature(step, platform));
+	const parts = steps.map((step) => stepSignature(step, platform, purpose));
 	return parts.every(Boolean) ? parts.join(" ") : undefined;
 }
 
+export function shortcutEventSignature(
+	event: KeyStroke,
+	platform: ShortcutPlatform,
+	allowRepeat: boolean,
+	mode: "physical" | "character",
+) {
+	const captured = captureShortcut(event, platform, allowRepeat, mode);
+	return captured && resolvePrimary(captured, platform);
+}
+
 export function matchShortcut(binding: string, event: KeyStroke, platform: ShortcutPlatform, allowRepeat = false) {
-	const captured = captureShortcut(event, platform, allowRepeat);
-	return !!captured && stepSignature(binding, platform) === stepSignature(captured, platform);
+	const captured = shortcutEventSignature(
+		event,
+		platform,
+		allowRepeat,
+		/\[\w+\]$/.test(binding) ? "physical" : "character",
+	);
+	return !!captured && stepSignature(binding, platform, "match") === captured;
 }
 
 export function shortcutBindings(id: ShortcutAction, overrides: ShortcutOverrides): readonly string[] {
@@ -192,13 +249,13 @@ export function shortcutConflict(
 	overrides: ShortcutOverrides,
 	platform: ShortcutPlatform,
 ) {
-	const expected = shortcutSignature(binding, platform);
+	const expected = shortcutSignature(binding, platform, "conflict");
 	if (!expected) return;
 	return shortcutActions.find(
 		(other) =>
 			other.id !== id &&
 			shortcutBindings(other.id, overrides).some((key) => {
-				const actual = shortcutSignature(key, platform);
+				const actual = shortcutSignature(key, platform, "conflict");
 				return actual && overlaps(actual, expected);
 			}),
 	)?.id;
@@ -210,12 +267,14 @@ function problem(
 	step: "single" | "first" | "second",
 ) {
 	const modifiers = parsed.modifiers;
+	const scope = shortcutDefinition(id).scope;
 	const command = modifiers.has("Mod") || modifiers.has("Ctrl") || modifiers.has("Meta");
 	if (
 		["Escape", "Tab", "Space"].includes(parsed.key) ||
-		parsed.source === "Shift+Enter" ||
+		(parsed.key === "Enter" && modifiers.has("Shift") && modifiers.size === 1) ||
 		["F1", "F4", "F5", "F6", "F10", "F11", "F12"].includes(parsed.key) ||
-		(command && ["A", "C", "X", "V", "Z", "Y", "L", "T", "N", "W", "Q", "R", "P", "O", "F"].includes(parsed.key))
+		(command && parsed.key === "A" && (parsed.label !== "[KeyA]" || scope === "message" || scope === "file")) ||
+		(command && ["C", "X", "V", "Z", "Y", "L", "T", "N", "W", "Q", "R", "P", "O", "F"].includes(parsed.key))
 	)
 		return "reserved";
 	if (parsed.key === "Enter" && !modifiers.size)
@@ -223,7 +282,6 @@ function problem(
 	if (parsed.key === "?" && !modifiers.size) return step === "single" && id === "shortcuts" ? undefined : "invalid";
 	if (command || modifiers.has("Alt") || /^F[2-9]$/.test(parsed.key)) return;
 	if (step === "second" && !modifiers.size && /^[\p{L}\p{N}]$/u.test(parsed.key) && !/^[1-4]$/.test(parsed.key)) {
-		const scope = shortcutDefinition(id).scope;
 		if (scope !== "message" && scope !== "file") return;
 	}
 	return "invalid";
@@ -235,7 +293,10 @@ function packBindings(keys: string[]): ShortcutBinding {
 	return keys.length > 1 ? keys : (keys[0] ?? null);
 }
 
-function readChoice(id: ShortcutAction, value: unknown): { kind: "valid"; binding: ShortcutBinding } | ShortcutProblem {
+export function readShortcutChoice(
+	id: ShortcutAction,
+	value: unknown,
+): { kind: "valid"; binding: ShortcutBinding } | ShortcutProblem {
 	if (value === null) return { kind: "valid", binding: null };
 	const inputs: readonly unknown[] = Array.isArray(value) ? value : [value];
 	if (!inputs.length || inputs.length > maxShortcutBindings) return { kind: "invalid" };
@@ -255,7 +316,7 @@ function readChoice(id: ShortcutAction, value: unknown): { kind: "valid"; bindin
 		}
 		const binding = normalized.join(" ");
 		for (const platform of ["mac", "other"] as const) {
-			const code = shortcutSignature(binding, platform);
+			const code = shortcutSignature(binding, platform, "conflict");
 			if (!code) return { kind: "invalid" };
 			if (seen[platform].some((previous) => overlaps(previous, code))) return { kind: "conflict", action: id };
 			seen[platform].push(code);
@@ -275,7 +336,7 @@ export function shortcutChange(
 	const overrides = { ...previous };
 	if (binding === undefined) delete overrides[id];
 	else {
-		const result = readChoice(id, binding);
+		const result = readShortcutChoice(id, binding);
 		if (result.kind !== "valid") return result;
 		overrides[id] = result.binding;
 	}
@@ -295,7 +356,7 @@ export function parseShortcutPreferences(source: unknown): ShortcutOverrides {
 	if (!source || typeof source !== "object" || Array.isArray(source)) return overrides;
 	for (const action of shortcutActions) {
 		if (!Object.hasOwn(source, action.id) || shortcutDefinition(action.id).fixed) continue;
-		const result = readChoice(action.id, Reflect.get(source, action.id));
+		const result = readShortcutChoice(action.id, Reflect.get(source, action.id));
 		if (result.kind === "valid") overrides[action.id] = result.binding;
 	}
 	return overrides;
@@ -318,6 +379,7 @@ export function formatShortcut(binding: string, platform: ShortcutPlatform, aria
 function formatStep(binding: string, platform: ShortcutPlatform, aria: boolean) {
 	const parsed = parseBinding(binding);
 	if (!parsed) return binding;
+	if (aria && parsed.key !== parsed.label) return "";
 	const modifiers = modifierOrder
 		.filter((item) => parsed.modifiers.has(item))
 		.map((item) => {
@@ -325,7 +387,7 @@ function formatStep(binding: string, platform: ShortcutPlatform, aria: boolean) 
 			if (aria) return key === "Ctrl" ? "Control" : key;
 			return key === "Meta" ? "Cmd" : key === "Alt" && platform === "mac" ? "Option" : key;
 		});
-	return [...modifiers, parsed.key === "Escape" && !aria ? "Esc" : parsed.key].join(aria ? "+" : " + ");
+	return [...modifiers, parsed.label === "Escape" && !aria ? "Esc" : parsed.label].join(aria ? "+" : " + ");
 }
 
 export type ShortcutLayers = {
@@ -370,7 +432,7 @@ export function resolveShortcuts(layers: ShortcutLayers, platform: ShortcutPlatf
 	for (const { id, priority } of assignments.sort((a, b) => b.priority - a.priority)) {
 		const bindings = shortcutBindings(id, overrides);
 		const remaining = bindings.filter((binding) => {
-			const code = shortcutSignature(binding, platform);
+			const code = shortcutSignature(binding, platform, "conflict");
 			if (!code) return false;
 			const winner = winners.find((item) => item.priority > priority && overlaps(item.code, code));
 			if (winner) {

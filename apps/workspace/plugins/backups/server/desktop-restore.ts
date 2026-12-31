@@ -15,7 +15,7 @@ import type { TomeDb } from "../../../src/storage/database.js";
 import { systemErrorCode } from "../../../src/system-error.js";
 import { useBackupStore } from "./remote-destination.js";
 import { isWorkspaceDatabase, replicaFolder, installRevision } from "./restore.js";
-import { verifyPortablePaths } from "./workspace-copy.js";
+import { inspectSnapshot } from "./workspace-copy.js";
 
 async function folder(path: string) {
 	if (!isAbsolute(path)) throw new Error("Choose an existing folder with an absolute path.");
@@ -63,16 +63,31 @@ async function recover(db: TomeDb, request: Selection, signal: AbortSignal, root
 		const original = await mkdtemp(join(db.backupsDir, ".review-"));
 		try {
 			const target = join(original, "data");
+			const paths = new Map<string, boolean>();
 			const item = await restoreReplica({
 				directory,
 				key,
 				revision: request.revision,
 				target,
 				signal,
-				filter: isWorkspaceDatabase,
+				filter(path, folder) {
+					if (isWorkspaceDatabase(path, folder)) return true;
+					paths.set(path, folder);
+					// Restore also creates any parent directories omitted from the file list.
+					for (let i = path.lastIndexOf("/"); i > 0; i = path.lastIndexOf("/", i - 1)) {
+						const parent = path.slice(0, i);
+						if (paths.has(parent)) break;
+						paths.set(parent, true);
+					}
+					return false;
+				},
 			});
-			const projectFolders = verifyPortablePaths(join(target, "tome.sqlite"), item.origin, { runningFingerprint });
-			return { createdAt: item.createdAt, projectFolders, receipt: item.manifestId } satisfies RestoreReview;
+			const snapshot = inspectSnapshot(join(target, "tome.sqlite"), item.origin, {
+				runningFingerprint,
+				paths,
+				...("directory" in request && { originalKey: key }),
+			});
+			return { createdAt: item.createdAt, ...snapshot, receipt: item.manifestId } satisfies RestoreReview;
 		} finally {
 			await rm(original, { recursive: true, force: true });
 		}

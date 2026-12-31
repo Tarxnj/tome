@@ -1,6 +1,6 @@
 import { parseJson, stringifyJson, type JsonValue } from "../json.ts";
 import { parseObservationCursor, type ObservationCursor, type ObservationPosition } from "../state/cursor.ts";
-import type { SqliteDatabase, SqliteExecutor } from "./database.ts";
+import { snapshotReader, type SqliteDatabase, type SqliteExecutor } from "./database.ts";
 
 export type ChangeBatch<T> = ObservationPosition &
 	(
@@ -52,7 +52,7 @@ export async function openChangeFeed<T, Change>(
 				crypto.randomUUID(),
 			);
 		});
-	const readTransaction = db.readTransaction?.bind(db) ?? db.transaction.bind(db);
+	const readTransaction = snapshotReader(db);
 	async function grant(sql: SqliteExecutor, action: "read" | "write") {
 		if (db.readOnly && action === "write") throw new Error("Cannot write a read-only change feed");
 		if (options.authorize && (await options.authorize(sql, action)) !== true)

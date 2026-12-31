@@ -743,6 +743,15 @@ export async function checkAppManagement({ page, server, offered, writeFile }) {
 	};
 	await offer("1");
 	await act("Install", "Active · 1");
+	const versions = section.getByText("Running versions", { exact: true });
+	await versions.press("Enter");
+	await section.getByText("Selected revision", { exact: true }).waitFor();
+	const running = section.locator("dl code");
+	const selected = await running.first().getAttribute("title");
+	assert.match(selected, /^[a-f0-9]{64}$/);
+	assert.equal(await running.nth(1).getAttribute("title"), selected);
+	await versions.click();
+	await section.getByText("Selected revision", { exact: true }).waitFor({ state: "hidden" });
 	const viewer = await page.context().newPage();
 	try {
 		await viewer.goto(`${server.url}/panels/host/counter`);

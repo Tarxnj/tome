@@ -58,6 +58,7 @@ function Recorder({
 }) {
 	const t = useLabels();
 	const input = useRef<HTMLInputElement>(null);
+	const [physical, setPhysical] = useState(false);
 	const hint = useId();
 	useLayoutEffect(() => {
 		input.current?.focus();
@@ -97,7 +98,7 @@ function Recorder({
 				onKeyDown={(event) => {
 					if (isCompositionKey(event.nativeEvent)) return;
 					if (event.key === "Tab") return;
-					const binding = captureShortcut(event.nativeEvent, platform);
+					const binding = captureShortcut(event.nativeEvent, platform, false, physical ? "physical" : "character");
 					event.preventDefault();
 					event.stopPropagation();
 					if (!binding) return;
@@ -132,6 +133,19 @@ function Recorder({
 			<Button type="button" size="sm" variant="ghost" className="min-h-11" onClick={() => change({ kind: "idle" })}>
 				{t("Cancel")}
 			</Button>
+			<label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+				<input
+					type="checkbox"
+					checked={physical}
+					onChange={() => {
+						setPhysical(!physical);
+						change({ kind: "record", id: editing.id, add: editing.add });
+						input.current?.focus();
+					}}
+					className="size-4 accent-primary"
+				/>
+				{t("Use physical keys")}
+			</label>
 			<p className="w-full text-xs text-muted-foreground" id={hint}>
 				{t(editing.first ? "Press the second step. Escape cancels." : "Press a shortcut. Escape cancels.")}
 			</p>

@@ -24,6 +24,12 @@ export default {
 	"Compare resolves both revisions to commits. The selected commits stay pinned when branches move.":
 		"비교할 두 리비전의 커밋을 찾습니다. 브랜치가 이동해도 선택한 커밋은 고정됩니다.",
 	"Compared files": "비교한 파일",
+	"Suggested location": "추천 위치",
+	"Choose a matching location": "일치하는 위치 선택",
+	"Move thread": "스레드 이동",
+	"Original patch": "원본 패치",
+	"Moved to {file}": "{file}(으)로 이동됨",
+	"Open current thread": "현재 스레드 열기",
 	"File review": "파일 검토",
 	"Head revision": "대상 리비전",
 	"Through line": "끝 줄",
@@ -95,13 +101,24 @@ export default {
 	"Confirm discard": "버리기 확인",
 	"Connect to a remote service from this computer. Closing the host ends the connection.":
 		"이 컴퓨터에서 원격 서비스에 연결합니다. 호스트를 닫으면 연결이 종료됩니다.",
+	"Disconnected. Reconnecting…": "연결 끊김. 다시 연결 중…",
+	"Terminal ended": "터미널 종료됨",
+	"Terminal access revoked": "터미널 접근 권한이 취소됨",
+	"Choose a terminal": "터미널 선택",
 	"Connecting shell…": "셸 연결 중…",
 	"Connecting to browser…": "브라우저 연결 중…",
-	"Controls new agent work through tome SSH. Owners keep direct access. Shell commands can reach anything the SSH account can access.":
-		"tome SSH를 통한 에이전트의 새 작업을 제어합니다. 소유자는 직접 접근할 수 있습니다. 셸 명령은 SSH 계정이 접근할 수 있는 모든 항목에 접근합니다.",
+	"Controls agent work through SSH. Shell commands can reach anything the SSH account can access.":
+		"SSH를 통한 에이전트 작업을 제어합니다. 셸 명령은 SSH 계정이 접근할 수 있는 모든 항목에 접근할 수 있습니다.",
+	"Files and terminal": "파일 및 터미널",
+	"Editing requires file access. A terminal can reach anything the SSH account can access.":
+		"편집하려면 파일 접근 권한이 필요합니다. 터미널에는 SSH 계정과 동일한 접근 권한이 있습니다.",
+	"Administrators only": "관리자만",
+	"Save SSH access": "SSH 접근 권한 저장",
 	"Copy patch": "패치 복사",
 	"Copy written content": "작성한 내용 복사",
 	"Could not display a browser frame.": "브라우저 화면을 표시할 수 없습니다.",
+	"Could not confirm the remote save. Check the file before retrying.":
+		"원격 저장을 확인할 수 없습니다. 다시 시도하기 전에 파일을 확인하세요.",
 	"Could not load activity.": "활동을 불러올 수 없습니다.",
 	"Could not open the app.": "앱을 열 수 없습니다.",
 	"Could not reach the preview. Retrying…": "미리보기에 연결할 수 없습니다. 다시 시도 중…",

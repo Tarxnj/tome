@@ -259,6 +259,7 @@ it.each([true, false])(
 			const path = `computers/agent-tome/terminal?channelId=${id}&session=gone`;
 			await host.db.updateAgent("agent-tome", { enabledTools: [] });
 			await refused(host, path);
+			await refused(host, `${path}&stream=bytes`);
 			expect(list).not.toHaveBeenCalled();
 			await host.db.updateAgent("agent-tome", { enabledTools: ["terminal"] });
 			await refused(host, path);
@@ -267,6 +268,14 @@ it.each([true, false])(
 				list.mockRejectedValueOnce(new Error("Session list unavailable"));
 				await refused(host, path);
 				expect(list).toHaveBeenCalledTimes(2);
+				const socket = new WebSocket(`${host.url.replace("http:", "ws:")}/ws/${path}&stream=bytes`, [
+					`tome-token.${host.token}`,
+				]);
+				const [[body], [code]] = await Promise.all([once(socket, "message"), once(socket, "close")]);
+				expect(JSON.parse(String(body))).toEqual({ type: "ended" });
+				expect(code).toBe(1000);
+			} else {
+				await refused(host, `${path}&stream=bytes`);
 			}
 			await refused(host, "events", "unknown");
 		} finally {

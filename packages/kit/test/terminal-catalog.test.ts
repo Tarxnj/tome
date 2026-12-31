@@ -1,4 +1,5 @@
 import { CodemodeSandbox } from "@tome/codemode";
+import { setImmediate as tick } from "node:timers/promises";
 import { createPluginHttpHandler, PluginHttpRouter } from "@tome/kit/http/plugins";
 import { discoverTerminals, terminalCatalog, type PublishedTerminal } from "@tome/kit/terminal";
 import { expect, it, vi } from "vitest";
@@ -8,8 +9,11 @@ const source =
 	'return {title:"System",lines:[load("view"),typeof process+" "+typeof fetch+" "+typeof require],status:"Done"}';
 const origin = "https://example.test";
 const url = `${origin}/terminal`;
-function host(definitions: PublishedTerminal[] = [{ name: "system", source }]) {
-	const http = terminalCatalog(definitions, (principal: string, name) => principal === "owner" || name === "system");
+function host(
+	definitions: PublishedTerminal[] = [{ name: "system", source }],
+	allow = (principal: string, name: string) => principal === "owner" || name === "system",
+) {
+	const http = terminalCatalog(definitions, allow);
 	const router = new PluginHttpRouter([{ http, plugin: "demo", revision: 1, invoke: (use) => use() }]);
 	const handle = createPluginHttpHandler(
 		{ origin, authenticate: (request) => request.headers.get("authorization") ?? undefined },
@@ -85,7 +89,7 @@ it("rejects insecure catalogs before sending authentication, aborts downloads an
 	const read = vi.fn();
 	const io = terminal();
 	send.mockImplementationOnce(async () => new Response(`${source} `));
-	await expect(extension.launch({ ...local, read }, io)).rejects.toThrow(/integrity/i);
+	await expect(extension.launch({ read }, io)).rejects.toThrow(/integrity/i);
 	send.mockImplementationOnce(async () => new Response("a".repeat(65537)));
 	await expect(extension.launch({ ...local, read }, io)).rejects.toThrow(/too large/i);
 	send.mockImplementationOnce(async () => new Response(Uint8Array.of(255)));
@@ -134,6 +138,12 @@ it("requires a granted action, defaults to cancellation and rechecks authority a
 		await waitForScreen("Allow action");
 		io.input.write("\x1b[B\r");
 		await waitForScreen("Ready");
+		expect(run).toHaveBeenCalledOnce();
+		io.input.write("\r");
+		await waitForScreen("Allow action");
+		send.mockImplementationOnce(async () => new Response(null, { status: 503 }));
+		io.input.write("\x1b[B\r");
+		await waitForScreen("503");
 		expect(run).toHaveBeenCalledOnce();
 		io.input.write("\r");
 		await waitForScreen("Allow action");
@@ -255,4 +265,61 @@ it("ends a live renderer and all subscriptions when its discovery session expire
 	expect(detach).toHaveBeenCalledOnce();
 	await expect(entry.launch(local)).rejects.toThrow();
 	expect(send).toHaveBeenCalledTimes(2);
+});
+
+it.each(["revoked", "replaced"])("runs the default renderer and stops reading when it is %s", async (change) => {
+	let allowed = true;
+	const send = vi.fn(
+		host(
+			[
+				{
+					name: "tasks",
+					submit: true,
+					actions: ["review"],
+					source: `return {
+					title: "Tasks", lines: [load("view"), String(load("size").columns),
+					[typeof process, typeof fetch, typeof require, ALL_TOOLS.length].join(" ")],
+					status: "Ready", actions: ["review"]
+				}`,
+				},
+			],
+			() => allowed,
+		),
+	);
+	const [remote] = await discoverTerminals({ url, send, headers: credentials });
+	if (!remote) throw new Error("Expected a renderer.");
+	const io = terminal();
+	const run = vi.fn(async () => {});
+	const submit = vi.fn(async () => {});
+	const read = vi.fn(local.read);
+	const ready = remote.launch({ read, submit, actions: [{ id: "review", label: "Review tasks", run }] }, io);
+	const waitFor = (text: string) => vi.waitFor(() => expect(io.frames().split("\x1b[2J").at(-1)).toContain(text));
+	try {
+		await Promise.race([ready, waitFor("Review tasks")]);
+		expect(io.frames()).toContain("Public summary\r\n40\r\nundefined undefined undefined 0");
+		io.input.write("\r");
+		await waitFor("Allow action");
+		io.input.write("\x1b[B\r");
+		await waitFor("Ready");
+		expect(run).toHaveBeenCalledOnce();
+		io.input.write("\r");
+		await waitFor("Allow action");
+		const reads = read.mock.calls.length;
+		if (change === "revoked") allowed = false;
+		else send.mockImplementationOnce(async () => new Response(source));
+		io.input.write("\x1b[B\r");
+		await waitFor(change === "revoked" ? "404" : "Terminal extension failed");
+		io.output.emit("resize");
+		io.input.write("/save\r");
+		await tick();
+		expect(read).toHaveBeenCalledTimes(reads);
+		await waitFor("Terminal unavailable");
+		expect(io.frames().split("\x1b[2J").at(-1)).not.toContain("Review tasks");
+		expect(submit).not.toHaveBeenCalled();
+		expect(run).toHaveBeenCalledOnce();
+	} finally {
+		io.input.write("\x03");
+		await ready;
+	}
+	expect(io.input.isRaw).toBe(false);
 });

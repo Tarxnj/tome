@@ -328,7 +328,10 @@ export class PhoneAccess {
 		}
 		const id = session.device;
 		if (path === "/api/device-session") {
-			if (req.method === "GET") {
+			if (req.method === "HEAD") {
+				res.writeHead(200, { "cache-control": "no-store", "x-tome-device": "paired" });
+				res.end();
+			} else if (req.method === "GET") {
 				const state = await this.db.get<{ subscribed: number }>(
 					"SELECT subscription IS NOT NULL AS subscribed FROM tome_app_devices WHERE id=?",
 					id,

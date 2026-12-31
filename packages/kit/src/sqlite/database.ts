@@ -44,5 +44,12 @@ export interface SqliteDatabase extends SqliteExecutor {
 	close(): Promise<void>;
 }
 
+/** Bind a consistent reader, including for adapters that only implement a writer transaction. */
+export function snapshotReader(
+	db: Pick<SqliteDatabase, "transaction" | "readTransaction">,
+): SqliteDatabase["transaction"] {
+	return (db.readTransaction ?? db.transaction).bind(db);
+}
+
 // Unary plus keeps changes to a bound limit from expiring a prepared SQLite statement.
 export const BOUND_LIMIT = "LIMIT +?";

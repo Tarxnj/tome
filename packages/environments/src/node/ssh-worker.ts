@@ -38,6 +38,11 @@ async function serve(request: SshRequest) {
 	const controller = new AbortController();
 	active.set(id, controller);
 	try {
+		if (op === "terminal") {
+			if (handle !== undefined || args[0] !== "capabilities") throw new Error("This worker cannot keep a terminal.");
+			send({ kind: "return", id, value: { ok: true, value: { version: 0 } } });
+			return;
+		}
 		if (op === "backup") {
 			if (handle !== undefined) throw new Error("Unexpected backup handle.");
 			send({ kind: "return", id, value: { ok: true, value: await backupOperation(cwd, args, controller.signal) } });

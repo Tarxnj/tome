@@ -12,9 +12,10 @@ import {
 export interface TerminalAction extends TerminalChoice {
 	run(signal: AbortSignal): Promise<void>;
 }
-/** Supply CodemodeSandbox from @tome/codemode in the trusted launcher. Only source runs inside the VM. */
+/** Only source runs inside the VM. The host supplies the data and handles input. */
 export interface TerminalExtension {
-	readonly Sandbox: new (options: {
+	/** Override the default isolated worker from the optional @tome/codemode package. */
+	readonly Sandbox?: new (options: {
 		timeoutMs: number;
 		memoryLimitBytes: number;
 	}) => {
@@ -72,7 +73,18 @@ function screen(value: unknown, actions: ReadonlyMap<string, TerminalAction>): T
 		},
 	};
 }
-export function bindTerminalExtension(extension: TerminalExtension): TerminalApplication & { close(): Promise<void> } {
+async function terminalSandbox(Sandbox: TerminalExtension["Sandbox"]) {
+	const limits = { timeoutMs: 1500, memoryLimitBytes: 16 * 1024 * 1024 };
+	if (Sandbox) return new Sandbox(limits);
+	const { CodemodeSandbox } = await import("@tome/codemode").catch((cause: unknown) => {
+		throw new Error("Cannot load the terminal renderer. Install @tome/codemode or supply Sandbox.", { cause });
+	});
+	return new CodemodeSandbox({ ...limits, drainOnClose: true });
+}
+
+export async function bindTerminalExtension(
+	extension: TerminalExtension,
+): Promise<TerminalApplication & { close(): Promise<void> }> {
 	const { source, Sandbox } = extension;
 	if (!source.trim() || source.length > 65536) throw new Error("Invalid terminal source.");
 	const actions = new Map<string, TerminalAction>();
@@ -85,28 +97,35 @@ export function bindTerminalExtension(extension: TerminalExtension): TerminalApp
 			run: item.run.bind(item),
 		});
 	}
-	const sandbox = new Sandbox({ timeoutMs: 1500, memoryLimitBytes: 16 * 1024 * 1024 });
+	const read = extension.read.bind(extension);
+	const submit = extension.submit.bind(extension);
+	const subscribe = extension.subscribe?.bind(extension);
+	const sandbox = await terminalSandbox(Sandbox);
 	let last: { key: string; screen: TerminalScreen } | undefined;
 	return {
 		close: closeOnce(() => sandbox.close()),
-		...(extension.subscribe && { subscribe: extension.subscribe.bind(extension) }),
+		...(subscribe && { subscribe }),
 		async read(signal, size = { columns: 80, rows: 24 }) {
-			const view = copyJson(await extension.read(signal));
+			const view = copyJson(await read(signal));
 			signal.throwIfAborted();
 			const key = JSON.stringify([view, size]);
 			if (last?.key === key) return last.screen;
 			if (key.length > 262144) throw new Error("Terminal view too large.");
 			const result = await sandbox.execute(source, { store: { view, size }, signal });
 			signal.throwIfAborted();
-			if (!result.ok) throw new Error("Terminal extension failed.");
+			if (!result.ok) {
+				if ("error" in result && isRecord(result.error) && result.error.kind === "timeout")
+					throw new Error("Terminal extension timed out.");
+				throw new Error("Terminal extension failed.");
+			}
 			last = { key, screen: screen(result.value, actions) };
 			return last.screen;
 		},
-		submit: (line, signal) => extension.submit(line, signal),
+		submit,
 	};
 }
 /** Render bounded views in fresh VMs without tools. The host alone handles terminal input and actions. */
 export async function launchTerminalExtension(extension: TerminalExtension, options: TerminalOptions = {}) {
 	if (options.signal?.aborted) return;
-	await launchTerminal(bindTerminalExtension(extension), options);
+	await launchTerminal(await bindTerminalExtension(extension), options);
 }

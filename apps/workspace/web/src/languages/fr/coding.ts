@@ -24,6 +24,12 @@ export default {
 	"Compare resolves both revisions to commits. The selected commits stay pinned when branches move.":
 		"La comparaison fixe les deux commits. Ils restent sélectionnés lorsque les branches évoluent.",
 	"Compared files": "Fichiers comparés",
+	"Suggested location": "Emplacement suggéré",
+	"Choose a matching location": "Choisissez un emplacement correspondant",
+	"Move thread": "Déplacer la discussion",
+	"Original patch": "Correctif d’origine",
+	"Moved to {file}": "Discussion déplacée vers {file}",
+	"Open current thread": "Ouvrir la discussion actuelle",
 	"File review": "Revue du fichier",
 	"Head revision": "Révision cible",
 	"Through line": "Jusqu’à la ligne",
@@ -96,13 +102,24 @@ export default {
 	"Confirm discard": "Confirmer la suppression",
 	"Connect to a remote service from this computer. Closing the host ends the connection.":
 		"Connectez-vous à un service distant depuis cet ordinateur. La connexion prend fin à l’arrêt de l’hôte.",
+	"Disconnected. Reconnecting…": "Déconnecté. Reconnexion…",
+	"Terminal ended": "Terminal fermé",
+	"Terminal access revoked": "Accès au terminal révoqué",
+	"Choose a terminal": "Choisissez un terminal",
 	"Connecting shell…": "Connexion au terminal…",
 	"Connecting to browser…": "Connexion au navigateur…",
-	"Controls new agent work through tome SSH. Owners keep direct access. Shell commands can reach anything the SSH account can access.":
-		"S’applique aux nouvelles tâches de l’agent via SSH dans tome. Les propriétaires gardent un accès direct. Les commandes ont les mêmes accès que le compte SSH.",
+	"Controls agent work through SSH. Shell commands can reach anything the SSH account can access.":
+		"Contrôle le travail des agents via SSH. Les commandes peuvent accéder à tout ce que le compte SSH peut utiliser.",
+	"Files and terminal": "Fichiers et terminal",
+	"Editing requires file access. A terminal can reach anything the SSH account can access.":
+		"La modification nécessite un accès aux fichiers. Le terminal a les mêmes accès que le compte SSH.",
+	"Administrators only": "Administrateurs uniquement",
+	"Save SSH access": "Enregistrer les accès SSH",
 	"Copy patch": "Copier le correctif",
 	"Copy written content": "Copier le contenu écrit",
 	"Could not display a browser frame.": "Impossible d’afficher l’image du navigateur.",
+	"Could not confirm the remote save. Check the file before retrying.":
+		"Enregistrement distant non confirmé. Vérifiez le fichier avant de réessayer.",
 	"Could not load activity.": "Impossible de charger l’activité.",
 	"Could not open the app.": "Impossible d’ouvrir l’application.",
 	"Could not reach the preview. Retrying…": "Aperçu inaccessible. Nouvelle tentative…",

@@ -4,6 +4,12 @@ export { decodeEvent } from "./event-data.ts";
 export const ModuleAction = Type.Enum(["install", "update", "enable", "disable", "rollback", "remove"]);
 export type ModuleAction = Static<typeof ModuleAction>;
 export const ModuleRevision = Type.String({ pattern: "^[a-f0-9]{64}$" });
+/** An installed file a worker has successfully loaded into its active registry. */
+export const LoadedModule = Type.Object(
+	{ id: ModuleRevision, revision: ModuleRevision },
+	{ additionalProperties: false },
+);
+export type LoadedModule = Static<typeof LoadedModule>;
 export const ModuleRequest = Type.Object(
 	{
 		id: Type.String(),
@@ -14,6 +20,8 @@ export const ModuleRequest = Type.Object(
 	{ additionalProperties: false },
 );
 export type ModuleRequest = Static<typeof ModuleRequest>;
+export const ModuleFailure = Type.Enum(["source", "stale", "validation", "activation", "save"]);
+export type ModuleFailure = Static<typeof ModuleFailure>;
 export const ModuleChange = Type.Object({
 	number: Type.Integer({ minimum: 1 }),
 	at: Type.Integer(),
@@ -21,6 +29,7 @@ export const ModuleChange = Type.Object({
 	outcome: Type.Enum(["applied", "failed"]),
 	revision: Type.Optional(ModuleRevision),
 	version: Type.Optional(Type.String()),
+	failure: Type.Optional(ModuleFailure),
 	reason: Type.Optional(Type.String()),
 });
 export type ModuleChange = Static<typeof ModuleChange>;

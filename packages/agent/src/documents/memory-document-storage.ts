@@ -1,3 +1,4 @@
+import { captureDocumentSelection, selectionFor } from "./document-selection.ts";
 import { compareRecordKeys } from "@tome/core/engine";
 import { documentFork } from "./fork-documents.ts";
 import { type ConversationId, validateStorageKey } from "../conversations/record-ids.ts";
@@ -15,6 +16,7 @@ import type {
 	DocumentBody,
 	DocumentIdentity,
 	DocumentKeyPage,
+	DocumentSelection,
 	DocumentQuery,
 	DocumentScope,
 	DocumentStorage,
@@ -73,6 +75,24 @@ export class MemoryDocumentStorage implements DocumentStorage {
 		const sequence = options?.atSequence;
 		const record = sequence === undefined ? current : versions?.findLast((item) => item.sequence <= sequence);
 		return record === undefined ? undefined : detachedDocument(record);
+	}
+	async selectPage(request: DocumentSelection) {
+		this.#context.check();
+		const page = captureDocumentSelection(request);
+		const selection = selectionFor(page);
+		const query = { scope: page.scope, name: page.name };
+		const rows: StoredDocument[] = [];
+		const accept = (versions?: readonly StoredDocument[]) => {
+			const row = versions?.at(-1);
+			if (row && matchesDocument(row, query) && selection.matches(row)) rows.push(row);
+		};
+		if (page.keys) {
+			for (const key of new Set(page.keys))
+				accept(this.#versions.get(documentKey({ scope: page.scope, name: page.name, key })));
+		} else {
+			for (const versions of this.#versions.values()) accept(versions);
+		}
+		return rows.sort(selection.compare).slice(0, page.limit).map(detachedDocument);
 	}
 	async scanPage(request: DocumentKeyPage) {
 		const { scope, name, ...page } = captureDocumentPage(request);

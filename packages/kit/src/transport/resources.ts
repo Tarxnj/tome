@@ -1,6 +1,6 @@
 import type { Static, TSchema } from "typebox";
 import type { createClient } from "../client/index.ts";
-import type { SqliteDatabase, SqliteExecutor } from "../sqlite/database.ts";
+import { snapshotReader, type SqliteDatabase, type SqliteExecutor } from "../sqlite/database.ts";
 import { readJsonSchema as checked } from "./schema.ts";
 
 /** One authorized view and the operations that can change it. */
@@ -38,7 +38,7 @@ export function sqliteResource<C extends ResourceContract, Scope>(
 	db: SqliteDatabase,
 	handlers: ResourceHandlers<C, Scope>,
 ): Resource<C> {
-	const read = db.readTransaction?.bind(db) ?? db.transaction.bind(db);
+	const read = snapshotReader(db);
 	return {
 		read: () =>
 			read(async (sql) => {

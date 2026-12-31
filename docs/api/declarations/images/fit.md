@@ -48,7 +48,7 @@ Kind: function.
 [Source declaration](../../../../packages/images/src/fit.ts#L39).
 
 ```ts
-export declare function fitImage(bytes: Uint8Array, mimeType: string, limits: ImageLimits, processor: ImageProcessor): Promise<FittedImage>;
+export declare function fitImage(bytes: Uint8Array, mimeType: string, limits: ImageLimits, processor: ImageProcessor, signal?: AbortSignal): Promise<FittedImage>;
 ```
 
 Referenced declarations: [`FittedImage`](fit.md#symbol-fittedimage), [`ImageLimits`](processor.md#symbol-imagelimits), [`ImageProcessor`](processor.md#symbol-imageprocessor).
@@ -57,10 +57,10 @@ Referenced declarations: [`FittedImage`](fit.md#symbol-fittedimage), [`ImageLimi
 
 Kind: function.
 
-[Source declaration](../../../../packages/images/src/fit.ts#L71).
+[Source declaration](../../../../packages/images/src/fit.ts#L80).
 
 ```ts
-export declare function fitImages(content: readonly (TextContent | ImageContent)[], limits: ImageLimits, processor: ImageProcessor): Promise<FittedImages>;
+export declare function fitImages(content: readonly (TextContent | ImageContent)[], limits: ImageLimits, processor: ImageProcessor, signal?: AbortSignal): Promise<FittedImages>;
 ```
 
 Referenced declarations: [`FittedImages`](fit.md#symbol-fittedimages), [`ImageContent`](../ai/model-types.md#symbol-imagecontent), [`ImageLimits`](processor.md#symbol-imagelimits), [`ImageProcessor`](processor.md#symbol-imageprocessor), [`TextContent`](../ai/model-types.md#symbol-textcontent).

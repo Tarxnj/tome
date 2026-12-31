@@ -36,6 +36,8 @@ In **Settings → Keyboard shortcuts**, use **Find a shortcut** to filter by act
 
 Choose **Change** to replace all the shortcuts for an action. Choose **Add** to keep the current keys and add another way to run the same action. Press the keys, then choose **Save shortcut**. Escape cancels recording.
 
+To bind a physical position, turn on **Use physical keys** before recording. A shortcut such as `Mod+[KeyA]` follows that position when the keyboard layout changes. In text fields, Select All stays available. Leave the option off for a character such as `Mod+É`.
+
 For a two-step shortcut, press the first combination, choose **Add step**, then press the second combination and save. For example, use Ctrl+Shift+G followed by H for **Go home** and the same first step followed by S for **Open settings**. Complete the second step within 1.5 seconds. Both actions can share the first step as long as no shortcut uses it on its own.
 
 In text fields, the terminal and the embedded browser, a plain letter or digit stays available for typing. Use a second combination with a modifier if you want to run a sequence while typing. For **Send message**, you can keep Enter and add a sequence, or choose **Change** and replace Enter so it inserts a line break. **Built in** actions keep their keys, including Shift+Enter for a new line and the approval numbers.
@@ -48,7 +50,9 @@ With the default keys, press **?** outside a text field for the list. Press **Al
 
 ### Share shortcut choices
 
-In **Settings → Keyboard shortcuts**, choose **Export shortcuts** to download `tome-shortcuts.json`. This file includes your editable overrides and disabled actions. On another device choose **Import shortcuts**, review the proposed bindings, then choose **Apply shortcuts**. Omitted actions return to their defaults. Invalid, reserved, conflicting or managed entries reject the whole import.
+In **Settings → Keyboard shortcuts**, choose **Export shortcuts** to download `tome-shortcuts.json`. This file includes your editable overrides and disabled actions. On another device choose **Import shortcuts**, review the proposed bindings, then choose **Apply shortcuts**. When you apply a complete, valid file, omitted actions return to their defaults. If another tab changes your shortcuts during review, tome keeps the newer settings. Import the file again to review the changes against those settings.
+
+The review marks invalid, duplicate, reserved and managed shortcuts and shows which actions conflict. Clear a checkbox to skip a valid action. If you skip an action or the file contains rejected entries, only the selected shortcuts change. **Cancel** leaves all shortcuts unchanged. Installation and policy files still require every entry to be valid.
 
 Use a string for a single shortcut or a list for up to 16 alternatives. Separate two steps with one space. Use `null` to disable an action. `Mod` means Command on a Mac and Control elsewhere.
 
@@ -56,12 +60,14 @@ Use a string for a single shortcut or a list for up to 16 alternatives. Separate
 {
 	"version": 1,
 	"bindings": {
-		"home": ["Alt+B", "Mod+Shift+G H"],
+		"home": ["Mod+[KeyA]", "Mod+Shift+G H"],
 		"settings": "Mod+Shift+G S",
 		"terminal": null
 	}
 }
 ```
+
+Put a physical code in brackets on either step. Letter and digit positions use `[KeyA]` through `[KeyZ]` and `[Digit0]` through `[Digit9]`. Punctuation keys use names such as `[Comma]` and `[Slash]`. A physical key can produce a different character on another layout. If one press matches two actions, a managed lock takes precedence, then the physical binding.
 
 Use the IDs in the [shortcut list](../plugins/workspace/shortcuts.ts). Imports check for duplicate keys and ambiguous first steps on both Mac and other platforms. Installation defaults and [managed defaults and locks](desktop-and-cli.md#manage-several-installations) accept the same values. A managed lock can block one of your choices. Other alternatives keep working, and the blocked key becomes available again when the conflict disappears.
 
@@ -123,6 +129,8 @@ Before you connect a chat model, you can draft a message and use local commands 
 The welcome page keeps a separate Home draft for each open profile in memory. Return to each profile in the same tab within five minutes to recover its text, attachments, skill, project and approval choice. If **Connect AI** opens Settings instead, close Settings to return to the live draft. Reloading clears Home drafts.
 
 Open the **tome** menu beside the logo and choose **Agent settings**. You can also type `/agent` in a chat.
+
+From **Settings**, select **Agent settings** with Enter. Focus moves to the page named for your agent. Press Tab to reach **Back to home**, then Tab again to move through the settings.
 
 - Set your instructions, model, workspace folder and [tool approvals](chat-and-voice.md#choose-who-approves-actions). Choose **Save changes**. If you clear the name or folder, fill it in again before saving. Hosts with a separate workspace per chat manage the folder automatically.
 - Choose **Manage tools** to change which actions the agent can use.
@@ -222,6 +230,8 @@ On the host or on a phone with [workspace administration](phone.md#grant-workspa
 Expand **Host process** or a session to see the process ID, memory use, total CPU time, and uptime. The list shows which sessions are queued, starting, running, idle, stopping, or recovering. A busy or starting process can appear before its measurements arrive.
 
 Under **Live chat tasks**, expand a task to see its status and what it’s waiting for. For example, **Needs approval** means you can use **Open chat** to review the request. Under **Waiting on tasks**, select a task to jump to its current status. Select **Parent task** to jump back to the task that started it. The **Last saved step** can be different from the step still waiting.
+
+A **Possible loop** warning means four steps in a row saved the same checkpoint without reporting progress. Expand the running task to see which steps repeated. Their numbers start at zero. The task keeps running, and the warning clears when the checkpoint changes or the task starts waiting.
 
 The totals cover all current chat work, even when it spans multiple pages. Select **More tasks** to continue, **Inspect task** to follow a link to a different page or **See all linked tasks** for a long list of dependencies. For a task with more than eight wait reasons, select **More waits** to see the next eight. **Back** returns to the previous view. If a task finishes while you follow a link, it disappears from the live view.
 

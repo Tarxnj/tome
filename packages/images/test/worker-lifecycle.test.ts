@@ -1,4 +1,4 @@
-import { EventEmitter, once } from "node:events";
+import { EventEmitter, getEventListeners, once } from "node:events";
 import { MessageChannel } from "node:worker_threads";
 import { readFile } from "node:fs/promises";
 import { afterEach, expect, it, vi } from "vitest";
@@ -27,7 +27,7 @@ async function open(channel: Channel) {
 	}));
 	const { createNodePhotonImages } = await import("../src/node.ts");
 	const images = await createNodePhotonImages();
-	return () => images.prepare(png, "image/png", DEFAULT_IMAGE_LIMITS);
+	return (signal?: AbortSignal) => images.prepare(png, "image/png", DEFAULT_IMAGE_LIMITS, signal);
 }
 afterEach(() => {
 	vi.doUnmock("node:worker_threads");
@@ -91,4 +91,55 @@ it("returns a correlated failure when the decoder rejects with a string", async 
 		port1.close();
 		port2.close();
 	}
+});
+
+it("cancels a single request without releasing the shared decoder while another request needs it", async () => {
+	const channel = new Channel();
+	const terminate = vi.spyOn(channel, "terminate");
+	const run = await open(channel);
+	const first = new AbortController();
+	const second = new AbortController();
+	const interrupted = run(first.signal);
+	const survivor = run(second.signal);
+	channel.emit("message", { kind: "ready" });
+	first.abort(new Error("cancel the first screenshot"));
+	await expect(interrupted).rejects.toBe(first.signal.reason);
+	expect(getEventListeners(first.signal, "abort")).toHaveLength(0);
+	expect(terminate).not.toHaveBeenCalled();
+	channel.emit("message", { kind: "prepared", id: channel.inbox[0]?.id, result: undefined });
+	channel.emit("message", {
+		kind: "prepared",
+		id: channel.inbox[1]?.id,
+		result: { data: "two", mimeType: "image/png" },
+	});
+	second.abort();
+	await expect(survivor).resolves.toHaveProperty("data", "two");
+	expect(getEventListeners(second.signal, "abort")).toHaveLength(0);
+	expect(terminate).not.toHaveBeenCalled();
+});
+
+it("skips a cancelled launch and stops the worker when its last requester leaves", async () => {
+	const channel = new Channel();
+	const terminate = vi.spyOn(channel, "terminate");
+	const run = await open(channel);
+	const stopped = AbortSignal.abort("cancel before startup");
+	await expect(run(stopped)).rejects.toBe(stopped.reason);
+	expect(channel.inbox).toHaveLength(0);
+	const waiting = new AbortController();
+	const pending = run(waiting.signal);
+	waiting.abort();
+	await expect(pending).rejects.toBe(waiting.signal.reason);
+	expect(terminate).toHaveBeenCalledOnce();
+	expect(getEventListeners(waiting.signal, "abort")).toHaveLength(0);
+});
+
+it("does not switch an interrupted request to inline decoding on worker failure", async () => {
+	const channel = new Channel();
+	const run = await open(channel);
+	const owner = new AbortController();
+	const pending = run(owner.signal);
+	channel.emit("error", new Error("worker unavailable"));
+	owner.abort();
+	await expect(pending).rejects.toBe(owner.signal.reason);
+	expect(getEventListeners(owner.signal, "abort")).toHaveLength(0);
 });

@@ -17,7 +17,9 @@ export async function checkInterfaceLanguages({ page, server }) {
 	await page.addInitScript(() =>
 		Object.defineProperty(navigator, "languages", { value: ["zh-TW"], configurable: true }),
 	);
-	await page.setViewportSize({ width: 360, height: 740 });
+	const phone = { width: 360, height: 740 };
+	const desktop = { width: 1280, height: 880 };
+	await page.setViewportSize(phone);
 	await visitPage(page, `${server.url}/settings/appearance`);
 	const choice = (name) => page.getByRole("combobox", { name, exact: true });
 	await choice(labels["zh-Hant"]).waitFor();
@@ -25,32 +27,43 @@ export async function checkInterfaceLanguages({ page, server }) {
 	const html = page.locator("html");
 	assert.equal(await select.inputValue(), "system");
 	assert.equal(await html.getAttribute("lang"), "zh-TW");
-	for (const [language, label] of Object.entries(labels)) {
-		await select.selectOption(language);
-		await choice(label).waitFor({ timeout: 4500 });
-		assert.equal(await html.getAttribute("lang"), language);
-		assert.equal(await html.getAttribute("dir"), language === "ar" ? "rtl" : "ltr");
-		assert.ok(
-			await select.evaluate((element) => {
-				const rect = element.getBoundingClientRect();
-				return rect.left >= 0 && rect.right <= window.innerWidth;
-			}),
-			language,
-		);
+	for (const viewport of [phone, desktop]) {
+		await page.setViewportSize(viewport);
+		for (const [language, label] of Object.entries(labels)) {
+			await select.selectOption(language);
+			await choice(label).waitFor({ timeout: 4500 });
+			assert.equal(await html.getAttribute("lang"), language);
+			assert.equal(await html.getAttribute("dir"), language === "ar" ? "rtl" : "ltr");
+			assert.ok(
+				await select.evaluate((element) => {
+					const row = element.closest("label");
+					const rect = element.getBoundingClientRect();
+					return row && row.scrollWidth <= row.clientWidth && rect.left >= 0 && rect.right <= window.innerWidth;
+				}),
+				`${language} at ${viewport.width}px`,
+			);
+		}
 	}
 	await select.selectOption("system");
 	await choice(labels["zh-Hant"]).waitFor();
-	await page.evaluate(() => {
-		Object.defineProperty(navigator, "languages", { value: ["ar-EG"] });
-		window.dispatchEvent(new Event("languagechange"));
-	});
-	await choice(labels.ar).waitFor();
-	assert.equal(await html.getAttribute("lang"), "ar-EG");
+	for (const [requested, language, locale, direction] of [
+		["zh-Hant-MO", "zh-Hant", "zh-Hant-MO", "ltr"],
+		["ar-Latn", "en", "en", "ltr"],
+		["ar-EG", "ar", "ar-EG", "rtl"],
+	]) {
+		await page.evaluate((tag) => {
+			Object.defineProperty(navigator, "languages", { value: [tag], configurable: true });
+			window.dispatchEvent(new Event("languagechange"));
+		}, requested);
+		await page.locator(`html[lang="${locale}"]`).waitFor();
+		await choice(labels[language]).waitFor();
+		assert.equal(await html.getAttribute("dir"), direction);
+	}
 	await select.selectOption("ar");
 	const project = await server.db.createProject({ name: "Studio {path}", projectMachine: "" });
 	const other = await page.context().newPage();
 	try {
-		await other.setViewportSize({ width: 1280, height: 880 });
+		await other.setViewportSize(desktop);
 		await visitPage(other, `${server.url}/`);
 		const input = other.locator('textarea[aria-autocomplete="list"]');
 		await other.getByRole("textbox", { name: "رسالة", exact: true }).waitFor();

@@ -69,6 +69,7 @@ async function library(importPath = "./version.ts", workers: boolean | SessionLa
 			expect(result.status, await result.text()).toBe(200);
 		},
 		history: async () => (await request(`/${id}/history`)).json(),
+		status: async () => (await (await request("/status")).json())[0],
 		route: () => fetch(`${host.url}/api/extensions/report/`, { headers: { "x-tome-token": host.token } }),
 		current: () => host.runtime.views.ui[0]?.html,
 		files: async () => (await readdir(join(dataDir, "modules"))).filter((name) => name.endsWith(".mjs")),
@@ -629,3 +630,25 @@ it("offers plugin providers in Connect AI and switches a real chat worker with t
 	expect((await f.change("remove")).ok).toBe(true);
 	expect(f.host.auth.models.getProvider(id)).toBeUndefined();
 }, 120_000);
+
+it("shows a rejected save after restart and keeps the running and selected versions unchanged", async () => {
+	const f = await library();
+	await f.install();
+	const original = (await f.list()).revision;
+	await f.write(2);
+	const pending = (await f.list()).sourceRevision;
+	using save = vi.spyOn(ModuleStore.prototype, "publish").mockImplementationOnce(() => {
+		throw new Error("disk full");
+	});
+	expect((await f.change("update", pending)).status).toBe(400);
+	expect(save).toHaveBeenCalledTimes(2);
+	for (const restart of [false, true]) {
+		if (restart) await f.restart();
+		expect(await f.status()).toMatchObject({
+			selected: original,
+			active: original,
+			decision: { state: "rejected", failure: "save", revision: pending },
+		});
+		expect(f.current()).toBe("1");
+	}
+});

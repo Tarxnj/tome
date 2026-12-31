@@ -1,4 +1,9 @@
 export default {
+	"Shortcuts changed during review. Import the file again.": "檢查期間快速鍵已變更。請重新匯入檔案。",
+	"Use physical keys": "使用實體按鍵",
+	"Invalid shortcut": "無效的快捷鍵",
+	"Duplicate shortcut": "重複的快捷鍵",
+	"Only selected shortcuts will change.": "只會變更選取的快捷鍵。",
 	"Export shortcuts": "匯出快捷鍵",
 	"Import shortcuts": "匯入快捷鍵",
 	"Apply shortcuts": "應用快捷鍵",

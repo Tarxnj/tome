@@ -1,3 +1,8 @@
+export {
+	captureDocumentSelection,
+	compareDocumentValues,
+	documentScalarRank,
+} from "../documents/document-selection.ts";
 export { cloneJson } from "@tome/kit/json";
 export { readForkDocuments } from "../documents/fork-documents.ts";
 export { readForkHistory, type ForkLink, type HistorySegment } from "./fork-history.ts";

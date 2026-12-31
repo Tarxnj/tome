@@ -4,6 +4,9 @@ import {
 	formatShortcut,
 	matchShortcut,
 	parseShortcutPreferences,
+	previewShortcutImport,
+	readShortcutFile,
+	resolveShortcuts,
 	shortcutBindings,
 	shortcutChange,
 	shortcutConflict,
@@ -132,5 +135,98 @@ describe("keyboard shortcuts", () => {
 		).toEqual({});
 		for (const value of [null, [], "bad", 4, { palette: "x".repeat(1000) }])
 			expect(parseShortcutPreferences(value)).toEqual({});
+	});
+});
+
+it.each(["mac", "other"] as const)("matches physical key positions and characters independently on %s", (platform) => {
+	const event = { key: "é", code: "KeyA", ctrlKey: platform === "other", metaKey: platform === "mac" };
+	expect(shortcutChange("home", "Mod+[KeyA]", {}, platform)).toEqual({
+		kind: "valid",
+		overrides: { home: "Mod+[KeyA]" },
+	});
+	expect(matchShortcut("Mod+[KeyA]", event, platform)).toBe(true);
+	expect(matchShortcut("Mod+[KeyA]", { ...event, key: "a" }, platform)).toBe(true);
+	expect(matchShortcut("Mod+[KeyA]", { ...event, getModifierState: () => true }, platform)).toBe(false);
+	expect(matchShortcut("Mod+[Comma]", { ...event, code: "Comma", key: ";" }, platform)).toBe(true);
+	expect(matchShortcut("Mod+[KeyA]", { ...event, code: "" }, platform)).toBe(false);
+	expect(shortcutChange("sendMessage", "Mod+[KeyA]", {}, platform).kind).toBe("reserved");
+	expect(matchShortcut("Mod+[KeyA]", { ...event, code: "KeyQ", key: "a" }, platform)).toBe(false);
+	expect(matchShortcut("Mod+É", event, platform)).toBe(true);
+	expect(matchShortcut("Mod+[KeyA]", { ...event, isComposing: true }, platform)).toBe(false);
+	expect(matchShortcut("Mod+[KeyA]", { ...event, keyCode: 229 }, platform)).toBe(false);
+	expect(matchShortcut("Mod+[KeyA]", { ...event, key: "Dead" }, platform)).toBe(false);
+	expect(matchShortcut("Mod+[KeyA]", { ...event, repeat: true }, platform)).toBe(false);
+	expect(formatShortcut("Mod+[KeyA]", platform, true)).toBe("");
+	expect(shortcutChange("home", "Mod+[KeyK]", {}, platform)).toEqual({ kind: "conflict", action: "palette" });
+	expect(shortcutChange("home", ["Alt+[KeyJ] [Digit5]", "Alt+J 5"], {}, platform).kind).toBe("conflict");
+	for (const binding of ["Mod+Mod+[KeyA]", "Mod+[Bogus]", "Mod+[Keyaa]", "[KeyA]", "Alt+[KeyJ] [Digit1]"]) {
+		expect(shortcutChange("home", binding, {}, platform).kind).toBe("invalid");
+	}
+	for (const binding of ["Mod+A", "Mod+[KeyC]", "Alt+[F4]", "Shift+[Enter]", "Mod+[Tab]"]) {
+		expect(shortcutChange("home", binding, {}, platform).kind).toBe("reserved");
+	}
+	const preferences = { home: ["Mod+[KeyA]", "Alt+[KeyJ] [Digit5]"], settings: "Alt+é" };
+	expect(parseShortcutPreferences(preferences)).toEqual({ ...preferences, settings: "Alt+É" });
+	const file = readShortcutFile({ version: 1, bindings: preferences });
+	expect(readShortcutFile(JSON.parse(JSON.stringify({ version: 1, bindings: file })))).toEqual(file);
+	const locked = resolveShortcuts({ personal: file, locks: { palette: "Alt+J 5" } }, platform);
+	expect(locked.fields.home?.blockedBy).toBe("palette");
+	expect(shortcutBindings("home", locked.active)).toEqual(["Mod+[KeyA]"]);
+});
+
+it("reviews every imported action against both platforms and current locks without editing preferences", () => {
+	const bindings = {
+		home: "Mod+[KeyA]",
+		settings: "Alt+G",
+		newChat: "Meta+[KeyJ]",
+		terminal: ["Alt+B", "Alt+[KeyB]"],
+		palette: null,
+		quote: "Mod+[NoKey]",
+		saveFile: "Mod+L",
+		approvalAllow: "Alt+U",
+		unknown: "Alt+X",
+	};
+	const layers = {
+		installation: { focusMessage: "Mod+J" },
+		locks: { palette: "Alt+G" },
+		personal: { quote: "Alt+H" },
+	};
+	const review = previewShortcutImport({ version: 1, bindings }, layers);
+	expect(review.replace).toBe(false);
+	expect(review.changes).toEqual({ home: "Mod+[KeyA]" });
+	expect(review.rows.map((row) => [row.name, row.issue])).toEqual([
+		["home", undefined],
+		["settings", { kind: "conflict", action: "palette" }],
+		["newChat", { kind: "conflict", action: "focusMessage" }],
+		["terminal", { kind: "conflict", action: "terminal" }],
+		["palette", { kind: "locked" }],
+		["quote", { kind: "invalid" }],
+		["saveFile", { kind: "reserved" }],
+		["approvalAllow", { kind: "locked" }],
+		["unknown", { kind: "invalid" }],
+	]);
+	expect(layers.personal).toEqual({ quote: "Alt+H" });
+	expect(() => readShortcutFile({ version: 1, bindings })).toThrow();
+	expect(() => previewShortcutImport({ version: 2, bindings }, layers)).toThrow();
+});
+
+it("keeps clean replacements and rechecks dependent conflicts after skipping an action", () => {
+	const file = { version: 1, bindings: { home: "Alt+U", settings: "Alt+Y", terminal: null } };
+	const layers = { personal: { home: "Alt+Y", settings: "Alt+R", newChat: "Alt+H" } };
+	expect(previewShortcutImport(file, layers)).toMatchObject({ replace: true, changes: file.bindings });
+	const selected = previewShortcutImport(file, layers, new Set(["home"]));
+	expect(selected).toMatchObject({ replace: false, changes: { terminal: null } });
+	expect(selected.rows[1]?.issue).toEqual({ kind: "conflict", action: "home" });
+	expect(previewShortcutImport(file, { ...layers, locks: { home: "Alt+Y" } })).toMatchObject({
+		replace: false,
+		changes: { terminal: null },
+	});
+});
+
+it("can preserve the binding that frees a key a full replacement would occupy", () => {
+	const file = { version: 1, bindings: { home: "Mod+[KeyK]" } };
+	expect(previewShortcutImport(file, { personal: { palette: "Alt+U" } })).toMatchObject({
+		replace: false,
+		changes: file.bindings,
 	});
 });

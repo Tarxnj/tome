@@ -1,4 +1,5 @@
 import type { Static, TSchema } from "typebox";
+import { ContributionError } from "./registries.ts";
 import { jsonEqual } from "../json.ts";
 import { immutable } from "../json-tree.ts";
 import { readJsonSchema } from "../transport/schema.ts";
@@ -37,14 +38,20 @@ export function defineCatalog<const S extends TSchema>(name: string, schema: S):
 type Group = { schema: TSchema; entries: Map<string, CatalogItem<unknown>> };
 export class Catalogs {
 	readonly #groups = new Map<string, Group>();
-	add(plugin: string, items: readonly Contribution[]) {
+	add(plugin: string, items: readonly Contribution[], revision: number) {
 		for (const { catalog, schema, id, value } of items) {
 			checkName(catalog);
 			checkName(id);
 			const group = this.#groups.get(catalog) ?? { schema, entries: new Map<string, CatalogItem<unknown>>() };
-			if (!jsonEqual(group.schema, schema)) throw new TypeError(`Incompatible catalog: ${catalog}`);
-			if (group.entries.has(id)) throw new TypeError(`Duplicate catalog entry: ${catalog}/${id}`);
-			group.entries.set(id, { plugin, id, value: immutable(readJsonSchema(schema, value)) });
+			const failure = (reason: "schema" | "duplicate" | "value") =>
+				new ContributionError({ kind: "registration", reason, plugin, revision, catalog, id });
+			if (!jsonEqual(group.schema, schema)) throw failure("schema");
+			if (group.entries.has(id)) throw failure("duplicate");
+			try {
+				group.entries.set(id, { plugin, id, value: immutable(readJsonSchema(schema, value)) });
+			} catch {
+				throw failure("value");
+			}
 			this.#groups.set(catalog, group);
 		}
 	}

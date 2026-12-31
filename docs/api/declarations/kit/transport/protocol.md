@@ -4,6 +4,21 @@
 
 Source: [`packages/kit/src/transport/protocol.ts`](../../../../../packages/kit/src/transport/protocol.ts).
 
+## Symbol `LoadedModule`
+
+Kind: value.
+
+[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L8).
+
+```ts
+declare const LoadedModule: Type.TObject<{
+	id: Type.TString;
+	revision: Type.TString;
+}>;
+
+export type LoadedModule = Static<typeof LoadedModule>;
+```
+
 ## Symbol `ModuleAction`
 
 Kind: value.
@@ -20,7 +35,7 @@ export type ModuleAction = Static<typeof ModuleAction>;
 
 Kind: value.
 
-[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L17).
+[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L25).
 
 ```ts
 declare const ModuleChange: Type.TObject<{
@@ -30,17 +45,30 @@ declare const ModuleChange: Type.TObject<{
 	outcome: Type.TEnum<["applied", "failed"]>;
 	revision: Type.TOptional<Type.TString>;
 	version: Type.TOptional<Type.TString>;
+	failure: Type.TOptional<Type.TEnum<["source", "stale", "validation", "activation", "save"]>>;
 	reason: Type.TOptional<Type.TString>;
 }>;
 
 export type ModuleChange = Static<typeof ModuleChange>;
 ```
 
+## Symbol `ModuleFailure`
+
+Kind: value.
+
+[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L23).
+
+```ts
+declare const ModuleFailure: Type.TEnum<["source", "stale", "validation", "activation", "save"]>;
+
+export type ModuleFailure = Static<typeof ModuleFailure>;
+```
+
 ## Symbol `ModuleRequest`
 
 Kind: value.
 
-[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L7).
+[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L13).
 
 ```ts
 declare const ModuleRequest: Type.TObject<{
@@ -67,7 +95,7 @@ declare const ModuleRevision: Type.TString;
 
 Kind: value.
 
-[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L31).
+[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L40).
 
 ```ts
 declare const ProcessSample: Type.TObject<{
@@ -85,7 +113,7 @@ export type ProcessSample = Static<typeof ProcessSample>;
 
 Kind: value.
 
-[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L36).
+[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L45).
 
 ```ts
 declare const SessionInfo: Type.TObject<{
@@ -106,7 +134,7 @@ declare const SessionInfo: Type.TObject<{
 
 Kind: value.
 
-[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L45).
+[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L54).
 
 ```ts
 declare const SessionReport: Type.TObject<{
@@ -133,7 +161,7 @@ export type SessionReport = Static<typeof SessionReport>;
 
 Kind: value.
 
-[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L28).
+[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L37).
 
 ```ts
 declare const successResponse: Type.TObject<{

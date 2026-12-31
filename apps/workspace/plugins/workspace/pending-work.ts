@@ -49,6 +49,9 @@ export const PendingTaskSchema = Type.Object(
 		waits: Type.Array(PendingWaitSchema, { maxItems: 8 }),
 		nextWait: Type.Optional(waitFrom),
 		lastStep: Type.Optional(opaque),
+		checkpointWarning: Type.Optional(
+			Type.Object({ firstStep: count, lastStep: count }, { additionalProperties: false }),
+		),
 		lastActivity: Type.Optional(StepTimingSchema.properties.activity),
 		startedAt: Type.Optional(time),
 		leaseUntil: Type.Optional(time),

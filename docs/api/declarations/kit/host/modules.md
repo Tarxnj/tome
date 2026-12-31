@@ -43,7 +43,7 @@ Referenced declarations: [`ModuleSelection`](revision-store.md#symbol-modulesele
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/host/modules.ts#L95).
+[Source declaration](../../../../../packages/kit/src/host/modules.ts#L103).
 
 ```ts
 export declare function applyModule<T extends ModuleSelection>(change: ModuleRequest, rollout: ModuleRollout<T>): Promise<T>;
@@ -55,7 +55,7 @@ Referenced declarations: [`ModuleRequest`](../transport/protocol.md#symbol-modul
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/host/modules.ts#L25).
+[Source declaration](../../../../../packages/kit/src/host/modules.ts#L33).
 
 ```ts
 export declare function restoreModule(store: RevisionStore, id: string, source: ModuleSource): ModuleSelection;

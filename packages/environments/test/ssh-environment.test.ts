@@ -678,6 +678,15 @@ it("a worker rejects a reader request on the root and closes an open reader and 
 		kind: "return",
 		value: { ok: true, value: expect.arrayContaining(["package.json"]) },
 	});
+	expect(await request(6, "terminal", ["capabilities"])).toMatchObject({ value: { ok: true, value: { version: 0 } } });
+	for (const [operation, handle] of [
+		["open", undefined],
+		["capabilities", 2],
+	] as const)
+		expect(await request(7, "terminal", [operation], handle)).toMatchObject({
+			kind: "error",
+			error: { message: "This worker cannot keep a terminal." },
+		});
 	child.stdin.end();
 	expect(await exit).toEqual([0, null]);
 });

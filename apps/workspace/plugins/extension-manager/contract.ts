@@ -1,7 +1,7 @@
 import { type Static, Type } from "typebox";
 import { PluginPackageTarget, PluginPackageReview } from "@tome/kit/plugins";
 import { readSchema } from "@tome/kit/schema";
-import { ModuleAction, ModuleRevision, ModuleRequest } from "@tome/kit/protocol";
+import { ModuleAction, ModuleRevision, ModuleRequest, ModuleFailure } from "@tome/kit/protocol";
 
 const html = Type.String({ trim: true, minLength: 1, maxLength: 262144 });
 const label = Type.String({ trim: true, minLength: 1, maxLength: 64 });
@@ -121,6 +121,36 @@ export const HostModuleSchema = Type.Object({
 	lastChange: HostModuleChangeSchema.properties.lastChange,
 });
 export type HostModule = Static<typeof HostModuleSchema>;
+
+const activeRevision = Type.Union([ModuleRevision, Type.Null()]);
+const workerId = Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
+export const HostModuleStatusSchema = Type.Object({
+	id: ModuleRevision,
+	selected: activeRevision,
+	active: activeRevision,
+	lastChange,
+	decision: Type.Union([
+		Type.Object({ state: Type.Literal("settled") }),
+		Type.Object({ state: Type.Literal("pending"), revision: Type.Optional(ModuleRevision) }),
+		Type.Object({
+			state: Type.Literal("rejected"),
+			revision: Type.Optional(ModuleRevision),
+			failure: Type.Optional(ModuleFailure),
+		}),
+	]),
+	workers: Type.Array(
+		Type.Union([
+			Type.Object(
+				{ id: workerId, state: Type.Enum(["retired", "starting", "unreported"]) },
+				{ additionalProperties: false },
+			),
+			Type.Object({ id: workerId, state: Type.Literal("running"), active: ModuleRevision }),
+			Type.Object({ id: workerId, state: Type.Literal("inactive"), active: Type.Null() }),
+			Type.Object({ id: workerId, state: Type.Enum(["pending", "rejected"]), active: activeRevision }),
+		]),
+	),
+});
+export type HostModuleStatus = Static<typeof HostModuleStatusSchema>;
 
 // Use the same label in Settings and in a pending change without revealing folder paths.
 export function hostModuleLabel({ id, name }: HostModule, offers: readonly HostModule[]) {

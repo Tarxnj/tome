@@ -55,6 +55,18 @@ it("denies paired devices and real guest sessions every review read and write wh
 	};
 	const review = await (await owner(endpoint, action)).json();
 	expect(review.threads).toHaveLength(1);
+	await writeFile(join(project.workspaceDir, "private.txt"), "preamble\nhost only\n");
+	const latest = await (await owner(repo)).json();
+	const move = {
+		kind: "move",
+		requestId: randomUUID(),
+		review: review.id,
+		thread: review.threads[0].id,
+		version: 1,
+		path: action.path,
+		selection: { ...action.selection, snapshot: latest.snapshot },
+		anchor: { side: "new", line: 2 },
+	};
 	const phone = `http://127.0.0.1:${host.phonePort}`;
 	const code = await (await owner("/api/devices/pair", {})).json();
 	const paired = await fetch(`${phone}/pair`, {
@@ -86,14 +98,19 @@ it("denies paired devices and real guest sessions every review read and write wh
 		).status,
 	).toBe(403);
 	const guestCookie = expectPresent(expectPresent(session.headers.get("set-cookie")).split(";")[0]);
-	for (const path of [endpoint, `${endpoint}&id=${review.id}`, `${endpoint}&snapshot=${snapshot}&file=private.txt`]) {
-		for (const method of ["GET", "POST"]) {
+	for (const path of [
+		endpoint,
+		`${endpoint}&id=${review.id}`,
+		`${endpoint}&snapshot=${latest.snapshot}&file=private.txt`,
+	]) {
+		for (const payload of [undefined, action, move]) {
+			const method = payload ? "POST" : "GET";
 			expect(
 				(
 					await fetch(phone + path, {
 						method,
 						headers: { origin, cookie: deviceCookie },
-						...(method === "POST" && { body: JSON.stringify(action) }),
+						...(payload && { body: JSON.stringify(payload) }),
 					})
 				).status,
 			).toBe(403);
@@ -102,7 +119,7 @@ it("denies paired devices and real guest sessions every review read and write wh
 					await fetch(phone + path, {
 						method,
 						headers: { origin, cookie: guestCookie },
-						...(method === "POST" && { body: JSON.stringify(action) }),
+						...(payload && { body: JSON.stringify(payload) }),
 					})
 				).status,
 			).toBe(401);
@@ -111,7 +128,7 @@ it("denies paired devices and real guest sessions every review read and write wh
 					await fetch(host.url + path, {
 						method,
 						headers: { cookie: guestCookie },
-						...(method === "POST" && { body: JSON.stringify(action) }),
+						...(payload && { body: JSON.stringify(payload) }),
 					})
 				).status,
 			).toBe(401);
@@ -122,9 +139,18 @@ it("denies paired devices and real guest sessions every review read and write wh
 			.status,
 	).toBe(403);
 	expect((await (await owner(`${endpoint}&id=${review.id}`)).json()).threads).toHaveLength(1);
+	expect((await (await owner(endpoint, move)).json()).threads[0]).toMatchObject({
+		version: 2,
+		origin: { review: review.id, quote: "host only" },
+	});
 	expect(git("status", "--porcelain").trim()).toBe("?? private.txt");
 	expect(await host.runtime.deleteChannel(chat.id)).toBe(true);
 	expect((await owner(endpoint)).status).toBe(404);
-	for (const table of ["tome_app_git_reviews", "tome_app_git_threads", "tome_app_git_review_requests"])
+	for (const table of [
+		"tome_app_git_reviews",
+		"tome_app_git_threads",
+		"tome_app_git_review_requests",
+		"tome_app_git_thread_locations",
+	])
 		expect(await host.db.sqlite.all(`SELECT 1 FROM ${table}`)).toEqual([]);
 });

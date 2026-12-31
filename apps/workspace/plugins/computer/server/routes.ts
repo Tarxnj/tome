@@ -6,13 +6,14 @@ export const computerApp: AppExtension = {
 	toolGroups: ["browser"],
 	start({ db, computer, runtime }) {
 		return {
-			async handle({ req, res, url, method }) {
+			async handle(request) {
+				const { url } = request;
 				const path = url.pathname;
 				const compMatch = path.match(/^\/api\/computers\/([^/]+)\/(.+)$/);
 				if (compMatch?.[2]) {
 					const agentId = safeDecodeParam(compMatch[1]);
 					const sub = compMatch[2];
-					await handleComputerRequest(req, res, url, method, agentId, sub, db, computer, runtime);
+					await handleComputerRequest(request, agentId, sub, db, computer, runtime);
 					return true;
 				}
 

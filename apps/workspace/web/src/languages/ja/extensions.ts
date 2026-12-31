@@ -1,4 +1,14 @@
 export default {
+	"Running versions": "実行中のバージョン",
+	"Selected revision": "選択したリビジョン",
+	Host: "ホスト",
+	"Worker {id}": "ワーカー {id}",
+	"Not running": "停止中",
+	"Not reported": "報告なし",
+	"Pending reload": "再読み込み待ち",
+	"Change rejected": "変更を拒否",
+	Retired: "稼働終了",
+	"Could not read running versions.": "実行中のバージョンを取得できませんでした。",
 	"Review agent requests to inspect or edit this widget.":
 		"エージェントによるウィジェットの確認や編集のリクエストを審査します。",
 	"This will update the saved data for everyone using this widget.":

@@ -75,6 +75,8 @@ export default {
 		overview: "المجدول",
 		links: "عرض كل المهام المرتبطة",
 		view: "فحص المهمة",
+		possibleLoop: "تكرار محتمل",
+		sameCheckpoint: "حفظت الخطوات من {first} إلى {last} نقطة التحقق نفسها. لا تزال المهمة قيد التشغيل.",
 		totalSteps: "الخطوات المحفوظة",
 		created: "بدأ",
 		lease: "انتهاء مدة الحجز",

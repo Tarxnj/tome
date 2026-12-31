@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
-import { CodemodeSandbox } from "@tome/codemode";
 import { listenHttp, closeHttp, fetchListener } from "@tome/kit/http";
 import { PluginHttpRouter, createPluginHttpHandler } from "@tome/kit/http/plugins";
 import { terminalCatalog, discoverTerminals } from "@tome/kit/terminal";
@@ -44,7 +43,6 @@ try {
 	const interactive = process.stdin.isTTY && process.stdout.isTTY && !process.argv.includes("--smoke");
 	await release.launch(
 		{
-			Sandbox: CodemodeSandbox,
 			async read() {
 				return tasks.map((task, index) => `- [${index < step ? "x" : " "}] ${task}`).join("\n");
 			},

@@ -21,7 +21,7 @@ Source: [`packages/engine-postgres/src/index.ts`](../../../packages/engine-postg
 | [`PostgresJsLike`](../declarations/engine-postgres/database.md#symbol-postgresjslike) | type | type | `PostgresJsLike` |
 | [`PostgresMigration`](../declarations/engine-postgres/database.md#symbol-postgresmigration) | type | type | `PostgresMigration` |
 | [`PostgresQueryResult`](../declarations/core/engine/transactions.md#symbol-postgresqueryresult) | type | type | `PostgresQueryResult` |
-| [`PostgresRunRecord`](../declarations/core/engine/run-record.md#symbol-persistedrunrecord) | type | type | `PersistedRunRecord` |
+| [`PostgresRunRecord`](../declarations/core/engine/persisted-records.md#symbol-workerrunrecord) | type | type | `WorkerRunRecord` |
 | [`PostgresRunStatus`](../declarations/engine-postgres/engine-records.md#symbol-postgresrunstatus) | type | type | `PostgresRunStatus` |
 | [`PostgresStoreOptions`](../declarations/engine-postgres/conversation-store.md#symbol-postgresstoreoptions) | type | type | `PostgresStoreOptions` |
 | [`PostgresValue`](../declarations/core/engine/transactions.md#symbol-postgresvalue) | type | type | `PostgresValue` |

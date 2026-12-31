@@ -35,6 +35,6 @@ export { sendJson, readJsonBody } from "@tome/kit/http";
 export { Type } from "typebox";
 export { defineCatalog } from "@tome/kit/plugins";
 export { defineObject, provideObject, sqliteObject } from "@tome/kit/objects";
-export { defineRegistry } from "@tome/kit/registries";
+export { defineRegistry, ContributionError } from "@tome/kit/registries";
 export { defineHttpRoute } from "@tome/kit/http/plugins";
 export { pluginScope, openPluginArchive } from "@tome/kit/sqlite";

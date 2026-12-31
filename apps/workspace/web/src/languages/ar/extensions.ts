@@ -1,4 +1,14 @@
 export default {
+	"Running versions": "الإصدارات قيد التشغيل",
+	"Selected revision": "المراجعة المحددة",
+	Host: "المضيف",
+	"Worker {id}": "العامل {id}",
+	"Not running": "متوقف",
+	"Not reported": "لم يُبلّغ عنه",
+	"Pending reload": "إعادة التحميل معلّقة",
+	"Change rejected": "رُفض التغيير",
+	Retired: "أُخرج من الخدمة",
+	"Could not read running versions.": "تعذّرت قراءة الإصدارات قيد التشغيل.",
 	"Review agent requests to inspect or edit this widget.": "راجع طلبات الوكيل لفحص هذه الأداة أو تعديلها.",
 	"This will update the saved data for everyone using this widget.":
 		"سيتم تحديث البيانات المحفوظة لجميع مستخدمي هذه الأداة.",

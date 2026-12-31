@@ -4,6 +4,7 @@ import { WorkspaceOutlet } from "@/extensions/workspace-parts";
 import { useLabels } from "@/lib/language";
 import { useQuery } from "@tanstack/react-query";
 import { renderMessagePrompt } from "../message-prompt";
+import { PromptReview, unusedArguments } from "./prompt-review";
 import { editMentions, shiftMentions } from "./mention-ranges";
 import { appendInput, includeFiles, restoreDraft, type AppendDraft, type MessageDraft } from "./conversation-draft";
 import { type openingInput, useMessageFields, useDraftChange, type MessagePayload } from "./opening-input";
@@ -486,7 +487,12 @@ export function MessageInput({
 	const promptSkill = selected && !("run" in selected) ? selected : selectedSkill;
 	const content = parsed?.args ?? trimmed;
 	const submittedMentions = shiftMentions(references, content.length - text.trimEnd().length);
-	let promptPreview: string | undefined;
+	const [review, setReview] = useState<{ delivery: typeof deliveryMode; content: string; revision: string }>();
+	const revision = promptSkill?.template?.revision;
+	useLayoutEffect(() => {
+		if (review && (review.revision !== revision || review.content !== content)) setReview(undefined);
+	}, [content, revision, review]);
+	let promptPreview: ReturnType<typeof renderMessagePrompt> | undefined;
 	let promptError: string | undefined;
 	const needsCatalog =
 		templatesEnabled && !templates.data && !selected && (!!parsed || (!!skillSlug && !selectedSkill));
@@ -497,7 +503,8 @@ export function MessageInput({
 	else if (promptSkill?.template && !localAction) {
 		try {
 			promptPreview = renderMessagePrompt(promptSkill.instructions, content, submittedMentions);
-			if (!promptPreview.trim()) promptError = t("Enter arguments that produce a non-empty prompt.");
+			if (!promptPreview.text.trim() && !promptPreview.unused.length)
+				promptError = t("Enter arguments that produce a non-empty prompt.");
 		} catch (error) {
 			promptError = error instanceof Error ? error.message : String(error);
 		}
@@ -511,7 +518,7 @@ export function MessageInput({
 		(!promptError || (!!selected && !("run" in selected) && !parsed?.args)) &&
 		!disabled;
 
-	const submit = async (delivery = deliveryMode) => {
+	const submit = async (delivery = deliveryMode, templateExtras?: MessagePayload["templateExtras"]) => {
 		if (!canSend) return;
 		textareaRef.current?.focus();
 		if (parsed && !selected) {
@@ -522,6 +529,11 @@ export function MessageInput({
 			await choose(selected, parsed?.args);
 			return;
 		}
+		if (revision && promptPreview?.unused.length && !templateExtras) {
+			setReview({ content, revision, delivery });
+			return;
+		}
+		setReview(undefined);
 		const outgoing = {
 			text,
 			mentions: references,
@@ -550,7 +562,8 @@ export function MessageInput({
 				...(submittedMentions.length && { mentions: submittedMentions }),
 				attachmentIds: attachments.map((a) => a.id),
 				skillSlug: selected?.slug ?? skillSlug,
-				...(promptSkill?.template && { templateRevision: promptSkill.template.revision }),
+				...(revision && { templateRevision: revision }),
+				...(templateExtras && { templateExtras }),
 				delivery,
 			});
 		} catch (error) {
@@ -745,6 +758,21 @@ export function MessageInput({
 				/>
 			)}
 			<DraftContext fields={fields} textarea={textareaRef} dismissCommands={dismissCommands} />
+			{review && canSend && promptSkill?.template && promptPreview && (
+				<PromptReview
+					template={promptSkill.instructions}
+					content={content}
+					mentions={submittedMentions}
+					preview={promptPreview}
+					action={
+						!busy
+							? t("Send message")
+							: t(review.delivery === "steer" ? "Steer current turn" : "Queue follow-up message")
+					}
+					confirm={(extras) => void submit(review.delivery, extras)}
+					close={() => setReview(undefined)}
+				/>
+			)}
 			{(promptSkill?.template || promptError) && (
 				<div className="px-4 pt-3 text-xs text-muted-foreground">
 					{promptError ? (
@@ -766,9 +794,15 @@ export function MessageInput({
 						<details>
 							<summary className="cursor-pointer">{t("Prompt preview")}</summary>
 							<pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted p-3 text-foreground">
-								{promptPreview}
+								{promptPreview?.text}
 							</pre>
 						</details>
+					)}
+					{!!promptPreview?.unused.length && (
+						<p className="mt-1 max-h-16 overflow-auto whitespace-pre-wrap wrap-anywhere">
+							<span className="font-medium text-foreground">{t("Unused arguments")}</span>{" "}
+							<bdi>{unusedArguments(promptPreview)}</bdi>
+						</p>
 					)}
 				</div>
 			)}

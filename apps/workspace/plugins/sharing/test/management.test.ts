@@ -109,7 +109,7 @@ it("explains the actual grants, inherited editing, limits and blocks for one mem
 		manage: false,
 		steer: false,
 		sources: expect.arrayContaining([
-			{ scope: "workspace", kind: "group", label: "Studio", role: "editor" },
+			{ scope: "workspace", kind: "group", label: "Studio", role: "editor", allowsEditing: true },
 			{ scope: "workspace", kind: "invitation", role: "viewer" },
 			{ scope: "conversation", kind: "direct", role: "viewer" },
 		]),
@@ -149,6 +149,116 @@ it("explains the actual grants, inherited editing, limits and blocks for one mem
 	});
 	expect((await owner(`/access/${randomUUID()}`)).status).toBe(404);
 	expect((await owner(`${path}?scope=resource`)).status).toBe(400);
+});
+
+it("previews additive roles without writing, then rejects a stale group or a different proposal", async () => {
+	const { owner, create, join, assign, get } = await setup();
+	const { id } = await (await owner("/groups", "POST", { name: "Studio", members: [], target: team })).json();
+	expect((await assign(id, "editor", team, "group")).ok).toBe(true);
+	const guest = await join(await create("Kit", { target: team, group: id }));
+	const path = `/access/${guest.id}`;
+	const change = { kind: "role", target: conversation, role: "viewer" };
+	const before = await get();
+	const result = await owner(path, "POST", change);
+	expect(result.status).toBe(200);
+	const { access, revision } = await result.json();
+	expect(access).toMatchObject({
+		discussion: "post",
+		edits: true,
+		steer: false,
+		preview: "none",
+		readOnly: false,
+		sources: expect.arrayContaining([
+			expect.objectContaining({ kind: "group", label: "Studio", role: "editor", allowsEditing: true }),
+			{ scope: "conversation", kind: "direct", role: "viewer" },
+		]),
+	});
+	expect(await get()).toEqual(before);
+	expect((await guest.manage(path, "POST", change)).status).toBe(403);
+	expect((await owner(path, "PUT", { change: { ...change, role: "admin" }, revision })).status).toBe(409);
+	expect((await owner(path, "PUT", { change })).status).toBe(400);
+	const group = (await get()).groups.find((g) => g.id === id);
+	const update = { target: team, name: "Studio", members: [guest.id], expected: group?.revision };
+	expect((await owner(`/groups/${id}`, "PUT", update)).ok).toBe(true);
+	expect((await owner(path, "PUT", { change, revision })).status).toBe(409);
+	expect((await get()).assignments).toEqual(before.assignments);
+	const again = await (await owner(path, "POST", change)).json();
+	const apply = () => owner(path, "PUT", { change, revision: again.revision });
+	expect((await Promise.all([apply(), apply()])).map((r) => r.status).sort()).toEqual([200, 409]);
+	expect(await (await owner(path)).json()).toEqual(again.access);
+});
+
+it("caps only one inherited discussion, never creates access and preserves blocks across restart", async () => {
+	const { app, create, join, assign, revoke } = await setup();
+	const second = await app.host.runtime.createChannel({ agentId: "agent-tome" });
+	const link = await create("Kit", { target: team, accessRole: "editor" });
+	const guest = await join(link);
+	const path = `/in/${second.id}`;
+	const owner = (method: string, body: unknown) =>
+		fetch(`${app.host.url}/api/channels/${second.id}/sharing/management/access/${guest.id}`, {
+			method,
+			body: JSON.stringify(body),
+			headers: { "x-tome-token": app.host.token, "content-type": "application/json" },
+		});
+	const change = { kind: "limit", readOnly: true };
+	const response = await owner("POST", change);
+	expect(response.status).toBe(200);
+	const { access, revision } = await response.json();
+	expect(access).toMatchObject({ readOnly: true, discussion: "read", edits: false });
+	expect((await (await guest.guest(path)).json()).role).toBe("collaborator");
+	expect((await owner("PUT", { change, revision })).ok).toBe(true);
+	await app.restart();
+	const post = { nonce: "member-cap-12345678", body: "Edit" };
+	expect((await guest.guest(`${path}/messages`, "POST", post)).status).toBe(403);
+	expect((await guest.guest("/messages", "POST", post)).ok).toBe(true);
+	expect((await assign(guest.id, "blocked", team)).ok).toBe(true);
+	expect((await guest.guest(path)).status).toBe(401);
+	expect((await assign(guest.id, "remove", team)).ok).toBe(true);
+	expect((await guest.guest(path)).status).toBe(200);
+	expect((await assign(guest.id, "viewer")).ok).toBe(true);
+	expect((await revoke(link.id)).ok).toBe(true);
+	expect((await guest.guest()).status).toBe(200);
+	expect((await guest.guest(path)).status).toBe(401);
+});
+
+it("previews and enforces the same chat limit for a connected guest, keeping separate grants intact", async () => {
+	const { app, owner, create, join, assign } = await setup();
+	const guest = await join(await create("Jo", { role: "collaborator" }));
+	expect((await assign(guest.id, "admin")).ok).toBe(true);
+	const member = `/sharing/members/${guest.id}`;
+	const resource = "/resources/reports/brief";
+	expect(
+		(await app.owner(member, "PATCH", { role: "collaborator", history: "conversation", control: "stop" })).ok,
+	).toBe(true);
+	expect((await app.owner(`${member}/session`, "PUT", { steer: true })).ok).toBe(true);
+	expect((await app.owner(member + resource, "PUT", { access: "edit" })).ok).toBe(true);
+	const path = `/access/${guest.id}`;
+	const direct = { kind: "direct", role: "viewer" };
+	const preview = await owner(path, "POST", direct);
+	expect(preview.status).toBe(200);
+	expect((await preview.json()).access).toMatchObject({ discussion: "read", edits: false, steer: false });
+	const before = await (await owner(path)).json();
+	expect(before).toMatchObject({ discussion: "post", edits: true, steer: true, manage: true, control: "stop" });
+	const edit = { text: "Draft", revision: (await (await guest.guest(resource)).json()).revision };
+	const change = { kind: "limit", readOnly: true };
+	const { access, revision } = await (await owner(path, "POST", change)).json();
+	expect(access).toMatchObject({ discussion: "read", edits: false, steer: false, manage: false, control: "status" });
+	expect((await guest.guest(resource, "PUT", edit)).ok).toBe(true);
+	expect((await owner(path, "PUT", { change, revision })).ok).toBe(true);
+	expect(await (await owner(path)).json()).toEqual(access);
+	expect((await guest.guest(resource, "PUT", edit)).status).toBe(403);
+	expect(
+		(await guest.guest("/agent", "POST", { nonce: "agent-test-123456789", body: "Task", delivery: "steer" })).status,
+	).toBe(403);
+	expect((await guest.manage()).status).toBe(403);
+	const remove = { kind: "limit", readOnly: false };
+	const release = await (await owner(path, "POST", remove)).json();
+	expect(release.access).toEqual(before);
+	expect((await owner(path, "PUT", { change: remove, revision: release.revision })).ok).toBe(true);
+	expect((await guest.guest(resource, "PUT", edit)).ok).toBe(true);
+	const downgrade = await (await owner(path, "POST", direct)).json();
+	expect((await owner(path, "PUT", { change: direct, revision: downgrade.revision })).ok).toBe(true);
+	expect(await (await owner(path)).json()).toEqual(downgrade.access);
 });
 
 it("keeps group editing when sharing history and preserves steering when changing task access", async () => {

@@ -14,11 +14,12 @@ import (
 )
 
 type info struct {
-	Name    string `json:"name"`
-	Path    string `json:"path"`
-	Kind    string `json:"kind"`
-	Size    int64  `json:"size"`
-	MtimeMs int64  `json:"mtimeMs"`
+	ReplaceRevision string `json:"replaceRevision,omitempty"`
+	Name            string `json:"name"`
+	Path            string `json:"path"`
+	Kind            string `json:"kind"`
+	Size            int64  `json:"size"`
+	MtimeMs         int64  `json:"mtimeMs"`
 }
 
 func describe(path string, s os.FileInfo) info {
@@ -28,7 +29,7 @@ func describe(path string, s os.FileInfo) info {
 	} else if s.IsDir() {
 		kind = "directory"
 	}
-	return info{filepath.Base(path), path, kind, s.Size(), s.ModTime().UnixMilli()}
+	return info{Name: filepath.Base(path), Path: path, Kind: kind, Size: s.Size(), MtimeMs: s.ModTime().UnixMilli()}
 }
 func information(path string) (info, error) {
 	s, err := os.Lstat(path)
@@ -135,6 +136,9 @@ func (w *worker) operation(ctx context.Context, r request) (any, error) {
 	if err := checkContext(ctx); err != nil {
 		return nil, err
 	}
+	if r.Op == "terminal" {
+		return terminalOperation(ctx, r)
+	}
 	if r.Op == "backup" {
 		return backup(ctx, r)
 	}
@@ -216,6 +220,8 @@ func (w *worker) operation(ctx context.Context, r request) (any, error) {
 			return text(b, false), nil
 		}
 		return byteValue(b), nil
+	case "replaceFile":
+		return replaceFile(ctx, path, r)
 	case "writeFile", "appendFile", "createFile":
 		b, err := content(r, 1)
 		if err != nil {
@@ -361,7 +367,7 @@ func (w *worker) operation(ctx context.Context, r request) (any, error) {
 		if r.Op == "openTextLineReader" {
 			kind = "lines"
 		}
-		return w.open(r, &resource{kind: kind, path: path, file: f, lines: bufio.NewReader(f), first: true})
+		return w.open(r, &resource{kind: kind, path: path, file: f, noFollow: opts.NoFollow, lines: bufio.NewReader(f), first: true})
 	case "listDir", "openDirReader":
 		stat, err := os.Stat(path)
 		if err != nil {
@@ -429,7 +435,11 @@ func (w *worker) resource(ctx context.Context, res *resource, r request) (any, e
 		if err != nil {
 			return nil, err
 		}
-		return describe(res.path, s), nil
+		entry := describe(res.path, s)
+		if res.noFollow {
+			entry.ReplaceRevision = replaceRevision(s)
+		}
+		return entry, nil
 	case "read":
 		if res.kind != "binary" {
 			break

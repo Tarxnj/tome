@@ -96,10 +96,14 @@ export function defineTable<Schema extends TSchema>(name: string, schema: Schema
 			);
 		},
 	};
-	const base = tableQuery(table, (store, limit, after) =>
-		documents(store)
-			.scanPage?.({ ...query, limit, ...(after !== undefined && { after }) })
-			.then((rows) => rows.map(rowFor)),
-	);
+	const base = tableQuery(table, async (store, selection) => {
+		const reader = documents(store);
+		const { keys, filters, order, limit, after } = selection;
+		const rows =
+			keys || filters.length || order
+				? await reader.selectPage?.({ ...query, ...selection })
+				: await reader.scanPage?.({ ...query, limit, ...(after && { after: after.key }) });
+		return rows?.map(rowFor);
+	});
 	return Object.freeze(table);
 }

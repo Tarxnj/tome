@@ -469,6 +469,7 @@ it("upgrades machine assignments and direct guests without widening access, then
 		await owner(member + path, "PUT", { access: "edit" });
 		await owner("/access", "PUT", { group: "", role: "viewer", scope: "workspace", members: [id] });
 		await host.db.sqlite.exec(`
+			ALTER TABLE tome_app_ssh_work DROP COLUMN access;
 			ALTER TABLE tome_app_ssh_work DROP COLUMN projects;
 			INSERT INTO tome_app_ssh_work VALUES ('studio','["agent-tome"]',3);
 			DROP TABLE tome_app_workspace_limits;
@@ -482,6 +483,7 @@ it("upgrades machine assignments and direct guests without widening access, then
 				agents: '["agent-tome"]',
 				revision: 3,
 				projects: null,
+				access: null,
 			});
 			expect(
 				await updated.sqlite.get("SELECT access FROM tome_app_shared_resources WHERE member=?", expectPresent(id)),
@@ -554,6 +556,7 @@ it("identifies each source of an inherited rule and keeps a blocked branch priva
 					kind: "rule",
 					label: "Reviewers",
 					role: "editor",
+					allowsEditing: true,
 				})),
 			),
 		);

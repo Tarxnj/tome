@@ -74,6 +74,8 @@ export default {
 		overview: "调度器",
 		links: "查看所有关联任务",
 		view: "检查任务",
+		possibleLoop: "可能陷入循环",
+		sameCheckpoint: "第 {first} 至第 {last} 步保存了相同的检查点。任务仍在运行。",
 		totalSteps: "已保存的步骤",
 		created: "已启动",
 		lease: "租约到期时间",

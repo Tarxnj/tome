@@ -6,6 +6,10 @@ Set backup schedules and destinations on the host or on a [paired phone with wor
 
 ## Choose what to save
 
+For a readable chat, use **Workspace archive** in **Settings → Data & Backup**. JSON imports bring back the conversation history, agents, tools and skills. They never start the original run or recreate an approval request.
+
+To resume unfinished work, use an automatic or remote backup. A [single database snapshot](desktop-and-cli.md#data-and-backup) can contain run records too. Keep its original key, attachments and project files separately.
+
 The recovered host uses a private key file. You can opt into the system keychain again on the destination. Review optional features before enabling them. Discord bots are paused during relocation to avoid replying from two hosts.
 
 | Item                                                                                                                  | How to keep it                                                                                                  |
@@ -19,6 +23,18 @@ The recovered host uses a private key file. You can opt into the system keychain
 | Active browsers, terminals and processes                                                                              | Start new processes as needed.                                                                                  |
 
 A database snapshot records a committed SQLite state. Files can change independently. For a coordinated project checkpoint, pause external edits before you choose **Back up now**. Inspect any unfinished external action before resuming. If a service accepted a request before tome saved its result, a retry can repeat that request.
+
+## Review unfinished work
+
+Before you choose a destination, select **Review backup**. The review reads the saved database without starting the recovered host. Check the revision date and the counts recorded at that time.
+
+- **Unfinished runs** includes queued, running, suspended and completing runs. Work can resume when you open the restored host.
+- **Pending approvals** counts requests awaiting a decision. Several requests can belong to one run. The host shows up to three recent requests by tool. Check their arguments and destinations in **Activity** after recovery.
+- If the records are missing or inconsistent, tome reports that it cannot tell what can resume. Try a different revision if you need to recover a specific task.
+
+A local review checks the original `master.key`. Remote review uses your passphrase. Bring the original key to keep saved sign-ins or [restore without them](#restore-a-remote-revision). Reconnect every listed external project to a separate copy.
+
+Review each external action at its destination before retrying. A request may have reached another service after this revision was saved. Even a backup that shows no pending approvals cannot tell you whether that happened.
 
 ## After a power outage
 
@@ -77,7 +93,7 @@ The command checks the latest revision. Add `--revision 12` for a particular one
 
 1. On the new computer, open **Settings → Data & Backup → Restore a workspace**. Choose the folder that contains `tome-recovery`, then **Find backups**. For a mounted drive outside your home folder, type its absolute path.
 2. Choose a revision. Select the separate private folder containing the original `master.key` and choose **Review backup**. The host reads the key locally. You never need to paste or upload it. If the latest saved database is damaged, go back and choose an older revision. If you switch drives or the backup changes after review, review the revision again before restoring.
-3. Check the date. Choose an existing parent folder outside the backup drive, your active data and your projects. For each external project, choose its separately restored folder. Check each project yourself. tome cannot verify that you chose the right checkout.
+3. [Review unfinished work](#review-unfinished-work). Choose the separately restored folder for each external project. Check each project yourself. tome cannot verify that you chose the right checkout. Choose an existing parent folder outside the backup drive, your active data and your projects.
 4. Confirm that you stopped the original host. Choose **Restore revision**. tome verifies the saved files and database and creates a new private folder named `tome-restored-<revision>`. It refuses to overwrite a folder or merge two workspaces.
 5. Review the recovered files and any unfinished external actions. [Stop the host](desktop-and-cli.md#restart-update-or-remove) running on this computer. Start the recovered copy with `tome --data-dir "<restored-folder>" --open`, substituting the complete path shown on screen. Use that same folder on subsequent starts. The desktop connects to an already running host on its configured port.
 6. Open **Activity**, check pending requests and reconnect devices. Set up a new backup location on this host.

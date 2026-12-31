@@ -10,17 +10,17 @@ General-purpose TypeScript AI agent framework with a pluggable durable execution
 
 | Import | Named exports | Reference |
 | --- | --- | --- |
-| `@tome/agent` | 356 | [Reference](index.md) |
+| `@tome/agent` | 365 | [Reference](index.md) |
 | `@tome/agent/activities` | 9 | [Reference](activities.md) |
 | `@tome/agent/cli` | 1 | [Reference](cli.md) |
 | `@tome/agent/conformance` | 4 | [Reference](conformance.md) |
-| `@tome/agent/documents` | 25 | [Reference](documents.md) |
-| `@tome/agent/engine` | 65 | [Reference](engine.md) |
+| `@tome/agent/documents` | 27 | [Reference](documents.md) |
+| `@tome/agent/engine` | 67 | [Reference](engine.md) |
 | `@tome/agent/hot-reload/node` | 4 | [Reference](hot-reload/node.md) |
 | `@tome/agent/package.json` | Package metadata | [Reference](package.json.md) |
-| `@tome/agent/prompts` | 4 | [Reference](prompts.md) |
-| `@tome/agent/store` | 33 | [Reference](store.md) |
-| `@tome/agent/store/records` | 50 | [Reference](store/records.md) |
+| `@tome/agent/prompts` | 6 | [Reference](prompts.md) |
+| `@tome/agent/store` | 37 | [Reference](store.md) |
+| `@tome/agent/store/records` | 53 | [Reference](store/records.md) |
 | `@tome/agent/store/sqlite/node` | 1 | [Reference](store/sqlite/node.md) |
 | `@tome/agent/stream` | 2 | [Reference](stream.md) |
 | `@tome/agent/subagents` | 27 | [Reference](subagents.md) |

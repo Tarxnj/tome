@@ -2,7 +2,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, rm, readFile, writeFile, realpath, rename } from "node:fs/promises";
-import { createTomeServer, visitPage, reconnectAndReload } from "../../../test/browser/browser-host.mjs";
+import { fauxProvider, fauxAssistantMessage, fauxToolCall } from "@tome/ai";
+import { createTomeServer, visitPage, reconnectAndReload, waitForResult } from "../../../test/browser/browser-host.mjs";
 
 export async function checkDataSettings(page, server) {
 	const button = (name) => page.getByRole("button", { name, exact: true }).filter({ visible: true });
@@ -62,7 +63,7 @@ export async function checkDataSettings(page, server) {
 	await activity.press("Enter");
 	const live = page.getByRole("region", { name: "Live worker activity" });
 	await live.getByText("Host process", { exact: true }).waitFor();
-	await live.locator("summary").first().press("Enter");
+	await live.locator("summary").filter({ hasText: "Host process" }).press("Enter");
 	await live.getByText("Process ID", { exact: true }).waitFor();
 	await live.getByText("Chats run in the host process.").waitFor();
 	await activity.press("Space");
@@ -87,8 +88,8 @@ export async function checkDataSettings(page, server) {
 		});
 	});
 	await retry.click();
-	await live.getByText("Queued", { exact: true }).waitFor();
-	await live.locator("summary").nth(1).press("Space");
+	await live.getByText(/^Session 19314\s*Queued/).waitFor();
+	await live.locator("summary").filter({ hasText: "Session 19310" }).press("Space");
 	await live.getByText("2000", { exact: true }).waitFor();
 	await activity.click();
 	await live.waitFor({ state: "detached" });
@@ -148,6 +149,9 @@ export async function checkDataSettings(page, server) {
 	assert.equal(await button("Delete backup").getAttribute("aria-description"), description);
 	const snapshot = await fetchDownload("Download backup");
 	assert.equal(snapshot.subarray(0, 15).toString(), "SQLite format 3");
+	await page
+		.getByText("Imported chats are history only. Runs and pending approvals stay on the original host.")
+		.waitFor();
 	const archive = await fetchDownload("Export JSON");
 	assert.ok(archive.toString().includes("tome-export-v1"));
 	const picker = page.getByLabel("Choose JSON archive");
@@ -288,6 +292,9 @@ export async function checkAutomaticBackups({ page, server }) {
 		assert.deepEqual(save.request().postDataJSON(), { action: "save" });
 		assert.equal(save.ok(), true);
 		const { revision } = await save.json();
+		await page.getByText("Exécutions inachevées", { exact: true }).waitFor();
+		await page.getByText("Approbations en attente", { exact: true }).waitFor();
+		await page.getByText(/Les discussions importées contiennent uniquement l’historique/).waitFor();
 		await button("Vérifier la sauvegarde").click();
 		await page.getByText(`Version ${revision} vérifiée`, { exact: false }).waitFor({ timeout: 7000 });
 		await button("Désactiver les sauvegardes automatiques").click();
@@ -309,7 +316,22 @@ export async function checkDesktopRestore({ page, server }) {
 		await Promise.all([volume, destination, kept].map((path) => mkdir(path)));
 		const first = await createTomeServer({ port: 0, dataDir: source, webDistDir: null });
 		try {
-			await first.db.updateSettings({ defaultWorkspaceDir: original });
+			const faux = fauxProvider({ provider: "fixture", models: [{ id: "local", name: "Local", reasoning: false }] });
+			first.auth.models.setProvider(faux.provider);
+			await first.db.updateSettings({
+				defaultWorkspaceDir: original,
+				defaultProvider: "fixture",
+				defaultModel: "local",
+				onboardingCompleted: true,
+			});
+			const chat = await first.runtime.createChannel({ agentId: "agent-tome", approvalMode: "ask_always" });
+			faux.setResponses([
+				fauxAssistantMessage([fauxToolCall("write", { path: "note.md", content: "waiting" })], {
+					stopReason: "toolUse",
+				}),
+			]);
+			await first.runtime.sendMessage(chat.id, { content: "Write the note" });
+			await waitForResult("a pending write", async () => (await first.db.approvals.list({ status: "pending" }))[0]);
 			const save = async (action) =>
 				fetch(`${first.url}/api/backups/continuous`, {
 					method: "POST",
@@ -349,7 +371,18 @@ export async function checkDesktopRestore({ page, server }) {
 		await button("Review backup").click();
 		await dialog.getByRole("alert").filter({ hasText: "Check the original key and replica integrity." }).waitFor();
 		await keys.fill(source);
-		await button("Review backup").click();
+		await page.route(
+			"**/api/backups/restore",
+			async (route) => {
+				const response = await route.fetch();
+				const { createdAt, projectFolders, receipt } = await response.json();
+				await route.fulfill({ response, json: { createdAt, projectFolders, receipt } });
+			},
+			{ times: 1 },
+		);
+		await button("Review backup").press("Enter");
+		await dialog.getByText("These records don’t show which runs or approvals can resume.").waitFor();
+		assert.equal(await dialog.getByText("Pending approvals", { exact: true }).count(), 0);
 		const restore = button("Restore revision 1");
 		assert.equal(await restore.isDisabled(), true);
 		await button("Back").click();
@@ -357,7 +390,17 @@ export async function checkDesktopRestore({ page, server }) {
 		await button("Find backups").click();
 		await revision.selectOption("1");
 		await keys.fill(source);
-		await button("Review backup").click();
+		await button("Review backup").press("Enter");
+		await dialog.getByText("Pending approvals", { exact: true }).waitFor();
+		assert.deepEqual(await dialog.getByRole("definition").allTextContents(), ["1", "1 · save a file"]);
+		await dialog.getByText("save a file", { exact: true }).waitFor();
+		await dialog.getByText("Original master.key verified.").waitFor();
+		await dialog.getByText(/Pending approvals still need your decision/).waitFor();
+		await dialog.getByText(/Check external actions before retrying/).waitFor();
+		await page.keyboard.press("Tab");
+		assert.ok(
+			await dialog.getByLabel(`New folder for ${original}`).evaluate((field) => field === document.activeElement),
+		);
 		await page.setViewportSize({ width: 360, height: 760 });
 		await dialog.getByLabel("Save the restored workspace in").fill(destination);
 		await dialog.getByLabel(`New folder for ${original}`).fill(kept);
@@ -367,6 +410,7 @@ export async function checkDesktopRestore({ page, server }) {
 		const restored = join(destination, "tome-restored-1");
 		await dialog.getByText(restored, { exact: true }).waitFor();
 		assert.equal(await readFile(join(restored, "workspaces", "default", "draft.txt"), "utf8"), "first");
+		await assert.rejects(readFile(join(kept, "note.md")), { code: "ENOENT" });
 		await button("Done").press("Enter");
 		await dialog.waitFor({ state: "hidden" });
 	} finally {

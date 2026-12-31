@@ -8,7 +8,7 @@ Source: [`packages/images/src/node.ts`](../../../../packages/images/src/node.ts)
 
 Kind: type.
 
-[Source declaration](../../../../packages/images/src/node.ts#L9).
+[Source declaration](../../../../packages/images/src/node.ts#L10).
 
 ```ts
 export type NodePhotonImagesOptions = {
@@ -21,7 +21,7 @@ export type NodePhotonImagesOptions = {
 
 Kind: function.
 
-[Source declaration](../../../../packages/images/src/node.ts#L89).
+[Source declaration](../../../../packages/images/src/node.ts#L102).
 
 ```ts
 export declare function createNodePhotonImages(options?: NodePhotonImagesOptions): Promise<ImageProcessor>;

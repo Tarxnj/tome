@@ -14,7 +14,7 @@ const components: Components = {
 	),
 };
 
-let highlighting: Promise<typeof import("@streamdown/code")> | undefined;
+let highlighting: Promise<typeof import("@/lib/code-highlight")> | undefined;
 let formulas: Promise<typeof import("@streamdown/math")> | undefined;
 
 export default memo(function MessageMarkdown({
@@ -40,7 +40,7 @@ export default memo(function MessageMarkdown({
 		content.includes("$$") || content.includes("language-math") || /(```|~~~)\s*math/.test(content),
 		false,
 	);
-	if (hasCode) highlighting ??= import("@streamdown/code");
+	if (hasCode) highlighting ??= import("@/lib/code-highlight");
 	if (hasMath)
 		formulas ??= Promise.all([import("@streamdown/math"), import("./formulas.css")]).then(([plugin]) => plugin);
 	const code = hasCode && highlighting ? use(highlighting).code : undefined;

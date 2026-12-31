@@ -21,7 +21,8 @@ import type { WorkspaceRuntime } from "../../../src/workspace-runtime.js";
 import { BACKGROUND_CONTEXT as ctx } from "@tome/kit/context";
 import { getOrThrow, type ExecutionEnv } from "@tome/environments";
 import { remotePath, remotePaths } from "../../execution/server/remote-workspace.js";
-import type { IncomingMessage, ServerResponse } from "node:http";
+import type { HostRequest } from "../../../src/extensions/app-registry.js";
+import { requireMachineAccess } from "../../execution/server/machine-work.js";
 import type { WorkspaceFileEntry, WorkspaceFilePreview } from "@tome/shared";
 import { Type } from "typebox";
 import type { ComputerManager } from "./browser-sessions.js";
@@ -31,16 +32,14 @@ import { assertWithinWorkspace } from "../../../src/security.js";
 import { STATIC_MIME } from "../../../src/http/web-assets.js";
 
 export async function handleComputerRequest(
-	req: IncomingMessage,
-	res: ServerResponse,
-	url: URL,
-	method: string,
+	request: HostRequest,
 	agentId: string,
 	sub: string,
 	db: TomeDb,
 	computer: ComputerManager,
 	runtime: WorkspaceRuntime,
 ): Promise<void> {
+	const { req, res, url, method } = request;
 	const workspace = ["files", "file", "transfer", "terminal/reset"].includes(sub);
 	const channelId = workspace
 		? (url.searchParams.get("channelId") ?? (db.isolateWorkspaces ? "" : undefined))
@@ -55,18 +54,26 @@ export async function handleComputerRequest(
 		try {
 			if (url.searchParams.get("machine") !== remote.env.id)
 				throw new HttpError(409, "Refresh the folder before transferring files.");
-			await transferFile(req, res, remote.env, url.searchParams.get("path") ?? "");
+			const check = () =>
+				requireMachineAccess(db, agent.id, remote.env.id.slice(4), method === "GET" ? "read" : "upload", request);
+			await check();
+			await transferFile(req, res, remote.env, url.searchParams.get("path") ?? "", check);
 		} catch (error) {
 			if (error instanceof HttpError) throw error;
 			throw new HttpError(400, "Check that the remote path is accessible and contains no symbolic links.");
 		}
 		return;
 	}
-	if (remote && method === "GET" && (sub === "files" || sub === "file")) {
+	if (remote && method === "GET" && sub === "files") {
+		const check = () => requireMachineAccess(db, agent.id, remote.env.id.slice(4), "read", request);
+		await check();
 		try {
-			sendJson(res, 200, await remoteFiles(remote.env, sub, url.searchParams.get("path") ?? "", page));
+			const result = await remoteListing(remote.env, url.searchParams.get("path") ?? "", page);
+			const access = await check();
+			sendJson(res, 200, { ...result, upload: access.upload });
 		} catch (error) {
-			throw new HttpError(400, error instanceof Error ? error.message : "Remote file unavailable.");
+			if (error instanceof HttpError) throw error;
+			throw new HttpError(400, "Choose a readable folder inside the remote workspace without symbolic links.");
 		}
 		return;
 	}
@@ -84,6 +91,7 @@ export async function handleComputerRequest(
 		return;
 	}
 	if (method === "POST" && sub === "terminal/reset") {
+		if (remote) await requireMachineAccess(db, agent.id, remote.env.id.slice(4), "terminal", request);
 		await computer.resetTerminal(
 			agent.id,
 			agent.workspaceDir,
@@ -147,7 +155,8 @@ export async function handleComputerRequest(
 		return;
 	}
 	if ((method === "GET" || method === "PATCH") && sub === "file") {
-		if (remote) throw new HttpError(403, "Remote files are read-only here.");
+		const operation = method === "PATCH" ? "write" : "read";
+		if (remote) await requireMachineAccess(db, agent.id, remote.env.id.slice(4), operation, request);
 		const edit =
 			method === "PATCH"
 				? parseSchema(
@@ -155,10 +164,53 @@ export async function handleComputerRequest(
 						await readJsonBody(req, maxPreview * 6 + 256),
 					)
 				: null;
+		if (edit) {
+			if (edit.content.includes("\0") || Buffer.from(edit.content).toString("utf8") !== edit.content)
+				throw new HttpError(400, "Edit a complete UTF-8 text file.");
+			if (Buffer.byteLength(edit.content) > maxPreview) throw new HttpError(413, "Save a file up to 256 KiB.");
+		}
 		if (edit && (await runtime.listChannels({ agentId })).some((c) => c.busy || c.waitingApproval))
 			throw new HttpError(409, "Finish active work before editing files.");
 		const relPath = url.searchParams.get("path") || "";
 		if (!relPath) throw new HttpError(400, "File path is required.");
+		if (remote) {
+			const { env, session } = remote;
+			const snapshot = await readRemoteFile(env, relPath).catch(() => {
+				throw new HttpError(400, "Choose a regular file in the remote workspace.");
+			});
+			const { file, result, revision, bytes } = snapshot;
+			const current = edit ? await db.getAgent(agent.id, channelId) : agent;
+			if (!current || (edit && (await runtime.remoteWorkspace(current, channelId ?? ""))?.session !== session))
+				throw new HttpError(409, "The workspace changed. Copy your edits and refresh the file.");
+			const access = await requireMachineAccess(db, agent.id, env.id.slice(4), operation, request);
+			if (access.write && env.replaceFile && revision && !current.paused && !current.hidden)
+				result.version = createHash("sha256")
+					.update(JSON.stringify([session, agent.id, file, revision]))
+					.update(bytes)
+					.digest("hex");
+			if (!edit) {
+				sendJson(res, 200, result);
+				return;
+			}
+			if (!result.version || !env.replaceFile || !revision)
+				throw new HttpError(403, "This remote file is read-only.");
+			if (edit.version !== result.version) throw changedFile();
+			const saved = await env.replaceFile(
+				file,
+				{ revision, sha256: createHash("sha256").update(bytes).digest("hex") },
+				edit.content,
+				ctx,
+			);
+			if (!saved.ok) {
+				if (saved.error.code === "permission_denied" || saved.error.code === "not_supported")
+					throw new HttpError(403, "This remote file is read-only.");
+				if (saved.error.code === "not_found" || saved.error.code === "invalid") throw changedFile();
+				throw new HttpError(502, "Could not confirm the remote save. Check the file before retrying.");
+			}
+			if (!saved.value) throw changedFile();
+			sendJson(res, 200, { path: result.path });
+			return;
+		}
 		const blocked = db.sensitiveInternalPaths();
 		const internalScope = { dataDir: db.dataDir, workspacesDir: db.workspacesDir };
 		let filePath: string;
@@ -208,15 +260,8 @@ export async function handleComputerRequest(
 			result.version = createHash("sha256").update(filePath).update("\0").update(buf).digest("hex");
 		}
 		if (edit) {
-			if (
-				!result.version ||
-				edit.content.includes("\0") ||
-				Buffer.from(edit.content).toString("utf8") !== edit.content
-			)
-				throw new HttpError(400, "Edit a complete local UTF-8 text file.");
-			if (edit.version !== result.version)
-				throw new HttpError(409, "The file changed. Copy your edits and refresh the file.");
-			if (Buffer.byteLength(edit.content) > maxPreview) throw new HttpError(413, "Save a file up to 256 KiB.");
+			if (!result.version) throw new HttpError(400, "Edit a complete local UTF-8 text file.");
+			if (edit.version !== result.version) throw changedFile();
 			const temp = join(dirname(filePath), `.tome-${randomUUID()}`);
 			const out = openSync(temp, "wx", 0o600);
 			try {
@@ -285,29 +330,49 @@ function preview(path: string, sizeBytes: number, buf: Buffer): WorkspaceFilePre
 		content,
 	};
 }
-async function remoteFiles(env: ExecutionEnv, sub: "files" | "file", path: string, page: number) {
-	const file = await remotePath(env, path);
+function changedFile() {
+	return new HttpError(409, "The file changed. Copy your edits and refresh the file.");
+}
+
+function relativeName(env: ExecutionEnv, file: string) {
 	const paths = remotePaths(env.cwd);
-	const name = paths.relative(env.cwd, file).split(paths.sep).join("/");
-	if (sub === "files") {
-		const entries: WorkspaceFileEntry[] = [];
-		for (const entry of getOrThrow(await env.listDir(file, ctx))) {
-			if (entry.kind === "symlink" || entry.name === ".git") continue;
-			entries.push({
-				name: entry.name,
-				path: posix.join(name, entry.name),
-				kind: entry.kind,
-				sizeBytes: entry.kind === "file" ? entry.size : 0,
-				updatedAt: new Date(entry.mtimeMs).toISOString(),
-			});
-		}
-		return { ...listing(name, entries, page), machine: env.id };
+	return paths.relative(env.cwd, file).split(paths.sep).join("/");
+}
+
+async function remoteListing(env: ExecutionEnv, path: string, page: number) {
+	const file = await remotePath(env, path);
+	const name = relativeName(env, file);
+	const entries: WorkspaceFileEntry[] = [];
+	for (const entry of getOrThrow(await env.listDir(file, ctx))) {
+		if (entry.kind === "symlink" || entry.name === ".git") continue;
+		entries.push({
+			name: entry.name,
+			path: posix.join(name, entry.name),
+			kind: entry.kind,
+			sizeBytes: entry.kind === "file" ? entry.size : 0,
+			updatedAt: new Date(entry.mtimeMs).toISOString(),
+		});
 	}
+	return { ...listing(name, entries, page), machine: env.id };
+}
+
+async function readRemoteFile(env: ExecutionEnv, path: string) {
+	const file = await remotePath(env, path);
+	const name = relativeName(env, file);
 	const reader = getOrThrow(await env.openBinaryReader(file, { noFollow: true }, ctx));
 	try {
-		const { size } = getOrThrow(await reader.info(ctx));
+		const { size, replaceRevision } = getOrThrow(await reader.info(ctx));
 		const bytes = getOrThrow(await reader.read(0, Math.min(size, maxPreview), ctx));
-		return preview(name, size, Buffer.from(bytes));
+		const result = preview(name, size, Buffer.from(bytes));
+		result.machine = env.id;
+		const editable =
+			name === path &&
+			!name.includes("\\") &&
+			!name.split("/").some((part) => part.toLowerCase() === ".git") &&
+			!result.truncated &&
+			!result.isBinary &&
+			bytes.length === size;
+		return { file, result, bytes, revision: editable ? replaceRevision : undefined };
 	} finally {
 		await reader.close(ctx);
 	}

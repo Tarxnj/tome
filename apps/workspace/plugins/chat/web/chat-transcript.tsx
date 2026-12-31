@@ -22,6 +22,7 @@ import {
 	useState,
 } from "react";
 import { ToolGroup } from "../../tools/web/tool-steps";
+import { preserveScrollRange } from "@/lib/use-follow-latest";
 import { cn } from "@/lib/class-names";
 import { Button } from "@/components/ui/primitives";
 import { type MessageActions, type MessageEdit, SavedMessage } from "./saved-message";
@@ -42,13 +43,6 @@ function useMessageAction<A extends unknown[], R>(action: ((...args: A) => R) | 
 	}, [action]);
 	const invoke = useCallback((...args: A) => latest.current?.(...args), []);
 	return action ? invoke : undefined;
-}
-
-// Keep the bottom reachable when the input or jump button changes the viewport.
-// A browser clamp followed by a new row in the same frame looks like a scroll up.
-function preserveScrollRange(list: HTMLElement, column: HTMLElement) {
-	const distance = Math.max(0, column.offsetHeight - list.clientHeight);
-	list.style.gridTemplateRows = `minmax(calc(100% + ${distance}px), max-content)`;
 }
 
 export function ChatTranscript({
@@ -295,7 +289,7 @@ export function ChatTranscript({
 					) : (
 						<SavedMessage
 							key={msg.id}
-							previousId={messages[index - 1]?.id ?? ""}
+							previous={messages[index - 1]}
 							msg={msg}
 							showSummary={summaries}
 							expandTools={expanded}
@@ -359,7 +353,7 @@ export function ChatTranscript({
 					if (event.target.closest(".answer-panel")) inspectDetail();
 				}}
 				className={cn(
-					"grid min-h-0 flex-1 grid-cols-1 items-start overflow-y-auto [overflow-anchor:none]",
+					"scroll-feed min-h-0 flex-1 overflow-y-auto",
 					isEmpty ? "[align-content:safe_center]" : "content-start",
 				)}
 				onClickCapture={(event) => {

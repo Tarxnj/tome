@@ -11,7 +11,14 @@ import {
 } from "../http/plugins.ts";
 import { derived, type ReadableState } from "../state/derived.ts";
 import { Catalogs, type Catalog, type CatalogItem } from "./catalog.ts";
-import { ContributionRegistries, RegistryUnavailable, type Registry, type RegistryItem } from "./registries.ts";
+import {
+	ContributionRegistries,
+	RegistryUnavailable,
+	type Registry,
+	type RegistryItem,
+	type RegistryReader,
+	type RegistryReport,
+} from "./registries.ts";
 import { ObjectHost, type ObjectLink } from "../objects/host.ts";
 import { isPluginName, validatePlugin, pluginStartOrder, type PluginDefinition } from "./plugins.ts";
 import type { ResourceRegistry, SharedResources } from "./permissions.ts";
@@ -195,6 +202,11 @@ export class PluginHost<
 			return this.#registries.read(registry, read);
 		});
 	}
+	/** Read healthy entries with diagnostics, failing only on the caller's named dependencies. */
+	registryReport<T>(registry: Registry<T>, reader: RegistryReader): ReadableState<RegistryReport<T>> {
+		const selection = { subscribe: this.subscribe.bind(this), getSnapshot: () => this.#registries };
+		return ContributionRegistries.report(selection, registry, reader);
+	}
 	#service(name: string) {
 		return this.#active.get(name) ?? this.#mounted.find((service) => service.name === name);
 	}
@@ -216,7 +228,7 @@ export class PluginHost<
 		}
 		const all = [...services.values(), ...mounted];
 		const catalogs = new Catalogs();
-		for (const service of all) catalogs.add(service.name, service.app.contributions ?? []);
+		for (const service of all) catalogs.add(service.name, service.app.contributions ?? [], service.revision);
 		const http = new PluginHttpRouter<Principal>(
 			all.flatMap((service) =>
 				service.app.http !== undefined

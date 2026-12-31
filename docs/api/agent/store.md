@@ -4,7 +4,7 @@
 
 Source: [`packages/agent/src/store/index.ts`](../../../packages/agent/src/store/index.ts).
 
-33 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+37 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -18,6 +18,7 @@ Source: [`packages/agent/src/store/index.ts`](../../../packages/agent/src/store/
 | [`ConversationReadStore`](../declarations/agent/store/conversation-store.md#symbol-conversationreadstore) | type | type | `ConversationReadStore` |
 | [`ConversationStore`](../declarations/agent/store/conversation-store.md#symbol-conversationstore) | type | interface | `ConversationStore` |
 | [`ConversationTransaction`](../declarations/agent/store/conversation-store.md#symbol-conversationtransaction) | type | type | `ConversationTransaction` |
+| [`ConversationTranscript`](../declarations/agent/store/conversation-transcript.md#symbol-conversationtranscript) | type | interface | `ConversationTranscript` |
 | [`CreateConversationOptions`](../declarations/agent/store/conversation-store.md#symbol-createconversationoptions) | type | type | `CreateConversationOptions` |
 | [`DrainBoundaryOptions`](../declarations/agent/store/conversation-store.md#symbol-drainboundaryoptions) | type | type | `DrainBoundaryOptions` |
 | [`DrainBoundaryResult`](../declarations/agent/store/conversation-store.md#symbol-drainboundaryresult) | type | type | `DrainBoundaryResult` |
@@ -33,10 +34,13 @@ Source: [`packages/agent/src/store/index.ts`](../../../packages/agent/src/store/
 | [`SubmissionStateStore`](../declarations/agent/store/conversation-store.md#symbol-submissionstatestore) | type | type | `SubmissionStateStore` |
 | [`TOME_STORE_ARCHIVE_FORMAT`](../declarations/agent/store/archive.md#symbol-tome_store_archive_format) | runtime | value | `TOME_STORE_ARCHIVE_FORMAT` |
 | [`TomeStoreArchiveV1`](../declarations/agent/store/archive.md#symbol-tomestorearchivev1) | type | type | `TomeStoreArchiveV1` |
+| [`TranscriptCursor`](../declarations/agent/store/conversation-transcript.md#symbol-transcriptcursor) | type | type | `TranscriptCursor` |
+| [`TranscriptTurn`](../declarations/agent/store/conversation-transcript.md#symbol-transcriptturn) | type | type | `TranscriptTurn` |
 | [`computeArchiveChecksum`](../declarations/agent/store/archive.md#symbol-computearchivechecksum) | runtime | function | `computeArchiveChecksum` |
 | [`exportConversationStore`](../declarations/agent/store/archive.md#symbol-exportconversationstore) | runtime | function | `exportConversationStore` |
 | [`importConversationStore`](../declarations/agent/store/archive.md#symbol-importconversationstore) | runtime | function | `importConversationStore` |
 | [`openConversationHistory`](../declarations/agent/store/offline-conversation.md#symbol-openconversationhistory) | runtime | function | `openConversationHistory` |
+| [`openConversationTranscript`](../declarations/agent/store/conversation-transcript.md#symbol-openconversationtranscript) | runtime | function | `openConversationTranscript` |
 | [`parseStoreArchive`](../declarations/agent/store/archive.md#symbol-parsestorearchive) | runtime | function | `parseStoreArchive` |
 | [`parseStoreArchiveJsonl`](../declarations/agent/store/archive.md#symbol-parsestorearchivejsonl) | runtime | function | `parseStoreArchiveJsonl` |
 | [`serializeStoreArchive`](../declarations/agent/store/archive.md#symbol-serializestorearchive) | runtime | function | `serializeStoreArchive` |

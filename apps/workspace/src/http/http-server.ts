@@ -9,6 +9,7 @@ import { oauthErrorHtml, oauthPageHeaders, oauthPendingHtml, oauthSuccessHtml } 
 import { appVersion } from "../app-paths.js";
 import { workspaceGuide } from "../../plugins/chat/server/system-prompt.js";
 import { TailscalePhone } from "../../plugins/devices/server/tailscale.js";
+import type { ChatSync } from "../../plugins/devices/server/chat-sync.js";
 import type { WorkspaceTunnel } from "../../plugins/devices/server/workspace-tunnel.js";
 import { createServer as secureServer } from "node:https";
 import { requireIsolation } from "../workers/workspace-isolation.js";
@@ -218,6 +219,7 @@ async function startWorkspace(options: CreateServerOptions, owner?: OwnerMount):
 	let owners: WorkspaceOwners | undefined;
 	let tailscale: TailscalePhone | undefined;
 	let tunnel: WorkspaceTunnel | undefined;
+	let history: ChatSync | undefined;
 	let phoneServer: Server | undefined;
 	const phoneTlsSockets = new Set<Socket>();
 	let phonePort: number | undefined;
@@ -241,6 +243,7 @@ async function startWorkspace(options: CreateServerOptions, owner?: OwnerMount):
 			() => management?.close(),
 			() => apps.close(),
 			() => modules.close(),
+			() => history?.close(),
 			() => tunnel?.close(),
 			() => temporary?.close(),
 			() => phone?.close(),
@@ -340,6 +343,7 @@ async function startWorkspace(options: CreateServerOptions, owner?: OwnerMount):
 				invalidate: apps.invalidate,
 				catalog: apps.catalog.bind(apps),
 				registry: apps.registry.bind(apps),
+				registryReport: apps.registryReport.bind(apps),
 				pluginData: apps.pluginData.bind(apps),
 			},
 		};
@@ -525,6 +529,7 @@ async function startWorkspace(options: CreateServerOptions, owner?: OwnerMount):
 							liveRuntime,
 							tunnel.network,
 							method === "POST" ? await readJsonBody(req, 65536) : undefined,
+							history,
 						),
 					);
 				} else if (path === "/api/devices/programs" && method === "GET") {
@@ -868,6 +873,7 @@ async function startWorkspace(options: CreateServerOptions, owner?: OwnerMount):
 								caller,
 								await readJsonBody(req, 16 * 1024 * 1024),
 								access.linked,
+								history,
 							),
 						);
 						return;
@@ -907,6 +913,8 @@ async function startWorkspace(options: CreateServerOptions, owner?: OwnerMount):
 			if (options.phone?.tunnel) {
 				const { WorkspaceTunnel } = await import("../../plugins/devices/server/workspace-tunnel.js");
 				tunnel = new WorkspaceTunnel(options.phone.tunnel, access.origin, phonePort, options.phone.tls?.cert);
+				const { openChatSync } = await import("../../plugins/devices/server/chat-sync.js");
+				history = await openChatSync(liveDb, liveRuntime, () => tunnel?.network, activeEvents);
 			}
 			access.linked?.start();
 			access.notifications.start();

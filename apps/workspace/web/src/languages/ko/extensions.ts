@@ -1,4 +1,14 @@
 export default {
+	"Running versions": "실행 중인 버전",
+	"Selected revision": "선택한 리비전",
+	Host: "호스트",
+	"Worker {id}": "작업자 {id}",
+	"Not running": "실행 안 함",
+	"Not reported": "보고 없음",
+	"Pending reload": "다시 로드 대기 중",
+	"Change rejected": "변경 거부됨",
+	Retired: "운영 종료",
+	"Could not read running versions.": "실행 중인 버전을 읽지 못했습니다.",
 	"Review agent requests to inspect or edit this widget.":
 		"에이전트가 이 위젯을 확인하거나 편집하려는 요청을 검토합니다.",
 	"This will update the saved data for everyone using this widget.":

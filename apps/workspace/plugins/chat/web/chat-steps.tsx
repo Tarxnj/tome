@@ -118,11 +118,11 @@ export default function ChatSteps({
 			</header>
 			<div
 				key={turn?.events[0]?.id ?? turn?.id}
-				className="min-h-0 flex-1 overflow-auto overscroll-contain [overflow-anchor:none]"
+				className="min-h-0 flex-1 overflow-auto overscroll-contain scroll-feed py-4"
 			>
 				<ol
 					ref={followSteps}
-					className="chat-steps mx-5 my-4 space-y-4 border-s border-border ps-4 text-sm [overflow-wrap:anywhere]"
+					className="chat-steps mx-5 space-y-4 border-s border-border ps-4 text-sm [overflow-wrap:anywhere]"
 				>
 					{events}
 					{live && (

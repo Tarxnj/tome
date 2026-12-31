@@ -1,4 +1,10 @@
 export default {
+	"Shortcuts changed during review. Import the file again.":
+		"검토 중에 단축키가 변경되었습니다. 파일을 다시 가져오세요.",
+	"Use physical keys": "물리 키 사용",
+	"Invalid shortcut": "잘못된 단축키",
+	"Duplicate shortcut": "중복 단축키",
+	"Only selected shortcuts will change.": "선택한 단축키만 변경됩니다.",
 	"Export shortcuts": "단축키 내보내기",
 	"Import shortcuts": "단축키 가져오기",
 	"Apply shortcuts": "단축키 적용",

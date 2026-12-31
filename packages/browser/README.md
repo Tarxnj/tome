@@ -82,6 +82,8 @@ Run `npm run test:browser` at the repository root to exercise both stores in Chr
 
 ## Diagnose startup failures
 
+In a private window, the browser can expose OPFS but reject `await navigator.storage.getDirectory()`. Try that call in the same worker and browser profile. To reopen an existing database, use the original profile, origin and storage option. Choosing `storage: "indexeddb"` opens a separate database. Private sessions can discard their data when the window closes.
+
 For `BrowserDatabaseBusyError`, close the existing owner or wait for its lock. If opening or closing SQLite fails and pausing the virtual file system also fails, inspect both causes in `AggregateError.errors`. The worker keeps the lock until it exits. Stop that worker before you retry. A closed tab releases ownership but does not supply an application transport to the next tab. For an OPFS startup error, check the worker context, secure origin, Web Locks, storage permissions, and SQLite/WASM asset URLs. Offline reopen also requires your application and WASM assets to be cached before the network disappears.
 
 The tarball includes exact [runtime options](dist/index.d.ts), [database options](dist/sqlite.d.ts), and the [public API reference](../../docs/api/browser/README.md). The repository's [example catalog](../../examples/README.md) identifies the browser acceptance command separately from Node examples.

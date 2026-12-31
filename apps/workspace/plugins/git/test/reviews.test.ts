@@ -6,7 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { changeDuringGit } from "./change-during-git.js";
+import { reviewQuote } from "../server/review-revisions.js";
 import { reviews } from "../server/reviews.js";
+import * as revision from "../server/revision.js";
 import { createTestHost } from "../../../src/extensions/testing.js";
 import { createTomeServer } from "../../../src/http/http-server.js";
 
@@ -51,6 +53,13 @@ function comment(base: string, head: string, extra: object = {}) {
 		...extra,
 	};
 }
+
+it("treats a truncated or multi-file diff as unanchorable instead of reporting a server error", () => {
+	const patch = "--- a/notes.txt\n+++ b/notes.txt\n@@ -1 +1 @@\n-before\n+after\n";
+	for (const input of [patch.slice(0, patch.indexOf("+after")), patch.repeat(2)]) {
+		expect(() => reviewQuote(input, { side: "new", line: 1 })).toThrow(expect.objectContaining({ status: 409 }));
+	}
+});
 
 it("resolves a manual comparison to pinned commits and captures the selected file", async () => {
 	const { request, url, base, head } = await project();
@@ -357,6 +366,26 @@ it("recovers stored patches, threads and accepted request receipts after the hos
 		],
 	});
 	expect(git("show", "HEAD:notes.txt")).toBe("new first line\ndurable");
+	await writeFile(join(project.workspaceDir, "notes.txt"), "one\ntwo\ndurable\n");
+	const next = await (await request(path)).json();
+	const move = {
+		kind: "move",
+		review: saved.id,
+		thread: saved.threads[0].id,
+		version: 2,
+		requestId: randomUUID(),
+		selection: { kind: "working", snapshot: next.snapshot, staged: false },
+		path: "notes.txt",
+		anchor: { side: "new", line: 3 },
+	};
+	const moved = await (await request(endpoint, { method: "POST", body: JSON.stringify(move) })).json();
+	expect(moved.threads).toMatchObject([{ version: 3, origin: { review: saved.id, quote: "durable" } }]);
+	await host.close();
+	await writeFile(join(project.workspaceDir, "notes.txt"), "newer\n");
+	host = await createTomeServer({ dataDir, port: 0, webDistDir: null });
+	const retried = await (await request(endpoint, { method: "POST", body: JSON.stringify(move) })).json();
+	expect(retried).toMatchObject({ id: moved.id, outdated: true, threads: moved.threads });
+	expect((await (await request(`${endpoint}&id=${saved.id}`)).json()).patch).toBe(saved.patch);
 });
 
 it.each([true, false])(
@@ -686,4 +715,288 @@ it("quotes consecutive visible lines on one side and binds the whole range to th
 	git("commit", "-qam", "Separate changes");
 	const across = comment(longBase, git("rev-parse", "HEAD"), { anchor: { side: "new", line: 1, endLine: 14 } });
 	expect((await post(across)).status).toBe(409);
+});
+
+it("suggests a moved range in a renamed file, checks its context and preserves the original patch", async () => {
+	const { base, head, root, git, post, request, url } = await project();
+	const path = "renamed.txt";
+	const anchor = { side: "new", line: 1, endLine: 2 };
+	const original = await (await post(comment(base, head, { anchor }))).json();
+	const thread = original.threads[0].id;
+	git("mv", "notes.txt", path);
+	await writeFile(join(root, path), "prefix\n  after\n  kept\n");
+	git("commit", "-am", "Indent and move");
+	const next = git("rev-parse", "HEAD");
+	const file = `${url}&base=${base}&head=${next}&file=${path}`;
+	const target = await (await request(file)).json();
+	const destination = { side: "new", line: 2, endLine: 3 };
+	expect(target.threads).toEqual([]);
+	expect(target.suggestions).toMatchObject([
+		{
+			review: original.id,
+			thread,
+			version: 1,
+			path: "notes.txt",
+			anchor,
+			quote: "after\nkept",
+			choices: [destination],
+		},
+	]);
+	const move = {
+		kind: "move",
+		requestId: randomUUID(),
+		review: original.id,
+		thread,
+		version: 1,
+		path,
+		selection: target.selection,
+		anchor: destination,
+	};
+	for (const invalid of [{ line: 2 }, { line: 1, endLine: 2 }, { line: 2, endLine: 3, side: "old" }]) {
+		expect((await post({ ...move, anchor: { side: "new", ...invalid } })).status).toBe(409);
+	}
+	const response = await post(move);
+	expect(response.status).toBe(200);
+	const moved = await response.json();
+	expect(moved.id).toBe(target.id);
+	expect(moved.threads).toMatchObject([
+		{
+			id: thread,
+			version: 2,
+			anchor: destination,
+			quote: "  after\n  kept",
+			posts: original.threads[0].posts,
+			origin: {
+				review: original.id,
+				selection: original.selection,
+				path: "notes.txt",
+				anchor,
+				quote: "after\nkept",
+			},
+		},
+	]);
+	expect((await (await post(move)).json()).threads).toEqual(moved.threads);
+	expect((await post({ ...move, anchor: { ...destination, line: 1 } })).status).toBe(409);
+	expect((await (await request(file)).json()).threads).toEqual(moved.threads);
+	expect(await (await request(`${url}&id=${original.id}`)).json()).toMatchObject({
+		patch: original.patch,
+		selection: original.selection,
+		moved: [{ thread, review: moved.id, anchor, quote: "after\nkept" }],
+	});
+	expect(git("status", "--porcelain")).toBe("");
+});
+
+it("offers only matching context on the same side and leaves duplicate ranges for the reviewer", async () => {
+	const { root, request, url, post } = await project();
+	const repo = url.replace("/reviews?", "?");
+	async function refresh(text: string) {
+		await writeFile(join(root, "draft.ts"), text);
+		const { snapshot } = await (await request(repo)).json();
+		return (await request(`${url}&snapshot=${snapshot}&file=draft.ts`)).json();
+	}
+	const block = "function value() {\n  const x = 3;\n  return x;\n}\n";
+	const original = await refresh(block);
+	const anchor = { side: "new", line: 2, endLine: 3 };
+	const saved = await (
+		await post({
+			kind: "comment",
+			requestId: randomUUID(),
+			selection: original.selection,
+			path: original.path,
+			anchor,
+			body: "Check x",
+		})
+	).json();
+	for (const text of [
+		"function value() {\n  return 3;\n}\n",
+		"function other() {\n  const x = 3;\n  return x;\n// unrelated\n",
+		"function value() {\n  const x = 3;\n\n  return x;\n}\n",
+	])
+		expect((await refresh(text)).suggestions).toEqual([]);
+	const duplicate = await refresh(`// first\n${block}// second\n${block}`);
+	const second = { side: "new", line: 8, endLine: 9 };
+	expect(duplicate.suggestions).toMatchObject([
+		{
+			thread: saved.threads[0].id,
+			choices: [{ side: "new", line: 3, endLine: 4 }, second],
+		},
+	]);
+	expect(duplicate.threads).toEqual([]);
+	const move = {
+		kind: "move",
+		requestId: randomUUID(),
+		review: saved.id,
+		thread: saved.threads[0].id,
+		version: 1,
+		selection: duplicate.selection,
+		path: duplicate.path,
+	};
+	expect((await post(move)).status).toBe(400);
+	expect((await (await request(`${url}&id=${saved.id}`)).json()).threads).toEqual(saved.threads);
+	const chosen = await (await post({ ...move, anchor: second })).json();
+	expect(chosen.threads).toMatchObject([{ anchor: second, version: 2, origin: { anchor, review: saved.id } }]);
+	const third = await refresh(`// final\n// version\n${block}`);
+	const next = {
+		...move,
+		requestId: randomUUID(),
+		review: chosen.id,
+		selection: third.selection,
+		version: 2,
+		anchor: { ...anchor, line: 4, endLine: 5 },
+	};
+	await writeFile(join(root, "draft.ts"), "deleted\n");
+	expect((await post(next)).status).toBe(409);
+	await writeFile(join(root, "draft.ts"), `// final\n// version\n${block}`);
+	const result = await (await post(next)).json();
+	expect(result.threads).toMatchObject([{ anchor: next.anchor, version: 3, origin: { anchor, review: saved.id } }]);
+	expect((await (await request(`${url}&id=${saved.id}`)).json()).moved).toMatchObject([{ review: result.id }]);
+});
+
+it("rejects stale and cross-chat moves and requires a fresh agent grant at each location", async () => {
+	const { host, request, url, base, head, post, chat, root, project: current, model, git } = await reviewChat();
+	const saved = await (await post(comment(base, head))).json();
+	const thread = saved.threads[0].id;
+	const call = (id: string, review: string, version: number) =>
+		fauxAssistantMessage(
+			[fauxToolCall("git_review", { action: "reply", thread, version, review, body: id }, { id })],
+			{ stopReason: "toolUse" },
+		);
+	const idle = () =>
+		vi.waitFor(async () => expect(await host.runtime.isChannelRunning(chat.id)).toBe(false), { timeout: 8000 });
+	const send = async (review: string, version: number) => {
+		expect(
+			(await post({ kind: "send", requestId: randomUUID(), review, threads: [{ id: thread, version }] })).status,
+		).toBe(200);
+		await idle();
+	};
+	model.setResponses([fauxAssistantMessage("Received.")]);
+	await send(saved.id, 1);
+	await writeFile(join(root, "notes.txt"), "intro\nafter\nkept\n");
+	git("commit", "-am", "Move");
+	const next = git("rev-parse", "HEAD");
+	const target = await (await request(`${url}&base=${base}&head=${next}&file=notes.txt`)).json();
+	const move = {
+		kind: "move",
+		requestId: randomUUID(),
+		review: saved.id,
+		thread,
+		version: 1,
+		selection: target.selection,
+		path: saved.path,
+		anchor: { side: "new", line: 2 },
+	};
+	const other = await host.runtime.createChannel({ agentId: current.id });
+	const otherUrl = url.replace(chat.id, other.id);
+	expect((await (await request(`${otherUrl}&base=${base}&head=${next}&file=notes.txt`)).json()).suggestions).toEqual(
+		[],
+	);
+	expect((await request(otherUrl, { method: "POST", body: JSON.stringify(move) })).status).toBe(404);
+	const receipt = await post({ ...move, version: 2 });
+	expect(receipt.status).toBe(409);
+	expect((await post(move)).status).toBe(200);
+	const store = reviews(host.db.sqlite, { project: current.id, channel: chat.id, folder: root });
+	await expect(
+		store.act({ kind: "reply", review: saved.id, thread, requestId: randomUUID(), body: "Stale" }, { version: 1 }),
+	).rejects.toMatchObject({ status: 404 });
+	model.setResponses([call("previous", saved.id, 1), call("unshared", target.id, 2), fauxAssistantMessage("Done.")]);
+	await host.runtime.sendMessage(chat.id, { content: "Check the previous patch." });
+	await idle();
+	expect((await store.open(target.id)).threads[0]?.version).toBe(2);
+	const back = {
+		...move,
+		requestId: randomUUID(),
+		review: target.id,
+		selection: saved.selection,
+		version: 2,
+		anchor: saved.threads[0].anchor,
+	};
+	expect((await post(back)).status).toBe(200);
+	model.setResponses([call("old-grant", saved.id, 3), fauxAssistantMessage("Done.")]);
+	await host.runtime.sendMessage(chat.id, { content: "Check again." });
+	await idle();
+	expect((await store.open(saved.id)).threads[0]?.version).toBe(3);
+	model.setResponses([call("reshared", saved.id, 3), fauxAssistantMessage("Done.")]);
+	await send(saved.id, 3);
+	expect((await store.open(saved.id)).threads[0]?.posts).toMatchObject([
+		{ body: "Keep this wording?" },
+		{ author: "agent", body: "reshared" },
+	]);
+});
+
+it("follows unstaged edits through git mv without moving the discussion to the index", async () => {
+	const { root, request, url, post, git, base, head } = await project();
+	const status = async () => (await request(url.replace("/reviews?", "?"))).json();
+	await writeFile(join(root, "notes.txt"), "local draft\nkept\n");
+	const { snapshot } = await status();
+	const saved = await (
+		await post(comment(base, head, { selection: { kind: "working", staged: false, snapshot } }))
+	).json();
+	git("mv", "notes.txt", "renamed.txt");
+	await writeFile(join(root, "renamed.txt"), "prefix\nlocal draft\nkept\n");
+	const next = await status();
+	const file = `${url}&snapshot=${next.snapshot}&file=renamed.txt`;
+	const staged = await (await request(`${file}&staged=1`)).json();
+	expect(staged.suggestions).toEqual([]);
+	const working = await (await request(file)).json();
+	expect(working.suggestions).toMatchObject([{ review: saved.id, choices: [{ side: "new", line: 2 }] }]);
+	const move = {
+		kind: "move",
+		review: saved.id,
+		thread: saved.threads[0].id,
+		version: 1,
+		requestId: randomUUID(),
+		selection: working.selection,
+		path: working.path,
+		anchor: { side: "new", line: 2 },
+	};
+	expect((await post({ ...move, selection: staged.selection })).status).toBe(409);
+	expect((await post(move)).status).toBe(200);
+	expect(git("show", ":renamed.txt")).toBe("after\nkept");
+});
+
+it("leaves the discussion in place if the file changes after capture or Git renders a different patch", async () => {
+	const { host, project: current, chat, root, git, post, base, head } = await project();
+	const scope = { folder: root, project: current.id, channel: chat.id };
+	const file = join(root, "notes.txt");
+	const commands = revision.commands(root);
+	const selection = async () => ({
+		kind: "working" as const,
+		staged: false,
+		snapshot: (await commands.status()).snapshot,
+	});
+	await writeFile(file, "draft\nkept\n");
+	const original = await (await post(comment(base, head, { selection: await selection() }))).json();
+	const next = "prefix\ndraft\nkept\n";
+	await writeFile(file, next);
+	const target = await selection();
+	const move = {
+		kind: "move",
+		review: original.id,
+		thread: original.threads[0].id,
+		version: 1,
+		requestId: randomUUID(),
+		selection: target,
+		path: "notes.txt",
+		anchor: { side: "new", line: 2 },
+	} as const;
+	const spy = vi.spyOn(revision, "commands").mockReturnValueOnce({
+		...commands,
+		diff: async (...args) => {
+			const patch = await commands.diff(...args);
+			await writeFile(file, "third draft\n");
+			return patch;
+		},
+	});
+	const store = reviews(host.db.sqlite, scope);
+	spy.mockRestore();
+	await expect(store.act(move)).rejects.toThrow("Revision changed");
+	await writeFile(file, next);
+	expect(await selection()).toEqual(target);
+	expect((await post(comment(base, head, { selection: target }))).status).toBe(200);
+	git("config", "diff.context", "0");
+	const refused = await post(move);
+	expect(refused.status).toBe(409);
+	expect((await refused.json()).error).toMatch(/Patch changed/);
+	git("config", "--unset", "diff.context");
+	expect((await post(move)).status).toBe(200);
 });

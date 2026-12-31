@@ -1,4 +1,6 @@
 import * as fs from "node:fs/promises";
+import { fauxAssistantMessage, fauxToolCall } from "@tome/ai";
+import { startServer, waitFor } from "../../../test/host/fixtures/test-server.js";
 import { expectPresent } from "../../../../../test/expect-present.ts";
 import { computeArchiveChecksum, serializeStoreArchiveJsonl, conversationId, entryId, UserEntry } from "@tome/agent";
 import {
@@ -81,6 +83,28 @@ function archiveHosts() {
 		return { instance, request };
 	};
 }
+
+it("imports a chat waiting on a write as readable history without resuming its tool or approval", async () => {
+	const { server, faux, api } = await startServer();
+	const chat = await server.runtime.createChannel({ agentId: DEFAULT_AGENT_ID, approvalMode: "ask_always" });
+	faux.setResponses([
+		fauxAssistantMessage([fauxToolCall("write", { path: "note.md", content: "not yet" })], { stopReason: "toolUse" }),
+	]);
+	await server.runtime.sendMessage(chat.id, { content: "Write the note" });
+	await waitFor(async () => (await server.db.approvals.list({ status: "pending" }))[0]);
+	const { data: archive } = await api("/api/export");
+	const target = await archiveHosts()("history");
+	const imported = await target.request("/api/import", "POST", { archive });
+	expect(await imported.json()).toMatchObject({ conversationsImported: 1, channelsImported: 1 });
+	const { runtime, db } = target.instance;
+	expect(await db.getChannel(chat.id)).toBeDefined();
+	expect(await (await target.request("/api/export")).text()).toContain("Write the note");
+	expect(await runtime.isChannelRunning(chat.id)).toBe(false);
+	expect(await db.approvals.list()).toEqual([]);
+	expect(await db.sqlite.get("SELECT 1 FROM tome_engine_runs")).toBeUndefined();
+	await expect(fs.readFile(join(db.workspacesDir, "default", "note.md"))).rejects.toMatchObject({ code: "ENOENT" });
+	expect(await server.db.approvals.list({ status: "pending" })).toHaveLength(1);
+});
 
 it("ignores backup aliases on disk for listing, downloading and removal", async () => {
 	const host = archiveHosts();
