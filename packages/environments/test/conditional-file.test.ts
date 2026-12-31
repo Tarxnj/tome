@@ -77,7 +77,10 @@ it.skipIf(process.platform === "win32").each(variants)(
 		await chmod(file, 0o600);
 		await link(file, join(cwd, "other"));
 		expect((await info()).replaceRevision).toBeUndefined();
-		expect(await left(file, active, "linked", ctx)).toMatchObject({ ok: false });
+		expect(await left(file, active, "linked", ctx)).toMatchObject({
+			ok: false,
+			error: { code: "permission_denied" },
+		});
 		await symlink(file, join(cwd, "ref"));
 		expect(await left("ref", active, "ref", ctx)).toMatchObject({ ok: false });
 		expect(await readFile(file, "utf8")).toBe("abc");

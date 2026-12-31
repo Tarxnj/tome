@@ -40,6 +40,8 @@ export async function replaceContents(
 	const source = await open(path, constants.O_RDWR | constants.O_NOFOLLOW | constants.O_NONBLOCK);
 	try {
 		const info = await source.stat();
+		// Another save can replace the directory entry between open and stat.
+		if (info.nlink === 0) return false;
 		const revision = replaceRevision(info);
 		if (!revision) throw new FileError("permission_denied", "Expected a writable, single-link regular file.", path);
 		if (revision !== expected.revision) return false;

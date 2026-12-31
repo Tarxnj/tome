@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { Dir, Dirent } from "node:fs";
+import { renameSync, type Dir, type Dirent } from "node:fs";
 import { mkdtemp, readFile, readdir, realpath, rm, writeFile, type FileHandle } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -402,7 +402,9 @@ test("a byte reader reports unrecognized metadata after it opens", async () => {
 	}
 });
 
-test.skipIf(process.platform === "win32").each(["truncate", "edit", "delete", "busy", "full", "abort", "group"])(
+test
+	.skipIf(process.platform === "win32")
+	.each(["replace", "truncate", "edit", "delete", "busy", "full", "abort", "group"])(
 	"leaves no staged copy after another file operation during a conditional save (%s)",
 	async (scenario) => {
 		const { cwd, env } = await fixture();
@@ -418,8 +420,11 @@ test.skipIf(process.platform === "win32").each(["truncate", "edit", "delete", "b
 		});
 		const handles: FileHandle[] = [];
 		const controller = new AbortController();
+		const replacement = join(cwd, "winner");
+		if (scenario === "replace") await writeFile(replacement, "other writer");
 		boundary.file = (input) => {
 			handles.push(input);
+			if (scenario === "replace") renameSync(replacement, path);
 			if (scenario === "truncate") {
 				const stat = input.stat.bind(input);
 				vi.spyOn(input, "stat").mockImplementationOnce(async () => {
@@ -460,7 +465,11 @@ test.skipIf(process.platform === "win32").each(["truncate", "edit", "delete", "b
 		expect(await readdir(cwd)).toEqual(scenario === "delete" ? [] : ["data"]);
 		if (scenario !== "delete")
 			expect(await readFile(path, "utf8")).toBe(
-				scenario === "truncate" ? "" : scenario === "edit" ? "other writer" : "saved data",
+				scenario === "truncate"
+					? ""
+					: scenario === "edit" || scenario === "replace"
+						? "other writer"
+						: "saved data",
 			);
 	},
 );

@@ -56,6 +56,11 @@ func replaceFile(ctx context.Context, path string, r request) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	// Another save can replace the directory entry between open and stat.
+	prev := original.Sys().(*syscall.Stat_t)
+	if prev.Nlink == 0 {
+		return false, nil
+	}
 	revision := replaceRevision(original)
 	if revision == "" {
 		return false, os.ErrPermission
@@ -100,7 +105,6 @@ func replaceFile(ctx context.Context, path string, r request) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	prev := original.Sys().(*syscall.Stat_t)
 	if prev.Gid != staged.Sys().(*syscall.Stat_t).Gid {
 		if err := next.Chown(-1, int(prev.Gid)); err != nil {
 			return false, err
