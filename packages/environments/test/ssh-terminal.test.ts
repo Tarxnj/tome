@@ -103,7 +103,8 @@ function attachment(info = replay, frames: number[] = [], continuation: number[]
 				`process.stdin.once("data", () => {
 					console.log(process.argv[1]);
 					process.stdout.write(Buffer.from(process.argv[2],"hex"));
-					const end = () => process.stdout.end(Buffer.from(process.argv[3],"hex"));
+					// Windows keeps the output pipe open while this peer is still reading stdin.
+					const end = () => process.stdout.write(Buffer.from(process.argv[3], "hex"), () => process.exit(0));
 					if (process.argv[3]) process.stdin.once("data", end);
 					else end();
 				});`,
