@@ -8,7 +8,7 @@ Source: [`packages/kit/src/client/terminal-extension.ts`](../../../../../package
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/client/terminal-extension.ts#L12).
+[Source declaration](../../../../../packages/kit/src/client/terminal-extension.ts#L13).
 
 ```ts
 export interface TerminalAction extends TerminalChoice {
@@ -22,7 +22,7 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `run` | [Source](../../../../../packages/kit/src/client/terminal-extension.ts#L13) |
+| `run` | [Source](../../../../../packages/kit/src/client/terminal-extension.ts#L14) |
 
 Referenced declarations: [`TerminalChoice`](terminal-picker.md#symbol-terminalchoice).
 
@@ -30,7 +30,7 @@ Referenced declarations: [`TerminalChoice`](terminal-picker.md#symbol-terminalch
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/client/terminal-extension.ts#L16).
+[Source declaration](../../../../../packages/kit/src/client/terminal-extension.ts#L17).
 
 ```ts
 export interface TerminalExtension {
@@ -68,12 +68,12 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `Sandbox` | [Source](../../../../../packages/kit/src/client/terminal-extension.ts#L18) |
-| `source` | [Source](../../../../../packages/kit/src/client/terminal-extension.ts#L29) |
-| `read` | [Source](../../../../../packages/kit/src/client/terminal-extension.ts#L30) |
-| `submit` | [Source](../../../../../packages/kit/src/client/terminal-extension.ts#L31) |
-| `actions` | [Source](../../../../../packages/kit/src/client/terminal-extension.ts#L32) |
-| `subscribe` | [Source](../../../../../packages/kit/src/client/terminal-extension.ts#L33) |
+| `Sandbox` | [Source](../../../../../packages/kit/src/client/terminal-extension.ts#L19) |
+| `source` | [Source](../../../../../packages/kit/src/client/terminal-extension.ts#L30) |
+| `read` | [Source](../../../../../packages/kit/src/client/terminal-extension.ts#L31) |
+| `submit` | [Source](../../../../../packages/kit/src/client/terminal-extension.ts#L32) |
+| `actions` | [Source](../../../../../packages/kit/src/client/terminal-extension.ts#L33) |
+| `subscribe` | [Source](../../../../../packages/kit/src/client/terminal-extension.ts#L34) |
 
 Referenced declarations: [`TerminalAction`](terminal-extension.md#symbol-terminalaction), [`TerminalApplication`](terminal-runner.md#symbol-terminalapplication), [`TerminalSize`](terminal-runner.md#symbol-terminalsize).
 
@@ -81,7 +81,7 @@ Referenced declarations: [`TerminalAction`](terminal-extension.md#symbol-termina
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/client/terminal-extension.ts#L128).
+[Source declaration](../../../../../packages/kit/src/client/terminal-extension.ts#L134).
 
 ```ts
 export declare function launchTerminalExtension(extension: TerminalExtension, options?: TerminalOptions): Promise<void>;

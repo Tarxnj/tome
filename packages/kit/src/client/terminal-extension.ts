@@ -1,4 +1,5 @@
 import { copyJson, isRecord } from "../json.ts";
+import { raceWithAbort } from "../platform.ts";
 import { parseTerminalContent } from "./terminal-content.ts";
 import { closeOnce } from "../state/observer.ts";
 import type { TerminalChoice } from "./terminal-picker.ts";
@@ -75,11 +76,11 @@ function screen(value: unknown, actions: ReadonlyMap<string, TerminalAction>): T
 }
 async function terminalSandbox(Sandbox: TerminalExtension["Sandbox"]) {
 	const limits = { timeoutMs: 1500, memoryLimitBytes: 16 * 1024 * 1024 };
-	if (Sandbox) return new Sandbox(limits);
-	const { CodemodeSandbox } = await import("@tome/codemode").catch((cause: unknown) => {
+	if (Sandbox) return { sandbox: new Sandbox(limits) };
+	const { CodemodeSandbox, loadQuickJSWasm } = await import("@tome/codemode").catch((cause: unknown) => {
 		throw new Error("Cannot load the terminal renderer. Install @tome/codemode or supply Sandbox.", { cause });
 	});
-	return new CodemodeSandbox({ ...limits, drainOnClose: true });
+	return { sandbox: new CodemodeSandbox({ ...limits, drainOnClose: true }), prepare: loadQuickJSWasm };
 }
 
 export async function bindTerminalExtension(
@@ -100,12 +101,17 @@ export async function bindTerminalExtension(
 	const read = extension.read.bind(extension);
 	const submit = extension.submit.bind(extension);
 	const subscribe = extension.subscribe?.bind(extension);
-	const sandbox = await terminalSandbox(Sandbox);
+	let { sandbox, prepare } = await terminalSandbox(Sandbox);
 	let last: { key: string; screen: TerminalScreen } | undefined;
 	return {
 		close: closeOnce(() => sandbox.close()),
 		...(subscribe && { subscribe }),
 		async read(signal, size = { columns: 80, rows: 24 }) {
+			if (prepare) {
+				await raceWithAbort(prepare(), signal);
+				prepare = undefined;
+			}
+			signal.throwIfAborted();
 			const view = copyJson(await read(signal));
 			signal.throwIfAborted();
 			const key = JSON.stringify([view, size]);

@@ -1,4 +1,3 @@
-import { CodemodeSandbox } from "@tome/codemode";
 import { setImmediate as tick } from "node:timers/promises";
 import { createPluginHttpHandler, PluginHttpRouter } from "@tome/kit/http/plugins";
 import { discoverTerminals, terminalCatalog, type PublishedTerminal } from "@tome/kit/terminal";
@@ -22,7 +21,7 @@ function host(
 	return (request: Request) => handle(request);
 }
 const credentials = { authorization: "guest" };
-const local = { Sandbox: CodemodeSandbox, read: async () => "Public summary" };
+const local = { read: async () => "Public summary" };
 
 it("rejects blank, malformed Unicode and over-budget sources before publishing", () => {
 	for (const source of [" ", "\ud800", "家".repeat(22_000)]) {

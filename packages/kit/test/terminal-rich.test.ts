@@ -1,7 +1,6 @@
 import { PassThrough } from "node:stream";
 import { setImmediate as tick } from "node:timers/promises";
 import { expect, it, vi } from "vitest";
-import { CodemodeSandbox } from "@tome/codemode";
 import {
 	launchTerminal,
 	launchTerminalExtension,
@@ -85,7 +84,6 @@ it("rejects malformed extension content and prints valid image descriptions in p
 		const io = terminal();
 		await launchTerminalExtension(
 			{
-				Sandbox: CodemodeSandbox,
 				source: 'return {title:"Report",status:"Ready",lines:[],content:load("view")}',
 				read: async () => content,
 				async submit() {},

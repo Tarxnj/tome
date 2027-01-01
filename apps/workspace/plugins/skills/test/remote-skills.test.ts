@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync, symlinkSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { fauxAssistantMessage } from "@tome/ai";
 import { projectCommands } from "../server/project-commands.js";
 import { projectSkills } from "../server/project-skills.js";
@@ -17,7 +17,7 @@ afterEach(() => {
 async function setup() {
 	vi.stubEnv("TOME_MACHINES", "studio,desk");
 	const { api, server, dataDir, faux } = await startServer();
-	const cwd = join(dataDir, "remote workspace");
+	const cwd = join(dataDir, "remote workspace") + sep;
 	const folder = join(cwd, ".agents", "skills", "receipts");
 	const template = join(cwd, ".tome", "prompts", "budget.md");
 	mkdirSync(folder, { recursive: true });
@@ -28,10 +28,11 @@ async function setup() {
 	writeFileSync(template, "Review the budget for {{1}}");
 	vi.stubEnv("TOME_MACHINE_ROOTS", JSON.stringify({ studio: cwd, desk: cwd }));
 	const targets = server.db.ssh.targets();
-	const studio = Object.assign(new NodeExecutionEnv({ cwd }), { id: "ssh:studio" });
+	const local = (name: string, cwd: string) => Object.assign(new NodeExecutionEnv({ cwd }), { id: `ssh:${name}` });
+	const studio = local("studio", expectPresent(server.db.ssh.root("studio")));
 	for (const [name, machine] of targets)
 		vi.spyOn(machine, "environment").mockImplementation((folder) =>
-			name === "studio" ? studio : Object.assign(new NodeExecutionEnv({ cwd: folder }), { id: `ssh:${name}` }),
+			name === "studio" && folder === studio.cwd ? studio : local(name, folder),
 		);
 	vi.spyOn(server.db.ssh, "targets").mockReturnValue(targets);
 	await server.db.changeTools("agent-tome", { remote_command: true, load_skill: true });

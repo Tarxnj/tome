@@ -1,7 +1,7 @@
 import { bindTerminalExtension } from "../src/client/terminal-extension.ts";
 import { terminal } from "./fixtures/terminal.ts";
 import { setImmediate as next } from "node:timers/promises";
-import { CodemodeSandbox } from "@tome/codemode";
+import { CodemodeSandbox, loadQuickJSWasm } from "@tome/codemode";
 import { memoryState } from "@tome/kit/state";
 import { launchTerminal, launchTerminalExtension, renderTerminal, bindTerminal } from "@tome/kit/terminal";
 import { expect, it, vi } from "vitest";
@@ -201,13 +201,42 @@ it.each(["input", "output"])("restores flowing input and releases the prompt on 
 		await done.catch(() => {});
 	}
 });
+it("keeps private data unread during renderer startup, cancellation and retry", async () => {
+	const ready = Promise.withResolvers<Awaited<ReturnType<typeof loadQuickJSWasm>>>();
+	const read = vi.fn(async () => ["ready"]);
+	const prepare = vi.fn(loadQuickJSWasm).mockReturnValueOnce(ready.promise);
+	vi.doMock("@tome/codemode", () => ({ CodemodeSandbox, loadQuickJSWasm: prepare }));
+	try {
+		const app = await bindTerminalExtension({
+			source: 'return {title:"Startup", lines:load("view"), status:"Connected"}',
+			read,
+			submit: idle.submit,
+		});
+		try {
+			const startup = app.read(new AbortController().signal);
+			ready.reject(new Error("Startup failed"));
+			await expect(startup).rejects.toThrow("Startup failed");
+			const next = new AbortController();
+			const pending = app.read(next.signal);
+			next.abort();
+			await expect(pending).rejects.toBe(next.signal.reason);
+			expect(read).not.toHaveBeenCalled();
+			await expect(app.read(new AbortController().signal)).resolves.toMatchObject({ lines: ["ready"] });
+			expect(read).toHaveBeenCalledOnce();
+		} finally {
+			await app.close();
+		}
+	} finally {
+		vi.doUnmock("@tome/codemode");
+	}
+});
+
 it("runs only layout code in an isolated VM and submits input through the trusted client", async () => {
 	const tty = terminal();
 	const controller = new AbortController();
 	const requests: string[] = [];
 	const finished = launchTerminalExtension(
 		{
-			Sandbox: CodemodeSandbox,
 			source: `return {title: "Isolated",lines:[typeof process, typeof fetch, typeof require, String(ALL_TOOLS.length), ...load("view")],status:"Ready"}`,
 			read: async () => [...requests],
 			submit: async (line) => {
@@ -236,7 +265,7 @@ it("rejects a terminal renderer that returns an invalid screen and handles a run
 		const tty = terminal();
 		const controller = new AbortController();
 		const finished = launchTerminalExtension(
-			{ Sandbox: CodemodeSandbox, source, read: async () => null, submit: idle.submit },
+			{ source, read: async () => null, submit: idle.submit },
 			{ ...tty, signal: controller.signal, intervalMs: 60000 },
 		);
 		try {
@@ -305,7 +334,6 @@ it("routes a sandbox picker through trusted actions and never accepts names it c
 		const seen: string[] = [];
 		const done = launchTerminalExtension(
 			{
-				Sandbox: CodemodeSandbox,
 				source:
 					'return {title:"Item",lines:[String(load("size").columns)],status:"Ready",actions:load("view")===null?[]:[load("view")]}',
 				read: async () => name,
@@ -348,7 +376,6 @@ it("shows the latest change after a slow extension render and releases its subsc
 	const release = vi.fn();
 	const done = launchTerminalExtension(
 		{
-			Sandbox: CodemodeSandbox,
 			source: 'return {title:"Summary",status:"Ready",lines:[load("view")]}',
 			async read() {
 				const snapshot = state.getSnapshot();
@@ -389,7 +416,7 @@ it("renders a bound state with the default dimensions outside a running terminal
 
 it("rejects invalid palettes or extension entry points without taking control of the terminal", async () => {
 	const io = terminal();
-	const extension = { Sandbox: CodemodeSandbox, source: " ", read: async () => null, submit: idle.submit };
+	const extension = { source: " ", read: async () => null, submit: idle.submit };
 	await expect(launchTerminal(idle, { ...io, theme: { title: 256 } })).rejects.toThrow(/color/);
 	await expect(launchTerminalExtension(extension)).rejects.toThrow(/source/);
 	await launchTerminalExtension(extension, { signal: AbortSignal.abort() });
@@ -488,7 +515,6 @@ it("allows only the actions displayed by a sandbox view, even if registration in
 	const first = { id: "show", label: "Show", hint: "View", run: vi.fn(async () => {}) };
 	const hidden = { id: "hide", label: "Hide", run: vi.fn(async () => {}) };
 	const app = await bindTerminalExtension({
-		Sandbox: CodemodeSandbox,
 		source: 'return { title: String(load("size").columns), status:"Ready", lines:[], actions:["show"] }',
 		actions: [first, hidden],
 		read: async () => null,
@@ -531,7 +557,6 @@ it("recovers from an oversized Markdown result instead of ending the active term
 	const cancel = new AbortController();
 	const done = launchTerminalExtension(
 		{
-			Sandbox: CodemodeSandbox,
 			source: 'return {title:"Notes", lines:[], content:[{kind:"markdown",source:load("view")}], status:"Online"}',
 			read: async () => state.getSnapshot(),
 			subscribe: (invalidate) => state.subscribe(invalidate),
