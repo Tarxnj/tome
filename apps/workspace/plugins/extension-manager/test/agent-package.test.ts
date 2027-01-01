@@ -23,10 +23,10 @@ async function setup() {
 	const request = (body: object) => call(url, { method: "POST", body: JSON.stringify(body) });
 	expect((await request({ action: "grant" })).ok).toBe(true);
 	const changes = async () => readSchema(DeviceWorkStatusSchema, await (await call(url)).json()).changes;
-	const send = (args: Parameters<typeof toolTurn>[3] = { action: "install", plugin }) =>
-		toolTurn(h, chat.id, "manage_plugin", args);
+	const send = (args: Parameters<typeof toolTurn>[3]) => toolTurn(h, chat.id, "manage_plugin", args);
 	const submitApproved = async () => {
-		const pending = send();
+		// Approval stages two pinned packages through real Git and npm processes.
+		const pending = toolTurn(h, chat.id, "manage_plugin", { action: "install", plugin }, 75_000);
 		const sign = await vi.waitUntil(
 			async () => (await live.db.approvals.list({ status: "pending", channelId: chat.id }))[0],
 			{ timeout: 3000 },
@@ -35,8 +35,7 @@ async function setup() {
 		expect(sign.reason).toMatch(/required plugins/i);
 		expect(existsSync(marker)).toBe(false);
 		await live.runtime.decideApproval(sign.id, "allow_once");
-		const result = await pending;
-		return result;
+		return pending;
 	};
 	const approve = async () => {
 		const result = await submitApproved();
@@ -121,7 +120,7 @@ it("removes every stage if building the selection snapshot or reading a review f
 	store.packages.discard(expectPresent(plan.reviews[0]).stage);
 	expect(() => installs.review(plan)).toThrow();
 	expect(pending()).toEqual([]);
-}, 30000);
+}, 60_000);
 
 it("queues the approved Git package and its pinned prerequisites together, then publishes both while idle", async () => {
 	const { live, approve, changes, call, marker, prepared } = await setup();
@@ -140,7 +139,7 @@ it("queues the approved Git package and its pinned prerequisites together, then 
 	expect(prepared()).toEqual([]);
 	expect(await (await call("/api/extensions/test-post")).text()).toBe("2.0.0");
 	expect(await (await call("/api/extensions/calendar")).text()).toBe("1.0.0");
-}, 25_000);
+}, 45_000);
 
 it("keeps the first pending plan when the same package is requested again", async () => {
 	const { live, approve, submitApproved, changes, prepared, marker } = await setup();
@@ -150,7 +149,7 @@ it("keeps the first pending plan when the same package is requested again", asyn
 	expect(await changes()).toEqual([first]);
 	expect(prepared()).toHaveLength(2);
 	expect(existsSync(marker)).toBe(false);
-}, 30000);
+}, 75_000);
 
 it("keeps a newer selection from Settings when the agent's older approval reaches the queue", async () => {
 	const { live, approve, changes, prepared, call, source } = await setup();
@@ -176,7 +175,7 @@ it("keeps a newer selection from Settings when the agent's older approval reache
 	expect(prepared()).toEqual([]);
 	expect(await (await call("/api/extensions/test-post")).text()).toBe("3.0.0");
 	expect(await (await call("/api/extensions/calendar")).text()).toBe("1.0.1");
-}, 30000);
+}, 75_000);
 
 it("discards staged dependencies on cancellation or loss of the device permission", async () => {
 	const { live, request, approve, marker, prepared } = await setup();

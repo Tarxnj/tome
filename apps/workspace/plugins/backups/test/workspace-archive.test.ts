@@ -347,28 +347,27 @@ it("keeps a file added to an import folder during rollback and reports both fail
 		request,
 	} = await archiveHosts()("rollback");
 	const archive = await (await request("/api/export")).json();
-	const file = join(db.workspacesDir, "team", "local-note");
+	const folder = join(db.workspacesDir, "team");
+	const file = join(folder, "local-note");
 	await fs.writeFile(join(db.workspacesDir, "blocker"), "keep");
-	const warning = vi.spyOn(process, "emitWarning").mockImplementation(() => {});
-	const check = vi.spyOn(db.sqlite, "get").mockImplementationOnce(async () => {
-		await fs.writeFile(file, "keep");
-		return undefined;
+	using warning = vi.spyOn(process, "emitWarning").mockImplementation(() => {});
+	const get = db.sqlite.get.bind(db.sqlite);
+	// A background read can run before rollback checks whether this directory is still in use.
+	using _check = vi.spyOn(db.sqlite, "get").mockImplementation(async (sql, ...params) => {
+		const row = await get(sql, ...params);
+		if (params[0] === folder) await fs.writeFile(file, "keep", { flag: "wx" });
+		return row;
 	});
-	try {
-		const agents = [
-			{ id: "team", name: "Team" },
-			{ id: "blocker", name: "Blocked" },
-		];
-		await expect(importTomeArchive(db, runtime.store, { ...archive, agents })).rejects.toThrow(
-			"separate workspace folder",
-		);
-		expect(warning).toHaveBeenCalledWith(expect.stringContaining("import folder"));
-		expect(await fs.readFile(file, "utf8")).toBe("keep");
-		expect(await db.getAgent("team")).toBeUndefined();
-	} finally {
-		check.mockRestore();
-		warning.mockRestore();
-	}
+	const agents = [
+		{ id: "team", name: "Team" },
+		{ id: "blocker", name: "Blocked" },
+	];
+	await expect(importTomeArchive(db, runtime.store, { ...archive, agents })).rejects.toThrow(
+		"separate workspace folder",
+	);
+	expect(warning).toHaveBeenCalledWith(expect.stringContaining("import folder"));
+	expect(await fs.readFile(file, "utf8")).toBe("keep");
+	expect(await db.getAgent("team")).toBeUndefined();
 });
 
 it("refuses to merge an archive across two workspace databases", async () => {

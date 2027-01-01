@@ -11,6 +11,7 @@ export async function toolTurn(
 	channelId: string,
 	name: string,
 	args: Parameters<typeof fauxToolCall>[1],
+	timeout = 8_000,
 ) {
 	const id = randomUUID();
 	let result: ToolResultMessage | undefined;
@@ -29,6 +30,6 @@ export async function toolTurn(
 			if (!result || (await live.runtime.isChannelRunning(channelId))) throw new Error(`Waiting for ${name}`);
 			return { ...result, text: contentText(result.content) };
 		},
-		{ timeout: 8000 },
+		{ timeout },
 	);
 }

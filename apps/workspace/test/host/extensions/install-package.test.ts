@@ -276,7 +276,7 @@ it("installs a complete package group under one review, rejects stale approvals 
 	const post = modules.find((m: { name: string }) => m.name === "test-post");
 	expect((await f.request("/api/host-modules", { action: "remove", id: post.id })).ok).toBe(true);
 	expect((await f.request("/api/host-modules", { action: "disable", id: calendar.id })).ok).toBe(true);
-}, 60000);
+}, 120_000);
 
 it("restores the prerequisite checks for a reviewed offer after rolling back and reapplying it", async () => {
 	const f = await remote();
