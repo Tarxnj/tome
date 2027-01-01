@@ -3,11 +3,12 @@ import { useLabels } from "@/lib/language";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ArrowLeft01Icon, MoreHorizontalIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { mentionName, documentAgent, trySchema, type NoteChange, type NoteGroup } from "@tome/shared";
+import { mentionName, type NoteChange, type NoteGroup } from "@tome/shared";
 import { Button, Modal } from "@/components/ui/primitives";
 import { cn } from "@/lib/class-names";
-import { DocumentTitle, documentPermissions } from "./document-list";
-import { peerColor } from "./document-editor";
+import { AgentAccess, DocumentActions, type DocumentMenu } from "./document-actions";
+import { documentPermissions } from "./document-list";
+import { peerColor } from "./peer-color";
 import { attachDocument, type SessionView } from "./live-session";
 import "./document.css";
 
@@ -42,7 +43,7 @@ export default function LiveDocument({
 	const [read, setRead] = useState(false);
 	const [changingAccess, setChangingAccess] = useState(false);
 	const [reload, setReload] = useState(0);
-	const [menu, setMenu] = useState<"actions" | "rename">();
+	const [menu, setMenu] = useState<DocumentMenu>();
 	const target = `${path}?document=${encodeURIComponent(id)}`;
 	useEffect(() => {
 		if (!root) return;
@@ -112,37 +113,16 @@ export default function LiveDocument({
 					</Button>
 				)}
 			</header>
-			{owner && menu === "rename" && (
-				<div className="pt-2">
-					<DocumentTitle
-						initial={title}
-						disabled={!enabled}
-						cancel={() => setMenu(undefined)}
-						submit={(next) => {
-							void change({ ...owner, action: "rename-document", title: next });
-							setMenu(undefined);
-						}}
-					/>
-				</div>
-			)}
-			{owner && menu === "actions" && (
-				<div className="flex flex-wrap justify-end gap-1 pt-2">
-					<Button size="sm" variant="ghost" disabled={!enabled} onClick={() => setMenu("rename")}>
-						{t("Rename document")}
-					</Button>
-					<Button
-						size="sm"
-						variant="ghost"
-						className="text-destructive"
-						disabled={!enabled}
-						onClick={() => {
-							if (frame && window.confirm(t("Delete “{title}” for everyone?", { title })))
-								void change({ ...owner, action: "remove-document", version: frame.version });
-						}}
-					>
-						{t("Delete document")}
-					</Button>
-				</div>
+			{owner && (
+				<DocumentActions
+					owner={owner}
+					menu={menu}
+					open={setMenu}
+					title={title}
+					disabled={!enabled}
+					change={change}
+					version={frame?.version}
+				/>
 			)}
 			{(problem || blocked || view?.warning) && (
 				<p role="alert" className="my-2 text-xs text-warning">
@@ -219,34 +199,18 @@ export default function LiveDocument({
 						)}
 					</fieldset>
 					{owner ? (
-						<label className="flex items-center gap-1">
-							tome
-							<select
-								aria-label={t("Agent access")}
-								value={agent}
-								disabled={!enabled}
-								className="min-h-8 cursor-pointer rounded-md border border-border bg-background px-1.5 text-foreground"
-								title={t(
-									"People who can steer the agent may ask it to use this text. Content may be sent to its AI provider.",
-								)}
-								onChange={(e) => {
-									const next = trySchema(documentAgent, e.target.value).data;
-									if (!next || next === agent) return;
-									// A new audience invalidates the editor's sync token. Reopen with fresh access before typing.
-									setChangingAccess(true);
-									void change({ ...owner, action: "document-access", agent: next }).finally(() => {
-										setView(undefined);
-										setChangingAccess(false);
-									});
-								}}
-							>
-								<option value="none">{t("No access")}</option>
-								<option value="read">{t("Can read")}</option>
-								<option value="edit">{t("Can edit")}</option>
-								<option value="helpers-read">{t("Read with subagents")}</option>
-								<option value="helpers-edit">{t("Edit with subagents")}</option>
-							</select>
-						</label>
+						<AgentAccess
+							value={agent}
+							disabled={!enabled}
+							select={(next) => {
+								// A new audience invalidates the editor's sync token. Reopen with fresh access before typing.
+								setChangingAccess(true);
+								void change({ ...owner, action: "document-access", agent: next }).finally(() => {
+									setView(undefined);
+									setChangingAccess(false);
+								});
+							}}
+						/>
 					) : (
 						agent && agent !== "none" && <span>{t(documentPermissions[agent])}</span>
 					)}

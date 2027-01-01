@@ -4,7 +4,7 @@
 
 Source: [`packages/agent/src/index.ts`](../../../packages/agent/src/index.ts).
 
-365 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+372 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -17,6 +17,7 @@ Source: [`packages/agent/src/index.ts`](../../../packages/agent/src/index.ts).
 | [`ActivityInput`](../declarations/core/engine/durable-engine.md#symbol-activityinput) | type | type | `ActivityInput` |
 | [`ActivityMap`](../declarations/core/engine/durable-engine.md#symbol-activitymap) | type | type | `ActivityMap` |
 | [`ActivityOutput`](../declarations/core/engine/durable-engine.md#symbol-activityoutput) | type | type | `ActivityOutput` |
+| [`AdmitOptions`](../declarations/agent/store/conversation-store.md#symbol-admitoptions) | type | type | `AdmitOptions` |
 | [`AdmitResult`](../declarations/agent/store/conversation-store.md#symbol-admitresult) | type | type | `AdmitResult` |
 | [`AfterFailedRun`](../declarations/agent/conversations/conversation-records.md#symbol-afterfailedrun) | type | type | `AfterFailedRun` |
 | [`AfterToolsDecision`](../declarations/agent/extensions/hooks.md#symbol-aftertoolsdecision) | type | type | `AfterToolsDecision` |
@@ -216,6 +217,11 @@ Source: [`packages/agent/src/index.ts`](../../../packages/agent/src/index.ts).
 | [`StartRunOptions`](../declarations/core/engine/durable-engine.md#symbol-startrunoptions) | type | type | `StartRunOptions` |
 | [`StartWorkflowOptions`](../declarations/agent/runtime/agent-runtime.md#symbol-startworkflowoptions) | type | type | `StartWorkflowOptions` |
 | [`StateDefinition`](../declarations/agent/conversations/conversation-records.md#symbol-statedefinition) | type | type | `StateDefinition` |
+| [`StateMemo`](../declarations/agent/store/conversation-store.md#symbol-statememo) | type | type | `StateMemo` |
+| [`StateMemoResult`](../declarations/agent/store/conversation-store.md#symbol-statememoresult) | type | type | `StateMemoResult` |
+| [`StateReadOptions`](../declarations/agent/store/conversation-store.md#symbol-statereadoptions) | type | type | `StateReadOptions` |
+| [`StateUpdater`](../declarations/agent/store/conversation-store.md#symbol-stateupdater) | type | type | `StateUpdater` |
+| [`StateWriteOptions`](../declarations/agent/store/conversation-store.md#symbol-statewriteoptions) | type | type | `StateWriteOptions` |
 | [`StepCommitTransaction`](../declarations/core/engine/durable-engine.md#symbol-stepcommittransaction) | type | type | `StepCommitTransaction` |
 | [`StepOptions`](../declarations/core/engine/durable-engine.md#symbol-stepoptions) | type | type | `StepOptions` |
 | [`StepRetryPolicy`](../declarations/core/engine/durable-engine.md#symbol-stepretrypolicy) | type | type | `StepRetryPolicy` |
@@ -321,6 +327,7 @@ Source: [`packages/agent/src/index.ts`](../../../packages/agent/src/index.ts).
 | [`entryId`](../declarations/agent/conversations/record-ids.md#symbol-entryid-1) | runtime | function | `entryId` |
 | [`errorMessage`](../declarations/agent/errors.md#symbol-errormessage) | runtime | function | `errorMessage` |
 | [`estimateContext`](../declarations/agent/compaction/compaction-activities.md#symbol-estimatecontext) | runtime | function | `estimateContext` |
+| [`expandPositionalPrompt`](../declarations/agent/prompts.md#symbol-expandpositionalprompt) | runtime | function | `expandPositionalPrompt` |
 | [`exportConversationStore`](../declarations/agent/store/archive.md#symbol-exportconversationstore) | runtime | function | `exportConversationStore` |
 | [`extractAssistantText`](../declarations/agent/subagents/subagent-lifecycle.md#symbol-extractassistanttext) | runtime | function | `extractAssistantText` |
 | [`flushDeferredDocuments`](../declarations/agent/documents/commit-group.md#symbol-flushdeferreddocuments) | runtime | function | `flushDeferredDocuments` |

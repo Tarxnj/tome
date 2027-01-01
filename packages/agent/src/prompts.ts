@@ -24,82 +24,160 @@ const inputLimit = 16_384;
 const outputLimit = 32_768;
 const name = /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/;
 
+type Selection = { readonly start: number; readonly text: string };
+interface PromptWord {
+	value: string;
+	canAssign: boolean;
+	parts: { index: number; offset: number }[];
+}
+
+function promptWords(input: string, literals: readonly Selection[], syntax: "named" | "positional") {
+	if (input.length > inputLimit)
+		throw new PromptTemplateError("limit-exceeded", "Use up to 16,384 argument characters.");
+	const words: PromptWord[] = [];
+	const strict = syntax === "named";
+	let selection = 0;
+	let current: PromptWord | undefined;
+	let quote: string | undefined;
+	function finishWord() {
+		if (!current) return;
+		if (words.length >= 64) throw new PromptTemplateError("limit-exceeded", "Use up to 64 prompt arguments.");
+		words.push(current);
+		current = undefined;
+	}
+	function closesAfter(opening: number) {
+		let part = selection;
+		for (let i = opening + 1; i < input.length; i++) {
+			const literal = literals[part];
+			if (literal?.start === i) {
+				i += literal.text.length - 1;
+				part++;
+			} else if (input[i] === input[opening]) return true;
+			else if (input[i] === "\\" && input[i + 1] === input[opening] && literal?.start !== i + 1) i++;
+		}
+		return false;
+	}
+	const invalid = () => new PromptTemplateError("invalid-arguments", "Check the selected text in the arguments.");
+	for (let index = 0; index < input.length; index++) {
+		const literal = literals[selection];
+		const char = input.charAt(index);
+		if (!quote && literal?.start !== index && /\s/u.test(char)) {
+			finishWord();
+			continue;
+		}
+		const first = !current;
+		current ??= { value: "", canAssign: true, parts: [] };
+		if (literal?.start === index) {
+			if (!literal.text || !input.startsWith(literal.text, index)) throw invalid();
+			current.parts.push({ index: selection++, offset: current.value.length });
+			current.canAssign &&= current.value.includes("=");
+			current.value += literal.text;
+			index += literal.text.length - 1;
+		} else if (
+			char === "\\" &&
+			(strict ? quote !== "'" : quote && input[index + 1] === quote && literal?.start !== index + 1)
+		) {
+			if (literal?.start === index + 1) continue;
+			const next = input[++index];
+			if (next === undefined) throw new PromptTemplateError("invalid-arguments", "Finish the escaped argument.");
+			current.value += next;
+		} else if (quote) {
+			if (char === quote) quote = undefined;
+			else current.value += char;
+		} else if (
+			(char === '"' || char === "'") &&
+			(strict ? char === '"' || first || current.value.endsWith("=") : first && closesAfter(index))
+		) {
+			quote = char;
+		} else current.value += char;
+	}
+	if (quote) throw new PromptTemplateError("invalid-arguments", "Close the quoted argument.");
+	if (selection !== literals.length) throw invalid();
+	finishWord();
+	return words;
+}
+
 /**
  * Split a slash command's arguments. Quotes group words and a backslash quotes one character.
  * Pass literal selections in text order with their UTF-16 offsets to keep each intact within a value.
  */
-export function parsePromptArguments(
-	input: string,
-	literals: readonly { readonly start: number; readonly text: string }[] = [],
-): PromptArguments {
-	if (input.length > inputLimit)
-		throw new PromptTemplateError("limit-exceeded", "Use up to 16,384 argument characters.");
+export function parsePromptArguments(input: string, literals: readonly Selection[] = []): PromptArguments {
 	const positional: string[] = [];
 	const named: Record<string, string> = Object.create(null);
 	const order: string[] = [];
 	let interleaved = false;
-	let selection = 0;
 	const selected: Record<string, string> = Object.create(null);
-	let label: string | undefined;
-	let canAssign = true;
-	let word = "";
-	let started = false;
-	let quote: "'" | '"' | undefined;
-	function finishWord() {
-		if (!started) return;
-		if (order.length >= 64) throw new PromptTemplateError("limit-exceeded", "Use up to 64 prompt arguments.");
-		const assignment = canAssign ? /^(?:--)?([a-zA-Z][a-zA-Z0-9_-]{0,63})=([\s\S]*)$/.exec(word) : null;
+	for (const { value, canAssign, parts } of promptWords(input, literals, "named")) {
+		const assignment = canAssign ? /^(?:--)?([a-zA-Z][a-zA-Z0-9_-]{0,63})=([\s\S]*)$/.exec(value) : null;
 		if (assignment?.[1] !== undefined && assignment[2] !== undefined) {
 			const key = assignment[1];
 			if (Object.hasOwn(named, key)) throw new PromptTemplateError("invalid-arguments", `Supply ${key} once.`, key);
 			named[key] = assignment[2];
 		} else {
 			interleaved ||= order.length > positional.length;
-			positional.push(word);
+			positional.push(value);
 		}
 		const parameter = assignment?.[1] ?? String(positional.length);
 		order.push(parameter);
-		if (label) selected[parameter] = label;
-		label = undefined;
-		word = "";
-		started = false;
-		canAssign = true;
+		const label = parts[0] && literals[parts[0].index];
+		if (label) selected[parameter] = label.text;
 	}
-	const invalid = () => new PromptTemplateError("invalid-arguments", "Check the selected text in the arguments.");
-	for (let index = 0; index < input.length; index++) {
-		const literal = literals[selection];
-		const char = input[index];
-		if (literal?.start === index) {
-			if (!literal.text || !input.startsWith(literal.text, index)) throw invalid();
-			label ??= literal.text;
-			canAssign &&= word.includes("=");
-			word += literal.text;
-			started = true;
-			index += literal.text.length - 1;
-			selection++;
-		} else if (char === "\\" && quote !== "'") {
-			if (literal?.start === index + 1) continue;
-			const next = input[++index];
-			if (next === undefined) throw new PromptTemplateError("invalid-arguments", "Finish the escaped argument.");
-			word += next;
-			started = true;
-		} else if (quote) {
-			if (char === quote) quote = undefined;
-			else word += char;
-		} else if (char === '"' || (char === "'" && (!started || word.endsWith("=")))) {
-			quote = char;
-			started = true;
-		} else if (char !== undefined && /\s/u.test(char)) {
-			finishWord();
-		} else {
-			word += char;
-			started = true;
+	return { positional, named, ...(interleaved ? { order } : {}), ...(literals.length && { selected }) };
+}
+
+function checkTemplate(template: string) {
+	if (template.length > inputLimit)
+		throw new PromptTemplateError("limit-exceeded", "Use a template up to 16,384 characters.");
+}
+
+/** Expand dollar parameters once. Keep unreferenced values on their own line and report each selection's first UTF-16 offset. */
+export function expandPositionalPrompt(template: string, input: string, literals: readonly Selection[] = []) {
+	checkTemplate(template);
+	const words = promptWords(input, literals, "positional");
+	const positions: number[] = [];
+	const unused = new Set(words);
+	let text = "";
+	function append(value: string) {
+		if (text.length + value.length > outputLimit)
+			throw new PromptTemplateError("limit-exceeded", "The rendered prompt exceeds 32,768 characters.");
+		text += value;
+	}
+	function insert(values: readonly PromptWord[], fallback?: string) {
+		const empty = values.length === 0 || (values.length === 1 && !values[0]?.value);
+		if (fallback !== undefined && empty) {
+			if (values[0]) unused.delete(values[0]);
+			append(fallback);
+			return;
+		}
+		for (const [i, word] of values.entries()) {
+			if (i) append(" ");
+			if (unused.delete(word)) {
+				for (const part of word.parts) positions[part.index] = text.length + part.offset;
+			}
+			append(word.value);
 		}
 	}
-	if (quote) throw new PromptTemplateError("invalid-arguments", "Close the quoted argument.");
-	if (selection !== literals.length) throw invalid();
-	finishWord();
-	return { positional, named, ...(interleaved ? { order } : {}), ...(selection && { selected }) };
+	const marker = /\$(?:(@|\d+|ARGUMENTS)|\{(?:(@|\d+|ARGUMENTS):-([^}]*)|@:(\d+)(?::(\d+))?)\})/g;
+	let cursor = 0;
+	for (const token of template.matchAll(marker)) {
+		append(template.slice(cursor, token.index));
+		cursor = token.index + token[0].length;
+		const [, direct, target, fallback, offset, length] = token;
+		if (offset !== undefined) {
+			const start = Math.max(0, Number(offset) - 1);
+			insert(words.slice(start, length === undefined ? undefined : start + Number(length)));
+		} else {
+			const key = direct ?? target;
+			const single = words[Number(key) - 1];
+			insert(key === "@" || key === "ARGUMENTS" ? words : single ? [single] : [], fallback);
+		}
+	}
+	append(template.slice(cursor));
+	if (unused.size) {
+		append("\n");
+		insert([...unused]);
+	}
+	return { text, positions };
 }
 
 /**
@@ -120,8 +198,7 @@ export function previewPromptTemplate(
 	input: string | PromptArguments,
 	extras: "omit" | "include" = "omit",
 ): { text: string; unused: UnusedPromptArgument[] } {
-	if (template.length > inputLimit)
-		throw new PromptTemplateError("limit-exceeded", "Use a template up to 16,384 characters.");
+	checkTemplate(template);
 	const args = typeof input === "string" ? parsePromptArguments(input) : input;
 	const used = new Set<string>();
 	function slice(first: number, last: number) {

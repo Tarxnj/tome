@@ -24,6 +24,73 @@ const board = defineObject({
 	queries: { page: { input: Type.Object({ limit: Type.Integer({ minimum: 1 }) }), value: Type.Array(Type.String()) } },
 	events: { note: { value: Type.String() } },
 });
+
+it.each(["cancel", "close", "revoke"])("does not start a handler after %s during authorization", async (reason) => {
+	const late: string[] = [];
+	const started = new Set<string>();
+	// Move interruption across the asynchronous handoffs, including the gap after a successful check.
+	for (let turn = 0; turn < 40; turn++) {
+		const request = new AbortController();
+		let interrupted = false;
+		let listeners = 0;
+		let revoke = () => {};
+		function begin(kind: string) {
+			started.add(kind);
+			if (interrupted) late.push(kind);
+		}
+		const bound = provideObject(board, {
+			allow: () => true,
+			permissions: {
+				grants: () => [],
+				subscribe(_, notify) {
+					revoke = notify;
+					return () => {};
+				},
+			},
+			open() {
+				begin("open");
+				return {
+					read() {
+						begin("read");
+						return { title: "one" };
+					},
+					methods: {
+						publish(value) {
+							begin("publish");
+							return value;
+						},
+					},
+					events: {
+						note() {
+							begin("note");
+							listeners++;
+							return () => {
+								listeners--;
+							};
+						},
+					},
+				};
+			},
+		}).bind(null, "shared", vi.fn());
+		if (!bound.listen) throw new Error("No listener on the board");
+		const done = Promise.allSettled([
+			bound.read(request.signal),
+			bound.change({ method: "publish", input: "title" }, request.signal),
+			bound.listen({ kind: "event", name: "note" }, vi.fn(), request.signal),
+		]);
+		for (let tick = 0; tick < turn; tick++) await Promise.resolve();
+		interrupted = true;
+		if (reason === "cancel") request.abort();
+		else if (reason === "close") await bound.close();
+		else revoke();
+		await done;
+		await bound.close();
+		expect(listeners).toBe(0);
+	}
+	expect(started).toEqual(new Set(["open", "read", "publish", "note"]));
+	expect(late).toEqual([]);
+});
+
 function fixture() {
 	const grants = new Map([
 		["writer", new Set(["draft", "post", "edit"])],

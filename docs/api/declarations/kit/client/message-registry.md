@@ -81,9 +81,9 @@ Private members are omitted. Public and protected declarations retain their Type
 | `snapshot` | [Source](../../../../../packages/kit/src/client/message-registry.ts#L98) |
 | `subscribe` | [Source](../../../../../packages/kit/src/client/message-registry.ts#L99) |
 | `register` | [Source](../../../../../packages/kit/src/client/message-registry.ts#L107) |
-| `addTranslations` | [Source](../../../../../packages/kit/src/client/message-registry.ts#L142) |
-| `translator` | [Source](../../../../../packages/kit/src/client/message-registry.ts#L190) |
-| `render` | [Source](../../../../../packages/kit/src/client/message-registry.ts#L208) |
+| `addTranslations` | [Source](../../../../../packages/kit/src/client/message-registry.ts#L143) |
+| `translator` | [Source](../../../../../packages/kit/src/client/message-registry.ts#L191) |
+| `render` | [Source](../../../../../packages/kit/src/client/message-registry.ts#L209) |
 
 Referenced declarations: [`MessageBook`](messages.md#symbol-messagebook), [`MessageDefinition`](message-registry.md#symbol-messagedefinition), [`MessageReference`](message-registry.md#symbol-messagereference), [`TranslationContribution`](message-registry.md#symbol-translationcontribution), [`Translator`](messages.md#symbol-translator).
 

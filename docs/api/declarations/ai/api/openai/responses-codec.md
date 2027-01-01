@@ -136,7 +136,7 @@ Referenced declarations: [`TranscriptToolSupport`](../../utils/transcript.md#sym
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L755).
+[Source declaration](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L753).
 
 ```ts
 export declare function payloadSlots(...keys: string[]): {
@@ -166,7 +166,7 @@ Referenced declarations: [`Api`](../../model-types.md#symbol-api), [`ConvertResp
 
 Kind: function.
 
-[Source declaration](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L403).
+[Source declaration](../../../../../../packages/ai/src/api/openai/responses-codec.ts#L401).
 
 ```ts
 export declare function processResponsesStream<A extends Api>(events: AsyncIterable<ResponseStreamEvent>, output: AssistantMessage, stream: AssistantMessageEventStream, model: Model<A>, options?: OpenAIResponsesStreamOptions): Promise<void>;

@@ -175,6 +175,8 @@ Kind: interface.
 
 ```ts
 export interface DurableEngine {
+	/** An observer refuses mutations and never claims or recovers work. Pair it with a read-only store. */
+	readonly readOnly?: boolean;
 	readonly buffersSignals?: boolean;
 	readonly validatesSignals?: boolean;
 	/** The adapter awaits SendSignalOptions.buffer after validation and before dispatch. */
@@ -233,35 +235,36 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `buffersSignals` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L339) |
-| `validatesSignals` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L340) |
-| `supportsSignalBufferCallback` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L342) |
-| `supervisedChildren` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L343) |
-| `durableStartIds` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L345) |
-| `supportsSchedules` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L347) |
-| `register` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L348) |
-| `startRun` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L349) |
-| `openRunSession` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L353) |
-| `startRunForOwner` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L355) |
-| `startRunForOwnerInTransaction` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L360) |
-| `canOwnConversation` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L366) |
-| `sendSignal` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L367) |
-| `getRun` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L370) |
-| `waitForRun` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L373) |
-| `getRunRecord` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L377) |
-| `listRunRecords` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L378) |
-| `taskTreeSource` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L380) |
-| `taskGraphSource` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L382) |
-| `cancelRun` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L383) |
-| `createSchedule` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L384) |
-| `getSchedule` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L385) |
-| `listSchedules` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L386) |
-| `updateSchedule` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L387) |
-| `pauseSchedule` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L391) |
-| `resumeSchedule` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L392) |
-| `deleteSchedule` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L393) |
-| `triggerSchedule` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L394) |
-| `close` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L395) |
+| `readOnly` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L340) |
+| `buffersSignals` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L341) |
+| `validatesSignals` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L342) |
+| `supportsSignalBufferCallback` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L344) |
+| `supervisedChildren` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L345) |
+| `durableStartIds` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L347) |
+| `supportsSchedules` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L349) |
+| `register` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L350) |
+| `startRun` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L351) |
+| `openRunSession` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L355) |
+| `startRunForOwner` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L357) |
+| `startRunForOwnerInTransaction` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L362) |
+| `canOwnConversation` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L368) |
+| `sendSignal` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L369) |
+| `getRun` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L372) |
+| `waitForRun` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L375) |
+| `getRunRecord` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L379) |
+| `listRunRecords` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L380) |
+| `taskTreeSource` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L382) |
+| `taskGraphSource` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L384) |
+| `cancelRun` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L385) |
+| `createSchedule` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L386) |
+| `getSchedule` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L387) |
+| `listSchedules` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L388) |
+| `updateSchedule` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L389) |
+| `pauseSchedule` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L393) |
+| `resumeSchedule` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L394) |
+| `deleteSchedule` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L395) |
+| `triggerSchedule` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L396) |
+| `close` | [Source](../../../../../packages/core/src/engine/durable-engine.ts#L397) |
 
 Referenced declarations: [`ActivityMap`](durable-engine.md#symbol-activitymap), [`ApplicationTransactionScope`](transactions.md#symbol-applicationtransactionscope), [`CreateScheduleOptions`](schedules.md#symbol-createscheduleoptions), [`EngineJsonValue`](durable-engine.md#symbol-enginejsonvalue), [`ListSchedulesOptions`](schedules.md#symbol-listschedulesoptions), [`RunId`](durable-engine.md#symbol-runid), [`RunOutcome`](durable-engine.md#symbol-runoutcome), [`RunRecord`](durable-engine.md#symbol-runrecord), [`RunSession`](durable-engine.md#symbol-runsession), [`ScheduleRecord`](schedules.md#symbol-schedulerecord), [`ScheduleTriggerResult`](schedules.md#symbol-scheduletriggerresult), [`SendSignalOptions`](durable-engine.md#symbol-sendsignaloptions), [`SnapshotSource`](../../kit/state/index.md#symbol-snapshotsource), [`StartRunOptions`](durable-engine.md#symbol-startrunoptions), [`TaskGraph`](task-tree.md#symbol-taskgraph), [`TaskTree`](task-tree.md#symbol-tasktree), [`UpdateScheduleOptions`](schedules.md#symbol-updatescheduleoptions), [`WorkflowDefinition`](durable-engine.md#symbol-workflowdefinition).
 

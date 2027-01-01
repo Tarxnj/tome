@@ -1,11 +1,24 @@
+import type {
+	StateReadOptions,
+	StateWriteOptions,
+	StateUpdater,
+	StateMemo,
+	StateMemoResult,
+} from "./conversation-store.ts";
 import { compareRecordKeys } from "@tome/core/engine";
 import { requireStored } from "./require-stored.ts";
 import type { Usage } from "@tome/ai";
 import { copyJson, type JsonValue } from "@tome/kit/json";
 import { EntryNotVisible } from "../errors.ts";
-import type { ConversationId, EntryId } from "../conversations/record-ids.ts";
+import type { ConversationId } from "../conversations/record-ids.ts";
 import type { ForkStatePolicy, UsageState } from "../conversations/conversation-records.ts";
-import { addUsage, validateStorageKey, cloneJson, readForkPolicy } from "./submission-admission.ts";
+import {
+	addUsage,
+	validateStorageKey,
+	cloneJson,
+	captureStateOptions,
+	readForkPolicy,
+} from "./submission-admission.ts";
 import type { MemoryRecords } from "./memory-records.ts";
 
 function copyStored<T>(value: JsonValue | undefined): T | undefined {
@@ -16,7 +29,7 @@ export async function getState<T = JsonValue>(
 	host: MemoryRecords,
 	conversationId: ConversationId,
 	namespace: string,
-	options?: { readonly atEntryId?: EntryId },
+	options?: StateReadOptions,
 ): Promise<T | undefined> {
 	validateStorageKey(namespace, "State namespace");
 	host.checkActive();
@@ -46,11 +59,7 @@ function stage<T>(host: MemoryRecords, read: () => T): T {
 	return value;
 }
 
-function updatedValue<T>(
-	host: MemoryRecords,
-	stored: JsonValue | undefined,
-	updater: (current: T | undefined) => T | undefined,
-) {
+function updatedValue<T>(host: MemoryRecords, stored: JsonValue | undefined, updater: StateUpdater<T>) {
 	return stage(host, () => {
 		const proposed = updater(copyStored<T>(stored));
 		return proposed === undefined ? undefined : copyJson(proposed, { omitUndefinedProperties: true });
@@ -66,11 +75,10 @@ export async function putState<T = JsonValue>(
 	conversationId: ConversationId,
 	namespace: string,
 	value: T,
-	options?: { readonly forkPolicy?: ForkStatePolicy; readonly idempotencyKey?: string },
+	options?: StateWriteOptions,
 ): Promise<void> {
 	validateStorageKey(namespace, "State namespace");
-	options = { ...options };
-	if (options.idempotencyKey !== undefined) validateStorageKey(options.idempotencyKey, "Idempotency key");
+	options = captureStateOptions(options, "write");
 	host.checkActive();
 	if (host.mustWait()) {
 		const saved = cloneJson(value);
@@ -107,12 +115,11 @@ export async function updateState<T = JsonValue>(
 	host: MemoryRecords,
 	conversationId: ConversationId,
 	namespace: string,
-	updater: (current: T | undefined) => T | undefined,
-	options?: { readonly forkPolicy?: ForkStatePolicy; readonly idempotencyKey?: string },
+	updater: StateUpdater<T>,
+	options?: StateWriteOptions,
 ): Promise<T | undefined> {
 	validateStorageKey(namespace, "State namespace");
-	options = { ...options };
-	if (options.idempotencyKey !== undefined) validateStorageKey(options.idempotencyKey, "Idempotency key");
+	options = captureStateOptions(options, "write");
 	host.checkActive();
 	if (host.mustWait()) return host.serialize(() => updateState<T>(host, conversationId, namespace, updater, options));
 	host.requireConversation(conversationId);
@@ -136,16 +143,16 @@ export async function updateStateWithMemo<T = JsonValue, M = JsonValue>(
 	host: MemoryRecords,
 	conversationId: ConversationId,
 	namespace: string,
-	updater: (current: T | undefined) => T | undefined,
-	memo: { readonly scopeKey: string; readonly value: M },
+	updater: StateUpdater<T>,
+	memo: StateMemo<M>,
 	options?: { readonly forkPolicy?: ForkStatePolicy },
-): Promise<{ readonly value: T | undefined; readonly memo: M; readonly created: boolean }> {
+): Promise<StateMemoResult<T, M>> {
 	validateStorageKey(namespace, "State namespace");
 	const { scopeKey } = memo;
 	validateStorageKey(scopeKey, "Memo scope key");
 	host.checkActive();
 	const value = cloneJson(memo.value);
-	options = { ...options };
+	options = captureStateOptions(options, "memo");
 	if (host.mustWait()) {
 		return host.serialize(() =>
 			updateStateWithMemo<T, M>(host, conversationId, namespace, updater, { scopeKey, value }, options),

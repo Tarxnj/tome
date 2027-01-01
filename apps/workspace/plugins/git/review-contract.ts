@@ -2,6 +2,13 @@ import type { StructuredPatchHunk } from "diff";
 import { Type, type Static } from "typebox";
 
 const commit = Type.String({ pattern: "^(?:[a-f0-9]{40}|[a-f0-9]{64})$" });
+export const BranchHistorySchema = Type.Object({
+	branch: Type.Union([Type.String(), Type.Null()]),
+	base: commit,
+	commits: Type.Array(Type.Object({ hash: commit, parent: commit, subject: Type.String() })),
+	more: Type.Boolean(),
+});
+export type BranchHistory = Static<typeof BranchHistorySchema>;
 const snapshot = Type.String({ pattern: "^[a-f0-9]{64}$" });
 const id = Type.String({ pattern: "^[a-f0-9-]{36,64}$" });
 const path = Type.String({ minLength: 1, maxLength: 4096 });
@@ -9,6 +16,7 @@ const body = Type.String({ trim: true, minLength: 1, maxLength: 8000 });
 const version = Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER });
 export const ReviewSelectionSchema = Type.Union([
 	Type.Object({ kind: Type.Literal("commits"), base: commit, head: commit }, { additionalProperties: false }),
+	Type.Object({ kind: Type.Literal("worktree"), base: commit, snapshot }, { additionalProperties: false }),
 	Type.Object({ kind: Type.Literal("working"), snapshot, staged: Type.Boolean() }, { additionalProperties: false }),
 ]);
 export type ReviewSelection = Static<typeof ReviewSelectionSchema>;
@@ -73,6 +81,9 @@ export const ReviewSchema = Type.Object({
 	outdated: Type.Boolean(),
 	threads: Type.Array(ReviewThreadSchema),
 	suggestions: Type.Array(suggestion),
+	markers: Type.Array(
+		Type.Object({ review: id, thread: id, body, side: ReviewAnchorSchema.properties.side, line: ReviewLineSchema }),
+	),
 	moved: Type.Array(Type.Object({ ...location, thread: id })),
 });
 export type Review = Static<typeof ReviewSchema>;

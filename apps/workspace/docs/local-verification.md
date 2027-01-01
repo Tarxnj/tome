@@ -26,7 +26,7 @@ The [inbox tests](../plugins/inbox/test/inbox-delivery.test.ts) cover duplicate 
 
 [Agent navigation](../plugins/subagents/test/threads.browser.mjs) checks assignments and history on a desktop and a narrow screen. The [phone scenario](../test/browser/phone-browser.mjs) pairs a separate browser profile and checks that signing in to a connected app still requires the host computer.
 
-The [worktree and revision checks](../plugins/git/test/verification.test.ts) run a background writer, fork its conversation and inspect the original folder. They run real shell commands with zero and nonzero exits. The [repository tests](../plugins/git/test/repository.test.ts) cover equal-length replacements of already modified files. The [browser scenario](../plugins/git/test/repository.browser.mjs) checks a manual review, invalidation on stage and a stale test result after an external edit.
+The [worktree and revision checks](../plugins/git/test/verification.test.ts) run a background writer, fork its conversation and inspect the original folder. They run real shell commands with zero and nonzero exits. The [repository tests](../plugins/git/test/repository.test.ts) cover equal-length edits, branch histories with merged work and selection of the common base. The [range checks](../plugins/git/test/reviews.browser.mjs) exercise filters and paging on 29 files, stage one selected path, compare through uncommitted work and clear a comparison before its reply arrives.
 
 The [shared package](../shared/package.json) marks the [connection contracts](../plugins/connections/contract.ts) as a module with import-time behavior. It registers the HTTP and service URL formats. Keep other shared contracts free of import-time changes so the browser can skip unused schemas. After changing these registrations, check both the owner and guest builds and try an invalid connection URL.
 
@@ -167,7 +167,7 @@ node apps/workspace/test/browser/settings-browser.mjs
 
 ## Setup, branches and computer recovery
 
-The [first-run check](../plugins/home/test/first-run.browser.mjs) temporarily rejects a settings save and checks that the user can retry. The [branch test](../plugins/chat/test/chat-branches.browser.mjs) edits the initial message, regenerates a reply and edits a follow-up. It checks both the saved approval mode and the tools available to the model.
+The [first-run check](../plugins/home/test/first-run.browser.mjs) temporarily rejects a settings save and checks that the user can retry. The [guided session](../plugins/home/test/guided-session.browser.mjs) resumes a saved step in a fresh browser. The [guide service tests](../plugins/home/test/session-guide.test.ts) check account and profile boundaries, delayed writes and deleting a chat. The [branch test](../plugins/chat/test/chat-branches.browser.mjs) edits the initial message, regenerates a reply and edits a follow-up. It checks both the saved approval mode and the tools available to the model.
 
 The [browser check](../plugins/computer/test/computer.browser.mjs) first supplies a program that cannot open a browser, restores Chromium at the same path and retries through Screen. The [host lock tests](../test/host/security.test.ts) cover simulated process ID reuse, active ownership and older markers.
 
@@ -180,6 +180,8 @@ The [computer tests](../plugins/computer/test/terminal-and-browser.test.ts) use 
 ## Check collaboration and remote work
 
 `npm test` includes [guest access](../plugins/sharing/test/discussions.test.ts) and [two-host tasks](../plugins/a2a/test/agent-to-agent.test.ts), [recovery](../plugins/subagents/test/subagent-lifecycle.test.ts) and [helper results](../plugins/subagents/test/named-subagents.test.ts). Run `npm run build`, then `npm run test:app:browser` and `npm run test:webkit` for [owner and guest sessions](../plugins/sharing/test/sharing.browser.mjs). These tests use a disposable HTTPS proxy and independent browser storage. They exercise posting, role changes, draft preservation, reload, revocation and denial of owner routes. The desktop browser also submits a task to a test peer and retrieves its result by ID.
+
+The [drawing tests](../plugins/notes/test/board.test.ts) cover a lost reply across a restart, a stale edit after a clear and a group turning private. [Agent tests](../plugins/notes/test/board-tools.test.ts) check the picture and text sent to the model and a view that changed after selection. The [two-browser test](../plugins/notes/test/boards.browser.mjs) checks touch, keyboard editing, following each other at different window sizes, editing with an agent, reconnecting and losing access.
 
 Check the service and proxy examples with `systemd-analyze verify apps/workspace/deploy/tome.service` and `caddy validate --config apps/workspace/deploy/Caddyfile`. Verify the real deployment separately with the [host guide](hosting.md).
 
@@ -212,7 +214,9 @@ fr/activity: stale · child
 
 Read `-` as the previous text and `+` as the current text. The checker prints unchanged text once. It shows each plural form by name. Update `activity.child` in the [French book](../web/src/languages/fr/books.ts), keep `{name}` and repeat the command. Other languages stay on the review list until their translations change. Inline labels use English text as the key, so a rename can appear as a missing label and an obsolete one.
 
-Check tone, meaning, wrapping, dates, plurals and reading direction on screen. [Language selection](ui-extensions.md#translate-a-workspace-control) can skip a whole catalog when the requested script differs.
+For a side-by-side review of text, run `npm run check:languages -- --changes fr --base HEAD`. The report includes edited translations, additions and removals for French even when all checks pass. Substitute another catalog tag, such as `zh-Hant`, to review it. This option needs Git history. The checker still validates every language.
+
+Check tone, meaning, wrapping, dates, plurals and reading direction on screen. [Language selection](ui-extensions.md#translate-a-workspace-control) tries a compatible script first, then a base language if one is available.
 
 ## Phone and desktop
 
@@ -275,7 +279,7 @@ Configure a [machine and folder](app-extensions.md#run-a-command-on-another-mach
 
 ## Delegation and sharing checks
 
-Run `npm test -w @tome/workspace -- plugins/subagents/test plugins/execution/test/remote-workspace.test.ts plugins/sharing/test plugins/backups/test/workspace-archive.test.ts`. These use temporary files, an assigned test folder, simulated model replies and a local guest session. They exercise a move during approval, duplicate uploads, background delivery, JSON correction, individual downloads, revocation and daily snapshots. Run `npm run test:app:browser` for the saved panel side, keyboard resizing, and guest download controls. Use a second physical device to check real microphones, notification delivery and network reconnection.
+Run `npm test -w @tome/workspace -- plugins/chat/test/archive plugins/subagents/test plugins/execution/test/remote-workspace.test.ts plugins/sharing/test plugins/backups/test/workspace-archive.test.ts`. These use temporary files, an assigned test folder, simulated model replies and a local guest session. They exercise a move during approval, duplicate uploads, background delivery, JSON correction, individual downloads, revocation and daily snapshots. Run `npm run test:app:browser` for panel placement, keyboard resizing, draft retention across screen sizes and guest download controls. Use a second physical device to check real microphones, notification delivery and network reconnection.
 
 ## Local checks and live checks
 
@@ -321,7 +325,7 @@ The [local guest tests](../plugins/sharing/test/guest-links.test.ts) use a tempo
 
 Use two independent browser profiles on disposable workspaces. In one, [invite a collaborator](sharing.md). In the other, accept, read a post and close the discussion. Check the receipt on the owner screen and wait over 30 seconds to see the online indicator clear. Revoke the invitation and verify that the old page cannot load another post.
 
-[Review a local skill](connections-and-skills.md#project-skills). Enable it, edit the file and confirm that the next refresh requires review again. Remove read access and check that the instructions are unavailable.
+[Review a project skill](connections-and-skills.md#project-skills). Enable it, edit the file and confirm that the next refresh requires review again. Remove read access and check that the instructions are unavailable. For an SSH project, try the same name in a second project with the same folder path. The second file needs its own review. Remove the agent’s work permission on the first machine and confirm that its project commands disappear.
 
 Open the [machine map](machines.md) and stop a linked test host. Confirm that it is no longer eligible for **Auto**. Restart it and check that the same test conversation reappears. A browser profile can exercise mobile layout and pairing. Verify actual microphone, notifications, cellular access, account renewal and recovery on separate hardware before relying on them.
 

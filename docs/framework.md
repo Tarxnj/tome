@@ -82,6 +82,10 @@ The output is `Hello from tome.` The runtime prepares context, calls the model, 
 
 A model registry reads the installed provider data. Call `models.refresh()` for providers that implement live discovery. For bundled lists such as OpenAI and ChatGPT, follow the [catalog update guide](../packages/ai/docs/catalog.md#what-updates-at-runtime) and update the consuming application. An account can have a smaller set of accessible models.
 
+## Check a form or structured reply
+
+Use [`createInputValidator`](../packages/ai/docs/spec.md#read-structured-input-outside-a-tool-call) from `@tome/ai/utils/validation`. Call `check` to test the original value or `read` to get a validated copy. Both use strict checks by default. Enable conversion only for inputs such as forms that intentionally send numbers as text.
+
 ## Add a tool
 
 A real provider can request a tool and use its result in the next turn. This example uses a provider account, so configure the provider credentials before running it. The tool returns a fixed forecast. See the [agent guide](building-an-agent.md) for approvals and persistence.

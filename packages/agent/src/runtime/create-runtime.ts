@@ -103,6 +103,9 @@ export function createRuntime<T extends ToolRegistration = ToolRegistration>(
 			...(store instanceof MemoryConversationStore ? { terminalParticipants: [documentLifecycle(store)] } : {}),
 		});
 	const ownsEngine = options.ownsEngine ?? options.engine === undefined;
+	const readOnly = engine.readOnly === true;
+	if (readOnly !== (store.readOnly === true))
+		throw new TypeError("Open both the store and engine read-only to inspect a runtime.");
 	const registry: RegistryReader<T> = options.registry ?? createRegistry<T>(options.extensions ?? []);
 	const observations = new Set<NativeWatchHandle<unknown>>();
 	const openingObservations = new Set<(reason?: unknown) => void>();
@@ -177,7 +180,12 @@ export function createRuntime<T extends ToolRegistration = ToolRegistration>(
 		context?.abortSignal?.throwIfAborted();
 	};
 
-	const submissions = createSubmissionService(host, engine, options, liveProjection, () => closed, ensureOpen);
+	const ensureWritable = (context?: Context) => {
+		ensureOpen(context);
+		if (readOnly) throw new Error("Cannot change a read-only runtime");
+	};
+
+	const submissions = createSubmissionService(host, engine, options, liveProjection, () => closed, ensureWritable);
 	const { submit, makeHandle, startInConversation } = submissions;
 	const viewObservation = store.observationSource?.(async () => null);
 	const viewPosition = viewObservation?.position?.bind(viewObservation);
@@ -218,7 +226,7 @@ export function createRuntime<T extends ToolRegistration = ToolRegistration>(
 			id,
 			agent: (context = BACKGROUND_CONTEXT) => host.resolveAgent(id, context),
 			async configure(change, context = BACKGROUND_CONTEXT) {
-				ensureOpen(context);
+				ensureWritable(context);
 				await configureAgent(store, id, change, undefined, context);
 			},
 			submit: (draft, context = BACKGROUND_CONTEXT) => submit(id, draft, context),
@@ -272,7 +280,7 @@ export function createRuntime<T extends ToolRegistration = ToolRegistration>(
 				);
 			},
 			async compact(instructions, context = BACKGROUND_CONTEXT) {
-				ensureOpen(context);
+				ensureWritable(context);
 				const runId = `compact:${id}:${randomUUID()}`;
 				await startInConversation<ContextCompactionInput>(
 					id,
@@ -312,7 +320,7 @@ export function createRuntime<T extends ToolRegistration = ToolRegistration>(
 				}
 			},
 			async fork(atEntryId, forkOpts, context = BACKGROUND_CONTEXT) {
-				ensureOpen(context);
+				ensureWritable(context);
 				const { idempotencyKey, ownerRunId, metadata, agent } = cloneJson(forkOpts ?? {});
 				if (idempotencyKey !== undefined && !store.supportsIdempotentForks)
 					throw new Error("Store does not support idempotent forks");
@@ -363,24 +371,24 @@ export function createRuntime<T extends ToolRegistration = ToolRegistration>(
 			usage: (context = BACKGROUND_CONTEXT) => store.getUsage(id, context),
 			getState: (namespace, opts, context = BACKGROUND_CONTEXT) => store.getState(id, namespace, opts, context),
 			putState: async (namespace, value, opts, context = BACKGROUND_CONTEXT) => {
-				ensureOpen(context);
+				ensureWritable(context);
 				await store.putState(id, namespace, value, opts, context);
 				stream.publish({ type: "state_changed", conversationId: id, namespace });
 			},
 			readState: (state, opts, context = BACKGROUND_CONTEXT) => readDefinedState(store, id, state, opts, context),
 			writeState: async (state, value, context = BACKGROUND_CONTEXT) => {
-				ensureOpen(context);
+				ensureWritable(context);
 				await writeDefinedState(store, id, state, value, context);
 				stream.publish({ type: "state_changed", conversationId: id, namespace: state.namespace });
 			},
 			updateState: async (state, updater, context = BACKGROUND_CONTEXT) => {
-				ensureOpen(context);
+				ensureWritable(context);
 				const value = await updateDefinedState(store, id, state, updater, context);
 				stream.publish({ type: "state_changed", conversationId: id, namespace: state.namespace });
 				return value;
 			},
 			async abort(target, context = BACKGROUND_CONTEXT) {
-				ensureOpen(context);
+				ensureWritable(context);
 				const cleanupContext = withoutAbortSignal(context);
 				const wait = <T>(operation: Promise<T>) => raceWithAbort(operation, context.abortSignal);
 				const runId = typeof target === "object" ? target.runId : undefined;
@@ -470,7 +478,7 @@ export function createRuntime<T extends ToolRegistration = ToolRegistration>(
 		payload: V,
 		context: Context = BACKGROUND_CONTEXT,
 	): Promise<"delivered" | "duplicate" | "not_found" | "closed"> => {
-		ensureOpen(context);
+		ensureWritable(context);
 		const request = {
 			runId,
 			signal: typeof signal === "string" ? signal : signal.name,
@@ -536,8 +544,8 @@ export function createRuntime<T extends ToolRegistration = ToolRegistration>(
 		},
 		signal: (signal, key, payload, context = BACKGROUND_CONTEXT) =>
 			sendSignalInternal(runId, signal, key, payload, context),
-		cancel: (reason) => {
-			ensureOpen();
+		cancel: async (reason) => {
+			ensureWritable();
 			return engine.cancelRun(runId, reason);
 		},
 	});
@@ -568,43 +576,48 @@ export function createRuntime<T extends ToolRegistration = ToolRegistration>(
 			if (!closed) report(error, { kind: "host_error", callback: "recheckPendingGates" });
 		});
 	};
-	let registeredWorkflowDefs: ReturnType<typeof registerJobs>;
-	const unsubRegistry = registry.subscribe(() => {
-		if (closed || !registeredWorkflowDefs) return;
+	let registeredWorkflowDefs: ReturnType<typeof registerJobs> | undefined;
+	const startExecution = () => {
+		const unsubRegistry = registry.subscribe(() => {
+			if (closed || !registeredWorkflowDefs) return;
+			try {
+				registeredWorkflowDefs = registerJobs();
+			} catch (error) {
+				if (!closed) report(error, { kind: "host_error", callback: "syncRegisteredJobs" });
+			}
+			requestGateRechecks();
+		});
+		let unsubscribeValidation: (() => void) | undefined;
+		let unsubscribeStream: (() => void) | undefined;
 		try {
+			unsubscribeValidation = registry.beforeChange?.((next) => {
+				prepareJobs(next.installed());
+			});
+			unsubscribeStream = submissions.subscribe();
+			// Leave a caller's running jobs intact if any observation hook refused registration.
+			if (options.agents) installAgentExtensions(registry, options.agents, prepareJobs);
 			registeredWorkflowDefs = registerJobs();
 		} catch (error) {
-			if (!closed) report(error, { kind: "host_error", callback: "syncRegisteredJobs" });
+			closed = true;
+			const onError = (issue: unknown) => report(issue, { kind: "listener_error" });
+			if (unsubscribeStream) notifyObserver(unsubscribeStream, onError);
+			if (unsubscribeValidation) notifyObserver(unsubscribeValidation, onError);
+			notifyObserver(unsubRegistry, onError);
+			throw error;
 		}
+		const startupDispatch = submissions.startRecovery();
 		requestGateRechecks();
-	});
-	let unsubscribeValidation: (() => void) | undefined;
-	let unsubscribeStream: (() => void) | undefined;
-	try {
-		unsubscribeValidation = registry.beforeChange?.((next) => {
-			prepareJobs(next.installed());
-		});
-		unsubscribeStream = submissions.subscribe();
-		// Leave a caller's running jobs intact if any observation hook refused registration.
-		if (options.agents) installAgentExtensions(registry, options.agents, prepareJobs);
-		registeredWorkflowDefs = registerJobs();
-	} catch (error) {
-		closed = true;
-		const onError = (issue: unknown) => report(issue, { kind: "listener_error" });
-		if (unsubscribeStream) notifyObserver(unsubscribeStream, onError);
-		if (unsubscribeValidation) notifyObserver(unsubscribeValidation, onError);
-		notifyObserver(unsubRegistry, onError);
-		throw error;
-	}
-	const startupDispatch = submissions.startRecovery();
-	requestGateRechecks();
+		return { unsubRegistry, unsubscribeStream, unsubscribeValidation, startupDispatch };
+	};
+	const execution = readOnly ? undefined : startExecution();
 
-	const lifecycle = agentLifecycle(store, engine, registry, now, ensureOpen, makeConversation);
+	const lifecycle = agentLifecycle(store, engine, registry, now, ensureWritable, makeConversation);
 	function scheduleOperation<Args extends unknown[], Result>(
 		read: () => ((...args: Args) => Promise<Result>) | undefined,
+		check = ensureWritable,
 	) {
 		return async (...args: Args) => {
-			ensureOpen();
+			check();
 			const run = read();
 			if (!run) throw new Error("Engine does not support durable schedules");
 			return run.apply(engine, args);
@@ -644,7 +657,7 @@ export function createRuntime<T extends ToolRegistration = ToolRegistration>(
 		},
 		async run(blueprint, input, runOpts) {
 			const ctx = runOpts?.context ?? BACKGROUND_CONTEXT;
-			ensureOpen(ctx);
+			ensureWritable(ctx);
 			const prompt = cloneJson(input);
 			const conversation = await lifecycle.fromAgent(blueprint, runOpts?.agent ? { agent: runOpts.agent } : {}, ctx);
 			const result = await conversation.prompt(prompt, { context: ctx });
@@ -691,12 +704,12 @@ export function createRuntime<T extends ToolRegistration = ToolRegistration>(
 			input: I,
 			wfOpts?: StartWorkflowOptions,
 		): Promise<WorkflowHandle<R>> {
-			ensureOpen();
+			ensureWritable();
 			const workflowName = customWorkflowName(
 				typeof workflow === "string" ? workflow : workflow.name,
 				wfOpts?.concurrencyKey,
 			);
-			const versions = registeredWorkflowDefs.get(workflowName);
+			const versions = registeredWorkflowDefs?.get(workflowName);
 			if (!versions) {
 				throw new Error(`Unknown workflow "${workflowName}". Register it via createRuntime({ workflows: [...] }).`);
 			}
@@ -734,8 +747,8 @@ export function createRuntime<T extends ToolRegistration = ToolRegistration>(
 		},
 		sendSignal: sendSignalInternal,
 		createSchedule: scheduleOperation(() => engine.createSchedule),
-		getSchedule: scheduleOperation(() => engine.getSchedule),
-		listSchedules: scheduleOperation(() => engine.listSchedules),
+		getSchedule: scheduleOperation(() => engine.getSchedule, ensureOpen),
+		listSchedules: scheduleOperation(() => engine.listSchedules, ensureOpen),
 		updateSchedule: scheduleOperation(() => engine.updateSchedule),
 		pauseSchedule: scheduleOperation(() => engine.pauseSchedule),
 		resumeSchedule: scheduleOperation(() => engine.resumeSchedule),
@@ -757,16 +770,18 @@ export function createRuntime<T extends ToolRegistration = ToolRegistration>(
 			for (const watch of [...observations]) {
 				await cleanup(() => watch.stop());
 			}
-			await cleanup(unsubscribeStream);
+			if (execution) await cleanup(execution.unsubscribeStream);
 			for (const source of [...viewSources]) {
 				await cleanup(() => source.close());
 			}
 			viewSources.clear();
 			liveProjection.clear();
-			await cleanup(unsubRegistry);
-			if (unsubscribeValidation) await cleanup(unsubscribeValidation);
-			await cleanup(() => gateRechecks);
-			await cleanup(() => startupDispatch);
+			if (execution) {
+				await cleanup(execution.unsubRegistry);
+				if (execution.unsubscribeValidation) await cleanup(execution.unsubscribeValidation);
+				await cleanup(() => gateRechecks);
+				await cleanup(() => execution.startupDispatch);
+			}
 			if (ownsEngine) await cleanup(() => engine.close());
 			await cleanup(closeActivities);
 			await cleanup(() => stream.close());

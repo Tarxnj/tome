@@ -27,6 +27,24 @@ import type {
 } from "../conversations/conversation-records.ts";
 import type { ConversationId, EntryId, SubmissionId } from "../conversations/record-ids.ts";
 
+/** Time and run ID allocation for one submission. */
+export type AdmitOptions = { readonly now: number; readonly runIdFactory: () => string };
+
+/** Read state at an entry visible to this conversation. Omit the entry to read the latest value. */
+export type StateReadOptions = { readonly atEntryId?: EntryId };
+
+/** Branch inheritance and an optional retry key scoped to this conversation and namespace. */
+export type StateWriteOptions = { readonly forkPolicy?: ForkStatePolicy; readonly idempotencyKey?: string };
+
+/** An undefined return value leaves the current state unchanged. */
+export type StateUpdater<T> = (current: T | undefined) => T | undefined;
+
+/** The memo scope identifies a single state decision, including a decision to leave state unchanged. */
+export type StateMemo<M> = { readonly scopeKey: string; readonly value: M };
+
+/** The current state, stored memo and whether this call recorded it. */
+export type StateMemoResult<T, M> = { readonly value: T | undefined; readonly memo: M; readonly created: boolean };
+
 /** How the store placed an incoming request and whether the request was already known. */
 export type AdmitResult =
 	| {
@@ -144,6 +162,8 @@ export type CreateConversationOptions = {
 
 /** Persistence contract for conversation history, queued submissions, state and run settlement. */
 export interface ConversationStore {
+	/** A read-only store observes committed data and rejects writes, including through transactions. */
+	readonly readOnly?: boolean;
 	readonly documents?: DocumentStorage;
 	transaction?<T>(callback: (transaction: ConversationTransaction) => Promise<T>): Promise<T>;
 	/** Join an active step commit transaction from an engine sharing the same underlying store. */
@@ -215,7 +235,7 @@ export interface ConversationStore {
 	admitSubmission(
 		conversationId: ConversationId,
 		draft: SubmissionDraft,
-		options: { readonly now: number; readonly runIdFactory: () => string },
+		options: AdmitOptions,
 		context?: Context,
 	): Promise<AdmitResult>;
 
@@ -223,7 +243,7 @@ export interface ConversationStore {
 	admitSubmissionWithState?(
 		conversationId: ConversationId,
 		draft: SubmissionDraft,
-		options: { readonly now: number; readonly runIdFactory: () => string },
+		options: AdmitOptions,
 		update: (store: SubmissionStateStore) => Promise<void>,
 		context?: Context,
 	): Promise<AdmitResult>;
@@ -253,7 +273,7 @@ export interface ConversationStore {
 	getState<T = JsonValue>(
 		conversationId: ConversationId,
 		namespace: string,
-		options?: { readonly atEntryId?: EntryId },
+		options?: StateReadOptions,
 		context?: Context,
 	): Promise<T | undefined>;
 
@@ -264,26 +284,26 @@ export interface ConversationStore {
 		conversationId: ConversationId,
 		namespace: string,
 		value: T,
-		options?: { readonly forkPolicy?: ForkStatePolicy; readonly idempotencyKey?: string },
+		options?: StateWriteOptions,
 		context?: Context,
 	): Promise<void>;
 
 	updateState<T = JsonValue>(
 		conversationId: ConversationId,
 		namespace: string,
-		updater: (current: T | undefined) => T | undefined,
-		options?: { readonly forkPolicy?: ForkStatePolicy; readonly idempotencyKey?: string },
+		updater: StateUpdater<T>,
+		options?: StateWriteOptions,
 		context?: Context,
 	): Promise<T | undefined>;
 
 	updateStateWithMemo?<T = JsonValue, M = JsonValue>(
 		conversationId: ConversationId,
 		namespace: string,
-		updater: (current: T | undefined) => T | undefined,
-		memo: { readonly scopeKey: string; readonly value: M },
+		updater: StateUpdater<T>,
+		memo: StateMemo<M>,
 		options?: { readonly forkPolicy?: ForkStatePolicy },
 		context?: Context,
-	): Promise<{ readonly value: T | undefined; readonly memo: M; readonly created: boolean }>;
+	): Promise<StateMemoResult<T, M>>;
 
 	recordUsage(
 		conversationId: ConversationId,

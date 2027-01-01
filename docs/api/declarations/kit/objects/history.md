@@ -56,12 +56,13 @@ Referenced declarations: [`Group`](history.md#symbol-group).
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/objects/history.ts#L48).
+[Source declaration](../../../../../packages/kit/src/objects/history.ts#L58).
 
 ```ts
 export interface ObjectHistory<C extends ObjectContract> {
 	readonly contract: C;
 	readonly revisions: readonly ObjectRevision[];
+	review<Next extends ObjectContract>(current: Next, upgrade?: ObjectUpgrade<C, Next>): ObjectUpgradeReview;
 	next<Next extends ObjectContract>(current: Next, upgrade?: ObjectUpgrade<C, Next>): ObjectHistory<Next>;
 	serve<P>(service: ObjectService<P, C>): ObjectService<P, C>;
 }
@@ -73,12 +74,13 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `contract` | [Source](../../../../../packages/kit/src/objects/history.ts#L49) |
-| `revisions` | [Source](../../../../../packages/kit/src/objects/history.ts#L50) |
-| `next` | [Source](../../../../../packages/kit/src/objects/history.ts#L51) |
-| `serve` | [Source](../../../../../packages/kit/src/objects/history.ts#L52) |
+| `contract` | [Source](../../../../../packages/kit/src/objects/history.ts#L59) |
+| `revisions` | [Source](../../../../../packages/kit/src/objects/history.ts#L60) |
+| `review` | [Source](../../../../../packages/kit/src/objects/history.ts#L61) |
+| `next` | [Source](../../../../../packages/kit/src/objects/history.ts#L62) |
+| `serve` | [Source](../../../../../packages/kit/src/objects/history.ts#L63) |
 
-Referenced declarations: [`ObjectContract`](contract.md#symbol-objectcontract), [`ObjectRevision`](history.md#symbol-objectrevision), [`ObjectService`](service.md#symbol-objectservice), [`ObjectUpgrade`](history.md#symbol-objectupgrade).
+Referenced declarations: [`ObjectContract`](contract.md#symbol-objectcontract), [`ObjectRevision`](history.md#symbol-objectrevision), [`ObjectService`](service.md#symbol-objectservice), [`ObjectUpgrade`](history.md#symbol-objectupgrade), [`ObjectUpgradeReview`](history.md#symbol-objectupgradereview).
 
 ## Symbol `ObjectRevision`
 
@@ -126,11 +128,55 @@ export type ObjectUpgrade<Older extends ObjectContract, C extends ObjectContract
 
 Referenced declarations: [`Group`](history.md#symbol-group), [`Names`](history.md#symbol-names), [`ObjectAdapter`](versions.md#symbol-objectadapter), [`ObjectContract`](contract.md#symbol-objectcontract).
 
+## Symbol `ObjectUpgradeReview`
+
+Kind: interface.
+
+[Source declaration](../../../../../packages/kit/src/objects/history.ts#L53).
+
+```ts
+export interface ObjectUpgradeReview {
+	readonly revision: ObjectRevision;
+	readonly required: readonly RequiredConversion[];
+}
+```
+
+### Members
+
+Private members are omitted. Public and protected declarations retain their TypeScript modifiers.
+
+| Member | Declaration |
+| --- | --- |
+| `revision` | [Source](../../../../../packages/kit/src/objects/history.ts#L54) |
+| `required` | [Source](../../../../../packages/kit/src/objects/history.ts#L55) |
+
+Referenced declarations: [`ObjectRevision`](history.md#symbol-objectrevision), [`RequiredConversion`](history.md#symbol-requiredconversion).
+
+## Symbol `RequiredConversion`
+
+Kind: type.
+
+[Source declaration](../../../../../packages/kit/src/objects/history.ts#L48).
+
+```ts
+export type RequiredConversion = {
+	readonly group: "key";
+} | {
+	readonly group: "view";
+	readonly name?: string;
+} | {
+	readonly group: MemberGroup | "methods";
+	readonly name: string;
+};
+```
+
+Referenced declarations: [`MemberGroup`](contract.md#symbol-membergroup).
+
 ## Symbol `objectHistory`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/objects/history.ts#L205).
+[Source declaration](../../../../../packages/kit/src/objects/history.ts#L238).
 
 ```ts
 export declare function objectHistory<C extends ObjectContract>(first: C): ObjectHistory<C>;

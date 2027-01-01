@@ -70,6 +70,15 @@ it("updates the approved Git bundle across the service and UI, keeps the old ver
 	expect(await f.value()).toBe("2.0.0");
 	expect(await (await f.request("/api/extension-views")).json()).toMatchObject({ ui: [{ html: "2.0.0" }] });
 	const [item] = await f.modules();
+	const history = await (await f.request(`/api/host-modules/${item.id}/history`)).json();
+	expect(history.at(-1)).toMatchObject({
+		action: "update",
+		outcome: "failed",
+		failure: "activation",
+		version: "3.0.0",
+	});
+	expect(item.update).toBe(false);
+	expect(item.previous).toEqual({ hash: expect.any(String), version: "1.0.0" });
 	expect(
 		(
 			await f.request("/api/host-modules", {
@@ -87,6 +96,23 @@ it("updates the approved Git bundle across the service and UI, keeps the old ver
 	expect((await f.post(await f.stage("4.0.0"))).status).toBe(200);
 	expect(await f.value()).toBe("4.0.0");
 }, 45_000);
+
+it("keeps a repeated review of the same Git revision idempotent after restart", async () => {
+	const f = await remote();
+	const source = await f.commit("1.0.0");
+	const install = async () => {
+		const { review, lastChange } = await (await f.post({ action: "stage", source })).json();
+		const result = await f.post({ action: "install", stage: review.stage, revision: review.revision, lastChange });
+		expect(result.status, await result.text()).toBe(200);
+	};
+	await install();
+	const before = await f.modules();
+	await f.restart();
+	await install();
+	expect(await f.value()).toBe("1.0.0");
+	expect(await f.modules()).toEqual(before);
+	expect(await readdir(join(f.packages, "pending"))).toEqual([]);
+}, 25_000);
 
 it("loads the approved package using the host API on both the server and an idle worker", async () => {
 	const f = await remote(true);
@@ -203,3 +229,80 @@ it("rejects a missing Git commit without loading the plugin", async () => {
 	expect(await f.modules()).toEqual([]);
 	await expect(readFile(f.marker)).rejects.toMatchObject({ code: "ENOENT" });
 });
+
+it("installs a complete package group under one review, rejects stale approvals and keeps its prerequisites active", async () => {
+	const f = await remote(true);
+	async function stage(version: string, broken = false) {
+		const source = await f.commit(version, broken, "post", "1.0.0");
+		const result = await f.post({ action: "stage", source: { ...source, plugin: "post" } });
+		expect(result.status).toBe(200);
+		const { review, required, group, lastChange } = await result.json();
+		return {
+			required,
+			decision: { stage: review.stage, revision: review.revision, lastChange, group, action: "install" },
+		};
+	}
+	const initial = await stage("1.0.0");
+	expect(initial.required).toMatchObject([
+		{ review: { name: "calendar", version: "1.0.0" }, code: expect.stringContaining("calendar") },
+	]);
+	expect(await f.modules()).toEqual([]);
+	expect((await f.post({ ...initial.decision, group: undefined })).status).toBe(409);
+	await expect(readFile(f.marker)).rejects.toMatchObject({ code: "ENOENT" });
+	expect((await f.post({ action: "discard", stage: initial.decision.stage })).ok).toBe(true);
+	expect(await readdir(join(f.packages, "pending"))).toEqual([]);
+	const failed = await stage("1.0.0", true);
+	expect((await f.post(failed.decision)).status).toBe(400);
+	expect(await f.modules()).toEqual([]);
+	await f.restart();
+	expect(await f.modules()).toEqual([]);
+	const success = await stage("2.0.0");
+	const stale = await stage("2.0.1");
+	const accepted = await f.post(success.decision);
+	expect(accepted.status, await accepted.text()).toBe(200);
+	expect((await f.post(stale.decision)).status).toBe(409);
+	expect(await f.value()).toBe("2.0.0");
+	expect(await (await f.request("/api/extensions/calendar")).text()).toBe("1.0.0");
+	await f.restart();
+	expect(await f.value()).toBe("2.0.0");
+	const modules = await f.modules();
+	expect(modules).toHaveLength(2);
+	const calendar = modules.find((m: { name: string }) => m.name === "calendar");
+	expect((await f.request("/api/host-modules", { action: "disable", id: calendar.id })).ok).toBe(false);
+	const update = await stage("3.0.0");
+	expect(update.required ?? []).toHaveLength(0);
+	expect((await f.post(update.decision)).ok).toBe(true);
+	expect(await f.value()).toBe("3.0.0");
+	const post = modules.find((m: { name: string }) => m.name === "test-post");
+	expect((await f.request("/api/host-modules", { action: "remove", id: post.id })).ok).toBe(true);
+	expect((await f.request("/api/host-modules", { action: "disable", id: calendar.id })).ok).toBe(true);
+}, 60000);
+
+it("restores the prerequisite checks for a reviewed offer after rolling back and reapplying it", async () => {
+	const f = await remote();
+	async function choose(version: string, dependency?: string) {
+		const source = await f.commit(version, false, "post", dependency);
+		const result = await f.post({ action: "stage", source: { ...source, plugin: "post" } });
+		const { review, group, lastChange } = await result.json();
+		expect(
+			(await f.post({ action: "install", stage: review.stage, revision: review.revision, lastChange, group })).ok,
+		).toBe(true);
+	}
+	await choose("1.0.0");
+	await choose("2.0.0", "1.0.0");
+	const modules = await f.modules();
+	const calendar = modules.find((m: { name: string }) => m.name === "calendar");
+	const post = modules.find((m: { name: string }) => m.name === "test-post");
+	const change = (action: string, id: string, sourceRevision?: string) =>
+		f.request("/api/host-modules", { action, id, sourceRevision });
+	expect((await change("rollback", post.id, post.previous.hash)).ok).toBe(true);
+	expect((await change("disable", calendar.id)).ok).toBe(true);
+	await f.restart();
+	expect((await change("update", post.id, post.revision)).status).toBe(409);
+	expect(await f.value()).toBe("1.0.0");
+	expect((await change("enable", calendar.id)).ok).toBe(true);
+	expect((await change("update", post.id, post.revision)).ok).toBe(true);
+	await f.restart();
+	expect((await change("remove", calendar.id)).status).toBe(409);
+	expect(await f.value()).toBe("2.0.0");
+}, 45_000);

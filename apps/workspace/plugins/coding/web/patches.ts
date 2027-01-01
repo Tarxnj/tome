@@ -1,4 +1,5 @@
-import { parsePatch, type StructuredPatchHunk } from "diff";
+import type { StructuredPatchHunk } from "diff";
+import { patchHunks } from "../patch-hunks.js";
 
 // Only the header comes from the display path. Hunk bytes must survive copying unchanged.
 export function portablePatch(patch: string, path: string) {
@@ -30,26 +31,19 @@ export function isCompactDiff(changes: FileChanges): boolean {
 
 export function fileChanges(patch: string): FileChanges | undefined {
 	if (!patch || patch.length > 512 * 1024) return;
-	try {
-		const files = parsePatch(patch);
-		const hunks = files[0]?.hunks;
-		if (files.length !== 1 || !hunks?.length) return;
-		let added = 0,
-			removed = 0,
-			lines = 0;
-		for (const hunk of hunks) {
-			lines += hunk.lines.length;
-			if (lines > 6000) return;
-			for (const line of hunk.lines) {
-				if (line.startsWith("+")) added++;
-				if (line.startsWith("-")) removed++;
-			}
+	const hunks = patchHunks(patch);
+	let added = 0,
+		removed = 0,
+		lines = 0;
+	for (const hunk of hunks) {
+		lines += hunk.lines.length;
+		if (lines > 6000) return;
+		for (const line of hunk.lines) {
+			if (line.startsWith("+")) added++;
+			if (line.startsWith("-")) removed++;
 		}
-		if (added || removed) return { patch, hunks, added, removed };
-	} catch {
-		// Old or incomplete results still have a plain-text view.
 	}
-	return undefined;
+	return added || removed ? { patch, hunks, added, removed } : undefined;
 }
 
 export interface DiffLine {

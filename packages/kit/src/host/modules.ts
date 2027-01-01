@@ -1,9 +1,10 @@
 import { ModuleSource, ModuleSourceChanged } from "./module-source.ts";
 import type { ModuleSelection, RevisionStore } from "./revision-store.ts";
 import type { ModuleRequest, ModuleFailure } from "../transport/protocol.ts";
-import { warn, errorMessage } from "../error-message.ts";
 export { ModuleSource, ModuleSourceChanged };
 export { RevisionStore, sha256Hex, type BuildInputs, type ModuleSelection } from "./revision-store.ts";
+export { meetsMinimum } from "./package-group.ts";
+export { dependencyOrder } from "./dependency-order.ts";
 export { ModulePackages } from "./module-packages.ts";
 export { PluginPackageSource, PluginPackageTarget, PluginPackageReview } from "./package-types.ts";
 
@@ -18,14 +19,6 @@ export interface ModuleRollout<T extends ModuleSelection> {
 	/** Call publish once, synchronously with the handoff to the new service. */
 	activate(candidate: T, publish: () => void): Promise<void>;
 }
-
-const failureReasons = {
-	source: "Could not prepare the selected file.",
-	stale: "Source changed after review.",
-	validation: "Module validation failed.",
-	activation: "The service or a worker rejected the change.",
-	save: "Could not save the selection.",
-} satisfies Record<ModuleFailure, string>;
 
 const active = new WeakMap<RevisionStore, Set<string>>();
 
@@ -52,6 +45,8 @@ function selection<T extends ModuleSelection>(change: ModuleRequest, old: T): T 
 		if (!old.previous || sourceRevision !== old.previous.hash)
 			throw new ModuleSourceChanged("Refresh and review the previous revision.");
 		item.hash = old.previous.hash;
+		if (old.previous.release) item.release = old.previous.release;
+		else delete item.release;
 		if (old.previous.version !== undefined) item.version = old.previous.version;
 		else delete item.version;
 	}
@@ -68,6 +63,7 @@ async function stage(
 		case "install":
 		case "update": {
 			delete item.version;
+			delete item.release;
 			if (sourceRevision !== undefined) item.hash = sourceRevision;
 			else delete item.hash;
 			if (source.bundled && !sourceRevision)
@@ -84,6 +80,7 @@ async function stage(
 			delete item.hash;
 			delete item.version;
 			delete item.previous;
+			delete item.release;
 			delete item.build;
 			break;
 		case "rollback":
@@ -133,7 +130,11 @@ async function selectModule<T extends ModuleSelection>(change: ModuleRequest, ro
 		await stage(change, store, source, item);
 		if (item.hash === old.hash && item.enabled === old.enabled) return old;
 		if (item.hash && old.hash && item.hash !== old.hash)
-			item.previous = { hash: old.hash, ...(old.version !== undefined && { version: old.version }) };
+			item.previous = {
+				hash: old.hash,
+				...(old.release && { release: old.release }),
+				...(old.version !== undefined && { version: old.version }),
+			};
 		failure = "validation";
 		const { hash, enabled } = item;
 		const verifySelection = () => {
@@ -166,19 +167,7 @@ async function selectModule<T extends ModuleSelection>(change: ModuleRequest, ro
 	} catch (error) {
 		if (!published) {
 			store.clean(id, old);
-			try {
-				if (error instanceof ModuleSourceChanged) failure = "stale";
-				store.publish(id, old, {
-					action,
-					outcome: "failed",
-					failure,
-					reason: failureReasons[failure],
-					...(item.hash !== undefined && { revision: item.hash }),
-					...(item.version !== undefined && { version: item.version }),
-				});
-			} catch (writeError) {
-				warn(`Could not record extension failure: ${errorMessage(writeError)}`);
-			}
+			store.recordFailure(id, old, action, error instanceof ModuleSourceChanged ? "stale" : failure, item);
 		}
 		throw error;
 	} finally {

@@ -61,6 +61,26 @@ function ProcessRow({ worker, report }: { worker?: Worker; report: WorkerActivit
 				<dd>{elapsed(sample.cpuMs, locale)}</dd>
 				<dt>{t("JavaScript heap")}</dt>
 				<dd>{formatBytes(sample.heap)}</dd>
+				{sample.heapTotal !== undefined && (
+					<>
+						<dt>{t("Allocated heap")}</dt>
+						<dd>{formatBytes(sample.heapTotal)}</dd>
+					</>
+				)}
+				{sample.external !== undefined && (
+					<>
+						<dt>{t("External memory")}</dt>
+						<dd>{formatBytes(sample.external)}</dd>
+					</>
+				)}
+				{sample.node && (
+					<>
+						<dt>Node.js</dt>
+						<dd dir="ltr" className="max-w-40 [overflow-wrap:anywhere]">
+							{[sample.node, sample.platform, sample.arch].filter(Boolean).join(" · ")}
+						</dd>
+					</>
+				)}
 			</dl>
 		</details>
 	);

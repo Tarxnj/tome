@@ -7,6 +7,28 @@ import { createCallClient, type CallReply } from "../src/transport/calls.ts";
 import { createReferenceHost, connectReference, type ReferenceRequest } from "../src/transport/references.ts";
 
 const contract = { view: Type.Number(), change: Type.Integer(), result: Type.Integer() };
+it("keeps order changes compatible with readers that only understand basic edits", async () => {
+	const contract = {
+		view: Type.Array(Type.Object({ id: Type.Number(), label: Type.String() })),
+		change: Type.Number(),
+		result: Type.Number(),
+	};
+	let rows = [1, 2, 3].map((id) => ({ id, label: `word ${id}`.repeat(400) }));
+	const host = createReferenceHost(contract);
+	const key = host.publish(() => ({ read: async () => rows, change: async (n) => n }));
+	try {
+		const first = await host.call({ op: "read", key });
+		if (!first || typeof first !== "object" || !("token" in first)) throw new Error("Expected a base revision");
+		rows = rows.toReversed();
+		const request = { op: "read", key, after: first.token };
+		expect(JSON.stringify(await host.call(request))).not.toContain('"order"');
+		const update = await host.call({ ...request, compactEdits: true });
+		expect(update).toMatchObject({ kind: "delta", edits: [["order", [], 0, [2, 1, 0]]] });
+	} finally {
+		host.close();
+	}
+});
+
 it("shares a live value over process IPC and releases the server reference and local subscription", async () => {
 	const child = fork(new URL("./fixtures/reference-host.mjs", import.meta.url), [], { execArgv: [] });
 	const closed = once(child, "exit");

@@ -32,6 +32,7 @@ export default {
 	"Includes existing and future discussions in this scope. Private chat history and host controls stay separate.":
 		"この範囲の既存および今後のディスカッションが対象です。非公開チャットの履歴とホストの操作権は含まれません。",
 	"New invitation link": "新しい招待リンク",
+	"Created in another chat": "別のチャットで作成",
 	"{used} of {limit} joins": "参加数 {used}/{limit}",
 	Closed: "終了",
 	"Close link": "リンクを無効化",

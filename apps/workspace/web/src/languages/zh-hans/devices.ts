@@ -95,8 +95,6 @@ export default {
 	"Test connection": "测试连接",
 	"Forget machine": "忘记计算机",
 	"Workspace owners": "工作区所有者",
-	"Owners keep separate chats, settings and AI sign-ins. They can run commands as your computer account. Invite guests from a chat for limited access.":
-		"各所有者有独立的对话、设置和 AI 登录信息。他们可以用你在本机的账号执行命令。如需限制权限，请从对话中邀请访客。",
 	"Copy sign-in address": "复制登录地址",
 	"Enable private phone access first. Owners sign in at the same address.":
 		"请先启用手机私密访问。所有者使用同一地址登录。",
@@ -109,8 +107,6 @@ export default {
 	"Pause access": "暂停访问",
 	"No signed-in devices.": "没有已登录的设备。",
 	"Sign out device": "让设备退出登录",
-	"Replace the key to sign out every device and prevent reuse. Pausing also stops this workspace and keeps its data.":
-		"更换密钥将让所有设备退出登录，并阻止旧密钥再次使用。暂停还会停止此工作区，并保留数据。",
 	"Save this key now. It will only appear once.": "请立即保存此密钥。它只会显示一次。",
 	"Copy owner key": "复制所有者密钥",
 	"Send the key privately. Open the address in a separate browser profile and choose Sign in with an owner key.":
@@ -120,6 +116,16 @@ export default {
 		"允许此人以你在本机的账号运行工具和访问文件？",
 	"The previous key and all existing sign-ins will stop working.": "旧密钥和所有现有登录都将失效。",
 	"Trust and issue key": "信任并签发密钥",
+	"Owner workspace": "所有者工作区",
+	"Separate workspace": "独立工作区",
+	"This workspace": "当前工作区",
+	"Owners can run commands as your computer account. Invite guests from a chat for limited access.":
+		"所有者可使用你的计算机账户执行命令。如需限制权限，请从聊天中邀请访客。",
+	"This person can read all chats, use connected accounts, approve actions and edit your files.":
+		"此人可以阅读所有聊天、使用已连接的账户、批准操作并编辑你的文件。",
+	"Share workspace and issue key": "共享工作区并签发密钥",
+	"Replacing the key or pausing access signs this person out on every device.":
+		"更换密钥或暂停访问会让此人在所有设备上退出登录。",
 	"Owner name": "所有者名称",
 	"Add owner": "添加所有者",
 	"The phone service could not start. Check your connection and browser permissions.":
@@ -146,6 +152,7 @@ export default {
 	"Auto · Least busy computer": "自动 · 最空闲的计算机",
 	"Browse and reply": "浏览并回复",
 	"Browse chats": "浏览对话",
+	"Cancel pairing": "取消配对",
 	"Cancel code": "取消配对码",
 	"Check again": "重新检查",
 	"Check connection": "检查连接",
@@ -161,7 +168,7 @@ export default {
 	"Choose a linked computer": "选择已关联的计算机",
 	"Choose Share → Invite people in a chat. Stopping guest links removes temporary guests and closes their links.":
 		"在对话中选择“分享 → 邀请他人”。停止访客链接会移除临时访客并使其链接失效。",
-	"Code accepted": "配对码已接受",
+	"Waiting for device": "正在等待设备",
 	"Code expired": "配对码已过期",
 	"Commands run over SSH. This machine has no configured folder for file tools.":
 		"命令通过 SSH 运行。此计算机未配置文件工具使用的文件夹。",
@@ -204,6 +211,12 @@ export default {
 	"Gateway ·": "网关 ·",
 	"Get a new code": "获取新配对码",
 	"Get a notification when an agent needs your approval.": "智能体需要你批准时接收通知。",
+	"Use a one-time link": "使用一次性链接",
+	"Open only on your own device. Anyone with this link can use your chats, files and tools. It replaces any unused code or link and expires in ten minutes.":
+		"仅在自己的设备上打开。持有链接的人可以使用你的聊天、文件和工具。链接会替换未使用的配对码或链接，10 分钟后失效。",
+	"Cancel link": "取消链接",
+	"Link expired": "链接已过期",
+	"New device link": "新设备链接",
 	"Get pairing code": "获取配对码",
 	Guests: "访客",
 	"Guests need access to your Tailscale address. Pausing keeps existing invitations for later.":
@@ -354,6 +367,12 @@ export default {
 	"Unable to reach the gateway.": "无法连接到网关。",
 	"Unpair this device": "取消配对此设备",
 	"Up to date": "已是最新",
+	"Messages: {count}": "消息数：{count}",
+	"Staged: {file}": "已暂存：{file}",
+	"Unstaged: {file}": "未暂存：{file}",
+	"New file: {file}": "新文件：{file}",
+	"The destination uses its own credentials, model and permissions.": "目标设备使用自己的凭据、模型和权限。",
+	"Chat to move": "要移动的聊天",
 	"Upload: {file} ({bytes} bytes)": "上传：{file}（{bytes} 字节）",
 	"Use Terminal instead": "改用终端",
 	"Use this host’s chats and files": "使用此主机上的对话和文件",

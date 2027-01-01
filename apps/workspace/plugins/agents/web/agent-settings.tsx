@@ -5,6 +5,7 @@ import { WorkLocation } from "../../devices/web/work-location";
 import { ProjectDefaults } from "../../projects/web/project-defaults";
 import { FolderInput } from "../../workspace/web/folder-input";
 import {
+	hasInstructionParent,
 	TOOL_POLICY_MODES,
 	type ModelCatalogue,
 	type Agent,
@@ -17,20 +18,11 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { useLayout } from "../../workspace/web/layout";
+import { InstructionEditor } from "./instruction-editor";
 import { AgentMark } from "./agent-mark";
 import { AgentToolDialog } from "../../tools/web/agent-tool-dialog";
 import { ModelPicker } from "../../providers/web/model-picker";
-import {
-	Button,
-	Input,
-	Modal,
-	PageCard,
-	PageRows,
-	PageSection,
-	PageShell,
-	Switch,
-	Textarea,
-} from "@/components/ui/primitives";
+import { Button, Input, Modal, PageCard, PageRows, PageSection, PageShell, Switch } from "@/components/ui/primitives";
 import { api } from "@/lib/workspace-api";
 
 export function AgentSettings({
@@ -92,6 +84,7 @@ export function AgentSettings({
 		name,
 		title,
 		instructions,
+		instructionFiles,
 		avatarSeed,
 		roleDescription,
 		workspaceDir,
@@ -201,17 +194,23 @@ export function AgentSettings({
 							</p>
 						)}
 					</div>
-					<div className="space-y-1.5">
-						<label className="text-xs font-medium text-foreground" htmlFor={`${profileFormId}-instructions`}>
-							{project ? t("Project instructions") : t("System instructions")}
-						</label>
-						<Textarea
-							id={`${profileFormId}-instructions`}
-							onChange={(e) => edit("instructions", e.target.value)}
-							rows={4}
-							value={instructions}
-						/>
-					</div>
+					<InstructionEditor
+						key={agent.id}
+						project={project}
+						parents={
+							localFolder &&
+							hasInstructionParent(
+								agent,
+								agents.find((a) => a.id === agent.defaults?.parentId),
+								workspaceDir,
+							)
+						}
+						files={!disabled.includes("files")}
+						scope={instructionFiles ?? "workspace"}
+						text={instructions}
+						change={(text) => edit("instructions", text)}
+						setScope={(value) => edit("instructionFiles", value)}
+					/>
 
 					<ProfileDetails className="space-y-4">
 						{project && (

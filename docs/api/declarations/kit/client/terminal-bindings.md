@@ -8,7 +8,7 @@ Source: [`packages/kit/src/client/terminal-bindings.ts`](../../../../../packages
 
 Kind: class.
 
-[Source declaration](../../../../../packages/kit/src/client/terminal-bindings.ts#L155).
+[Source declaration](../../../../../packages/kit/src/client/terminal-bindings.ts#L185).
 
 ```ts
 export declare class TerminalDraft<T> implements ReadableState<TerminalDraftSnapshot<T>> {
@@ -29,11 +29,11 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `constructor` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L167) |
-| `getSnapshot` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L186) |
-| `subscribe` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L199) |
-| `change` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L210) |
-| `close` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L231) |
+| `constructor` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L197) |
+| `getSnapshot` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L216) |
+| `subscribe` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L229) |
+| `change` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L240) |
+| `close` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L261) |
 
 Referenced declarations: [`ReadableState`](../state/derived.md#symbol-readablestate), [`TerminalDraftSnapshot`](terminal-bindings.md#symbol-terminaldraftsnapshot).
 
@@ -41,7 +41,7 @@ Referenced declarations: [`ReadableState`](../state/derived.md#symbol-readablest
 
 Kind: type.
 
-[Source declaration](../../../../../packages/kit/src/client/terminal-bindings.ts#L142).
+[Source declaration](../../../../../packages/kit/src/client/terminal-bindings.ts#L172).
 
 ```ts
 export type TerminalDraftSnapshot<T> = {
@@ -58,7 +58,7 @@ export type TerminalDraftSnapshot<T> = {
 
 Kind: class.
 
-[Source declaration](../../../../../packages/kit/src/client/terminal-bindings.ts#L147).
+[Source declaration](../../../../../packages/kit/src/client/terminal-bindings.ts#L177).
 
 ```ts
 export declare class TerminalEditPending extends Error {
@@ -72,25 +72,25 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `constructor` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L148) |
+| `constructor` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L178) |
 
 ## Symbol `TerminalRead`
 
 Kind: type.
 
-[Source declaration](../../../../../packages/kit/src/client/terminal-bindings.ts#L7).
+[Source declaration](../../../../../packages/kit/src/client/terminal-bindings.ts#L8).
 
 ```ts
-export type TerminalRead = <T>(source: ReadableState<T>) => T;
+export type TerminalRead = <T>(source: TerminalSource<T>) => T;
 ```
 
-Referenced declarations: [`ReadableState`](../state/derived.md#symbol-readablestate).
+Referenced declarations: [`TerminalSource`](terminal-bindings.md#symbol-terminalsource).
 
 ## Symbol `TerminalScope`
 
 Kind: class.
 
-[Source declaration](../../../../../packages/kit/src/client/terminal-bindings.ts#L34).
+[Source declaration](../../../../../packages/kit/src/client/terminal-bindings.ts#L37).
 
 ```ts
 export declare class TerminalScope {
@@ -102,8 +102,8 @@ export declare class TerminalScope {
 	own(cleanup: () => void): () => void;
 	/** Follow an event, registry or transport using its existing subscribe/unsubscribe API. */
 	listen(subscribe: (invalidate: () => void) => () => void): () => void;
-	/** Subscribe before reading. Repeated reads share one watch until the scope closes. */
-	read<T>(source: ReadableState<T>): T;
+	/** A direct read holds a subscription until the scope closes. */
+	read<T>(source: TerminalSource<T>): T;
 	subscribe(listener: () => void): () => void;
 	draft<T>(source: ReadableState<T>, write: (value: T, signal: AbortSignal) => Promise<void>): TerminalDraft<T>;
 	bind(render: (read: TerminalRead, size: TerminalSize) => TerminalScreen, submit: TerminalApplication["submit"]): TerminalApplication & {
@@ -119,14 +119,29 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `constructor` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L40) |
-| `signal` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L50) |
-| `own` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L55) |
-| `listen` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L69) |
-| `read` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L75) |
-| `subscribe` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L90) |
-| `draft` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L99) |
-| `bind` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L107) |
-| `close` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L125) |
+| `constructor` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L43) |
+| `signal` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L53) |
+| `own` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L58) |
+| `listen` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L72) |
+| `read` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L78) |
+| `subscribe` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L104) |
+| `draft` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L113) |
+| `bind` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L121) |
+| `close` | [Source](../../../../../packages/kit/src/client/terminal-bindings.ts#L155) |
 
-Referenced declarations: [`ReadableState`](../state/derived.md#symbol-readablestate), [`TerminalApplication`](terminal-runner.md#symbol-terminalapplication), [`TerminalDraft`](terminal-bindings.md#symbol-terminaldraft), [`TerminalRead`](terminal-bindings.md#symbol-terminalread), [`TerminalScreen`](terminal-runner.md#symbol-terminalscreen), [`TerminalSize`](terminal-runner.md#symbol-terminalsize).
+Referenced declarations: [`ReadableState`](../state/derived.md#symbol-readablestate), [`TerminalApplication`](terminal-runner.md#symbol-terminalapplication), [`TerminalDraft`](terminal-bindings.md#symbol-terminaldraft), [`TerminalRead`](terminal-bindings.md#symbol-terminalread), [`TerminalScreen`](terminal-runner.md#symbol-terminalscreen), [`TerminalSize`](terminal-runner.md#symbol-terminalsize), [`TerminalSource`](terminal-bindings.md#symbol-terminalsource).
+
+## Symbol `TerminalSource`
+
+Kind: type.
+
+[Source declaration](../../../../../packages/kit/src/client/terminal-bindings.ts#L7).
+
+```ts
+export type TerminalSource<T> = ReadableState<T> | {
+	snapshot(): T;
+	subscribe(listener: () => void): () => void;
+};
+```
+
+Referenced declarations: [`ReadableState`](../state/derived.md#symbol-readablestate).

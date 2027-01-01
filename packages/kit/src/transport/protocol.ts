@@ -37,8 +37,20 @@ export type ModuleChange = Static<typeof ModuleChange>;
 export const successResponse = Type.Object({ ok: Type.Literal(true) });
 
 const nonnegative = Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
-export const ProcessSample = Type.Object(
+export const ProcessTotals = Type.Object(
 	{ pid: nonnegative, rss: nonnegative, heap: nonnegative, cpuMs: nonnegative, uptimeMs: nonnegative },
+	{ additionalProperties: false },
+);
+const runtimeName = Type.String({ pattern: "^[a-zA-Z0-9_.+-]{1,96}$" });
+export const ProcessSample = Type.Object(
+	{
+		...ProcessTotals.properties,
+		heapTotal: Type.Optional(nonnegative),
+		external: Type.Optional(nonnegative),
+		node: Type.Optional(runtimeName),
+		platform: Type.Optional(runtimeName),
+		arch: Type.Optional(runtimeName),
+	},
 	{ additionalProperties: false },
 );
 export type ProcessSample = Static<typeof ProcessSample>;

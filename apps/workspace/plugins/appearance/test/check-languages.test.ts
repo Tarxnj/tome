@@ -93,6 +93,26 @@ it("shows both sides of placeholder mistakes, removed keys and missing translati
 	expect(result.stderr).toContain("fr/inbox: stale · total");
 });
 
+it("shows source and translator changes even when a catalog passes", () => {
+	const { write, save, check } = catalogs();
+	write("fr/labels.ts", { Open: "Ouvrir", Previous: "Précédent" });
+	save();
+	write("fr/labels.ts", { Open: "Ouvrez", Next: "Suivant" });
+	write("books.ts", {
+		inbox: { greet: "Welcome {name}", total: { one: "One", other: "{count} files" }, old: "Back" },
+	});
+	write("fr/books.ts", { inbox: { greet: "Bienvenue {name}", total: { other: "{count} fichiers" }, old: "Retour" } });
+	const diff = check("--changes", "fr", "--base", "HEAD");
+	expect(diff.status, diff.stderr).toBe(0);
+	expect(diff.stdout).toContain('fr: changed · Open\n    en "Open"');
+	expect(diff.stdout).toContain('fr: removed · Previous\n  - en "Previous"');
+	expect(diff.stdout).toContain("fr: added · Next\n  - en (absent)");
+	expect(diff.stdout).toContain('fr/inbox: changed · greet\n  - en "Hello {name}"');
+	expect(diff.stdout).toContain('+ fr "Bienvenue {name}"');
+	expect(diff.stdout).not.toContain("fichiers");
+	expect(check("--changes", "bad").status).toBe(1);
+});
+
 it("checks current catalogs without history and rejects an unavailable explicit revision", () => {
 	const { write, check } = catalogs();
 	expect(check().status).toBe(0);

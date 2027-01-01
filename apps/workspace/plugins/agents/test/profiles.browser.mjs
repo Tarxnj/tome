@@ -69,6 +69,22 @@ export async function checkProfiles(browser) {
 		await item("Agent settings").click();
 		const name = page.getByLabel("Name", { exact: true });
 		await name.fill("Reader");
+		const scope = page.getByRole("combobox", { name: "Instruction files" });
+		await scope.selectOption("root");
+		const file = page.getByLabel("Add from file", { exact: true });
+		const instructions = page.getByLabel("System instructions", { exact: true });
+		await file.setInputFiles({ name: "bad.md", mimeType: "text/markdown", buffer: Buffer.from([0xff]) });
+		await page.getByRole("alert").filter({ hasText: "UTF-8" }).waitFor();
+		assert.equal(await instructions.inputValue(), profile.instructions);
+		await file.setInputFiles({
+			name: "rules.md",
+			mimeType: "text/markdown",
+			buffer: Buffer.from("Cite primary sources."),
+		});
+		await page.getByRole("alert").filter({ hasText: "UTF-8" }).waitFor({ state: "hidden" });
+		const combined = `${profile.instructions}\n\nCite primary sources.`;
+		assert.equal(await instructions.inputValue(), combined);
+		assert.equal((await host.db.getAgent(profile.id)).instructions, profile.instructions);
 		await page.route(
 			`**/api/agents/${profile.id}`,
 			(route) =>
@@ -84,6 +100,8 @@ export async function checkProfiles(browser) {
 		await button("Save changes").click();
 		await button("Saved").waitFor();
 		assert.equal((await host.db.getAgent(profile.id)).name, "Reader");
+		assert.equal((await host.db.getAgent(profile.id)).instructions, combined);
+		assert.equal((await host.db.getAgent(profile.id)).instructionFiles, "root");
 		await button("Back to home").click();
 		await page.keyboard.press("Control+k");
 		await search.fill("Checked");

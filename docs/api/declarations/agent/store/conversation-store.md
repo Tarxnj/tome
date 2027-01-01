@@ -4,11 +4,24 @@
 
 Source: [`packages/agent/src/store/conversation-store.ts`](../../../../../packages/agent/src/store/conversation-store.ts).
 
-## Symbol `AdmitResult`
+## Symbol `AdmitOptions`
 
 Kind: type.
 
 [Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L31).
+
+```ts
+export type AdmitOptions = {
+	readonly now: number;
+	readonly runIdFactory: () => string;
+};
+```
+
+## Symbol `AdmitResult`
+
+Kind: type.
+
+[Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L49).
 
 ```ts
 export type AdmitResult = {
@@ -33,7 +46,7 @@ Referenced declarations: [`EntryRecord`](../conversations/conversation-records.m
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L94).
+[Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L112).
 
 ```ts
 export type AppendEntriesOptions = {
@@ -60,7 +73,7 @@ Referenced declarations: [`EntryId`](../conversations/record-ids.md#symbol-entry
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L111).
+[Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L129).
 
 ```ts
 export type ConversationReadStore = Pick<ConversationStore, "getConversation" | "scanEntries" | "latestEntryId" | "getEntry" | "getState" | "getUsage" | "getActiveRun" | "getProgress" | "listProgress"> & {
@@ -74,13 +87,15 @@ Referenced declarations: [`ConversationStore`](conversation-store.md#symbol-conv
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L146).
+[Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L164).
 
 <details>
 <summary>Declaration</summary>
 
 ```ts
 export interface ConversationStore {
+	/** A read-only store observes committed data and rejects writes, including through transactions. */
+	readonly readOnly?: boolean;
 	readonly documents?: DocumentStorage;
 	transaction?<T>(callback: (transaction: ConversationTransaction) => Promise<T>): Promise<T>;
 	/** Join an active step commit transaction from an engine sharing the same underlying store. */
@@ -113,15 +128,9 @@ export interface ConversationStore {
 		readonly conversationId: ConversationId;
 		readonly runId: string;
 	}[]>;
-	admitSubmission(conversationId: ConversationId, draft: SubmissionDraft, options: {
-		readonly now: number;
-		readonly runIdFactory: () => string;
-	}, context?: Context): Promise<AdmitResult>;
+	admitSubmission(conversationId: ConversationId, draft: SubmissionDraft, options: AdmitOptions, context?: Context): Promise<AdmitResult>;
 	/** Optional atomic host-state update and submission admission. Duplicate request IDs skip the update. */
-	admitSubmissionWithState?(conversationId: ConversationId, draft: SubmissionDraft, options: {
-		readonly now: number;
-		readonly runIdFactory: () => string;
-	}, update: (store: SubmissionStateStore) => Promise<void>, context?: Context): Promise<AdmitResult>;
+	admitSubmissionWithState?(conversationId: ConversationId, draft: SubmissionDraft, options: AdmitOptions, update: (store: SubmissionStateStore) => Promise<void>, context?: Context): Promise<AdmitResult>;
 	getSubmission(id: SubmissionId, context?: Context): Promise<SubmissionRecord | undefined>;
 	abortSubmission(id: SubmissionId, options?: {
 		readonly conversationId?: ConversationId;
@@ -129,29 +138,14 @@ export interface ConversationStore {
 	drainBoundary(conversationId: ConversationId, options: DrainBoundaryOptions, context?: Context): Promise<DrainBoundaryResult>;
 	settleRun(conversationId: ConversationId, options: SettleRunOptions, context?: Context): Promise<SettleRunResult>;
 	withdrawQueuedSubmissions(conversationId: ConversationId, reason: "aborted" | "failed", context?: Context): Promise<readonly SettledSubmissionRecord[]>;
-	getState<T = JsonValue>(conversationId: ConversationId, namespace: string, options?: {
-		readonly atEntryId?: EntryId;
-	}, context?: Context): Promise<T | undefined>;
+	getState<T = JsonValue>(conversationId: ConversationId, namespace: string, options?: StateReadOptions, context?: Context): Promise<T | undefined>;
 	/** List distinct state namespaces currently stored on a conversation. */
 	listStateNamespaces?(conversationId: ConversationId, context?: Context): Promise<readonly string[]>;
-	putState<T = JsonValue>(conversationId: ConversationId, namespace: string, value: T, options?: {
+	putState<T = JsonValue>(conversationId: ConversationId, namespace: string, value: T, options?: StateWriteOptions, context?: Context): Promise<void>;
+	updateState<T = JsonValue>(conversationId: ConversationId, namespace: string, updater: StateUpdater<T>, options?: StateWriteOptions, context?: Context): Promise<T | undefined>;
+	updateStateWithMemo?<T = JsonValue, M = JsonValue>(conversationId: ConversationId, namespace: string, updater: StateUpdater<T>, memo: StateMemo<M>, options?: {
 		readonly forkPolicy?: ForkStatePolicy;
-		readonly idempotencyKey?: string;
-	}, context?: Context): Promise<void>;
-	updateState<T = JsonValue>(conversationId: ConversationId, namespace: string, updater: (current: T | undefined) => T | undefined, options?: {
-		readonly forkPolicy?: ForkStatePolicy;
-		readonly idempotencyKey?: string;
-	}, context?: Context): Promise<T | undefined>;
-	updateStateWithMemo?<T = JsonValue, M = JsonValue>(conversationId: ConversationId, namespace: string, updater: (current: T | undefined) => T | undefined, memo: {
-		readonly scopeKey: string;
-		readonly value: M;
-	}, options?: {
-		readonly forkPolicy?: ForkStatePolicy;
-	}, context?: Context): Promise<{
-		readonly value: T | undefined;
-		readonly memo: M;
-		readonly created: boolean;
-	}>;
+	}, context?: Context): Promise<StateMemoResult<T, M>>;
 	recordUsage(conversationId: ConversationId, bucket: "models" | "tools", key: string, usage: Usage, options?: {
 		readonly idempotencyKey?: string;
 	}, context?: Context): Promise<void>;
@@ -191,62 +185,63 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `documents` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L147) |
-| `transaction` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L148) |
-| `joinTransaction` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L150) |
-| `supportsAtomicSubmissionState` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L151) |
-| `readTransaction` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L152) |
-| `subscribeCommits` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L153) |
-| `observationSource` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L155) |
-| `supportsIdempotentConversationCreation` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L156) |
-| `supportsIdempotentForks` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L157) |
-| `supportsRetainedActiveRun` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L158) |
-| `supportsAtomicContinuations` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L159) |
-| `createConversation` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L161) |
-| `forkConversation` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L163) |
-| `getConversation` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L170) |
-| `listOwnedConversations` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L172) |
-| `listConversations` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L179) |
-| `appendEntries` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L181) |
-| `getEntry` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L188) |
-| `scanEntries` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L190) |
-| `latestEntryId` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L197) |
-| `findLatestHeadMarker` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L199) |
-| `getActiveRun` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L205) |
-| `clearActiveRun` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L207) |
-| `acknowledgeRunDispatch` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L209) |
-| `listPendingRunDispatches` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L211) |
-| `admitSubmission` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L215) |
-| `admitSubmissionWithState` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L223) |
-| `getSubmission` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L231) |
-| `abortSubmission` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L233) |
-| `drainBoundary` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L239) |
-| `settleRun` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L245) |
-| `withdrawQueuedSubmissions` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L247) |
-| `getState` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L253) |
-| `listStateNamespaces` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L261) |
-| `putState` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L263) |
-| `updateState` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L271) |
-| `updateStateWithMemo` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L279) |
-| `recordUsage` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L288) |
-| `getUsage` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L297) |
-| `getMemo` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L299) |
-| `putMemo` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L301) |
-| `saveSignal` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L308) |
-| `consumeSignal` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L316) |
-| `putProgress` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L324) |
-| `getProgress` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L334) |
-| `listProgress` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L342) |
-| `deleteProgress` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L349) |
-| `close` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L351) |
+| `readOnly` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L166) |
+| `documents` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L167) |
+| `transaction` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L168) |
+| `joinTransaction` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L170) |
+| `supportsAtomicSubmissionState` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L171) |
+| `readTransaction` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L172) |
+| `subscribeCommits` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L173) |
+| `observationSource` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L175) |
+| `supportsIdempotentConversationCreation` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L176) |
+| `supportsIdempotentForks` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L177) |
+| `supportsRetainedActiveRun` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L178) |
+| `supportsAtomicContinuations` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L179) |
+| `createConversation` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L181) |
+| `forkConversation` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L183) |
+| `getConversation` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L190) |
+| `listOwnedConversations` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L192) |
+| `listConversations` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L199) |
+| `appendEntries` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L201) |
+| `getEntry` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L208) |
+| `scanEntries` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L210) |
+| `latestEntryId` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L217) |
+| `findLatestHeadMarker` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L219) |
+| `getActiveRun` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L225) |
+| `clearActiveRun` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L227) |
+| `acknowledgeRunDispatch` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L229) |
+| `listPendingRunDispatches` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L231) |
+| `admitSubmission` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L235) |
+| `admitSubmissionWithState` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L243) |
+| `getSubmission` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L251) |
+| `abortSubmission` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L253) |
+| `drainBoundary` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L259) |
+| `settleRun` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L265) |
+| `withdrawQueuedSubmissions` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L267) |
+| `getState` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L273) |
+| `listStateNamespaces` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L281) |
+| `putState` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L283) |
+| `updateState` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L291) |
+| `updateStateWithMemo` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L299) |
+| `recordUsage` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L308) |
+| `getUsage` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L317) |
+| `getMemo` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L319) |
+| `putMemo` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L321) |
+| `saveSignal` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L328) |
+| `consumeSignal` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L336) |
+| `putProgress` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L344) |
+| `getProgress` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L354) |
+| `listProgress` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L362) |
+| `deleteProgress` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L369) |
+| `close` | [Source](../../../../../packages/agent/src/store/conversation-store.ts#L371) |
 
-Referenced declarations: [`ActiveRunRecord`](../conversations/conversation-records.md#symbol-activerunrecord), [`AdmitResult`](conversation-store.md#symbol-admitresult), [`AppendEntriesOptions`](conversation-store.md#symbol-appendentriesoptions), [`Context`](../../kit/context/index.md#symbol-context), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`ConversationReadStore`](conversation-store.md#symbol-conversationreadstore), [`ConversationRecord`](../conversations/conversation-records.md#symbol-conversationrecord), [`ConversationTransaction`](conversation-store.md#symbol-conversationtransaction), [`CreateConversationOptions`](conversation-store.md#symbol-createconversationoptions), [`Cursor`](../conversations/conversation-records.md#symbol-cursor), [`DocumentStorage`](../documents/document-contracts.md#symbol-documentstorage), [`DrainBoundaryOptions`](conversation-store.md#symbol-drainboundaryoptions), [`DrainBoundaryResult`](conversation-store.md#symbol-drainboundaryresult), [`EntryDraft`](../conversations/conversation-records.md#symbol-entrydraft), [`EntryId`](../conversations/record-ids.md#symbol-entryid), [`EntryQuery`](../conversations/conversation-records.md#symbol-entryquery), [`EntryRecord`](../conversations/conversation-records.md#symbol-entryrecord), [`ForkStatePolicy`](../conversations/conversation-records.md#symbol-forkstatepolicy), [`JsonValue`](../../kit/json.md#symbol-jsonvalue), [`Page`](../conversations/conversation-records.md#symbol-page), [`SettleRunOptions`](conversation-store.md#symbol-settlerunoptions), [`SettleRunResult`](conversation-store.md#symbol-settlerunresult), [`SettledSubmissionRecord`](../conversations/conversation-records.md#symbol-settledsubmissionrecord), [`SignalBufferOutcome`](conversation-store.md#symbol-signalbufferoutcome), [`SnapshotSource`](../../kit/state/index.md#symbol-snapshotsource), [`StepCommitTransaction`](../../core/engine/durable-engine.md#symbol-stepcommittransaction), [`StreamProgressPayload`](../conversations/conversation-records.md#symbol-streamprogresspayload), [`StreamProgressRecord`](../conversations/conversation-records.md#symbol-streamprogressrecord), [`SubmissionDraft`](../conversations/conversation-records.md#symbol-submissiondraft), [`SubmissionId`](../conversations/record-ids.md#symbol-submissionid), [`SubmissionRecord`](../conversations/conversation-records.md#symbol-submissionrecord), [`SubmissionStateStore`](conversation-store.md#symbol-submissionstatestore), [`Usage`](../../ai/message-types.md#symbol-usage), [`UsageState`](../conversations/conversation-records.md#symbol-usagestate).
+Referenced declarations: [`ActiveRunRecord`](../conversations/conversation-records.md#symbol-activerunrecord), [`AdmitOptions`](conversation-store.md#symbol-admitoptions), [`AdmitResult`](conversation-store.md#symbol-admitresult), [`AppendEntriesOptions`](conversation-store.md#symbol-appendentriesoptions), [`Context`](../../kit/context/index.md#symbol-context), [`ConversationId`](../conversations/record-ids.md#symbol-conversationid), [`ConversationReadStore`](conversation-store.md#symbol-conversationreadstore), [`ConversationRecord`](../conversations/conversation-records.md#symbol-conversationrecord), [`ConversationTransaction`](conversation-store.md#symbol-conversationtransaction), [`CreateConversationOptions`](conversation-store.md#symbol-createconversationoptions), [`Cursor`](../conversations/conversation-records.md#symbol-cursor), [`DocumentStorage`](../documents/document-contracts.md#symbol-documentstorage), [`DrainBoundaryOptions`](conversation-store.md#symbol-drainboundaryoptions), [`DrainBoundaryResult`](conversation-store.md#symbol-drainboundaryresult), [`EntryDraft`](../conversations/conversation-records.md#symbol-entrydraft), [`EntryId`](../conversations/record-ids.md#symbol-entryid), [`EntryQuery`](../conversations/conversation-records.md#symbol-entryquery), [`EntryRecord`](../conversations/conversation-records.md#symbol-entryrecord), [`ForkStatePolicy`](../conversations/conversation-records.md#symbol-forkstatepolicy), [`JsonValue`](../../kit/json.md#symbol-jsonvalue), [`Page`](../conversations/conversation-records.md#symbol-page), [`SettleRunOptions`](conversation-store.md#symbol-settlerunoptions), [`SettleRunResult`](conversation-store.md#symbol-settlerunresult), [`SettledSubmissionRecord`](../conversations/conversation-records.md#symbol-settledsubmissionrecord), [`SignalBufferOutcome`](conversation-store.md#symbol-signalbufferoutcome), [`SnapshotSource`](../../kit/state/index.md#symbol-snapshotsource), [`StateMemo`](conversation-store.md#symbol-statememo), [`StateMemoResult`](conversation-store.md#symbol-statememoresult), [`StateReadOptions`](conversation-store.md#symbol-statereadoptions), [`StateUpdater`](conversation-store.md#symbol-stateupdater), [`StateWriteOptions`](conversation-store.md#symbol-statewriteoptions), [`StepCommitTransaction`](../../core/engine/durable-engine.md#symbol-stepcommittransaction), [`StreamProgressPayload`](../conversations/conversation-records.md#symbol-streamprogresspayload), [`StreamProgressRecord`](../conversations/conversation-records.md#symbol-streamprogressrecord), [`SubmissionDraft`](../conversations/conversation-records.md#symbol-submissiondraft), [`SubmissionId`](../conversations/record-ids.md#symbol-submissionid), [`SubmissionRecord`](../conversations/conversation-records.md#symbol-submissionrecord), [`SubmissionStateStore`](conversation-store.md#symbol-submissionstatestore), [`Usage`](../../ai/message-types.md#symbol-usage), [`UsageState`](../conversations/conversation-records.md#symbol-usagestate).
 
 ## Symbol `ConversationTransaction`
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L125).
+[Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L143).
 
 ```ts
 export type ConversationTransaction = {
@@ -263,7 +258,7 @@ Referenced declarations: [`ApplicationTransactionScope`](../../core/engine/trans
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L133).
+[Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L151).
 
 ```ts
 export type CreateConversationOptions = {
@@ -285,7 +280,7 @@ Referenced declarations: [`ForkStatePolicy`](../conversations/conversation-recor
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L49).
+[Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L67).
 
 ```ts
 export type DrainBoundaryOptions = {
@@ -304,7 +299,7 @@ Referenced declarations: [`QueueMode`](../conversations/conversation-records.md#
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L59).
+[Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L77).
 
 ```ts
 export type DrainBoundaryResult = {
@@ -321,7 +316,7 @@ Referenced declarations: [`EntryRecord`](../conversations/conversation-records.m
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L67).
+[Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L85).
 
 ```ts
 export type SettleRunOptions = {
@@ -343,7 +338,7 @@ Referenced declarations: [`AfterFailedRun`](../conversations/conversation-record
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L80).
+[Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L98).
 
 ```ts
 export type SettleRunResult = {
@@ -366,7 +361,7 @@ Referenced declarations: [`EntryRecord`](../conversations/conversation-records.m
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L105).
+[Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L123).
 
 ```ts
 export type SignalBufferOutcome<T extends JsonValue = JsonValue> = {
@@ -379,11 +374,77 @@ export type SignalBufferOutcome<T extends JsonValue = JsonValue> = {
 
 Referenced declarations: [`JsonValue`](../../kit/json.md#symbol-jsonvalue).
 
+## Symbol `StateMemo`
+
+Kind: type.
+
+[Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L43).
+
+```ts
+export type StateMemo<M> = {
+	readonly scopeKey: string;
+	readonly value: M;
+};
+```
+
+## Symbol `StateMemoResult`
+
+Kind: type.
+
+[Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L46).
+
+```ts
+export type StateMemoResult<T, M> = {
+	readonly value: T | undefined;
+	readonly memo: M;
+	readonly created: boolean;
+};
+```
+
+## Symbol `StateReadOptions`
+
+Kind: type.
+
+[Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L34).
+
+```ts
+export type StateReadOptions = {
+	readonly atEntryId?: EntryId;
+};
+```
+
+Referenced declarations: [`EntryId`](../conversations/record-ids.md#symbol-entryid).
+
+## Symbol `StateUpdater`
+
+Kind: type.
+
+[Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L40).
+
+```ts
+export type StateUpdater<T> = (current: T | undefined) => T | undefined;
+```
+
+## Symbol `StateWriteOptions`
+
+Kind: type.
+
+[Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L37).
+
+```ts
+export type StateWriteOptions = {
+	readonly forkPolicy?: ForkStatePolicy;
+	readonly idempotencyKey?: string;
+};
+```
+
+Referenced declarations: [`ForkStatePolicy`](../conversations/conversation-records.md#symbol-forkstatepolicy).
+
 ## Symbol `SubmissionStateStore`
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L109).
+[Source declaration](../../../../../packages/agent/src/store/conversation-store.ts#L127).
 
 ```ts
 export type SubmissionStateStore = Pick<ConversationStore, "getState" | "putState" | "updateState">;

@@ -1,8 +1,28 @@
 import { fileURLToPath } from "node:url";
 import { socketTempDir } from "../../scripts/test-temp.ts";
 import { defineConfig } from "vitest/config";
+import { buildPhoneWorker } from "./web/phone-worker-build.ts";
 
 export default defineConfig({
+	plugins: [
+		{
+			name: "phone-worker-assets",
+			enforce: "pre",
+			transform(code, id) {
+				if (!id.endsWith("/web/public/phone-worker.js")) return;
+				const digest = "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=";
+				return buildPhoneWorker(
+					code,
+					{
+						"/offline.html": digest,
+						"/assets/start-12345678.js": digest,
+						"/assets/start-12345678.css": digest,
+					},
+					"/tome-icon.png",
+				);
+			},
+		},
+	],
 	resolve: {
 		alias: {
 			"@": fileURLToPath(new URL("./web/src", import.meta.url)),

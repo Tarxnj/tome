@@ -156,6 +156,15 @@ export default {
 	"Stopping host": "جارٍ إيقاف المضيف",
 	Summary: "الملخص",
 	"Switch profile": "تبديل الملف الشخصي",
+	"Add from file": "إضافة من ملف",
+	"Instruction files": "ملفات التعليمات",
+	"Workspace root only": "مجلد مساحة العمل الرئيسي فقط",
+	"Workspace and subfolders": "مساحة العمل والمجلدات الفرعية",
+	"Include parent projects": "تضمين المشاريع الأصلية",
+	"In private chats, also read AGENTS.md from linked parent projects that contain this folder.":
+		"في المحادثات الخاصة، اقرأ أيضًا ملف AGENTS.md من المشاريع الأصلية المرتبطة التي تحتوي على هذا المجلد.",
+	"Use UTF-8 text up to 8 KiB and keep the total within 12,000 characters.":
+		"استخدم نص UTF-8 بحجم يصل إلى 8 KiB وإجمالي لا يتجاوز 12,000 حرف.",
 	"System instructions": "تعليمات النظام",
 	"These permissions apply to every chat in the project.": "تسري هذه الأذونات على كل محادثات المشروع.",
 	"This host gives each chat its own files and terminal. The browser and connected apps are shared.":

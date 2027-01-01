@@ -1,4 +1,4 @@
-import { parsePromptArguments, previewPromptTemplate } from "@tome/agent/prompts";
+import { expandPositionalPrompt, parsePromptArguments, previewPromptTemplate } from "@tome/agent/prompts";
 import { mentionLabel, type ContextMention, type SendMessageInput } from "@tome/shared";
 import { fileMentionRanges, maxFileMentions } from "../coding/file-mentions.js";
 
@@ -8,6 +8,7 @@ export function renderMessagePrompt(
 	text: string,
 	mentions: readonly ContextMention[] = [],
 	extras?: SendMessageInput["templateExtras"],
+	syntax?: "positional",
 ) {
 	const selections = mentions.map((ref) => ({ start: ref.start, text: mentionLabel(ref) }));
 	const input = mentions.length ? text.trim() : text;
@@ -19,5 +20,6 @@ export function renderMessagePrompt(
 		}
 		selections.sort((a, b) => a.start - b.start);
 	}
+	if (syntax === "positional") return { text: expandPositionalPrompt(template, input, selections).text, unused: [] };
 	return previewPromptTemplate(template, parsePromptArguments(input, selections), extras);
 }

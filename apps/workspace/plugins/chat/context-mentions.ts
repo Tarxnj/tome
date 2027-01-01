@@ -1,4 +1,5 @@
 import { Type, type Static } from "typebox";
+import { BoardRegionSchema } from "../notes/board-contract.js";
 import { DocumentLinkSchema, DocumentPassageSchema } from "../notes/document-contract.js";
 
 export const mentionLimit = 6;
@@ -25,6 +26,17 @@ export const ContextMentionsSchema = Type.Array(
 			{ additionalProperties: false },
 		),
 		Type.Object({ ...extension, start }, { additionalProperties: false }),
+		Type.Object(
+			{
+				kind: Type.Literal("Board"),
+				id: DocumentLinkSchema.properties.id,
+				name: DocumentLinkSchema.properties.title,
+				version: DocumentLinkSchema.properties.version,
+				region: BoardRegionSchema,
+				start,
+			},
+			{ additionalProperties: false },
+		),
 		Type.Object(
 			{
 				id: DocumentLinkSchema.properties.id,

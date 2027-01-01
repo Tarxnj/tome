@@ -130,6 +130,7 @@ export const SharingManagementSchema = Type.Object({
 			revoked: Type.Boolean(),
 			members: Type.Number(),
 			sessionLifetimeMs: Type.Number(),
+			otherChat: Type.Optional(Type.Literal(true)),
 		}),
 	),
 	members: Type.Array(

@@ -4,7 +4,7 @@
 
 Source: [`packages/ai/src/model-registry.ts`](../../../packages/ai/src/model-registry.ts).
 
-29 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+30 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -26,6 +26,7 @@ Source: [`packages/ai/src/model-registry.ts`](../../../packages/ai/src/model-reg
 | [`ModelsSimpleStreamOptions`](../declarations/ai/model-registry.md#symbol-modelssimplestreamoptions) | type | type | `ModelsSimpleStreamOptions` |
 | [`MutableModels`](../declarations/ai/model-registry.md#symbol-mutablemodels) | type | interface | `MutableModels` |
 | [`Provider`](../declarations/ai/model-registry.md#symbol-provider) | type | interface | `Provider` |
+| [`ProviderCatalogUpdate`](../declarations/ai/model-registry.md#symbol-providercatalogupdate) | type | interface | `ProviderCatalogUpdate` |
 | [`ProviderMetadata`](../declarations/ai/model-registry.md#symbol-providermetadata) | type | interface | `ProviderMetadata` |
 | [`RefreshModelsContext`](../declarations/ai/model-registry.md#symbol-refreshmodelscontext) | type | interface | `RefreshModelsContext` |
 | [`calculateCost`](../declarations/ai/internal/usage.md#symbol-calculatecost) | runtime | function | `calculateCost` |

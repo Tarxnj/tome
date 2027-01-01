@@ -1,4 +1,4 @@
-// This cache contains public disconnected UI only. Never cache authenticated pages or application data.
+// Keep only the disconnected page and public files identified by this build.
 const shellRevision = "development";
 const shellIntegrity = {};
 const notificationIcon = "/tome-icon.png";
@@ -10,16 +10,27 @@ const shellAssets = new Map([
 	["/offline.js", "text/javascript"],
 	["/tome-icon.png", "image/png"],
 ]);
+const startupAssets = new Map();
+for (const path of Object.keys(shellIntegrity)) {
+	const match = /^\/assets\/[\w.-]+-[\w-]{8,}\.(js|css|woff2?)$/.exec(path);
+	if (match)
+		startupAssets.set(
+			path,
+			{ js: "text/javascript", css: "text/css", woff: "font/woff", woff2: "font/woff2" }[match[1]],
+		);
+}
 const shellRoute = (path) =>
 	/^\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]*$/.test(path) &&
 	!/^\/(?:api|ws|assets|guest|share|pair|owner-login|oauth|auth|app-sign-in-callback|preview)(?:\/|$)/.test(path);
+
+const mediaType = (response) => response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
 
 function publicAsset(path, response) {
 	return (
 		response?.status === 200 &&
 		!response.redirected &&
 		response.headers.get("x-tome-offline") === "1" &&
-		response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() === shellAssets.get(path)
+		mediaType(response) === (shellAssets.get(path) ?? startupAssets.get(path))
 	);
 }
 
@@ -51,6 +62,46 @@ async function cached(path) {
 	return publicAsset(path, response) ? response : undefined;
 }
 
+// The phone has loaded these files once. Reuse the HTTP cache and verify the build hashes
+// before keeping bytes. Leave the reconnect screen usable even when startup files are missing.
+async function warmStartup() {
+	const cache = await caches.open(shellCache);
+	await Promise.allSettled(
+		Array.from(startupAssets, async ([path, type]) => {
+			if (publicAsset(path, await cache.match(path))) return;
+			const response = await fetch(
+				new Request(new URL(path, self.location.origin), {
+					cache: "force-cache",
+					mode: "same-origin",
+					redirect: "error",
+					integrity: shellIntegrity[path],
+				}),
+			);
+			const policy = response.headers
+				.get("cache-control")
+				?.toLowerCase()
+				.split(",")
+				.map((directive) => directive.split("=", 1)[0].trim());
+			if (
+				response.status !== 200 ||
+				response.redirected ||
+				mediaType(response) !== type ||
+				!policy?.includes("public") ||
+				!policy.includes("immutable") ||
+				policy.includes("private") ||
+				policy.includes("no-store")
+			)
+				return;
+			await cache.put(
+				path,
+				new Response(response.body, {
+					headers: { "content-type": type, "x-tome-offline": "1", "x-content-type-options": "nosniff" },
+				}),
+			);
+		}),
+	);
+}
+
 self.addEventListener("install", (event) => {
 	event.waitUntil(
 		(async () => {
@@ -67,7 +118,15 @@ self.addEventListener("install", (event) => {
 
 // Clearing site data can leave the worker active with an empty cache.
 let repairing;
+let warming;
 self.addEventListener("message", (event) => {
+	if (event.data === "cache-startup") {
+		warming ??= warmStartup().finally(() => {
+			warming = undefined;
+		});
+		event.waitUntil(warming);
+		return;
+	}
 	if (event.data !== "check-shell") return;
 	repairing ??= loadShell(true).finally(() => {
 		repairing = undefined;
@@ -92,6 +151,12 @@ self.addEventListener("fetch", (event) => {
 		return;
 	if (shellAssets.has(url.pathname)) {
 		event.respondWith(cached(url.pathname).then((asset) => asset ?? download(url.pathname)));
+	} else if (startupAssets.has(url.pathname) && request.mode !== "navigate" && !request.headers.has("authorization")) {
+		event.respondWith(
+			cached(url.pathname)
+				.catch(() => undefined)
+				.then((asset) => asset ?? fetch(request)),
+		);
 	} else if (request.mode === "navigate" && shellRoute(url.pathname)) {
 		event.respondWith(
 			(async () => {

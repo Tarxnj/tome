@@ -66,7 +66,8 @@ import { sqliteEngineFactory } from "@tome/engine-sqlite/node";
 import { CODEMODE_TOOL_NAME } from "@tome/tools";
 import type { A2aManager } from "../plugins/a2a/server/agent-bridge.js";
 import type { AuthManager } from "../plugins/providers/server/auth-manager.js";
-import type { OpenPreview } from "../plugins/preview/server/output-watcher.js";
+import type { PreviewHost } from "../plugins/preview/server/output-watcher.js";
+import { type RequestPort, agentPorts } from "../plugins/execution/server/agent-ports.js";
 import { type RequestWidget, widgetActions } from "../plugins/attachments/server/widget-actions.js";
 import type { ToolComputer } from "./workers/session-services.js";
 import { initializeHistory } from "../plugins/workspace/server/history-index.js";
@@ -91,7 +92,7 @@ import { lastGuestRequestKey, type MessageOrigin, sendMessage } from "../plugins
 
 type WorkspaceTools = {
 	git: boolean;
-	preview: OpenPreview | undefined;
+	preview: PreviewHost | undefined;
 	disabled: ReadonlySet<Builtin>;
 	builtins: Extension<ToolRegistration>[];
 };
@@ -109,6 +110,7 @@ type SessionBinding =
 /** Connect the workspace database, active sessions and tools to the framework runtime. */
 export class WorkspaceRuntime {
 	readonly #management: Management | undefined;
+	readonly #requestPort: RequestPort;
 	readonly #requestWidget: RequestWidget;
 	readonly #session: SessionBinding | undefined;
 	#workers?: SessionPool<SessionHost>;
@@ -148,7 +150,8 @@ export class WorkspaceRuntime {
 		a2a: A2aManager;
 		events: EventHub;
 		maxSubagentDepth?: number;
-		preview?: OpenPreview;
+		preview?: PreviewHost;
+		requestPort?: RequestPort;
 		requestWidget?: RequestWidget;
 		git?: boolean;
 		memory?: boolean;
@@ -158,6 +161,7 @@ export class WorkspaceRuntime {
 	}) {
 		this.#session = options.session;
 		this.#management = options.management;
+		this.#requestPort = options.requestPort ?? agentPorts(options.db);
 		this.#requestWidget = options.requestWidget ?? widgetActions(options.db).request;
 		this.#workspaceGuide = options.workspaceGuide;
 		this.#maxSubagentDepth = options.maxSubagentDepth ?? 3;
@@ -173,7 +177,7 @@ export class WorkspaceRuntime {
 		this.#environments = createWorkspaceEnvironments(this.#db, {
 			store: () => this.store,
 			machinesEnabled: () => !this.#tools.disabled.has("machines"),
-			previewEnabled: () => !!this.#tools.preview,
+			settleWrite: () => this.#tools.preview?.settleWrite,
 		});
 		this.#selectTools = createToolSelector({
 			db: this.#db,
@@ -306,7 +310,7 @@ export class WorkspaceRuntime {
 
 	updateTools(
 		git: boolean,
-		preview: OpenPreview | undefined,
+		preview: PreviewHost | undefined,
 		skills: boolean,
 		save: () => void,
 		documents = !this.#tools.disabled.has("documents"),
@@ -328,8 +332,8 @@ export class WorkspaceRuntime {
 				host.settings.git = git;
 				host.settings.disabledExtensions = [...disabled];
 				host.settings.preview = !!preview;
-				if (preview) host.openPreview = preview;
-				else delete host.openPreview;
+				if (preview) host.preview = preview;
+				else delete host.preview;
 			});
 		publish();
 		return true;
@@ -482,7 +486,8 @@ export class WorkspaceRuntime {
 					},
 					apps: this.#mcp,
 					...(this.#management && { management: this.#management }),
-					...(this.#tools.preview !== undefined && { openPreview: this.#tools.preview }),
+					...(this.#tools.preview !== undefined && { preview: this.#tools.preview }),
+					requestPort: this.#requestPort,
 					requestWidget: this.#requestWidget,
 					renew: async (provider, signal) => {
 						await this.#auth.models.getAuth(provider, { ...(signal !== undefined && { signal }) });
@@ -622,7 +627,7 @@ export class WorkspaceRuntime {
 		return this.#environments.remoteWorkspace(agent, chatId);
 	}
 
-	#buildTools(git: boolean, preview: OpenPreview | undefined, disabled: ReadonlySet<Builtin>): WorkspaceTools {
+	#buildTools(git: boolean, preview: PreviewHost | undefined, disabled: ReadonlySet<Builtin>): WorkspaceTools {
 		const builtins = builtinExtensions(
 			{
 				a2a: this.#a2a,
@@ -649,7 +654,8 @@ export class WorkspaceRuntime {
 				events: this.#events,
 				git,
 				memory: this.#memory,
-				...(preview && { preview: { events: this.#events, open: preview } }),
+				...(preview && { preview: { events: this.#events, open: preview.open } }),
+				requestPort: this.#requestPort,
 				requestWidget: this.#requestWidget,
 				launchSubagent: this.#subagents.launch.bind(this.#subagents),
 				registerSavedTool: (tool, write) =>
@@ -708,7 +714,7 @@ export class WorkspaceRuntime {
 
 	#chat(): ChannelHost {
 		return {
-			extensions: () => this.#hostExtensions,
+			extensions: () => this.#registry.snapshot().installed(),
 			workspace: this,
 			db: this.#db,
 			auth: this.#auth,
@@ -869,11 +875,15 @@ export class WorkspaceRuntime {
 		if (fresh) this.#events.emit({ type: "channel.updated", channel: fresh });
 	}
 
-	async deleteChannel(channelId: string): Promise<boolean> {
+	async deleteChannel(channelId: string, authorizeIdle?: (tx: SqliteExecutor) => Promise<void>): Promise<boolean> {
 		const existing = await this.#db.getChannel(channelId);
-		await this.stopChannel(channelId);
-		await this.#db.approvals.cancelForChannel(channelId);
-		const deleted = await removeWithTerminals(this.#db, { channelId }, () => this.#db.deleteChannel(channelId));
+		if (!authorizeIdle) {
+			await this.stopChannel(channelId);
+			await this.#db.approvals.cancelForChannel(channelId);
+		}
+		const deleted = await removeWithTerminals(this.#db, { channelId }, () =>
+			this.#db.deleteChannel(channelId, authorizeIdle),
+		);
 		if (deleted) {
 			if (existing) this.#streams.forget(existing.runtimeConversationId);
 			this.#streams.active.delete(channelId);

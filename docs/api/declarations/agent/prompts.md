@@ -57,11 +57,24 @@ Private members are omitted. Public and protected declarations retain their Type
 | `parameter` | [Source](../../../../packages/agent/src/prompts.ts#L14) |
 | `constructor` | [Source](../../../../packages/agent/src/prompts.ts#L15) |
 
+## Symbol `Selection`
+
+Kind: type.
+
+[Source declaration](../../../../packages/agent/src/prompts.ts#L27).
+
+```ts
+type Selection = {
+	readonly start: number;
+	readonly text: string;
+};
+```
+
 ## Symbol `UnusedPromptArgument`
 
 Kind: type.
 
-[Source declaration](../../../../packages/agent/src/prompts.ts#L113).
+[Source declaration](../../../../packages/agent/src/prompts.ts#L191).
 
 ```ts
 export type UnusedPromptArgument = {
@@ -75,26 +88,38 @@ export type UnusedPromptArgument = {
 };
 ```
 
+## Symbol `expandPositionalPrompt`
+
+Kind: function.
+
+[Source declaration](../../../../packages/agent/src/prompts.ts#L134).
+
+```ts
+export declare function expandPositionalPrompt(template: string, input: string, literals?: readonly Selection[]): {
+	text: string;
+	positions: number[];
+};
+```
+
+Referenced declarations: [`Selection`](prompts.md#symbol-selection).
+
 ## Symbol `parsePromptArguments`
 
 Kind: function.
 
-[Source declaration](../../../../packages/agent/src/prompts.ts#L31).
+[Source declaration](../../../../packages/agent/src/prompts.ts#L104).
 
 ```ts
-export declare function parsePromptArguments(input: string, literals?: readonly {
-	readonly start: number;
-	readonly text: string;
-}[]): PromptArguments;
+export declare function parsePromptArguments(input: string, literals?: readonly Selection[]): PromptArguments;
 ```
 
-Referenced declarations: [`PromptArguments`](prompts.md#symbol-promptarguments).
+Referenced declarations: [`PromptArguments`](prompts.md#symbol-promptarguments), [`Selection`](prompts.md#symbol-selection).
 
 ## Symbol `previewPromptTemplate`
 
 Kind: function.
 
-[Source declaration](../../../../packages/agent/src/prompts.ts#L118).
+[Source declaration](../../../../packages/agent/src/prompts.ts#L196).
 
 ```ts
 export declare function previewPromptTemplate(template: string, input: string | PromptArguments, extras?: "omit" | "include"): {
@@ -109,7 +134,7 @@ Referenced declarations: [`PromptArguments`](prompts.md#symbol-promptarguments),
 
 Kind: function.
 
-[Source declaration](../../../../packages/agent/src/prompts.ts#L109).
+[Source declaration](../../../../packages/agent/src/prompts.ts#L187).
 
 ```ts
 export declare function renderPromptTemplate(template: string, input: string | PromptArguments): string;

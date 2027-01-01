@@ -22,7 +22,10 @@ function roleNames(input: readonly string[] = []): string[] {
 }
 
 /** Resolve a role graph once. Unknown roles never authorize an operation. */
-export function rolePolicy(definitions: readonly RoleDefinition[]) {
+export function rolePolicy(
+	definitions: readonly RoleDefinition[],
+	options?: { readonly inheritance: "nearest"; readonly priorityRoles?: readonly string[] },
+) {
 	const roles = new Map<string, Required<RoleDefinition>>();
 	const resolved = new Map<string, ReadonlySet<string>>();
 	const none = new Set<string>();
@@ -39,7 +42,10 @@ export function rolePolicy(definitions: readonly RoleDefinition[]) {
 		}
 		resolved.set(role.id, permissions);
 	}
+	const priorityRoles = Object.freeze(roleNames(options?.priorityRoles));
+	for (const id of priorityRoles) if (!roles.has(id)) throw new Error("Unknown priority role.");
 	return {
+		...(options && { inheritance: options.inheritance, priorityRoles }),
 		has: (id: string) => roles.has(id),
 		allows: (id: string, permission: string) => permissionsFor(id).has(permission),
 		permissions: (id: string): readonly string[] => [...permissionsFor(id)],
@@ -97,6 +103,28 @@ export interface RoleRequest {
 	readonly permissionLimit?: readonly string[];
 }
 
+function closestGrants(policy: RolePolicy, path: Set<string>, grants: RoleAssignment[]): RoleAssignment[] {
+	const levels = new Map<string, RoleAssignment[]>();
+	for (const grant of grants) {
+		const level = levels.get(grant.resource) ?? [];
+		level.push(grant);
+		levels.set(grant.resource, level);
+	}
+	const seen = new Set<string>();
+	let groups: RoleAssignment[] = [];
+	const grantsAccess = (item: RoleAssignment) => item.kind === "role" && policy.permissions(item.role).length > 0;
+	for (const id of path) {
+		const level = levels.get(id);
+		if (!level) continue;
+		const personal = level.filter((item) => item.subject.kind === "member");
+		if (personal.length) return personal.some(grantsAccess) ? [...personal, ...groups] : personal;
+		if (groups.length) continue;
+		groups = level.filter((item) => !seen.has(item.subject.id) && grantsAccess(item));
+		for (const item of level) seen.add(item.subject.id);
+	}
+	return groups;
+}
+
 /** Evaluate current assignments. Missing parents, cycles and blocks fail closed. */
 export function resolveRoles(options: RoleRequest) {
 	return explainRoles(options).access;
@@ -113,16 +141,21 @@ export function explainRoles(options: RoleRequest) {
 		resources.set(item.id, item);
 	}
 	const path = new Set<string>();
+	const priority = options.policy.priorityRoles;
+	let privateStart: number | undefined;
 	let current: string | undefined = options.resource;
 	while (current !== undefined) {
 		if (path.has(current)) return denied;
 		const resource = resources.get(current);
 		if (!resource) return denied;
 		path.add(current);
-		if (resource.private) break;
+		if (resource.private) {
+			if (!priority?.length) break;
+			privateStart ??= path.size;
+		}
 		current = resource.parent;
 	}
-	const matched = options.assignments.filter(
+	const applicable = options.assignments.filter(
 		(assignment) =>
 			assignment.workspace === options.workspace &&
 			path.has(assignment.resource) &&
@@ -130,7 +163,14 @@ export function explainRoles(options: RoleRequest) {
 				? assignment.subject.id === options.member
 				: assignment.subject.kind === "group" && options.groups?.includes(assignment.subject.id)),
 	);
+	const priorityGrants = priority?.length
+		? applicable.filter((grant) => grant.kind === "role" && priority.includes(grant.role))
+		: [];
+	const visible = privateStart && !priorityGrants.length ? new Set([...path].slice(0, privateStart)) : path;
+	let matched = visible === path ? applicable : applicable.filter((grant) => visible.has(grant.resource));
 	if (matched.some((assignment) => assignment.kind === "block")) return { access: denied.access, matched };
+	if (priorityGrants.length) matched = priorityGrants;
+	else if (options.policy.inheritance === "nearest") matched = closestGrants(options.policy, visible, matched);
 	const roles = new Set<string>();
 	const permissions = new Set<string>();
 	const sources = new Set<string>();

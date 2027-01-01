@@ -20,10 +20,15 @@ export default {
 	"Comment on old line {line}": "Commenter l’ancienne ligne {line}",
 	"Comment on new line {line}": "Commenter la nouvelle ligne {line}",
 	Compare: "Comparer",
+	"Compare with working tree": "Comparer à la copie de travail",
+	"The base stays pinned. Refresh to include the latest edits and new files.":
+		"La base reste fixe. Actualisez pour inclure les dernières modifications et les nouveaux fichiers.",
+	"No changes since this revision.": "Aucune modification depuis cette révision.",
 	"Compare revisions": "Comparer les révisions",
 	"Compare resolves both revisions to commits. The selected commits stay pinned when branches move.":
 		"La comparaison fixe les deux commits. Ils restent sélectionnés lorsque les branches évoluent.",
 	"Compared files": "Fichiers comparés",
+	"Earlier comment": "Commentaire précédent",
 	"Suggested location": "Emplacement suggéré",
 	"Choose a matching location": "Choisissez un emplacement correspondant",
 	"Move thread": "Déplacer la discussion",
@@ -113,6 +118,11 @@ export default {
 	"Files and terminal": "Fichiers et terminal",
 	"Editing requires file access. A terminal can reach anything the SSH account can access.":
 		"La modification nécessite un accès aux fichiers. Le terminal a les mêmes accès que le compte SSH.",
+	"No longer connected": "Déconnecté",
+	"Limit by person or device": "Limiter par personne ou appareil",
+	"Only this computer and your selections can use this action. Project and administrator rules still apply.":
+		"Cette action est réservée à cet ordinateur et à votre sélection. Les règles du projet et d’administration restent en vigueur.",
+	"Manage these SSH permissions on the host.": "Gérez ces autorisations SSH sur l’hôte.",
 	"Administrators only": "Administrateurs uniquement",
 	"Save SSH access": "Enregistrer les accès SSH",
 	"Copy patch": "Copier le correctif",
@@ -202,6 +212,14 @@ export default {
 	"Reading diff…": "Lecture des différences…",
 	"Reading Git status…": "Lecture de l’état de Git…",
 	"Rebase and fast-forward": "Rebasage et avance rapide",
+	"Select range": "Sélectionner une plage",
+	"Include earlier commits": "Inclure les commits antérieurs",
+	"Choose one change or both ends of a range.": "Sélectionnez un changement ou les deux extrémités d’une plage.",
+	"Working tree": "Arbre de travail",
+	"Use revision names to compare older commits.":
+		"Utilisez les noms de révision pour comparer des commits plus anciens.",
+	"Compare range": "Comparer la plage",
+	"Since {branch}": "Depuis {branch}",
 	"Recent commits": "Commits récents",
 	"Reconnecting to browser…": "Reconnexion au navigateur…",
 	"Refresh repository": "Actualiser le dépôt",

@@ -1,9 +1,7 @@
 import { workspaceControl } from "@/extensions/workspace-context";
 import { useLabels, useLanguage } from "@/lib/language";
-import { isRecord } from "@tome/kit/json";
 import { Menu } from "@base-ui/react/menu";
 import { channelPath, channelSettingsPath } from "../../../web/src/lib/workspace-routes";
-import { readPreference, writePreference } from "@/lib/device-preferences";
 import type { Agent, ChannelSummary, DiscussionSummary } from "@tome/shared";
 import { type ReactNode, type Ref, useMemo, useState, useLayoutEffect, useRef } from "react";
 import { Button, Modal } from "@/components/ui/primitives";
@@ -42,6 +40,7 @@ export function ThreadList({
 	pathname,
 	navigate,
 	onTogglePinChannel,
+	onToggleArchive,
 	onDeleteChannel,
 }: {
 	drawer: boolean;
@@ -51,6 +50,7 @@ export function ThreadList({
 	pathname: string;
 	navigate: (path: string) => void;
 	onTogglePinChannel: (chat: ChannelSummary) => void;
+	onToggleArchive: (chat: ChannelSummary) => void;
 	onDeleteChannel: (id: string) => void;
 }) {
 	const language = useLanguage();
@@ -62,24 +62,6 @@ export function ThreadList({
 	const actionMenu = drawer || window.matchMedia("(any-pointer: coarse), (hover: none)").matches;
 	const selected =
 		target && (actionMenu || target.action === "delete") ? channels.find((ch) => ch.id === target.id) : undefined;
-	const [archived, setArchived] = useState<Record<string, string>>(() => {
-		try {
-			const saved: unknown = JSON.parse(readPreference("tome.archived") ?? "{}");
-			if (!isRecord(saved)) return {};
-			return Object.fromEntries(
-				Object.entries(saved).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
-			);
-		} catch {
-			return {};
-		}
-	});
-	function toggleArchive(ch: ChannelSummary) {
-		const next = { ...archived };
-		if (next[ch.id] === ch.updatedAt) delete next[ch.id];
-		else next[ch.id] = ch.updatedAt;
-		setArchived(next);
-		writePreference("tome.archived", JSON.stringify(next));
-	}
 
 	const groups = useMemo(() => {
 		const waiting: ChannelSummary[] = [];
@@ -94,7 +76,7 @@ export function ThreadList({
 			if (tree.children.has(channel.id)) continue;
 			if (channel.waitingApproval || tree.waiting.has(channel.id)) waiting.push(channel);
 			else if (channel.busy || tree.working.has(channel.id)) working.push(channel);
-			else if (archived[channel.id] === channel.updatedAt) done.push(channel);
+			else if (channel.archived) done.push(channel);
 			else if (channel.pinned) pinned.push(channel);
 			else if (discussions && Object.hasOwn(discussions, channel.id)) shared.push(channel);
 			else if (!project && channel.agentId !== personalId) projects.push(channel);
@@ -112,12 +94,12 @@ export function ThreadList({
 			},
 			{ label: "Archived", items: done },
 		] as const;
-	}, [channels, discussions, project, archived, tree, personalId]);
+	}, [channels, discussions, project, tree, personalId]);
 
 	function actions(ch: ChannelSummary) {
 		const busy = ch.busy || tree.working.has(ch.id) || ch.waitingApproval || tree.waiting.has(ch.id);
 		const pinned = ch.pinned ? t("Unpin conversation") : t("Pin conversation");
-		const archive = archived[ch.id] === ch.updatedAt ? t("Restore thread") : t("Archive thread");
+		const archive = ch.archived ? t("Restore thread") : t("Archive thread");
 		function item(label: string, icon: IconSvgElement, run: () => void, danger = false) {
 			const content = (
 				<>
@@ -156,7 +138,7 @@ export function ThreadList({
 				actions={{
 					settings: item(t("Chat settings"), Settings01Icon, () => navigate(channelSettingsPath(ch.id))),
 					pin: item(pinned, PinIcon, () => onTogglePinChannel(ch)),
-					archive: !busy && item(archive, Archive01Icon, () => toggleArchive(ch)),
+					archive: !busy && item(archive, Archive01Icon, () => onToggleArchive(ch)),
 					remove: item(
 						t("Delete conversation"),
 						Delete02Icon,

@@ -16,6 +16,7 @@ export function documentReader(storage: DocumentStorage): DocumentReader {
 		snapshot: storage.snapshot.bind(storage),
 		scan: storage.scan.bind(storage),
 		...(storage.scanPage && { scanPage: storage.scanPage.bind(storage) }),
+		...(storage.selectionVersion && { selectionVersion: storage.selectionVersion }),
 		...(storage.selectPage && { selectPage: storage.selectPage.bind(storage) }),
 	};
 }

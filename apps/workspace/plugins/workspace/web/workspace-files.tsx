@@ -11,6 +11,7 @@ import { FileEditor } from "./file-editor";
 import { api } from "@/lib/workspace-api";
 import { formatBytes } from "@/lib/display-format";
 import { CopyButton } from "@/components/copy-button";
+import { FilePages } from "@/components/file-pages";
 import { Button } from "@/components/ui/primitives";
 
 const FilePreview = lazy(() => import("../../attachments/web/file-preview"));
@@ -89,31 +90,8 @@ export function WorkspaceFilesPane({ agentId, channelId }: { agentId: string; ch
 				</Button>
 			</div>
 
-			{!selectedFile && (page > 1 || (pages ?? 1) > 1) && (
-				<div className="flex flex-wrap items-center justify-between gap-1 border-b border-border px-2 py-1 text-xs">
-					<Button
-						size="sm"
-						variant="ghost"
-						className="px-1.5 max-md:min-h-11"
-						disabled={page === 1}
-						onClick={() => files?.go({ folder: dirPath, page: page - 1 })}
-					>
-						{t("Previous page")}
-					</Button>
-					<span role="status" className="text-muted-foreground">
-						{t("Page {page}", { page })}
-						{pages && ` / ${pages}`}
-					</span>
-					<Button
-						size="sm"
-						variant="ghost"
-						className="px-1.5 max-md:min-h-11"
-						disabled={!pages || page >= pages}
-						onClick={() => files?.go({ folder: dirPath, page: page + 1 })}
-					>
-						{t("Next page")}
-					</Button>
-				</div>
+			{!selectedFile && (
+				<FilePages page={page} pages={pages} go={(next) => files?.go({ folder: dirPath, page: next })} />
 			)}
 			{selectedFile ? (
 				<div className="flex min-h-0 flex-1 flex-col">

@@ -4,7 +4,7 @@
 
 Source: [`packages/kit/src/objects/index.ts`](../../../packages/kit/src/objects/index.ts).
 
-59 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+61 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -43,11 +43,13 @@ Source: [`packages/kit/src/objects/index.ts`](../../../packages/kit/src/objects/
 | [`ObjectSocketOptions`](../declarations/kit/objects/socket.md#symbol-objectsocketoptions) | type | interface | `ObjectSocketOptions` |
 | [`ObjectUnavailable`](../declarations/kit/objects/service.md#symbol-objectunavailable) | runtime, type | class | `ObjectUnavailable` |
 | [`ObjectUpgrade`](../declarations/kit/objects/history.md#symbol-objectupgrade) | type | type | `ObjectUpgrade` |
+| [`ObjectUpgradeReview`](../declarations/kit/objects/history.md#symbol-objectupgradereview) | type | interface | `ObjectUpgradeReview` |
 | [`ObjectView`](../declarations/kit/objects/client.md#symbol-objectview) | type | interface | `ObjectView` |
 | [`ObjectVisitor`](../declarations/kit/objects/host.md#symbol-objectvisitor) | type | type | `ObjectVisitor` |
 | [`OpenConnection`](../declarations/kit/objects/reconnect.md#symbol-openconnection) | type | type | `OpenConnection` |
 | [`PresenceOptions`](../declarations/kit/objects/presence.md#symbol-presenceoptions) | type | interface | `PresenceOptions` |
 | [`PresenceValue`](../declarations/kit/objects/presence.md#symbol-presencevalue) | type | type | `PresenceValue` |
+| [`RequiredConversion`](../declarations/kit/objects/history.md#symbol-requiredconversion) | type | type | `RequiredConversion` |
 | [`SqliteObjectHandlers`](../declarations/kit/objects/sqlite.md#symbol-sqliteobjecthandlers) | type | interface | `SqliteObjectHandlers` |
 | [`SqliteObjectService`](../declarations/kit/objects/sqlite.md#symbol-sqliteobjectservice) | type | interface | `SqliteObjectService` |
 | [`SuspendObject`](../declarations/kit/objects/service.md#symbol-suspendobject) | type | type | `SuspendObject` |

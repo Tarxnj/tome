@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { API } from "typescript/unstable/sync";
+import { API } from "typescript/sync";
 import { importedPackage, moduleDependencies, workspaceRuntimeViolation } from "./module-dependencies.ts";
 import { levelTwoSection, markdownFiles, verifyMarkdown } from "./markdown.mjs";
 
@@ -135,9 +135,9 @@ function checkImports(label, owner, source) {
 
 const api = new API({ cwd: root });
 try {
-	const snapshot = api.updateSnapshot({ openProjects: [...projects.values()] });
+	const snapshot = api.createSnapshot({ openProjects: [...projects.values()] });
 	for (const [name, config] of projects) {
-		const { program } = snapshot.getProject(config);
+		const { program } = snapshot.getConfiguredProject(config);
 		for (const file of program.getSourceFileNames()) {
 			const label = path.relative(root, file).split(path.sep).join("/");
 			if (name === "framework" ? !/^packages\/[^/]+\/src\//.test(label) : !label.startsWith("apps/workspace/"))

@@ -95,7 +95,6 @@ export function builtinExtensions(host: ExtensionHost, disabled: ReadonlySet<Bui
 								host.db,
 								onMachine(host.db, agent, ctx.machine),
 								ctx.channelId,
-								"",
 								input.env,
 							);
 						},

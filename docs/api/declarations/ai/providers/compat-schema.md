@@ -176,11 +176,11 @@ declare const CompatSchemasByApi: {
 		requiresThinkingAsText: Type.TOptional<Type.TBoolean>;
 		requiresReasoningContentOnAssistantMessages: Type.TOptional<Type.TBoolean>;
 		thinkingFormat: Type.TOptional<Type.TUnion<[Type.TLiteral<"openai">, Type.TLiteral<"openrouter">, Type.TLiteral<"deepseek">, Type.TLiteral<"ant-ling">, Type.TLiteral<"together">, Type.TLiteral<"baseten">, Type.TLiteral<"zai">, Type.TLiteral<"qwen">, Type.TLiteral<"chat-template">, Type.TLiteral<"qwen-chat-template">, Type.TLiteral<"string-thinking">]>>;
-		chatTemplateKwargs: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean, Type.TNull, Type.TObject<{
+		chatTemplateKwargs: Type.TOptional<Type.TRecord<"^[\\s\\S]*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean, Type.TNull, Type.TObject<{
 			$var: Type.TUnion<[Type.TLiteral<"thinking.enabled">, Type.TLiteral<"thinking.effort">, Type.TLiteral<"thinking.budget">]>;
 			omitWhenOff: Type.TOptional<Type.TBoolean>;
 		}>]>>>;
-		chatTemplateArgs: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean, Type.TNull, Type.TObject<{
+		chatTemplateArgs: Type.TOptional<Type.TRecord<"^[\\s\\S]*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean, Type.TNull, Type.TObject<{
 			$var: Type.TUnion<[Type.TLiteral<"thinking.enabled">, Type.TLiteral<"thinking.effort">, Type.TLiteral<"thinking.budget">]>;
 			omitWhenOff: Type.TOptional<Type.TBoolean>;
 		}>]>>>;
@@ -426,11 +426,11 @@ declare const OpenAICompletionsCompatSchema: Type.TObject<{
 	requiresThinkingAsText: Type.TOptional<Type.TBoolean>;
 	requiresReasoningContentOnAssistantMessages: Type.TOptional<Type.TBoolean>;
 	thinkingFormat: Type.TOptional<Type.TUnion<[Type.TLiteral<"openai">, Type.TLiteral<"openrouter">, Type.TLiteral<"deepseek">, Type.TLiteral<"ant-ling">, Type.TLiteral<"together">, Type.TLiteral<"baseten">, Type.TLiteral<"zai">, Type.TLiteral<"qwen">, Type.TLiteral<"chat-template">, Type.TLiteral<"qwen-chat-template">, Type.TLiteral<"string-thinking">]>>;
-	chatTemplateKwargs: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean, Type.TNull, Type.TObject<{
+	chatTemplateKwargs: Type.TOptional<Type.TRecord<"^[\\s\\S]*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean, Type.TNull, Type.TObject<{
 		$var: Type.TUnion<[Type.TLiteral<"thinking.enabled">, Type.TLiteral<"thinking.effort">, Type.TLiteral<"thinking.budget">]>;
 		omitWhenOff: Type.TOptional<Type.TBoolean>;
 	}>]>>>;
-	chatTemplateArgs: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean, Type.TNull, Type.TObject<{
+	chatTemplateArgs: Type.TOptional<Type.TRecord<"^[\\s\\S]*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean, Type.TNull, Type.TObject<{
 		$var: Type.TUnion<[Type.TLiteral<"thinking.enabled">, Type.TLiteral<"thinking.effort">, Type.TLiteral<"thinking.budget">]>;
 		omitWhenOff: Type.TOptional<Type.TBoolean>;
 	}>]>>>;
@@ -616,11 +616,11 @@ declare const ProviderCompatSchema: Type.TObject<{
 	requiresThinkingAsText: Type.TOptional<Type.TBoolean>;
 	requiresReasoningContentOnAssistantMessages: Type.TOptional<Type.TBoolean>;
 	thinkingFormat: Type.TOptional<Type.TUnion<[Type.TLiteral<"openai">, Type.TLiteral<"openrouter">, Type.TLiteral<"deepseek">, Type.TLiteral<"ant-ling">, Type.TLiteral<"together">, Type.TLiteral<"baseten">, Type.TLiteral<"zai">, Type.TLiteral<"qwen">, Type.TLiteral<"chat-template">, Type.TLiteral<"qwen-chat-template">, Type.TLiteral<"string-thinking">]>>;
-	chatTemplateKwargs: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean, Type.TNull, Type.TObject<{
+	chatTemplateKwargs: Type.TOptional<Type.TRecord<"^[\\s\\S]*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean, Type.TNull, Type.TObject<{
 		$var: Type.TUnion<[Type.TLiteral<"thinking.enabled">, Type.TLiteral<"thinking.effort">, Type.TLiteral<"thinking.budget">]>;
 		omitWhenOff: Type.TOptional<Type.TBoolean>;
 	}>]>>>;
-	chatTemplateArgs: Type.TOptional<Type.TRecord<"^.*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean, Type.TNull, Type.TObject<{
+	chatTemplateArgs: Type.TOptional<Type.TRecord<"^[\\s\\S]*$", Type.TUnion<[Type.TString, Type.TNumber, Type.TBoolean, Type.TNull, Type.TObject<{
 		$var: Type.TUnion<[Type.TLiteral<"thinking.enabled">, Type.TLiteral<"thinking.effort">, Type.TLiteral<"thinking.budget">]>;
 		omitWhenOff: Type.TOptional<Type.TBoolean>;
 	}>]>>>;

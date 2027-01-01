@@ -1,3 +1,4 @@
+import { pairingPage } from "../../plugins/devices/server/pairing-page.js";
 import { WorkspaceOwners } from "../../plugins/devices/server/owners.js";
 import { findOnPath } from "../executables.js";
 import type { temporaryPhoneTunnel } from "../../plugins/devices/server/phone-tunnel.js";
@@ -312,7 +313,7 @@ async function startWorkspace(options: CreateServerOptions, owner?: OwnerMount):
 			...(options.maxSubagentDepth !== undefined && { maxSubagentDepth: options.maxSubagentDepth }),
 			memory: apps.usesBuiltin("agents") && !isolate,
 			git: apps.usesBuiltin("git") && apps.usesBuiltin("projects"),
-			...(apps.usesBuiltin("computer") && apps.usesBuiltin("preview") && { preview: previews.open }),
+			...(apps.usesBuiltin("computer") && apps.usesBuiltin("preview") && { preview: previews }),
 			...(sessionWorkers && {
 				session: {
 					kind: "host",
@@ -359,7 +360,7 @@ async function startWorkspace(options: CreateServerOptions, owner?: OwnerMount):
 		const webDistDir = options.webDistDir === undefined ? resolve(process.cwd(), "web/dist") : options.webDistDir;
 
 		if (!owner && !options.temporaryPhoneEmail) {
-			owners = new WorkspaceOwners(liveDb.sqlite, dataDir, {
+			owners = new WorkspaceOwners(liveDb.sqlite, dataDir, () => phone, {
 				webDistDir,
 				isolateWorkspaces: isolate,
 				...(options.maxSubagentDepth !== undefined && { maxSubagentDepth: options.maxSubagentDepth }),
@@ -570,7 +571,10 @@ async function startWorkspace(options: CreateServerOptions, owner?: OwnerMount):
 					sendJson(res, 200, tunnel.settings);
 				} else if (path === "/api/devices/pair" && method === "POST") {
 					if (!phone || !phoneReady()) throw new HttpError(409, "Phone access is not configured.");
-					sendJson(res, 201, await phone.issueCode());
+					const mode = url.searchParams.get("method") ?? "code";
+					if (mode !== "link" && mode !== "code") throw new HttpError(400, "Choose a pairing code or link.");
+					if (mode === "link" && !owners) throw new HttpError(403, "Use a private connection for a device link.");
+					sendJson(res, 201, await phone.issuePass(mode === "link"), { "cache-control": "no-store" });
 				} else if (path === "/api/devices/pair" && method === "DELETE") {
 					await cancelPairing(liveDb.sqlite, url.searchParams.get("expiresAt"));
 					sendJson(res, 200, { ok: true });
@@ -889,6 +893,10 @@ async function startWorkspace(options: CreateServerOptions, owner?: OwnerMount):
 						}
 					}
 					if (online.owns(path)) throw new HttpError(404, "Guest link unavailable.");
+					if (owners && path === "/pair-device" && req.method === "GET") {
+						pairingPage(res, "link");
+						return;
+					}
 					if (
 						privateSharing() &&
 						(await serveGuestRequest({ req, res, url, method: req.method ?? "GET" }, access.origin))

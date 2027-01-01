@@ -53,6 +53,7 @@ export const RestoreRequestSchema = Type.Union([
 		{
 			action: Type.Literal("restore"),
 			...source,
+			resetSignIns: Type.Optional(Type.Boolean()),
 			receipt,
 			parent: path,
 			sourceStopped: Type.Literal(true),
@@ -95,7 +96,6 @@ const webdavDestination = Type.Object(
 	{ additionalProperties: false },
 );
 export const RemoteBackupDestinationSchema = Type.Union([sshDestination, webdavDestination]);
-export type RemoteBackupDestination = Static<typeof RemoteBackupDestinationSchema>;
 export const RemoteBackupConnectionSchema = Type.Union([
 	Type.Object({ destination: sshDestination }, { additionalProperties: false }),
 	Type.Object(

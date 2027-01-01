@@ -4,7 +4,13 @@ import { DEFAULT_AGENT_ID } from "../../../src/storage/database.js";
 import { assertSafeWorkspaceDir } from "../../../src/security.js";
 import { removeWithTerminals } from "../../execution/server/terminals.js";
 import { readMemory, saveMemory } from "./memory.js";
-import { CreateProfileSchema, AgentMemorySchema, ToolChangesSchema, UpdateAgentSchema } from "@tome/shared";
+import {
+	hasInstructionParent,
+	CreateProfileSchema,
+	AgentMemorySchema,
+	ToolChangesSchema,
+	UpdateAgentSchema,
+} from "@tome/shared";
 export const agentsApp: AppExtension = {
 	name: "agents",
 	start({ db, runtime, computer, events }) {
@@ -77,6 +83,13 @@ export const agentsApp: AppExtension = {
 									error instanceof Error ? error.message : "Invalid workspace directory.",
 								);
 							}
+						}
+						if (patch.instructionFiles === "parents") {
+							const current = await db.getAgent(agentId);
+							if (!current) throw new HttpError(404, "Agent not found.");
+							const parent = current.defaults && (await db.getAgent(current.defaults.parentId));
+							if (db.isolateWorkspaces || !hasInstructionParent(current, parent, patch.workspaceDir))
+								throw new HttpError(400, "Choose a local project inside its linked parent folder.");
 						}
 						const updated = await db.updateAgent(agentId, patch);
 						if (!updated) throw new HttpError(404, "Agent not found.");

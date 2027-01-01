@@ -163,6 +163,15 @@ export default {
 	"Stopping host": "Arrêt de l’hôte",
 	Summary: "Résumé",
 	"Switch profile": "Changer de profil",
+	"Add from file": "Ajouter depuis un fichier",
+	"Instruction files": "Fichiers de consignes",
+	"Workspace root only": "Dossier racine uniquement",
+	"Workspace and subfolders": "Espace de travail et sous-dossiers",
+	"Include parent projects": "Inclure les projets parents",
+	"In private chats, also read AGENTS.md from linked parent projects that contain this folder.":
+		"Dans les chats privés, lire aussi AGENTS.md dans les projets parents liés qui contiennent ce dossier.",
+	"Use UTF-8 text up to 8 KiB and keep the total within 12,000 characters.":
+		"Utilisez un texte UTF-8 de 8 Kio maximum et limitez le total à 12 000 caractères.",
 	"System instructions": "Consignes système",
 	"These permissions apply to every chat in the project.":
 		"Ces autorisations s’appliquent à toutes les discussions du projet.",

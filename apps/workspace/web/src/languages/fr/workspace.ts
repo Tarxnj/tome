@@ -9,6 +9,9 @@ export default {
 	"Replace {file}?": "Remplacer {file} ?",
 	"Install {file}?": "Installer {file} ?",
 	"Try {number}": "Tentative {number}",
+	"Resume guide": "Reprendre le guide",
+	"Guide changes are saved on this device only.":
+		"Les modifications du guide ne sont enregistrées que sur cet appareil.",
 	"Guided session": "Séance guidée",
 	"End guide": "Quitter le guide",
 	"Finish guide": "Terminer le guide",
@@ -98,7 +101,7 @@ export default {
 	Conversations: "Discussions",
 	Copied: "Copié",
 	Copy: "Copier",
-	"Could not change the pin.": "Impossible de modifier l’épinglage.",
+	"Could not update this chat.": "Impossible de mettre à jour cette discussion.",
 	"Could not copy": "Échec de la copie",
 	"Could not create the chat.": "Impossible de créer la discussion.",
 	"Could not delete the chat.": "Impossible de supprimer la discussion.",

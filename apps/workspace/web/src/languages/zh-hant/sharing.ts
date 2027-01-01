@@ -31,6 +31,7 @@ export default {
 	"Includes existing and future discussions in this scope. Private chat history and host controls stay separate.":
 		"包括此範圍內現有和未來的討論。私密對話記錄和主機控制權限單獨管理。",
 	"New invitation link": "新建邀請連結",
+	"Created in another chat": "在其他聊天中建立",
 	"{used} of {limit} joins": "已加入 {used}/{limit} 次",
 	Closed: "已關閉",
 	"Close link": "關閉連結",

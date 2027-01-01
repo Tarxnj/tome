@@ -153,7 +153,7 @@ for (const [name, create] of Object.entries(hosts)) {
 			expect(await run.result).toMatchObject({
 				ok: true,
 				value: {
-					initial: [2000, 0, 0.6711372530266764, 0.7258461452833667, "undefined"],
+					initial: [2000, 0, 0.8821763199734021, 0.10069079106286094, "undefined"],
 					answers: ["second", "first"],
 					clock: [5000, 3000],
 				},

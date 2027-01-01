@@ -4,7 +4,8 @@ import { writeFileSync } from "node:fs";
 import { EventHub } from "../../../src/http/websocket-events.js";
 import { BACKGROUND_CONTEXT, withAbortSignal } from "@tome/kit/context";
 import type { ExecutionEnv } from "@tome/environments";
-import { followCommand, previewWrites } from "../server/output-watcher.js";
+import { followCommand } from "../server/output-watcher.js";
+import { previewWrites } from "../server/preview-saves.js";
 import { mkdir, readFile, symlink, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -299,7 +300,8 @@ it("lets a project retry after failed startup and frees its viewer if the develo
 it("cancels a waiting save without delaying other files or writes with Preview disabled", async () => {
 	const save = vi.fn<ExecutionEnv["writeFile"]>(async () => ({ ok: true, value: undefined }));
 	let enabled = true;
-	const write = previewWrites(save, () => enabled);
+	const waiting = Promise.withResolvers<void>();
+	const write = previewWrites(save, () => (enabled ? () => waiting.promise : undefined));
 	const stop = new AbortController();
 	await write("app.js", "draft", BACKGROUND_CONTEXT);
 	const cancelled = write("app.js", "discard", withAbortSignal(stop.signal, BACKGROUND_CONTEXT));
@@ -309,6 +311,7 @@ it("cancels a waiting save without delaying other files or writes with Preview d
 	stop.abort(new Error("Cancelled edit"));
 	expect(save.mock.calls.map(([, content]) => content)).toEqual(["draft", "color", "final"]);
 	await expect(cancelled).rejects.toThrow("Cancelled edit");
+	waiting.resolve();
 	await Promise.all([independent, direct]);
 	expect(save).toHaveBeenCalledTimes(3);
 });
@@ -364,6 +367,19 @@ it("tracks rapid saves through a live dev server and clears failed updates after
 	const save = (name: string, data: string) => writeFile(join(agent.workspaceDir, name), data);
 	await save("package.json", project);
 	await save("index.html", '<script type="module" src="/app.js"></script>');
+	// Hold one watcher callback so disk writes spaced 65 ms apart can still arrive inside a single batch.
+	await save(
+		"vite.config.mjs",
+		`import { readFileSync } from "node:fs";
+		export default { plugins: [{ name: "busy watcher", configureServer(server) {
+			let held = false;
+			server.watcher.on("raw", (_, name) => {
+				if (held || !name?.endsWith("app.js") || !readFileSync("app.js", "utf8").includes('"Second"')) return;
+				held = true;
+				Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40);
+			});
+		} }] };`,
+	);
 	const working = (label: string) =>
 		`console.error("Unrelated log"); document.title = "${label}"; if (import.meta.hot) import.meta.hot.accept();`;
 	await save("app.js", working("Draft"));
@@ -385,6 +401,7 @@ it("tracks rapid saves through a live dev server and clears failed updates after
 		await waitFor(async () => ((await server.runtime.isChannelRunning(chat.id)) ? undefined : true), 5000);
 	};
 	await update(working("First"), working("Second"), working("Latest"));
+	expect(await readFile(join(agent.workspaceDir, "app.js"), "utf8")).toBe(working("Latest"));
 	await expect.poll(frame, { timeout: 3500 }).toEqual({ title: "Latest", error: "" });
 	await update("const broken = ;");
 	await expect.poll(frame, { timeout: 5000 }).toEqual({ title: "Latest", error: expect.stringMatching(/update/i) });

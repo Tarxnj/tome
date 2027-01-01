@@ -5,7 +5,8 @@ import { channelPath, type Navigate } from "@/lib/workspace-routes";
 import { createContext, type ReactNode, useContext, useEffect, useSyncExternalStore } from "react";
 import { workLocationLabel } from "@/lib/display-format";
 import { isPairedDevice } from "@/lib/session-token";
-import { approvalLabels, type Agent, type Skill } from "@tome/shared";
+import { requestData } from "@/lib/http-client";
+import { approvalLabels, GuideProgressSchema, type GuideProgress, type Agent, type Skill } from "@tome/shared";
 import type { modelSelection } from "../../providers/model-selection";
 import { useWorkspaceScope } from "../../agents/web/workspace-scope";
 
@@ -19,11 +20,47 @@ function subscribe(render: () => void) {
 	};
 }
 
-type Stage = "message" | "review" | "edit" | "history" | "return";
+type Stage = "message" | GuideProgress["stage"];
 const key = (profile: string) => `tome.session-guide.${profile}`;
-function save(profile: string, stage?: Stage, chat = "") {
+const endpoint = (profile: string) => `/api/session-guide?profile=${encodeURIComponent(profile)}`;
+const refresh = () => updates.dispatchEvent(new Event("guide"));
+const failed = new Set<string>();
+let pending = Promise.resolve();
+
+function localStep(profile: string, stage?: Stage, chat = "") {
 	writePreference(key(profile), stage ? `${stage}/${chat}` : null);
-	updates.dispatchEvent(new Event("guide"));
+	refresh();
+}
+
+export async function savedGuide(profile: string) {
+	await pending;
+	return (await requestData(GuideProgressSchema, endpoint(profile))).progress;
+}
+export function resumeGuide(profile: string, { stage, chat }: GuideProgress) {
+	failed.delete(profile);
+	localStep(profile, stage, chat);
+}
+
+function save(profile: string, stage?: Stage, chat = "") {
+	const previous = readPreference(key(profile))?.split("/")[1];
+	localStep(profile, stage, chat);
+	if (stage === "message" || !(chat || previous)) return;
+	// A slow first save cannot overtake the end of the guide. Drafts never leave this device.
+	pending = pending.then(async () => {
+		try {
+			const { progress } = await requestData(GuideProgressSchema, endpoint(profile), {
+				method: "PUT",
+				body: JSON.stringify({ stage: stage ?? "done", chat: chat || previous }),
+				keepalive: true,
+				signal: AbortSignal.timeout(8000),
+			});
+			if (stage && progress?.chat !== chat) failed.add(profile);
+			else failed.delete(profile);
+		} catch {
+			failed.add(profile);
+		}
+		refresh();
+	});
 }
 export function beginGuide(profile: string) {
 	save(profile, "message");
@@ -158,7 +195,8 @@ export function GuideHint(
 ) {
 	const guide = useContext(Guide);
 	const t = useLabels();
-	const { chats, profiles, projects } = useWorkspaceScope();
+	const { id, chats, profiles, projects } = useWorkspaceScope();
+	const offline = useSyncExternalStore(subscribe, () => failed.has(id));
 	useEffect(() => {
 		if (guide?.stage === "history" && props.page === "home") save(guide.profile, "return", guide.chat);
 	}, [guide, props.page]);
@@ -176,6 +214,7 @@ export function GuideHint(
 						<span className="font-mono text-muted-foreground">{step}/4</span>
 						{title}
 					</div>
+					{offline && <p role="alert">{t("Guide changes are saved on this device only.")}</p>}
 					<div className="mt-1 leading-relaxed text-muted-foreground">{body}</div>
 				</div>
 				<div className="flex flex-wrap items-center gap-1">

@@ -4,6 +4,13 @@ import type { WorkspacePolicy } from "../../workspace/server/managed-policy.js";
 import { EXACT_SCOPE_BASH_BINS } from "../command-scope.js";
 import { hasShellMetacharacters, sha256Hex } from "../../../src/security.js";
 
+export function approvalDigest(machine: string | null | undefined, root: string, args: unknown) {
+	return sha256Hex(JSON.stringify(machine ? [machine, root, args] : args));
+}
+export function machineScope(machine: string, tool: string, digest: string) {
+	return `remote:${machine}:${tool}:sha256:${digest}`;
+}
+
 const files = new Set(["read", "write", "edit", "grep", "find", "ls", "send_file"]);
 export function fileApprovalField(name: string, args: Record<string, unknown>) {
 	if (!files.has(name)) return;
@@ -31,8 +38,11 @@ export function approvalScope(
 			"generate_image",
 			"create_document",
 			"edit_document",
+			"create_board",
+			"edit_board",
 			"widget_action",
 			"manage_plugin",
+			"manage_archive",
 			"git_review",
 		].includes(toolName)
 	)
@@ -110,7 +120,7 @@ export function matchesApprovalRule(
 	if (
 		rule.scopeMatch === "exact" ||
 		(rule.decision === "allow" &&
-			/^(?:remote:|(?:bash|powershell|codemode|terminal|preview_app|remote_command|message_subagent|spawn_subagent|generate_image|classify|create_document|edit_document|widget_action|manage_plugin|git_review):sha256:)/.test(
+			/^(?:remote:|(?:bash|powershell|codemode|terminal|preview_app|remote_command|message_subagent|spawn_subagent|generate_image|classify|create_document|edit_document|create_board|edit_board|widget_action|manage_plugin|manage_archive|git_review):sha256:)/.test(
 				scope,
 			))
 	)
@@ -124,6 +134,7 @@ export const READ_ONLY_TOOLS = new Set([
 	"inspect_tome",
 	"list_models",
 	"read_document",
+	"read_board",
 	"load_skill",
 	"read",
 	"grep",
@@ -157,6 +168,7 @@ export function approvalReason(
 	if (chatMode === "auto_approve") return;
 	if (tool === "generate_image" || tool === "classify")
 		return "This sends the supplied input to a separate model. The provider may charge for this call.";
+	if (tool === "edit_board") return "This changes a shared drawing. People with access will see the update.";
 	if (tool === "edit_document") return "This changes a live document. People with access will see the update.";
 	if (tool === "a2a_call_agent") return "Calling an external A2A agent requires confirmation";
 	if (tool.startsWith("mcp__")) return "External app action requires confirmation";

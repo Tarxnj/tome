@@ -55,7 +55,7 @@ Kind: type.
 [Source declaration](../../../../../packages/kit/src/http/plugin-sockets.ts#L22).
 
 ```ts
-export type PluginSocketOptions<P> = Pick<PluginHttpOptions<P>, "origin" | "authenticate" | "onError">;
+export type PluginSocketOptions<P> = Pick<PluginHttpOptions<P>, "origin" | "authenticate" | "retryAuthentication" | "onError">;
 ```
 
 Referenced declarations: [`PluginHttpOptions`](plugins.md#symbol-pluginhttpoptions).
@@ -78,7 +78,7 @@ Referenced declarations: [`AuthenticatedHttpCall`](plugins.md#symbol-authenticat
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/http/plugin-sockets.ts#L25).
+[Source declaration](../../../../../packages/kit/src/http/plugin-sockets.ts#L28).
 
 ```ts
 export declare function createPluginSocketHandler<P>(options: PluginSocketOptions<P>, selection: PluginHttpRouter<P> | (() => PluginHttpRouter<P>)): (request: Request, accept: (signal: AbortSignal) => HttpAnswer<HttpSocket>) => Promise<Response | undefined>;

@@ -314,7 +314,8 @@ export const stream: StreamFunction<"anthropic-messages", AnthropicOptions> = (m
 								case "refusal":
 									output.stopReason = "error";
 									output.errorMessage =
-										event.delta.stop_details?.explanation || "The model refused to complete the request";
+										(event.delta.stop_details?.type === "refusal" && event.delta.stop_details.explanation) ||
+										"The model refused to complete the request";
 									break;
 								case "schema_enforcement_failed":
 									output.stopReason = "error";

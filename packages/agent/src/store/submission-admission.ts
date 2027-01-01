@@ -1,6 +1,8 @@
 export {
 	captureDocumentSelection,
 	compareDocumentValues,
+	documentFilter,
+	documentOrdering,
 	documentScalarRank,
 } from "../documents/document-selection.ts";
 export { cloneJson } from "@tome/kit/json";
@@ -20,6 +22,7 @@ export {
 	parseUsage,
 	copyMetadata,
 	readForkPolicy,
+	captureStateOptions,
 	validateSignalAddress,
 	captureSignalTargets,
 	validateProgressAddress,

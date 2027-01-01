@@ -22,7 +22,7 @@ Applications can store [versioned documents](../packages/kit/README.md#save-a-do
 
 The [state example](../examples/shared-state.ts) commits a note and its change in one transaction. A terminal and a browser can subscribe to the same view. A client that reconnects can read changes since its last cursor. The workspace itself uses live notifications and refreshes its authorized queries after a disconnect.
 
-The [Notes route](../apps/workspace/plugins/notes/server/routes.ts) reads the current authorized groups before it computes a JSON delta. A client reconnects with a fresh snapshot if the host lost its cache. Only the host commits changes. The [draft queue](../packages/kit/README.md#save-a-draft-offline) handles unsent edits separately from durable task history.
+The [Notes route](../apps/workspace/plugins/notes/server/routes.ts) reads the current authorized groups before it computes a JSON delta. A client reconnects with a fresh snapshot if the host lost its cache. Only the host commits changes. The [draft queue](../packages/kit/README.md#save-a-draft-offline) handles unsent edits separately from durable task history. Open [text documents](../apps/workspace/docs/http-api.md#live-document-sync) and [drawing boards](../apps/workspace/docs/http-api.md#board-sync) use their own editing protocols inside those groups.
 
 ## Application host
 

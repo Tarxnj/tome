@@ -47,9 +47,9 @@ export async function newDocument(
 	channel: string,
 	title: string,
 	group?: { id: string; revision: number },
-	initial?: string,
+	{ initial, kind }: { initial?: string; kind?: DocumentSummary["kind"] } = {},
 ) {
-	const id = group?.id ?? (await newGroup(tx, channel, "Documents"));
+	const id = group?.id ?? (await newGroup(tx, channel, kind === "board" ? "Boards" : "Documents"));
 	if (group) {
 		const changed = await tx.runCounted(
 			"UPDATE tome_app_notebooks SET revision=revision+1 WHERE id=? AND channel=? AND revision=?",
@@ -65,7 +65,7 @@ export async function newDocument(
 	if (initial !== undefined) checkAgentText(initial);
 	const agent = initial !== undefined;
 	await tx.run(
-		"INSERT INTO tome_app_documents(id,notebook,title,agent,text,version,token,author,updated_at) VALUES(?,?,?,?,?,0,?,?,?)",
+		"INSERT INTO tome_app_documents(id,notebook,title,agent,text,version,token,author,updated_at,kind) VALUES(?,?,?,?,?,0,?,?,?,?)",
 		document,
 		id,
 		title.trim(),
@@ -74,6 +74,7 @@ export async function newDocument(
 		randomUUID(),
 		agent ? "tome" : "Owner",
 		Date.now(),
+		kind ?? "text",
 	);
 	return { id, document };
 }
@@ -103,15 +104,15 @@ export async function manageDocument(tx: SqliteExecutor, change: Extract<NoteCha
 
 export async function withDocuments(tx: SqliteExecutor, groups: NoteGroup[]) {
 	if (!groups.length) return groups;
-	const rows = await tx.all<DocumentSummary & { notebook: string }>(
-		"SELECT notebook,id,title,agent FROM tome_app_documents WHERE notebook IN (SELECT value FROM json_each(?)) ORDER BY rowid",
+	const rows = await tx.all<Omit<DocumentSummary, "kind"> & { notebook: string; kind: "board" | "text" }>(
+		"SELECT notebook,id,title,agent,kind FROM tome_app_documents WHERE notebook IN (SELECT value FROM json_each(?)) ORDER BY rowid",
 		JSON.stringify(groups.map((g) => g.id)),
 	);
-	for (const { notebook, ...summary } of rows) {
+	for (const { notebook, kind, ...summary } of rows) {
 		const group = groups.find((g) => g.id === notebook);
 		if (group) {
 			group.documents ??= [];
-			group.documents.push(summary);
+			group.documents.push(kind === "board" ? { ...summary, kind } : summary);
 		}
 	}
 	return groups;

@@ -4,7 +4,7 @@
 
 Source: [`packages/environments/src/index.ts`](../../../packages/environments/src/index.ts).
 
-44 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+45 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -16,6 +16,7 @@ Source: [`packages/environments/src/index.ts`](../../../packages/environments/sr
 | [`FileChange`](../declarations/environments/filesystem.md#symbol-filechange) | type | type | `FileChange` |
 | [`FileError`](../declarations/environments/filesystem.md#symbol-fileerror) | runtime, type | class | `FileError` |
 | [`FileErrorCode`](../declarations/environments/filesystem.md#symbol-fileerrorcode) | type | type | `FileErrorCode` |
+| [`FileIgnoreRules`](../declarations/environments/file-ignore.md#symbol-fileignorerules) | runtime, type | class | `FileIgnoreRules` |
 | [`FileInfo`](../declarations/environments/filesystem.md#symbol-fileinfo) | type | interface | `FileInfo` |
 | [`FileKind`](../declarations/environments/filesystem.md#symbol-filekind) | type | type | `FileKind` |
 | [`FileListEntry`](../declarations/environments/filesystem.md#symbol-filelistentry) | type | interface | `FileListEntry` |

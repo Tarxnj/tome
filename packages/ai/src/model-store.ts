@@ -1,6 +1,7 @@
 import type { AnyModel } from "./types.ts";
 export interface ModelsStoreEntry {
 	models: readonly AnyModel[];
+	recommendedModel?: string | null;
 	lastModified?: number;
 	checkedAt?: number;
 	etag?: string;

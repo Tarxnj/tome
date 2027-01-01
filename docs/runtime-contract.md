@@ -210,11 +210,13 @@ Nested `tool_parked` events contain the child's `runId` and its `parentRunId`. T
 
 `runtime.watchDocument()`, `runtime.watchDocuments()` and `runtime.watchTaskTree()` return complete committed snapshots with a cursor by default. Document watches with `includePending: true` also report [unsaved progress](../packages/agent/docs/observation.md#show-unsaved-progress) on the same store. On SQLite, a second process can open a read-only handle, observe changes, and resume after a disconnect. An expired cursor gives the reader a fresh baseline. [Observation guide](../packages/agent/docs/observation.md)
 
+With a read-only engine and store, `createRuntime()` skips workflow registration, pending dispatch recovery and approval gate checks. Pairing a read-only adapter with a writable one is an error. [Open a viewer](../packages/agent/docs/observation.md#persistence-and-readers) to inspect committed data without starting a worker.
+
 ## Conversation views and live progress
 
 A [transcript window](../packages/agent/README.md#conversation-views) without a cursor requests the latest entries. With a cursor, a snapshot returns the next entries in ascending order. Merge that snapshot before requesting another page whenever `hasMore` is true. A watch with an `after` cursor starts with the same page. Once that range overflows, the watch switches to the latest bounded window even if no more writes occur. Merge its initial value and subsequent updates into the same transcript. The transcript marks any gaps so the reader can fetch them. Call `snapshot` repeatedly when every intervening page needs processing in order.
 
-`await conversation.watchView({ limit, after, namespaces, pollIntervalMs })` acquires a full `ConversationView` before it returns. The handle's `value` contains the initial entries, usage, active run, selected state namespaces, and `live` progress. `start()` receives subsequent full values. `observeView(observer, options)` exposes the same acquisition through `NativeObserver`.
+`await conversation.watchView({ limit, retain, after, namespaces, pollIntervalMs })` acquires a full `ConversationView` before it returns. The handle's `value` contains the initial entries, usage, active run, selected state namespaces, and `live` progress. `start()` receives subsequent full values. `observeView(observer, options)` exposes the same acquisition through `NativeObserver`.
 
 ```ts
 const watch = await conversation.watchView({ namespaces: ["webhook.count"] });
@@ -225,6 +227,8 @@ watch.start(async (call) => {
 await conversation.waitForIdle();
 await watch.stop();
 ```
+
+For a bookmarked view, pass `startAt` in place of `after`. Give it a positive entry ID. If the requested range fits, the first view includes every visible entry from that ID onward. When the range exceeds `limit`, the view starts at the newest `retain` entries (`limit` by default). If `startAt` lies beyond the end, the view starts empty. `before` identifies the preceding visible entry when one exists. The bookmark applies only at attachment. Every subsequent append is eligible, even if its ID is below the original bookmark.
 
 SQLite reads the committed fields in one read transaction. Successful commits through that store handle refresh the view, including `store.transaction()` writes. Runtime notifications also refresh it. The memory store sends direct writes to open views. Custom stores control consistency through `readTransaction`. Views use `subscribeCommits` when available and otherwise subscribe to the store’s observation source.
 

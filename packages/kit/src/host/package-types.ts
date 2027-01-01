@@ -1,10 +1,12 @@
 import { type Static, Type } from "typebox";
 
 const digest = Type.String({ pattern: "^[a-f0-9]{64}$" });
+export const minimumVersion = /^[0-9]+\.[0-9]+\.[0-9]+$/;
 export const exactVersion = /^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 const version = Type.String({ pattern: exactVersion.source });
 const packageName = Type.String({ pattern: "^(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$", maxLength: 214 });
-const plugin = Type.Optional(Type.String({ pattern: "^[a-z][a-z0-9-]{0,63}$" }));
+const pluginName = Type.String({ pattern: "^[a-z][a-z0-9-]{0,63}$" });
+const plugin = Type.Optional(pluginName);
 const git = {
 	kind: Type.Literal("git"),
 	repository: Type.String({ minLength: 1, maxLength: 4096 }),
@@ -42,6 +44,24 @@ export const PluginPackageTarget = Type.Union([
 ]);
 export type PluginPackageTarget = Static<typeof PluginPackageTarget>;
 
+const requirement = {
+	name: pluginName,
+	minimumVersion: Type.Optional(Type.String({ pattern: minimumVersion.source, maxLength: 64 })),
+};
+export const PackageRequirements = Type.Array(
+	Type.Object(
+		{
+			...requirement,
+			source: Type.Union([
+				PluginPackageSource,
+				Type.Object({ kind: Type.Literal("sibling"), plugin: pluginName }, { additionalProperties: false }),
+			]),
+		},
+		{ additionalProperties: false },
+	),
+	{ maxItems: 32 },
+);
+
 /** The complete review bound to the source pin, dependency lock and executable bytes. */
 export const PluginPackageReview = Type.Object(
 	{
@@ -49,6 +69,12 @@ export const PluginPackageReview = Type.Object(
 		id: digest,
 		revision: digest,
 		moduleRevision: digest,
+		requiredPlugins: Type.Optional(
+			Type.Array(
+				Type.Object({ ...requirement, id: digest, source: PluginPackageSource }, { additionalProperties: false }),
+				{ maxItems: 32 },
+			),
+		),
 		lockRevision: digest,
 		filesRevision: digest,
 		source: PluginPackageSource,

@@ -1,10 +1,8 @@
-import { commandName, commandDirectory, projectCommands, commandFields } from "./project-commands.js";
-import { join } from "node:path";
+import { type ProjectCommands, projectCommands, commandFields } from "./project-commands.js";
+import type { ExecutionEnv } from "@tome/environments";
 import type { Agent, ProjectSkill } from "@tome/shared";
 import type { TomeDb } from "../../../src/storage/database.js";
 import type { AgentContextValue } from "../../../src/agent-context.js";
-import { sha256Hex } from "../../../src/security.js";
-import { readWorkspaceText } from "../../coding/server/read-text.js";
 
 function parseSkill(slug: string, text: string) {
 	const match = /^---\n([\s\S]*?)\n---[ \t]*\n([\s\S]+)$/.exec(text.replaceAll("\r\n", "\n"));
@@ -24,23 +22,28 @@ function parseSkill(slug: string, text: string) {
 		return;
 	return { summary, instructions };
 }
-async function projectFile(db: TomeDb, agent: Agent, channel: string | null, slug: string) {
-	if (!commandName.test(slug)) return;
-	const path = join(commandDirectory(agent, "skills"), slug, "SKILL.md");
-	const raw = await readWorkspaceText(db, agent, channel, path, 65536);
-	if (!raw) return;
-	const parsed = parseSkill(slug, raw);
-	if (parsed) return { ...parsed, slug, revision: sha256Hex(JSON.stringify([path, raw])) };
-	return undefined;
+async function projectFile(commands: ProjectCommands, slug: string) {
+	const file = await commands.read(slug);
+	if (!file) return;
+	const parsed = parseSkill(slug, file.raw);
+	return parsed && { ...parsed, slug, revision: file.revision };
 }
 
-export async function reviewSkills(db: TomeDb, agent: Agent): Promise<ProjectSkill[]> {
-	const slugs = await projectCommands(db, agent, "skills");
+export async function reviewSkills(
+	db: TomeDb,
+	agent: Agent,
+	env?: ExecutionEnv,
+	selected?: string,
+): Promise<ProjectSkill[]> {
+	const files = await projectCommands(db, agent, "skills", null, env);
+	if (!files) return [];
+	const slugs = await files.list();
 	if (!slugs.length) return [];
 	const grants = new Map((await approved(db, agent.id)).map((r) => [r.slug, r.revision]));
 	const result: ProjectSkill[] = [];
 	for (const slug of slugs) {
-		const skill = await projectFile(db, agent, null, slug);
+		if (selected && slug !== selected) continue;
+		const skill = await projectFile(files, slug);
 		if (skill) result.push({ ...skill, enabled: grants.get(slug) === skill.revision });
 	}
 	return result;
@@ -59,10 +62,10 @@ export async function projectSkills(
 	ctx: AgentContextValue,
 	tools: readonly { name: string }[],
 	slug?: string,
+	env?: ExecutionEnv,
 ) {
 	if (
 		ctx.startedBy !== "user" ||
-		ctx.machine ||
 		db.isolateWorkspaces ||
 		!tools.some((tool) => tool.name === "read") ||
 		(ctx.allowedTools && !ctx.allowedTools.includes("read"))
@@ -71,10 +74,13 @@ export async function projectSkills(
 	const grants = (await approved(db, ctx.agentId)).filter((g) => slug === undefined || g.slug === slug);
 	if (!grants.length) return [];
 	const agent = await db.getAgent(ctx.agentId, ctx.channelId);
-	if (!agent || agent.projectMachine || !agent.enabledTools.includes("load_skill")) return [];
+	if (!agent || (ctx.machine && ctx.machine !== agent.projectMachine) || !agent.enabledTools.includes("load_skill"))
+		return [];
+	const files = await projectCommands(db, agent, "skills", ctx.channelId, env);
+	if (!files) return [];
 	const result = [];
 	for (const grant of grants) {
-		const file = await projectFile(db, agent, ctx.channelId, grant.slug);
+		const file = await projectFile(files, grant.slug);
 		if (file?.revision === grant.revision) result.push({ ...file, title: file.slug });
 	}
 	return result;

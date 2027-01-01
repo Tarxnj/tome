@@ -1,67 +1,75 @@
-import { type Change, Diff } from "diff";
+import { type Change, diffLines } from "diff";
 import { countLines } from "@tome/kit/output";
 
-class LineIndex {
-	readonly text: string;
-	readonly count: number;
-	private readonly boundaries: DataView;
-	constructor(text: string) {
-		this.text = text;
-		this.count = countLines(text);
-		this.boundaries = new DataView(new ArrayBuffer((this.count + 1) * 4));
-		let line = 0;
-		for (let at = text.indexOf("\n"); at >= 0; at = text.indexOf("\n", at + 1))
-			this.boundaries.setUint32(++line * 4, at + 1);
-		this.boundaries.setUint32(this.count * 4, text.length);
-	}
-	from(line: number): number {
-		return this.boundaries.getUint32(line * 4);
-	}
-	line(line: number): string {
-		return this.text.slice(this.from(line), this.from(line + 1));
-	}
+interface Run {
+	oldEnd: number;
+	newEnd: number;
+	matched: number;
+	before: Run | undefined;
 }
 
-class IndexedLineDiff extends Diff<number, number[]> {
-	private readonly oldLines: LineIndex;
-	private readonly newLines: LineIndex;
-	constructor(oldLines: LineIndex, newLines: LineIndex) {
-		super();
-		this.oldLines = oldLines;
-		this.newLines = newLines;
+function nextLine(text: string, at: number) {
+	const end = text.indexOf("\n", at);
+	return end < 0 ? text.length : end + 1;
+}
+
+function changes(tail: Run, oldText: string, newText: string) {
+	const parts: Change[] = [];
+	for (let run: Run | undefined = tail; run; run = run.before) {
+		const { oldEnd, newEnd, matched, before } = run;
+		if (matched) {
+			const value = newText.slice(newEnd - matched, newEnd);
+			parts.push({ count: countLines(value), added: false, removed: false, value });
+		}
+		if (!before) break;
+		const added = oldEnd - matched === before.oldEnd;
+		const value = added
+			? newText.slice(before.newEnd, newEnd - matched)
+			: oldText.slice(before.oldEnd, oldEnd - matched);
+		const last = parts.at(-1);
+		if (last && last.added === added && last.removed === !added) {
+			last.value = value + last.value;
+			last.count++;
+		} else parts.push({ count: 1, added, removed: !added, value });
 	}
-	override tokenize(value: number[]): number[] {
-		return value;
-	}
-	override removeEmpty(value: number[]): number[] {
-		return value;
-	}
-	override join(value: number[]): number[] {
-		return value;
-	}
-	override equals(oldLine: number, newLine: number): boolean {
-		return this.newLines.line(newLine) === this.oldLines.line(oldLine);
-	}
+	return parts.reverse();
 }
 
 export function editDiffLines(oldText: string, newText: string): Change[] {
 	if (oldText === newText) return [];
-	const oldLines = new LineIndex(oldText);
-	const newLines = new LineIndex(newText);
-	const changes = new IndexedLineDiff(oldLines, newLines).diff(
-		Array.from({ length: oldLines.count }, (_, index) => index),
-		Array.from({ length: newLines.count }, (_, index) => index),
-	);
-	let oldLine = 0;
-	let newLine = 0;
-	return changes.map(({ count, added, removed }) => {
-		const source = removed ? oldLines : newLines;
-		const from = removed ? oldLine : newLine;
-		const value = source.text.slice(source.from(from), source.from(from + count));
-		if (!added) oldLine += count;
-		if (!removed) newLine += count;
-		return { count, added, removed, value };
-	});
+
+	// Most edits change only a few lines. A Myers frontier over string offsets
+	// avoids tokenizing a million unchanged lines for a one-line replacement.
+	function advance(oldAt: number, newAt: number, before?: Run): Run {
+		let i = 0;
+		let matched = 0;
+		while (oldAt + i < oldText.length && oldText.charCodeAt(oldAt + i) === newText.charCodeAt(newAt + i)) {
+			i++;
+			if (oldText[oldAt + i - 1] === "\n") matched = i;
+		}
+		if (oldAt + i === oldText.length && newAt + i === newText.length) matched = i;
+		return { oldEnd: oldAt + matched, newEnd: newAt + matched, matched, before };
+	}
+	let paths: (Run | undefined)[] = [advance(0, 0)];
+	const lines = countLines(oldText) + countLines(newText);
+	// For broad rewrites, switch to the general differ before the search
+	// builds more path records than the number of input lines.
+	for (let edits = 1; (edits + 1) * (edits + 2) <= 2 * lines; edits++) {
+		const next: (Run | undefined)[] = [];
+		for (let deleted = 0; deleted <= edits; deleted++) {
+			const remove = paths[deleted - 1];
+			const add = paths[deleted];
+			let run: Run;
+			if (remove && remove.oldEnd < oldText.length && (!add || remove.oldEnd >= add.oldEnd))
+				run = advance(nextLine(oldText, remove.oldEnd), remove.newEnd, remove);
+			else if (add && add.newEnd < newText.length) run = advance(add.oldEnd, nextLine(newText, add.newEnd), add);
+			else continue;
+			if (run.oldEnd === oldText.length && run.newEnd === newText.length) return changes(run, oldText, newText);
+			next[deleted] = run;
+		}
+		paths = next;
+	}
+	return diffLines(oldText, newText);
 }
 
 export function splitDiffLines(text: string): string[] {

@@ -84,6 +84,7 @@ export function MachineMap({
 									machine={row.ssh}
 									workspace={targets.data.workspaces.includes(row.ssh)}
 									rule={targets.data.work[row.ssh]}
+									members={targets.data.members}
 								/>
 							)}
 						</div>

@@ -24,8 +24,8 @@ export default {
 	"Choose folder": "Ordner auswählen",
 	"Choose the layout, messages and message input for this device.":
 		"Wähle Layout, Nachrichten und Eingabefeld für dieses Gerät.",
-	"Choose where files, previews and tools open beside chat. On phones they fill the screen.":
-		"Lege fest, wo neben dem Chat Dateien, Vorschauen und Werkzeuge erscheinen. Auf dem Smartphone füllen sie den Bildschirm.",
+	"Choose where files, previews and tools open. On phones they fill the screen.":
+		"Lege fest, wo Dateien, Vorschauen und Werkzeuge geöffnet werden. Auf dem Smartphone füllen sie den Bildschirm aus.",
 	"Clear project filter for {name}": "Projektfilter für {name} entfernen",
 	"Clear timings": "Zeitmessungen löschen",
 	"Close {name} panel": "Panel {name} schließen",
@@ -85,6 +85,8 @@ export default {
 	"Process ID": "Prozess-ID",
 	Uptime: "Laufzeit",
 	"Total CPU time": "CPU-Zeit insgesamt",
+	"Allocated heap": "Reservierter Heap",
+	"External memory": "Externer Speicher",
 	"JavaScript heap": "JavaScript-Heap",
 	"Worker activity unavailable.": "Worker-Aktivität nicht verfügbar.",
 	"Up to {count} workers can run at once.": "Bis zu {count} Worker können gleichzeitig laufen.",
@@ -114,6 +116,12 @@ export default {
 	"Open plugins": "Plugins öffnen",
 	"Open terminal": "Terminal öffnen",
 	"Opening workspace…": "Arbeitsbereich wird geöffnet…",
+	"Panel above chat": "Bereich über dem Chat",
+	"Panel below chat": "Bereich unter dem Chat",
+	Above: "Oben",
+	Below: "Unten",
+	"Expand chat": "Chat vergrößern",
+	"Restore panels": "Bereiche wiederherstellen",
 	"Panel on left": "Panel links",
 	"Panel on right": "Panel rechts",
 	Panels: "Panels",
@@ -151,8 +159,8 @@ export default {
 	Run: "Ausführen",
 	"Save file": "Datei speichern",
 	"Save layout": "Layout speichern",
-	"Save this navigation, widget order, panel side and width on this device.":
-		"Speichere Navigation, Widget-Reihenfolge, Seite und Breite des Panels auf diesem Gerät.",
+	"Save the navigation, widget order, panel position and size on this device.":
+		"Navigation, Widget-Reihenfolge, Position und Größe des Bereichs auf diesem Gerät speichern.",
 	"Save up to 1,000 step timings across all profiles for 24 hours on this host. Excludes messages and tool inputs. Turn off to erase timings.":
 		"Speichere auf diesem Host bis zu 1.000 Zeitmessungen aus allen Profilen für 24 Stunden. Nachrichten und Werkzeugeingaben sind ausgeschlossen. Ausschalten löscht die Messungen.",
 	"Saved layouts": "Gespeicherte Layouts",

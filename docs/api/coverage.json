@@ -4,11 +4,11 @@
 	"entrypoints": 316,
 	"moduleEntrypoints": 309,
 	"metadataEntrypoints": 7,
-	"exportBindings": 3546,
-	"runtimeBindings": 1702,
-	"typeBindings": 2015,
-	"declarations": 2798,
-	"memberSignatures": 3055,
+	"exportBindings": 3607,
+	"runtimeBindings": 1718,
+	"typeBindings": 2061,
+	"declarations": 2839,
+	"memberSignatures": 3093,
 	"entrypointInventory": [
 		{
 			"entrypoint": "@tome/telemetry",
@@ -496,6 +496,7 @@
 			"source": "packages/kit/src/state/delta.ts",
 			"metadata": false,
 			"exports": [
+				"CompactJsonEdit",
 				"JsonDiffOptions",
 				"JsonEdit",
 				"JsonSnapshot",
@@ -561,6 +562,7 @@
 			"exports": [
 				"ApiRequest",
 				"HttpError",
+				"ObjectRouteOptions",
 				"ShutdownOptions",
 				"WebPage",
 				"canSendError",
@@ -587,6 +589,7 @@
 				"FetchApplication",
 				"FetchCall",
 				"HttpError",
+				"ObjectRouteOptions",
 				"createFetchHandler",
 				"fetchObject"
 			]
@@ -601,6 +604,7 @@
 				"HttpAnswer",
 				"HttpCall",
 				"HttpCrossOrigin",
+				"HttpLayers",
 				"HttpMiddleware",
 				"HttpRoute",
 				"HttpSocket",
@@ -642,6 +646,8 @@
 				"JobOptions",
 				"JobSnapshot",
 				"JobStatus",
+				"JobUpgrade",
+				"JobVersionCount",
 				"JobWorker",
 				"openJobs"
 			]
@@ -687,10 +693,13 @@
 			"source": "packages/kit/src/client/messages.ts",
 			"metadata": false,
 			"exports": [
+				"FormattedMessage",
 				"LocalMessage",
 				"MessageArguments",
 				"MessageBook",
 				"MessageDefinition",
+				"MessageFormat",
+				"MessagePattern",
 				"MessageReference",
 				"MessageRegistry",
 				"TranslationCatalog",
@@ -701,6 +710,7 @@
 				"createLabels",
 				"createTranslator",
 				"defineMessages",
+				"formatMessage",
 				"inspectTranslations",
 				"messageSignature",
 				"readMessageReference"
@@ -747,11 +757,13 @@
 				"ObjectSocketOptions",
 				"ObjectUnavailable",
 				"ObjectUpgrade",
+				"ObjectUpgradeReview",
 				"ObjectView",
 				"ObjectVisitor",
 				"OpenConnection",
 				"PresenceOptions",
 				"PresenceValue",
+				"RequiredConversion",
 				"SqliteObjectHandlers",
 				"SqliteObjectService",
 				"SuspendObject",
@@ -928,7 +940,9 @@
 				"RevisionStore",
 				"WatchModulesOptions",
 				"applyModule",
+				"dependencyOrder",
 				"loadModule",
+				"meetsMinimum",
 				"restoreModule",
 				"sha256Hex",
 				"watchModules"
@@ -978,6 +992,7 @@
 				"ModuleRequest",
 				"ModuleRevision",
 				"ProcessSample",
+				"ProcessTotals",
 				"SessionInfo",
 				"SessionReport",
 				"decodeEvent",
@@ -1025,6 +1040,7 @@
 			"metadata": false,
 			"exports": [
 				"ContributionError",
+				"ContributionOrder",
 				"ContributionRegistries",
 				"Registry",
 				"RegistryContribution",
@@ -1237,6 +1253,7 @@
 				"TerminalScope",
 				"TerminalScreen",
 				"TerminalSize",
+				"TerminalSource",
 				"TerminalTheme",
 				"bindTerminal",
 				"clipTerminal",
@@ -1293,6 +1310,7 @@
 			"exports": [
 				"ColorScheme",
 				"LocaleMatch",
+				"LocaleOptions",
 				"TextDirection",
 				"WebApplication",
 				"WebConnection",
@@ -1593,6 +1611,8 @@
 				"ImagesStopReason",
 				"InMemoryCredentialStore",
 				"InMemoryModelsStore",
+				"InputValidationOptions",
+				"InputValidator",
 				"JsonChange",
 				"JsonObject",
 				"JsonPath",
@@ -1662,6 +1682,7 @@
 				"Provider",
 				"ProviderAuth",
 				"ProviderAuthInteraction",
+				"ProviderCatalogUpdate",
 				"ProviderClassifier",
 				"ProviderEnv",
 				"ProviderHeaders",
@@ -1680,6 +1701,7 @@
 				"RetryPolicy",
 				"SamplingParams",
 				"SamplingParamsByThinkingLevel",
+				"SchemaDraft",
 				"SessionAffinityFormat",
 				"SessionResourceCleanup",
 				"SimpleStreamOptions",
@@ -1737,6 +1759,7 @@
 				"createAssistantMessageEventStream",
 				"createFauxCore",
 				"createInitialSystemMessage",
+				"createInputValidator",
 				"createModels",
 				"createProvider",
 				"declarationsEqual",
@@ -2702,6 +2725,8 @@
 				"ImagesStopReason",
 				"InMemoryCredentialStore",
 				"InMemoryModelsStore",
+				"InputValidationOptions",
+				"InputValidator",
 				"JsonChange",
 				"JsonObject",
 				"JsonPath",
@@ -2771,6 +2796,7 @@
 				"Provider",
 				"ProviderAuth",
 				"ProviderAuthInteraction",
+				"ProviderCatalogUpdate",
 				"ProviderClassifier",
 				"ProviderEnv",
 				"ProviderHeaders",
@@ -2789,6 +2815,7 @@
 				"RetryPolicy",
 				"SamplingParams",
 				"SamplingParamsByThinkingLevel",
+				"SchemaDraft",
 				"SessionAffinityFormat",
 				"SessionResourceCleanup",
 				"SimpleStreamOptions",
@@ -2851,6 +2878,7 @@
 				"createAssistantMessageEventStream",
 				"createFauxCore",
 				"createInitialSystemMessage",
+				"createInputValidator",
 				"createModels",
 				"createProvider",
 				"declarationsEqual",
@@ -3007,6 +3035,7 @@
 				"ModelsSimpleStreamOptions",
 				"MutableModels",
 				"Provider",
+				"ProviderCatalogUpdate",
 				"ProviderMetadata",
 				"RefreshModelsContext",
 				"calculateCost",
@@ -4537,6 +4566,10 @@
 			"source": "packages/ai/src/utils/tool-validation.ts",
 			"metadata": false,
 			"exports": [
+				"InputValidationOptions",
+				"InputValidator",
+				"SchemaDraft",
+				"createInputValidator",
 				"validateToolArguments",
 				"validateToolCall"
 			]
@@ -4585,6 +4618,10 @@
 			"source": "packages/ai/src/utils/tool-validation.ts",
 			"metadata": false,
 			"exports": [
+				"InputValidationOptions",
+				"InputValidator",
+				"SchemaDraft",
+				"createInputValidator",
 				"validateToolArguments",
 				"validateToolCall"
 			]
@@ -4612,6 +4649,7 @@
 				"FileChange",
 				"FileError",
 				"FileErrorCode",
+				"FileIgnoreRules",
 				"FileInfo",
 				"FileKind",
 				"FileListEntry",
@@ -4800,6 +4838,7 @@
 				"ActivityInput",
 				"ActivityMap",
 				"ActivityOutput",
+				"AdmitOptions",
 				"AdmitResult",
 				"AfterFailedRun",
 				"AfterToolsDecision",
@@ -4999,6 +5038,11 @@
 				"StartRunOptions",
 				"StartWorkflowOptions",
 				"StateDefinition",
+				"StateMemo",
+				"StateMemoResult",
+				"StateReadOptions",
+				"StateUpdater",
+				"StateWriteOptions",
 				"StepCommitTransaction",
 				"StepOptions",
 				"StepRetryPolicy",
@@ -5104,6 +5148,7 @@
 				"entryId",
 				"errorMessage",
 				"estimateContext",
+				"expandPositionalPrompt",
 				"exportConversationStore",
 				"extractAssistantText",
 				"flushDeferredDocuments",
@@ -5334,6 +5379,7 @@
 				"PromptArguments",
 				"PromptTemplateError",
 				"UnusedPromptArgument",
+				"expandPositionalPrompt",
 				"parsePromptArguments",
 				"previewPromptTemplate",
 				"renderPromptTemplate"
@@ -5345,6 +5391,7 @@
 			"source": "packages/agent/src/store/index.ts",
 			"metadata": false,
 			"exports": [
+				"AdmitOptions",
 				"AdmitResult",
 				"AppendEntriesOptions",
 				"ArchivedConversation",
@@ -5368,6 +5415,11 @@
 				"SignalBufferOutcome",
 				"SqliteConversationStore",
 				"SqliteStoreOptions",
+				"StateMemo",
+				"StateMemoResult",
+				"StateReadOptions",
+				"StateUpdater",
+				"StateWriteOptions",
 				"SubmissionStateStore",
 				"TOME_STORE_ARCHIVE_FORMAT",
 				"TomeStoreArchiveV1",
@@ -5399,12 +5451,15 @@
 				"captureDocumentPage",
 				"captureDocumentSelection",
 				"captureSignalTargets",
+				"captureStateOptions",
 				"checkedBody",
 				"checkedSequence",
 				"cloneJson",
 				"compareDocumentValues",
 				"copyMetadata",
+				"documentFilter",
 				"documentKey",
+				"documentOrdering",
 				"documentReader",
 				"documentScalarRank",
 				"documentScopeId",
@@ -5745,6 +5800,8 @@
 				"McpManagedServerStatus",
 				"McpManager",
 				"McpManagerOptions",
+				"McpOutputFile",
+				"McpOutputOptions",
 				"McpPage",
 				"McpPageOptions",
 				"McpProgress",
@@ -5767,6 +5824,7 @@
 				"StreamMcpTransportOptions",
 				"createInMemoryMcpPair",
 				"createMcpExtension",
+				"createMcpOutput",
 				"discoverMcpAuthorization",
 				"isTransportMessage",
 				"mcpAuthorizationChallenge",
@@ -5805,6 +5863,8 @@
 				"McpInputHandler",
 				"McpInputHandlers",
 				"McpInteractionOptions",
+				"McpOutputFile",
+				"McpOutputOptions",
 				"McpPage",
 				"McpPageOptions",
 				"McpProgress",
@@ -5825,6 +5885,7 @@
 				"StreamMcpTransport",
 				"StreamMcpTransportOptions",
 				"createInMemoryMcpPair",
+				"createMcpOutput",
 				"discoverMcpAuthorization",
 				"isTransportMessage",
 				"mcpAuthorizationChallenge",
@@ -8712,6 +8773,14 @@
 		},
 		{
 			"entrypoint": "@tome/kit/delta",
+			"name": "CompactJsonEdit",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/kit/src/state/delta.ts#CompactJsonEdit",
+			"reference": "declarations/kit/state/delta.md#symbol-compactjsonedit"
+		},
+		{
+			"entrypoint": "@tome/kit/delta",
 			"name": "JsonDiffOptions",
 			"runtime": false,
 			"type": true,
@@ -8976,6 +9045,14 @@
 		},
 		{
 			"entrypoint": "@tome/kit/http",
+			"name": "ObjectRouteOptions",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/kit/src/http/resource.ts#ObjectRouteOptions",
+			"reference": "declarations/kit/http/resource.md#symbol-objectrouteoptions"
+		},
+		{
+			"entrypoint": "@tome/kit/http",
 			"name": "ShutdownOptions",
 			"runtime": false,
 			"type": true,
@@ -9120,6 +9197,14 @@
 		},
 		{
 			"entrypoint": "@tome/kit/http/fetch",
+			"name": "ObjectRouteOptions",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/kit/src/http/resource.ts#ObjectRouteOptions",
+			"reference": "declarations/kit/http/resource.md#symbol-objectrouteoptions"
+		},
+		{
+			"entrypoint": "@tome/kit/http/fetch",
 			"name": "createFetchHandler",
 			"runtime": true,
 			"type": false,
@@ -9165,6 +9250,14 @@
 			"type": true,
 			"declaration": "packages/kit/src/http/plugins.ts#HttpCrossOrigin",
 			"reference": "declarations/kit/http/plugins.md#symbol-httpcrossorigin"
+		},
+		{
+			"entrypoint": "@tome/kit/http/plugins",
+			"name": "HttpLayers",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/kit/src/http/plugins.ts#HttpLayers",
+			"reference": "declarations/kit/http/plugins.md#symbol-httplayers"
 		},
 		{
 			"entrypoint": "@tome/kit/http/plugins",
@@ -9368,6 +9461,22 @@
 		},
 		{
 			"entrypoint": "@tome/kit/jobs",
+			"name": "JobUpgrade",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/kit/src/jobs/versions.ts#JobUpgrade",
+			"reference": "declarations/kit/jobs/versions.md#symbol-jobupgrade"
+		},
+		{
+			"entrypoint": "@tome/kit/jobs",
+			"name": "JobVersionCount",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/kit/src/jobs/versions.ts#JobVersionCount",
+			"reference": "declarations/kit/jobs/versions.md#symbol-jobversioncount"
+		},
+		{
+			"entrypoint": "@tome/kit/jobs",
 			"name": "JobWorker",
 			"runtime": false,
 			"type": true,
@@ -9536,6 +9645,14 @@
 		},
 		{
 			"entrypoint": "@tome/kit/messages",
+			"name": "FormattedMessage",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/kit/src/client/messages.ts#FormattedMessage",
+			"reference": "declarations/kit/client/messages.md#symbol-formattedmessage"
+		},
+		{
+			"entrypoint": "@tome/kit/messages",
 			"name": "LocalMessage",
 			"runtime": false,
 			"type": true,
@@ -9565,6 +9682,22 @@
 			"type": true,
 			"declaration": "packages/kit/src/client/message-registry.ts#MessageDefinition",
 			"reference": "declarations/kit/client/message-registry.md#symbol-messagedefinition"
+		},
+		{
+			"entrypoint": "@tome/kit/messages",
+			"name": "MessageFormat",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/kit/src/client/messages.ts#MessageFormat",
+			"reference": "declarations/kit/client/messages.md#symbol-messageformat"
+		},
+		{
+			"entrypoint": "@tome/kit/messages",
+			"name": "MessagePattern",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/kit/src/client/messages.ts#MessagePattern",
+			"reference": "declarations/kit/client/messages.md#symbol-messagepattern"
 		},
 		{
 			"entrypoint": "@tome/kit/messages",
@@ -9645,6 +9778,14 @@
 			"type": false,
 			"declaration": "packages/kit/src/client/message-registry.ts#defineMessages",
 			"reference": "declarations/kit/client/message-registry.md#symbol-definemessages"
+		},
+		{
+			"entrypoint": "@tome/kit/messages",
+			"name": "formatMessage",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/kit/src/client/messages.ts#formatMessage",
+			"reference": "declarations/kit/client/messages.md#symbol-formatmessage"
 		},
 		{
 			"entrypoint": "@tome/kit/messages",
@@ -9952,6 +10093,14 @@
 		},
 		{
 			"entrypoint": "@tome/kit/objects",
+			"name": "ObjectUpgradeReview",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/kit/src/objects/history.ts#ObjectUpgradeReview",
+			"reference": "declarations/kit/objects/history.md#symbol-objectupgradereview"
+		},
+		{
+			"entrypoint": "@tome/kit/objects",
 			"name": "ObjectView",
 			"runtime": false,
 			"type": true,
@@ -9989,6 +10138,14 @@
 			"type": true,
 			"declaration": "packages/kit/src/objects/presence.ts#PresenceValue",
 			"reference": "declarations/kit/objects/presence.md#symbol-presencevalue"
+		},
+		{
+			"entrypoint": "@tome/kit/objects",
+			"name": "RequiredConversion",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/kit/src/objects/history.ts#RequiredConversion",
+			"reference": "declarations/kit/objects/history.md#symbol-requiredconversion"
 		},
 		{
 			"entrypoint": "@tome/kit/objects",
@@ -10896,11 +11053,27 @@
 		},
 		{
 			"entrypoint": "@tome/kit/plugins/node",
+			"name": "dependencyOrder",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/kit/src/host/dependency-order.ts#dependencyOrder",
+			"reference": "declarations/kit/host/dependency-order.md#symbol-dependencyorder"
+		},
+		{
+			"entrypoint": "@tome/kit/plugins/node",
 			"name": "loadModule",
 			"runtime": true,
 			"type": false,
 			"declaration": "packages/kit/src/host/watch-modules.ts#loadModule",
 			"reference": "declarations/kit/host/watch-modules.md#symbol-loadmodule"
+		},
+		{
+			"entrypoint": "@tome/kit/plugins/node",
+			"name": "meetsMinimum",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/kit/src/host/package-group.ts#meetsMinimum",
+			"reference": "declarations/kit/host/package-group.md#symbol-meetsminimum"
 		},
 		{
 			"entrypoint": "@tome/kit/plugins/node",
@@ -11104,6 +11277,14 @@
 		},
 		{
 			"entrypoint": "@tome/kit/protocol",
+			"name": "ProcessTotals",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/kit/src/transport/protocol.ts#ProcessTotals",
+			"reference": "declarations/kit/transport/protocol.md#symbol-processtotals"
+		},
+		{
+			"entrypoint": "@tome/kit/protocol",
 			"name": "SessionInfo",
 			"runtime": true,
 			"type": false,
@@ -11285,6 +11466,14 @@
 			"type": true,
 			"declaration": "packages/kit/src/host/registries.ts#ContributionError",
 			"reference": "declarations/kit/host/registries.md#symbol-contributionerror"
+		},
+		{
+			"entrypoint": "@tome/kit/registries",
+			"name": "ContributionOrder",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/kit/src/host/registries.ts#ContributionOrder",
+			"reference": "declarations/kit/host/registries.md#symbol-contributionorder"
 		},
 		{
 			"entrypoint": "@tome/kit/registries",
@@ -12344,6 +12533,14 @@
 		},
 		{
 			"entrypoint": "@tome/kit/terminal",
+			"name": "TerminalSource",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/kit/src/client/terminal-bindings.ts#TerminalSource",
+			"reference": "declarations/kit/client/terminal-bindings.md#symbol-terminalsource"
+		},
+		{
+			"entrypoint": "@tome/kit/terminal",
 			"name": "TerminalTheme",
 			"runtime": false,
 			"type": true,
@@ -12587,8 +12784,8 @@
 			"name": "ColorScheme",
 			"runtime": false,
 			"type": true,
-			"declaration": "packages/kit/src/client/web.ts#ColorScheme",
-			"reference": "declarations/kit/client/web.md#symbol-colorscheme"
+			"declaration": "packages/kit/src/client/preferences.ts#ColorScheme",
+			"reference": "declarations/kit/client/preferences.md#symbol-colorscheme"
 		},
 		{
 			"entrypoint": "@tome/kit/web",
@@ -12597,6 +12794,14 @@
 			"type": true,
 			"declaration": "packages/kit/src/client/languages.ts#LocaleMatch",
 			"reference": "declarations/kit/client/languages.md#symbol-localematch"
+		},
+		{
+			"entrypoint": "@tome/kit/web",
+			"name": "LocaleOptions",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/kit/src/client/languages.ts#LocaleOptions",
+			"reference": "declarations/kit/client/languages.md#symbol-localeoptions"
 		},
 		{
 			"entrypoint": "@tome/kit/web",
@@ -12651,16 +12856,16 @@
 			"name": "preferredColorScheme",
 			"runtime": true,
 			"type": false,
-			"declaration": "packages/kit/src/client/web.ts#preferredColorScheme",
-			"reference": "declarations/kit/client/web.md#symbol-preferredcolorscheme"
+			"declaration": "packages/kit/src/client/preferences.ts#preferredColorScheme",
+			"reference": "declarations/kit/client/preferences.md#symbol-preferredcolorscheme"
 		},
 		{
 			"entrypoint": "@tome/kit/web",
 			"name": "preferredLanguage",
 			"runtime": true,
 			"type": false,
-			"declaration": "packages/kit/src/client/web.ts#preferredLanguage",
-			"reference": "declarations/kit/client/web.md#symbol-preferredlanguage"
+			"declaration": "packages/kit/src/client/preferences.ts#preferredLanguage",
+			"reference": "declarations/kit/client/preferences.md#symbol-preferredlanguage"
 		},
 		{
 			"entrypoint": "@tome/kit/web",
@@ -12691,8 +12896,8 @@
 			"name": "watchColorScheme",
 			"runtime": true,
 			"type": false,
-			"declaration": "packages/kit/src/client/web.ts#watchColorScheme",
-			"reference": "declarations/kit/client/web.md#symbol-watchcolorscheme"
+			"declaration": "packages/kit/src/client/preferences.ts#watchColorScheme",
+			"reference": "declarations/kit/client/preferences.md#symbol-watchcolorscheme"
 		},
 		{
 			"entrypoint": "@tome/kit/web",
@@ -14744,6 +14949,22 @@
 		},
 		{
 			"entrypoint": "@tome/ai",
+			"name": "InputValidationOptions",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/ai/src/internal/input-draft.ts#InputValidationOptions",
+			"reference": "declarations/ai/internal/input-draft.md#symbol-inputvalidationoptions"
+		},
+		{
+			"entrypoint": "@tome/ai",
+			"name": "InputValidator",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/ai/src/utils/tool-validation.ts#InputValidator",
+			"reference": "declarations/ai/utils/tool-validation.md#symbol-inputvalidator"
+		},
+		{
+			"entrypoint": "@tome/ai",
 			"name": "JsonChange",
 			"runtime": false,
 			"type": true,
@@ -15296,6 +15517,14 @@
 		},
 		{
 			"entrypoint": "@tome/ai",
+			"name": "ProviderCatalogUpdate",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/ai/src/model-registry.ts#ProviderCatalogUpdate",
+			"reference": "declarations/ai/model-registry.md#symbol-providercatalogupdate"
+		},
+		{
+			"entrypoint": "@tome/ai",
 			"name": "ProviderClassifier",
 			"runtime": false,
 			"type": true,
@@ -15437,6 +15666,14 @@
 			"type": true,
 			"declaration": "packages/ai/src/model-types.ts#SamplingParamsByThinkingLevel",
 			"reference": "declarations/ai/model-types.md#symbol-samplingparamsbythinkinglevel"
+		},
+		{
+			"entrypoint": "@tome/ai",
+			"name": "SchemaDraft",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/ai/src/internal/input-draft.ts#SchemaDraft",
+			"reference": "declarations/ai/internal/input-draft.md#symbol-schemadraft"
 		},
 		{
 			"entrypoint": "@tome/ai",
@@ -15893,6 +16130,14 @@
 			"type": false,
 			"declaration": "packages/ai/src/utils/transcript.ts#createInitialSystemMessage",
 			"reference": "declarations/ai/utils/transcript.md#symbol-createinitialsystemmessage"
+		},
+		{
+			"entrypoint": "@tome/ai",
+			"name": "createInputValidator",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/ai/src/utils/tool-validation.ts#createInputValidator",
+			"reference": "declarations/ai/utils/tool-validation.md#symbol-createinputvalidator"
 		},
 		{
 			"entrypoint": "@tome/ai",
@@ -19200,6 +19445,22 @@
 		},
 		{
 			"entrypoint": "@tome/ai/compat",
+			"name": "InputValidationOptions",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/ai/src/internal/input-draft.ts#InputValidationOptions",
+			"reference": "declarations/ai/internal/input-draft.md#symbol-inputvalidationoptions"
+		},
+		{
+			"entrypoint": "@tome/ai/compat",
+			"name": "InputValidator",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/ai/src/utils/tool-validation.ts#InputValidator",
+			"reference": "declarations/ai/utils/tool-validation.md#symbol-inputvalidator"
+		},
+		{
+			"entrypoint": "@tome/ai/compat",
 			"name": "JsonChange",
 			"runtime": false,
 			"type": true,
@@ -19752,6 +20013,14 @@
 		},
 		{
 			"entrypoint": "@tome/ai/compat",
+			"name": "ProviderCatalogUpdate",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/ai/src/model-registry.ts#ProviderCatalogUpdate",
+			"reference": "declarations/ai/model-registry.md#symbol-providercatalogupdate"
+		},
+		{
+			"entrypoint": "@tome/ai/compat",
 			"name": "ProviderClassifier",
 			"runtime": false,
 			"type": true,
@@ -19893,6 +20162,14 @@
 			"type": true,
 			"declaration": "packages/ai/src/model-types.ts#SamplingParamsByThinkingLevel",
 			"reference": "declarations/ai/model-types.md#symbol-samplingparamsbythinkinglevel"
+		},
+		{
+			"entrypoint": "@tome/ai/compat",
+			"name": "SchemaDraft",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/ai/src/internal/input-draft.ts#SchemaDraft",
+			"reference": "declarations/ai/internal/input-draft.md#symbol-schemadraft"
 		},
 		{
 			"entrypoint": "@tome/ai/compat",
@@ -20389,6 +20666,14 @@
 			"type": false,
 			"declaration": "packages/ai/src/utils/transcript.ts#createInitialSystemMessage",
 			"reference": "declarations/ai/utils/transcript.md#symbol-createinitialsystemmessage"
+		},
+		{
+			"entrypoint": "@tome/ai/compat",
+			"name": "createInputValidator",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/ai/src/utils/tool-validation.ts#createInputValidator",
+			"reference": "declarations/ai/utils/tool-validation.md#symbol-createinputvalidator"
 		},
 		{
 			"entrypoint": "@tome/ai/compat",
@@ -21445,6 +21730,14 @@
 			"type": true,
 			"declaration": "packages/ai/src/model-registry.ts#Provider",
 			"reference": "declarations/ai/model-registry.md#symbol-provider"
+		},
+		{
+			"entrypoint": "@tome/ai/models",
+			"name": "ProviderCatalogUpdate",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/ai/src/model-registry.ts#ProviderCatalogUpdate",
+			"reference": "declarations/ai/model-registry.md#symbol-providercatalogupdate"
 		},
 		{
 			"entrypoint": "@tome/ai/models",
@@ -25432,6 +25725,38 @@
 		},
 		{
 			"entrypoint": "@tome/ai/utils/tool-validation",
+			"name": "InputValidationOptions",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/ai/src/internal/input-draft.ts#InputValidationOptions",
+			"reference": "declarations/ai/internal/input-draft.md#symbol-inputvalidationoptions"
+		},
+		{
+			"entrypoint": "@tome/ai/utils/tool-validation",
+			"name": "InputValidator",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/ai/src/utils/tool-validation.ts#InputValidator",
+			"reference": "declarations/ai/utils/tool-validation.md#symbol-inputvalidator"
+		},
+		{
+			"entrypoint": "@tome/ai/utils/tool-validation",
+			"name": "SchemaDraft",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/ai/src/internal/input-draft.ts#SchemaDraft",
+			"reference": "declarations/ai/internal/input-draft.md#symbol-schemadraft"
+		},
+		{
+			"entrypoint": "@tome/ai/utils/tool-validation",
+			"name": "createInputValidator",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/ai/src/utils/tool-validation.ts#createInputValidator",
+			"reference": "declarations/ai/utils/tool-validation.md#symbol-createinputvalidator"
+		},
+		{
+			"entrypoint": "@tome/ai/utils/tool-validation",
 			"name": "validateToolArguments",
 			"runtime": true,
 			"type": false,
@@ -25624,6 +25949,38 @@
 		},
 		{
 			"entrypoint": "@tome/ai/utils/validation",
+			"name": "InputValidationOptions",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/ai/src/internal/input-draft.ts#InputValidationOptions",
+			"reference": "declarations/ai/internal/input-draft.md#symbol-inputvalidationoptions"
+		},
+		{
+			"entrypoint": "@tome/ai/utils/validation",
+			"name": "InputValidator",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/ai/src/utils/tool-validation.ts#InputValidator",
+			"reference": "declarations/ai/utils/tool-validation.md#symbol-inputvalidator"
+		},
+		{
+			"entrypoint": "@tome/ai/utils/validation",
+			"name": "SchemaDraft",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/ai/src/internal/input-draft.ts#SchemaDraft",
+			"reference": "declarations/ai/internal/input-draft.md#symbol-schemadraft"
+		},
+		{
+			"entrypoint": "@tome/ai/utils/validation",
+			"name": "createInputValidator",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/ai/src/utils/tool-validation.ts#createInputValidator",
+			"reference": "declarations/ai/utils/tool-validation.md#symbol-createinputvalidator"
+		},
+		{
+			"entrypoint": "@tome/ai/utils/validation",
 			"name": "validateToolArguments",
 			"runtime": true,
 			"type": false,
@@ -25709,6 +26066,14 @@
 			"type": true,
 			"declaration": "packages/environments/src/filesystem.ts#FileErrorCode",
 			"reference": "declarations/environments/filesystem.md#symbol-fileerrorcode"
+		},
+		{
+			"entrypoint": "@tome/environments",
+			"name": "FileIgnoreRules",
+			"runtime": true,
+			"type": true,
+			"declaration": "packages/environments/src/file-ignore.ts#FileIgnoreRules",
+			"reference": "declarations/environments/file-ignore.md#symbol-fileignorerules"
 		},
 		{
 			"entrypoint": "@tome/environments",
@@ -26645,6 +27010,14 @@
 			"type": true,
 			"declaration": "packages/core/src/engine/durable-engine.ts#ActivityOutput",
 			"reference": "declarations/core/engine/durable-engine.md#symbol-activityoutput"
+		},
+		{
+			"entrypoint": "@tome/agent",
+			"name": "AdmitOptions",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/agent/src/store/conversation-store.ts#AdmitOptions",
+			"reference": "declarations/agent/store/conversation-store.md#symbol-admitoptions"
 		},
 		{
 			"entrypoint": "@tome/agent",
@@ -28240,6 +28613,46 @@
 		},
 		{
 			"entrypoint": "@tome/agent",
+			"name": "StateMemo",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/agent/src/store/conversation-store.ts#StateMemo",
+			"reference": "declarations/agent/store/conversation-store.md#symbol-statememo"
+		},
+		{
+			"entrypoint": "@tome/agent",
+			"name": "StateMemoResult",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/agent/src/store/conversation-store.ts#StateMemoResult",
+			"reference": "declarations/agent/store/conversation-store.md#symbol-statememoresult"
+		},
+		{
+			"entrypoint": "@tome/agent",
+			"name": "StateReadOptions",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/agent/src/store/conversation-store.ts#StateReadOptions",
+			"reference": "declarations/agent/store/conversation-store.md#symbol-statereadoptions"
+		},
+		{
+			"entrypoint": "@tome/agent",
+			"name": "StateUpdater",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/agent/src/store/conversation-store.ts#StateUpdater",
+			"reference": "declarations/agent/store/conversation-store.md#symbol-stateupdater"
+		},
+		{
+			"entrypoint": "@tome/agent",
+			"name": "StateWriteOptions",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/agent/src/store/conversation-store.ts#StateWriteOptions",
+			"reference": "declarations/agent/store/conversation-store.md#symbol-statewriteoptions"
+		},
+		{
+			"entrypoint": "@tome/agent",
 			"name": "StepCommitTransaction",
 			"runtime": false,
 			"type": true,
@@ -29077,6 +29490,14 @@
 			"type": false,
 			"declaration": "packages/agent/src/compaction/compaction-activities.ts#estimateContext",
 			"reference": "declarations/agent/compaction/compaction-activities.md#symbol-estimatecontext"
+		},
+		{
+			"entrypoint": "@tome/agent",
+			"name": "expandPositionalPrompt",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/agent/src/prompts.ts#expandPositionalPrompt",
+			"reference": "declarations/agent/prompts.md#symbol-expandpositionalprompt"
 		},
 		{
 			"entrypoint": "@tome/agent",
@@ -30416,6 +30837,14 @@
 		},
 		{
 			"entrypoint": "@tome/agent/prompts",
+			"name": "expandPositionalPrompt",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/agent/src/prompts.ts#expandPositionalPrompt",
+			"reference": "declarations/agent/prompts.md#symbol-expandpositionalprompt"
+		},
+		{
+			"entrypoint": "@tome/agent/prompts",
 			"name": "parsePromptArguments",
 			"runtime": true,
 			"type": false,
@@ -30437,6 +30866,14 @@
 			"type": false,
 			"declaration": "packages/agent/src/prompts.ts#renderPromptTemplate",
 			"reference": "declarations/agent/prompts.md#symbol-renderprompttemplate"
+		},
+		{
+			"entrypoint": "@tome/agent/store",
+			"name": "AdmitOptions",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/agent/src/store/conversation-store.ts#AdmitOptions",
+			"reference": "declarations/agent/store/conversation-store.md#symbol-admitoptions"
 		},
 		{
 			"entrypoint": "@tome/agent/store",
@@ -30624,6 +31061,46 @@
 		},
 		{
 			"entrypoint": "@tome/agent/store",
+			"name": "StateMemo",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/agent/src/store/conversation-store.ts#StateMemo",
+			"reference": "declarations/agent/store/conversation-store.md#symbol-statememo"
+		},
+		{
+			"entrypoint": "@tome/agent/store",
+			"name": "StateMemoResult",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/agent/src/store/conversation-store.ts#StateMemoResult",
+			"reference": "declarations/agent/store/conversation-store.md#symbol-statememoresult"
+		},
+		{
+			"entrypoint": "@tome/agent/store",
+			"name": "StateReadOptions",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/agent/src/store/conversation-store.ts#StateReadOptions",
+			"reference": "declarations/agent/store/conversation-store.md#symbol-statereadoptions"
+		},
+		{
+			"entrypoint": "@tome/agent/store",
+			"name": "StateUpdater",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/agent/src/store/conversation-store.ts#StateUpdater",
+			"reference": "declarations/agent/store/conversation-store.md#symbol-stateupdater"
+		},
+		{
+			"entrypoint": "@tome/agent/store",
+			"name": "StateWriteOptions",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/agent/src/store/conversation-store.ts#StateWriteOptions",
+			"reference": "declarations/agent/store/conversation-store.md#symbol-statewriteoptions"
+		},
+		{
+			"entrypoint": "@tome/agent/store",
 			"name": "SubmissionStateStore",
 			"runtime": false,
 			"type": true,
@@ -30808,6 +31285,14 @@
 		},
 		{
 			"entrypoint": "@tome/agent/store/records",
+			"name": "captureStateOptions",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/agent/src/store/record-validation.ts#captureStateOptions",
+			"reference": "declarations/agent/store/record-validation.md#symbol-capturestateoptions"
+		},
+		{
+			"entrypoint": "@tome/agent/store/records",
 			"name": "checkedBody",
 			"runtime": true,
 			"type": false,
@@ -30848,11 +31333,27 @@
 		},
 		{
 			"entrypoint": "@tome/agent/store/records",
+			"name": "documentFilter",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/agent/src/documents/document-selection.ts#documentFilter",
+			"reference": "declarations/agent/documents/document-selection.md#symbol-documentfilter"
+		},
+		{
+			"entrypoint": "@tome/agent/store/records",
 			"name": "documentKey",
 			"runtime": true,
 			"type": false,
 			"declaration": "packages/agent/src/documents/document-records.ts#documentKey",
 			"reference": "declarations/agent/documents/document-records.md#symbol-documentkey"
+		},
+		{
+			"entrypoint": "@tome/agent/store/records",
+			"name": "documentOrdering",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/agent/src/documents/document-selection.ts#documentOrdering",
+			"reference": "declarations/agent/documents/document-selection.md#symbol-documentordering"
 		},
 		{
 			"entrypoint": "@tome/agent/store/records",
@@ -32624,6 +33125,22 @@
 		},
 		{
 			"entrypoint": "@tome/mcp",
+			"name": "McpOutputFile",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/mcp/src/tool-output.ts#McpOutputFile",
+			"reference": "declarations/mcp/tool-output.md#symbol-mcpoutputfile"
+		},
+		{
+			"entrypoint": "@tome/mcp",
+			"name": "McpOutputOptions",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/mcp/src/tool-output.ts#McpOutputOptions",
+			"reference": "declarations/mcp/tool-output.md#symbol-mcpoutputoptions"
+		},
+		{
+			"entrypoint": "@tome/mcp",
 			"name": "McpPage",
 			"runtime": false,
 			"type": true,
@@ -32797,6 +33314,14 @@
 			"type": false,
 			"declaration": "packages/mcp/src/mcp-extension.ts#createMcpExtension",
 			"reference": "declarations/mcp/mcp-extension.md#symbol-createmcpextension"
+		},
+		{
+			"entrypoint": "@tome/mcp",
+			"name": "createMcpOutput",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/mcp/src/tool-output.ts#createMcpOutput",
+			"reference": "declarations/mcp/tool-output.md#symbol-createmcpoutput"
 		},
 		{
 			"entrypoint": "@tome/mcp",
@@ -33040,6 +33565,22 @@
 		},
 		{
 			"entrypoint": "@tome/mcp/client",
+			"name": "McpOutputFile",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/mcp/src/tool-output.ts#McpOutputFile",
+			"reference": "declarations/mcp/tool-output.md#symbol-mcpoutputfile"
+		},
+		{
+			"entrypoint": "@tome/mcp/client",
+			"name": "McpOutputOptions",
+			"runtime": false,
+			"type": true,
+			"declaration": "packages/mcp/src/tool-output.ts#McpOutputOptions",
+			"reference": "declarations/mcp/tool-output.md#symbol-mcpoutputoptions"
+		},
+		{
+			"entrypoint": "@tome/mcp/client",
 			"name": "McpPage",
 			"runtime": false,
 			"type": true,
@@ -33197,6 +33738,14 @@
 			"type": false,
 			"declaration": "packages/mcp/src/transports.ts#createInMemoryMcpPair",
 			"reference": "declarations/mcp/transports.md#symbol-createinmemorymcppair"
+		},
+		{
+			"entrypoint": "@tome/mcp/client",
+			"name": "createMcpOutput",
+			"runtime": true,
+			"type": false,
+			"declaration": "packages/mcp/src/tool-output.ts#createMcpOutput",
+			"reference": "declarations/mcp/tool-output.md#symbol-createmcpoutput"
 		},
 		{
 			"entrypoint": "@tome/mcp/client",
@@ -36909,7 +37458,7 @@
 					"kind": "MethodDeclaration"
 				}
 			],
-			"signatureSha256": "da86d6edc845d4a216c104a692e4dfd5c63f7dec74ada5ebdadda16a7ca59d3b"
+			"signatureSha256": "20e4063240674a820e48e79bd7f2c00b4b8de6f65b4803dae1bbab0d97151b8e"
 		},
 		{
 			"key": "packages/kit/src/auth/tickets.ts#PairingOptions",
@@ -37892,6 +38441,14 @@
 			"signatureSha256": "2208c6be11fe738c04156e128cfd3d00c2921c2438c082153900958c19f00ce5"
 		},
 		{
+			"key": "packages/kit/src/state/delta.ts#CompactJsonEdit",
+			"name": "CompactJsonEdit",
+			"kind": "type",
+			"reference": "declarations/kit/state/delta.md#symbol-compactjsonedit",
+			"members": [],
+			"signatureSha256": "334121b342e9876b1bd2e3986128af0495953940a2f7f3e2e418604e06e5649d"
+		},
+		{
 			"key": "packages/kit/src/state/delta.ts#JsonDiffOptions",
 			"name": "JsonDiffOptions",
 			"kind": "interface",
@@ -37900,9 +38457,13 @@
 				{
 					"name": "text",
 					"kind": "PropertySignature"
+				},
+				{
+					"name": "compact",
+					"kind": "PropertySignature"
 				}
 			],
-			"signatureSha256": "f90ec4d16f374735c98a87bb52837e84656ef795cb4f480657ad029f89d402a1"
+			"signatureSha256": "10014b20993bb094e819b631aa6fd7fcf431dccc23ff22e33a0d05bb12f73420"
 		},
 		{
 			"key": "packages/kit/src/state/delta.ts#JsonEdit",
@@ -37934,7 +38495,7 @@
 			"kind": "function",
 			"reference": "declarations/kit/state/delta.md#symbol-diffjson",
 			"members": [],
-			"signatureSha256": "b94a9312e84e6efe6fd5341ccd0cb13c658d323701bb3bf28dab087aa90d9164"
+			"signatureSha256": "5c6ad4b24fdf3331b323a23fbe501f9c0fb98ec243cf8a0d0f9e7dee1553a5d3"
 		},
 		{
 			"key": "packages/kit/src/state/delta.ts#mergeJson",
@@ -38272,6 +38833,10 @@
 					"kind": "MethodDeclaration"
 				},
 				{
+					"name": "recordFailure",
+					"kind": "MethodDeclaration"
+				},
+				{
 					"name": "publish",
 					"kind": "MethodDeclaration"
 				},
@@ -38280,7 +38845,7 @@
 					"kind": "MethodDeclaration"
 				}
 			],
-			"signatureSha256": "5bff3555f8dd77e97e12d94bb60e6e0f1f283eb8875240338621fe74ab3b3b8d"
+			"signatureSha256": "0081c8750f80725cc9b30ba3b687813a8c1210848eb97783fc3147220f7a9190"
 		},
 		{
 			"key": "packages/kit/src/http/index.ts#ApiRequest",
@@ -38323,6 +38888,23 @@
 				}
 			],
 			"signatureSha256": "bd5ed49087c845e2195cc522ff027a3335e9f5025d7e9e7bb8bc5451b9ebf583"
+		},
+		{
+			"key": "packages/kit/src/http/resource.ts#ObjectRouteOptions",
+			"name": "ObjectRouteOptions",
+			"kind": "interface",
+			"reference": "declarations/kit/http/resource.md#symbol-objectrouteoptions",
+			"members": [
+				{
+					"name": "limit",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "defaultVersion",
+					"kind": "PropertySignature"
+				}
+			],
+			"signatureSha256": "676c341c8620cfc64c8f1c421553528858dddbfa54d32dc5cd8571f973a67dd3"
 		},
 		{
 			"key": "packages/kit/src/http/listener.ts#ShutdownOptions",
@@ -38424,7 +39006,7 @@
 			"kind": "function",
 			"reference": "declarations/kit/http/index.md#symbol-objectroute",
 			"members": [],
-			"signatureSha256": "7e5e5463d9fa814a647208bb3bcc617852438b4730ab74f88b9021d8a6019421"
+			"signatureSha256": "dd345d72c8cd42bc71e6e57d5ec564df08c00f6a4ae13e0058c5f313e886b883"
 		},
 		{
 			"key": "packages/kit/src/http/index.ts#parseSchema",
@@ -38537,7 +39119,7 @@
 			"kind": "function",
 			"reference": "declarations/kit/http/fetch.md#symbol-fetchobject",
 			"members": [],
-			"signatureSha256": "6de27589f7ea01f8cf7c60935c2b076e7853737254e95309ae96056ca5778c1d"
+			"signatureSha256": "5db4f738caa754d129d962218babd8a64d8b8f2dac9cdb85250b59e704b027af"
 		},
 		{
 			"key": "packages/kit/src/http/plugins.ts#AuthenticatedHttpCall",
@@ -38610,6 +39192,27 @@
 			"signatureSha256": "6023ad0f05a59057ab2818ed39e04ec16cab71f5146814015b0272b1f623fd9c"
 		},
 		{
+			"key": "packages/kit/src/http/plugins.ts#HttpLayers",
+			"name": "HttpLayers",
+			"kind": "interface",
+			"reference": "declarations/kit/http/plugins.md#symbol-httplayers",
+			"members": [
+				{
+					"name": "before",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "authenticated",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "responseHeaders",
+					"kind": "PropertySignature"
+				}
+			],
+			"signatureSha256": "1533b36a947f58db61dbe871fa32c67f0ec0694eaf957b3b58fb55b6cd000ff4"
+		},
+		{
 			"key": "packages/kit/src/http/plugins.ts#HttpMiddleware",
 			"name": "HttpMiddleware",
 			"kind": "type",
@@ -38673,6 +39276,14 @@
 					"kind": "MethodSignature"
 				},
 				{
+					"name": "retryAuthentication",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "middlewarePlugins",
+					"kind": "PropertySignature"
+				},
+				{
 					"name": "responseHeaders",
 					"kind": "PropertySignature"
 				},
@@ -38689,7 +39300,7 @@
 					"kind": "MethodSignature"
 				}
 			],
-			"signatureSha256": "97ce22afb0e8b1af15a2ac74246d28e68c2b744cf4b400772a4c64ae47c9127f"
+			"signatureSha256": "22f9ff3a5ec63924f77d9840f14c6d6fe7298c534f3ca6dfd50ce8c4e58cee14"
 		},
 		{
 			"key": "packages/kit/src/http/plugins.ts#PluginHttpOwner",
@@ -38735,6 +39346,10 @@
 					"kind": "Constructor"
 				},
 				{
+					"name": "withMiddleware",
+					"kind": "MethodDeclaration"
+				},
+				{
 					"name": "authenticate",
 					"kind": "MethodDeclaration"
 				},
@@ -38747,7 +39362,7 @@
 					"kind": "MethodDeclaration"
 				}
 			],
-			"signatureSha256": "e53fcdb3d918d204f04d551f5e242b4d883a1172e2648cb974a4322493bb1d57"
+			"signatureSha256": "388b00beb51ffafdad65b69cb7666871ddd215666d797de1aff6069d3940ec82"
 		},
 		{
 			"key": "packages/kit/src/http/plugins.ts#PluginHttpRoutes",
@@ -38760,27 +39375,23 @@
 					"kind": "PropertySignature"
 				},
 				{
+					"name": "preferLiteral",
+					"kind": "PropertySignature"
+				},
+				{
 					"name": "authenticate",
 					"kind": "PropertySignature"
 				},
 				{
-					"name": "responseHeaders",
+					"name": "shared",
 					"kind": "PropertySignature"
 				},
 				{
 					"name": "sockets",
 					"kind": "PropertySignature"
-				},
-				{
-					"name": "before",
-					"kind": "PropertySignature"
-				},
-				{
-					"name": "authenticated",
-					"kind": "PropertySignature"
 				}
 			],
-			"signatureSha256": "18779d9b8694f0aa5a95fd44fe7816694983859d647c7f52c36db60f8b9be3df"
+			"signatureSha256": "f2aeaec83cf1594c2ba90128f8c0b1766b92fc231865f8ce632c7f3e148b4cd7"
 		},
 		{
 			"key": "packages/kit/src/http/plugin-sockets.ts#PluginSocketOptions",
@@ -38788,7 +39399,7 @@
 			"kind": "type",
 			"reference": "declarations/kit/http/plugin-sockets.md#symbol-pluginsocketoptions",
 			"members": [],
-			"signatureSha256": "f402ef5ef33b2e20cd4c6a2c6a5e460b9a4fa951d717e5d153cc1e9eec02b14a"
+			"signatureSha256": "7925c95e26641d0c1425cfcdecac426818890211a2625fa31bfa26c72e65188d"
 		},
 		{
 			"key": "packages/kit/src/http/plugins.ts#createPluginHttpHandler",
@@ -38944,6 +39555,10 @@
 					"kind": "PropertySignature"
 				},
 				{
+					"name": "operationKey",
+					"kind": "MethodSignature"
+				},
+				{
 					"name": "report",
 					"kind": "MethodSignature"
 				},
@@ -38952,7 +39567,7 @@
 					"kind": "MethodSignature"
 				}
 			],
-			"signatureSha256": "eb6cf2bab025c05a22b491c4feaa8194a915ec49fddb54060802cabe8738be3d"
+			"signatureSha256": "ac9da165f9129ced6a625bef9b6da70dc5f4fcac239930ca327abdf5dfb2df0e"
 		},
 		{
 			"key": "packages/kit/src/jobs/index.ts#JobContract",
@@ -39012,9 +39627,13 @@
 				{
 					"name": "now",
 					"kind": "PropertySignature"
+				},
+				{
+					"name": "onInterrupt",
+					"kind": "PropertySignature"
 				}
 			],
-			"signatureSha256": "0a2f919123a7c7161e1d91bb97c92a6b9e7dd511847d81a14f496c283788febe"
+			"signatureSha256": "10faa347a213cbd296ada98836ba8c1913eb05f9b1347e15b547d7268e5ba12c"
 		},
 		{
 			"key": "packages/kit/src/jobs/index.ts#JobSnapshot",
@@ -39031,6 +39650,35 @@
 			"reference": "declarations/kit/jobs/store.md#symbol-jobstatus",
 			"members": [],
 			"signatureSha256": "309a45e23f02a5941eaf87670d0286a1e543ed4093bfab84cbbfd662fe31a938"
+		},
+		{
+			"key": "packages/kit/src/jobs/versions.ts#JobUpgrade",
+			"name": "JobUpgrade",
+			"kind": "type",
+			"reference": "declarations/kit/jobs/versions.md#symbol-jobupgrade",
+			"members": [],
+			"signatureSha256": "1cf66d2b4bd4871e04a986769fc2e788cb6a4dd6551e795e0d4dc6f84538efda"
+		},
+		{
+			"key": "packages/kit/src/jobs/versions.ts#JobVersionCount",
+			"name": "JobVersionCount",
+			"kind": "interface",
+			"reference": "declarations/kit/jobs/versions.md#symbol-jobversioncount",
+			"members": [
+				{
+					"name": "version",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "status",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "count",
+					"kind": "PropertySignature"
+				}
+			],
+			"signatureSha256": "3cc983c089296eb2ffa3b05a36536e4bd28eedda15a6710caed3504d226a68bf"
 		},
 		{
 			"key": "packages/kit/src/jobs/index.ts#JobWorker",
@@ -39063,7 +39711,7 @@
 			"kind": "function",
 			"reference": "declarations/kit/jobs/index.md#symbol-openjobs",
 			"members": [],
-			"signatureSha256": "69d499a385a1be802dc7bb05bc570152547988aa2fa5b54dedc36b9dc4de31e7"
+			"signatureSha256": "4c97775ec89655bb6ea25d53f0ac671027a459c91127bc234a307058f775a94a"
 		},
 		{
 			"key": "packages/kit/src/json.ts#CopyJsonOptions",
@@ -39167,7 +39815,7 @@
 			"kind": "type",
 			"reference": "declarations/kit/transport/frames.md#symbol-liveframe",
 			"members": [],
-			"signatureSha256": "560a7265630a6260ec4431201cb4d9b4b85140b71812d9843de2700bef9c4e7f"
+			"signatureSha256": "a97f727caa41b28fb115ebce2deb19450788688d069ae2c94d11d3286a57ec27"
 		},
 		{
 			"key": "packages/kit/src/transport/frames.ts#LivePublisher",
@@ -39241,12 +39889,20 @@
 			"signatureSha256": "3deb15ad8f5430163a34bd614f06740b59c60fe57f9eb333fa0d214f0378a501"
 		},
 		{
+			"key": "packages/kit/src/client/messages.ts#FormattedMessage",
+			"name": "FormattedMessage",
+			"kind": "type",
+			"reference": "declarations/kit/client/messages.md#symbol-formattedmessage",
+			"members": [],
+			"signatureSha256": "cd9797039afcedfbd43279fa117fdef7382cbf40b21f4d08604dd20d05d9be7b"
+		},
+		{
 			"key": "packages/kit/src/client/messages.ts#LocalMessage",
 			"name": "LocalMessage",
 			"kind": "type",
 			"reference": "declarations/kit/client/messages.md#symbol-localmessage",
 			"members": [],
-			"signatureSha256": "16a517cc404eba7118e66afefe02b8e61849bab7855a6b262ed5737678d780ba"
+			"signatureSha256": "01ab258391132a1d52b758b8e0a9fea98af81ee600d17ed1d9a71c9a7d8e3f81"
 		},
 		{
 			"key": "packages/kit/src/client/messages.ts#MessageArguments",
@@ -39254,7 +39910,7 @@
 			"kind": "type",
 			"reference": "declarations/kit/client/messages.md#symbol-messagearguments",
 			"members": [],
-			"signatureSha256": "b81cf6a04473db91355120146f10544c6ec3a929119d972b73a033c168a3e8e1"
+			"signatureSha256": "33fe6fa1bbe4f13e38de2ab127c833b2877b1779e358898a357f68cb056ec4c0"
 		},
 		{
 			"key": "packages/kit/src/client/messages.ts#MessageBook",
@@ -39280,6 +39936,22 @@
 				}
 			],
 			"signatureSha256": "20f5022df95f3acc80f9c43180e821a125662c8f8b0b5356dff5abe520d083a0"
+		},
+		{
+			"key": "packages/kit/src/client/messages.ts#MessageFormat",
+			"name": "MessageFormat",
+			"kind": "type",
+			"reference": "declarations/kit/client/messages.md#symbol-messageformat",
+			"members": [],
+			"signatureSha256": "fa85066a823e2aecb1483b271538875cf5b37107b08804021eb4f1e5357ea70b"
+		},
+		{
+			"key": "packages/kit/src/client/messages.ts#MessagePattern",
+			"name": "MessagePattern",
+			"kind": "type",
+			"reference": "declarations/kit/client/messages.md#symbol-messagepattern",
+			"members": [],
+			"signatureSha256": "b38fe0175a7acff892b447c3c5e097c69e8aefa3a19a49f1d52ca2f11b497d7e"
 		},
 		{
 			"key": "packages/kit/src/client/message-registry.ts#MessageReference",
@@ -39354,7 +40026,7 @@
 					"kind": "PropertySignature"
 				}
 			],
-			"signatureSha256": "cf98c5189b9e7f89cab4067a1da7e64291209d6dc48bbc71a7e2b23e10735d1c"
+			"signatureSha256": "2c112288282b1fd3e151b950cc33b2f9ce202463f0f31383489be9e47d0592b3"
 		},
 		{
 			"key": "packages/kit/src/client/message-registry.ts#TranslationContribution",
@@ -39454,6 +40126,14 @@
 			"reference": "declarations/kit/client/message-registry.md#symbol-definemessages",
 			"members": [],
 			"signatureSha256": "a7fdaa749cb688ad92eb735b4cd7238a45dc02c5906645ece006cf4e17a01a33"
+		},
+		{
+			"key": "packages/kit/src/client/messages.ts#formatMessage",
+			"name": "formatMessage",
+			"kind": "function",
+			"reference": "declarations/kit/client/messages.md#symbol-formatmessage",
+			"members": [],
+			"signatureSha256": "754e6a08e5495676944fb8a806acdc1066f1dd147aae5cbbe5fc88f81af56bce"
 		},
 		{
 			"key": "packages/kit/src/client/messages.ts#inspectTranslations",
@@ -39703,7 +40383,7 @@
 					"kind": "MethodDeclaration"
 				}
 			],
-			"signatureSha256": "e3545043572f61cefb7dc4342b13d387d9868d1ab76d1f5863d3acf6669016c4"
+			"signatureSha256": "86350da3450f3512d5a871831c822fccc43e6347b0b5d87911a815a52cea6f0e"
 		},
 		{
 			"key": "packages/kit/src/objects/service.ts#ObjectContext",
@@ -39777,6 +40457,10 @@
 					"kind": "PropertySignature"
 				},
 				{
+					"name": "review",
+					"kind": "MethodSignature"
+				},
+				{
 					"name": "next",
 					"kind": "MethodSignature"
 				},
@@ -39785,7 +40469,7 @@
 					"kind": "MethodSignature"
 				}
 			],
-			"signatureSha256": "0b5c559d109ea78434b81a5a533ff982b0d0e4ea59ab44a9c45f78e820388eb5"
+			"signatureSha256": "bd87d00576e589197eca619010e807f6c81af7cf39898517d36be6baf0feb9c1"
 		},
 		{
 			"key": "packages/kit/src/objects/host.ts#ObjectHost",
@@ -40075,6 +40759,10 @@
 					"kind": "PropertySignature"
 				},
 				{
+					"name": "adaptBinding",
+					"kind": "MethodSignature"
+				},
+				{
 					"name": "identify",
 					"kind": "MethodSignature"
 				},
@@ -40091,7 +40779,7 @@
 					"kind": "MethodSignature"
 				}
 			],
-			"signatureSha256": "beb62f6de4e0dbd57c6b2a7025499cc1e9ee6ce941a0fd30064a6990680a30ad"
+			"signatureSha256": "27dc26e0e1fdda7781a928b579b721304efc86722bb5eded7f4d7b59bb2beb3b"
 		},
 		{
 			"key": "packages/kit/src/objects/socket.ts#ObjectSocketOptions",
@@ -40130,6 +40818,23 @@
 			"reference": "declarations/kit/objects/history.md#symbol-objectupgrade",
 			"members": [],
 			"signatureSha256": "fe71338725153071e8c89012390881dbe84bb61f04318d7b1957462ff5219d61"
+		},
+		{
+			"key": "packages/kit/src/objects/history.ts#ObjectUpgradeReview",
+			"name": "ObjectUpgradeReview",
+			"kind": "interface",
+			"reference": "declarations/kit/objects/history.md#symbol-objectupgradereview",
+			"members": [
+				{
+					"name": "revision",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "required",
+					"kind": "PropertySignature"
+				}
+			],
+			"signatureSha256": "4fb9f2c1ebb652cab191eeeccb6d3dfc03c83c6bad908d9b9ae79c78ce7a3224"
 		},
 		{
 			"key": "packages/kit/src/objects/client.ts#ObjectView",
@@ -40188,6 +40893,14 @@
 			"reference": "declarations/kit/objects/presence.md#symbol-presencevalue",
 			"members": [],
 			"signatureSha256": "dec99af70d7e7a5ba6eff8ec8eb37d066fabeeb8b0ae52de6105f54fd2363395"
+		},
+		{
+			"key": "packages/kit/src/objects/history.ts#RequiredConversion",
+			"name": "RequiredConversion",
+			"kind": "type",
+			"reference": "declarations/kit/objects/history.md#symbol-requiredconversion",
+			"members": [],
+			"signatureSha256": "92e0ac9292e68ad938b86c5fb68239998e4c39b99ba654fdba9b3858e13ddd8f"
 		},
 		{
 			"key": "packages/kit/src/objects/sqlite.ts#SqliteObjectHandlers",
@@ -41135,7 +41848,7 @@
 			"kind": "function",
 			"reference": "declarations/kit/host/roles.md#symbol-rolepolicy-1",
 			"members": [],
-			"signatureSha256": "1ba8dd004841f411afd5e836d6399f5f2138f7feb05facbc1e763c38ee862107"
+			"signatureSha256": "8334bb2fef60820d99f9a1ab8e8fbb4dfe17f555d9be4f1ad2ccf9c8a8c81290"
 		},
 		{
 			"key": "packages/kit/src/platform.ts#AsyncScope",
@@ -41274,7 +41987,7 @@
 			"kind": "value",
 			"reference": "declarations/kit/host/package-types.md#symbol-pluginpackagereview",
 			"members": [],
-			"signatureSha256": "a37dec312e161d5411dfc77a76e67003ebd3a496bd1b3e77c0ca9829770eedea"
+			"signatureSha256": "8da3380193f8fd454050d7029f10bac3710bc89f5a06dd3e0091b4e87fdd3444"
 		},
 		{
 			"key": "packages/kit/src/host/package-types.ts#PluginPackageSource",
@@ -41355,6 +42068,10 @@
 					"kind": "MethodDeclaration"
 				},
 				{
+					"name": "stageGroup",
+					"kind": "MethodDeclaration"
+				},
+				{
 					"name": "stage",
 					"kind": "MethodDeclaration"
 				},
@@ -41363,7 +42080,15 @@
 					"kind": "MethodDeclaration"
 				},
 				{
+					"name": "acceptGroup",
+					"kind": "MethodDeclaration"
+				},
+				{
 					"name": "accept",
+					"kind": "MethodDeclaration"
+				},
+				{
+					"name": "matchesOffer",
 					"kind": "MethodDeclaration"
 				},
 				{
@@ -41379,11 +42104,15 @@
 					"kind": "MethodDeclaration"
 				},
 				{
+					"name": "discardGroup",
+					"kind": "MethodDeclaration"
+				},
+				{
 					"name": "discard",
 					"kind": "MethodDeclaration"
 				}
 			],
-			"signatureSha256": "8be7a606a19c2ac9cfee7eaa67d757621476dc5498f9ee9eb7ce07d2bba6ef18"
+			"signatureSha256": "b71b9f20941f5fdbd5d897715a5a78d0bb935ed4249e9aedb6d9625f3b01c7c4"
 		},
 		{
 			"key": "packages/kit/src/host/modules.ts#ModuleRollout",
@@ -41518,12 +42247,28 @@
 			"signatureSha256": "9550b056860e242798cd47675e58d5194aebb776d72bd4bcd236985b507e0950"
 		},
 		{
+			"key": "packages/kit/src/host/dependency-order.ts#dependencyOrder",
+			"name": "dependencyOrder",
+			"kind": "function",
+			"reference": "declarations/kit/host/dependency-order.md#symbol-dependencyorder",
+			"members": [],
+			"signatureSha256": "a5a2a11f4624c2063bf1bf8342846dddfd8876457d7113d83dfa34e7f27b1fe6"
+		},
+		{
 			"key": "packages/kit/src/host/watch-modules.ts#loadModule",
 			"name": "loadModule",
 			"kind": "function",
 			"reference": "declarations/kit/host/watch-modules.md#symbol-loadmodule",
 			"members": [],
 			"signatureSha256": "60d6ac93361cff98aa05287d882a6ae4ae028d4b9467d754bb94ae34383542a4"
+		},
+		{
+			"key": "packages/kit/src/host/package-group.ts#meetsMinimum",
+			"name": "meetsMinimum",
+			"kind": "function",
+			"reference": "declarations/kit/host/package-group.md#symbol-meetsminimum",
+			"members": [],
+			"signatureSha256": "48ea8deb5e218d86d3bd95e8d040aae3708e0552ff446c2cd4a789b5699f9063"
 		},
 		{
 			"key": "packages/kit/src/host/modules.ts#restoreModule",
@@ -41778,7 +42523,15 @@
 			"kind": "value",
 			"reference": "declarations/kit/transport/protocol.md#symbol-processsample",
 			"members": [],
-			"signatureSha256": "896115729f92b3e068c79a47f6aff54b08b677b99f0dcf028385f40b00c976dd"
+			"signatureSha256": "b48688189c776f7bb0a24dbe5a8b517fb12d8942ca504bed6f0e4fb71414314d"
+		},
+		{
+			"key": "packages/kit/src/transport/protocol.ts#ProcessTotals",
+			"name": "ProcessTotals",
+			"kind": "value",
+			"reference": "declarations/kit/transport/protocol.md#symbol-processtotals",
+			"members": [],
+			"signatureSha256": "4065dad05fac34a0d12e9419a60309e43c696cb9aa92fd1aed4b310c269e07fd"
 		},
 		{
 			"key": "packages/kit/src/transport/protocol.ts#SessionInfo",
@@ -41786,7 +42539,7 @@
 			"kind": "value",
 			"reference": "declarations/kit/transport/protocol.md#symbol-sessioninfo",
 			"members": [],
-			"signatureSha256": "55582ee84e995dccf97257a0158d67915ba4cbb8218fbefbbc4bacd023b2ba0f"
+			"signatureSha256": "8a4dc6139b934aa9533e70b07d17dbb65c931d21949f0c1f316983cc577ec1fc"
 		},
 		{
 			"key": "packages/kit/src/transport/protocol.ts#SessionReport",
@@ -41794,7 +42547,7 @@
 			"kind": "value",
 			"reference": "declarations/kit/transport/protocol.md#symbol-sessionreport",
 			"members": [],
-			"signatureSha256": "9845086b7ea795bbc0dbe8581a0e3059c2f4c09334660f39178ff53c8b8c5e38"
+			"signatureSha256": "c4bc92b577c7673db9daf3714a4fd7ae8b29e9efda9cf174bf839a5dbdadf4cb"
 		},
 		{
 			"key": "packages/kit/src/transport/event-data.ts#decodeEvent",
@@ -41910,7 +42663,7 @@
 			"kind": "type",
 			"reference": "declarations/kit/transport/references.md#symbol-referencerequest",
 			"members": [],
-			"signatureSha256": "6cb0ce209f864985a415843be87055d93b4073eaaf95ef6fc4db6946fe07ed64"
+			"signatureSha256": "1827ae2275286e3135d2fecfb2470dee1ab6920e7e9860015f4cede8db46f86e"
 		},
 		{
 			"key": "packages/kit/src/transport/references.ts#connectReference",
@@ -41944,6 +42697,19 @@
 				}
 			],
 			"signatureSha256": "c0eb674fee9f0e0749ce588bc0b3bb32f35a03c844c38a35f4c03e84310ada11"
+		},
+		{
+			"key": "packages/kit/src/host/registries.ts#ContributionOrder",
+			"name": "ContributionOrder",
+			"kind": "interface",
+			"reference": "declarations/kit/host/registries.md#symbol-contributionorder",
+			"members": [
+				{
+					"name": "order",
+					"kind": "PropertySignature"
+				}
+			],
+			"signatureSha256": "1b108aac0dbd63b1444f71ef454891011fa1b5624927af8751d36d9bb92bf90d"
 		},
 		{
 			"key": "packages/kit/src/host/registries.ts#ContributionRegistries",
@@ -41997,7 +42763,7 @@
 					"kind": "MethodSignature"
 				}
 			],
-			"signatureSha256": "7a7c55096a84dc9d99064be3ff087b66c79188d77e27baadd6c972bb47b9d094"
+			"signatureSha256": "ea3a8bc5676665fa7b67fb345e627f957ac282f999f4a04407e67197696793ca"
 		},
 		{
 			"key": "packages/kit/src/host/registries.ts#RegistryContribution",
@@ -42022,7 +42788,7 @@
 					"kind": "PropertySignature"
 				}
 			],
-			"signatureSha256": "fc00f827caa7a0fd4ff08f302021f91f66c6760b5777bc50efcf8a7c573ffbb1"
+			"signatureSha256": "1e26607911db6f1ea016ebafd00e9d823d858cdf22384783f471e70cda472c63"
 		},
 		{
 			"key": "packages/kit/src/host/registries.ts#RegistryDiagnostic",
@@ -43459,7 +44225,7 @@
 			"kind": "function",
 			"reference": "declarations/kit/state/derived.md#symbol-memorystate",
 			"members": [],
-			"signatureSha256": "5eb1c1eef796c19dd98d3b7f1689b606eda5e1d1e757b7ab8e5d61aa0e21844c"
+			"signatureSha256": "aae18a3edf7f79845200a78a11bc5159b126c69f5e6c4e27cd7bd55b6299ee43"
 		},
 		{
 			"key": "packages/kit/src/state/index.ts#openState",
@@ -44191,7 +44957,7 @@
 			"kind": "type",
 			"reference": "declarations/kit/client/terminal-bindings.md#symbol-terminalread",
 			"members": [],
-			"signatureSha256": "be21ba9c5b22476de50a9d8993f1172191f88d8ec0b4a973d1fffb31e6f28940"
+			"signatureSha256": "e6cd7e1a4c941ef07deaaeb1c44c8c18544c54e620192b459d32abde06b3b529"
 		},
 		{
 			"key": "packages/kit/src/client/terminal-bindings.ts#TerminalScope",
@@ -44236,7 +45002,7 @@
 					"kind": "MethodDeclaration"
 				}
 			],
-			"signatureSha256": "041ac564934e47ddc80f5ca8f10d36b7b351469de93586b2b83e49d0fb8f5b16"
+			"signatureSha256": "10130d656ae69e6009c8178c51217123528b9b4b41c11f8c75a1da50785acfc8"
 		},
 		{
 			"key": "packages/kit/src/client/terminal-runner.ts#TerminalScreen",
@@ -44287,6 +45053,14 @@
 				}
 			],
 			"signatureSha256": "574bf95378e6afee0981b9c0e13054aac926426edfcaaf2270b40d98695dd628"
+		},
+		{
+			"key": "packages/kit/src/client/terminal-bindings.ts#TerminalSource",
+			"name": "TerminalSource",
+			"kind": "type",
+			"reference": "declarations/kit/client/terminal-bindings.md#symbol-terminalsource",
+			"members": [],
+			"signatureSha256": "b061c2637502b083be1f428602a0c24001a94e078dea72853102cdd4772debf8"
 		},
 		{
 			"key": "packages/kit/src/client/terminal-runner.ts#TerminalTheme",
@@ -44600,10 +45374,10 @@
 			"signatureSha256": "fd62935b642534539946deba01ec58ac7d17d06c800c3dcadf84225e3437a028"
 		},
 		{
-			"key": "packages/kit/src/client/web.ts#ColorScheme",
+			"key": "packages/kit/src/client/preferences.ts#ColorScheme",
 			"name": "ColorScheme",
 			"kind": "type",
-			"reference": "declarations/kit/client/web.md#symbol-colorscheme",
+			"reference": "declarations/kit/client/preferences.md#symbol-colorscheme",
 			"members": [],
 			"signatureSha256": "29a66e9598e2d9cdf50519c21de2a8fd3278499f720112769188d49686df777e"
 		},
@@ -44627,6 +45401,19 @@
 				}
 			],
 			"signatureSha256": "3e0f28db4a032a30fc6aeb6acafdce8a46fdc9c8fb7f34cbf99c3d76a3cc67ba"
+		},
+		{
+			"key": "packages/kit/src/client/languages.ts#LocaleOptions",
+			"name": "LocaleOptions",
+			"kind": "interface",
+			"reference": "declarations/kit/client/languages.md#symbol-localeoptions",
+			"members": [
+				{
+					"name": "allowBaseLanguage",
+					"kind": "PropertySignature"
+				}
+			],
+			"signatureSha256": "0f89e102e291beee7e77610f8422db7f29a73f68c9c555332fe92a98917eb955"
 		},
 		{
 			"key": "packages/kit/src/client/languages.ts#TextDirection",
@@ -44679,7 +45466,7 @@
 					"kind": "MethodSignature"
 				}
 			],
-			"signatureSha256": "a5fbe6e37733f5cb1d94710562233a36eaed2b058080c836e8523900247a73ef"
+			"signatureSha256": "8beefb321936250fce3de3a4047885e197d94bef57c6ed011779d7fe0a4e5e63"
 		},
 		{
 			"key": "packages/kit/src/client/web.ts#WebConnection",
@@ -44757,23 +45544,23 @@
 			"kind": "function",
 			"reference": "declarations/kit/client/languages.md#symbol-matchlocale",
 			"members": [],
-			"signatureSha256": "bb8fda08dc113c55e5a52be3bf9dd7d12b3b0fa4787d8f6bd53a31cf56274744"
+			"signatureSha256": "de9dd96938edc83dc551373ddf1c4d736a0ae88647e09084fedec13fd77b3c1c"
 		},
 		{
-			"key": "packages/kit/src/client/web.ts#preferredColorScheme",
+			"key": "packages/kit/src/client/preferences.ts#preferredColorScheme",
 			"name": "preferredColorScheme",
 			"kind": "function",
-			"reference": "declarations/kit/client/web.md#symbol-preferredcolorscheme",
+			"reference": "declarations/kit/client/preferences.md#symbol-preferredcolorscheme",
 			"members": [],
-			"signatureSha256": "f5f885979921f7c06791e9ce772807e597e426a431887e0313882c770307b772"
+			"signatureSha256": "f83e17573eca2d1009c18df780fcbad49c0fedea22fae18d11b0d4a66445d7f4"
 		},
 		{
-			"key": "packages/kit/src/client/web.ts#preferredLanguage",
+			"key": "packages/kit/src/client/preferences.ts#preferredLanguage",
 			"name": "preferredLanguage",
 			"kind": "function",
-			"reference": "declarations/kit/client/web.md#symbol-preferredlanguage",
+			"reference": "declarations/kit/client/preferences.md#symbol-preferredlanguage",
 			"members": [],
-			"signatureSha256": "044d2e7ffe5045ba3a3ac2a05b8618efa8485b0e662023bed9a5d58a53eeaae4"
+			"signatureSha256": "0e52ddbf6327002be2394eb48cd0fcf9c75acc4742c227f802a09ec7e76a1007"
 		},
 		{
 			"key": "packages/kit/src/client/web.ts#readPageData",
@@ -44800,12 +45587,12 @@
 			"signatureSha256": "9b907f0ac94489329c56f2c87f1f1620c96309a915ea5cbe6cb9802341fb5a9d"
 		},
 		{
-			"key": "packages/kit/src/client/web.ts#watchColorScheme",
+			"key": "packages/kit/src/client/preferences.ts#watchColorScheme",
 			"name": "watchColorScheme",
 			"kind": "function",
-			"reference": "declarations/kit/client/web.md#symbol-watchcolorscheme",
+			"reference": "declarations/kit/client/preferences.md#symbol-watchcolorscheme",
 			"members": [],
-			"signatureSha256": "0cfe192fbdae023e80593166033b42723feccf5d78ff1b2651480b37c8cf11f4"
+			"signatureSha256": "af09a4ddd6a41e388923bfd13f9e1b789bfa6eec25816d7ad45c939d019d308f"
 		},
 		{
 			"key": "packages/kit/src/client/web.ts#webObjects",
@@ -44949,7 +45736,7 @@
 			"kind": "function",
 			"reference": "declarations/kit/host/process-samples.md#symbol-connectprocesssamples",
 			"members": [],
-			"signatureSha256": "9b98cf7c7ae5d7eb303e445905609c73559603023d49dfb1bce440a698362eb2"
+			"signatureSha256": "c93157fe5afe2500920f4978f0688855db1cb280d98dc24cb525223fd7378dac"
 		},
 		{
 			"key": "packages/kit/src/host/process-samples.ts#sampleProcess",
@@ -45172,7 +45959,7 @@
 			"kind": "type",
 			"reference": "declarations/core/engine/checkpoint-task.md#symbol-checkpointtaskdefinition",
 			"members": [],
-			"signatureSha256": "5eccf26134e6c7ee9bd072381c00439ba21688903735a27e7afc32dfab6498a0"
+			"signatureSha256": "b8c9c6ee4342e0afdf073f6d461548fc911433ab8884218c301b4394820b1479"
 		},
 		{
 			"key": "packages/core/src/engine/checkpoint-task.ts#CheckpointTaskWake",
@@ -45269,6 +46056,10 @@
 			"kind": "interface",
 			"reference": "declarations/core/engine/durable-engine.md#symbol-durableengine",
 			"members": [
+				{
+					"name": "readOnly",
+					"kind": "PropertySignature"
+				},
 				{
 					"name": "buffersSignals",
 					"kind": "PropertySignature"
@@ -45386,7 +46177,7 @@
 					"kind": "MethodSignature"
 				}
 			],
-			"signatureSha256": "523ccc9e79acf23b581e5ab8a7f4dd0f7dd726ac203a4e814757205fdb5f48b7"
+			"signatureSha256": "8de5231bba0eef8b24760a49f446a1536c44d98f311099ee5029da7a7983d83f"
 		},
 		{
 			"key": "packages/core/src/engine/engine-factory.ts#EngineFactory",
@@ -47719,7 +48510,7 @@
 					"kind": "PropertySignature"
 				}
 			],
-			"signatureSha256": "21bf4b78484e4d6dfea6669b6d256756ca49dd8f13c387fb050604ddd1494c3b"
+			"signatureSha256": "c51e29fe81933002ba3027af65f073ec8b357d97ba4982ac74f67d89d415a752"
 		},
 		{
 			"key": "packages/ai/src/auth/auth-provider.ts#Credential",
@@ -48267,6 +49058,22 @@
 				}
 			],
 			"signatureSha256": "bb17342b6558ea5e649edc841c966c8894f45dcb59a85889cf263e84b561c388"
+		},
+		{
+			"key": "packages/ai/src/internal/input-draft.ts#InputValidationOptions",
+			"name": "InputValidationOptions",
+			"kind": "type",
+			"reference": "declarations/ai/internal/input-draft.md#symbol-inputvalidationoptions",
+			"members": [],
+			"signatureSha256": "9671885ec6de7f423e5ac261edb72605c565d052af1a41925523e274d9749a29"
+		},
+		{
+			"key": "packages/ai/src/utils/tool-validation.ts#InputValidator",
+			"name": "InputValidator",
+			"kind": "type",
+			"reference": "declarations/ai/utils/tool-validation.md#symbol-inputvalidator",
+			"members": [],
+			"signatureSha256": "2b6368332171a6df50b9622c43e6157aa67bd9e83203fe784dec15a5e14a75d2"
 		},
 		{
 			"key": "packages/ai/src/utils/streaming-json.ts#JsonChange",
@@ -48881,6 +49688,10 @@
 					"kind": "PropertySignature"
 				},
 				{
+					"name": "recommendedModel",
+					"kind": "PropertySignature"
+				},
+				{
 					"name": "lastModified",
 					"kind": "PropertySignature"
 				},
@@ -48893,7 +49704,7 @@
 					"kind": "PropertySignature"
 				}
 			],
-			"signatureSha256": "0d671d07e8b6652a5261a68da6909571e9a72bfb5a58e1fefc42f0624990e05f"
+			"signatureSha256": "5e4e70545d69f8100deacbd040e1f6877dbb19af5544be57b6d490a1d54a6ef6"
 		},
 		{
 			"key": "packages/ai/src/model-store.ts#ModelsStoreOperationOptions",
@@ -49566,6 +50377,23 @@
 			"signatureSha256": "a06a3ad3b028c1aa229a938e4f269f652738e7143ad075364aee82bc4e894e8b"
 		},
 		{
+			"key": "packages/ai/src/model-registry.ts#ProviderCatalogUpdate",
+			"name": "ProviderCatalogUpdate",
+			"kind": "interface",
+			"reference": "declarations/ai/model-registry.md#symbol-providercatalogupdate",
+			"members": [
+				{
+					"name": "models",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "recommendedModel",
+					"kind": "PropertySignature"
+				}
+			],
+			"signatureSha256": "dfd87aa3fe45fa27135b59f6ebda8c726f1ecf191f1930c0ac273905176082bb"
+		},
+		{
 			"key": "packages/ai/src/provider-options.ts#ProviderClassifier",
 			"name": "ProviderClassifier",
 			"kind": "interface",
@@ -49886,6 +50714,14 @@
 			"reference": "declarations/ai/model-types.md#symbol-samplingparamsbythinkinglevel",
 			"members": [],
 			"signatureSha256": "5319bcc334db6ab54d927bf36e2700d33bd094c3a97b0cf8cb9cf040cd596119"
+		},
+		{
+			"key": "packages/ai/src/internal/input-draft.ts#SchemaDraft",
+			"name": "SchemaDraft",
+			"kind": "type",
+			"reference": "declarations/ai/internal/input-draft.md#symbol-schemadraft",
+			"members": [],
+			"signatureSha256": "a285d30c55b72214d847e75a178b4de44aabf384664dbdcaa8ff0bf25b9a3b1c"
 		},
 		{
 			"key": "packages/ai/src/providers/compat-schema.ts#SessionAffinityFormat",
@@ -50653,6 +51489,14 @@
 			"reference": "declarations/ai/utils/transcript.md#symbol-createinitialsystemmessage",
 			"members": [],
 			"signatureSha256": "1fb152d859ea4ab9e48fcd8665a19020dea07bbf97f5aafb1a621eef86b7e0ba"
+		},
+		{
+			"key": "packages/ai/src/utils/tool-validation.ts#createInputValidator",
+			"name": "createInputValidator",
+			"kind": "function",
+			"reference": "declarations/ai/utils/tool-validation.md#symbol-createinputvalidator",
+			"members": [],
+			"signatureSha256": "47fcbecd9e554b2a1b408f6f07810db4e92929802d22ef7ddae142d334883c75"
 		},
 		{
 			"key": "packages/ai/src/model-registry.ts#createModels",
@@ -53520,7 +54364,7 @@
 			"kind": "value",
 			"reference": "declarations/ai/providers/compat-schema.md#symbol-compatschemasbyapi",
 			"members": [],
-			"signatureSha256": "ae93c76acbaf93b1d1589d83b87d1c559a51c356f018d9308ba22dc6bdbfa1e4"
+			"signatureSha256": "5260a3b0abf6c94e6eb579bac5427bc7faed4bfd24a64d0a0794cd35aca89615"
 		},
 		{
 			"key": "packages/ai/src/providers/compat-schema.ts#GoogleCompatSchema",
@@ -53544,7 +54388,7 @@
 			"kind": "value",
 			"reference": "declarations/ai/providers/compat-schema.md#symbol-openaicompletionscompatschema",
 			"members": [],
-			"signatureSha256": "d1821aeef58e4a1b5587e224b79033d52321b8135c2afdfff511caae7c928e27"
+			"signatureSha256": "ddd0d161ec796e40ab5188ac86d839cec379abe15e5249184771bb985ff3bbab"
 		},
 		{
 			"key": "packages/ai/src/providers/compat-schema.ts#OpenAIResponsesCompatSchema",
@@ -53576,7 +54420,7 @@
 			"kind": "value",
 			"reference": "declarations/ai/providers/compat-schema.md#symbol-providercompatschema",
 			"members": [],
-			"signatureSha256": "44b0639a85defbfd93aee5df53df1feba4230562eebfebd51edb9bd1a878faa2"
+			"signatureSha256": "ca970a6d750538c9f6c5b290a118ca36870741420ba06d3a8d4508fffcd21728"
 		},
 		{
 			"key": "packages/ai/src/providers/compat-schema.ts#SessionAffinityFormatSchema",
@@ -54225,7 +55069,7 @@
 			"kind": "value",
 			"reference": "declarations/ai/providers/moonshotai-cn.models.md#symbol-moonshotai_cn_models",
 			"members": [],
-			"signatureSha256": "c7c5e41d543f9017db4f9211cd3bb7879ef9fa8191b2d60cb053819d4a34c283"
+			"signatureSha256": "454c631825af5ac0c3f50c42feab6ed20c8346874fb32adc9c463e1db66a03bc"
 		},
 		{
 			"key": "packages/ai/src/providers/moonshotai.models.ts#MOONSHOTAI_CLASSIFIER_MODELS",
@@ -54249,7 +55093,7 @@
 			"kind": "value",
 			"reference": "declarations/ai/providers/moonshotai.models.md#symbol-moonshotai_models",
 			"members": [],
-			"signatureSha256": "ed0e6f436f9fecf09b2481e0aabe6b38212a08629ae4b224143ff0492700cb34"
+			"signatureSha256": "8128204f47654058cf02e3e4099e8c4579f7c3012f83f888fc6057c81385017c"
 		},
 		{
 			"key": "packages/ai/src/providers/nvidia.ts#nvidiaProvider",
@@ -54828,7 +55672,7 @@
 			"kind": "value",
 			"reference": "declarations/ai/providers/xai.models.md#symbol-xai_models",
 			"members": [],
-			"signatureSha256": "0ac76e4bb440201cc2b9aaaa7bf789b394034a78a62e627fd98f3def439f3c31"
+			"signatureSha256": "ed80c783068d61f96a7ccf2d4896a60eeb1fd62759613946f075f65e8ffa7f30"
 		},
 		{
 			"key": "packages/ai/src/providers/xiaomi.ts#xiaomiProvider",
@@ -55591,6 +56435,27 @@
 			"reference": "declarations/environments/filesystem.md#symbol-fileerrorcode",
 			"members": [],
 			"signatureSha256": "1c53af27816fd3bb4f5f603ba61886451c861e2559f5c6b5a64fb4b15d231ecb"
+		},
+		{
+			"key": "packages/environments/src/file-ignore.ts#FileIgnoreRules",
+			"name": "FileIgnoreRules",
+			"kind": "class",
+			"reference": "declarations/environments/file-ignore.md#symbol-fileignorerules",
+			"members": [
+				{
+					"name": "constructor",
+					"kind": "Constructor"
+				},
+				{
+					"name": "extend",
+					"kind": "MethodDeclaration"
+				},
+				{
+					"name": "ignores",
+					"kind": "MethodDeclaration"
+				}
+			],
+			"signatureSha256": "5ea4ea825316452ff63ce75c6314dcfc6c102f5e7e12e20298a4833f0dcf189a"
 		},
 		{
 			"key": "packages/environments/src/filesystem.ts#FileInfo",
@@ -57505,6 +58370,14 @@
 			"signatureSha256": "daa32af3f46fda9afcb558562de537b5312cd8c9747077f30f3cb87dc096e668"
 		},
 		{
+			"key": "packages/agent/src/store/conversation-store.ts#AdmitOptions",
+			"name": "AdmitOptions",
+			"kind": "type",
+			"reference": "declarations/agent/store/conversation-store.md#symbol-admitoptions",
+			"members": [],
+			"signatureSha256": "3ac9526afe20804532991c451aa0f5120a434cad348eacccf99a16788bc5561e"
+		},
+		{
 			"key": "packages/agent/src/store/conversation-store.ts#AdmitResult",
 			"name": "AdmitResult",
 			"kind": "type",
@@ -58037,7 +58910,7 @@
 					"kind": "MethodSignature"
 				}
 			],
-			"signatureSha256": "992b1d99fb44dbd5ff6863c110f746265dd09586942a7b8246a7ca4f06b3154b"
+			"signatureSha256": "7ff8fe0c79054be7f4acd5252e9576f84fa69f86b1e0f4e316cc11983fb5857b"
 		},
 		{
 			"key": "packages/agent/src/errors.ts#ConversationBusy",
@@ -58214,6 +59087,10 @@
 			"kind": "interface",
 			"reference": "declarations/agent/store/conversation-store.md#symbol-conversationstore",
 			"members": [
+				{
+					"name": "readOnly",
+					"kind": "PropertySignature"
+				},
 				{
 					"name": "documents",
 					"kind": "PropertySignature"
@@ -58407,7 +59284,7 @@
 					"kind": "MethodSignature"
 				}
 			],
-			"signatureSha256": "37cd6cfada6a5bb41e57ca6ed9dbc0842756bc41daf10e31455cb0c1a9e414d3"
+			"signatureSha256": "a26547c9a7321a6eb7ca586a10bf12485144994169a4c2dce5555afa63f1777a"
 		},
 		{
 			"key": "packages/agent/src/agents/agent-options.ts#ConversationStreamOptions",
@@ -58480,7 +59357,7 @@
 			"kind": "type",
 			"reference": "declarations/agent/conversations/conversation-view.md#symbol-conversationviewoptions",
 			"members": [],
-			"signatureSha256": "7e7536958acb9a9bcc15dbb5a31af7e16cb6e04fdab5be23b3a3927cce0161b5"
+			"signatureSha256": "3211e2654b84806b787465601b81ce53045a4d58a90b59389e780be8b4b42bae"
 		},
 		{
 			"key": "packages/agent/src/runtime/activity-host.ts#CreateActivityHostOptions",
@@ -58674,11 +59551,15 @@
 					"kind": "MethodSignature"
 				},
 				{
+					"name": "selectionVersion",
+					"kind": "PropertySignature"
+				},
+				{
 					"name": "selectPage",
 					"kind": "MethodSignature"
 				}
 			],
-			"signatureSha256": "522fcef9d1c6aab640fd750d6e523c87d509a4479b142ca1ed7255b1e6ca90b4"
+			"signatureSha256": "8770279faf9fc70b37e8898922e785a94157f9fa079cb0c110381e3007d117a9"
 		},
 		{
 			"key": "packages/agent/src/documents/document-contracts.ts#DocumentScalar",
@@ -58702,7 +59583,7 @@
 			"kind": "type",
 			"reference": "declarations/agent/documents/document-contracts.md#symbol-documentselection",
 			"members": [],
-			"signatureSha256": "b6dee55e780e5ed64fbf67e2fa1fe9d482e6602ba9f769213b7701401d3ae5a1"
+			"signatureSha256": "0a098ae97d442fef6163978a8e3079eb00e3e1ae3e4ea86ebec20b65d995fc0b"
 		},
 		{
 			"key": "packages/agent/src/documents/document-contracts.ts#DocumentSnapshot",
@@ -59439,7 +60320,7 @@
 					"kind": "MethodDeclaration"
 				}
 			],
-			"signatureSha256": "dbd9c7c5358b486aa2f92def09220a5f245bb33dba35deb8f9cfd759ab7d6add"
+			"signatureSha256": "22f080dde72e8b1ce5c5b5705e2c2f2ead4dea45fa5722edbc4cabcf786b2ec2"
 		},
 		{
 			"key": "packages/agent/src/conversations/conversation-records.ts#ModelProgressPayload",
@@ -60037,6 +60918,10 @@
 					"kind": "MethodDeclaration"
 				},
 				{
+					"name": "readOnly",
+					"kind": "GetAccessor"
+				},
+				{
 					"name": "readTransaction",
 					"kind": "MethodDeclaration"
 				},
@@ -60209,7 +61094,7 @@
 					"kind": "MethodDeclaration"
 				}
 			],
-			"signatureSha256": "a0ea68cae78e6bed5ad6f6b31f7703ec48069325f8ca0b66af354397e72daea1"
+			"signatureSha256": "f863693bb982232cf93ff854980dca152f73595d8b2173d5b2c12e1927d94235"
 		},
 		{
 			"key": "packages/agent/src/store/sqlite/conversation-store.ts#SqliteStoreOptions",
@@ -60234,6 +61119,46 @@
 			"reference": "declarations/agent/conversations/conversation-records.md#symbol-statedefinition",
 			"members": [],
 			"signatureSha256": "c93a573e70f71b14815548eb8dd0d243c6bbd59861a368478d40247b796164a5"
+		},
+		{
+			"key": "packages/agent/src/store/conversation-store.ts#StateMemo",
+			"name": "StateMemo",
+			"kind": "type",
+			"reference": "declarations/agent/store/conversation-store.md#symbol-statememo",
+			"members": [],
+			"signatureSha256": "d73efae9f7d03f93b1aa6f70273d671ba17b7034d9bb5980ad80207cca7f29c9"
+		},
+		{
+			"key": "packages/agent/src/store/conversation-store.ts#StateMemoResult",
+			"name": "StateMemoResult",
+			"kind": "type",
+			"reference": "declarations/agent/store/conversation-store.md#symbol-statememoresult",
+			"members": [],
+			"signatureSha256": "0181d1798379566c07760bdda8049fffd2f59280d66076fb0dbf68286a18d3e7"
+		},
+		{
+			"key": "packages/agent/src/store/conversation-store.ts#StateReadOptions",
+			"name": "StateReadOptions",
+			"kind": "type",
+			"reference": "declarations/agent/store/conversation-store.md#symbol-statereadoptions",
+			"members": [],
+			"signatureSha256": "689e39d85532a300beb8f3e128e8efad4ecf82549620623ec15889c36171a1a4"
+		},
+		{
+			"key": "packages/agent/src/store/conversation-store.ts#StateUpdater",
+			"name": "StateUpdater",
+			"kind": "type",
+			"reference": "declarations/agent/store/conversation-store.md#symbol-stateupdater",
+			"members": [],
+			"signatureSha256": "69ae99add83584f9a110ccf3a43ccf6ebce7d003748f0dbbb0308a3b3cf97e0a"
+		},
+		{
+			"key": "packages/agent/src/store/conversation-store.ts#StateWriteOptions",
+			"name": "StateWriteOptions",
+			"kind": "type",
+			"reference": "declarations/agent/store/conversation-store.md#symbol-statewriteoptions",
+			"members": [],
+			"signatureSha256": "b14874a0a179894279b60ce586157f87a1291e3b0b593993c784359c142bc9ee"
 		},
 		{
 			"key": "packages/agent/src/documents/document-contracts.ts#StoredDocument",
@@ -60616,7 +61541,7 @@
 			"kind": "type",
 			"reference": "declarations/agent/tools/tool-execution.md#symbol-toolexecutionapi",
 			"members": [],
-			"signatureSha256": "d24e3448d5cfc4fade79f8267c9daedb75d5b095ea891f29552613c168cff2be"
+			"signatureSha256": "c3d4be888911d06cc9f28a118e262591abc0ded13a989adb0c3635e45708d1e7"
 		},
 		{
 			"key": "packages/agent/src/agents/agent-options.ts#ToolExecutionMode",
@@ -61052,6 +61977,14 @@
 			"signatureSha256": "1d1ecbcfe6a306dec1bc64215fc6b5277dbea38fc880395b1321dc69a91a474e"
 		},
 		{
+			"key": "packages/agent/src/prompts.ts#expandPositionalPrompt",
+			"name": "expandPositionalPrompt",
+			"kind": "function",
+			"reference": "declarations/agent/prompts.md#symbol-expandpositionalprompt",
+			"members": [],
+			"signatureSha256": "1224f7b90e5400b06d3337a9b10b5a30ec68baaf5cd122a136715b54227b1537"
+		},
+		{
 			"key": "packages/agent/src/store/archive.ts#exportConversationStore",
 			"name": "exportConversationStore",
 			"kind": "function",
@@ -61161,7 +62094,7 @@
 			"kind": "function",
 			"reference": "declarations/agent/prompts.md#symbol-parsepromptarguments",
 			"members": [],
-			"signatureSha256": "65a84323ea7d593c8633deaf3ef4c04fe6d3ce981790d6614ead8da2fcc489b7"
+			"signatureSha256": "bf9b9406f2c03da8ceaac94a31a2cdb28b2ccfbcdacb3ec1bc71d64b74962892"
 		},
 		{
 			"key": "packages/agent/src/store/archive.ts#parseStoreArchive",
@@ -61666,6 +62599,14 @@
 			"signatureSha256": "04295cb738775f0b2954cc318c768a13a7291e19cce512c1ad920e808bcb2ae8"
 		},
 		{
+			"key": "packages/agent/src/store/record-validation.ts#captureStateOptions",
+			"name": "captureStateOptions",
+			"kind": "function",
+			"reference": "declarations/agent/store/record-validation.md#symbol-capturestateoptions",
+			"members": [],
+			"signatureSha256": "05293d8b5910907bcfe3157fce783504f4c106d157b29853e69acdf2fea5a36e"
+		},
+		{
 			"key": "packages/agent/src/documents/document-records.ts#checkedBody",
 			"name": "checkedBody",
 			"kind": "function",
@@ -61698,12 +62639,28 @@
 			"signatureSha256": "a1dd689f71394f1aad089eef29f83258b8c1fc0bb2f6c113cf1eb5a4dd04cc50"
 		},
 		{
+			"key": "packages/agent/src/documents/document-selection.ts#documentFilter",
+			"name": "documentFilter",
+			"kind": "function",
+			"reference": "declarations/agent/documents/document-selection.md#symbol-documentfilter",
+			"members": [],
+			"signatureSha256": "0177b57b9cb51554205eeb59f87abf97e7ee2b241adf008fe5a474d2c16b30ea"
+		},
+		{
 			"key": "packages/agent/src/documents/document-records.ts#documentKey",
 			"name": "documentKey",
 			"kind": "function",
 			"reference": "declarations/agent/documents/document-records.md#symbol-documentkey",
 			"members": [],
 			"signatureSha256": "c25f3718f24b8b5f55aef46a27657fd504c7c6e42d6bac4aab7e1318b711b128"
+		},
+		{
+			"key": "packages/agent/src/documents/document-selection.ts#documentOrdering",
+			"name": "documentOrdering",
+			"kind": "function",
+			"reference": "declarations/agent/documents/document-selection.md#symbol-documentordering",
+			"members": [],
+			"signatureSha256": "67310c4eb65423cbe782a37b08ca36dce4c2f1c8a8ec6f4d0388c8278e7999a2"
 		},
 		{
 			"key": "packages/agent/src/documents/document-records.ts#documentReader",
@@ -62460,6 +63417,10 @@
 					"kind": "MethodDeclaration"
 				},
 				{
+					"name": "readOnly",
+					"kind": "GetAccessor"
+				},
+				{
 					"name": "workerId",
 					"kind": "GetAccessor"
 				},
@@ -62596,7 +63557,7 @@
 					"kind": "MethodDeclaration"
 				}
 			],
-			"signatureSha256": "9f51d3e2744377504696964d69ff5f63b5d83cbb49929af34e8480ffb92637d5"
+			"signatureSha256": "f0501ad7267cc9d7e457026bc6ca469e3c7ba8d762b46e0ad5dfa5b24b041284"
 		},
 		{
 			"key": "packages/engine-sqlite/src/engine-api.ts#SqliteEngineOptions",
@@ -62893,7 +63854,7 @@
 					"kind": "MethodDeclaration"
 				}
 			],
-			"signatureSha256": "c39c03613536b29169c10d54915780e553eca659a5953e926d81e2e09a52d608"
+			"signatureSha256": "1f932b1ee22e1cf2d34709e9ebcf9c8df9cb6a0cd7924e9fd5e56e979d2ed87f"
 		},
 		{
 			"key": "packages/engine-postgres/src/database.ts#PostgresDatabase",
@@ -63576,7 +64537,7 @@
 			"kind": "type",
 			"reference": "declarations/mcp/mcp-extension.md#symbol-createmcpextensionoptions",
 			"members": [],
-			"signatureSha256": "4bba50b80bee96a2856b4cd3fba4ee3baa4cbc93b705512d1f8c8d472b95e913"
+			"signatureSha256": "0f84d6cf620919d187db8f233a09022b0a35aa419d933ba4d59bf1ee98dc923f"
 		},
 		{
 			"key": "packages/mcp/src/transports.ts#HttpMcpTransport",
@@ -64071,6 +65032,35 @@
 			"signatureSha256": "830a44db6e13855fbe952229494d54417eef01c0aa744f63e84ad730890a08c0"
 		},
 		{
+			"key": "packages/mcp/src/tool-output.ts#McpOutputFile",
+			"name": "McpOutputFile",
+			"kind": "type",
+			"reference": "declarations/mcp/tool-output.md#symbol-mcpoutputfile",
+			"members": [],
+			"signatureSha256": "eb4beb2292d11e9b82cd5bb30723ae8d8e59dac89509f95dbc9f2fcca2f92b66"
+		},
+		{
+			"key": "packages/mcp/src/tool-output.ts#McpOutputOptions",
+			"name": "McpOutputOptions",
+			"kind": "interface",
+			"reference": "declarations/mcp/tool-output.md#symbol-mcpoutputoptions",
+			"members": [
+				{
+					"name": "readResourceTool",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "maxTextBytes",
+					"kind": "PropertySignature"
+				},
+				{
+					"name": "save",
+					"kind": "PropertySignature"
+				}
+			],
+			"signatureSha256": "538b1b27116b440861e83ac3f1e913500702afafc421d6f5611eb42988e42d43"
+		},
+		{
 			"key": "packages/mcp/src/mcp-messages.ts#McpPage",
 			"name": "McpPage",
 			"kind": "type",
@@ -64307,6 +65297,14 @@
 			"reference": "declarations/mcp/mcp-extension.md#symbol-createmcpextension",
 			"members": [],
 			"signatureSha256": "0a8e02fe0dec5cd6b5b15d0c2358ef611577a6b47c5540e4120f8128d168e1bd"
+		},
+		{
+			"key": "packages/mcp/src/tool-output.ts#createMcpOutput",
+			"name": "createMcpOutput",
+			"kind": "function",
+			"reference": "declarations/mcp/tool-output.md#symbol-createmcpoutput",
+			"members": [],
+			"signatureSha256": "04eb5f485249e396906698443532cb946ffea6004c7cf00d03013ad808bfc935"
 		},
 		{
 			"key": "packages/mcp/src/authorization.ts#discoverMcpAuthorization",
@@ -65540,7 +66538,7 @@
 			"kind": "value",
 			"reference": "declarations/kit/host/revision-store.md#symbol-selection",
 			"members": [],
-			"signatureSha256": "43d476ca85b00d6089a5deca257f3038530940fabca9fce431775859c3939f82"
+			"signatureSha256": "512b45523f6e2856585d2a2c8fb211cc155a42b41c9f32c64b92ce4e70418470"
 		},
 		{
 			"key": "packages/kit/src/http/resource.ts#LiveScope",
@@ -65597,7 +66595,7 @@
 					"kind": "PropertySignature"
 				}
 			],
-			"signatureSha256": "1ecb274c4b3268516ffe6e7d2742de333c84cfd5e355c0da8349db39960f9271"
+			"signatureSha256": "9eb21c5e99e00f72405c31ee694158fe563e34de60af3efbb01d6e7dba80e891"
 		},
 		{
 			"key": "packages/kit/src/objects/socket.ts#ObjectSocket",
@@ -65653,12 +66651,20 @@
 			"signatureSha256": "d9d00469c3b29ebc43d66a93b8ef7f9778bb32d2eedf980a69cbc45119118b54"
 		},
 		{
-			"key": "packages/kit/src/client/messages.ts#Names",
-			"name": "Names",
+			"key": "packages/kit/src/client/messages.ts#MessageValues",
+			"name": "MessageValues",
 			"kind": "type",
-			"reference": "declarations/kit/client/messages.md#symbol-names",
+			"reference": "declarations/kit/client/messages.md#symbol-messagevalues",
 			"members": [],
-			"signatureSha256": "c903c6e610b49e1d330143f09d60945a0131d56ab5fcaa1472190c338675a0bd"
+			"signatureSha256": "cc04991a9e9d490b27a410192829d4b17167ea84033757573959535cd1070c31"
+		},
+		{
+			"key": "packages/kit/src/client/messages.ts#ArgumentsFor",
+			"name": "ArgumentsFor",
+			"kind": "type",
+			"reference": "declarations/kit/client/messages.md#symbol-argumentsfor",
+			"members": [],
+			"signatureSha256": "96f51c23bb6609920ce7454900aecc9197fa811649d3455cdd3eca8bf27b82b3"
 		},
 		{
 			"key": "packages/kit/src/objects/forward.ts#Destination",
@@ -66031,12 +67037,12 @@
 			"signatureSha256": "150c05b5fa164e3ee48079960e7fd6bb1ca9a3a6ae9794f2e288497c50279c50"
 		},
 		{
-			"key": "packages/kit/src/client/web.ts#Preference",
-			"name": "Preference",
+			"key": "packages/kit/src/client/preferences.ts#ColorPreference",
+			"name": "ColorPreference",
 			"kind": "type",
-			"reference": "declarations/kit/client/web.md#symbol-preference",
+			"reference": "declarations/kit/client/preferences.md#symbol-colorpreference",
 			"members": [],
-			"signatureSha256": "1004c242b85775d6e5abbf2394288ab51c1fa12266f4f0c63e97fc4bd7c2da5f"
+			"signatureSha256": "9d1c487c3efa22cc3dba057cebefbb31271672e6b4f62f21828b4d0ce5ea17ce"
 		},
 		{
 			"key": "packages/core/src/engine/persisted-records.ts#WaitRow",
@@ -66228,6 +67234,14 @@
 				}
 			],
 			"signatureSha256": "3a3475e5719deec7a5a6f6a534b547c92fcebdd557239adb7001368acb448252"
+		},
+		{
+			"key": "packages/ai/src/internal/input-draft.ts#dialects",
+			"name": "dialects",
+			"kind": "value",
+			"reference": "declarations/ai/internal/input-draft.md#symbol-dialects",
+			"members": [],
+			"signatureSha256": "041e91e264cb1ffc67676ae0612c25188354c7fb5dfeca2ad9a277a382925e8f"
 		},
 		{
 			"key": "packages/ai/src/json-types.ts#JsonCompatible",
@@ -68728,7 +69742,7 @@
 			"kind": "value",
 			"reference": "declarations/ai/models.generated.md#symbol-models",
 			"members": [],
-			"signatureSha256": "4d36c34fd24b9d89ea6f66f6edc3c3a7599dc8acdb309b68c2d6a17941c700b8"
+			"signatureSha256": "a660df4d0242477d5f691fc4aa59a902abac097d65f9dcda408d31f7439f71d7"
 		},
 		{
 			"key": "packages/ai/src/compat.ts#RegisteredApi",
@@ -68949,6 +69963,14 @@
 			"signatureSha256": "ca655d8acf5009e7ede80226a179926fec1dd82416659ac1d1e6de779fe2c670"
 		},
 		{
+			"key": "packages/agent/src/documents/document-contracts.ts#DocumentOrder",
+			"name": "DocumentOrder",
+			"kind": "type",
+			"reference": "declarations/agent/documents/document-contracts.md#symbol-documentorder",
+			"members": [],
+			"signatureSha256": "1712ac4205696e63d8d8002e8dc7177df4f8e1923b728b7e6b8c459587d5eb54"
+		},
+		{
 			"key": "packages/agent/src/conversations/state.ts#ConversationAccess",
 			"name": "ConversationAccess",
 			"kind": "type",
@@ -68979,6 +70001,14 @@
 			"reference": "declarations/agent/store/conversation-transcript.md#symbol-turn",
 			"members": [],
 			"signatureSha256": "25cb007f1cff6930440a0c9ce63a2a9b7c8f6bfd750f212446794fa875277f7a"
+		},
+		{
+			"key": "packages/agent/src/prompts.ts#Selection",
+			"name": "Selection",
+			"kind": "type",
+			"reference": "declarations/agent/prompts.md#symbol-selection",
+			"members": [],
+			"signatureSha256": "6b51f3fdbb29d44a543e9173191f83dd08acf9ad58407c589e549a5b6363b317"
 		},
 		{
 			"key": "packages/agent/src/agents/prompt-builder.ts#SystemDraft",
@@ -69377,6 +70407,14 @@
 			"reference": "declarations/kit/backup/manifest.md#symbol-indexschema",
 			"members": [],
 			"signatureSha256": "149a349dc9dc475fae9fc67619bdd576bb32035fe66eb62cea0667df867a9913"
+		},
+		{
+			"key": "packages/kit/src/client/messages.ts#Names",
+			"name": "Names",
+			"kind": "type",
+			"reference": "declarations/kit/client/messages.md#symbol-names",
+			"members": [],
+			"signatureSha256": "c903c6e610b49e1d330143f09d60945a0131d56ab5fcaa1472190c338675a0bd"
 		},
 		{
 			"key": "packages/kit/src/client/react.ts#Subscribe",

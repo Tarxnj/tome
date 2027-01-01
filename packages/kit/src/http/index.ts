@@ -1,8 +1,15 @@
 import type { ObjectContract } from "../objects/contract.ts";
 import type { ObjectService } from "../objects/service.ts";
 import type { Resource, ResourceContract } from "../transport/resources.ts";
-import { HttpError, decodeBody, resourceValue, objectHandler, type LiveScope } from "./resource.ts";
-export { HttpError } from "./resource.ts";
+import {
+	HttpError,
+	decodeBody,
+	resourceValue,
+	objectHandler,
+	type ObjectRouteOptions,
+	type LiveScope,
+} from "./resource.ts";
+export { HttpError, type ObjectRouteOptions } from "./resource.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { trySchema } from "../transport/schema.ts";
 import type { TSchema, Static, TOptional } from "typebox";
@@ -87,9 +94,9 @@ export async function serveResource(
 /** Create one endpoint per service. Derive scope from the authenticated caller, never from a cache token. */
 export function objectRoute<Principal, C extends ObjectContract>(
 	service: ObjectService<Principal, C>,
-	options: { limit: number },
+	options: ObjectRouteOptions,
 ) {
-	const dispatch = objectHandler(service);
+	const dispatch = objectHandler(service, options);
 	return async (request: ApiRequest, principal: Principal, key: Static<C["key"]>, scope: string) => {
 		const lifetime = new AbortController();
 		const { signal } = lifetime;

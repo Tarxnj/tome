@@ -32,7 +32,7 @@ export interface PairingOptions {
 	readonly attempts?: number;
 	readonly now?: () => number;
 }
-/** One pending eight-digit code per table. Saving a session and consuming its code share a transaction. */
+/** One pending eight-digit code or opaque token per table. Saving a session and consuming its code share a transaction. */
 export class PairingCodes {
 	readonly #table: string;
 	readonly #now: () => number;
@@ -53,8 +53,8 @@ export class PairingCodes {
 	async initialize() {
 		await this.#db.exec(this.#schema);
 	}
-	async issue() {
-		const code = String(randomInt(100_000_000)).padStart(8, "0");
+	async issue(format: "digits" | "token" = "digits") {
+		const code = format === "token" ? secret() : String(randomInt(100_000_000)).padStart(8, "0");
 		const expires = end(this.#now(), this.#lifetime);
 		// The expiry is also the compatibility key for cancellation. Keep it distinct across
 		// rapid reissues, but never inherit a far-future expiry after a clock correction.

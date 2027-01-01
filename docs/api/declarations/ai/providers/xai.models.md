@@ -48,6 +48,10 @@ declare const XAI_MODELS: {
 		id: "grok-4.7";
 		provider: "xai";
 	};
+	"grok-5-beta": import("../model-types.ts").Model<"openai-responses"> & {
+		id: "grok-5-beta";
+		provider: "xai";
+	};
 };
 ```
 

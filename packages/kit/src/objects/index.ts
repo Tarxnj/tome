@@ -35,6 +35,8 @@ export {
 	type ObjectHistory,
 	type ObjectUpgrade,
 	type ObjectRevision,
+	type ObjectUpgradeReview,
+	type RequiredConversion,
 	type ObjectChange,
 } from "./history.ts";
 export { bytes } from "./values.ts";

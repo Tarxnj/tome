@@ -56,6 +56,10 @@ declare const MOONSHOTAI_MODELS: {
 		id: "kimi-k3.1-pro-highspeed";
 		provider: "moonshotai";
 	};
+	"kimi-k3.2-flash": import("../model-types.ts").Model<"openai-completions"> & {
+		id: "kimi-k3.2-flash";
+		provider: "moonshotai";
+	};
 };
 ```
 

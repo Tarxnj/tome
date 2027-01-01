@@ -16,6 +16,12 @@ import {
 } from "@tome/agent/store/records";
 import { notifyObserver } from "@tome/kit/observer";
 import {
+	type AdmitOptions,
+	type StateReadOptions,
+	type StateWriteOptions,
+	type StateUpdater,
+	type StateMemo,
+	type StateMemoResult,
 	transactionDocuments,
 	flushDeferredDocuments,
 	type DocumentStorage,
@@ -451,7 +457,7 @@ export class PostgresConversationStore implements ConversationStore {
 				getState: async <V = JsonValue>(
 					conversationId: ConversationId,
 					namespace: string,
-					options?: { readonly atEntryId?: EntryId },
+					options?: StateReadOptions,
 				) => getStateTx<V>(this.#store, tx, conversationId, namespace, options),
 				getUsage: async (conversationId) => getUsageTx(this.#store, tx, conversationId),
 				getActiveRun: async (conversationId) => {
@@ -760,7 +766,7 @@ export class PostgresConversationStore implements ConversationStore {
 	async #admitSubmission(
 		conversationId: ConversationId,
 		input: SubmissionDraft,
-		request: { readonly now: number; readonly runIdFactory: () => string },
+		request: AdmitOptions,
 		update?: (stateStore: SubmissionStateStore) => Promise<void>,
 	): Promise<AdmitResult> {
 		const draft = cloneJson(input);
@@ -775,7 +781,7 @@ export class PostgresConversationStore implements ConversationStore {
 	admitSubmission(
 		conversationId: ConversationId,
 		draft: SubmissionDraft,
-		options: { readonly now: number; readonly runIdFactory: () => string },
+		options: AdmitOptions,
 	): Promise<AdmitResult> {
 		return this.#admitSubmission(conversationId, draft, options);
 	}
@@ -783,7 +789,7 @@ export class PostgresConversationStore implements ConversationStore {
 	admitSubmissionWithState(
 		conversationId: ConversationId,
 		draft: SubmissionDraft,
-		options: { readonly now: number; readonly runIdFactory: () => string },
+		options: AdmitOptions,
 		update: (store: SubmissionStateStore) => Promise<void>,
 	): Promise<AdmitResult> {
 		return this.#admitSubmission(conversationId, draft, options, update);
@@ -818,7 +824,7 @@ export class PostgresConversationStore implements ConversationStore {
 	getState<T = JsonValue>(
 		conversationId: ConversationId,
 		namespace: string,
-		options?: { readonly atEntryId?: EntryId },
+		options?: StateReadOptions,
 	): Promise<T | undefined> {
 		return getState<T>(this.#store, conversationId, namespace, options);
 	}
@@ -831,7 +837,7 @@ export class PostgresConversationStore implements ConversationStore {
 		conversationId: ConversationId,
 		namespace: string,
 		value: T,
-		options?: { readonly forkPolicy?: ForkStatePolicy; readonly idempotencyKey?: string },
+		options?: StateWriteOptions,
 	): Promise<void> {
 		return putState<T>(this.#store, conversationId, namespace, value, options);
 	}
@@ -839,8 +845,8 @@ export class PostgresConversationStore implements ConversationStore {
 	updateState<T = JsonValue>(
 		conversationId: ConversationId,
 		namespace: string,
-		updater: (current: T | undefined) => T | undefined,
-		options?: { readonly forkPolicy?: ForkStatePolicy; readonly idempotencyKey?: string },
+		updater: StateUpdater<T>,
+		options?: StateWriteOptions,
 	): Promise<T | undefined> {
 		return updateState<T>(this.#store, conversationId, namespace, updater, options);
 	}
@@ -848,10 +854,10 @@ export class PostgresConversationStore implements ConversationStore {
 	updateStateWithMemo<T = JsonValue, M = JsonValue>(
 		conversationId: ConversationId,
 		namespace: string,
-		updater: (current: T | undefined) => T | undefined,
-		memo: { readonly scopeKey: string; readonly value: M },
+		updater: StateUpdater<T>,
+		memo: StateMemo<M>,
 		options?: { readonly forkPolicy?: ForkStatePolicy },
-	): Promise<{ readonly value: T | undefined; readonly memo: M; readonly created: boolean }> {
+	): Promise<StateMemoResult<T, M>> {
 		return updateStateWithMemo<T, M>(this.#store, conversationId, namespace, updater, memo, options);
 	}
 

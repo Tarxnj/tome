@@ -1,3 +1,4 @@
+import type { StateMemoResult } from "../store/conversation-store.ts";
 import type { ToolWake } from "./tool-input.ts";
 export type { ToolWake } from "./tool-input.ts";
 import type { Models, Tool, ToolCall, ToolResultMessage, Usage } from "@tome/ai";
@@ -149,7 +150,7 @@ export type ToolExecutionApi<D = unknown, C = unknown> = ConversationAccess & {
 		memo: { readonly key: string; readonly value: M & MemoValue<M> },
 		options?: { readonly forkPolicy?: ForkStatePolicy },
 		context?: Context,
-	): Promise<{ readonly value: T | undefined; readonly memo: M; readonly created: boolean }>;
+	): Promise<StateMemoResult<T, M>>;
 	/** Returns child run IDs only while all named calls are durably waiting. */
 	suspendedNestedRunIds?(keys: readonly string[]): Promise<string[] | undefined>;
 	executeTool(

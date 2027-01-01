@@ -8,7 +8,7 @@ Source: [`packages/kit/src/http/index.ts`](../../../../../packages/kit/src/http/
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/http/index.ts#L70).
+[Source declaration](../../../../../packages/kit/src/http/index.ts#L77).
 
 ```ts
 export interface ApiRequest {
@@ -25,30 +25,28 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `req` | [Source](../../../../../packages/kit/src/http/index.ts#L71) |
-| `res` | [Source](../../../../../packages/kit/src/http/index.ts#L72) |
-| `method` | [Source](../../../../../packages/kit/src/http/index.ts#L73) |
-| `url` | [Source](../../../../../packages/kit/src/http/index.ts#L74) |
+| `req` | [Source](../../../../../packages/kit/src/http/index.ts#L78) |
+| `res` | [Source](../../../../../packages/kit/src/http/index.ts#L79) |
+| `method` | [Source](../../../../../packages/kit/src/http/index.ts#L80) |
+| `url` | [Source](../../../../../packages/kit/src/http/index.ts#L81) |
 
 ## Symbol `objectRoute`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/http/index.ts#L88).
+[Source declaration](../../../../../packages/kit/src/http/index.ts#L95).
 
 ```ts
-export declare function objectRoute<Principal, C extends ObjectContract>(service: ObjectService<Principal, C>, options: {
-	limit: number;
-}): (request: ApiRequest, principal: Principal, key: Static<C["key"]>, scope: string) => Promise<void>;
+export declare function objectRoute<Principal, C extends ObjectContract>(service: ObjectService<Principal, C>, options: ObjectRouteOptions): (request: ApiRequest, principal: Principal, key: Static<C["key"]>, scope: string) => Promise<void>;
 ```
 
-Referenced declarations: [`ApiRequest`](index.md#symbol-apirequest), [`ObjectContract`](../objects/contract.md#symbol-objectcontract), [`ObjectService`](../objects/service.md#symbol-objectservice).
+Referenced declarations: [`ApiRequest`](index.md#symbol-apirequest), [`ObjectContract`](../objects/contract.md#symbol-objectcontract), [`ObjectRouteOptions`](resource.md#symbol-objectrouteoptions), [`ObjectService`](../objects/service.md#symbol-objectservice).
 
 ## Symbol `parseSchema`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/http/index.ts#L52).
+[Source declaration](../../../../../packages/kit/src/http/index.ts#L59).
 
 ```ts
 export declare function parseSchema<S extends TSchema>(schema: TOptional<S>, raw: unknown): Static<S> | undefined;
@@ -60,7 +58,7 @@ export declare function parseSchema<S extends TSchema>(schema: S, raw: unknown):
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/http/index.ts#L48).
+[Source declaration](../../../../../packages/kit/src/http/index.ts#L55).
 
 ```ts
 export declare function readJsonBody(req: IncomingMessage, limit?: number): Promise<unknown>;
@@ -70,7 +68,7 @@ export declare function readJsonBody(req: IncomingMessage, limit?: number): Prom
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/http/index.ts#L29).
+[Source declaration](../../../../../packages/kit/src/http/index.ts#L36).
 
 ```ts
 export declare function readRequestBody(req: IncomingMessage, limit: number): Promise<Buffer>;
@@ -80,7 +78,7 @@ export declare function readRequestBody(req: IncomingMessage, limit: number): Pr
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/http/index.ts#L60).
+[Source declaration](../../../../../packages/kit/src/http/index.ts#L67).
 
 ```ts
 export declare function safeDecodeParam(raw: string | undefined): string;
@@ -90,7 +88,7 @@ export declare function safeDecodeParam(raw: string | undefined): string;
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/http/index.ts#L13).
+[Source declaration](../../../../../packages/kit/src/http/index.ts#L20).
 
 ```ts
 export declare function sendJson(res: ServerResponse, status: number, body: unknown, extraHeaders?: Record<string, string>): void;
@@ -100,7 +98,7 @@ export declare function sendJson(res: ServerResponse, status: number, body: unkn
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/http/index.ts#L78).
+[Source declaration](../../../../../packages/kit/src/http/index.ts#L85).
 
 ```ts
 export declare function serveResource({ req, res, method, url }: ApiRequest, resource: Resource<ResourceContract>, limit: number, live?: LiveScope): Promise<void>;

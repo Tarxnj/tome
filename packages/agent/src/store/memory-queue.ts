@@ -1,5 +1,6 @@
 import { requireStored } from "./require-stored.ts";
 import type {
+	AdmitOptions,
 	AdmitResult,
 	DrainBoundaryOptions,
 	DrainBoundaryResult,
@@ -164,7 +165,7 @@ export async function admitSubmission(
 	host: MemoryRecords,
 	conversationId: ConversationId,
 	draft: SubmissionDraft,
-	options: { readonly now: number; readonly runIdFactory: () => string },
+	options: AdmitOptions,
 ): Promise<AdmitResult> {
 	host.checkActive();
 	if (host.mustWait()) {

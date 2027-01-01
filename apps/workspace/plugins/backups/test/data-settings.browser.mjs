@@ -398,6 +398,11 @@ export async function checkDesktopRestore({ page, server }) {
 		await dialog.getByText(/Pending approvals still need your decision/).waitFor();
 		await dialog.getByText(/Check external actions before retrying/).waitFor();
 		await page.keyboard.press("Tab");
+		const reset = dialog.getByLabel("Restore without saved sign-ins");
+		assert.ok(await reset.evaluate((field) => field === document.activeElement));
+		await reset.press("Space");
+		await dialog.getByText(/The new copy will use a fresh master.key/).waitFor();
+		await page.keyboard.press("Tab");
 		assert.ok(
 			await dialog.getByLabel(`New folder for ${original}`).evaluate((field) => field === document.activeElement),
 		);
@@ -410,6 +415,7 @@ export async function checkDesktopRestore({ page, server }) {
 		const restored = join(destination, "tome-restored-1");
 		await dialog.getByText(restored, { exact: true }).waitFor();
 		assert.equal(await readFile(join(restored, "workspaces", "default", "draft.txt"), "utf8"), "first");
+		assert.notDeepEqual(await readFile(join(restored, "master.key")), await readFile(join(source, "master.key")));
 		await assert.rejects(readFile(join(kept, "note.md")), { code: "ENOENT" });
 		await button("Done").press("Enter");
 		await dialog.waitFor({ state: "hidden" });

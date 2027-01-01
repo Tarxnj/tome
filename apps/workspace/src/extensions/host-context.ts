@@ -10,6 +10,7 @@ import type { TomeDb } from "../storage/database.js";
 import type { EventHub } from "../http/websocket-events.js";
 
 import type { PreviewTarget } from "../../plugins/preview/server/output-watcher.js";
+import type { RequestPort } from "../../plugins/execution/server/agent-ports.js";
 import type { RequestWidget } from "../../plugins/attachments/server/widget-actions.js";
 
 export type ExtensionHost = {
@@ -18,6 +19,7 @@ export type ExtensionHost = {
 	readonly git?: boolean;
 	readonly memory?: boolean;
 	readonly preview?: PreviewTarget;
+	readonly requestPort?: RequestPort;
 	readonly requestWidget?: RequestWidget;
 	readonly a2a: A2aManager;
 	restartSubagent(channel: ChannelSummary, id?: string): Promise<SubagentRunSummary | undefined>;

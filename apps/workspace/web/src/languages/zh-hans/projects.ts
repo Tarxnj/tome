@@ -155,6 +155,15 @@ export default {
 	"Stopping host": "正在停止主机",
 	Summary: "摘要",
 	"Switch profile": "切换配置档",
+	"Add from file": "从文件添加",
+	"Instruction files": "指令文件",
+	"Workspace root only": "仅工作区根目录",
+	"Workspace and subfolders": "工作区及子文件夹",
+	"Include parent projects": "包括父项目",
+	"In private chats, also read AGENTS.md from linked parent projects that contain this folder.":
+		"在私密聊天中，也读取包含此文件夹的关联父项目中的 AGENTS.md。",
+	"Use UTF-8 text up to 8 KiB and keep the total within 12,000 characters.":
+		"请使用不超过 8 KiB 的 UTF-8 文本，总长度不能超过 12,000 个字符。",
 	"System instructions": "系统指令",
 	"These permissions apply to every chat in the project.": "这些权限适用于项目中的所有对话。",
 	"This host gives each chat its own files and terminal. The browser and connected apps are shared.":

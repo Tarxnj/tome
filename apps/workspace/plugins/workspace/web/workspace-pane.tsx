@@ -2,6 +2,7 @@ import { useLanguage } from "@/lib/language";
 import { WorkspaceOutlet } from "@/extensions/workspace-parts";
 import { ActiveViews } from "@/extensions/conversation-views";
 import { isModalOpen, useViewport } from "@/lib/use-viewport";
+import { PanelPlacement, stackedPanels } from "./panel-placement";
 import { ResizeHandle } from "./resize-handle";
 import { OpenNavigation, NavigationMenu } from "./mobile-navigation";
 import { readPreference, writePreference } from "@/lib/device-preferences";
@@ -14,8 +15,8 @@ import {
 	Cancel01Icon,
 	LayoutTwoRowIcon,
 	LayoutTwoColumnIcon,
-	Maximize01Icon,
-	Minimize01Icon,
+	ArrowExpandDiagonal02Icon,
+	ArrowShrink02Icon,
 	Activity01Icon,
 	File02Icon,
 	CommandLineIcon,
@@ -72,6 +73,7 @@ function revealTab(tab: HTMLButtonElement | null) {
 
 export function WorkspacePane({
 	userConversation,
+	hidden,
 	wide,
 	setWide,
 	channelId,
@@ -89,6 +91,7 @@ export function WorkspacePane({
 	steps,
 }: {
 	userConversation: boolean;
+	hidden: boolean;
 	wide: boolean;
 	setWide: (wide: boolean) => void;
 	tab: WorkspaceTab;
@@ -110,11 +113,16 @@ export function WorkspacePane({
 
 	const {
 		administration,
-		current: { width, panelSide },
+		current: { width, panelSide, heightPercent = 45 },
 		disabled,
 		update,
 	} = useLayout();
-	const atStart = (panelSide === "left") !== rtl;
+	const stacked = stackedPanels(panelSide);
+	const atStart = stacked ? panelSide === "top" : (panelSide === "left") !== rtl;
+	const paneStyle = {
+		"--pane-size": stacked ? `${heightPercent}%` : `${width}px`,
+		order: atStart ? -2 : undefined,
+	};
 	const selection = useContext(ActiveViews)?.documents;
 	const mobile = useContext(NavigationMenu);
 	const menu = mobile?.button;
@@ -164,6 +172,7 @@ export function WorkspacePane({
 	}, [menu]);
 	useLayoutEffect(() => {
 		if (
+			hidden ||
 			!phone ||
 			(panel.current?.contains(document.activeElement) && document.activeElement?.getClientRects().length)
 		)
@@ -171,10 +180,7 @@ export function WorkspacePane({
 		queueMicrotask(() => {
 			if (!isModalOpen()) close.current?.focus({ preventScroll: true });
 		});
-	}, [phone]);
-	function resize(width: number) {
-		update({ width });
-	}
+	}, [phone, hidden]);
 	function render(selected: WorkspaceTab) {
 		const pane = panes.find((item) => item.tab === selected);
 		return (
@@ -309,28 +315,35 @@ export function WorkspacePane({
 	};
 	return (
 		<>
-			{!wide && (
+			{!wide && !hidden && (
 				<ResizeHandle
+					key={panelSide}
+					stacked={stacked}
 					kind="pane"
 					atStart={atStart}
 					label={t("Resize {name} panel", { name: name })}
-					min={340}
-					max={720}
-					step={24}
-					value={width}
-					onResize={resize}
+					min={stacked ? 25 : 340}
+					max={stacked ? 65 : 720}
+					step={stacked ? 5 : 24}
+					value={stacked ? heightPercent : width}
+					onResize={(size) => update(stacked ? { heightPercent: size } : { width: size })}
 				/>
 			)}
 			<aside
 				ref={panel}
-				data-workspace-pane={wide ? "expanded" : "split"}
+				inert={hidden}
+				data-workspace-pane={hidden ? undefined : wide ? "expanded" : "split"}
 				aria-label={tab === "preview" ? t("Document preview") : t("Workspace")}
 				className={
-					"absolute inset-0 z-20 @container/pane flex h-full flex-col border-border bg-background max-md:w-full! md:shrink-0 " +
-					(wide ? "md:w-full! " : "md:static md:z-auto md:max-w-[52%] ") +
-					(atStart ? "md:border-e" : "md:border-s")
+					"absolute inset-0 z-20 h-full w-full @container/pane flex-col border-border bg-background md:shrink-0 " +
+					(hidden ? "hidden " : "flex ") +
+					(wide
+						? ""
+						: stacked
+							? `md:static md:z-auto md:h-[var(--pane-size)] ${atStart ? "md:border-b" : "md:border-t"}`
+							: `md:static md:z-auto md:w-[var(--pane-size)] md:max-w-[52%] ${atStart ? "md:border-e" : "md:border-s"}`)
 				}
-				style={{ width, order: atStart ? -2 : undefined }}
+				style={wide ? undefined : paneStyle}
 				onTouchStart={(e) => {
 					const t = e.touches[0];
 					swipe.current =
@@ -375,7 +388,7 @@ export function WorkspacePane({
 							);
 						})}
 					</div>
-					{extra.length > 0 && (
+					{(extra.length > 0 || (!phone && !wide)) && (
 						<details
 							ref={overflow}
 							className="relative shrink-0"
@@ -390,7 +403,27 @@ export function WorkspacePane({
 							>
 								<HugeiconsIcon icon={MoreHorizontalIcon} size={17} />
 							</summary>
-							<div className="absolute top-10 end-0 z-30 max-h-[55dvh] w-40 overflow-y-auto rounded-xl border border-border bg-popover p-1.5 shadow-xl">
+							<div
+								className={
+									"absolute end-0 z-30 w-40 overflow-y-auto rounded-xl border border-border bg-popover p-1.5 shadow-xl " +
+									(panelSide === "bottom" && !phone && !wide
+										? `${heightPercent < 55 ? "bottom-10" : "top-10"} max-h-[calc(45dvh-3rem)]`
+										: "top-10 max-h-[55dvh]")
+								}
+							>
+								{!phone && !wide && (
+									<PanelPlacement
+										compact
+										side={panelSide}
+										place={(side) => {
+											update({ panelSide: side });
+											if (overflow.current) {
+												overflow.current.open = false;
+												overflow.current.querySelector("summary")?.focus();
+											}
+										}}
+									/>
+								)}
 								{extra.map(({ id, label, icon }) => (
 									<button
 										key={id}
@@ -442,7 +475,7 @@ export function WorkspacePane({
 						title={wide ? t("Restore workspace") : t("Expand workspace")}
 						onClick={() => setWide(!wide)}
 					>
-						<HugeiconsIcon icon={wide ? Minimize01Icon : Maximize01Icon} size={16} />
+						<HugeiconsIcon icon={wide ? ArrowShrink02Icon : ArrowExpandDiagonal02Icon} size={16} />
 					</Button>
 					<Button
 						ref={close}

@@ -106,7 +106,7 @@ export function featureControl(
 				if (
 					!context.runtime.updateTools(
 						uses("git") && uses("projects"),
-						uses("computer") && uses("preview") ? context.previews?.open : undefined,
+						uses("computer") && uses("preview") ? context.previews : undefined,
 						active("skills"),
 						save,
 						active("documents"),

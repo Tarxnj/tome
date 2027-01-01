@@ -7,7 +7,7 @@ const name = Type.String({ maxLength: 40, pattern: "^[^\\p{Cc}\\p{Cf}]*$" });
 export const OpenForwardSchema = Type.Object(
 	{
 		machine: Type.String(),
-		port: Type.Integer({ minimum: 1, maximum: 65535 }),
+		port: Type.Integer({ minimum: 1, maximum: 65535, description: "Port on the project’s SSH machine" }),
 		name: Type.Optional(name),
 	},
 	{ additionalProperties: false },
@@ -19,8 +19,14 @@ export const AgentWorkSchema = Type.Union([
 	Type.Array(Type.String({ minLength: 1, maxLength: 128 }), { maxItems: 256, uniqueItems: true }),
 ]);
 export type AgentWork = Static<typeof AgentWorkSchema>;
+const machineMember = Type.String({ pattern: "^(?:device|owner):[a-f0-9-]{36}$" });
 const machinePermission = Type.Object(
-	{ all: Type.Boolean(), adminsOnly: Type.Boolean(), projects: Type.Optional(ProjectAccessSchema) },
+	{
+		all: Type.Boolean(),
+		adminsOnly: Type.Boolean(),
+		projects: Type.Optional(ProjectAccessSchema),
+		members: Type.Optional(Type.Array(machineMember, { maxItems: 256, uniqueItems: true })),
+	},
 	{ additionalProperties: false },
 );
 export const MachineAccessSchema = Type.Object(
@@ -28,6 +34,9 @@ export const MachineAccessSchema = Type.Object(
 	{ additionalProperties: false },
 );
 export type MachineAccess = Static<typeof MachineAccessSchema>;
+export function hasMemberRules(access?: MachineAccess) {
+	return !!access && Object.values(access).some(({ members }) => members !== undefined);
+}
 export const defaultMachineAccess: MachineAccess = {
 	read: { all: true, adminsOnly: false },
 	upload: { all: true, adminsOnly: false },
@@ -97,8 +106,8 @@ export const ManagedMachineSchema = Type.Object(
 );
 export type MachineFingerprint = Static<typeof MachineFingerprintSchema>;
 export type ManagedMachine = Static<typeof ManagedMachineSchema>;
-export type ConnectMachine = Static<typeof ConnectMachineSchema>;
 export const MachineListSchema = Type.Object({
+	members: Type.Optional(Type.Array(Type.Object({ id: machineMember, name: Type.String() }))),
 	connections: Type.Optional(Type.Array(ManagedMachineSchema)),
 	work: Type.Record(Type.String(), Type.Omit(MachineWorkSchema, ["machine"])),
 	machines: Type.Array(Type.String()),

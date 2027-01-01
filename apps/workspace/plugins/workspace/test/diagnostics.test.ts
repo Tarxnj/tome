@@ -184,8 +184,18 @@ it("reports live host resources without recording prompts, even when saved diagn
 		host: { pid: process.pid, heap: expect.any(Number), rss: expect.any(Number) },
 		pool: null,
 	});
-	expect(JSON.stringify(report)).not.toContain(live.db.dataDir);
-	expect(JSON.stringify(report)).not.toContain(live.token);
+	expect(report.host).not.toHaveProperty("heapTotal");
+	const latest = await (await call(`${path}?objectVersion=2`)).json();
+	expect(latest.host).toMatchObject({
+		node: process.version,
+		platform: process.platform,
+		arch: process.arch,
+		external: expect.any(Number),
+		heapTotal: expect.any(Number),
+	});
+	expect((await call(`${path}?objectVersion=3`)).status).toBe(409);
+	expect(JSON.stringify(latest)).not.toContain(live.db.dataDir);
+	expect(JSON.stringify(latest)).not.toContain(live.token);
 	const snapshot = await (await call(`${path}?live=`)).json();
 	expect(snapshot).toMatchObject({ kind: "snapshot", value: { pool: null } });
 	expect((await call(path, { method: "POST", body: "{}" })).status).toBe(405);

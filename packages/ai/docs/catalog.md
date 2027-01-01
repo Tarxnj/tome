@@ -65,6 +65,8 @@ Add `--pretty` to format the JSON.
 The source fetchers and parsers live in `catalog/sources.ts` and `catalog/sources/`.
 `catalog/assemble.ts`, `catalog/metadata.ts` and `catalog/fixed-models.ts` apply model rules and fixed entries.
 
+Keep the models in the picker separate from the model suggested for a new account. A fixed entry fills a gap in a source catalog. When changing a provider’s recommendation, check that the ID exists in the generated data and run a first-connection test. Models with restricted access can stay selectable without becoming the default. Verify tiered prices immediately below and at the threshold, including cached prompt tokens.
+
 To regenerate provider modules as well as their data, omit `--data-only`:
 
 ```sh

@@ -10,7 +10,12 @@ export const SkillSchema = Type.Object({
 	title: Type.String(),
 	summary: Type.String(),
 	instructions: Type.String(),
-	template: Type.Optional(Type.Object({ revision: Type.String({ pattern: "^[0-9a-f]{64}$" }) })),
+	template: Type.Optional(
+		Type.Object({
+			revision: Type.String({ pattern: "^[0-9a-f]{64}$" }),
+			arguments: Type.Optional(Type.Literal("positional")),
+		}),
+	),
 	discoverable: Type.Boolean(),
 	shareWithPeers: Type.Boolean(),
 	agentIds: Type.Array(Type.String()),

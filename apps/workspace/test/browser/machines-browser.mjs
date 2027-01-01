@@ -91,6 +91,10 @@ try {
 	await writeFile(join(agent.workspaceDir, "itinerary.md"), "Day 1");
 	git("add", "itinerary.md");
 	git("-c", "user.name=Local", "-c", "user.email=test@example.invalid", "commit", "-qm", "plan");
+	await writeFile(join(agent.workspaceDir, "notes.txt"), "draft");
+	git("add", "notes.txt");
+	await writeFile(join(agent.workspaceDir, "notes.txt"), "final");
+	await writeFile(join(agent.workspaceDir, "timetable.txt"), "Noon");
 	const helper = await desk.runtime.createChannel({
 		agentId: chat.agentId,
 		parentChannelId: chat.id,
@@ -200,7 +204,11 @@ try {
 	await location.getByLabel("Move this Git chat to").selectOption("studio.tome.test");
 	await location.getByRole("button", { name: "Review transfer" }).click();
 	await location.getByRole("button", { name: "Move to studio.tome.test" }).waitFor();
-	assert.equal(await location.getByLabel("Local conversation").count(), 0);
+	assert.equal(await location.getByLabel("Chat to move").count(), 0);
+	await location.getByText("Staged: notes.txt", { exact: false }).waitFor();
+	await location.getByText("New file: timetable.txt", { exact: false }).waitFor();
+	await location.getByText("Unstaged: notes.txt", { exact: false }).waitFor();
+	await location.getByText("Messages: 2").waitFor();
 	await shot("transfer");
 	await page.keyboard.press("Escape");
 	assert.equal((await desk.runtime.getChannelDetail(chat.id)).channel.movedTo, undefined);
@@ -272,11 +280,15 @@ try {
 	await page.getByText("The conclusion is clear.", { exact: false }).last().waitFor();
 	await shot("map");
 	await page.setViewportSize({ width: 390, height: 844 });
+	assert.equal(await page.getByText("Sync idle chats", { exact: true }).count(), 1);
+	assert.equal(await page.getByText("Access to this host", { exact: true }).count(), 1);
+	const notes = await desk.runtime.createChannel({ agentId: chat.agentId, opening: "Arrival time" });
 	await page.getByText("Move a Git conversation here").click();
-	await page.getByLabel("Local conversation").selectOption(chat.id);
+	await page.getByLabel("Chat to move").selectOption(chat.id);
 	await button("Review transfer").click();
 	const brief = page.getByText(/Upload: brief.txt \(5 bytes\)/);
 	await brief.waitFor();
+	await page.getByText("Unstaged: notes.txt", { exact: false }).waitFor();
 	await button("Cancel").click();
 	await brief.waitFor({ state: "hidden" });
 	await button("Review transfer").click();
@@ -310,6 +322,11 @@ try {
 		assert.equal(await reopened.getByRole("textbox", { name: "Message", exact: true }).count(), 0);
 		await reopened.getByRole("button", { name: "Resume in Devices" }).click();
 		await reopened.getByRole("button", { name: "Resume transfer to studio.tome.test" }).waitFor();
+		await reopened.getByRole("button", { name: /studio.tome.test.*Ready/ }).click();
+		await reopened.getByText("Move a Git conversation here").click();
+		const otherChoices = reopened.getByLabel("Chat to move");
+		await otherChoices.selectOption(notes.id);
+		assert.equal(await otherChoices.locator(`option[value="${chat.id}"]`).count(), 0);
 		assert.equal(await reopened.getByLabel("Move this Git chat to").count(), 0);
 		await collectPage(reopened);
 	} finally {
@@ -339,7 +356,7 @@ try {
 		["tome"],
 	);
 	assert.equal(await readFile(join(received.agent.workspaceDir, "itinerary.md"), "utf8"), "Day 1");
-	const notes = await desk.runtime.createChannel({ agentId: chat.agentId, opening: "Arrival time" });
+	assert.equal(await readFile(join(received.agent.workspaceDir, "timetable.txt"), "utf8"), "Noon");
 	await desk.runtime.sendMessage(notes.id, { content: "When can I check in?" });
 	await visitPage(page, `${desk.url}/channel/${notes.id}`);
 	await button("Work location, This computer").click();

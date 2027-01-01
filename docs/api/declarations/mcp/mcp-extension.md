@@ -24,6 +24,8 @@ export type CreateMcpExtensionOptions = {
 	readonly replay?: "safe" | "unsafe" | "auto";
 	/** Set "protocol" to pass public content blocks, structured content and error status to nested callers. */
 	readonly nestedResults?: "auto" | "protocol";
+	/** Excerpt and attachment policy for direct and nested calls. */
+	readonly output?: Omit<McpOutputOptions, "readResourceTool">;
 	readonly includeTools?: readonly string[];
 	readonly excludeTools?: readonly string[];
 	/** Expose `list_resources` / `read_resource` tools when server advertises resources capability (default true). */
@@ -35,11 +37,13 @@ export type CreateMcpExtensionOptions = {
 };
 ```
 
+Referenced declarations: [`McpOutputOptions`](tool-output.md#symbol-mcpoutputoptions).
+
 ## Symbol `createMcpExtension`
 
 Kind: function.
 
-[Source declaration](../../../../packages/mcp/src/mcp-extension.ts#L67).
+[Source declaration](../../../../packages/mcp/src/mcp-extension.ts#L69).
 
 ```ts
 export declare function createMcpExtension(client: McpClient, options?: CreateMcpExtensionOptions): Promise<{

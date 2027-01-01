@@ -4,6 +4,7 @@ import { patchOptions, commands, withVerification } from "./revision.js";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { checkoutInUse, discardRisk } from "./checkout.js";
+import { branchHistory, recentCommits } from "./branch-history.js";
 import { completedWork } from "./completed-work.js";
 import { AgentIdSchema, GitAction, WorktreeAction, trySchema } from "@tome/shared";
 import { definePlugin } from "../../../src/extensions/v1.js";
@@ -59,9 +60,20 @@ export const gitApp = definePlugin({
 						const head = url.searchParams.get("head");
 						const snapshot = url.searchParams.get("snapshot");
 						if (id !== null) sendJson(res, 200, await review.open(id));
-						else if (base !== null || head !== null) {
-							const comparison = await review.compare(base ?? "", head ?? "");
-							sendJson(res, 200, file !== null ? await review.file(comparison.selection, file) : comparison);
+						else if (base !== null || head !== null || url.searchParams.has("worktree")) {
+							const working = url.searchParams.get("worktree");
+							if (
+								(working !== null && (working !== "1" || head !== null)) ||
+								(working === null && snapshot !== null) ||
+								url.searchParams.has("staged")
+							)
+								throw new HttpError(400, "Choose a head revision or the working tree.");
+							const comparison = await review.compare(base ?? "", working ? null : (head ?? ""), snapshot);
+							sendJson(
+								res,
+								200,
+								file !== null ? await review.file(comparison.selection, file, comparison.files) : comparison,
+							);
 						} else if (snapshot !== null || file !== null) {
 							if (snapshot === null || file === null)
 								throw new HttpError(400, "Choose a file and its revision together.");
@@ -102,20 +114,24 @@ export const gitApp = definePlugin({
 					const commit = url.searchParams.get("commit");
 					if (commit !== null || url.searchParams.has("history")) {
 						const current = await head();
-						const records = !current
-							? []
-							: (await git("log", "-20", "--no-show-signature", "--format=%H %s", current, "--"))
-									.trimEnd()
-									.split("\n")
-									.map((line) => {
-										const [hash, ...title] = line.split(" ");
-										return { hash, subject: title.join(" ") };
-									});
+						const tip = url.searchParams.get("tip");
+						if (tip !== null && current !== tip)
+							throw new HttpError(409, "Revision changed. Refresh the file list.");
+						if (commit === null && url.searchParams.get("history") === "branch") {
+							sendJson(
+								res,
+								200,
+								current ? await branchHistory(git, current, url.searchParams.get("all") === "1") : null,
+							);
+							return true;
+						}
+						const records = current ? await recentCommits(git, current) : [];
 						if (commit === null) sendJson(res, 200, records);
 						else {
 							if (!records.some((row) => row.hash === commit))
 								throw new HttpError(404, "Choose a recent commit.");
 							const patch = await git(
+								"--no-replace-objects",
 								"show",
 								...patchOptions,
 								"--diff-merges=first-parent",

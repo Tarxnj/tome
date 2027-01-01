@@ -1,10 +1,42 @@
 import { describe, expect, it } from "vitest";
 import {
+	expandPositionalPrompt,
 	parsePromptArguments,
 	previewPromptTemplate,
 	PromptTemplateError,
 	renderPromptTemplate,
 } from "../../src/prompts.ts";
+
+describe("positional templates", () => {
+	it("preserves unused words, raw assignments and empty fallback values without expanding nested substitutions", () => {
+		const render = (text: string, args: string) => expandPositionalPrompt(text, args).text;
+		expect(render("Release $2", "at=home now other")).toBe("Release now\nat=home other");
+		expect(render("$3 - ${1:-daily} - ${@:2:2}", '"" tags $1 "next week"')).toBe("$1 - daily - tags $1\nnext week");
+		expect(render("$@ × $ARGUMENTS", "today's file")).toBe("today's file × today's file");
+		expect(render("$1${@:-empty}", "")).toBe("empty");
+		expect(render("${@:0}", "x y")).toBe("x y");
+		expect(render("$1", '"unfinished text')).toBe('"unfinished\ntext');
+		expect(render("$1", "a\\ b")).toBe("a\\\nb");
+		expect(render("$1", "''")).toBe("");
+		expect(render("$1", '"" a')).toBe("\na");
+		expect(render("$1 $2", "'x\\'y' z")).toBe("x'y z");
+		expect(render("$2", 'value ""')).toBe("\nvalue");
+		expect(render("$HOME and ${secret}", "value")).toBe("$HOME and ${secret}\nvalue");
+	});
+
+	it("tracks the first rendered position of each exact selection across repeats, quotes and leftovers", () => {
+		const a = "@src/a b.ts";
+		const b = "🖼 Team's notes";
+		const input = `re:${a} files "${b}"`;
+		const literals = [a, b].map((text) => ({ start: input.indexOf(text), text }));
+		const expanded = expandPositionalPrompt("See $3 and $3", input, literals);
+		expect(expanded.text).toBe(`See ${b} and ${b}\nre:${a} files`);
+		expect(expanded.positions).toEqual([expanded.text.indexOf(a), expanded.text.indexOf(b)]);
+		expect(() => expandPositionalPrompt("$@", input, literals.reverse())).toThrow(/selected text/);
+		expect(() => expandPositionalPrompt("$@".repeat(1000), "a".repeat(1000))).toThrow(/32,768/);
+		expect(() => expandPositionalPrompt("a".repeat(16385), "")).toThrow(/16,384/);
+	});
+});
 
 describe("prompt templates", () => {
 	it("renders quoted positional arguments, named arguments, defaults, and slices", () => {

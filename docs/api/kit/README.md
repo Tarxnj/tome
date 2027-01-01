@@ -17,19 +17,19 @@ Shared application state, context, data adapters, plugin host, browser client an
 | `@tome/kit/client` | 18 | [Reference](client.md) |
 | `@tome/kit/compression` | 3 | [Reference](compression.md) |
 | `@tome/kit/context` | 14 | [Reference](context.md) |
-| `@tome/kit/delta` | 6 | [Reference](delta.md) |
+| `@tome/kit/delta` | 7 | [Reference](delta.md) |
 | `@tome/kit/diagnostics/node` | 3 | [Reference](diagnostics/node.md) |
 | `@tome/kit/files` | 12 | [Reference](files.md) |
 | `@tome/kit/host` | 10 | [Reference](host.md) |
-| `@tome/kit/http` | 17 | [Reference](http.md) |
-| `@tome/kit/http/fetch` | 5 | [Reference](http/fetch.md) |
-| `@tome/kit/http/plugins` | 16 | [Reference](http/plugins.md) |
+| `@tome/kit/http` | 18 | [Reference](http.md) |
+| `@tome/kit/http/fetch` | 6 | [Reference](http/fetch.md) |
+| `@tome/kit/http/plugins` | 17 | [Reference](http/plugins.md) |
 | `@tome/kit/http/webhooks` | 8 | [Reference](http/webhooks.md) |
-| `@tome/kit/jobs` | 7 | [Reference](jobs.md) |
+| `@tome/kit/jobs` | 9 | [Reference](jobs.md) |
 | `@tome/kit/json` | 12 | [Reference](json.md) |
 | `@tome/kit/live` | 7 | [Reference](live.md) |
-| `@tome/kit/messages` | 17 | [Reference](messages.md) |
-| `@tome/kit/objects` | 59 | [Reference](objects.md) |
+| `@tome/kit/messages` | 21 | [Reference](messages.md) |
+| `@tome/kit/objects` | 61 | [Reference](objects.md) |
 | `@tome/kit/observer` | 6 | [Reference](observer.md) |
 | `@tome/kit/offline` | 7 | [Reference](offline.md) |
 | `@tome/kit/output` | 22 | [Reference](output.md) |
@@ -37,13 +37,13 @@ Shared application state, context, data adapters, plugin host, browser client an
 | `@tome/kit/permissions` | 23 | [Reference](permissions.md) |
 | `@tome/kit/platform` | 8 | [Reference](platform.md) |
 | `@tome/kit/plugins` | 15 | [Reference](plugins.md) |
-| `@tome/kit/plugins/node` | 17 | [Reference](plugins/node.md) |
+| `@tome/kit/plugins/node` | 19 | [Reference](plugins/node.md) |
 | `@tome/kit/policy` | 13 | [Reference](policy.md) |
 | `@tome/kit/policy/node` | 2 | [Reference](policy/node.md) |
-| `@tome/kit/protocol` | 11 | [Reference](protocol.md) |
+| `@tome/kit/protocol` | 12 | [Reference](protocol.md) |
 | `@tome/kit/react` | 12 | [Reference](react.md) |
 | `@tome/kit/references` | 6 | [Reference](references.md) |
-| `@tome/kit/registries` | 12 | [Reference](registries.md) |
+| `@tome/kit/registries` | 13 | [Reference](registries.md) |
 | `@tome/kit/resources` | 6 | [Reference](resources.md) |
 | `@tome/kit/schema` | 3 | [Reference](schema.md) |
 | `@tome/kit/sqlite` | 49 | [Reference](sqlite.md) |
@@ -53,10 +53,10 @@ Shared application state, context, data adapters, plugin host, browser client an
 | `@tome/kit/sqlite/node` | 11 | [Reference](sqlite/node.md) |
 | `@tome/kit/state` | 15 | [Reference](state.md) |
 | `@tome/kit/sync` | 2 | [Reference](sync.md) |
-| `@tome/kit/terminal` | 51 | [Reference](terminal.md) |
+| `@tome/kit/terminal` | 52 | [Reference](terminal.md) |
 | `@tome/kit/testing` | 1 | [Reference](testing.md) |
 | `@tome/kit/watch` | 6 | [Reference](watch.md) |
-| `@tome/kit/web` | 15 | [Reference](web.md) |
+| `@tome/kit/web` | 16 | [Reference](web.md) |
 | `@tome/kit/workers` | 10 | [Reference](workers.md) |
 
 ## Export conditions

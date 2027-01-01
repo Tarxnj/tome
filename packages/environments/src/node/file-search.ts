@@ -1,11 +1,12 @@
 import { opendir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { Context } from "@tome/kit/context";
-import { isIgnored, loadIgnoreRules, workTreeRules, type IgnoreRule } from "./ignore-rules.ts";
+import type { FileIgnoreRules } from "../file-ignore.ts";
+import { loadIgnoreRules, workTreeRules } from "./ignore-rules.ts";
 import { FileError, toError, type FileSearch, type FileSearchMatch, type FileSearchOptions } from "../execution-env.ts";
 import { checkFileContext, fileOperation } from "./file-operations.ts";
 
-type SearchDirectory = { path: string; rules: readonly IgnoreRule[] };
+type SearchDirectory = { path: string; rules: FileIgnoreRules };
 type SearchEntry = { path: string; dir: boolean };
 
 function rank(entry: SearchEntry, words: string[], prefix: string, marks?: Set<number>) {
@@ -75,18 +76,19 @@ export async function openNodeFileSearch(
 	root: string,
 	options: FileSearchOptions,
 	context: Context,
+	initial: FileIgnoreRules,
 ): Promise<FileSearch> {
 	const max = options.maxEntries ?? 500_000;
 	if (!Number.isSafeInteger(max) || max < 1)
 		throw new FileError("invalid", "maxEntries must be a positive integer", root);
 	if (!(await stat(root)).isDirectory()) throw new FileError("not_directory", "Expected a directory", root);
-	const git = options.gitignore === false ? undefined : await workTreeRules(root);
+	const git = options.gitignore === false ? undefined : await workTreeRules(root, initial);
 	checkFileContext(context, root);
 	const exclude = new Set([".git", ...(options.exclude ?? [])]);
 	const deferred = options.defer ?? [];
 	const entries: SearchEntry[] = [];
 	const rootPrefix = git?.prefix ?? "";
-	const queue: SearchDirectory[] = [{ path: "", rules: git?.rules ?? [] }];
+	const queue: SearchDirectory[] = [{ path: "", rules: git?.rules ?? initial }];
 	const parked = new Map<string, SearchDirectory>();
 	let prefix = "",
 		closed = false,
@@ -119,7 +121,7 @@ export async function openNodeFileSearch(
 					if (exclude.has(item.name)) continue;
 					const path = base + item.name,
 						dir = item.isDirectory();
-					if (isIgnored(rules, rootPrefix + path, dir)) continue;
+					if (rules.ignores(rootPrefix + path, dir)) continue;
 					if (entries.length >= max) {
 						truncated = true;
 						return;

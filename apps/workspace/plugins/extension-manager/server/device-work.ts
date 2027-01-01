@@ -1,3 +1,4 @@
+import { ArchiveAction, manageArchive } from "../../chat/server/archive-actions.js";
 import { randomUUID } from "node:crypto";
 import { conversationId } from "@tome/agent";
 import { HttpError, parseSchema, readJsonBody, sendJson } from "@tome/kit/http";
@@ -18,10 +19,11 @@ import { runningInstallation, unavailableTools } from "./installation.js";
 import { type Manage, Inspection } from "./management-tools.js";
 import { textPage } from "../../../src/extensions/tool-pages.js";
 import type { featureControl } from "./optional-apps.js";
-import { applyChange, type PendingChange, prepareChange } from "./plugin-change.js";
+import { applyChange, type PendingChange, prepareChange, discardChange, samePlugin } from "./plugin-change.js";
 
 type Grant = DeviceSession & {
-	changes: Map<string, PendingChange>;
+	lifetime: AbortController;
+	changes: Map<string, PendingChange | Pick<PendingChange, "summary">>;
 };
 
 type Configuration = {
@@ -37,10 +39,10 @@ function denied() {
 	return new HttpError(403, "Work on this device requires permission from the local owner for this session.");
 }
 
-function samePlugin(left: PendingChange["target"], right: PendingChange["target"]) {
-	return left.kind === "module"
-		? right.kind === "module" && left.command.id === right.command.id
-		: right.kind === "feature" && left.app.name === right.app.name;
+function retire(grant: Grant) {
+	grant.lifetime.abort(denied());
+	for (const change of grant.changes.values())
+		if ("target" in change && change.summary.state === "queued") discardChange(change);
 }
 
 function progress(grant?: Grant) {
@@ -62,7 +64,7 @@ export class DeviceWork {
 	start(config: Configuration) {
 		this.#config = config;
 		for (const session of readDeviceAccess(config.context.db.dataDir))
-			this.#grants.set(session.channel, { ...session, changes: new Map() });
+			this.#grants.set(session.channel, { ...session, lifetime: new AbortController(), changes: new Map() });
 		this.#stopObserving = config.context.events.observe((event) => {
 			if (event.type === "channel.deleted") this.revoke(event.channelId);
 		});
@@ -78,7 +80,10 @@ export class DeviceWork {
 	}
 
 	revoke(channel: string) {
-		if (!this.#grants.delete(channel)) return;
+		const grant = this.#grants.get(channel);
+		if (!grant) return;
+		this.#grants.delete(channel);
+		retire(grant);
 		saveDeviceAccess(this.#host.context.db.dataDir, this.#grants.values());
 		this.#changed(channel);
 	}
@@ -86,6 +91,7 @@ export class DeviceWork {
 	async close() {
 		this.#closed = true;
 		this.#stopObserving?.();
+		for (const grant of this.#grants.values()) retire(grant);
 		this.#grants.clear();
 		clearTimeout(this.#timer);
 		await this.#working;
@@ -176,6 +182,7 @@ export class DeviceWork {
 					conversation: chat.runtimeConversationId,
 					agent: chat.agentId,
 					profile: chat.profileId,
+					lifetime: new AbortController(),
 					changes: new Map(),
 				};
 				saveDeviceAccess(db.dataDir, [...this.#grants.values(), grant]);
@@ -187,16 +194,17 @@ export class DeviceWork {
 		} else if (choice.action === "cancel") {
 			if (!granted) throw denied();
 			this.#check(granted.grant);
-			const change = Array.from(granted.grant.changes.values()).find((c) => c.summary.id === choice.id);
-			if (change?.summary.state !== "queued") throw new HttpError(409, "This change is no longer queued.");
-			change.summary = { ...change.summary, state: "cancelled" };
-			delete change.source;
+			const found = Array.from(granted.grant.changes).find(([, change]) => change.summary.id === choice.id);
+			if (!found || !("target" in found[1]) || found[1].summary.state !== "queued")
+				throw new HttpError(409, "This change is no longer queued.");
+			granted.grant.changes.set(found[0], { summary: { ...found[1].summary, state: "cancelled" } });
+			discardChange(found[1]);
 			this.#changed(channel);
 		}
 		sendJson(res, 200, await this.#status(channel, this.#grants.get(channel)));
 	}
 
-	readonly invoke: Manage = async (operation) => {
+	readonly invoke: Manage = async (operation, signal) => {
 		const { channel, conversation, call, run } = operation;
 		const current = await this.#authorized(channel, conversation);
 		if (!current) throw denied();
@@ -205,6 +213,10 @@ export class DeviceWork {
 		const { db, runtime, options } = context;
 		if ((await runtime.currentRunId(channel)) !== run) throw denied();
 		this.#check(grant);
+		if ("archive" in operation)
+			return JSON.stringify(
+				await manageArchive(context, chat, parseSchema(ArchiveAction, operation.archive), () => this.#check(grant)),
+			);
 		if ("inspect" in operation) {
 			const { plugin, start } = parseSchema(Inspection, operation.inspect);
 			if (plugin) {
@@ -252,31 +264,42 @@ export class DeviceWork {
 			parseSchema(PluginRequestSchema, operation.request),
 			modules,
 			features,
+			{
+				db,
+				workspace: agent.workspaceDir,
+				signal: signal ? AbortSignal.any([signal, grant.lifetime.signal]) : grant.lifetime.signal,
+			},
 		);
-		this.#check(grant);
-		const concurrent = grant.changes.get(key);
-		if (concurrent) return JSON.stringify(concurrent.summary);
-		if ("state" in proposed) return JSON.stringify(proposed);
-		for (const { summary, target } of grant.changes.values()) {
-			if (samePlugin(target, proposed.target) && ["queued", "applying"].includes(summary.state))
-				throw new Error("A change is already pending for this plugin.");
+		try {
+			signal?.throwIfAborted();
+			this.#check(grant);
+			const concurrent = grant.changes.get(key);
+			if (concurrent) return JSON.stringify(concurrent.summary);
+			if ("state" in proposed) return JSON.stringify(proposed);
+			for (const current of grant.changes.values()) {
+				if ("target" in current && samePlugin(current.target, proposed.target))
+					throw new Error("A change is already pending for this plugin.");
+			}
+			if (grant.changes.size >= 32) {
+				const done = Array.from(grant.changes.entries()).find(([, entry]) =>
+					["failed", "applied", "cancelled"].includes(entry.summary.state),
+				);
+				if (!done) throw new Error("Wait for queued plugin changes to finish or cancel them.");
+				grant.changes.delete(done[0]);
+			}
+			grant.changes.set(key, proposed);
+			this.#changed(channel);
+			this.#schedule();
+			return JSON.stringify(proposed.summary);
+		} finally {
+			if (!("state" in proposed) && grant.changes.get(key) !== proposed) discardChange(proposed);
 		}
-		if (grant.changes.size >= 32) {
-			const done = Array.from(grant.changes.entries()).find(([, entry]) =>
-				["failed", "applied", "cancelled"].includes(entry.summary.state),
-			);
-			if (!done) throw new Error("Wait for queued plugin changes to finish or cancel them.");
-			grant.changes.delete(done[0]);
-		}
-		grant.changes.set(key, proposed);
-		this.#changed(channel);
-		this.#schedule();
-		return JSON.stringify(proposed.summary);
 	};
 
 	#next() {
 		for (const grant of this.#grants.values())
-			for (const change of grant.changes.values()) if (change.summary.state === "queued") return { grant, change };
+			for (const [key, change] of grant.changes)
+				if ("target" in change && change.summary.state === "queued") return { grant, key, change };
 		return undefined;
 	}
 
@@ -297,7 +320,7 @@ export class DeviceWork {
 	async #drain() {
 		const pending = this.#next();
 		if (!pending) return;
-		const { grant, change } = pending;
+		const { grant, key, change } = pending;
 		const { context, modules, switchFeature } = this.#host;
 		if (!context.runtime.readyForPluginChange) return;
 		const { busy, waiting } = await context.runtime.getBusySets();
@@ -306,7 +329,7 @@ export class DeviceWork {
 			!(await this.allowed(grant.channel)) ||
 			!context.runtime.readyForPluginChange ||
 			this.#grants.get(grant.channel) !== grant ||
-			change.summary.state !== "queued"
+			grant.changes.get(key) !== change
 		)
 			return;
 		const summary = change.summary;
@@ -322,7 +345,8 @@ export class DeviceWork {
 				reason: error instanceof HttpError && error.status === 409 ? "changed" : "rejected",
 			};
 		} finally {
-			delete change.source;
+			grant.changes.set(key, { summary: change.summary });
+			discardChange(change);
 		}
 		this.#changed(grant.channel);
 	}

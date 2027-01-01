@@ -125,7 +125,7 @@ function Recovery({ onClose }: { onClose: () => void }) {
 										? { mode: "reset" as const }
 										: { mode: "original" as const, keyDirectory },
 								}
-							: { directory, keyDirectory }),
+							: { directory, keyDirectory, resetSignIns: reset }),
 						revision,
 						receipt: review.receipt,
 						parent,
@@ -223,35 +223,32 @@ function Recovery({ onClose }: { onClose: () => void }) {
 									</p>
 									{!location && review.work && <p>{t("Original master.key verified.")}</p>}
 								</div>
-								{location && (
-									<>
-										<label className="flex items-start gap-2">
-											<input
-												type="checkbox"
-												className="mt-1 accent-foreground"
-												checked={reset}
-												onChange={(e) => {
-													forget(e.target.checked);
-													confirm(false);
-												}}
-											/>
-											{t("Restore without saved sign-ins")}
-										</label>
-										{reset ? (
-											<p className="text-muted-foreground">
-												{t(
-													"The new copy will use a fresh master.key. Sign in again and reconnect your apps. Encrypted bot links and exchanges will be removed from the copy.",
-												)}
-											</p>
-										) : (
-											field(
-												`${id}-master`,
-												t("Folder with the original master.key"),
-												keyDirectory,
-												setKeyDirectory,
-											)
+								<label className="flex items-start gap-2">
+									<input
+										type="checkbox"
+										className="mt-1 accent-foreground"
+										checked={reset}
+										onChange={(e) => {
+											forget(e.target.checked);
+											confirm(false);
+										}}
+									/>
+									{t("Restore without saved sign-ins")}
+								</label>
+								{reset ? (
+									<p className="text-muted-foreground">
+										{t(
+											"The new copy will use a fresh master.key. Sign in again and reconnect your apps. Encrypted bot links and exchanges will be removed from the copy.",
 										)}
-									</>
+									</p>
+								) : (
+									location &&
+									field(
+										`${id}-master`,
+										t("Folder with the original master.key"),
+										keyDirectory,
+										setKeyDirectory,
+									)
 								)}
 								{review.projectFolders.length > 0 && (
 									<p>

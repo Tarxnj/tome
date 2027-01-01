@@ -11,7 +11,7 @@ import {
 import { Type } from "@tome/ai";
 import { mcpProgressWriter } from "./progress.ts";
 import { Check } from "typebox/value";
-import { mcpToolOutput, publicContent } from "./tool-output.ts";
+import { createMcpOutput, type McpOutputOptions, publicContent } from "./tool-output.ts";
 import type { McpClient } from "./client.ts";
 import { optionalCatalog } from "./catalog.ts";
 import type { McpPrompt, McpResource, McpToolCallResult, McpToolDefinition } from "./mcp-messages.ts";
@@ -29,6 +29,8 @@ export type CreateMcpExtensionOptions = {
 	readonly replay?: "safe" | "unsafe" | "auto";
 	/** Set "protocol" to pass public content blocks, structured content and error status to nested callers. */
 	readonly nestedResults?: "auto" | "protocol";
+	/** Excerpt and attachment policy for direct and nested calls. */
+	readonly output?: Omit<McpOutputOptions, "readResourceTool">;
 	readonly includeTools?: readonly string[];
 	readonly excludeTools?: readonly string[];
 	/** Expose `list_resources` / `read_resource` tools when server advertises resources capability (default true). */
@@ -82,12 +84,19 @@ export async function createMcpExtension(
 	const excludeSet = options.excludeTools ? new Set(options.excludeTools) : undefined;
 
 	const caps = client.capabilities ?? {};
+	const resources = options.exposeResources !== false && caps.resources !== undefined;
+	const deliver = createMcpOutput({
+		...options.output,
+		...(resources && { readResourceTool: `${prefix}read_resource` }),
+	});
+	const present = async (
+		name: string,
+		content: McpToolCallResult["content"],
+		api: { signal: AbortSignal; callId: string },
+	) => (await deliver({ name, inputSchema: {} }, { content }, api)).output;
 	const discoveredTools =
 		caps.tools !== undefined || Object.keys(caps).length === 0 ? await client.listTools().catch(optionalCatalog) : [];
-	const discoveredResources =
-		options.exposeResources !== false && caps.resources !== undefined
-			? await client.listResources().catch(optionalCatalog)
-			: [];
+	const discoveredResources = resources ? await client.listResources().catch(optionalCatalog) : [];
 	const discoveredPrompts =
 		options.exposePrompts !== false && caps.prompts !== undefined
 			? await client.listPrompts().catch(optionalCatalog)
@@ -114,9 +123,10 @@ export async function createMcpExtension(
 						signal: api.signal,
 						onProgress: mcpProgressWriter(api.output),
 					});
+					const structured = protocol ? protocolOutput(remoteTool, result) : undefined;
 					return {
-						...mcpToolOutput(remoteTool, result),
-						...(protocol && { structuredOutput: protocolOutput(remoteTool, result) }),
+						...(await deliver(remoteTool, result, api)),
+						...(structured && { structuredOutput: structured }),
 						details: { server: serverName, mcpTool: remoteTool.name },
 					};
 				},
@@ -124,7 +134,7 @@ export async function createMcpExtension(
 		);
 	}
 
-	if (options.exposeResources !== false && caps.resources !== undefined) {
+	if (resources) {
 		registrations.push(
 			defineTool({
 				name: `${prefix}list_resources`,
@@ -139,7 +149,11 @@ export async function createMcpExtension(
 						return `- ${address} (${entry.name})${entry.description ? `: ${entry.description}` : ""}`;
 					});
 					return {
-						output: [{ type: "text", text: lines.join("\n") || "No MCP resources available." }],
+						output: await present(
+							"list_resources",
+							[{ type: "text", text: lines.join("\n") || "No MCP resources available." }],
+							api,
+						),
 						details: { count: resources.length, templates: resourceTemplates.length },
 					};
 				},
@@ -152,11 +166,15 @@ export async function createMcpExtension(
 				...visibility,
 				async execute(args, api) {
 					const contents = await client.readResource(args.uri, { signal: api.signal });
-					const text = contents
-						.map((c) => c.text ?? `[binary resource ${c.uri} (${c.mimeType ?? "application/octet-stream"})]`)
-						.join("\n\n");
+					const content: McpToolCallResult["content"] = contents.length
+						? contents.map((resource) =>
+								resource.text !== undefined
+									? { type: "text", text: resource.text || "(empty resource)" }
+									: { type: "resource", resource },
+							)
+						: [{ type: "text", text: "(empty resource)" }];
 					return {
-						output: [{ type: "text", text: text || "(empty resource)" }],
+						output: await present("read_resource", content, api),
 						details: { uri: args.uri },
 					};
 				},
@@ -186,7 +204,7 @@ export async function createMcpExtension(
 						)
 						.join("\n\n");
 					return {
-						output: [{ type: "text", text: text || "(empty prompt)" }],
+						output: await present("get_prompt", [{ type: "text", text: text || "(empty prompt)" }], api),
 						details: { prompt: args.name },
 					};
 				},

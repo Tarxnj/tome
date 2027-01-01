@@ -28,6 +28,12 @@ import { SqliteDocumentStorage } from "../../documents/sqlite-document-storage.t
 import { documentReader } from "../../documents/document-records.ts";
 import type { DocumentStorage, DocumentTerminalScope } from "../../documents/document-contracts.ts";
 import type {
+	AdmitOptions,
+	StateReadOptions,
+	StateWriteOptions,
+	StateUpdater,
+	StateMemo,
+	StateMemoResult,
 	ConversationTransaction,
 	AdmitResult,
 	AppendEntriesOptions,
@@ -255,10 +261,13 @@ export class SqliteConversationStore implements ConversationStore {
 		}
 	}
 
+	get readOnly(): boolean {
+		return this.#bound === "read" || (this.#db instanceof ObservedSqliteDatabase && this.#db.readOnly);
+	}
+
 	async #write<T>(operation: (sql: SqliteExecutor) => Promise<T>): Promise<T> {
-		if (this.#bound === "read" || (this.#db instanceof ObservedSqliteDatabase && this.#db.readOnly))
-			throw new Error("Cannot mutate a read-only conversation store");
-		if (this.#bound) {
+		if (this.readOnly) throw new Error("Cannot mutate a read-only conversation store");
+		if (typeof this.#bound === "object") {
 			const scope = useApplicationTransactionScope(this.#bound);
 			try {
 				return await operation(this.#db);
@@ -347,8 +356,7 @@ export class SqliteConversationStore implements ConversationStore {
 		) => Promise<T>,
 	): Promise<T> {
 		if (this.#bound) throw new Error("Nested conversation transactions are not supported");
-		if (this.#db instanceof ObservedSqliteDatabase && this.#db.readOnly)
-			throw new Error("Cannot mutate a read-only conversation store");
+		if (this.readOnly) throw new Error("Cannot mutate a read-only conversation store");
 		let control: ReturnType<typeof createApplicationTransactionScope> | undefined;
 		let result: T;
 		try {
@@ -395,8 +403,7 @@ export class SqliteConversationStore implements ConversationStore {
 		transaction: StepCommitTransaction,
 	): Promise<ConversationTransaction & { readonly sql: SqliteExecutor }> {
 		if (this.#bound) throw new Error("Join transaction on the owning conversation store");
-		if (this.#db instanceof ObservedSqliteDatabase && this.#db.readOnly)
-			throw new Error("Cannot mutate a read-only conversation store");
+		if (this.readOnly) throw new Error("Cannot mutate a read-only conversation store");
 		const scope = useApplicationTransactionScope(transaction.scope);
 		if (scope.kind !== "sqlite" || sqliteDatabaseIdentity(scope.owner) !== sqliteDatabaseIdentity(this.#db)) {
 			throw new Error("Step commit transaction belongs to a different SQLite database");
@@ -454,7 +461,7 @@ export class SqliteConversationStore implements ConversationStore {
 	async admitSubmissionWithState(
 		conversationId: ConversationId,
 		draft: SubmissionDraft,
-		options: { readonly now: number; readonly runIdFactory: () => string },
+		options: AdmitOptions,
 		update: (store: SubmissionStateStore) => Promise<void>,
 	): Promise<AdmitResult> {
 		draft = cloneJson(draft);
@@ -816,7 +823,7 @@ export class SqliteConversationStore implements ConversationStore {
 	admitSubmission(
 		conversationId: ConversationId,
 		draft: SubmissionDraft,
-		options: { readonly now: number; readonly runIdFactory: () => string },
+		options: AdmitOptions,
 	): Promise<AdmitResult> {
 		return admitSubmission(this.#store, conversationId, draft, options);
 	}
@@ -850,7 +857,7 @@ export class SqliteConversationStore implements ConversationStore {
 	getState<T = JsonValue>(
 		conversationId: ConversationId,
 		namespace: string,
-		options?: { readonly atEntryId?: EntryId },
+		options?: StateReadOptions,
 	): Promise<T | undefined> {
 		return getState<T>(this.#store, conversationId, namespace, options);
 	}
@@ -863,7 +870,7 @@ export class SqliteConversationStore implements ConversationStore {
 		conversationId: ConversationId,
 		namespace: string,
 		value: T,
-		options?: { readonly forkPolicy?: ForkStatePolicy; readonly idempotencyKey?: string },
+		options?: StateWriteOptions,
 	): Promise<void> {
 		return putState<T>(this.#store, conversationId, namespace, value, options);
 	}
@@ -871,8 +878,8 @@ export class SqliteConversationStore implements ConversationStore {
 	updateState<T = JsonValue>(
 		conversationId: ConversationId,
 		namespace: string,
-		updater: (current: T | undefined) => T | undefined,
-		options?: { readonly forkPolicy?: ForkStatePolicy; readonly idempotencyKey?: string },
+		updater: StateUpdater<T>,
+		options?: StateWriteOptions,
 	): Promise<T | undefined> {
 		return updateState<T>(this.#store, conversationId, namespace, updater, options);
 	}
@@ -880,10 +887,10 @@ export class SqliteConversationStore implements ConversationStore {
 	updateStateWithMemo<T = JsonValue, M = JsonValue>(
 		conversationId: ConversationId,
 		namespace: string,
-		updater: (current: T | undefined) => T | undefined,
-		memo: { readonly scopeKey: string; readonly value: M },
+		updater: StateUpdater<T>,
+		memo: StateMemo<M>,
 		options?: { readonly forkPolicy?: ForkStatePolicy },
-	): Promise<{ readonly value: T | undefined; readonly memo: M; readonly created: boolean }> {
+	): Promise<StateMemoResult<T, M>> {
 		return updateStateWithMemo<T, M>(this.#store, conversationId, namespace, updater, memo, options);
 	}
 

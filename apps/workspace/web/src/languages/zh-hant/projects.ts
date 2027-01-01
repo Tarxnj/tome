@@ -155,6 +155,15 @@ export default {
 	"Stopping host": "正在停止主機",
 	Summary: "摘要",
 	"Switch profile": "切換設定檔",
+	"Add from file": "從檔案加入",
+	"Instruction files": "指令檔案",
+	"Workspace root only": "僅工作區根目錄",
+	"Workspace and subfolders": "工作區及子資料夾",
+	"Include parent projects": "包含父專案",
+	"In private chats, also read AGENTS.md from linked parent projects that contain this folder.":
+		"在私人聊天中，也讀取包含此資料夾的關聯父專案中的 AGENTS.md。",
+	"Use UTF-8 text up to 8 KiB and keep the total within 12,000 characters.":
+		"請使用不超過 8 KiB 的 UTF-8 文字，總長度不得超過 12,000 個字元。",
 	"System instructions": "系統指令",
 	"These permissions apply to every chat in the project.": "這些許可權適用於專案中的所有對話。",
 	"This host gives each chat its own files and terminal. The browser and connected apps are shared.":

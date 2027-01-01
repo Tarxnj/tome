@@ -19,7 +19,7 @@ The recovered host uses a private key file. You can opt into the system keychain
 | Projects outside tome's data folder                                                                                   | Back up these files separately. The encrypted database keeps their folder names.                                |
 | `master.key`                                                                                                          | Save an [exported recovery key](credential-storage.md) separately. A keychain reference cannot unlock a backup. |
 | Browser profiles, device pairings, invitations, remote machine settings and diagnostics                               | Set these up again on the new host.                                                                             |
-| [Additional workspace owners](security.md#additional-workspace-owners)                                                | Back up each owner's workspace separately. The primary backup excludes their data folders.                      |
+| [Additional workspace owners](security.md#additional-workspace-owners)                                                | Back up separate workspaces individually. Issue new owner keys after recovery.                                  |
 | Active browsers, terminals and processes                                                                              | Start new processes as needed.                                                                                  |
 
 A database snapshot records a committed SQLite state. Files can change independently. For a coordinated project checkpoint, pause external edits before you choose **Back up now**. Inspect any unfinished external action before resuming. If a service accepted a request before tome saved its result, a retry can repeat that request.
@@ -32,7 +32,7 @@ Before you choose a destination, select **Review backup**. The review reads the 
 - **Pending approvals** counts requests awaiting a decision. Several requests can belong to one run. The host shows up to three recent requests by tool. Check their arguments and destinations in **Activity** after recovery.
 - If the records are missing or inconsistent, tome reports that it cannot tell what can resume. Try a different revision if you need to recover a specific task.
 
-A local review checks the original `master.key`. Remote review uses your passphrase. Bring the original key to keep saved sign-ins or [restore without them](#restore-a-remote-revision). Reconnect every listed external project to a separate copy.
+A local backup always needs the original `master.key` for decryption. A remote backup uses the recovery passphrase. Either way, you can discard saved sign-ins in the restored copy. Keeping them also requires the original key. Reconnect every listed external project to a separate copy.
 
 Review each external action at its destination before retrying. A request may have reached another service after this revision was saved. Even a backup that shows no pending approvals cannot tell you whether that happened.
 
@@ -93,7 +93,7 @@ The command checks the latest revision. Add `--revision 12` for a particular one
 
 1. On the new computer, open **Settings → Data & Backup → Restore a workspace**. Choose the folder that contains `tome-recovery`, then **Find backups**. For a mounted drive outside your home folder, type its absolute path.
 2. Choose a revision. Select the separate private folder containing the original `master.key` and choose **Review backup**. The host reads the key locally. You never need to paste or upload it. If the latest saved database is damaged, go back and choose an older revision. If you switch drives or the backup changes after review, review the revision again before restoring.
-3. [Review unfinished work](#review-unfinished-work). Choose the separately restored folder for each external project. Check each project yourself. tome cannot verify that you chose the right checkout. Choose an existing parent folder outside the backup drive, your active data and your projects.
+3. [Review unfinished work](#review-unfinished-work). To start with a fresh key and reconnect your accounts yourself, select **Restore without saved sign-ins**. This also removes encrypted bot connections and exchanges from the restored copy. It leaves your backup unchanged. Choose the separately restored folder for each external project. Check each project yourself. tome cannot verify that you chose the right checkout. Choose an existing parent folder outside the backup drive, your active data and your projects.
 4. Confirm that you stopped the original host. Choose **Restore revision**. tome verifies the saved files and database and creates a new private folder named `tome-restored-<revision>`. It refuses to overwrite a folder or merge two workspaces.
 5. Review the recovered files and any unfinished external actions. [Stop the host](desktop-and-cli.md#restart-update-or-remove) running on this computer. Start the recovered copy with `tome --data-dir "<restored-folder>" --open`, substituting the complete path shown on screen. Use that same folder on subsequent starts. The desktop connects to an already running host on its configured port.
 6. Open **Activity**, check pending requests and reconnect devices. Set up a new backup location on this host.
@@ -111,7 +111,7 @@ If you cancel during transfer, tome removes the partial copy. If a restart inter
    tome recover /media/backup "$HOME/tome-restored" --key-file /private/master.key --source-stopped
    ```
 
-   Recovery checks the encrypted files, rewrites local paths and checks SQLite integrity. It leaves the new host stopped. The recovered data folder contains a copy of the key. Keep it private.
+   Recovery checks the encrypted files, rewrites local paths and checks SQLite integrity. It leaves the new host stopped. By default, the recovered data folder contains a copy of the original key. To discard saved sign-ins and issue a fresh key in the new folder, add `--reset-sign-ins` to the restore command. Both options require the original key for decryption. Keep the new folder private.
 
 5. Review the restored files and any pending external actions. When ready, start the new host.
 

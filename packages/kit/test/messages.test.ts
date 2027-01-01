@@ -1,11 +1,44 @@
-import { expect, it } from "vitest";
-import { createLabels, createTranslator } from "../src/client/messages.ts";
+import { expect, expectTypeOf, it } from "vitest";
+import {
+	createLabels,
+	createTranslator,
+	formatMessage,
+	inspectTranslations,
+	type MessageArguments,
+} from "../src/client/messages.ts";
 
 const base = {
 	heading: "Active work",
 	greet: "Hello {name}",
 	count: { one: "{count} task", other: "{count} tasks" },
 } as const;
+it("keeps formatter declarations stable and rejects non-text results", () => {
+	const pattern = { other: "{count} tasks" };
+	const messages = {
+		title: formatMessage("Title", () => "Title"),
+		files: formatMessage(pattern, ({ count }) => String(count)),
+		greet: formatMessage("Hello {name}", ({ name }) => `Hello ${name}`),
+	};
+	pattern.other = "{invalid}";
+	const t = createTranslator({ language: "en", messages });
+	expect(t.text("title")).toBe("Title");
+	expect(t.text("greet", { name: "Ada" })).toBe("Hello Ada");
+	expect(t.text("files", { count: 2 })).toBe("2");
+	expect(inspectTranslations(messages, messages)).toEqual([]);
+	expect(
+		inspectTranslations(
+			{ greet: messages.greet },
+			{ greet: "{name}" },
+			{ source: { greet: "Hi {name}" }, translated: { greet: "{name}" } },
+		),
+	).toEqual([{ key: "greet", issue: "stale" }]);
+	expectTypeOf<() => number>().not.toExtend<Parameters<typeof formatMessage<"Total">>[1]>();
+	expectTypeOf<MessageArguments<typeof messages.greet>>().toEqualTypeOf<[Readonly<{ name: string | number }>]>();
+	const invalid = Reflect.apply(formatMessage, undefined, ["Total", () => 5]);
+	expect(() => createTranslator({ language: "en", messages: { invalid } }).text("invalid")).toThrow("Expected text");
+	expect(() => Reflect.apply(t.text, t, ["greet"])).toThrow("Missing name");
+});
+
 it("resolves preferred regions, uses partial catalogs and localizes quantities", () => {
 	const t = createTranslator(
 		{
@@ -89,10 +122,11 @@ it("renders inline labels, preserves user text verbatim and rejects changed para
 	expect(createLabels<"toString">("en")("toString")).toBe("toString");
 	expect(base("Move {item} up", { item: "Page" })).toBe("Move Page up");
 	expect(() => createLabels("en", { "From {name}": "From {sender}" })).toThrow(/From/);
-	// @ts-expect-error Dynamic labels require every named value.
-	expect(() => translated("Move {item} up")).toThrow(/Missing item/);
-	// @ts-expect-error Extra fields cannot replace the name.
-	expect(() => translated("Move {item} up", { name: "ok" })).toThrow(/Missing item/);
+	expectTypeOf<Parameters<typeof translated<"Move {item} up">>>().toEqualTypeOf<
+		["Move {item} up", Readonly<{ item: string | number }>]
+	>();
+	expect(() => Reflect.apply(translated, undefined, ["Move {item} up"])).toThrow(/Missing item/);
+	expect(() => Reflect.apply(translated, undefined, ["Move {item} up", { name: "ok" }])).toThrow(/Missing item/);
 	expect(createLabels<"Plain">("en")("Plain")).toBe("Plain");
 });
 
@@ -104,6 +138,19 @@ it("retains validated messages if the caller reuses the catalog for an update", 
 	en.total.other = "{other}";
 	expect(t.text("heading")).toBe("Travail");
 	expect(t.text("total", { count: 3 })).toBe("3 notes");
+});
+
+it("only reports a stale translation when both halves of an earlier review are available", () => {
+	const source = { title: "Current" };
+	const translated = { title: "Maintenant" };
+	const original = { title: "Before" };
+	expect(inspectTranslations(source, translated, { source: original, translated })).toEqual([
+		{ key: "title", issue: "stale" },
+	]);
+	Reflect.set(original, "title", undefined);
+	expect(inspectTranslations(source, translated, { source: original, translated })).toEqual([]);
+	expect(inspectTranslations(source, translated, { source: {}, translated })).toEqual([]);
+	expect(inspectTranslations(source, translated, { source, translated: {} })).toEqual([]);
 });
 
 it("treats an undefined optional label in dynamic catalogs as untranslated", () => {

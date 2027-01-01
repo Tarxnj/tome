@@ -1,12 +1,13 @@
 import { raceWithAbort } from "../platform.ts";
 import { Type } from "typebox";
-import { ProcessSample } from "../transport/protocol.ts";
+import { ProcessSample, ProcessTotals } from "../transport/protocol.ts";
 import {
 	type ObjectChannel,
 	ObjectHost,
 	connectObjects,
 	defineObject,
 	openObject,
+	objectHistory,
 	provideObject,
 	serveObjects,
 	ObjectUnavailable,
@@ -14,22 +15,35 @@ import {
 
 /** Capture only process totals. No command lines, file paths or environment variables. */
 export function sampleProcess(): ProcessSample {
-	const { rss, heapUsed } = process.memoryUsage();
+	const { rss, heapUsed, heapTotal, external } = process.memoryUsage();
 	const { system, user } = process.cpuUsage();
 	return {
 		pid: process.pid,
 		rss,
 		heap: heapUsed,
+		heapTotal,
+		external,
+		node: process.version,
+		platform: process.platform,
+		arch: process.arch,
 		cpuMs: Math.round((system + user) / 1000),
 		uptimeMs: Math.round(process.uptime() * 1000),
 	};
 }
-const totals = defineObject({ name: "worker.process", version: 1, key: Type.Null(), view: ProcessSample, methods: {} });
+const initial = defineObject({
+	name: "worker.process",
+	version: 1,
+	key: Type.Null(),
+	view: ProcessTotals,
+	methods: {},
+});
+const totals = defineObject({ ...initial, version: 2, view: ProcessSample });
+const versions = objectHistory(initial).next(totals);
 
 /** Serve on the private IPC channel to the parent process only. */
 export function serveProcessSamples(channel: ObjectChannel) {
 	const service = provideObject(totals, { allow: () => true, open: () => ({ read: sampleProcess, methods: {} }) });
-	const host = new ObjectHost([service], { limit: 4 });
+	const host = new ObjectHost([versions.serve(service)], { limit: 4 });
 	const link = host.connect(null);
 	serveObjects(link, channel);
 	link.signal.addEventListener(

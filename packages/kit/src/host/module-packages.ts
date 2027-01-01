@@ -1,4 +1,6 @@
-import { registryUrl } from "../http/registry-url.ts";
+import { PackageTransaction, writePointer } from "./package-transaction.ts";
+import { packageId, pluginRequirements, resolvePluginGroup } from "./package-group.ts";
+import { registryUrl, npmRegistry } from "../http/registry-url.ts";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { isBuiltin, registerHooks } from "node:module";
@@ -14,11 +16,12 @@ import {
 } from "node:fs";
 import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { isAsyncFunction, isPromise } from "node:util/types";
 import { promisify } from "node:util";
 import { warn } from "../error-message.ts";
 import { readSchema } from "../transport/schema.ts";
 import { ModuleSource, ModuleSourceChanged } from "./module-source.ts";
-import { PluginPackageReview, type PluginPackageSource, PluginPackageTarget } from "./package-types.ts";
+import { PluginPackageReview, PluginPackageSource, PluginPackageTarget } from "./package-types.ts";
 import { packageEntry, dependencyLock, filesRevision, skippedScripts } from "./package-review.ts";
 import { sha256Hex } from "./revision-store.ts";
 
@@ -38,9 +41,7 @@ function windowsNpm() {
 function normalizeSource(input: unknown): PluginPackageTarget {
 	const source = readSchema(PluginPackageTarget, input);
 	if (source.kind === "npm") {
-		const registry = registryUrl(source.registry ?? "https://registry.npmjs.org/");
-		if (!registry.pathname.endsWith("/")) registry.pathname += "/";
-		return { ...source, registry: registry.href };
+		return { ...source, registry: npmRegistry(source.registry) };
 	}
 	if (isAbsolute(source.repository)) return { ...source, repository: resolve(source.repository) };
 	const url = new URL(source.repository);
@@ -51,18 +52,15 @@ function normalizeSource(input: unknown): PluginPackageTarget {
 	return source;
 }
 
-function packageId(source: PluginPackageTarget) {
-	const id = source.kind === "npm" ? [source.kind, source.registry, source.name] : [source.kind, source.repository];
-	if (source.plugin) id.push(source.plugin);
-	return sha256Hex(JSON.stringify(id));
-}
-
 function reviewRevision({ revision: _revision, ...review }: PluginPackageReview) {
 	return sha256Hex(JSON.stringify(review));
 }
 
 function validIdentity(review: PluginPackageReview) {
-	return reviewRevision(review) === review.revision && packageId(normalizeSource(review.source)) === review.id;
+	return (
+		reviewRevision(review) === review.revision &&
+		packageId(readSchema(PluginPackageSource, normalizeSource(review.source))) === review.id
+	);
 }
 
 /** Stage untrusted packages in private project directories. No package code, scripts or Git hooks run.
@@ -106,16 +104,6 @@ export class ModulePackages {
 	}
 	#accepted(review: PluginPackageReview) {
 		return join(this.#dir, "accepted", review.id, review.revision);
-	}
-	#write(path: string, contents: string) {
-		mkdirSync(resolve(path, ".."), { recursive: true, mode: 0o700 });
-		const temp = `${path}.${randomUUID()}.tmp`;
-		try {
-			writeFileSync(temp, contents, { mode: 0o600, flag: "wx", flush: true });
-			renameSync(temp, path);
-		} finally {
-			rmSync(temp, { force: true });
-		}
 	}
 	async #run(command: string, args: string[], cwd: string, stage: string, signal?: AbortSignal) {
 		const home = join(stage, "home");
@@ -186,6 +174,24 @@ export class ModulePackages {
 		);
 	}
 
+	/** Resolve the pinned dependency graph without loading any of the staged modules. The requested plugin is last. */
+	async stageGroup(
+		input: unknown,
+		options: { signal?: AbortSignal; installed?: (id: string, name: string) => string | undefined } = {},
+	) {
+		const stages: PluginPackageReview[] = [];
+		const stage = async (source: unknown) => {
+			const review = await this.stage(source, options);
+			stages.push(review);
+			return review;
+		};
+		try {
+			return await resolvePluginGroup(await stage(input), stage, options.installed);
+		} catch (error) {
+			this.discardGroup(stages);
+			throw error;
+		}
+	}
 	async stage(input: unknown, options: { signal?: AbortSignal } = {}): Promise<PluginPackageReview> {
 		const target = normalizeSource(input);
 		let source: PluginPackageSource;
@@ -195,12 +201,12 @@ export class ModulePackages {
 		const dir = this.#pending(stage);
 		mkdirSync(dir, { recursive: true, mode: 0o700 });
 		const install = join(dir, "install");
-		mkdirSync(install, { mode: 0o700 });
 		let root: string;
 		let lockSource: string;
 		let pinned: ReturnType<typeof dependencyLock>;
 		let selected: ReturnType<typeof packageEntry> | undefined;
 		try {
+			mkdirSync(install, { mode: 0o700 });
 			if (target.kind === "git") {
 				root = join(dir, "source");
 				mkdirSync(root, { mode: 0o700 });
@@ -279,7 +285,7 @@ export class ModulePackages {
 			options.signal?.throwIfAborted();
 			const { lock, dependencies } = pinned;
 			const files = filesRevision(root);
-			const { directory, entry, name, version, path } = selected ?? packageEntry(root, source);
+			const { directory, entry, name, version, path, requires } = selected ?? packageEntry(root, source);
 			const compiled = await new ModuleSource(entry, {
 				root,
 				hostImports: [...this.#imports.keys()],
@@ -291,6 +297,7 @@ export class ModulePackages {
 			const review: PluginPackageReview = {
 				stage,
 				id: packageId(source),
+				...(requires?.length && { requiredPlugins: pluginRequirements(source, requires) }),
 				source,
 				...(ref && { ref }),
 				revision: "",
@@ -312,7 +319,7 @@ export class ModulePackages {
 			rmSync(join(dir, "cache"), { recursive: true, force: true });
 			return review;
 		} catch (error) {
-			rmSync(dir, { recursive: true, force: true });
+			this.discardGroup([{ stage }]);
 			throw error;
 		}
 	}
@@ -339,21 +346,75 @@ export class ModulePackages {
 		return readFileSync(join(dir, "module.mjs"), "utf8");
 	}
 
-	/** Record trust in the complete reviewed package and return a standalone module offer. */
+	/** Commit offers and their installed selections together. The publish callback must run synchronously under the host lock. */
+	acceptGroup(
+		reviews: readonly PluginPackageReview[],
+		publish: (offers: readonly { review: PluginPackageReview; path: string }[]) => void,
+	) {
+		if (isAsyncFunction(publish)) throw new TypeError("Package selection must be synchronous.");
+		const previous = new Set<string>();
+		const offers = reviews.map(({ stage, revision }) => {
+			const review = this.#verify(this.#pending(stage), revision, stage);
+			if (previous.has(review.id) || existsSync(this.#accepted(review)))
+				throw new Error("Duplicate package in review.");
+			previous.add(review.id);
+			return { review, path: join(this.#accepted(review), "module.mjs") };
+		});
+		const group = offers.map((o) => o.review);
+		new PackageTransaction(this.#dir).run(group, () => {
+			for (const review of group) this.#accept(review);
+			const result: unknown = publish(offers);
+			if (isPromise(result)) {
+				void result.catch(() => warn("An asynchronous package publisher failed after rollback."));
+				throw new TypeError("Package selection must be synchronous.");
+			}
+		});
+		for (const review of group) this.#clean(review.id, review.revision);
+	}
+
+	/** Record trust in one complete reviewed package and return a standalone module offer. */
 	accept(stage: string, revision: string) {
-		const dir = this.#pending(stage);
-		const review = this.#verify(dir, revision, stage);
+		const review = this.#verify(this.#pending(stage), revision, stage);
+		const offer = this.#accept(review);
+		this.#clean(review.id, review.revision);
+		return offer;
+	}
+
+	#accept(review: PluginPackageReview) {
+		const dir = this.#pending(review.stage);
 		const accepted = this.#accepted(review);
 		mkdirSync(resolve(accepted, ".."), { recursive: true, mode: 0o700 });
 		renameSync(dir, accepted);
 		try {
-			this.#write(join(this.#dir, "offers", `${review.id}.json`), JSON.stringify(review));
+			writePointer(join(this.#dir, "offers", `${review.id}.json`), JSON.stringify(review));
 		} catch (error) {
 			renameSync(accepted, dir);
 			throw error;
 		}
-		this.#clean(review.id, review.revision);
 		return { review, path: join(accepted, "module.mjs") };
+	}
+
+	#readOffer(file: string) {
+		const saved = readSchema(PluginPackageReview, JSON.parse(readFileSync(join(this.#dir, "offers", file), "utf8")));
+		if (file !== `${saved.id}.json` || !validIdentity(saved)) throw new Error("The saved package identity changed.");
+		return saved;
+	}
+
+	/** Compare the complete pin and reviewed files, ignoring the fresh staging directory. */
+	matchesOffer(review: PluginPackageReview) {
+		if (!validIdentity(readSchema(PluginPackageReview, review)))
+			throw new ModuleSourceChanged("Invalid package identity.");
+		const file = `${review.id}.json`;
+		if (!existsSync(join(this.#dir, "offers", file))) return false;
+		const saved = this.#readOffer(file);
+		if (reviewRevision({ ...review, stage: saved.stage }) !== saved.revision) return false;
+		try {
+			this.#verify(this.#accepted(saved), saved.revision);
+			return true;
+		} catch {
+			// An independently verified fresh package can repair damaged files.
+			return false;
+		}
 	}
 
 	/** Reject a broken catalog. Hosts with independent installed copies can report and skip damaged package files. */
@@ -363,9 +424,7 @@ export class ModulePackages {
 		return readdirSync(offers)
 			.filter((file) => /^[a-f0-9]{64}\.json$/.test(file))
 			.flatMap((file) => {
-				const saved = readSchema(PluginPackageReview, JSON.parse(readFileSync(join(offers, file), "utf8")));
-				if (file !== `${saved.id}.json` || !validIdentity(saved))
-					throw new Error("The saved package identity changed.");
+				const saved = this.#readOffer(file);
 				const dir = this.#accepted(saved);
 				try {
 					const review = this.#verify(dir, saved.revision);
@@ -398,7 +457,19 @@ export class ModulePackages {
 	}
 	/** Clear abandoned staging folders during startup under the host's exclusive directory lock. */
 	clearPending() {
+		new PackageTransaction(this.#dir).recover();
 		rmSync(join(this.#dir, "pending"), { recursive: true, force: true });
+	}
+
+	/** Try every removal and report cleanup errors without masking the failure that caused the rollback. */
+	discardGroup(stages: readonly Pick<PluginPackageReview, "stage">[]) {
+		for (const { stage } of stages) {
+			try {
+				this.discard(stage);
+			} catch (error) {
+				process.emitWarning(`Could not remove staged plugin ${stage}: ${String(error)}`);
+			}
+		}
 	}
 
 	discard(stage: string) {

@@ -1,5 +1,6 @@
 import type { Management } from "../../plugins/extension-manager/server/management-tools.js";
-import type { OpenPreview } from "../../plugins/preview/server/output-watcher.js";
+import type { PreviewHost } from "../../plugins/preview/server/output-watcher.js";
+import type { RequestPort } from "../../plugins/execution/server/agent-ports.js";
 import type { RequestWidget } from "../../plugins/attachments/server/widget-actions.js";
 import type { LocalDiagnostics } from "../../plugins/workspace/server/local-diagnostics.js";
 import type { WorkspacePolicy, WorkspacePolicyDocument } from "../../plugins/workspace/server/managed-policy.js";
@@ -75,7 +76,8 @@ export type SessionHost = SessionSource & {
 	diagnostics?: Pick<LocalDiagnostics, "epoch" | "subscribe" | "record">;
 	policy?: Pick<NonNullable<WorkspacePolicy["file"]>, "read" | "subscribe">;
 	settings: WorkerSettings;
-	openPreview?: OpenPreview;
+	preview?: PreviewHost;
+	requestPort?: RequestPort;
 	requestWidget?: RequestWidget;
 	management?: Management;
 	computer: ToolComputer;
@@ -161,7 +163,7 @@ function startWorker(id: number, host: SessionHost, sessionKey: Buffer): Session
 	const inbox = objectInbox((frame) => send({ kind: "inspection", frame }));
 	const samples = connectProcessSamples(inbox);
 	const calls = createCallHandler<HostCall, string>(async (request, signal, report) => {
-		if (request.method === "widget" && request.request.conversation !== id)
+		if ((request.method === "widget" || request.method === "port") && request.request.conversation !== id)
 			throw new Error("This worker cannot request actions in another conversation.");
 		if (
 			(request.method === "management" && request.call.conversation !== id) ||

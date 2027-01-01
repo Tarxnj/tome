@@ -100,6 +100,8 @@ export function shortcutEvents(active: ShortcutOverrides, platform: ShortcutPlat
 	function accepts(event: KeyboardEvent, requested?: ShortcutAction) {
 		if (event.target instanceof Element && event.target.closest("[data-shortcut-recorder]")) return false;
 		const input = typing(event.target);
+		if (input && /^(?:Arrow(?:Left|Right|Up|Down)|PageUp|PageDown|Home|End|Backspace|Delete|Insert)$/.test(event.key))
+			return false;
 		const key = shortcutEventSignature(event, platform, !requested, "character");
 		const code =
 			positions.has(event.code) &&

@@ -62,6 +62,7 @@ export function unavailableTools(
 			else if (tool === "preview_app" && !agent.enabledTools.includes("bash"))
 				reasons[tool] = "This profile or project needs Bash for local preview.";
 			else if (tool === "load_skill") reasons[tool] = "Requires a discoverable skill.";
+			else if (tool === "remote_port") reasons[tool] = "Requires a private SSH project chat and remote commands.";
 			else if (tool === "remote_command") reasons[tool] = "Requires a linked machine and permission to use it.";
 			else if (tool === "a2a_call_agent") reasons[tool] = "Requires an enabled peer.";
 			else if ((tool === "spawn_subagent" || tool === "message_subagent") && !agent.allowSubagents)

@@ -1,3 +1,4 @@
+import { remotePortTool } from "./agent-ports.js";
 import { requireWork } from "./machine-work.js";
 import { getOrThrow } from "@tome/environments";
 import { isRemote } from "./remote-workspace.js";
@@ -43,5 +44,5 @@ export function remoteExtension(host: ExtensionHost) {
 			};
 		},
 	});
-	return defineExtension({ name: "tome-machines", tools: [command] });
+	return defineExtension({ name: "tome-machines", tools: [command, remotePortTool(host)] });
 }

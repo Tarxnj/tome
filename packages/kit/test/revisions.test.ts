@@ -2,6 +2,8 @@ import { existsSync, fsyncSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } 
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { RevisionStore, type ModuleSelection } from "@tome/kit/host";
+import { ModulePackages } from "@tome/kit/plugins/node";
+import { packageDirectory, packageRepository } from "./support/package-fixtures.ts";
 import { expect, it, onTestFinished, vi } from "vitest";
 
 vi.mock("node:fs", async (original) => {
@@ -20,6 +22,30 @@ function watchWarnings() {
 	onTestFinished(() => warning.mockRestore());
 	return warning;
 }
+
+it.skipIf(process.platform === "win32")(
+	"keeps the committed package and warns if syncing the journal directory fails after removal",
+	async () => {
+		const data = await packageDirectory();
+		const { repo, commit } = await packageRepository();
+		const store = new ModulePackages(data);
+		const group = await store.stageGroup({ kind: "git", repository: repo, commit });
+		const warning = watchWarnings();
+		const journal = join(data, "modules", "packages", "pending-install.json");
+		const actual = (await vi.importActual<typeof import("node:fs")>("node:fs")).fsyncSync;
+		onTestFinished(() => {
+			vi.mocked(fsyncSync).mockImplementation(actual);
+		});
+		store.acceptGroup(group, () => {
+			vi.mocked(fsyncSync).mockImplementation((fd) => {
+				if (!existsSync(journal)) throw new Error("Disk disconnected");
+				actual(fd);
+			});
+		});
+		expect(warning).toHaveBeenCalledWith(expect.stringMatching(/sync.*package group.*Disk disconnected/i));
+		expect(new ModulePackages(data).list().map((o) => o.review)).toEqual(group);
+	},
+);
 
 it("rejects an enabled module whose saved revision is missing", () => {
 	const { root, id } = revisions();

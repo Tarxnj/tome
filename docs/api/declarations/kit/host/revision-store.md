@@ -8,7 +8,7 @@ Source: [`packages/kit/src/host/revision-store.ts`](../../../../../packages/kit/
 
 Kind: type.
 
-[Source declaration](../../../../../packages/kit/src/host/revision-store.ts#L33).
+[Source declaration](../../../../../packages/kit/src/host/revision-store.ts#L50).
 
 ```ts
 export type BuildInputs = Static<typeof BuildInputs>;
@@ -28,7 +28,7 @@ declare const BuildInputs: Type.TObject<{
 
 Kind: type.
 
-[Source declaration](../../../../../packages/kit/src/host/revision-store.ts#L43).
+[Source declaration](../../../../../packages/kit/src/host/revision-store.ts#L73).
 
 ```ts
 export type ModuleSelection = Static<typeof Selection>;
@@ -40,12 +40,20 @@ Referenced declarations: [`Selection`](revision-store.md#symbol-selection).
 
 Kind: class.
 
-[Source declaration](../../../../../packages/kit/src/host/revision-store.ts#L46).
+[Source declaration](../../../../../packages/kit/src/host/revision-store.ts#L76).
 
 ```ts
 export declare class RevisionStore {
 	constructor(dataDir: string);
 	read(id: string): {
+		release?: {
+			version: string;
+			requires: {
+				id: string;
+				name: string;
+				minimumVersion?: string;
+			}[];
+		};
 		build?: {
 			hash: string;
 			context?: string;
@@ -61,6 +69,14 @@ export declare class RevisionStore {
 		previous?: {
 			hash: string;
 			version?: string;
+			release?: {
+				version: string;
+				requires: {
+					id: string;
+					name: string;
+					minimumVersion?: string;
+				}[];
+			};
 		};
 		history?: {
 			number: number;
@@ -79,6 +95,8 @@ export declare class RevisionStore {
 	stagedRevision(path: string): LoadedModule | undefined;
 	isStaged(path: string): boolean;
 	stage(id: string, source: string): string;
+	/** Retain the active selection when recording a rejected change. A reporting failure never masks the original error. */
+	recordFailure(id: string, selected: ModuleSelection, action: ModuleAction, failure: ModuleFailure, attempt?: Pick<ModuleSelection, "hash" | "version">): void;
 	publish(id: string, selected: ModuleSelection, event: Omit<ModuleChange, "number" | "at">): void;
 	clean(id: string, keep?: ModuleSelection): void;
 }
@@ -90,26 +108,35 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `constructor` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L48) |
-| `read` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L52) |
-| `file` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L63) |
-| `verify` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L69) |
-| `stagedRevision` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L74) |
-| `isStaged` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L82) |
-| `stage` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L86) |
-| `publish` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L97) |
-| `clean` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L137) |
+| `constructor` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L78) |
+| `read` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L82) |
+| `file` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L93) |
+| `verify` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L99) |
+| `stagedRevision` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L104) |
+| `isStaged` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L112) |
+| `stage` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L116) |
+| `recordFailure` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L127) |
+| `publish` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L149) |
+| `clean` | [Source](../../../../../packages/kit/src/host/revision-store.ts#L189) |
 
-Referenced declarations: [`LoadedModule`](../transport/protocol.md#symbol-loadedmodule), [`ModuleChange`](../transport/protocol.md#symbol-modulechange), [`ModuleSelection`](revision-store.md#symbol-moduleselection).
+Referenced declarations: [`LoadedModule`](../transport/protocol.md#symbol-loadedmodule), [`ModuleAction`](../transport/protocol.md#symbol-moduleaction), [`ModuleChange`](../transport/protocol.md#symbol-modulechange), [`ModuleFailure`](../transport/protocol.md#symbol-modulefailure), [`ModuleSelection`](revision-store.md#symbol-moduleselection).
 
 ## Symbol `Selection`
 
 Kind: value.
 
-[Source declaration](../../../../../packages/kit/src/host/revision-store.ts#L35).
+[Source declaration](../../../../../packages/kit/src/host/revision-store.ts#L62).
 
 ```ts
 declare const Selection: Type.TObject<{
+	release: Type.TOptional<Type.TObject<{
+		version: Type.TString;
+		requires: Type.TArray<Type.TObject<{
+			id: Type.TString;
+			name: Type.TString;
+			minimumVersion: Type.TOptional<Type.TString>;
+		}>>;
+	}>>;
 	build: Type.TOptional<Type.TObject<{
 		hash: Type.TString;
 		context: Type.TOptional<Type.TString>;
@@ -125,6 +152,14 @@ declare const Selection: Type.TObject<{
 	previous: Type.TOptional<Type.TObject<{
 		hash: Type.TString;
 		version: Type.TOptional<Type.TString>;
+		release: Type.TOptional<Type.TObject<{
+			version: Type.TString;
+			requires: Type.TArray<Type.TObject<{
+				id: Type.TString;
+				name: Type.TString;
+				minimumVersion: Type.TOptional<Type.TString>;
+			}>>;
+		}>>;
 	}>>;
 	history: Type.TOptional<Type.TArray<Type.TObject<{
 		number: Type.TInteger;
@@ -143,7 +178,7 @@ declare const Selection: Type.TObject<{
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/host/revision-store.ts#L19).
+[Source declaration](../../../../../packages/kit/src/host/revision-store.ts#L36).
 
 ```ts
 export declare function sha256Hex(source: string): string;

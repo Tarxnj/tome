@@ -8,7 +8,7 @@ Source: [`packages/kit/src/state/derived.ts`](../../../../../packages/kit/src/st
 
 Kind: type.
 
-[Source declaration](../../../../../packages/kit/src/state/derived.ts#L30).
+[Source declaration](../../../../../packages/kit/src/state/derived.ts#L37).
 
 ```ts
 type ReadState = <Value>(source: ReadableState<Value>) => Value;
@@ -43,7 +43,7 @@ Private members are omitted. Public and protected declarations retain their Type
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/state/derived.ts#L56).
+[Source declaration](../../../../../packages/kit/src/state/derived.ts#L63).
 
 ```ts
 export declare function derived<T>(compute: (read: ReadState) => T): ReadableState<T>;
@@ -58,7 +58,9 @@ Kind: function.
 [Source declaration](../../../../../packages/kit/src/state/derived.ts#L15).
 
 ```ts
-export declare function memoryState<T>(initial: T): ReadableState<T> & {
+export declare function memoryState<T>(initial: T, options?: {
+	compare: "identity" | "value";
+}): ReadableState<T> & {
 	set(value: T): void;
 };
 ```

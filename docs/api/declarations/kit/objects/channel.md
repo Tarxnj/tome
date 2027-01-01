@@ -32,7 +32,7 @@ Private members are omitted. Public and protected declarations retain their Type
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/objects/channel.ts#L161).
+[Source declaration](../../../../../packages/kit/src/objects/channel.ts#L162).
 
 ```ts
 export declare function connectObjects(channel: ObjectChannel): ObjectLink;
@@ -44,7 +44,7 @@ Referenced declarations: [`ObjectChannel`](channel.md#symbol-objectchannel), [`O
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/objects/channel.ts#L196).
+[Source declaration](../../../../../packages/kit/src/objects/channel.ts#L197).
 
 ```ts
 export declare function objectInbox(send: ObjectChannel["send"]): {
@@ -62,7 +62,7 @@ Referenced declarations: [`ObjectChannel`](channel.md#symbol-objectchannel).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/objects/channel.ts#L84).
+[Source declaration](../../../../../packages/kit/src/objects/channel.ts#L85).
 
 ```ts
 export declare function serveObjects(link: ObjectLink, channel: ObjectChannel): () => void;

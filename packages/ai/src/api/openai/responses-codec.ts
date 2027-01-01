@@ -108,7 +108,7 @@ function image(image: ImageContent): Extract<ResponseInputContent, { type: "inpu
 function toolOutput(
 	model: Model<Api>,
 	blocks: readonly (TextContent | ImageContent)[],
-): string | ResponseInputContent[] {
+): string | Extract<ResponseInputContent, { type: "input_text" | "input_image" }>[] {
 	const text = blocks
 		.filter((block) => block.type === "text")
 		.map((block) => block.text)
@@ -370,14 +370,12 @@ function renderResponsesTranscript<A extends Api>(
 				break;
 			}
 			case "toolResult": {
-				const type = options.grammarToolInputProperties?.has(message.toolName)
-					? "custom_tool_call_output"
-					: "function_call_output";
-				result.push({
-					type,
-					call_id: wireCallId(message.toolCallId),
-					output: toolOutput(model, message.content),
-				});
+				const reply = { call_id: wireCallId(message.toolCallId), output: toolOutput(model, message.content) };
+				result.push(
+					options.grammarToolInputProperties?.has(message.toolName)
+						? { type: "custom_tool_call_output", ...reply }
+						: { type: "function_call_output", ...reply },
+				);
 				break;
 			}
 		}

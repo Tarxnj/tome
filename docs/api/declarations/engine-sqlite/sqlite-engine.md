@@ -21,6 +21,7 @@ export declare class SqliteDurableEngine implements DurableEngine {
 	readonly supportsSchedules = true;
 	readonly durableStartIds?: true;
 	static open(db: SqliteDatabase, options?: SqliteEngineOptions): Promise<SqliteDurableEngine>;
+	get readOnly(): boolean;
 	get workerId(): string;
 	register(definitions: {
 		readonly workflows: readonly WorkflowDefinition[];
@@ -101,39 +102,40 @@ Private members are omitted. Public and protected declarations retain their Type
 | `supportsSchedules` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L99) |
 | `durableStartIds` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L100) |
 | `open` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L220) |
-| `workerId` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L258) |
-| `register` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L288) |
-| `migrateRun` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L299) |
-| `canOwnConversation` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L303) |
-| `startRunForOwner` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L307) |
-| `startRunForOwnerInTransaction` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L311) |
-| `openRunSession` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L320) |
-| `startRun` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L324) |
-| `startRunInTransaction` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L331) |
-| `sendSignal` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L338) |
-| `getRun` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L344) |
-| `getRunRecord` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L350) |
-| `listRunRecords` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L354) |
-| `taskGraphSource` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L358) |
-| `taskTreeSource` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L361) |
-| `getRunHistory` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L365) |
-| `listRuns` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L369) |
-| `recover` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L375) |
-| `requeueFailedRun` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L379) |
-| `purgeSettledRuns` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L383) |
-| `waitForRun` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L387) |
-| `cancelRun` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L442) |
-| `close` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L470) |
-| `createSchedule` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L511) |
-| `getSchedule` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L515) |
-| `listSchedules` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L519) |
-| `updateSchedule` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L523) |
-| `pauseSchedule` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L530) |
-| `resumeSchedule` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L534) |
-| `deleteSchedule` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L538) |
-| `triggerSchedule` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L542) |
-| `listRunnablePartitions` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L547) |
-| `nextWake` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L551) |
-| `drive` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L599) |
+| `readOnly` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L258) |
+| `workerId` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L261) |
+| `register` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L291) |
+| `migrateRun` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L302) |
+| `canOwnConversation` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L306) |
+| `startRunForOwner` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L310) |
+| `startRunForOwnerInTransaction` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L314) |
+| `openRunSession` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L323) |
+| `startRun` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L327) |
+| `startRunInTransaction` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L334) |
+| `sendSignal` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L341) |
+| `getRun` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L347) |
+| `getRunRecord` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L353) |
+| `listRunRecords` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L357) |
+| `taskGraphSource` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L361) |
+| `taskTreeSource` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L364) |
+| `getRunHistory` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L368) |
+| `listRuns` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L372) |
+| `recover` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L378) |
+| `requeueFailedRun` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L382) |
+| `purgeSettledRuns` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L386) |
+| `waitForRun` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L390) |
+| `cancelRun` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L445) |
+| `close` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L473) |
+| `createSchedule` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L514) |
+| `getSchedule` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L518) |
+| `listSchedules` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L522) |
+| `updateSchedule` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L526) |
+| `pauseSchedule` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L533) |
+| `resumeSchedule` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L537) |
+| `deleteSchedule` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L541) |
+| `triggerSchedule` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L545) |
+| `listRunnablePartitions` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L550) |
+| `nextWake` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L554) |
+| `drive` | [Source](../../../../packages/engine-sqlite/src/sqlite-engine.ts#L602) |
 
 Referenced declarations: [`ActivityMap`](../core/engine/durable-engine.md#symbol-activitymap), [`ApplicationTransactionScope`](../core/engine/transactions.md#symbol-applicationtransactionscope), [`CreateScheduleOptions`](../core/engine/schedules.md#symbol-createscheduleoptions), [`DurableEngine`](../core/engine/durable-engine.md#symbol-durableengine), [`EngineJournalEntry`](../core/engine/persisted-records.md#symbol-enginejournalentry), [`EngineJsonValue`](../core/engine/durable-engine.md#symbol-enginejsonvalue), [`EngineWakeSchedule`](engine-api.md#symbol-enginewakeschedule), [`ListRunsOptions`](engine-api.md#symbol-listrunsoptions), [`ListSchedulesOptions`](../core/engine/schedules.md#symbol-listschedulesoptions), [`MigrateRunOptions`](../core/engine/workflow-migration.md#symbol-migraterunoptions), [`PurgeRunsOptions`](engine-api.md#symbol-purgerunsoptions), [`RunId`](../core/engine/durable-engine.md#symbol-runid), [`RunOutcome`](../core/engine/durable-engine.md#symbol-runoutcome), [`RunSession`](../core/engine/durable-engine.md#symbol-runsession), [`ScheduleRecord`](../core/engine/schedules.md#symbol-schedulerecord), [`ScheduleTriggerResult`](../core/engine/schedules.md#symbol-scheduletriggerresult), [`SendSignalOptions`](../core/engine/durable-engine.md#symbol-sendsignaloptions), [`SnapshotSource`](../kit/state/index.md#symbol-snapshotsource), [`SqliteDatabase`](../kit/sqlite/database.md#symbol-sqlitedatabase), [`SqliteEngineOptions`](engine-api.md#symbol-sqliteengineoptions), [`StartRunOptions`](../core/engine/durable-engine.md#symbol-startrunoptions), [`TaskGraph`](../core/engine/task-tree.md#symbol-taskgraph), [`TaskTree`](../core/engine/task-tree.md#symbol-tasktree), [`UpdateScheduleOptions`](../core/engine/schedules.md#symbol-updatescheduleoptions), [`WorkerRunRecord`](../core/engine/persisted-records.md#symbol-workerrunrecord), [`WorkflowDefinition`](../core/engine/durable-engine.md#symbol-workflowdefinition).

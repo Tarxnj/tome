@@ -210,7 +210,7 @@ export async function openChatSync(
 					through = saved.id;
 					const preview = channelPreview(last.content);
 					await sql.run(
-						`UPDATE tome_app_channels SET last_message=?,last_message_role=?,last_message_at=?,updated_at=?,search_text=? WHERE id=?`,
+						`UPDATE tome_app_channels SET archived=0,last_message=?,last_message_role=?,last_message_at=?,updated_at=?,search_text=? WHERE id=?`,
 						preview,
 						last.role,
 						last.createdAt,

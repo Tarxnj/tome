@@ -1,8 +1,9 @@
+import { initializeGuideProgress } from "../../plugins/home/server/guide-progress.js";
 import { initializePromptHistory } from "../../plugins/chat/server/prompt-history.js";
 import { initializeSettingPreferences } from "../../plugins/workspace/server/managed-policy.js";
 import { initializePromptCache } from "../../plugins/providers/server/prompt-cache.js";
 import { initializeWidgets } from "../../plugins/attachments/server/widgets.js";
-import { initializeOwners } from "../../plugins/devices/server/owner-schema.js";
+import { initializeOwners, initializeOwnerSessions } from "../../plugins/devices/server/owner-schema.js";
 import { initializeChatViewers, initializeSharingManagement } from "../../plugins/sharing/server/management-schema.js";
 import { channelSearchText } from "../../plugins/workspace/server/search.js";
 import { pairingSchema } from "@tome/kit/auth/node";
@@ -17,7 +18,11 @@ import {
 	initializeResourceBlocks,
 	initializeTemporaryMembers,
 } from "../../plugins/sharing/server/access-schema.js";
-import { initializeDocuments, initializeNoteGrants } from "../../plugins/notes/server/notes-schema.js";
+import {
+	initializeBoards,
+	initializeDocuments,
+	initializeNoteGrants,
+} from "../../plugins/notes/server/notes-schema.js";
 import type { SqliteExecutor } from "@tome/kit/sqlite";
 
 export async function initializeWorkspaceSchema(tx: SqliteExecutor): Promise<void> {
@@ -79,7 +84,28 @@ const migrations = [
 	initializePluginPreferences,
 	initializeSshPermissions,
 	initializeChatViewers,
+	initializeChatArchive,
+	initializeInstructionFiles,
+	initializeOwnerSessions,
+	initializeGuideProgress,
+	initializeBoards,
 ];
+
+async function initializeInstructionFiles(tx: SqliteExecutor) {
+	if (!(await tx.get("SELECT 1 FROM pragma_table_info('tome_app_agents') WHERE name='instruction_files'")))
+		await tx.exec(
+			"ALTER TABLE tome_app_agents ADD COLUMN instruction_files TEXT CHECK(instruction_files IN ('off','root','workspace','parents'))",
+		);
+	await tx.run("INSERT INTO tome_app_migrations VALUES(39,'instruction-files',?)", new Date().toISOString());
+}
+
+async function initializeChatArchive(tx: SqliteExecutor) {
+	if (!(await tx.get("SELECT 1 FROM pragma_table_info('tome_app_channels') WHERE name='archived'")))
+		await tx.exec(
+			"ALTER TABLE tome_app_channels ADD COLUMN archived INTEGER NOT NULL DEFAULT 0 CHECK(archived IN (0,1))",
+		);
+	await tx.run("INSERT INTO tome_app_migrations VALUES(38,'chat-archive',?)", new Date().toISOString());
+}
 
 async function initializeSshPermissions(tx: SqliteExecutor) {
 	if (!(await tx.get("SELECT 1 FROM pragma_table_info('tome_app_ssh_work') WHERE name='access'")))

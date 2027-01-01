@@ -65,7 +65,7 @@ export const projectsApp: AppExtension = {
 					...builtins.machines,
 				]);
 				const enabledTools = profile.enabledTools.filter((tool) =>
-					machine ? !local.has(tool) : tool !== "remote_command",
+					machine ? !local.has(tool) : !builtins.machines.some((name) => name === tool),
 				);
 				if (machine) enabledTools.push("remote_command");
 				const creating = db.createProject({

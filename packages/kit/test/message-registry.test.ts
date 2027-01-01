@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
 	defineMessages,
+	formatMessage,
 	inspectTranslations,
 	MessageRegistry,
 	readMessageReference,
@@ -15,6 +16,54 @@ const notices = defineMessages("inbox.notices", {
 		unread: { one: "{count} unread message", other: "{count} unread messages" },
 	},
 	translations: { fr: { heading: "Réception" } },
+});
+
+it("uses local formatters while the sender transmits only a key and validated values", () => {
+	const files = defineMessages("files", {
+		language: "en",
+		messages: {
+			result: formatMessage({ other: "{count} results for {term}" }, ({ count, term }, { number }) =>
+				count ? `${term} (${number.format(count)})` : `No matches for ${term}`,
+			),
+		},
+	});
+	const registry = new MessageRegistry();
+	registry.register(files);
+	const data = files.reference("result", { count: 0, term: "a {term}" });
+	expect(JSON.parse(JSON.stringify(data))).toEqual({
+		namespace: "files",
+		key: "result",
+		values: { count: 0, term: "a {term}" },
+	});
+	expect(registry.render(data, "en")).toBe("No matches for a {term}");
+	const remove = registry.addTranslations({
+		namespace: "files",
+		language: "fr",
+		messages: {
+			result: formatMessage(
+				{ other: "{count} pour {term}" },
+				({ count, term }, { locale, plural }) =>
+					`${locale} · ${term} · ${plural.select(count) === "one" ? "unique" : "plusieurs"}`,
+			),
+		},
+	});
+	expect(registry.render(data, "fr-CA")).toBe("fr-CA · a {term} · unique");
+	expect(() => registry.render({ ...data, values: { count: 5 } }, "fr")).toThrow("Missing term");
+	expect(() => registry.render({ ...data, values: { count: "3", term: "x" } }, "fr")).toThrow("Missing count");
+	remove();
+	expect(registry.render(files.reference("result", { count: 12345, term: "items" }), "en-US")).toBe("items (12,345)");
+});
+
+it("uses the source locale policy when registering a catalog", () => {
+	const registry = new MessageRegistry();
+	const title = defineMessages("script", {
+		language: "en",
+		allowBaseLanguage: true,
+		messages: { heading: "Welcome" },
+		translations: { zh: { heading: "欢迎" } },
+	});
+	registry.register(title);
+	expect(registry.render(title.reference("heading"), "zh-Hant-MO")).toBe("欢迎");
 });
 
 it("renders serializable references independently for each recipient", () => {

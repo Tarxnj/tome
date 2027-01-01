@@ -90,7 +90,7 @@ export default {
 	"Host plugins": "主机插件",
 	"Leave blank for local Ollama / LM Studio": "使用本地 Ollama / LM Studio 时留空",
 	"Interactive widgets": "交互式小组件",
-	"Live documents": "实时文档",
+	"Documents and boards": "文档与画板",
 	"Loading appearance…": "正在加载外观…",
 	"Loading result…": "正在加载结果…",
 	"Loading tools…": "正在加载工具…",

@@ -25,11 +25,11 @@
 	},
 	"devDependencies": {
 		"@codemirror/commands": "6.11.2",
-		"@tanstack/react-query": "^5.76.0",
+		"@tanstack/react-query": "^5.109.0",
 		"@tome/tables": "0.0.1",
 		"@types/web-push": "3.6.4",
-		"google-auth-library": "11.4.0",
-		"vite": "8.4.3",
+		"google-auth-library": "11.4.1",
+		"vite": "8.4.6",
 		"web-push": "4.0.0"
 	}
 }

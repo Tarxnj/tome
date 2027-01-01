@@ -60,6 +60,7 @@ async function managementAccess(
 		}
 		if (delegation?.links) linkScopes.add(resourceOf(channel, project, target));
 	}
+	const sharedScopes = [workspace, `project:${project}`].filter((scope) => local || linkScopes.has(scope));
 	const members: SharingManagement["members"] = [];
 	const roster = new Map<string, string>();
 	if (local || groupScopes.size) {
@@ -106,7 +107,15 @@ async function managementAccess(
 		const rules = await assignmentStore.list(
 			tx,
 			workspace,
-			local ? undefined : rows.map(({ id }) => ({ kind: "group", id })),
+			local
+				? undefined
+				: (
+						await tx.all<{ id: string }>(
+							"SELECT id FROM tome_app_sharing_groups WHERE channel=? OR resource IN (SELECT value FROM json_each(?))",
+							channel,
+							JSON.stringify(sharedScopes),
+						)
+					).map(({ id }) => ({ kind: "group", id })),
 		);
 		if (!local) {
 			for (const rule of rules) {
@@ -159,17 +168,18 @@ async function managementAccess(
 		`SELECT i.*,t.expires,t.uses,t.max_uses AS maxUses,t.revoked,
 		(SELECT count(*) FROM tome_app_members m WHERE m.invitation_id=i.id AND NOT i.withdrawn AND m.session_hash IS NOT NULL AND m.expires>?) AS members
 		FROM tome_app_invitations i JOIN tome_app_invitation_tokens t ON i.id=t.id
-		WHERE i.channel=? AND (? OR i.created_by=?) ORDER BY i.rowid DESC`,
+		WHERE (i.channel=? AND (? OR i.created_by=?)) OR i.resource IN (SELECT value FROM json_each(?)) ORDER BY i.rowid DESC`,
 		now,
 		channel,
 		Number(local || linkScopes.size > 0),
 		actorId(actor),
+		JSON.stringify(sharedScopes),
 	);
 	for (const i of links) {
 		const target = targetAt(i.resource, channel, project);
 		if (
 			!local &&
-			i.created_by !== actorId(actor) &&
+			(i.channel !== channel || i.created_by !== actorId(actor)) &&
 			(!target ||
 				!linkScopes.has(i.resource) ||
 				(i.group_id && protectedGroups.has(i.group_id)) ||
@@ -177,6 +187,7 @@ async function managementAccess(
 		)
 			continue;
 		const active = i.members > 0 || (!i.revoked && i.uses < i.maxUses && i.expires > now);
+		if (i.channel !== channel && !active) continue;
 		if (target && (allowed.has(i.resource) || (local && active)))
 			invitations.push({
 				id: i.id,
@@ -189,6 +200,7 @@ async function managementAccess(
 				revoked: !!i.revoked,
 				members: i.members,
 				sessionLifetimeMs: i.session_lifetime,
+				...(i.channel !== channel && { otherChat: true }),
 				...(i.access_role && { accessRole: i.access_role }),
 				...(i.group_id && { group: i.group_id }),
 			});
@@ -458,6 +470,7 @@ export async function sharingManagement(
 		const id = match?.[2];
 		const raw =
 			method === "GET" || (method === "DELETE" && action === "groups") ? undefined : await readJsonBody(req, 65536);
+		let affected = channel;
 		const value = await db.transaction(async (tx) => {
 			const auth = await authority(tx, actor, channel, resources, policy);
 			if (!suffix && method === "GET") return managementSnapshot(tx, channel, actor, auth, policy);
@@ -492,14 +505,17 @@ export async function sharingManagement(
 			if (id && action === "invitations" && method === "DELETE") {
 				const access = parseSchema(RevokeInvitationSchema, raw);
 				const invitation = await tx.get<InvitationRow>(
-					"SELECT * FROM tome_app_invitations WHERE id=? AND channel=?",
+					"SELECT * FROM tome_app_invitations WHERE id=? AND (channel=? OR resource IN (?,?))",
 					id,
 					channel,
+					workspace,
+					`project:${auth.project}`,
 				);
 				const target = invitation && targetAt(invitation.resource, channel, auth.project);
 				if (!invitation || !target) throw unavailable();
 				if (actor.kind !== "owner") await auth.authorize(target);
 				await revokeInvitation(tx, actor, invitation, access.removeAccess, view?.invitations);
+				affected = invitation.channel;
 				return { ok: true };
 			}
 			if (suffix === "/roles" && method === "PUT") return assign(tx, actor, channel, auth, raw, view);
@@ -526,7 +542,7 @@ export async function sharingManagement(
 			throw unavailable();
 		});
 		sendJson(res, 200, value);
-		return method === "GET" || (method === "POST" && action === "access") ? undefined : channel;
+		return method === "GET" || (method === "POST" && action === "access") ? undefined : affected;
 	} catch (error) {
 		if (error instanceof HttpError && error.status === 403)
 			await audit(

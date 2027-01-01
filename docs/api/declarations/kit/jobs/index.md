@@ -8,7 +8,7 @@ Source: [`packages/kit/src/jobs/index.ts`](../../../../../packages/kit/src/jobs/
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/jobs/index.ts#L28).
+[Source declaration](../../../../../packages/kit/src/jobs/index.ts#L31).
 
 ```ts
 export interface JobContext<C extends JobContract> {
@@ -16,6 +16,8 @@ export interface JobContext<C extends JobContract> {
 	readonly request: Static<C["request"]>;
 	readonly attempt: number;
 	readonly signal: AbortSignal;
+	/** Stable for the same action across attempts, workers and contract upgrades. */
+	operationKey(action: string): Promise<string>;
 	report(progress: Static<C["progress"]>): Promise<void>;
 	/** Consume the next input once. This is not an external side effect receipt. */
 	receive(): Promise<Static<C["input"]>>;
@@ -28,12 +30,13 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `id` | [Source](../../../../../packages/kit/src/jobs/index.ts#L29) |
-| `request` | [Source](../../../../../packages/kit/src/jobs/index.ts#L30) |
-| `attempt` | [Source](../../../../../packages/kit/src/jobs/index.ts#L31) |
-| `signal` | [Source](../../../../../packages/kit/src/jobs/index.ts#L32) |
-| `report` | [Source](../../../../../packages/kit/src/jobs/index.ts#L33) |
-| `receive` | [Source](../../../../../packages/kit/src/jobs/index.ts#L35) |
+| `id` | [Source](../../../../../packages/kit/src/jobs/index.ts#L32) |
+| `request` | [Source](../../../../../packages/kit/src/jobs/index.ts#L33) |
+| `attempt` | [Source](../../../../../packages/kit/src/jobs/index.ts#L34) |
+| `signal` | [Source](../../../../../packages/kit/src/jobs/index.ts#L35) |
+| `operationKey` | [Source](../../../../../packages/kit/src/jobs/index.ts#L37) |
+| `report` | [Source](../../../../../packages/kit/src/jobs/index.ts#L38) |
+| `receive` | [Source](../../../../../packages/kit/src/jobs/index.ts#L40) |
 
 Referenced declarations: [`JobContract`](index.md#symbol-jobcontract).
 
@@ -41,7 +44,7 @@ Referenced declarations: [`JobContract`](index.md#symbol-jobcontract).
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/jobs/index.ts#L9).
+[Source declaration](../../../../../packages/kit/src/jobs/index.ts#L12).
 
 ```ts
 export interface JobContract {
@@ -60,18 +63,18 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `name` | [Source](../../../../../packages/kit/src/jobs/index.ts#L10) |
-| `version` | [Source](../../../../../packages/kit/src/jobs/index.ts#L11) |
-| `request` | [Source](../../../../../packages/kit/src/jobs/index.ts#L12) |
-| `result` | [Source](../../../../../packages/kit/src/jobs/index.ts#L13) |
-| `progress` | [Source](../../../../../packages/kit/src/jobs/index.ts#L14) |
-| `input` | [Source](../../../../../packages/kit/src/jobs/index.ts#L15) |
+| `name` | [Source](../../../../../packages/kit/src/jobs/index.ts#L13) |
+| `version` | [Source](../../../../../packages/kit/src/jobs/index.ts#L14) |
+| `request` | [Source](../../../../../packages/kit/src/jobs/index.ts#L15) |
+| `result` | [Source](../../../../../packages/kit/src/jobs/index.ts#L16) |
+| `progress` | [Source](../../../../../packages/kit/src/jobs/index.ts#L17) |
+| `input` | [Source](../../../../../packages/kit/src/jobs/index.ts#L18) |
 
 ## Symbol `JobOptions`
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/jobs/index.ts#L48).
+[Source declaration](../../../../../packages/kit/src/jobs/index.ts#L53).
 
 ```ts
 export interface JobOptions {
@@ -80,6 +83,10 @@ export interface JobOptions {
 	leaseMs?: number;
 	pollMs?: number;
 	now?: () => number;
+	/** Hold interrupted jobs for review by default. Count the first attempt toward maxAttempts. */
+	onInterrupt?: "review" | "cancel" | {
+		readonly maxAttempts: number;
+	};
 }
 ```
 
@@ -89,17 +96,18 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `scope` | [Source](../../../../../packages/kit/src/jobs/index.ts#L49) |
-| `concurrency` | [Source](../../../../../packages/kit/src/jobs/index.ts#L50) |
-| `leaseMs` | [Source](../../../../../packages/kit/src/jobs/index.ts#L51) |
-| `pollMs` | [Source](../../../../../packages/kit/src/jobs/index.ts#L52) |
-| `now` | [Source](../../../../../packages/kit/src/jobs/index.ts#L53) |
+| `scope` | [Source](../../../../../packages/kit/src/jobs/index.ts#L54) |
+| `concurrency` | [Source](../../../../../packages/kit/src/jobs/index.ts#L55) |
+| `leaseMs` | [Source](../../../../../packages/kit/src/jobs/index.ts#L56) |
+| `pollMs` | [Source](../../../../../packages/kit/src/jobs/index.ts#L57) |
+| `now` | [Source](../../../../../packages/kit/src/jobs/index.ts#L58) |
+| `onInterrupt` | [Source](../../../../../packages/kit/src/jobs/index.ts#L60) |
 
 ## Symbol `JobSnapshot`
 
 Kind: type.
 
-[Source declaration](../../../../../packages/kit/src/jobs/index.ts#L17).
+[Source declaration](../../../../../packages/kit/src/jobs/index.ts#L20).
 
 ```ts
 export type JobSnapshot<C extends JobContract> = {
@@ -123,7 +131,7 @@ Referenced declarations: [`JobContract`](index.md#symbol-jobcontract), [`JobStat
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/jobs/index.ts#L37).
+[Source declaration](../../../../../packages/kit/src/jobs/index.ts#L42).
 
 ```ts
 export interface JobWorker<C extends JobContract> {
@@ -146,10 +154,10 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `signal` | [Source](../../../../../packages/kit/src/jobs/index.ts#L38) |
-| `run` | [Source](../../../../../packages/kit/src/jobs/index.ts#L39) |
-| `finish` | [Source](../../../../../packages/kit/src/jobs/index.ts#L41) |
-| `onError` | [Source](../../../../../packages/kit/src/jobs/index.ts#L46) |
+| `signal` | [Source](../../../../../packages/kit/src/jobs/index.ts#L43) |
+| `run` | [Source](../../../../../packages/kit/src/jobs/index.ts#L44) |
+| `finish` | [Source](../../../../../packages/kit/src/jobs/index.ts#L46) |
+| `onError` | [Source](../../../../../packages/kit/src/jobs/index.ts#L51) |
 
 Referenced declarations: [`JobContext`](index.md#symbol-jobcontext), [`JobContract`](index.md#symbol-jobcontract), [`SqliteExecutor`](../sqlite/database.md#symbol-sqliteexecutor).
 
@@ -157,10 +165,12 @@ Referenced declarations: [`JobContext`](index.md#symbol-jobcontext), [`JobContra
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/jobs/index.ts#L89).
+[Source declaration](../../../../../packages/kit/src/jobs/index.ts#L96).
 
 ```ts
-export declare function openJobs<C extends JobContract>(db: SqliteDatabase, contract: C, options: JobOptions): Promise<{
+export declare function openJobs<C extends JobContract>(db: SqliteDatabase, definition: C, options: JobOptions): Promise<{
+	versions: () => Promise<import("./versions.ts").JobVersionCount[]>;
+	upgradeFrom<P extends JobContract>(source: P, converters?: import("./versions.ts").JobUpgrade<P, C>): Promise<number>;
 	submitIn: (sql: SqliteExecutor, id: string, request: Static<C["request"]>) => Promise<boolean>;
 	submit: (id: string, request: Static<C["request"]>) => Promise<boolean>;
 	get(id: string): Promise<JobSnapshot<C> | undefined>;
@@ -169,11 +179,11 @@ export declare function openJobs<C extends JobContract>(db: SqliteDatabase, cont
 	recover: () => Promise<number>;
 	retry(id: string): Promise<boolean>;
 	cancel(id: string): Promise<boolean>;
-	/** Claim one intent. A lost lease fences late writes. Only an explicit retry can repeat interrupted work. */
+	/** Claim one intent. A lost lease fences late writes. Interrupted work waits for review by default. */
 	runNext(run: JobWorker<C>["run"], finish?: JobWorker<C>["finish"], stop?: AbortSignal): Promise<boolean>;
 	/** Poll from one place per worker pool. Abort to stop taking requests and wait for running handlers. */
 	serve(worker: JobWorker<C>): Promise<void>;
 }>;
 ```
 
-Referenced declarations: [`JobContract`](index.md#symbol-jobcontract), [`JobOptions`](index.md#symbol-joboptions), [`JobSnapshot`](index.md#symbol-jobsnapshot), [`JobWorker`](index.md#symbol-jobworker), [`SqliteDatabase`](../sqlite/database.md#symbol-sqlitedatabase), [`SqliteExecutor`](../sqlite/database.md#symbol-sqliteexecutor).
+Referenced declarations: [`JobContract`](index.md#symbol-jobcontract), [`JobOptions`](index.md#symbol-joboptions), [`JobSnapshot`](index.md#symbol-jobsnapshot), [`JobUpgrade`](versions.md#symbol-jobupgrade), [`JobVersionCount`](versions.md#symbol-jobversioncount), [`JobWorker`](index.md#symbol-jobworker), [`SqliteDatabase`](../sqlite/database.md#symbol-sqlitedatabase), [`SqliteExecutor`](../sqlite/database.md#symbol-sqliteexecutor).

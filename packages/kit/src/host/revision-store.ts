@@ -14,7 +14,24 @@ import { basename, dirname, join } from "node:path";
 import { createHash } from "node:crypto";
 import { type Static, Type } from "typebox";
 import { Check } from "typebox/value";
-import { ModuleChange, ModuleRevision, type LoadedModule } from "../transport/protocol.ts";
+import {
+	ModuleChange,
+	ModuleRevision,
+	type LoadedModule,
+	type ModuleFailure,
+	type ModuleAction,
+} from "../transport/protocol.ts";
+
+import { warn, errorMessage } from "../error-message.ts";
+import { exactVersion, minimumVersion } from "./package-types.ts";
+
+const failureReasons = {
+	source: "Could not prepare the selected file.",
+	stale: "Source changed after review.",
+	validation: "Module validation failed.",
+	activation: "The service or a worker rejected the change.",
+	save: "Could not save the selection.",
+} satisfies Record<ModuleFailure, string>;
 
 export function sha256Hex(source: string) {
 	return createHash("sha256").update(source).digest("hex");
@@ -32,12 +49,25 @@ const BuildInputs = Type.Object({
 });
 export type BuildInputs = Static<typeof BuildInputs>;
 
+const Release = Type.Object({
+	version: Type.String({ pattern: exactVersion.source }),
+	requires: Type.Array(
+		Type.Object({
+			id: ModuleRevision,
+			name: Type.String(),
+			minimumVersion: Type.Optional(Type.String({ pattern: minimumVersion.source })),
+		}),
+	),
+});
 const Selection = Type.Object({
+	release: Type.Optional(Release),
 	build: Type.Optional(BuildInputs),
 	hash: Type.Optional(ModuleRevision),
 	version: Type.Optional(Type.String()),
 	enabled: Type.Boolean(),
-	previous: Type.Optional(Type.Object({ hash: ModuleRevision, version: Type.Optional(Type.String()) })),
+	previous: Type.Optional(
+		Type.Object({ hash: ModuleRevision, version: Type.Optional(Type.String()), release: Type.Optional(Release) }),
+	),
 	history: Type.Optional(Type.Array(ModuleChange)),
 });
 export type ModuleSelection = Static<typeof Selection>;
@@ -55,7 +85,7 @@ export class RevisionStore {
 		if (!existsSync(path)) return;
 		const saved: unknown = JSON.parse(readFileSync(path, "utf8"));
 		if (!Check(Selection, saved)) throw new Error("Invalid saved module selection.");
-		if (!saved.hash && (saved.enabled || saved.previous || saved.build))
+		if (!saved.hash && (saved.enabled || saved.previous || saved.build || saved.release))
 			throw new Error("Missing installed extension revision.");
 		return saved;
 	}
@@ -93,16 +123,38 @@ export class RevisionStore {
 		return hash;
 	}
 
+	/** Retain the active selection when recording a rejected change. A reporting failure never masks the original error. */
+	recordFailure(
+		id: string,
+		selected: ModuleSelection,
+		action: ModuleAction,
+		failure: ModuleFailure,
+		attempt?: Pick<ModuleSelection, "hash" | "version">,
+	) {
+		try {
+			this.publish(id, selected, {
+				action,
+				outcome: "failed",
+				failure,
+				reason: failureReasons[failure],
+				...(attempt?.hash !== undefined && { revision: attempt.hash }),
+				...(attempt?.version !== undefined && { version: attempt.version }),
+			});
+		} catch (error) {
+			warn(`Could not record extension failure: ${errorMessage(error)}`);
+		}
+	}
+
 	// Only this pointer selects a revision at boot. Temporary and unreferenced files never run.
 	publish(id: string, selected: ModuleSelection, event: Omit<ModuleChange, "number" | "at">) {
 		checkDigest(id);
-		const { hash, enabled, version, previous, build } = selected;
-		if (!hash && (enabled || previous || build)) throw new Error("Missing installed extension revision.");
+		const { hash, enabled, version, previous, build, release } = selected;
+		if (!hash && (enabled || previous || build || release)) throw new Error("Missing installed extension revision.");
 		const prior = selected.history;
 		const number = (prior?.at(-1)?.number ?? 0) + 1;
 		const history = [...(prior?.slice(-49) ?? []), { ...event, number, at: Date.now() }];
 		mkdirSync(this.#dir, { recursive: true, mode: 0o700 });
-		const next = { hash, enabled, version, previous, build, history };
+		const next = { hash, enabled, version, previous, build, release, history };
 		const serialized = JSON.stringify(next);
 		if (!Check(Selection, JSON.parse(serialized))) throw new Error("Invalid module selection.");
 		// A read-only caller object must fail before the selection becomes visible on disk.

@@ -2,13 +2,78 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createRuntime } from "@tome/agent";
+import { createRegistry, createRuntime, defineExtension } from "@tome/agent";
 import { openNodeSqliteStore } from "@tome/agent/store/sqlite/node";
 import { createModels } from "@tome/ai";
 import { describe, expect, it } from "vitest";
 import { openNodeSqliteEngine } from "@tome/engine-sqlite/node";
 
 describe("Cross-process live conversation views", () => {
+	it("opens both SQLite readers together without registering workers or repairing pending work", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "tome-runtime-reader-"));
+		const path = join(dir, "shared.sqlite");
+		const models = createModels();
+		const store = await openNodeSqliteStore(path);
+		const engine = await openNodeSqliteEngine(path, { worker: false });
+		const writer = createRuntime({ models, store, engine, ownsStore: true, ownsEngine: true });
+		try {
+			const original = await writer.createConversation();
+			const accepted = await original.submit({ type: "input", content: "An unfinished job" });
+			const waiting = await accepted.status();
+			const readonlyStore = await openNodeSqliteStore(path, { mode: "read-only" });
+			const readonlyEngine = await openNodeSqliteEngine(path, {
+				mode: "read-only",
+				worker: true,
+				pollIntervalMs: 10,
+			});
+			const registry = createRegistry();
+			const warnings: unknown[] = [];
+			try {
+				const reader = createRuntime({
+					models,
+					store: readonlyStore,
+					engine: readonlyEngine,
+					registry,
+					onReport: (error) => warnings.push(error),
+				});
+				try {
+					const chat = await reader.openConversation(original.id);
+					if (!chat) throw Error("Missing conversation");
+					expect((await reader.listConversations()).items).toHaveLength(1);
+					const observation = await chat.watchView({ pollIntervalMs: 10 });
+					observation.start(async () => {});
+					expect(observation.value.activeRun?.runId).toBe(accepted.runId);
+					const handle = await reader.submission(accepted.id);
+					expect(await handle?.status()).toEqual(waiting);
+					registry.install(defineExtension({ name: "late" }));
+					await expect(reader.createConversation()).rejects.toThrow(/read-only/);
+					await expect(reader.startWorkflow("late", null)).rejects.toThrow(/read-only/);
+					await expect(reader.sendSignal("unknown", "resume", "go", null)).rejects.toThrow(/read-only/);
+					await expect(chat.submit({ type: "input", content: "not accepted" })).rejects.toThrow(/read-only/);
+					await expect(chat.abort()).rejects.toThrow(/read-only/);
+					await expect(chat.compact()).rejects.toThrow(/read-only/);
+					await expect(chat.waitForIdle()).rejects.toThrow(/read-only/);
+					await expect(chat.putState("test", "value")).rejects.toThrow(/read-only/);
+					await expect(handle?.abort()).rejects.toThrow(/read-only/);
+					await original.putState("test", "updated");
+					await expect.poll(() => chat.getState("test")).toBe("updated");
+					expect(warnings).toEqual([]);
+				} finally {
+					await reader.close();
+				}
+				expect(await accepted.status()).toEqual(waiting);
+				expect(() => createRuntime({ models, engine, store: readonlyStore })).toThrow(/read-only/);
+				expect(() => createRuntime({ models, engine: readonlyEngine, store })).toThrow(/read-only/);
+			} finally {
+				await readonlyStore.close();
+				await readonlyEngine.close();
+			}
+		} finally {
+			await writer.close();
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
 	it("refreshes watchView automatically when another SQLite writer commits entries and state", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "tome-xproc-view-"));
 		const dbPath = join(dir, "shared.sqlite");

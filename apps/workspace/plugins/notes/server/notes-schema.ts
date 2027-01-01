@@ -38,3 +38,23 @@ export async function initializeDocuments(tx: SqliteExecutor) {
 	) WITHOUT ROWID;`);
 	await tx.run("INSERT INTO tome_app_migrations VALUES(21,'live-documents',?)", new Date().toISOString());
 }
+
+export async function initializeBoards(tx: SqliteExecutor) {
+	if (!(await tx.get("SELECT 1 FROM pragma_table_info('tome_app_documents') WHERE name='kind'"))) {
+		await tx.exec(
+			"ALTER TABLE tome_app_documents ADD COLUMN kind TEXT NOT NULL DEFAULT 'text' CHECK(kind IN ('text','board'))",
+		);
+	}
+	await tx.exec(`CREATE TABLE IF NOT EXISTS tome_app_board_items (
+  ordinal INTEGER PRIMARY KEY, document TEXT NOT NULL REFERENCES tome_app_documents(id) ON DELETE CASCADE,
+  id TEXT NOT NULL, version INTEGER NOT NULL, shape TEXT, by_agent INTEGER NOT NULL, points INTEGER NOT NULL, letters INTEGER NOT NULL,
+  UNIQUE(document,id)
+ );
+ CREATE INDEX IF NOT EXISTS tome_board_item_versions ON tome_app_board_items(document,version);
+ CREATE TABLE IF NOT EXISTS tome_app_board_receipts (
+  document TEXT NOT NULL REFERENCES tome_app_documents(id) ON DELETE CASCADE,
+  request TEXT NOT NULL, checksum TEXT NOT NULL, version INTEGER NOT NULL,
+  PRIMARY KEY(document,request)
+ ) WITHOUT ROWID;`);
+	await tx.run("INSERT INTO tome_app_migrations VALUES(42,'drawing-boards',?)", new Date().toISOString());
+}

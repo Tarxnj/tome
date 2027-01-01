@@ -1,19 +1,33 @@
+import { isRecord } from "@tome/kit/json";
+import { setChatArchive } from "./archive.js";
 import { reviewChat } from "../../a2a/server/thread-copy.js";
 import { unavailableModel } from "./channel-lifecycle.js";
 import { conversationId } from "@tome/agent";
 import { recordedInstructions } from "./prompt-history.js";
 import { usageReport } from "./usage-report.js";
 import { messageResult, requestHash } from "./message-receipts.js";
+import { requireMachineAccess } from "../../execution/server/machine-work.js";
 import type { AppExtension } from "../../../src/extensions/app-registry.js";
 import { Type } from "typebox";
 import { safeDecodeParam, HttpError, sendJson, readJsonBody, parseSchema } from "@tome/kit/http";
 import { DEFAULT_AGENT_ID } from "../../../src/storage/database.js";
-import { CreateChannelSchema, SendMessageSchema, THINKING_LEVELS, TOOL_POLICY_MODES } from "@tome/shared";
+import {
+	ArchiveChatSchema,
+	CreateChannelSchema,
+	SendMessageSchema,
+	THINKING_LEVELS,
+	TOOL_POLICY_MODES,
+} from "@tome/shared";
 export const chatApp: AppExtension = {
 	name: "chat",
 	start({ db, runtime, computer, events, auth }) {
 		return {
-			async handle({ req, res, url, method, device }) {
+			async handle(request) {
+				const { req, res, url, method, device } = request;
+				async function checkTemplate(agentId: string) {
+					const machine = (await db.getAgent(agentId))?.projectMachine;
+					if (machine) await requireMachineAccess(db, agentId, machine, "read", request);
+				}
 				const path = url.pathname;
 				if (method === "GET" && path === "/api/channels") {
 					const agentId = url.searchParams.get("agentId") || undefined;
@@ -37,6 +51,7 @@ export const chatApp: AppExtension = {
 						throw new HttpError(400, "Unknown project.");
 					if (body.profileId && (await db.getAgent(body.profileId))?.kind !== "profile")
 						throw new HttpError(400, "Unknown profile.");
+					if (body.templateRevision) await checkTemplate(body.projectId ?? body.agentId ?? DEFAULT_AGENT_ID);
 					const channel = await runtime.createChannel({
 						...(body.requestId && { openingRequest: { id: body.requestId, hash: requestHash(body) } }),
 						agentId: body.projectId ?? body.agentId ?? body.profileId ?? DEFAULT_AGENT_ID,
@@ -154,6 +169,12 @@ export const chatApp: AppExtension = {
 						return true;
 					}
 					if (method === "PATCH") {
+						const body = await readJsonBody(req);
+						if (isRecord(body) && ("archived" in body || "ifUpdatedAt" in body)) {
+							const change = parseSchema(ArchiveChatSchema, body);
+							sendJson(res, 200, await setChatArchive({ db, runtime, events }, channelId, change));
+							return true;
+						}
 						const patch = parseSchema(
 							Type.Object({
 								summary: Type.Optional(Type.Union([Type.String({ trim: true, maxLength: 160 }), Type.Null()])),
@@ -163,7 +184,7 @@ export const chatApp: AppExtension = {
 								thinkingLevel: Type.Optional(Type.Union([Type.Enum(THINKING_LEVELS), Type.Null()])),
 								approvalMode: Type.Optional(Type.Union([Type.Enum(TOOL_POLICY_MODES), Type.Null()])),
 							}),
-							await readJsonBody(req),
+							body,
 						);
 						if (patch.modelProvider || patch.modelId) {
 							const current = await db.getChannel(channelId);
@@ -217,6 +238,10 @@ export const chatApp: AppExtension = {
 						!body.skillSlug
 					) {
 						throw new HttpError(400, "Message content, skill, or attachment is required.");
+					}
+					if (body.templateRevision) {
+						const chat = await db.getChannel(channelId);
+						if (chat) await checkTemplate(chat.agentId);
 					}
 					sendJson(res, 200, await runtime.sendMessage(channelId, body, device ? "device" : "user"));
 					return true;

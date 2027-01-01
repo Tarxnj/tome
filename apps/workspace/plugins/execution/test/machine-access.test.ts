@@ -20,6 +20,102 @@ const allow = { all: true, adminsOnly: false };
 const off = { all: false, adminsOnly: false };
 const access = { read: allow, upload: off, write: off, terminal: off };
 
+it("limits direct SSH operations to selected people and devices across sign-in and revocation", async () => {
+	vi.stubEnv("TOME_MACHINES", "studio");
+	vi.stubEnv("TOME_A2A_TOKEN", crypto.randomUUID());
+	const { server, dataDir, api, pairPhone } = await startServer(true);
+	const cwd = join(dataDir, "studio");
+	mkdirSync(cwd);
+	vi.stubEnv("TOME_MACHINE_ROOTS", JSON.stringify({ studio: cwd }));
+	vi.spyOn(SshMachine.prototype, "environment").mockReturnValue(new Studio({ cwd }));
+	const reset = vi.spyOn(server.computer, "resetTerminal").mockResolvedValue(undefined);
+	writeFileSync(join(cwd, "note.txt"), "readable");
+	const project = await server.db.createProject({ name: "Studio", projectMachine: "studio" });
+	const { listener, origin, cookie } = await pairPhone();
+	const file = `/api/computers/${project.id}/file?path=note.txt`;
+	const terminal = `/api/computers/${project.id}/terminal/reset`;
+	const request = (cookie: string, url: string, method = "GET", body?: unknown) =>
+		fetch(listener + url, {
+			method,
+			headers: { origin, cookie, "content-type": "application/json" },
+			body: JSON.stringify(body),
+		});
+	expect((await request(cookie, file)).status).toBe(200);
+	const create = (name: string) =>
+		api<{ id: string; key: string }>("/api/device-owners", {
+			method: "POST",
+			body: JSON.stringify({ name, trusted: true, workspace: "shared" }),
+		});
+	const { data: lee } = await create("Lee");
+	const { data: ari } = await create("Ari");
+	const login = async (key: string) => {
+		const result = await fetch(`${listener}/owner-login`, {
+			method: "POST",
+			redirect: "manual",
+			headers: { origin },
+			body: new URLSearchParams({ key, name: "Browser" }),
+		});
+		expect(result.status).toBe(303);
+		const session = expectPresent(result.headers.get("set-cookie")?.split(";")[0]);
+		expect((await request(session, "/api/device-session")).status).toBe(200);
+		return session;
+	};
+	const allowed = await login(lee.key);
+	const colleague = await login(ari.key);
+	const { data } = await api<{ members: { id: string; name: string }[] }>("/api/machines");
+	const device = expectPresent(data.members.find((item) => item.name === "Test")).id;
+	expect(data.members).toHaveLength(3);
+	expect(data.members).toContainEqual({ id: `owner:${lee.id}`, name: "Lee" });
+	const settings = "/api/machines/work";
+	const save = (revision: number, readers: string[], terminals: string[]) =>
+		api(settings, {
+			method: "PUT",
+			body: JSON.stringify({
+				machine: "studio",
+				agents: [],
+				revision,
+				access: {
+					...access,
+					read: { ...allow, members: readers },
+					terminal: { ...allow, members: terminals },
+				},
+			}),
+		});
+	expect((await save(0, [`owner:${lee.id}`], [device])).status).toBe(200);
+	expect((await request(allowed, file)).status).toBe(200);
+	expect((await request(await login(lee.key), file)).status).toBe(200);
+	expect((await request(allowed, terminal, "POST")).status).toBe(403);
+	expect((await request(colleague, file)).status).toBe(403);
+	expect((await request(cookie, file)).status).toBe(403);
+	expect(
+		(
+			await api(`/api/devices/${device.slice("device:".length)}`, {
+				method: "PATCH",
+				body: JSON.stringify({ administration: true }),
+			})
+		).status,
+	).toBe(200);
+	const delegated = await request(cookie, "/api/machines");
+	expect(delegated.status).toBe(200);
+	expect(await delegated.json()).not.toHaveProperty("members");
+	expect(
+		(await request(cookie, settings, "PUT", { revision: 1, machine: "studio", agents: "all", access })).status,
+	).toBe(403);
+	expect((await request(cookie, file)).status).toBe(403);
+	expect((await request(cookie, terminal, "POST")).status).toBe(200);
+	expect(reset).toHaveBeenCalledOnce();
+	expect((await save(1, [], [])).status).toBe(200);
+	expect((await request(allowed, file)).status).toBe(403);
+	expect((await request(cookie, terminal, "POST")).status).toBe(403);
+	expect((await api(file)).status).toBe(200);
+	expect((await save(2, [`owner:${crypto.randomUUID()}`], [])).status).toBe(409);
+	expect((await save(2, [device, device], [])).status).toBe(400);
+	expect((await save(2, [device], [])).status).toBe(200);
+	expect((await request(cookie, file)).status).toBe(200);
+	const newDevice = await pairPhone();
+	expect((await request(newDevice.cookie, file)).status).toBe(403);
+});
+
 it("keeps SSH file, upload, terminal and agent rights independent for a paired session and a scoped project", async () => {
 	vi.stubEnv("TOME_MACHINES", "studio");
 	vi.stubEnv("TOME_A2A_TOKEN", crypto.randomUUID());

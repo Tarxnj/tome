@@ -10,6 +10,36 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
+it("omits ignored output from the agent's path and text searches while allowing a requested file", async () => {
+	const {
+		server: { db, runtime },
+		faux,
+	} = await startServer();
+	const project = await db.createProject({ name: "Index", enabledTools: ["grep", "find"] });
+	const chat = await runtime.createChannel({ agentId: project.id, approvalMode: "auto_approve" });
+	writeFileSync(join(project.workspaceDir, ".gitignore"), "*.log\n");
+	for (const path of ["current.txt", "old.log"]) writeFileSync(join(project.workspaceDir, path), "review");
+	faux.setResponses([
+		fauxAssistantMessage(
+			[
+				fauxToolCall("find", { query: "*.log" }, { id: "file" }),
+				fauxToolCall("grep", { pattern: "review" }, { id: "text" }),
+				fauxToolCall("grep", { pattern: "review", path: "old.log" }, { id: "direct" }),
+			],
+			{ stopReason: "toolUse" },
+		),
+		fauxAssistantMessage("Done"),
+	]);
+	await runtime.sendMessage(chat.id, { content: "Review the notes." });
+	await expect.poll(() => runtime.isChannelRunning(chat.id)).toBe(false);
+	const calls = expectPresent(await runtime.getChannelDetail(chat.id)).messages.flatMap((m) => m.toolCalls ?? []);
+	const output = (id: string) => calls.find((call) => call.id === id)?.result;
+	expect(output("file")).toContain("No files matched.");
+	expect(output("text")).toContain("current.txt");
+	expect(output("text")).not.toContain("old.log");
+	expect(output("direct")).toContain("old.log");
+});
+
 it("reports an incomplete search if a file or subfolder becomes inaccessible during traversal", async () => {
 	const {
 		server: { db, runtime },

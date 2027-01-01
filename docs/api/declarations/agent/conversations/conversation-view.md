@@ -8,7 +8,7 @@ Source: [`packages/agent/src/conversations/conversation-view.ts`](../../../../..
 
 Kind: class.
 
-[Source declaration](../../../../../packages/agent/src/conversations/conversation-view.ts#L181).
+[Source declaration](../../../../../packages/agent/src/conversations/conversation-view.ts#L190).
 
 ```ts
 export declare class ConversationLiveProjection {
@@ -24,9 +24,9 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `current` | [Source](../../../../../packages/agent/src/conversations/conversation-view.ts#L184) |
-| `accept` | [Source](../../../../../packages/agent/src/conversations/conversation-view.ts#L189) |
-| `clear` | [Source](../../../../../packages/agent/src/conversations/conversation-view.ts#L252) |
+| `current` | [Source](../../../../../packages/agent/src/conversations/conversation-view.ts#L193) |
+| `accept` | [Source](../../../../../packages/agent/src/conversations/conversation-view.ts#L198) |
+| `clear` | [Source](../../../../../packages/agent/src/conversations/conversation-view.ts#L261) |
 
 Referenced declarations: [`AgentStreamEvent`](../stream/agent-stream-events.md#symbol-agentstreamevent), [`ConversationId`](record-ids.md#symbol-conversationid), [`ConversationLiveState`](conversation-view.md#symbol-conversationlivestate).
 
@@ -88,12 +88,18 @@ export type ConversationViewOptions = {
 	readonly limit?: number;
 	/** Start a tail view at this size and trim back to it after overflow. Defaults to limit. */
 	readonly retain?: number;
-	/** Start after this entry ID. On overflow, deliver the first unread page before switching to the tail. */
-	readonly after?: EntryId;
 	readonly namespaces?: readonly string[];
 	/** Cross-process storage revision poll interval in milliseconds; set 0 to disable polling. */
 	readonly pollIntervalMs?: number;
-};
+} & ({
+	/** Continue after this ID. Show the first unread page before following the tail on overflow. */
+	readonly after?: EntryId;
+	readonly startAt?: never;
+} | {
+	/** Include this ID on attachment if it fits the window. Later appends always follow the visible tail. */
+	readonly startAt: EntryId;
+	readonly after?: never;
+});
 ```
 
 Referenced declarations: [`EntryId`](record-ids.md#symbol-entryid).

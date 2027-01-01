@@ -129,6 +129,45 @@ it("publishes only approved module selections and can restore a known version af
 	expect(store.read(id)?.hash).toBeUndefined();
 });
 
+it("binds dependency requirements to their reviewed bytes through update, rollback and reopen", async () => {
+	const { root, entry, write } = paths();
+	const id = "1".repeat(64),
+		store = new RevisionStore(root),
+		source = new ModuleSource(entry);
+	let current: ModuleSelection = { enabled: false };
+	const release = { version: "1.8.1", requires: [{ id: "2".repeat(64), name: "mail", minimumVersion: "1.2.3" }] };
+	async function change(action: "install" | "update" | "rollback", revision: string) {
+		current = await applyModule(
+			{ id, action, sourceRevision: revision },
+			{
+				store,
+				source,
+				current,
+				async prepare(item) {
+					if (action === "install") item.release = release;
+				},
+				async activate(_, publish) {
+					publish();
+				},
+			},
+		);
+	}
+	write("entry.ts", "export default 1");
+	const first = (await source.inspect()).sourceRevision;
+	if (!first) throw Error("missing first revision");
+	await change("install", first);
+	write("entry.ts", "export default 2");
+	const next = (await source.inspect()).sourceRevision;
+	if (!next) throw Error("missing second revision");
+	await change("update", next);
+	expect(current.previous?.release).toEqual(release);
+	expect(current.release).toBeUndefined();
+	await change("rollback", first);
+	expect(restoreModule(new RevisionStore(root), id, new ModuleSource(entry)).release).toEqual(release);
+	await change("rollback", next);
+	expect(store.read(id)?.release).toBeUndefined();
+});
+
 it("refuses simultaneous or late selection and releases an unpublished build", async () => {
 	const { root, entry, write } = paths();
 	const id = "2".repeat(64);

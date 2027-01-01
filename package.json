@@ -72,30 +72,30 @@
 		"docs:api": "node scripts/api-reference.mjs --write"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "2.6.11",
-		"@cloudflare/workers-types": "5.20261210.1",
-		"@electric-sql/pglite": "^0.6.3",
-		"@smithy/core": "3.42.1",
+		"@biomejs/biome": "2.6.12",
+		"@cloudflare/workers-types": "5.20261229.1",
+		"@electric-sql/pglite": "^0.6.4",
+		"@smithy/core": "3.44.0",
 		"@types/emscripten": "1.41.6",
 		"@types/node": "26.6.12",
 		"@types/ws": "8.18.2",
 		"@vitest/coverage-istanbul": "5.1.2",
 		"@vitest/coverage-v8": "5.1.2",
-		"@vitest/istanbul-lib-instrument": "2.1.2",
-		"@vitest/istanbul-lib-source-maps": "2.1.2",
+		"@vitest/istanbul-lib-instrument": "2.2.0",
+		"@vitest/istanbul-lib-source-maps": "2.2.0",
 		"chai": "6.3.0",
 		"esbuild": "0.28.2",
 		"fake-indexeddb": "6.2.9",
 		"istanbul-lib-coverage": "3.2.2",
-		"miniflare": "5.20261208.1",
-		"playwright-core": "1.66.0",
+		"miniflare": "5.20261217.1",
+		"playwright-core": "1.66.1",
 		"signal-exit": "4.1.0",
-		"tsx": "^4.23.16",
-		"typebox": "1.4.9",
-		"typescript": "7.0.2",
-		"vite": "8.4.3",
+		"tsx": "^4.23.18",
+		"typebox": "1.4.13",
+		"typescript": "7.1.2",
+		"vite": "8.4.6",
 		"vitest": "5.1.2",
-		"ws": "8.23.2"
+		"ws": "8.23.4"
 	},
 	"version": "0.0.1",
 	"license": "MIT",
@@ -103,11 +103,11 @@
 		"node": ">=22.19.0 <26 || >=26.15.1"
 	},
 	"overrides": {
-		"@smithy/types": "4.21.0",
+		"@smithy/types": "4.22.0",
 		"miniflare": {
 			"sharp": "0.35.6",
 			"ws": "$ws"
 		},
-		"katex": "0.19.1"
+		"katex": "0.19.6"
 	}
 }

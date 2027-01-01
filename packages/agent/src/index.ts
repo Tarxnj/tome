@@ -166,6 +166,7 @@ export {
 
 export * from "./conversations/record-ids.ts";
 export {
+	expandPositionalPrompt,
 	parsePromptArguments,
 	previewPromptTemplate,
 	PromptTemplateError,

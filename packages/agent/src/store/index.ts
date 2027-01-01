@@ -29,6 +29,12 @@ export {
 	type ImportConversationStoreResult,
 } from "./archive.ts";
 export type {
+	AdmitOptions,
+	StateReadOptions,
+	StateWriteOptions,
+	StateUpdater,
+	StateMemo,
+	StateMemoResult,
 	AdmitResult,
 	AppendEntriesOptions,
 	ConversationStore,

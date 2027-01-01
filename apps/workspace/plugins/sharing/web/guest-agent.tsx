@@ -1,36 +1,15 @@
+import { SharedMessages } from "./discussion";
 import { useLabels } from "@/lib/language";
 import { MessageQueue } from "../../chat/web/message-queue";
 import { useFollowLatest } from "@/lib/use-follow-latest";
 import type { AgentRequest, GuestDiscussion } from "@tome/shared";
 import { useState, useRef } from "react";
 
-export function SharedMessages({ messages }: Pick<GuestDiscussion, "messages">) {
-	const t = useLabels();
-
-	return (
-		<>
-			{messages?.map((message) => (
-				<p key={message.id} className="mt-3 whitespace-pre-wrap break-words">
-					<strong className="block mb-1 text-xs text-muted-foreground">
-						{message.guest
-							? `${message.guest.name} ${t(message.guest.delivery === "steer" ? "· Steer" : "· Follow-up")}`
-							: message.role === "user"
-								? t("Owner")
-								: "Agent"}
-					</strong>
-					{message.content}
-				</p>
-			))}
-			{!messages?.length && <p>{t("No messages yet.")}</p>}
-		</>
-	);
-}
-
 function restoreDraft(draft: string, message: string) {
 	return draft.trim() === message ? draft : [draft, message].filter(Boolean).join("\n\n");
 }
 
-export function GuestAgent({
+export default function GuestAgent({
 	feed,
 	submit,
 	withdraw,

@@ -3,20 +3,42 @@ import type { ServerResponse } from "node:http";
 
 // Refresh the public offline page even if unpairing left the worker registered.
 const installShell = `if ("serviceWorker" in navigator) navigator.serviceWorker.register("/phone-worker.js",{updateViaCache:"none"}).then(reg=>reg.active?.postMessage("check-shell")).catch(()=>console.warn("Offline startup unavailable."));`;
-const scriptHash = createHash("sha256").update(installShell).digest("base64");
+const useLink = `
+	const pass = location.hash.slice(1);
+	history.replaceState(null, "", "/pair-device");
+	if (/^[A-Za-z0-9_-]{43}$/.test(pass)) {
+		const form = document.querySelector("form");
+		form.addEventListener("formdata", event => event.formData.set("token", pass));
+		form.hidden = false;
+		document.querySelector("[role=alert]").hidden = true;
+	}
+`;
 
 export function pairingPage(
 	res: ServerResponse,
-	state: "pair" | "retry" | "continue" | "owner-retry" = "pair",
+	state: "pair" | "retry" | "continue" | "owner-retry" | "link" | "link-retry" = "pair",
 	offerLogin = false,
 ): void {
-	res.writeHead(state === "retry" || state === "owner-retry" ? 401 : 200, {
+	const script = state === "link" ? useLink : state === "pair" ? installShell : "";
+	const scriptHash = createHash("sha256").update(script).digest("base64");
+	res.writeHead(state.endsWith("retry") ? 401 : 200, {
 		"content-type": "text/html; charset=utf-8",
 		"cache-control": "no-store",
 		"referrer-policy": "same-origin",
 		"content-security-policy": `default-src 'none'; manifest-src 'self'; img-src 'self'; form-action 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; script-src 'sha256-${scriptHash}'; worker-src 'self'`,
 	});
-	const form = `
+	const form =
+		state === "link" || state === "link-retry"
+			? `
+	<h1>Pair this device</h1>
+	<p role="alert">This link is missing, expired or already used. Create a new link in Settings → Devices on your computer.</p>
+	<form method="post" action="/pair" hidden>
+		<p>Continue only if you created this link on your computer. This device can use your chats and connected accounts, edit files and run tools.</p>
+		<label for="name">Device name</label>
+		<input id="name" name="name" maxlength="60" value="My phone" autocomplete="off" required>
+		<button>Pair this device</button>
+	</form>`
+			: `
 	<h1>Pair this phone</h1>
 	<p>On your computer, open <b>Settings → Devices</b> and select <b>Get pairing code</b>.</p>
 	${state === "retry" ? '<p role="alert">Check the digits. The code may have expired or already been used.</p>' : ""}
@@ -29,7 +51,7 @@ export function pairingPage(
 	</form>
 	<details${state === "retry" ? " open" : ""}>
 		<summary>Already entered a code?</summary>
-		<p>If your computer shows <b>Code accepted</b>, reopen tome in this browser. If this form returns, allow cookies for this site. On your computer, revoke the waiting device and get a new code.</p>
+		<p>If your computer shows <b>Waiting for device</b>, reopen tome in this browser. If this form returns, allow cookies for this site. On your computer, revoke the waiting device and get a new code.</p>
 	</details>
 	<small>Pair only your own phone. It can use your chats, edit files and run tools.</small>
 	${
@@ -68,5 +90,5 @@ export function pairingPage(
 	</style></head><body><main>
 	<header><img src="/tome-icon.png" width="38" height="38" alt="">tome</header>
 	${state === "continue" ? '<h1>Continue to tome</h1><p>Open your workspace or pair this phone with your computer.</p><a href="/">Open tome</a>' : form}
-	</main>${state === "pair" ? `<script>${installShell}</script>` : ""}</body></html>`);
+	</main>${script ? `<script>${script}</script>` : ""}</body></html>`);
 }

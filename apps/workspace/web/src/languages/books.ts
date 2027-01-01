@@ -65,6 +65,8 @@ export default {
 		view: "Inspect task",
 		possibleLoop: "Possible loop",
 		sameCheckpoint: "Steps {first} to {last} saved the same checkpoint. The task is still running.",
+		inspectSteps: "Inspect saved steps",
+		earlierSteps: "Earlier steps",
 		totalSteps: "Saved steps",
 		created: "Started",
 		lease: "Lease expires",

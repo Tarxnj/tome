@@ -61,8 +61,11 @@ it("recreates the branch, history, index and local edits independently without i
 		git(dir, "config", "diff.noprefix", "true");
 		git(dir, "config", "diff.context", "0");
 		git(dir, "config", "color.ui", "always");
-		const snapshot = await captureGit(dir);
-		expect(await captureGit(dir)).toEqual(snapshot);
+		const capture = await captureGit(dir);
+		expect(capture.staged).toEqual(["report"]);
+		expect(capture.unstaged).toEqual(["appendix", "report"]);
+		expect(await captureGit(dir)).toEqual(capture);
+		const snapshot = capture.project;
 		await restoreGit(target, snapshot);
 		for (const args of [
 			["rev-parse", "HEAD"],

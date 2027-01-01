@@ -337,6 +337,7 @@ it("browses private threads, places work once and continues a reviewed Git threa
 	const request = { id: chat.id, machine };
 	const old = await api({ action: "review", ...request });
 	expect(old.text.startsWith("User · Draft a report")).toBe(true);
+	expect(old).toMatchObject({ messages: 512, staged: [], unstaged: [] });
 	expect(old.attachments).toEqual([{ filename: "brief.txt", sizeBytes: 5 }]);
 	await writeFile(diskPath, "edits");
 	await api({ action: "move", ...request, digest: old.digest }, 409);
@@ -344,6 +345,7 @@ it("browses private threads, places work once and continues a reviewed Git threa
 	await writeFile(join(cwd, "plan.txt"), "v2");
 	await api({ action: "move", ...request, digest: old.digest }, 409);
 	const review = await api({ action: "review", ...request });
+	expect(review).toMatchObject({ messages: 512, staged: [], unstaged: ["plan.txt"] });
 	const move = { action: "move", ...request, digest: review.digest };
 	await expect(inbound("reply", { id: remote.id, content: "blocked" })).rejects.toThrow();
 	await api(move, 409);

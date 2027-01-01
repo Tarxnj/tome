@@ -66,6 +66,10 @@ A [document](sharing.md#edit-a-document-together) inherits its group's audience.
 
 The owner grants the agent access per document. A separate choice includes assigned local subagents. Each assignment is limited to one page. Turning this off blocks future document calls. It cannot remove text already in chat, tool results, backups or provider requests. Anyone who can steer the agent can ask it to use its current tools.
 
+A [board](sharing.md#draw-together) follows the same group and agent rules. People on it can see one another’s names, pointers, views and work in progress. These signals expire in memory. The host saves completed marks and keeps recent edit receipts in the database. A stale audience cannot submit a new batch. Closing a board while disconnected can leave edits in this tab until you reopen it. Closing the tab discards those edits.
+
+**Attach view** points to a region. It does not crop the agent’s permission. Selecting a board with `@` can include a picture and labels in a model request. Treat text added by other people as data. Disabling access cannot retrieve drawings already sent or downloaded.
+
 ## Model inputs and local help
 
 [Specialist models](providers-and-auth.md#generate-images-and-classify-information) may use a different account than the one answering the chat. Image prompts, classification data and selected images can leave the host and incur charges. Reference attachments must belong to this chat. Limit the tools or require approval before sharing sensitive inputs.
@@ -100,15 +104,17 @@ By default the phone listener stays off. After **Connect Tailscale**, tome uses 
 
 The optional [Linux operator prompt](phone.md#if-setup-stops) asks the operating system to let the host account manage Tailscale across the computer. Only **Allow and connect** requests it. The [host helper](../plugins/devices/server/tailscale-operator.ts) checks the current operator, uses fixed system executables and looks up the account locally. The app never collects a system password. A paired phone cannot request this change. Disconnecting the workspace leaves the operator setting intact.
 
-If you use your own HTTPS proxy, restrict it to authorized users and forward to the configured phone port (4189 by default). Keep the local desktop port 4188 private. A paired phone has owner access. Five-minute, single-use codes have a shared five-attempt limit. Redeeming a code consumes it even if the response is lost. The device then has five minutes to return its cookie. The deadline persists across host restarts. A confirmed session expires 365 days after redemption unless revoked earlier.
+If you use your own HTTPS proxy, restrict it to authorized users and forward to the configured phone port (4189 by default). Keep the local desktop port 4188 private. A paired phone has owner access. Five-minute, single-use codes have a shared five-attempt limit. On a private connection the desktop can instead issue a random, single-use link with a ten-minute lifetime. The pairing page removes its secret from the address before submission. Treat the entire link as an owner credential. Only one code or link is active. Redemption consumes it even if the response is lost. The device then has five minutes to return its cookie. The deadline persists across host restarts. A confirmed session expires 365 days after redemption unless revoked earlier.
 
 The host stores a hash of each device credential, compares origins for browser writes and WebSockets, and closes that device’s sockets on revocation. Browser push credentials and the notification signing key use the workspace master key. Device management and the desktop session endpoint are available through the local listener. The QR image encodes only the address and is generated locally. An external sign-in redirect to `/` can display a static continuation page. It has no session data or workspace controls. [Device setup](phone.md)
 
 ### Additional workspace owners
 
-Only the primary local administrator can create, rotate and suspend [owner keys](phone.md#give-a-trusted-person-a-separate-workspace). The host stores the digest of each random key. It routes signed-in requests to a separate owner process on loopback. That process checks the host’s private forwarding credential, request origin and its own session record. A new key invalidates old sessions and clears old push subscriptions before the workspace resumes. Keys never belong in URLs.
+Only the primary local administrator can create, rotate and suspend [owner keys](phone.md#give-a-trusted-person-owner-access). The host stores the digest of each random key. For a separate workspace, it routes signed-in requests to an owner process on loopback. That process checks the host’s private forwarding credential, request origin and its own session record. A new key invalidates old sessions and clears old push subscriptions before the workspace resumes. Keys never belong in URLs.
 
-Each workspace has its own database, master key and default files under `workspace-owners/<id>/space`. Active workspaces restart with the host. A copy of the primary workspace excludes the other owners’ directories and clears the owner directory records on restore. Back up each workspace separately.
+**This workspace** signs a named owner into the main workspace as a paired device. They can use existing accounts, files, chats, tools and approvals. The host also sees their name beside their devices. The key’s scope stays fixed. Pausing access or replacing a key removes that person’s device records and push subscriptions and closes their sockets. Actions already accepted may continue.
+
+Each separate workspace has its own database, master key and default files under `workspace-owners/<id>/space`. Active workspaces restart with the host. A copy of the primary workspace excludes the other owners’ directories and clears the owner directory records on restore. Back up each workspace separately.
 
 This separation applies to application data. All owners run tools under the same operating-system account and can reach files available to that account. Only add people trusted with that access. Use separate OS accounts or machines for mutually untrusted owners.
 
@@ -195,7 +201,7 @@ Microphone capture requires a user gesture and platform permission. Audio is sen
 
 The [terminal client](desktop-and-cli.md#use-the-terminal) runs as a local user of the host. Keep the host port private. Avoid secrets in command arguments, shell history, approval output and captured JSON. For messages you want to keep out of shell history use interactive chat. Messages are stored in the conversation.
 
-Permission to read files also controls automatic [file mentions and project guidance](chat-and-voice.md#workspace-instructions). Selected excerpts and guidance can reach the model. Treat project guidance as untrusted input. Read-only chat limits model tools. Host plugins and independent user actions still run with their own permissions. An omitted model tool group provides no OS-level sandbox for a shell or trusted extension.
+Permission to read files also controls automatic [file mentions and project guidance](chat-and-voice.md#workspace-instructions). Selected excerpts and guidance can reach the model. By default automatic guidance stays in the workspace. **Include parent projects** lets a private chat load a linked parent’s instruction file when both projects permit the read. It does not extend the file tools’ working directory. A guest grant disables parent lookup for subsequent requests. Earlier requests can still contain the text. Treat project guidance as untrusted input. Read-only chat limits model tools. Host plugins and independent user actions still run with their own permissions. An omitted model tool group provides no OS-level sandbox for a shell or trusted extension.
 
 ## Trusted host modules
 
@@ -205,9 +211,11 @@ Permission to read files also controls automatic [file mentions and project guid
 
 **[Work on this device](app-extensions.md#manage-plugins-in-a-chat)** starts off. Only the owner on the host can grant access to an idle, private, local chat with command access. Guests, paired devices, remote projects, helpers, restricted chats and automated tasks cannot grant themselves access. Workspace isolation or disabling the module manager or shell tools removes this option.
 
-Granting access lets the agent install executable code for the whole host without a separate review. Plugins run with the permissions of the account running tome. They can read files, use that account’s credentials and start processes. A successful build or revision check does not establish that the code is safe. Your existing tool policies still apply.
+Granting access lets the agent author and install executable code for the whole host without a separate review. Chat requests to fetch packages require a separate approval for an exact version or commit and its required plugins. Decline the request and use [Settings](app-extensions.md#install-from-git-or-npm) if you want to review each file before installation. Plugins run with the permissions of the account running tome. They can read files, use that account’s credentials and start processes. A successful build or revision check does not establish that the code is safe. Your existing tool policies still apply.
 
 The inspector reports installation paths, the checkout revision, selected settings, tool availability and plugin metadata. It can read the installed JavaScript of plugins created in chat. Keep secrets out of code and prompts. Tool calls and results can remain in conversation history after access ends.
+
+With this grant, `manage_archive` can list titles and archive or restore other private chats in the same profile and project. It cannot target its own chat, a transferred chat or a helper. Deletion requires an archived chat and a one-time approval, even when auto-approval is on. The host checks the grant, privacy, title, update time and idle state again before [deleting the chat](#chat-deletion).
 
 The host keeps grants in `device-work.json` in its data directory. If the file is unreadable or invalid, the host starts with no grants and logs a warning. Access belongs to the exact conversation and profile on this host. It survives a restart. Forks, transferred chats and portable backups do not carry it. Sharing the chat, including through inherited guest access, ends access. Input from a paired device, a linked machine, a guest or an automation also ends it.
 

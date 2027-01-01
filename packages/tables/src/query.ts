@@ -1,4 +1,4 @@
-import { compareDocumentValues as compare } from "@tome/agent/store/records";
+import { compareDocumentValues as compare, documentFilter } from "@tome/agent/store/records";
 import type { ConversationReadStore, ConversationStore, DocumentSelection, DocumentScalar } from "@tome/agent";
 import { compareRecordKeys } from "@tome/core/engine";
 import { createSnapshotView, type ResourceView, type ResourceViewOptions } from "@tome/kit/client";
@@ -102,44 +102,43 @@ function checkedDirection(direction: Direction): Direction {
 	if (direction !== "asc" && direction !== "desc") throw new TypeError("Invalid query ordering");
 	return direction;
 }
-function conditionTest(condition: Record<string, unknown>): (value: unknown) => boolean {
+type FieldFilter = DocumentSelection["filters"][number];
+function conditionTest(
+	field: string,
+	condition: Record<string, unknown>,
+): {
+	filter?: FieldFilter;
+	matches: (value: unknown) => boolean;
+} {
 	const { op } = condition;
+	const test = (filter: FieldFilter) => ({ filter, matches: documentFilter(filter) });
 	switch (op) {
 		case "eq":
 		case "ne":
-			if (!("value" in condition)) throw new TypeError("Expected a filter value");
-			return (value) => jsonEqual(value, condition.value) === (op === "eq");
 		case "in":
 		case "notIn": {
-			const { values } = condition;
-			if (!Array.isArray(values)) throw new TypeError("Expected filter values");
-			return (value) => values.some((item) => jsonEqual(item, value)) === (op === "in");
+			const single = op === "eq" || op === "ne";
+			const values = single ? [condition.value] : condition.values;
+			if (!Array.isArray(values) || (single && !("value" in condition)))
+				throw new TypeError("Expected filter values");
+			const negate = op === "ne" || op === "notIn";
+			if (values.every((item): item is QueryScalar => item === null || typeof item !== "object"))
+				return test({ field, values, ...(negate && { op: "notIn" }) });
+			return { matches: (value) => values.some((v) => jsonEqual(v, value)) !== negate };
 		}
 		case "isNull":
-			return (value) => value == null;
 		case "isNotNull":
-			return (value) => value != null;
+			return test({ field, op, values: [] });
 		case "contains":
 		case "startsWith":
-		case "endsWith": {
-			const { value: expected } = condition;
-			if (typeof expected !== "string") throw new TypeError("Expected a string filter value");
-			return (value) =>
-				typeof value === "string" && (op === "contains" ? value.includes(expected) : value[op](expected));
-		}
+		case "endsWith":
 		case "lt":
 		case "lte":
 		case "gt":
-		case "gte": {
-			const expected = scalar(condition.value);
-			if (typeof expected !== "string" && typeof expected !== "number")
+		case "gte":
+			if (typeof condition.value !== "number" && typeof condition.value !== "string")
 				throw new TypeError("Expected a comparable filter value");
-			return (value) => {
-				if (typeof value !== typeof expected) return false;
-				const order = compare(scalar(value), expected);
-				return op === "lt" ? order < 0 : op === "lte" ? order <= 0 : op === "gt" ? order > 0 : order >= 0;
-			};
-		}
+			return test({ field, op, values: [condition.value] });
 		default:
 			throw new TypeError("Invalid table filter operator");
 	}
@@ -175,26 +174,6 @@ function orderingFor<T>(select: Selector<T, QueryScalar> | SortField<T>, directi
 		? { field: select, select: (row) => scalar(fieldValue(row, select) ?? null), direction }
 		: { select, direction };
 }
-function fieldFilter(
-	field: string,
-	request: Record<string, unknown>,
-): DocumentSelection["filters"][number] | undefined {
-	const values =
-		request.op === "eq"
-			? [request.value]
-			: request.op === "in" && Array.isArray(request.values)
-				? request.values
-				: undefined;
-	if (
-		!values?.every(
-			(value): value is QueryScalar =>
-				value === null || typeof value === "boolean" || typeof value === "string" || typeof value === "number",
-		)
-	)
-		return undefined;
-	return { field, values };
-}
-
 function query<T>(fallback: Load<T>, ordering: readonly Ordering<T>[] = [], collection?: Collection<T>): TableQuery<T> {
 	async function load(execution: Execution, keys?: readonly string[]) {
 		if (keys && !keys.length) return [];
@@ -280,13 +259,14 @@ function query<T>(fallback: Load<T>, ordering: readonly Ordering<T>[] = [], coll
 		where(select: Selector<T, unknown> | string, input: unknown) {
 			const condition = copyJson(input);
 			if (!isRecord(condition)) throw new TypeError("Invalid table filter");
-			const matches = conditionTest(condition);
-			const filter = typeof select === "string" && collection ? fieldFilter(select, condition) : undefined;
+			const { matches, filter } = conditionTest(typeof select === "string" ? select : "", condition);
 			const choose = typeof select === "string" ? (row: TableRow<T>) => fieldValue(row, select) : select;
 			return query<T>(
 				async (execution) => (await load(execution)).filter((row) => matches(choose(row))),
 				ordering,
-				collection && filter ? { ...collection, filters: [...collection.filters, filter] } : undefined,
+				typeof select === "string" && collection && filter
+					? { ...collection, filters: [...collection.filters, filter] }
+					: undefined,
 			);
 		},
 		innerJoin: <Right, Key extends QueryScalar>(
@@ -306,17 +286,21 @@ function query<T>(fallback: Load<T>, ordering: readonly Ordering<T>[] = [], coll
 		async page(store, options) {
 			const directions = ordering.map((order) => order.direction);
 			const { limit, maxRows, after } = pageOptions(options, directions);
-			const [first] = ordering;
-			const nativeOrder =
-				first?.field && ordering.length === 1 ? { field: first.field, direction: first.direction } : undefined;
+			const fields = ordering.flatMap(({ field, direction }) => (field === undefined ? [] : [{ field, direction }]));
+			const [order, ...thenBy] = fields;
 			const direct =
-				(ordering.length === 0 || nativeOrder) && collection
+				fields.length === ordering.length && collection
 					? await collection.read(store, {
 							limit: Math.min(limit, maxRows) + 1,
 							filters: collection.filters,
-							...(nativeOrder && { order: nativeOrder }),
+							...(order && { order }),
+							...(thenBy.length > 0 && { thenBy }),
 							...(after && {
-								after: { key: after.key, ...(nativeOrder && { value: after.values[0] ?? null }) },
+								after: {
+									key: after.key,
+									...(order && { value: after.values[0] ?? null }),
+									...(thenBy.length > 0 && { thenValues: after.values.slice(1) }),
+								},
 							}),
 						})
 					: undefined;

@@ -92,11 +92,15 @@ Use `RequestCredentials` from `@tome/kit/auth/node` for a host token. Configure 
 
 For browser sign-in, `SignInAttempts` creates a random `state` for each pending account. Pass it to the authorization request in `start(id, prepare)`. Use `redeem(state, exchange)` once, then persist the resulting grant. Starting another sign-in for that account or calling `cancel(id)` invalidates an older attempt, even during exchange. Both callbacks receive an `AbortSignal` as the second argument. Pass it to discovery and token requests so cancellation also stops the network call. Unused attempts expire after ten minutes or on host restart. Call `close()` to cancel outstanding attempts and stop accepting new ones. [Browser sign-in example](../../examples/mcp-sign-in.ts)
 
-Create a `PairingCodes` instance with a SQLite database and a table name. Run `initialize()` once. Deliver the code from `issue()` to the owner. `redeem()` consumes a valid code and runs your device-registration callback in the same transaction. Keep the returned expiry for cancellation. A late cancellation must refer to the same code. For guests, `issueInvitation` creates a token and hash. Store the hash with the member and scope. `redeemInvitation` exchanges it for a session on first use. See the [access tests](test/access.test.ts).
+Create a `PairingCodes` instance with a SQLite database and a table name. Run `initialize()` once. Use `issue()` for an eight-digit code or `issue("token")` for a random 32-byte value encoded as base64url. Deliver it privately to the owner. Either choice replaces the previous pending value. `redeem()` consumes a valid code and runs your device-registration callback in the same transaction. Keep the returned expiry for cancellation. A late cancellation must refer to the same code. For guests, `issueInvitation` creates a token and hash. Store the hash with the member and scope. `redeemInvitation` exchanges it for a session on first use. See the [access tests](test/access.test.ts).
 
 Use `resourceGrants` from `@tome/kit/permissions` for stored grants. Check the current member, resource and action before every operation. `canGrantResource` checks a proposed edit against the current item. Omit the action list to allow every action or select 1 to 64 distinct action IDs.
 
 Use `rolePolicy` to validate role inheritance, `pluginRoles` for namespaced declarations and `resolveRoles` to evaluate current member and group assignments on a resource tree. Use `explainRoles` when the caller may see the matching grants and blocks as well as the resulting permissions.
+
+The default combines grants up to and including a private resource. For a host where the nearest member role replaces inherited grants, use `rolePolicy(definitions, { inheritance: "nearest" })`. A closer group may add access. Only groups granting access at the closest such level contribute. A role with no permissions clears its own group or, for a member, suppresses group contributions too.
+
+In this mode a host can name `priorityRoles`. These roles take precedence over ordinary assignments **even across private boundaries**. Leave the list empty unless a role should have that authority. Missing parents, cycles and explicit blocks on the evaluated path deny access in either mode. A permission limit always applies.
 
 To limit one member on one resource, pass `permissionLimit` on that request. For example, `permissionLimit: policy.permissions("viewer")` keeps only viewer permissions the member already has. An empty list removes all permissions. Omit the limit for the usual decision. Authorize actions with the resulting `permissions` list. The original roles and sources explain the grants, even when a limit applies.
 
@@ -216,6 +220,8 @@ export const { useResource, useRegistry } = bindReact(useSyncExternalStore);
 
 For the lifecycle hooks, install React 18 or later and its types, then call `const ui = bindReact(React)` once at module scope. `ui.createHostContext()` gives you a provider and a `useHost` hook. Use `useGranted` for protected values and enforce grants on the server. `useHeld` releases a handle even if it arrives after unmount or its first read fails. `useWatch` returns `unavailable` if the watch has already ended. `useSubscription` uses the callback from the last committed render. Include the account and resource identity in dependency lists. Store page drafts in the current account's `usePageState` source. `useMessages` follows a catalog and language source. Call `ui.refresh()` after replacing client code. The [browser fixture](test/fixtures/react-bindings.ts) exercises these hooks under Strict Mode.
 
+Use `memoryState(initial)` from `@tome/kit/state` when a store should suppress equivalent JSON values. For an immutable writer that signals a change by allocating a new value, use `memoryState(initial, { compare: "identity" })`. Reusing the same input object does not publish its mutations. Both modes give readers a frozen snapshot.
+
 Call `useResource(view)` inside a component. Use `useRegistry(registry)` for a registry with `subscribe` and a stable `snapshot()`. Keep each instance stable between renders. The [Notes component](../../apps/workspace/plugins/notes/web/notes.tsx) shares one view between listeners.
 
 A plain GET returns the resource. `?live=` asks for a snapshot. `?live=TOKEN` asks for changes from a previously returned token. The host sends a snapshot when the base is missing, belongs to another scope or would require a large patch. The default cache holds at most 32 bases and 4 MiB of serialized values. Call `publisher.clear(scope)` to evict one scope. The host checks access even when nothing changed. An empty patch keeps the existing snapshot and skips a render. A token grants no access.
@@ -223,6 +229,8 @@ A plain GET returns the resource. `?live=` asks for a snapshot. `?live=TOKEN` as
 Use `createPresence(schema)` from `@tome/kit/objects` for transient status or cursor positions. Choose a scope from the current authorized audience and a publisher key from the authenticated session. Call `publish(scope, key, value)` on refresh and `remove(scope, key)` on departure. `snapshot(scope)` omits expired entries. The defaults are six seconds, 32 entries per scope and 512 overall. Keep saved records in the backing store.
 
 For other protocols, import `diffJson` and `applyDelta` from `@tome/kit/delta`. Apply edits only to the matching base. A batch uses object keys, numeric array indexes and array splices. The original value stays intact if validation fails.
+
+Use `diffJson(before, after, { compact: true })` when both ends understand compact edits. A negative first path entry borrows that many components from the previous full path in the same batch. An `order` edit carries an offset and the positions of the old rows in their new order, relative to that offset. The writer checks complete rows before reusing them. A changed row still sends its edits. Built-in live clients request this format with `compactEdits=1` over HTTP or `compactEdits: true` on a reference read. Other clients keep the basic format.
 
 For a large read-only view, initialize with `const initial = applyDelta(source, [], { immutable: true })`. Apply subsequent batches with `applyDelta(initial, edits, { immutable: true })`, passing the last successful result as the base each time. The first call validates and detaches the data. Subsequent calls copy changed paths and preserve the identity of unchanged rows. An empty update returns the same snapshot. Live reads use these frozen snapshots internally. Omit the option for a fully detached, writable result.
 
@@ -262,7 +270,7 @@ Use [`@tome/kit/objects`](docs/live-application.md#connect-a-second-process) to 
 
 Use [fields, keyed items, queries and events](docs/live-application.md#observe-part-of-an-object) for independent subscriptions. A provider can [serve ordered queries](docs/live-application.md#serve-an-ordered-query) and individual rows from one in-memory index. [Member permissions](docs/live-application.md#limit-access-before-sending-data) filter values at the host.
 
-Use an object channel for [binary methods](docs/live-application.md#send-bytes-and-connect-different-versions). A [contract history](docs/live-application.md#record-contract-changes) can map earlier clients through additions and renames. You can [route calls to registered hosts](docs/live-application.md#route-to-a-machine) and restore mounted subscriptions after a temporary pause.
+Use an object channel for [binary methods](docs/live-application.md#send-bytes-and-connect-different-versions). HTTP readers and writers send their contract version. Both HTTP adapters accept a `defaultVersion` for older clients. A [contract history](docs/live-application.md#record-contract-changes) can map earlier clients through additions and renames. You can [route calls to registered hosts](docs/live-application.md#route-to-a-machine) and restore mounted subscriptions after a temporary pause.
 
 For related views backed by the same SQLite database, [read them together](docs/live-application.md#read-two-related-views-together) with `readSqliteObjects`. Each provider applies its own access rules.
 
@@ -288,6 +296,25 @@ label("Open {file}", { file: "notes.md" }); // Ouvrir notes.md
 Keep the same placeholder names in each translation. If the names differ, construction fails before the first render.
 
 `createTranslator` from `@tome/kit/messages` takes a base language, a message catalog, optional translations and the user's preferred locales. Call `text(key, values)` for substitutions or plurals. Missing translations use a matching language or the base message. See [catalog examples](test/messages.test.ts).
+
+For wording that depends on the value, call `formatMessage` in a trusted module. Its first argument declares the placeholders, including a numeric `count` in plural messages. Use the supplied number formatter and plural rules. The function runs only on the device displaying the text.
+
+```ts
+import { createTranslator, formatMessage } from "@tome/kit/messages";
+
+const files = createTranslator({
+	language: "en",
+	messages: {
+		saved: formatMessage({ other: "{count} files saved" }, ({ count }, { number, plural }) => {
+			if (count === 0) return "Nothing to save";
+			return plural.select(count) === "one" ? "One file saved" : `${number.format(count)} files saved`;
+		}),
+	},
+});
+files.text("saved", { count: 3 });
+```
+
+A receiving catalog can supply plain text, plural forms or its own local function with matching placeholders. Keep catalog files for translation checks literal. Send only message references between devices.
 
 ### Contribute messages from another module
 
@@ -316,6 +343,8 @@ unregister();
 Register the source first. Unknown keys, changed placeholders, duplicate sources and collisions fail before registration. Set `override: true` to replace a translation deliberately. Removing that registration restores the previous text. `subscribe` reports changes and `snapshot()` gives the current revision. Detach listeners when the view closes. Use `readMessageReference` to validate saved or incoming data. `inspectTranslations(source, translated, reviewed)` reports missing, unused and mismatched entries. Pass a previous `{ source, translated }` pair to flag translations unchanged since the source changed.
 
 Import `matchLocale` from `@tome/kit/web` to select a catalog by language and script. Use `language` for the catalog, `locale` for regional formatting and `direction` for layout. A device requesting `zh-TW` matches `zh-Hant`. For `de-CH-1996`, the client tries the Swiss catalog `de-CH` before `de`. Code blocks can keep a separate reading direction.
+
+Pass `{ allowBaseLanguage: true }` as the third argument to `matchLocale` or `preferredLanguage` to try an unqualified language if the requested script is unavailable. For example, `ar-Latn` can select `ar`. Dates, numbers and reading direction then follow Arabic. An explicitly different script such as `az-Latn` never substitutes for `az-Arab`. The same option is available in a translation catalog and in `startWebApplication`.
 
 ## Run a terminal interface
 
@@ -361,7 +390,11 @@ Before running a named action or sending text, the launcher starts on **Cancel**
 
 ### Bind a live screen
 
-For live screens, use `TerminalScope.bind` to read several stores and `scope.draft` for optimistic changes. The writer should resolve after the canonical state updates. On rejection, the draft shows the latest committed value and the error. Closing the terminal releases its subscriptions. Closing the scope also stops the bound terminal, aborts pending command signals and restores input. When calling a bound screen directly, pass a signal to each read and command. If the caller cancels and the scope closes, a running command or draft write receives the first cancellation reason. The callback must check its signal before committing an edit. A closed screen refuses new requests. Use one scope per account.
+Use `TerminalScope.bind` to follow stores and registries. Pass a store with `getSnapshot` or a registry with `snapshot` to the renderer’s `read` function. Both must supply `subscribe`. Screens in the same scope share a subscription. A screen releases its interest when it stops reading a source. If a subscription immediately triggers another render, only the newest render keeps its watches. A direct `scope.read(source)` keeps the subscription until you close the scope.
+
+Create a held object with `createHeldView` or follow a native watch with `createWatchView` from `@tome/kit/client`. Create the view once and use `read(view)` inside the renderer. The last screen to leave the view releases the resource. For messages, read the language store and pass its value to `createTranslator`. Use `scope.listen` for events that should trigger a redraw.
+
+Use `scope.draft` for optimistic changes. The writer should resolve after the canonical state updates. On rejection, the draft shows the latest committed value and the error. Closing the terminal releases its subscriptions. Closing the scope also stops the bound terminal, aborts pending command signals and restores input. When calling a bound screen directly, pass a signal to each read and command. If the caller cancels and the scope closes, a running command or draft write receives the first cancellation reason. The callback must check its signal before committing an edit. A closed screen refuses new requests. Use one scope per account.
 
 An `overlay` takes focus and leaves the main draft intact. Enable `mouse` for wheel scrolling and picker clicks. Set `mode` to `"plain"` for one snapshot without terminal controls. You can send that snapshot to any writable stream. The layout defaults to 80 columns and 24 rows when the stream has no dimensions.
 
@@ -385,7 +418,7 @@ console.log(renderTerminalContent([report], 48).join("\n"));
 
 For exclusive ownership of a private data directory, call `tryProcessLock(absolutePath)` from `@tome/kit/sqlite/node`. Choose a dedicated lock file. An active writer returns `undefined`. A filesystem error throws. Keep the handle until shutdown, then call `release()`. Never unlink a live lock. Use `processLockHeld(path)` only to report status. Another process can acquire the lock immediately after that check.
 
-- For a job that needs one saved request and result, use [`openJobs`](docs/live-application.md#commit-the-request-and-its-result). A worker can accept input and publish progress. A lost lease requires an explicit retry. Use `get` and `list` to inspect an existing queue on a read-only connection.
+- For a job that needs one saved request and result, use [`openJobs`](docs/live-application.md#commit-the-request-and-its-result). A worker can accept input and publish progress. [Review interruptions](docs/live-application.md#recover-interrupted-work) by default or opt into cancellation or bounded retries. Use `get`, `list` and `versions` on a read-only connection. [Upgrade a queue](docs/live-application.md#upgrade-a-job-contract) before processing work from an older version.
 - For a workflow with durable waits or per-step recovery, choose a [workflow engine](../../docs/engines.md).
 - For live session processes, use `SessionPool` from `@tome/kit/workers`. Call `inspect(signal)` for capacity, queue state, and active worker details. The optional worker inspector returns the process ID, resident and heap bytes, CPU time, and uptime. A timeout omits the sample and preserves the worker row.
 
@@ -454,7 +487,9 @@ try {
 }
 ```
 
-For static data use `labels.item(id, value)`. A reader can supply `adapters` keyed by producer version. Each adapter converts the old value before parsing. Unrecognized versions fail the read. Call functions through the [item's invoke method](test/contribution-registries.test.ts) so replacement waits for the call. A retired handle refuses new invocations. Use the JSON catalog for data sent across processes.
+For static data use `labels.item(id, value)`. Items appear in ascending order, with zero as the default. Equal entries follow plugin name and then their original order in the plugin, regardless of when the services start. Pass an integer as the third argument's `order` field to `item`, `source` or `computed`. For example, `labels.item("open", "Open", { order: -1 })` places Open before every default entry.
+
+A reader can supply `adapters` keyed by producer version. Each adapter converts the old value before parsing. Unrecognized versions fail the read. Call functions through the [item's invoke method](test/contribution-registries.test.ts) so replacement waits for the call. A retired handle refuses new invocations. Use the JSON catalog for data sent across processes.
 
 Use `host.registryReport(labels, { consumer: "menu" })` when independent contributions can fail separately. Read `items` and `diagnostics` from the same snapshot. A diagnostic identifies the plugin, service revision, entry ID, consumer, registry and both contract versions. Its kind distinguishes a failed source, an unsupported version and a failed conversion. Diagnostics omit the value and exception text. The next successful read clears the diagnostic. Keep the reader to reuse successful conversions on unchanged inputs.
 
@@ -466,9 +501,13 @@ The host reads each new source before publication. A failing source, a duplicate
 
 Return `http.routes` from `start`. Each route specifies an ID, HTTP method, path, access and handler. Start paths with `/` and name parameters with `:name`. The router indexes literal and parameter segments at mount time. It rejects overlapping routes for the same method and lists allowed methods in registration order. Use `host.http({ origin, authenticate })` to get a Web Request handler. Configure the expected destination origin independently of incoming headers. Return a principal from `authenticate` after checking the session, or `undefined` to deny access. Only authenticated routes receive a principal. The host and service can each supply `before` and `authenticated` middleware. Route middleware runs last. Set cross-origin permissions per route, including whether to accept credentials. See [request and middleware examples](test/plugin-http.test.ts).
 
+Use a final `/*` to receive the decoded remaining path as `params["*"]`. For example, `/docs/*` matches both `/docs` and `/docs/guide/setup`. The first value is an empty string and the second is `guide/setup`. To combine `/docs/recent`, `/docs/:name` and `/docs/*` in the same service, set `http.preferLiteral` to true. At each segment, an exact match wins over a parameter, which wins over the remaining path. Identical patterns and overlapping routes from different services still fail before publication.
+
+An HTTP service can offer `http.shared` with `before`, `authenticated` and `responseHeaders` callbacks. Only list services trusted with every matched request and principal in the host’s `middlewarePlugins` option. Each phase runs the host wrappers first, then the named shared wrappers in order, then the route owner’s wrappers. A missing required service returns 503 without running the route. A live update keeps the original services alive through their last header callback. See the [shared middleware tests](test/plugin-middleware.test.ts).
+
 Each wrapper can call `next()` once. Both plugin routes and [Fetch applications](test/fetch-application.test.ts) wait for a handler that the wrapper started. If the wrapper replaces the reply, the dispatcher cancels the unused body. A `HEAD` response keeps the status and headers and omits the body.
 
-An authentication plugin can return `http: { routes: [], authenticate }` from `start`. The host chooses which plugins can see each request. For a nonempty user ID, define `const userId = Type.String({ minLength: 1 })` with TypeBox and pass `authenticate: (request, use) => use(userId, "session", "keys")`. The host tries the active `session` provider, then `keys` if the first provider is absent or returns `undefined`. The host checks each returned identity against the supplied schema. A malformed identity denies access without trying another provider. A thrown error also stops the chain. The host can also verify credentials itself without calling `use`.
+An authentication plugin can return `http: { routes: [], authenticate }` from `start`. The host chooses which plugins can see each request. For a nonempty user ID, define `const userId = Type.String({ minLength: 1 })` with TypeBox and pass `authenticate: (request, use) => use(userId, "session", "keys")`. The host tries the active `session` provider, then `keys` if the first provider is absent or returns `undefined`. The host checks each returned identity against the supplied schema. A malformed identity denies access without trying another provider. A thrown error stops the chain by default. For independent identity providers, the host may supply `retryAuthentication(plugin, cause)`. Return true only for an outage that allows the next provider to try. An explicit HTTP denial, an aborted request or a malformed principal still stops the chain. The host can also verify credentials itself without calling `use`.
 
 Return a set of headers from `http.responseHeaders(call, status)` to annotate this service's HTTP replies. The host's `responseHeaders(request, status)` runs last, including on failures and preflight. Header hooks cannot set the content length, change the connection or widen a route's cross-origin policy. If the client cancels while the host prepares the headers, the handler discards the response body and rejects with the request’s abort reason.
 
@@ -503,6 +542,10 @@ export function reviewNotes(dataDir: string, repository: string) {
 
 Pass `review.stage` and `review.revision` to `read` to show the executable. Keep the two values together. Moving the review to a different stage invalidates both reading and accepting it. After explicit review, call `accept(stage, revision)` to verify the files again and save an offer. Pass the returned path to `ModuleSource` and require `review.moduleRevision` during [activation](#update-and-recover). Staging and accepting an offer do not import the code. Your application decides when it can run. Plugins have the privileges of the importing process.
 
+For [plugin dependencies](../../apps/workspace/docs/app-extensions.md#install-from-git-or-npm), use `stageGroup(target, { signal, installed })`. The optional `installed(id, name)` returns the enabled package version when the source and exported plugin match. The returned reviews put missing dependencies first and the requested plugin last. Read and show every executable. Use `discardGroup(reviews)` when the review ends without acceptance. It tries every removal and warns on a cleanup failure so the caller can still report the original problem. Check that the active versions and the owner's permission still match the review before the change.
+
+With the host's exclusive lock, call `acceptGroup(reviews, publish)` with the complete ordered set. During the synchronous `publish(offers)` callback, save the new selections through `RevisionStore` in the same data directory. A throw restores the old offer and selection files. On startup call `clearPending()` before `list()` to recover an interrupted publication. Use `discard` for every stage in a cancelled review. The host owns authorization, service lifetime and dependency checks for future changes. File recovery cannot undo external effects of imported code.
+
 If you prepare a package yourself, `new ModuleSource(entry, { root })` bundles the complete import graph, including an `.mjs` entry. Every bundled input must be inside `root`. A standalone `.mjs` without `root` is treated as a prebuilt file. Check `source.bundled` to see whether installation requires a reviewed build.
 
 If a package uses your host API, give `ModulePackages` the exact static ES imports your application provides. Map each name to an absolute file path. The review shows the import name and includes the rest of the package code. Set up the same mapping in each worker. For a trusted revision whose bytes you verified, load its entry with the regular Node module cache.
@@ -518,7 +561,7 @@ export function loadApproved(dataDir: string, apiFile: string, verifiedFile: str
 }
 ```
 
-Use `list()` to recover accepted offers, `discard(stage)` to cancel a review and `forget(id)` after removing an installed package. By default, `list()` rejects a damaged offer. A host that verifies the installed copy independently can pass `list((id, name, cause) => …)` to report and skip damaged package files. An invalid catalog record still stops loading. Use `clearPending()` only with an exclusive lock during startup. Staging requires Git for repositories, npm and esbuild. Each package tree is limited to 128 MiB, 20,000 files and 4,000 dependencies. The resulting module may contain up to 8 MiB. [Offline tests](test/module-packages.test.ts) use a local registry and repository.
+After verifying the staged code with `read`, use `matchesOffer(review)` to check that the saved offer has the same source, dependency lock and verified files. Also check that the selected module is enabled and running that revision before skipping an update. Use `list()` to recover accepted offers, `discard(stage)` to cancel a review and `forget(id)` after removing an installed package. By default, `list()` rejects a damaged offer. A host that verifies the installed copy independently can pass `list((id, name, cause) => …)` to report and skip damaged package files. An invalid catalog record still stops loading. Use `clearPending()` only with an exclusive lock during startup. Staging requires Git for repositories, npm and esbuild. Each package tree is limited to 128 MiB, 20,000 files and 4,000 dependencies. The resulting module may contain up to 8 MiB. [Offline tests](test/module-packages.test.ts) use a local registry and repository.
 
 ## Watch trusted local modules
 
@@ -563,7 +606,7 @@ Read `host.plugins` for the configured definitions, even before startup. Read `h
 
 To replace an agent contribution and its service together, a `PluginHost` subclass must implement `coordinateReload(context, changes, publish)`. Each change includes the previous definition, next plugin and its new revision. Validate the contributions and call `publish()` once inside the registry switch before it becomes visible. Return without publishing or throw before publication to reject the change. An expired callback cannot publish later. Use `track(name, revision, run)` for tool calls tied to a service. It refuses new calls against an old revision and waits for active calls before cleanup. A host without this coordination can reload services that have no agent contribution.
 
-`RevisionStore` stores files by content hash and publishes the selected revision through an atomic rename. Supply the SHA-256 digest of a stable source identity as the module ID. Serialize changes for each ID. Keep the mutable selection returned by `read` and pass it to `publish` for the next decision. The store updates the selection’s `history` with the last 50 numbered decisions. If the write fails, the previous history remains intact. Verify a staged file with `isStaged` before loading it. Use `stagedRevision(path)` for the same check when the loader also needs the verified module ID and revision. A failed decision includes a `failure` stage of `source`, `stale`, `validation`, `activation` or `save`. Older records can omit that field. When using `applyModule`, preparation can attach a service or version to the candidate. The host checks the staged revision and enabled state before activation and checks both again with the file contents at publication. A digest detects changed content. You must decide which code to trust.
+`RevisionStore` stores files by content hash and publishes the selected revision through an atomic rename. Supply the SHA-256 digest of a stable source identity as the module ID. Serialize changes for each ID. Keep the mutable selection returned by `read` and pass it to `publish` for the next decision. The store updates the selection’s `history` with the last 50 numbered decisions. If the write fails, the previous history remains intact. Verify a staged file with `isStaged` before loading it. Use `stagedRevision(path)` for the same check when the loader also needs the verified module ID and revision. A failed decision includes a `failure` stage of `source`, `stale`, `validation`, `activation` or `save`. Older records can omit that field. When using `applyModule`, preparation can attach a service, version or reviewed package requirements (`release`) to the candidate. Updating the code clears the previous release metadata. Rolling back restores the requirements saved with the earlier revision. The host checks the staged revision and enabled state before activation and checks both again with the file contents at publication. A digest detects changed content. You must decide which code to trust.
 
 `SessionPool.changeModules` captures the input file list once and stages the same selection across participating workers. For an empty pool and a versioned bundle, the host can supply `checkIdleModules(files, contract)` to verify the candidate before saving. A rejection keeps the previous selection. If the save fails, the pool rolls back staged code. If activation fails after the save, the pool retires the affected worker. Workers that exit during the update receive no further commands. A replacement loads the saved selection. Await `pool.close()` before releasing the session store so any exit callbacks already running can finish.
 

@@ -6,6 +6,10 @@ import { type Directory, request } from "./machine-network";
 import { api } from "@/lib/workspace-api";
 import { Button } from "@/components/ui/primitives";
 
+function fileLabel(name: string) {
+	return JSON.stringify(name).slice(1, -1);
+}
+
 export function MoveThread({
 	destination,
 	pending,
@@ -29,9 +33,10 @@ export function MoveThread({
 		enabled: expanded && !channel,
 		gcTime: 0,
 	});
+	const moving = new Set(pending?.map(({ id }) => id));
 	const choices = channels.data?.filter(
 		(c) =>
-			c.startedBy === "user" && !c.busy && !c.waitingApproval && !c.movedTo && !pending?.some((p) => p.id === c.id),
+			c.startedBy === "user" && !c.busy && !c.waitingApproval && !c.movedTo && !c.movePending && !moving.has(c.id),
 	);
 	const id = channel ?? (choices?.some((c) => c.id === selected) ? selected : "");
 	const review = useMutation({ mutationFn: () => request(MachineReviewSchema, { action: "review", id, machine }) });
@@ -64,7 +69,7 @@ export function MoveThread({
 			</p>
 			{!channel && (
 				<select
-					aria-label={t("Local conversation")}
+					aria-label={t("Chat to move")}
 					className="w-full rounded-lg border border-border bg-background p-2"
 					value={id}
 					disabled={review.isPending || move.isPending}
@@ -93,14 +98,23 @@ export function MoveThread({
 							{ count: info.files.length },
 						)}
 					</p>
-					<pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-lg bg-muted p-3 text-xs">
-						{info.attachments?.map(
-							(file) =>
-								t("Upload: {file} ({bytes} bytes)", { file: file.filename, bytes: String(file.sizeBytes) }) +
-								"\n",
-						)}
-						{info.files.join("\n")}
-						{"\n"}
+					<p className="text-xs text-muted-foreground">
+						{t("The destination uses its own credentials, model and permissions.")}
+					</p>
+					<p className="font-medium">{t("Messages: {count}", { count: info.messages })}</p>
+					<pre dir="auto" className="max-h-48 overflow-auto whitespace-pre-wrap rounded-lg bg-muted p-3 text-xs">
+						{[
+							...info.staged.map((name) => t("Staged: {file}", { file: fileLabel(name) })),
+							...info.unstaged.map((name) => t("Unstaged: {file}", { file: fileLabel(name) })),
+							...info.files.map((name) => t("New file: {file}", { file: fileLabel(name) })),
+							...info.attachments.map((file) =>
+								t("Upload: {file} ({bytes} bytes)", {
+									file: fileLabel(file.filename),
+									bytes: String(file.sizeBytes),
+								}),
+							),
+							"",
+						].join("\n")}
 						{info.text}
 					</pre>
 					<Button disabled={move.isPending} onClick={() => move.mutate(info.digest)}>

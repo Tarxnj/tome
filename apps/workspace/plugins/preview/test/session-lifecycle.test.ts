@@ -12,7 +12,7 @@ import { EventHub } from "../../../src/http/websocket-events.js";
 import { startServer, waitFor } from "../../../test/host/fixtures/test-server.js";
 import * as browser from "../../computer/server/chromium-page.js";
 import { ChromiumDevTools } from "../../computer/server/chromium-devtools.js";
-import * as execution from "../../execution/server/routes.js";
+import { portForwards } from "../../execution/server/port-forwards.js";
 import { appPreviews } from "../server/app-preview.js";
 import * as assets from "../server/preview-assets.js";
 import * as dev from "../server/dev-server.js";
@@ -98,8 +98,8 @@ it.each(["reload", "frame", "midframe"])(
 			await once(listener, "listening");
 			const address = listener.address();
 			if (!address || typeof address === "string") throw Error("Missing preview address");
-			const info = { machine, remote: 3000, name: "Demo", close: vi.fn() };
-			const forward = vi.spyOn(execution, "forwardForPreview").mockReturnValue(info);
+			const info = { machine, port: address.port, remote: 3000, name: "Demo", close: vi.fn() };
+			const forward = vi.spyOn(expectPresent(portForwards(db)), "get").mockReturnValue(info);
 			expect((await act({ action: "forward", port: address.port })).status).toBe(200);
 			if (action === "midframe") {
 				const send = ChromiumDevTools.prototype.send;

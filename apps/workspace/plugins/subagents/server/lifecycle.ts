@@ -1,4 +1,4 @@
-import { assignDocument } from "../../notes/server/document-tools.js";
+import { assignDocument } from "../../notes/server/agent-notes.js";
 import { checkout, type Checkout } from "../../git/server/checkout.js";
 import { isRecord } from "@tome/kit/json";
 import {
@@ -272,9 +272,10 @@ export class SubagentRuns {
 			task = `Recent conversation for context:\n${recent}\n\nAssignment:\n${task}`;
 		}
 		if (assignedDocument) {
-			if (!restrictTools(available, limit).includes("read_document"))
-				throw new Error("Include read_document to use the assigned page.");
-			task += `\nUse read_document for the assigned page (${assignedDocument.id}). Only that document is shared with this helper.`;
+			const reader = assignedDocument.kind === "board" ? "read_board" : "read_document";
+			if (!restrictTools(available, limit).includes(reader))
+				throw new Error(`Include ${reader} to use the assigned page.`);
+			task += `\nUse ${reader} for the assigned page (${assignedDocument.id}). Only that document is shared with this helper.`;
 		}
 		const required = input.workspace === "isolated";
 		const local =

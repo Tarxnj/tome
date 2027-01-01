@@ -12,7 +12,7 @@ The tome workspace is a local-first agent application built with the [tome frame
 
 tome starts with one profile. [Add a profile](docs/desktop.md#switch-profiles) to keep another set of chats, instructions and tools. A conversation holds the messages. A task is the work being done. The agent can review two invoices itself or start a child task and delegate one to a subagent. A subagent’s thread stays available after the task finishes. [First-use guide and glossary](docs/README.md)
 
-Start a conversation on Home. Choose a folder only when you need one. The same conversation can hold a budget, a website preview or a code change. Choose **tome → [Agent settings](docs/desktop.md#configure-tome)** to edit your defaults. Open **Projects** to return to a folder and its conversations. Use `/agent` and `/projects` from chat. A desktop or phone connects to the same running host.
+Start a conversation on Home. For a first run, try the [guided session](docs/desktop.md#try-a-guided-session). Choose a folder only when you need one. The same conversation can hold a budget, a website preview or a code change. Choose **tome → [Agent settings](docs/desktop.md#configure-tome)** to edit your defaults. Open **Projects** to return to a folder and its conversations. Use `/agent` and `/projects` from chat. Paired devices use the same running host. Choose **Archive thread** to put a chat away on all of them. **Restore thread** or a new message brings it back.
 
 In a private chat on the host, choose **This computer → [Work on this device](docs/app-extensions.md#manage-plugins-in-a-chat) → Allow access**. That chat can inspect the running installation and apply plugins with your account’s permissions. You can revoke access in the same place.
 
@@ -34,7 +34,7 @@ Home puts pending decisions and active work first. Collapse the sidebar to see u
 
 [Follow work in the conversation](docs/chat-and-voice.md#follow-a-tool-call). Inspect a read, watch a proposed edit and follow command output. Open **Changes** to review saved edits.
 
-[Arrange panels](docs/ui-extensions.md#move-a-panel-or-group) around a file or [edit a live document](docs/sharing.md#edit-a-document-together) beside a chat. For access away from home, use [encrypted relay enrollment](docs/relay.md#managed-enrollment-with-host-tls). A managed host can [run in the background](docs/desktop-and-cli.md#run-the-host-in-the-background). See [signed updates](docs/desktop-and-cli.md#signed-desktop-updates) for packaged desktop releases and [extension sharing](docs/sharing.md#share-extension-content) for guest access.
+[Arrange panels](docs/ui-extensions.md#move-a-panel-or-group) around a file, [edit a live document](docs/sharing.md#edit-a-document-together) or [sketch on a shared board](docs/sharing.md#draw-together) beside a chat. For access away from home, use [encrypted relay enrollment](docs/relay.md#managed-enrollment-with-host-tls). A managed host can [run in the background](docs/desktop-and-cli.md#run-the-host-in-the-background). See [signed updates](docs/desktop-and-cli.md#signed-desktop-updates) for packaged desktop releases and [extension sharing](docs/sharing.md#share-extension-content) for guest access.
 
 Choose the [workspace panel side](docs/ui-extensions.md#arrange-the-workspace) in **Settings → Layout**. Open a file beside the chat, switch to **Changes** to inspect an edit or **Activity** to follow execution. A request under **Needs you** waits for your decision. On a phone, the workspace fills the screen.
 

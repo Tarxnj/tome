@@ -19,6 +19,9 @@ it("inspects a real blocked approval and removes its tasks after it resumes", as
 	for (const filter of [
 		"after=not-an-id",
 		"waitFrom=8",
+		"stepBefore=42",
+		"focus=1234567890123456&stepBefore=0",
+		"focus=1234567890123456&stepBefore=1&waitFrom=2",
 		"focus=1234567890123456&waitFrom=-1",
 		"focus=1234567890123456&waitFrom=1.5",
 		"focus=1234567890123456&related=1234567890123456",
@@ -57,6 +60,14 @@ it("inspects a real blocked approval and removes its tasks after it resumes", as
 		expect(JSON.stringify(report)).not.toContain(live.token);
 		expect(JSON.stringify(report)).not.toContain(approval.runId);
 	});
+	const sample = readSchema(PendingWorkSchema, await (await call(endpoint)).json());
+	const current = sample.tasks.find((task) => task.steps > 0);
+	expect(current).toBeDefined();
+	expect(current?.journal).toBeUndefined();
+	const focused = readSchema(PendingWorkSchema, await (await call(`${endpoint}?focus=${current?.id}`)).json());
+	expect(focused.tasks[0]?.journal?.entries.length).toBeGreaterThan(0);
+	expect(focused.tasks[0]?.journal?.entries[0]?.id).toBe(current?.lastStep);
+	expect(JSON.stringify(focused)).not.toMatch(/private-|privately|write|approval\.response/);
 	await live.runtime.decideApproval(approval.id, "deny");
 	await expect.poll(async () => (await (await call(endpoint)).json()).tasks).toEqual([]);
 });
@@ -267,6 +278,10 @@ it.each(privateFolders ? ["shared", "private"] : ["shared"])(
 				(worker: { id: number }) => worker.id,
 			);
 		expect(await workers()).toEqual([active.runtimeConversationId]);
+		const versions = async (version: number) =>
+			(await (await call(`/api/diagnostics/workers?objectVersion=${version}`)).json()).pool.workers[0].sample;
+		expect(await versions(1)).not.toHaveProperty("node");
+		expect(await versions(2)).toMatchObject({ node: process.version, heapTotal: expect.any(Number) });
 		for (let index = 0; index < 4; index++) expect((await call(endpoint)).status).toBe(200);
 		expect(await workers()).toEqual([active.runtimeConversationId]);
 		expect(await workers()).not.toContain(idle.runtimeConversationId);

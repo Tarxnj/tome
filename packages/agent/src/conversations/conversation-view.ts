@@ -170,12 +170,21 @@ export type ConversationViewOptions = {
 	readonly limit?: number;
 	/** Start a tail view at this size and trim back to it after overflow. Defaults to limit. */
 	readonly retain?: number;
-	/** Start after this entry ID. On overflow, deliver the first unread page before switching to the tail. */
-	readonly after?: EntryId;
 	readonly namespaces?: readonly string[];
 	/** Cross-process storage revision poll interval in milliseconds; set 0 to disable polling. */
 	readonly pollIntervalMs?: number;
-};
+} & (
+	| {
+			/** Continue after this ID. Show the first unread page before following the tail on overflow. */
+			readonly after?: EntryId;
+			readonly startAt?: never;
+	  }
+	| {
+			/** Include this ID on attachment if it fits the window. Later appends always follow the visible tail. */
+			readonly startAt: EntryId;
+			readonly after?: never;
+	  }
+);
 
 /** Retains the newest process-local progress so a client can attach during a tool. */
 export class ConversationLiveProjection {
@@ -297,21 +306,29 @@ export class ConversationViewSource {
 		this.#onError = onError;
 		this.#checkPosition = checkPosition;
 	}
+	#notifyIfEmpty(): void {
+		if (this.#attachments.size === 0) this.#onEmpty();
+	}
+
 	async watch(
 		options: ConversationViewOptions = {},
 		context: Context = BACKGROUND_CONTEXT,
 	): Promise<NativeWatchHandle<ConversationView>> {
 		const pollIntervalMs = options.pollIntervalMs ?? 200;
 		if (pollIntervalMs !== 0 && !isTimerInterval(pollIntervalMs)) {
-			if (this.#attachments.size === 0) this.#onEmpty();
+			this.#notifyIfEmpty();
 			throw new RangeError(`Invalid view pollIntervalMs: ${pollIntervalMs}`);
 		}
-		const retain = options.retain;
+		const { startAt, retain } = options;
+		if (startAt !== undefined && (options.after !== undefined || !Number.isSafeInteger(startAt) || startAt < 1)) {
+			this.#notifyIfEmpty();
+			throw new RangeError("Use a positive startAt entry ID without an after cursor");
+		}
 		if (
 			retain !== undefined &&
 			(!Number.isSafeInteger(retain) || retain < 1 || retain > (options.limit ?? DEFAULT_VIEW_LIMIT))
 		) {
-			if (this.#attachments.size === 0) this.#onEmpty();
+			this.#notifyIfEmpty();
 			throw new RangeError("View retain must be a positive integer no greater than limit");
 		}
 		const snapshotOptions: ConversationViewOptions = {
@@ -321,10 +338,11 @@ export class ConversationViewSource {
 		};
 		const { after: reconnectAfter, ...tailOptions } = snapshotOptions;
 		let followTail = reconnectAfter === undefined;
-		let tailBoundary: number | undefined;
+		const tailSize = retain ?? (startAt === undefined ? undefined : (options.limit ?? DEFAULT_VIEW_LIMIT));
+		let tailBoundary = startAt === undefined ? undefined : startAt - 1;
 
 		if (context.abortSignal?.aborted) {
-			if (this.#attachments.size === 0) this.#onEmpty();
+			this.#notifyIfEmpty();
 			context.abortSignal.throwIfAborted();
 		}
 		let detached = false;
@@ -352,7 +370,7 @@ export class ConversationViewSource {
 				followTail ? tailOptions : snapshotOptions,
 				context,
 			);
-			const base = followTail && retain !== undefined ? retainTail(snapshot, retain, tailBoundary) : snapshot;
+			const base = followTail && tailSize !== undefined ? retainTail(snapshot, tailSize, tailBoundary) : snapshot;
 			if (followTail) {
 				tailBoundary = base.before ?? 0;
 			} else if (base.hasMore) {
@@ -407,7 +425,7 @@ export class ConversationViewSource {
 					detachCommits?.();
 				}
 			} finally {
-				if (this.#attachments.size === 0) this.#onEmpty();
+				this.#notifyIfEmpty();
 			}
 		};
 		try {

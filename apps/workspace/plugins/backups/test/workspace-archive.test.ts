@@ -417,7 +417,16 @@ it("restores chat permissions and preferences, imports an older export and creat
 		expect((await from.request("/api/import", "POST", input)).status).toBe(400);
 	}
 	const chat = await from.instance.runtime.createChannel({ agentId: "agent-tome" });
-	expect((await from.request(`/api/channels/${chat.id}`, "PATCH", { approvalMode: "ask_always" })).status).toBe(200);
+	const configured = await from.request(`/api/channels/${chat.id}`, "PATCH", { approvalMode: "ask_always" });
+	expect(configured.status).toBe(200);
+	expect(
+		(
+			await from.request(`/api/channels/${chat.id}`, "PATCH", {
+				archived: true,
+				ifUpdatedAt: (await configured.json()).updatedAt,
+			})
+		).status,
+	).toBe(200);
 	const project = await from.instance.db.createProject({
 		name: "Build",
 		projectMachine: "studio",
@@ -433,11 +442,13 @@ it("restores chat permissions and preferences, imports an older export and creat
 		projectMachine: "studio",
 		enabledTools: ["remote_command"],
 	});
-	expect(await newer.instance.db.getChannel(chat.id)).toMatchObject({ approvalMode: "ask_always" });
+	expect(await newer.instance.db.getChannel(chat.id)).toMatchObject({ approvalMode: "ask_always", archived: true });
 	delete archive.channels[0].approvalMode;
+	delete archive.channels[0].archived;
 	const older = await host("older");
 	expect((await older.request("/api/import", "POST", { archive })).status).toBe(200);
 	expect((await older.instance.db.getChannel(chat.id))?.approvalMode).toBeNull();
+	expect((await older.instance.db.getChannel(chat.id))?.archived).toBeFalsy();
 	const profile = await from.instance.db.createProfile({ name: "Reviewer", enabledTools: ["read"] });
 	const shared = await from.instance.db.createProject({
 		name: "Shared files",
@@ -446,13 +457,17 @@ it("restores chat permissions and preferences, imports an older export and creat
 		enabledTools: ["read", "write"],
 	});
 	const review = await from.instance.runtime.createChannel({ agentId: shared.id, profileId: profile.id });
+	await from.instance.db.updateAgent(profile.id, { instructionFiles: "root" });
+	await from.instance.db.updateAgent(shared.id, { instructionFiles: "parents" });
 	const profiles = await (await from.request("/api/export")).json();
 	profiles.agents.sort(
 		(a: { kind: string }, b: { kind: string }) => Number(a.kind === "profile") - Number(b.kind === "profile"),
 	);
 	const restored = await host("profiles");
 	expect((await restored.request("/api/import", "POST", { archive: profiles })).status).toBe(200);
+	expect((await restored.instance.db.getAgent(profile.id))?.instructionFiles).toBe("root");
 	expect(await restored.instance.db.getAgent(shared.id)).toMatchObject({
+		instructionFiles: "workspace",
 		kind: "project",
 		ownerProfileId: profile.id,
 	});

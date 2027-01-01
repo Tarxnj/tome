@@ -169,6 +169,7 @@ export function assembleCatalog(
 	fallbacks(models, "github-copilot", ["gpt-6-luna"]);
 	prependCorrections(models);
 	fallbacks(models, "anthropic", ["claude-fable-5-2"]);
+	fallbacks(models, "xai", ["grok-5-beta"]);
 	for (const id of ["deepseek-flash", "deepseek-v4-pro"]) {
 		const model = chat("deepseek", id);
 		model.compat = { requiresReasoningContentOnAssistantMessages: true, thinkingFormat: "deepseek" };

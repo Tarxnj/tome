@@ -14,25 +14,37 @@ Call `await cloudflareWorkflowsEngineFactory.create({ binding })` to get a `Clou
 
 ## Usage
 
+This example registers a task that prepares a draft title. Add the Workers types to your TypeScript project, bind the workflow as `TOME_WORKFLOW` and use `TomeWorkflow` as its entry point. Register the same workflow and activities on the engine that starts the run.
+
 ```ts
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
-import {
-	CloudflareWorkflowsEngine,
-	createCloudflareWorkflowHandler,
-	type CloudflareWorkflowPayload,
-} from "@tome/engine-cloudflare";
+import { defineCheckpointTask } from "@tome/core/engine";
+import { createCloudflareWorkflowHandler, type CloudflareWorkflowPayload } from "@tome/engine-cloudflare";
 
+type Env = { TOME_WORKFLOW: Workflow<CloudflareWorkflowPayload> };
+
+const draft = defineCheckpointTask<{ title: string }, { phase: "prepare" }, string>({
+	name: "prepare-draft",
+	initial: () => ({ phase: "prepare" }),
+	phases: {
+		async prepare({ input }) {
+			return { status: "completed", result: input.title.trim() };
+		},
+	},
+});
 const handler = createCloudflareWorkflowHandler({
-	workflows: [myWorkflow],
-	activities: myActivities,
+	workflows: [draft.workflow],
+	activities: draft.activities,
 });
 
 export class TomeWorkflow extends WorkflowEntrypoint<Env, CloudflareWorkflowPayload> {
-	async run(event: WorkflowEvent<CloudflareWorkflowPayload>, step: WorkflowStep) {
+	override async run(event: WorkflowEvent<CloudflareWorkflowPayload>, step: WorkflowStep) {
 		return handler(event, step, { binding: this.env.TOME_WORKFLOW });
 	}
 }
 ```
+
+See [durable workflows](../../docs/durable-workflows.md#2-define-the-phases) for a second phase that waits for an editor.
 
 ## Own a conversation
 
@@ -54,6 +66,10 @@ If a child fails to stop, cancellation still reaches its siblings. The coordinat
 On Cloudflare Workflows, `cancelRun()` terminates the workflow instance. If you configure a coordinator, the engine asks it to stop owned children first. Both engine cancellation and direct provider termination can stop a waiting workflow without entering `finally`, `withCleanup()` or a checkpoint task’s `abort` handler. A cancelled status confirms that the instance stopped. If a resource must be released, give it an expiry or track it in a separate coordinator that can retry the release.
 
 A retry can reach a service that already accepted the previous attempt. For one external action per activity step, use the same pair of `runId` and `stepKey` on every attempt. The receiving service must record that key with the action and return the saved result on a retry. Cloudflare Workflows and your service cannot share a SQL transaction.
+
+A Durable Object RPC result can carry a disposal hook. Keep the live handle inside the activity. Read the fields you need into a plain JSON record, then dispose the handle. For example, after `using reply = await receiver.send(key, data)`, return `{ receipt: reply.receipt }`. A live handle cannot be saved as a step result.
+
+The local [workflow checks](../../scripts/test-managed-workflows.mjs) exercise deadlines, delayed delivery and retry after the recipient commits. The test recipient records two attempts and one effect with deduplication, or two effects without it. Run `npm run test:workers` from the repository root after a build.
 
 SQLite inside a Durable Object uses the separate SQLite engine and alarm path. [Local binding tests](test/cloudflare-workflows.test.ts)
 

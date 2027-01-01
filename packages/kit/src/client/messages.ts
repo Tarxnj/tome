@@ -1,20 +1,38 @@
-import { locales, matchLocale, type TextDirection } from "./languages.ts";
+import { locales, matchLocale, type LocaleOptions, type TextDirection } from "./languages.ts";
 /** Named plain text placeholders are interpolated once. Every plural message requires an 'other' form. */
-export type LocalMessage = string | ({ readonly other: string } & Partial<Record<Intl.LDMLPluralRule, string>>);
+export type MessagePattern = string | ({ readonly other: string } & Partial<Record<Intl.LDMLPluralRule, string>>);
 type Names<S> = S extends string
 	? S extends `${string}{${infer Name}}${infer Rest}`
 		? Name | Names<Rest>
 		: never
 	: never;
-export type MessageArguments<T extends LocalMessage> = string extends T
+type ArgumentsFor<T extends MessagePattern> = string extends T
 	? [values?: Readonly<Record<string, string | number>>]
 	: T extends string
 		? [Names<T>] extends [never]
 			? []
 			: [values: Readonly<Record<Names<T>, string | number>>]
 		: [values: { readonly count: number } & Readonly<Record<Exclude<Names<T[keyof T]>, "count">, string | number>>];
+export type MessageFormat = {
+	readonly locale: string;
+	readonly number: Intl.NumberFormat;
+	readonly plural: Intl.PluralRules;
+};
+type MessageValues = Readonly<Record<string, string | number>>;
+export type FormattedMessage<P extends MessagePattern = MessagePattern> = {
+	readonly pattern: P;
+	(values: MessageValues, format: MessageFormat, key: string): string;
+};
+export type LocalMessage = MessagePattern | FormattedMessage;
+export type MessageArguments<T extends LocalMessage> = string extends T
+	? [values?: MessageValues]
+	: T extends FormattedMessage<infer P>
+		? ArgumentsFor<P>
+		: T extends MessagePattern
+			? ArgumentsFor<T>
+			: never;
 export type MessageBook = Readonly<Record<string, LocalMessage>>;
-export interface TranslationCatalog<M extends MessageBook> {
+export interface TranslationCatalog<M extends MessageBook> extends LocaleOptions {
 	readonly language: string;
 	readonly messages: M;
 	readonly translations?: Readonly<Record<string, Partial<Record<keyof M, LocalMessage>>>>;
@@ -26,12 +44,46 @@ export interface Translator<M extends MessageBook> {
 	text<K extends keyof M & string>(key: K, ...args: MessageArguments<M[K]>): string;
 }
 const placeholder = /\{([a-zA-Z_][a-zA-Z_0-9]*)\}/g;
-export function messageSignature(message: LocalMessage) {
+function patternOf(message: LocalMessage): MessagePattern {
+	return typeof message === "function" ? message.pattern : message;
+}
+function placeholders(message: MessagePattern) {
 	const keys = new Set<string>();
 	for (const text of typeof message === "string" ? [message] : Object.values(message)) {
 		for (const match of text.matchAll(placeholder)) keys.add(match[0]);
 	}
-	return `${typeof message}:${[...keys].sort().join(",")}`;
+	return [...keys].sort();
+}
+export function messageSignature(message: LocalMessage) {
+	const pattern = patternOf(message);
+	return `${typeof pattern}:${placeholders(pattern).join(",")}`;
+}
+/** Keep executable formatting local. The pattern declares the same arguments as a text-only translation. */
+export function formatMessage<const P extends MessagePattern>(
+	pattern: P,
+	format: (values: NonNullable<ArgumentsFor<P>[0]>, context: MessageFormat) => string,
+): FormattedMessage<P> {
+	const saved = structuredClone(pattern);
+	Object.freeze(saved);
+	const fields = placeholders(saved).map((name) => name.slice(1, -1));
+	function validate(
+		values: MessageValues,
+		key: string,
+	): asserts values is MessageValues & NonNullable<ArgumentsFor<P>[0]> {
+		if (typeof saved !== "string" && (!Object.hasOwn(values, "count") || !Number.isFinite(values.count)))
+			throw new TypeError(`Missing count for ${key}`);
+		for (const field of fields) {
+			if (!Object.hasOwn(values, field) || !(typeof values[field] === "string" || Number.isFinite(values[field])))
+				throw new TypeError(`Missing ${field} for ${key}`);
+		}
+	}
+	const call = (values: MessageValues, context: MessageFormat, key: string) => {
+		validate(values, key);
+		const text = format(values, context);
+		if (typeof text !== "string") throw new TypeError(`Expected text for ${key}`);
+		return text;
+	};
+	return Object.freeze(Object.assign(call, { pattern: saved }));
 }
 function render(
 	number: Intl.NumberFormat,
@@ -72,9 +124,10 @@ export function createTranslator<const M extends MessageBook>(
 		if (!messages || typeof messages !== "object" || Array.isArray(messages))
 			throw new TypeError("Expected a message book");
 		const result = new Map<string, LocalMessage>();
-		for (const [key, value] of Object.entries(messages)) {
-			if (!key || value === undefined) throw new TypeError("Missing key or message");
-			if (typeof value === "string") result.set(key, value);
+		for (const [key, message] of Object.entries(messages)) {
+			if (!key || message === undefined) throw new TypeError("Missing key or message");
+			const value = patternOf(message);
+			if (typeof value === "string") result.set(key, message);
 			else {
 				if (!value || Array.isArray(value) || !Object.hasOwn(value, "other") || typeof value.other !== "string")
 					throw new TypeError(`Missing plural other form for ${key}`);
@@ -82,7 +135,7 @@ export function createTranslator<const M extends MessageBook>(
 					if (!["zero", "one", "two", "few", "many", "other"].includes(form) || typeof text !== "string")
 						throw new TypeError(`Invalid plural form for ${key}`);
 				}
-				result.set(key, { ...value });
+				result.set(key, typeof message === "function" ? message : { ...value });
 			}
 		}
 		return result;
@@ -101,7 +154,7 @@ export function createTranslator<const M extends MessageBook>(
 		books.set(tag, book);
 	}
 	const requested = typeof preferred === "string" ? [preferred] : preferred;
-	const match = matchLocale([fallback, ...books.keys()], requested);
+	const match = matchLocale([fallback, ...books.keys()], requested, catalog);
 	books.set(fallback, defaults);
 	const chosen = match.language;
 	const selectedLocale = new Intl.Locale(chosen);
@@ -123,6 +176,7 @@ export function createTranslator<const M extends MessageBook>(
 			for (const { book, plural } of chain) {
 				const message = book?.get(key);
 				if (message === undefined) continue;
+				if (typeof message === "function") return message(values, { locale: match.locale, number, plural }, key);
 				const value = values.count;
 				if (typeof message !== "string" && (typeof value !== "number" || !Number.isFinite(value)))
 					throw new TypeError(`Missing count for ${key}`);
@@ -150,7 +204,12 @@ export type TranslationFinding = {
 	readonly issue: "missing" | "obsolete" | "stale" | "placeholders";
 };
 
-function sameMessage(a: LocalMessage | undefined, b: LocalMessage | undefined) {
+function ownPattern(book: MessageBook, key: string) {
+	const entry = Object.hasOwn(book, key) ? book[key] : undefined;
+	return entry === undefined ? undefined : patternOf(entry);
+}
+
+function sameMessage(a: MessagePattern, b: MessagePattern) {
 	if (a === b) return true;
 	if (typeof a !== "object" || typeof b !== "object") return false;
 	return (
@@ -167,22 +226,24 @@ export function inspectTranslations(
 ): TranslationFinding[] {
 	const findings: TranslationFinding[] = [];
 	for (const [key, original] of Object.entries(source)) {
-		const value = translated[key];
+		const value = ownPattern(translated, key);
 		if (
-			!Object.hasOwn(translated, key) ||
 			value === undefined ||
 			(typeof value === "string" ? !value.trim() : Object.values(value).some((text) => !text.trim()))
 		)
 			findings.push({ key, issue: "missing" });
 		else if (messageSignature(original) !== messageSignature(value)) findings.push({ key, issue: "placeholders" });
-		else if (
-			reviewed &&
-			Object.hasOwn(reviewed.source, key) &&
-			Object.hasOwn(reviewed.translated, key) &&
-			!sameMessage(original, reviewed.source[key]) &&
-			sameMessage(value, reviewed.translated[key])
-		)
-			findings.push({ key, issue: "stale" });
+		else if (reviewed) {
+			const before = ownPattern(reviewed.source, key);
+			const approved = ownPattern(reviewed.translated, key);
+			if (
+				before !== undefined &&
+				approved !== undefined &&
+				!sameMessage(patternOf(original), before) &&
+				sameMessage(value, approved)
+			)
+				findings.push({ key, issue: "stale" });
+		}
 	}
 	for (const key of Object.keys(translated))
 		if (!Object.hasOwn(source, key)) findings.push({ key, issue: "obsolete" });

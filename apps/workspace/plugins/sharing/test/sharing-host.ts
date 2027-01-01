@@ -29,12 +29,13 @@ export async function multiplayer(appExtensions?: readonly AppExtension[]) {
 	host.auth.models.setProvider(model.provider);
 	await host.db.updateSettings({ defaultProvider: "team", defaultModel: "demo" });
 	const chat = await host.runtime.createChannel({ agentId: "agent-tome" });
-	const owner = (path = "", method = "GET", payload?: unknown) =>
-		fetch(`${host.url}/api/channels/${chat.id}${path}`, {
+	const ownerIn = (id: string, path = "", method = "GET", payload?: unknown) =>
+		fetch(`${host.url}/api/channels/${id}${path}`, {
 			method,
 			headers: { "x-tome-token": host.token, "content-type": "application/json" },
 			body: JSON.stringify(payload),
 		});
+	const owner = ownerIn.bind(undefined, chat.id);
 	const roster = async () => (await owner("/sharing")).json();
 	async function invite(name: string) {
 		const link = new URL((await (await owner("/sharing", "POST", { name, role: "collaborator" })).json()).url);
@@ -65,6 +66,7 @@ export async function multiplayer(appExtensions?: readonly AppExtension[]) {
 		chat,
 		model,
 		owner,
+		ownerIn,
 		roster,
 		invite,
 		restart,

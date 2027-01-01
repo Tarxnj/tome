@@ -387,6 +387,9 @@ export function startEventSocket(queryClient: QueryClient, onReconnecting: (pend
 			case "device-work.updated":
 				refreshSnapshot(["device-work", event.channelId]);
 				break;
+			case "forwards.updated":
+				refreshSnapshot(["machines"]);
+				break;
 			case "services.updated":
 				refreshSnapshot(["app-services"]);
 				refreshSnapshot(["optional-apps"]);

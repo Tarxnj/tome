@@ -45,9 +45,20 @@ export interface ObjectRevision {
 	readonly changes: readonly ObjectChange[];
 }
 
+export type RequiredConversion =
+	| { readonly group: "key" }
+	| { readonly group: "view"; readonly name?: string }
+	| { readonly group: MemberGroup | "methods"; readonly name: string };
+
+export interface ObjectUpgradeReview {
+	readonly revision: ObjectRevision;
+	readonly required: readonly RequiredConversion[];
+}
+
 export interface ObjectHistory<C extends ObjectContract> {
 	readonly contract: C;
 	readonly revisions: readonly ObjectRevision[];
+	review<Next extends ObjectContract>(current: Next, upgrade?: ObjectUpgrade<C, Next>): ObjectUpgradeReview;
 	next<Next extends ObjectContract>(current: Next, upgrade?: ObjectUpgrade<C, Next>): ObjectHistory<Next>;
 	serve<P>(service: ObjectService<P, C>): ObjectService<P, C>;
 }
@@ -65,29 +76,48 @@ function constraints(view: TObject) {
 	return Object.fromEntries(Object.entries(view).filter(([key]) => key !== "properties" && key !== "required"));
 }
 
+// Projection keeps only declared fields. Whole-object rules can depend on fields it drops or renames.
+const structuralKeys = new Set([
+	"type",
+	"additionalProperties",
+	"title",
+	"description",
+	"default",
+	"examples",
+	"deprecated",
+	"readOnly",
+	"writeOnly",
+	"$comment",
+]);
+
 function transition<Older extends ObjectContract, C extends ObjectContract>(
 	previous: Older,
 	current: C,
 	upgrade: ObjectUpgrade<Older, C>,
-): Step {
+): { review: ObjectUpgradeReview; step?: Step } {
+	const required: RequiredConversion[] = [];
 	if (previous.name !== current.name) throw new TypeError("Use the same object name throughout a history.");
 	if (!Number.isSafeInteger(current.version) || current.version <= previous.version)
 		throw new TypeError("Expected a newer object version.");
 	const changes: ObjectChange[] = [];
 	const { rename, key, view, member } = upgrade;
-	const conversions = { ...upgrade.methods };
+	const methods = new Map<string, Step["adapter"]["methods"][string]>();
 	for (const convert of [key, view, member])
 		if (convert !== undefined && typeof convert !== "function")
 			throw new TypeError("Expected an object conversion function.");
 	for (const group of Object.keys(rename ?? {}))
 		if (![...groups, "view", "methods"].some((name) => name === group))
 			throw new TypeError("Unknown object rename group.");
-	for (const [name, convert] of Object.entries(conversions))
+	for (const [name, convert] of Object.entries(upgrade.methods ?? {})) {
 		if (!Object.hasOwn(previous.methods, name) || typeof convert !== "function")
 			throw new TypeError(`Invalid conversion for methods.${name}.`);
+		methods.set(name, (input) =>
+			convert(checkedValue<Older["methods"][typeof name]["input"]>(getMethod(previous, name).input, input)),
+		);
+	}
 	if (previous.host !== current.host) changes.push({ kind: "change", group: "host" });
 	if (!jsonEqual(previous.key, current.key)) {
-		if (!key) throw new TypeError("A changed object key needs a conversion.");
+		if (!key) required.push({ group: "key" });
 		changes.push({ kind: "change", group: "key" });
 	}
 	function match(
@@ -121,70 +151,73 @@ function transition<Older extends ObjectContract, C extends ObjectContract>(
 					continue;
 				}
 			}
-			if (!explicit(name)) throw new TypeError(`A conversion is required for ${group}.${name}.`);
+			if (!explicit(name)) required.push({ group, name });
 		}
 		for (const name of Object.keys(after)) if (!taken.has(name)) changes.push({ kind: "add", group, name });
 		return matched;
 	}
 	let projection = identity;
 	if (Type.IsObject(previous.view) && Type.IsObject(current.view)) {
-		if (!jsonEqual(constraints(previous.view), constraints(current.view)))
-			changes.push({ kind: "change", group: "view" });
+		const prior = constraints(previous.view);
+		if (!jsonEqual(prior, constraints(current.view))) changes.push({ kind: "change", group: "view" });
 		const fields = match("view", previous.view.properties, current.view.properties, () => !!view);
-		if (!jsonEqual(previous.view, current.view) || rename?.view)
+		if (!jsonEqual(previous.view, current.view) || rename?.view) {
+			if (!view && Object.keys(prior).some((key) => !structuralKeys.has(key))) required.push({ group: "view" });
 			projection = (raw) => {
 				if (!isRecord(raw)) throw new ObjectUnavailable();
 				return Object.fromEntries(
 					[...fields].filter(([, name]) => Object.hasOwn(raw, name)).map(([old, name]) => [old, raw[name]]),
 				);
 			};
+		}
 	} else {
 		if (rename?.view) throw new TypeError("Renaming view properties requires object schemas.");
 		if (!jsonEqual(previous.view, current.view)) {
-			if (!view) throw new TypeError("A changed view needs a conversion.");
+			if (!view) required.push({ group: "view" });
 			changes.push({ kind: "change", group: "view" });
 		}
 	}
-	const methods = match("methods", previous.methods, current.methods, (name) => Object.hasOwn(conversions, name));
+	const unchanged = match("methods", previous.methods, current.methods, (name) => methods.has(name));
+	for (const [name, method] of unchanged) {
+		if (!methods.has(name)) methods.set(name, (input) => ({ method, input, result: identity }));
+	}
 	const members = new Map<MemberGroup, Map<string, string>>();
 	for (const group of groups)
 		members.set(
 			group,
 			match(group, previous[group] ?? {}, current[group] ?? {}, () => !!member),
 		);
+	const revision = immutable({ from: previous.version, to: current.version, changes });
+	const review = Object.freeze({ revision, required: immutable(required) });
+	if (required.length) return { review };
 	const adapter: Step["adapter"] = {
 		key: key ? (value) => key(checked<Older["key"]>(previous.key, value)) : identity,
 		view: view ? (value) => view(checked<C["view"]>(current.view, value)) : projection,
-		methods: Object.fromEntries(
-			Object.keys(previous.methods).map((name): [string, Step["adapter"]["methods"][string]] => {
-				const convert = conversions[name];
-				const method = methods.get(name);
-				if (convert)
-					return [
-						name,
-						(input: unknown) =>
-							convert(
-								checkedValue<Older["methods"][typeof name]["input"]>(getMethod(previous, name).input, input),
-							),
-					];
-				if (!method) throw new TypeError(`Missing conversion for methods.${name}.`);
-				return [name, (input: unknown) => ({ method, input, result: identity })];
-			}),
-		),
+		methods: Object.fromEntries(methods),
 		member(previous) {
 			const name = members.get(memberGroups[previous.kind])?.get(previous.name);
 			return name ? { target: { ...previous, name }, value: identity } : member?.(previous);
 		},
 	};
-	return { previous, revision: immutable({ from: previous.version, to: current.version, changes }), adapter };
+	return { review, step: { previous, revision, adapter } };
 }
 
 function history<C extends ObjectContract>(contract: C, steps: readonly Step[]): ObjectHistory<C> {
 	return Object.freeze({
 		contract,
 		revisions: Object.freeze(steps.map((step) => step.revision)),
+		review<Next extends ObjectContract>(current: Next, upgrade: ObjectUpgrade<C, Next> = {}) {
+			return transition(contract, current, upgrade).review;
+		},
 		next<Next extends ObjectContract>(current: Next, upgrade: ObjectUpgrade<C, Next> = {}) {
-			return history(current, [...steps, transition(contract, current, upgrade)]);
+			const { step, review } = transition(contract, current, upgrade);
+			if (!step) {
+				const missing = review.required.map((item) =>
+					"name" in item ? `${item.group}.${item.name}` : `changed ${item.group}`,
+				);
+				throw new TypeError(`A conversion is required for ${missing.join(", ")}.`);
+			}
+			return history(current, [...steps, step]);
 		},
 		serve<P>(service: ObjectService<P, C>) {
 			if (!jsonEqual(service.contract, contract))

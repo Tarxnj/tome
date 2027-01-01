@@ -14,7 +14,7 @@
 		"rewriteRelativeImportExtensions": true,
 		"types": ["node"],
 		"paths": {
-			"quickjs-wasi": ["./dist/dependency-types/quickjs.js"],
+			"quickjs-wasi": ["./dist/dependency-types/quickjs/index.js"],
 			"@silvia-odwyer/photon/photon_rs.js": ["./dist/dependency-types/photon.js"]
 		}
 	}

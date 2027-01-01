@@ -157,6 +157,15 @@ export default {
 	"Stopping host": "호스트 중지 중",
 	Summary: "요약",
 	"Switch profile": "프로필 전환",
+	"Add from file": "파일에서 추가",
+	"Instruction files": "지침 파일",
+	"Workspace root only": "작업 공간의 루트만",
+	"Workspace and subfolders": "작업 공간 및 하위 폴더",
+	"Include parent projects": "상위 프로젝트 포함",
+	"In private chats, also read AGENTS.md from linked parent projects that contain this folder.":
+		"비공개 채팅에서는 이 폴더를 포함하는 연결된 상위 프로젝트의 AGENTS.md 파일도 읽습니다.",
+	"Use UTF-8 text up to 8 KiB and keep the total within 12,000 characters.":
+		"8 KiB 이하의 UTF-8 텍스트를 사용하고 총 12,000자를 넘지 않도록 하세요.",
 	"System instructions": "시스템 지침",
 	"These permissions apply to every chat in the project.": "프로젝트의 모든 채팅에 이 권한이 적용됩니다.",
 	"This host gives each chat its own files and terminal. The browser and connected apps are shared.":

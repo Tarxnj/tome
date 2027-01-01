@@ -19,7 +19,10 @@ export interface HttpSocketRoute<P> {
 		call: SocketCall<P> & { readonly socket: HttpSocket },
 	) => HttpAnswer<void | (() => HttpAnswer<void>)>;
 }
-export type PluginSocketOptions<P> = Pick<PluginHttpOptions<P>, "origin" | "authenticate" | "onError">;
+export type PluginSocketOptions<P> = Pick<
+	PluginHttpOptions<P>,
+	"origin" | "authenticate" | "retryAuthentication" | "onError"
+>;
 
 /** Return a rejection before upgrading, or settle without a response after the accepted socket closes. */
 export function createPluginSocketHandler<P>(

@@ -25,6 +25,7 @@ import {
 	isTransportMessage,
 	mcpToolOutput,
 	type McpToolDefinition,
+	type McpOutputFile,
 } from "../src/index.ts";
 import { StdioMcpTransport } from "../src/stdio.ts";
 
@@ -741,16 +742,18 @@ it("binds only included tools and preserves resource labels and empty output", a
 	expect(mcpToolOutput(tool, { content: [] }).output).toEqual([{ type: "text", text: "(no output)" }]);
 });
 
-it.each(["prompts", "instructions"] as const)(
+it.each(["prompts", "instructions", "blank resource"] as const)(
 	"renders empty collections and binary results from a server offering %s",
 	async (mode) => {
 		const populated = mode === "prompts";
 		const contents = populated
 			? [
-					{ uri: "a", blob: "A" },
-					{ uri: "b", blob: "B", mimeType: "image/png" },
+					{ uri: "a", blob: "AQU=" },
+					{ uri: "b", blob: "BQY=", mimeType: "image/png" },
 				]
-			: [];
+			: mode === "blank resource"
+				? [{ uri: "a", text: "" }]
+				: [];
 		const image = { type: "image", data: "A", mimeType: "image/png" };
 		const messages = populated ? [{ role: "user", content: { ...image, _meta: { private: "prompt" } } }] : [];
 		const client = replyingClient((method) => {
@@ -805,15 +808,18 @@ it.each(["prompts", "instructions"] as const)(
 		const result = await chat.prompt("Read the artwork.");
 		expect(system).toContain(populated ? "Available MCP prompts (get_prompt): explain" : "Read the guide.");
 		const output = result.messages.filter((m) => m.role === "toolResult").map((m) => m.content);
+		const text = (value: string) => [{ type: "text", text: value }];
 		expect(output).toEqual(
-			(populated
+			populated
 				? [
-						"- a (file): Artwork",
-						"[binary resource a (application/octet-stream)]\n\n[binary resource b (image/png)]",
-						`[user] ${JSON.stringify(image)}`,
+						text("- a (file): Artwork"),
+						[
+							{ type: "text", text: "[resource a] (binary)" },
+							{ type: "image", mimeType: "image/png", data: "BQY=" },
+						],
+						text(`[user] ${JSON.stringify(image)}`),
 					]
-				: ["No MCP resources available.", "(empty resource)", "(empty prompt)"]
-			).map((text) => [{ type: "text", text }]),
+				: ["No MCP resources available.", "(empty resource)", "(empty prompt)"].map(text),
 		);
 	},
 );
@@ -849,7 +855,18 @@ it("delivers complete opt-in protocol results to scripts without exposing privat
 		return reply;
 	});
 	await client.connect();
-	const { extension } = await createMcpExtension(client, { prefix: "", nestedResults: "protocol" });
+	const saved: McpOutputFile[] = [];
+	const { extension } = await createMcpExtension(client, {
+		prefix: "",
+		nestedResults: "protocol",
+		output: {
+			save: async (file, signal) => {
+				expect(signal).toBeInstanceOf(AbortSignal);
+				saved.push(file);
+				return "local/guide";
+			},
+		},
+	});
 	const provider = fauxProvider();
 	const models = createModels();
 	models.setProvider(provider.provider);
@@ -870,6 +887,18 @@ return [r.content[0].resource.blob, r.content[1].data, r.structuredContent.pages
 	const [script, direct] = response.messages.filter((message) => message.role === "toolResult");
 	expect(JSON.stringify(script?.content)).toContain("AQID/BAUG/5/false/false");
 	expect(JSON.stringify(direct?.content)).toContain("application/pdf");
+	expect(JSON.stringify(direct?.content)).toContain("Saved: local/guide");
+	expect(saved).toHaveLength(2);
+	for (const file of saved)
+		expect(file).toEqual({
+			kind: "binary",
+			callId: expect.any(String),
+			index: 0,
+			uri: resource.uri,
+			mimeType: resource.mimeType,
+			bytes: Uint8Array.of(1, 2, 3),
+		});
+	expect(saved[1]?.callId).toBe(direct?.toolCallId);
 	expect(JSON.stringify(direct?.content)).not.toMatch(/private|AQID|BAUG/);
 });
 

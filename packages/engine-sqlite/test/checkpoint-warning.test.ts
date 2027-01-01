@@ -117,3 +117,50 @@ it("ignores damaged phase results without hiding a driver failure", async () => 
 		await db.close();
 	}
 });
+
+it("stops an unchanged strict phase once and reopens the decision without calling the handler again", async () => {
+	const db = await openNodeSqliteDatabase(":memory:");
+	const calls: number[] = [];
+	const task = defineCheckpointTask<null, { phase: "advance"; detail: { step: number; title: string } }, number>({
+		name: "progress",
+		onNoProgress: "fail",
+		stepOptions: { retry: { maxAttempts: 3 } },
+		initial: () => ({ phase: "advance", detail: { step: 0, title: "private" } }),
+		phases: {
+			async advance({ checkpoint, stepIndex }) {
+				calls.push(stepIndex);
+				if (stepIndex === 0) {
+					checkpoint.detail.step++;
+					return { status: "running", checkpoint };
+				}
+				if (stepIndex === 1) return { status: "running", checkpoint, progress: "external" };
+				if (stepIndex === 2) return { status: "running", checkpoint, progress: "intentional-repeat" };
+				if (stepIndex === 3) return { status: "sleeping", checkpoint, until: 0 };
+				if (stepIndex === 4)
+					return { status: "running", checkpoint: { detail: { title: "private", step: 1 }, phase: "advance" } };
+				return { status: "completed", result: stepIndex };
+			},
+		},
+	});
+	try {
+		for (const first of [true, false]) {
+			const engine = await SqliteDurableEngine.open(db);
+			try {
+				engine.register({ workflows: [task.workflow], activities: task.activities });
+				if (first) await engine.startRun({ runId: "work", workflow: task.name, input: null });
+				const result = await engine.waitForRun("work", AbortSignal.timeout(5000));
+				expect(result).toMatchObject({
+					status: "failed",
+					error: { code: "CHECKPOINT_STALLED", message: expect.stringContaining("step 4") },
+				});
+				expect(JSON.stringify(result)).not.toContain("private");
+				expect(calls).toEqual([0, 1, 2, 3, 4]);
+				expect(checkpointWarning(await engine.getRunHistory("work"))).toBeUndefined();
+			} finally {
+				await engine.close();
+			}
+		}
+	} finally {
+		await db.close();
+	}
+});

@@ -1,6 +1,6 @@
 import { useLabels } from "@/lib/language";
 import type { NoteGroup, NoteChange } from "@tome/shared";
-import { File02Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
+import { CanvasIcon, File02Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useState } from "react";
 import { Button, Input } from "@/components/ui/primitives";
@@ -14,12 +14,14 @@ export const documentPermissions = {
 
 export function DocumentTitle({
 	initial = "",
+	board = false,
 	shared,
 	disabled,
 	cancel,
 	submit,
 }: {
 	initial?: string;
+	board?: boolean;
 	shared?: boolean;
 	disabled: boolean;
 	cancel: () => void;
@@ -38,8 +40,8 @@ export function DocumentTitle({
 			}}
 		>
 			<Input
-				aria-label={t("Document title")}
-				placeholder={t("Document title")}
+				aria-label={board ? t("Board title") : t("Document title")}
+				placeholder={board ? t("Board title") : t("Document title")}
 				value={title}
 				onChange={(e) => setTitle(e.target.value)}
 				maxLength={96}
@@ -48,7 +50,9 @@ export function DocumentTitle({
 			{!initial && (
 				<p className="text-xs text-muted-foreground">
 					{shared
-						? t("Everyone who can see this group can see the document.")
+						? board
+							? t("Everyone who can see this group can see the board.")
+							: t("Everyone who can see this group can see the document.")
 						: t("Private to you until you share it.")}
 				</p>
 			)}
@@ -57,7 +61,7 @@ export function DocumentTitle({
 					{t("Cancel")}
 				</Button>
 				<Button type="submit" size="sm" disabled={disabled || !title.trim() || title.trim() === initial}>
-					{initial ? t("Save title") : t("Create document")}
+					{initial ? t("Save title") : board ? t("Create board") : t("Create document")}
 				</Button>
 			</div>
 		</form>
@@ -79,28 +83,36 @@ export function DocumentList({
 }) {
 	const t = useLabels();
 
-	const [creating, setCreating] = useState(false);
+	const [creating, setCreating] = useState<"document" | "board">();
 	const items = group?.documents ?? [];
 	if (guest && !items.length) return null;
 	return (
-		<section aria-label={t("Live documents")} className="mb-3 space-y-2">
+		<section aria-label={t("Documents and boards")} className="mb-3 space-y-2">
 			<div className="flex flex-wrap items-center justify-between gap-1">
-				<h3 className="text-xs font-medium text-muted-foreground">{t("Live documents")}</h3>
+				<h3 className="text-xs font-medium text-muted-foreground">{t("Documents and boards")}</h3>
 				{!guest && !creating && (
-					<Button size="sm" variant="ghost" disabled={disabled} onClick={() => setCreating(true)}>
-						<HugeiconsIcon icon={PlusSignIcon} size={14} aria-hidden="true" />
-						{t("New document")}
-					</Button>
+					<div className="ms-auto flex flex-wrap items-center gap-1">
+						<Button size="sm" variant="ghost" disabled={disabled} onClick={() => setCreating("document")}>
+							<HugeiconsIcon icon={PlusSignIcon} size={14} aria-hidden="true" />
+							{t("New document")}
+						</Button>
+						<Button size="sm" variant="ghost" disabled={disabled} onClick={() => setCreating("board")}>
+							<HugeiconsIcon icon={CanvasIcon} size={15} aria-hidden="true" />
+							{t("New board")}
+						</Button>
+					</div>
 				)}
 			</div>
 			{creating && (
 				<DocumentTitle
+					board={creating === "board"}
 					disabled={disabled}
 					shared={!!group && group.access !== "private"}
-					cancel={() => setCreating(false)}
+					cancel={() => setCreating(undefined)}
 					submit={(title) =>
 						void change({
 							action: "new-document",
+							...(creating === "board" && { kind: "board" }),
 							title,
 							...(group && { group: { id: group.id, revision: group.revision } }),
 						})
@@ -117,7 +129,7 @@ export function DocumentList({
 					onClick={() => choose(d.id)}
 				>
 					<HugeiconsIcon
-						icon={File02Icon}
+						icon={d.kind === "board" ? CanvasIcon : File02Icon}
 						size={15}
 						className="shrink-0 text-muted-foreground"
 						aria-hidden="true"

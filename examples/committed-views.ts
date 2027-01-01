@@ -9,12 +9,9 @@ import {
 	defineDocument,
 	documentLifecycle,
 	SqliteConversationStore,
-	watchDocument,
-	watchTaskTree,
 	type WorkflowDefinition,
 } from "@tome/agent";
 import { openNodeSqliteStore } from "@tome/agent/store/sqlite/node";
-import type { NativeWatchHandle } from "@tome/kit/watch";
 import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
 import { SqliteDurableEngine } from "@tome/engine-sqlite";
 import { openNodeSqliteEngine } from "@tome/engine-sqlite/node";
@@ -52,7 +49,13 @@ const runtime = createRuntime({
 });
 const readerStore = await openNodeSqliteStore(path, { mode: "read-only" });
 const readerEngine = await openNodeSqliteEngine(path, { mode: "read-only" });
-const watches: NativeWatchHandle<unknown>[] = [];
+const viewer = createRuntime({
+	models: createModels(),
+	store: readerStore,
+	engine: readerEngine,
+	ownsStore: true,
+	ownsEngine: true,
+});
 const documents = createDocuments(store);
 const Progress = defineDocument({
 	name: "example.progress",
@@ -72,21 +75,18 @@ async function until(check: () => boolean): Promise<void> {
 try {
 	const work = await runtime.startWorkflow(parent, null, { runId: "observed-parent" });
 	const progress = await documents.acquire(Progress, { runId: work.runId });
-	const tree = await watchTaskTree(readerEngine, work.runId, { pollIntervalMs: 10 });
-	watches.push(tree);
+	const tree = await viewer.watchTaskTree(work.runId, { pollIntervalMs: 10 });
 	tree.start(async () => {});
 	await until(() => tree.value.value.nodes.some((node) => node.blocked.some((reason) => reason.kind === "signal")));
 	assert.equal(tree.value.value.nodes.length, 2);
-	const view = await watchDocument(readerStore, progress.identity, { pollIntervalMs: 10 });
-	watches.push(view);
+	const view = await viewer.watchDocument(progress.identity, { pollIntervalMs: 10 });
 	view.start(async () => {});
 	await documents.write(progress, { completed: 1 });
 	await until(() => JSON.stringify(view.value.value?.value) === JSON.stringify({ completed: 1 }));
 	const cursor = view.value.cursor;
 	await view.stop();
 	await documents.write(progress, { completed: 2 });
-	const resumed = await watchDocument(readerStore, progress.identity, { after: cursor, pollIntervalMs: 10 });
-	watches.push(resumed);
+	const resumed = await viewer.watchDocument(progress.identity, { after: cursor, pollIntervalMs: 10 });
 	resumed.start(async () => {});
 	assert.equal(resumed.value.continuity, "continuous");
 	assert.deepEqual(resumed.value.value?.value, { completed: 2 });
@@ -98,9 +98,7 @@ try {
 		"Independent read-only viewers resumed documents and observed an owned task tree and atomic retirement.",
 	);
 } finally {
-	await Promise.all(watches.map((watch) => watch.stop()));
-	await readerEngine.close();
-	await readerStore.close();
+	await viewer.close();
 	await runtime.close();
 	await store.close();
 	await db.close();

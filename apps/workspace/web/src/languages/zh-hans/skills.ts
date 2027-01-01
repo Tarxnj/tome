@@ -3,8 +3,8 @@ export default {
 	"Include unused arguments": "包含未使用的参数",
 	"Omit unused arguments": "忽略未使用的参数",
 	"Could not load project prompts.": "无法加载项目提示词。",
-	"Review local {path} files before the agent can find them. Changes need a fresh review.":
-		"请先审核本地 {path} 文件，智能体才能发现这些文件。更改后需重新审核。",
+	"Review {path} files before the agent can find them. Changes need a fresh review.":
+		"请先审核 {path} 文件，智能体才能发现这些文件。更改后需重新审核。",
 	"Enter arguments that produce a non-empty prompt.": "请输入能生成非空提示词的参数。",
 	"Prompt preview": "提示词预览",
 	"Sent prompt": "已发送的提示词",

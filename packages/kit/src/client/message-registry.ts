@@ -85,7 +85,7 @@ function copyBook(book: Partial<Record<string, LocalMessage>>): MessageBook {
 	return Object.fromEntries(
 		Object.entries(book)
 			.filter((entry): entry is [string, LocalMessage] => entry[1] !== undefined)
-			.map(([key, value]) => [key, typeof value === "string" ? value : { ...value }]),
+			.map(([key, value]) => [key, typeof value === "object" ? { ...value } : value]),
 	);
 }
 
@@ -118,6 +118,7 @@ export class MessageRegistry {
 			const entry: Entry = {
 				catalog: {
 					language: new Intl.Locale(catalog.language).baseName,
+					...(catalog.allowBaseLanguage === undefined ? {} : { allowBaseLanguage: catalog.allowBaseLanguage }),
 					messages: copyBook(catalog.messages),
 					translations,
 				},

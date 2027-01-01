@@ -179,6 +179,28 @@ test("grammar calls keep raw input and namespaces only when the replay model can
 		},
 		{ type: "custom_tool_call_output", call_id: "call", output: "(no tool output)" },
 	]);
+	const mixed = normalizeContext({
+		messages: [
+			assistant([call]),
+			{
+				...result,
+				content: [
+					{ type: "text", text: "done" },
+					{ type: "image", mimeType: "image/png", data: "AQID" },
+				],
+			},
+		],
+	});
+	expect(convertResponsesMessages(model, mixed, allowed, { grammarToolInputProperties: properties })[1]).toMatchObject(
+		{
+			type: "custom_tool_call_output",
+			call_id: "call",
+			output: [
+				{ type: "input_text", text: "done" },
+				{ type: "input_image", detail: "auto", image_url: "data:image/png;base64,AQID" },
+			],
+		},
+	);
 	const changed = convertResponsesMessages({ ...model, id: "other-model" }, transcript, allowed, {
 		grammarToolInputProperties: properties,
 	});

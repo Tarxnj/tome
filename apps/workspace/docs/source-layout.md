@@ -87,9 +87,11 @@ The [preview service](../plugins/preview/server/routes.ts) resolves a revision r
 
 [Agent activity](../plugins/subagents/web/thread-activity.ts) maps work to its parent in the sidebar. The [compact bar](../plugins/subagents/web/agent-bar.tsx) links to individual assignments.
 
-[Revision comparisons](../plugins/git/server/review-revisions.ts) read pinned content. [Review threads](../plugins/git/server/reviews.ts) store discussion for a particular chat and revision. The [review panel](../plugins/git/web/review-workspace.tsx) keeps older threads visible when the patch changes.
+The [range picker](../plugins/git/web/commit-picker.tsx) uses the [branch history](../plugins/git/server/branch-history.ts) to choose commits and the common base. [Revision comparisons](../plugins/git/server/review-revisions.ts) read pinned content. [Review threads](../plugins/git/server/reviews.ts) store discussion for a particular chat and revision. The [review panel](../plugins/git/web/review-workspace.tsx) keeps older threads visible when the patch changes.
 
 The Git plugin [creates worktrees](../plugins/git/server/checkout.ts), [computes revisions](../plugins/git/server/revision.ts) and [checks completed work](../plugins/git/server/completed-work.ts) before [integration or discard](../plugins/git/web/worktree-review.tsx). [Backup relocation](../plugins/backups/server/restore-worktrees.ts) validates both Git links before restoring an internal checkout. [Subagent records](../plugins/subagents/server/subagent-store.ts) retain the assigned branch. [Local task execution](../plugins/a2a/server/local-task.ts) handles incoming requests and waits for completion or approvals. [Verification tests](../plugins/git/test/verification.test.ts) use real repositories and shell commands.
+
+The [guided session](../plugins/home/web/session-guide.tsx) keeps the draft local. After the first message, the host [saves progress](../plugins/home/server/guide-progress.ts) for that owner and profile. The [chat archive](../plugins/chat/server/archive.ts) applies the chat revision check. Its [one-time import](../plugins/workspace/web/migrate-archive.ts) reads earlier browser preferences.
 
 [The thread sidebar](../plugins/workspace/web/thread-sidebar.tsx) opens the [text editor](../plugins/workspace/web/file-editor.tsx) and [repository actions](../plugins/git/web/repository-actions.tsx). **Subagents** above the message box opens the [subagent view](../plugins/subagents/web/threads.tsx). [Local Git operations](../plugins/git/server/routes.ts) and [file saves](../plugins/computer/server/requests.ts) run on the host. The optional [Nocturne scene](../plugins/appearance/web/nocturne.tsx) renders on the device. The [workspace backdrop](../plugins/appearance/web/workspace-backdrop.tsx) selects the active scene and applies visibility and blur.
 
@@ -106,6 +108,8 @@ The Git plugin [creates worktrees](../plugins/git/server/checkout.ts), [computes
 | Daily database copy            | [Backup extension](../plugins/backups/server/routes.ts)                                                                                                                                                                                                                                             | [Snapshot tests](../plugins/backups/test/workspace-archive.test.ts)                 |
 | Guest access                   | [Server](../plugins/sharing/server/), [item policy](../plugins/sharing/server/resource-policy.ts), [downloads](../plugins/sharing/server/files.ts), [client](../plugins/sharing/web/)                                                                                                               | [Membership tests](../plugins/sharing/test/discussions.test.ts)                     |
 | Remote agents                  | [A2A service](../plugins/a2a/server/)                                                                                                                                                                                                                                                               | [Two hosts](../plugins/a2a/test/agent-to-agent.test.ts)                             |
+
+The [worker report](../plugins/workspace/server/worker-activity.ts) exposes process summaries and pending work. The [port tool](../plugins/execution/server/agent-ports.ts) uses the same [active forwards](../plugins/execution/server/port-forwards.ts) as the workspace.
 
 ## Follow an approval
 
@@ -144,6 +148,8 @@ The optional [tome Tunnel gateway](../../../packages/tunnel/src/gateway.ts) forw
 ## Where extensions fit
 
 [Live document sync](http-api.md#live-document-sync) joins the [editor](../plugins/notes/web/document-editor.ts), [session](../plugins/notes/web/live-session.ts) and [host](../plugins/notes/server/document-sync.ts). [Agent edits](../plugins/notes/server/document-tools.ts) use the same [version history](../plugins/notes/server/document-history.ts).
+
+For a [shared board](sharing.md#draw-together), follow a gesture from the [drawing surface](../plugins/notes/web/board-surface.tsx) through [undo history](../plugins/notes/web/board-history.ts) and the [sync client](../plugins/notes/web/board-session.ts) to the [host](../plugins/notes/server/board-sync.ts). Both the host and [agent tools](../plugins/notes/server/board-tools.ts) write through the [mark store](../plugins/notes/server/board-store.ts). The [agent image](../plugins/notes/server/board-picture.ts) and the [downloaded SVG](../plugins/notes/board-svg.ts) share the same drawing geometry.
 
 [Pending work](../plugins/workspace/server/pending-work.ts) combines the [task index](../plugins/workspace/server/task-index.ts) and [wait reasons](../plugins/workspace/server/task-waits.ts) for the [worker view](../plugins/workspace/web/pending-work.tsx). The [custom server form](../plugins/providers/web/endpoint-form.tsx) and [endpoint adapter](../plugins/providers/server/endpoint.ts) handle model limits, costs and request formats.
 

@@ -4,7 +4,12 @@ import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Type } from "typebox";
 import { registryUrl } from "../http/registry-url.ts";
 import { readSchema } from "../transport/schema.ts";
-import { exactVersion, type PluginPackageReview, type PluginPackageSource } from "./package-types.ts";
+import {
+	PackageRequirements,
+	exactVersion,
+	type PluginPackageReview,
+	type PluginPackageSource,
+} from "./package-types.ts";
 import { isPluginName } from "./plugins.ts";
 import { sha256Hex } from "./revision-store.ts";
 
@@ -13,7 +18,10 @@ const Manifest = Type.Object({
 	version: Type.String(),
 	tome: Type.Optional(
 		Type.Union([
-			Type.Object({ apiVersion: Type.Literal(1), entry: Type.String() }, { additionalProperties: false }),
+			Type.Object(
+				{ apiVersion: Type.Literal(1), entry: Type.String(), requires: Type.Optional(PackageRequirements) },
+				{ additionalProperties: false },
+			),
 			Type.Object(
 				{
 					apiVersion: Type.Literal(1),
@@ -96,6 +104,7 @@ export function packageEntry(root: string, source: PluginPackageSource) {
 		directory,
 		entry,
 		name: manifest.name,
+		requires: manifest.tome.requires,
 		version: manifest.version,
 		path: source.plugin ? relative(packageRoot, entry).split(sep).join("/") : manifest.tome.entry,
 	};

@@ -55,6 +55,8 @@ export async function prepareMessage({
 	readSources,
 	remote,
 }: MessageContext) {
+	const template = async (slug: string, revision: string) =>
+		selectedPromptTemplate(db, agent, channel.id, slug, revision, agent.projectMachine ? await remote() : undefined);
 	let skillPrefix = "";
 	let renderedPrompt: string | undefined;
 	let skillMeta: { slug: string; title: string } | undefined;
@@ -63,9 +65,15 @@ export async function prepareMessage({
 	if (input.templateRevision) {
 		if (!skills || !files || !owner || !input.skillSlug || (ctx.allowedTools && !ctx.allowedTools.includes("read")))
 			throw new HttpError(403, "Prompt templates require owner access and workspace reading.");
-		const prompt = await selectedPromptTemplate(db, agent, channel.id, input.skillSlug, input.templateRevision);
+		const prompt = await template(input.skillSlug, input.templateRevision);
 		try {
-			const preview = renderMessagePrompt(prompt.instructions, input.content, input.mentions, input.templateExtras);
+			const preview = renderMessagePrompt(
+				prompt.instructions,
+				input.content,
+				input.mentions,
+				input.templateExtras,
+				prompt.template?.arguments,
+			);
 			if (preview.unused.length && !input.templateExtras)
 				throw new Error("Choose whether to include the unused prompt arguments.");
 			renderedPrompt = preview.text;
@@ -98,7 +106,7 @@ export async function prepareMessage({
 		(!references?.tools || references.tools.includes("read"));
 	if (references?.tools && input.templateRevision && input.skillSlug) {
 		if (!canRead) throw new HttpError(403, "Prompt templates require owner access and workspace reading.");
-		await selectedPromptTemplate(db, agent, channel.id, input.skillSlug, input.templateRevision);
+		await template(input.skillSlug, input.templateRevision);
 	}
 	if (canRead && input.content.includes("@")) {
 		const env = agent.projectMachine ? await remote() : undefined;

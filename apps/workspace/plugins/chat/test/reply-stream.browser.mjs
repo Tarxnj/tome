@@ -217,8 +217,9 @@ async function checkPromptFilter({ host, open }, page, model) {
 	]);
 	assert.equal((await host.runtime.compactChannel(id)).status, "compacted");
 	await host.db.updateAgent(agentId, { enabledTools: previous.enabledTools, instructions: previous.instructions });
+	await page.locator("summary").filter({ hasText: "Context compacted" }).waitFor();
 	await input.fill("Use the full tool list.");
-	await input.press("Enter");
+	await page.getByRole("button", { name: "Send message", exact: true }).click();
 	await page.getByText("Second response.", { exact: true }).waitFor();
 	await page.getByRole("button", { name: "Conversation details", exact: true }).click();
 	const dialog = page.getByRole("dialog", { name: "Conversation details" });

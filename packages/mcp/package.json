@@ -53,7 +53,7 @@
 		"@tome/ai": "0.0.1",
 		"@tome/kit": "0.0.1",
 		"oauth4webapi": "3.8.9",
-		"typebox": "1.4.9"
+		"typebox": "1.4.13"
 	},
 	"engines": {
 		"node": ">=22.19.0 <26 || >=26.15.1"

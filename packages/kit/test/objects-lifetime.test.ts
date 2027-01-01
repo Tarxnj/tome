@@ -41,6 +41,9 @@ it("shares one worker read across inspectors and ends the channel when the worke
 	expect(a).toEqual(b);
 	expect(a.pid).toBe(sampleProcess().pid);
 	expect(a.heap).toBeGreaterThan(0);
+	expect(a.heapTotal).toBeGreaterThanOrEqual(a.heap);
+	expect(a.external).toBeGreaterThan(0);
+	expect(a).toMatchObject({ node: process.version, platform: process.platform, arch: process.arch });
 	expect(
 		send.mock.calls.filter(
 			([m]) =>

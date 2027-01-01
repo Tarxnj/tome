@@ -3442,6 +3442,10 @@ declare const MODELS: {
 			id: "kimi-k3.1-pro-highspeed";
 			provider: "moonshotai";
 		};
+		"kimi-k3.2-flash": import("./model-types.ts").Model<"openai-completions"> & {
+			id: "kimi-k3.2-flash";
+			provider: "moonshotai";
+		};
 	};
 	readonly "moonshotai-cn": {
 		"kimi-k2.6": import("./model-types.ts").Model<"openai-completions"> & {
@@ -3466,6 +3470,10 @@ declare const MODELS: {
 		};
 		"kimi-k3.1-pro-highspeed": import("./model-types.ts").Model<"openai-completions"> & {
 			id: "kimi-k3.1-pro-highspeed";
+			provider: "moonshotai-cn";
+		};
+		"kimi-k3.2-flash": import("./model-types.ts").Model<"openai-completions"> & {
+			id: "kimi-k3.2-flash";
 			provider: "moonshotai-cn";
 		};
 	};
@@ -7509,6 +7517,10 @@ declare const MODELS: {
 		};
 		"grok-4.7": import("./model-types.ts").Model<"openai-responses"> & {
 			id: "grok-4.7";
+			provider: "xai";
+		};
+		"grok-5-beta": import("./model-types.ts").Model<"openai-responses"> & {
+			id: "grok-5-beta";
 			provider: "xai";
 		};
 	};

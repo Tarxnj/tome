@@ -20,7 +20,7 @@ Referenced declarations: [`AnthropicOptions`](../shared/options.md#symbol-anthro
 
 Kind: value.
 
-[Source declaration](../../../../../../packages/ai/src/api/anthropic/messages.ts#L389).
+[Source declaration](../../../../../../packages/ai/src/api/anthropic/messages.ts#L390).
 
 ```ts
 declare const streamSimple: StreamFunction<"anthropic-messages", SimpleStreamOptions & AnthropicMessagesSettings>;

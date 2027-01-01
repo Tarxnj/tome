@@ -20,6 +20,70 @@ const profile = defineObject({
 	view: Type.String(),
 	methods: { rename: { input: Type.String(), result: Type.Null() } },
 });
+it("waits on the mounted connection for the first authorized read, without forwarding to a new user", async () => {
+	const edit = defineObject({
+		name: "draft",
+		version: 1,
+		key: Type.String(),
+		view: Type.String(),
+		methods: { save: { input: Type.Object({ title: Type.String() }), result: Type.String() } },
+	});
+	const calls: string[] = [];
+	const gate = Promise.withResolvers<void>();
+	const host = new ObjectHost([
+		provideObject<typeof edit, string>(edit, {
+			allow: ({ principal }) => principal !== "denied",
+			open: ({ principal }) => ({
+				read: async () => {
+					await gate.promise;
+					return principal;
+				},
+				methods: {
+					save({ title }) {
+						calls.push(principal);
+						return title;
+					},
+				},
+			}),
+		}),
+	]);
+	const client = new ObjectClient();
+	const view = client.view(edit, "one", { waitWhileOpening: true });
+	await expect(view.call("save", { title: "unmounted" })).rejects.toThrow();
+	client.connect(host.connect("first"));
+	const stop = view.subscribe(() => {});
+	try {
+		const failed = expect(view.call("save", { title: "never" })).rejects.toThrow();
+		client.connect(host.connect("second"));
+		await failed;
+		const ctrl = new AbortController();
+		const aborted = expect(view.call("save", { title: "cancel" }, { signal: ctrl.signal })).rejects.toThrow(
+			"dropped",
+		);
+		ctrl.abort(new Error("dropped"));
+		await aborted;
+		const input = { title: "requested" };
+		const saving = view.call("save", input);
+		input.title = "later";
+		expect(calls).toEqual([]);
+		gate.resolve();
+		await expect(saving).resolves.toBe("requested");
+		client.connect(host.connect("denied"));
+		await expect(view.call("save", { title: "denied" })).rejects.toThrow();
+		expect(calls).toEqual(["second"]);
+		client.connect(host.connect("last"));
+		const abandoned = expect(view.call("save", { title: "too late" })).rejects.toThrow();
+		stop();
+		await abandoned;
+		expect(calls).toEqual(["second"]);
+	} finally {
+		stop();
+		gate.resolve();
+		client.close();
+		await host.close();
+	}
+});
+
 it("reopens mounted views over a fresh socket without replaying an interrupted write", async () => {
 	const saved = new Map<string, string>();
 	let writes = 0;

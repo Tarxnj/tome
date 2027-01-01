@@ -92,7 +92,7 @@ export default {
 	"Host plugins": "Extensions de l’hôte",
 	"Leave blank for local Ollama / LM Studio": "Laisser vide pour Ollama ou LM Studio en local",
 	"Interactive widgets": "Widgets interactifs",
-	"Live documents": "Documents en direct",
+	"Documents and boards": "Documents et tableaux",
 	"Loading appearance…": "Chargement de l’apparence…",
 	"Loading result…": "Chargement du résultat…",
 	"Loading tools…": "Chargement des outils…",

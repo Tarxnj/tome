@@ -1,34 +1,13 @@
-import type { ExecutionEnv } from "@tome/environments";
-import { raceWithAbort } from "@tome/kit/platform";
-import { setTimeout as delay } from "node:timers/promises";
+import type { SettleWrite } from "./preview-saves.js";
 import { lstatSync, realpathSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { fileRevision } from "@tome/kit/files";
 import type { EventHub } from "../../../src/http/websocket-events.js";
 
 export type OpenPreview = (channelId: string, entry: string) => Promise<string>;
+export type PreviewHost = { open: OpenPreview; settleWrite: SettleWrite };
 export type PreviewTarget = { events: EventHub; open?: OpenPreview };
 export const visualFile = /(?:\.(?:html?|pdf)|(?:^|[\\/])package\.json)$/i;
-
-// Vite can drop a second change to the same file within 50 ms. Leave a small margin
-// inside the local file mutation queue. The first save and unrelated paths never wait.
-export function previewWrites(write: ExecutionEnv["writeFile"], enabled: () => boolean): ExecutionEnv["writeFile"] {
-	const settling = new Map<string, Promise<void>>();
-	return async (path, content, context) => {
-		if (!enabled()) return write(path, content, context);
-		const previous = settling.get(path);
-		if (previous) await raceWithAbort(previous, context.abortSignal);
-		const result = await write(path, content, context);
-		if (result.ok) {
-			const settled = delay(65, undefined, { ref: false });
-			settling.set(path, settled);
-			void settled.then(() => {
-				if (settling.get(path) === settled) settling.delete(path);
-			});
-		}
-		return result;
-	};
-}
 
 function inspectOutput(root: string, file: string) {
 	try {

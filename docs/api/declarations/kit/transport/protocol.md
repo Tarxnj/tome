@@ -95,7 +95,7 @@ declare const ModuleRevision: Type.TString;
 
 Kind: value.
 
-[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L40).
+[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L45).
 
 ```ts
 declare const ProcessSample: Type.TObject<{
@@ -104,16 +104,37 @@ declare const ProcessSample: Type.TObject<{
 	heap: Type.TInteger;
 	cpuMs: Type.TInteger;
 	uptimeMs: Type.TInteger;
+	heapTotal: Type.TOptional<Type.TInteger>;
+	external: Type.TOptional<Type.TInteger>;
+	node: Type.TOptional<Type.TString>;
+	platform: Type.TOptional<Type.TString>;
+	arch: Type.TOptional<Type.TString>;
 }>;
 
 export type ProcessSample = Static<typeof ProcessSample>;
+```
+
+## Symbol `ProcessTotals`
+
+Kind: value.
+
+[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L40).
+
+```ts
+declare const ProcessTotals: Type.TObject<{
+	pid: Type.TInteger;
+	rss: Type.TInteger;
+	heap: Type.TInteger;
+	cpuMs: Type.TInteger;
+	uptimeMs: Type.TInteger;
+}>;
 ```
 
 ## Symbol `SessionInfo`
 
 Kind: value.
 
-[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L45).
+[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L57).
 
 ```ts
 declare const SessionInfo: Type.TObject<{
@@ -126,6 +147,11 @@ declare const SessionInfo: Type.TObject<{
 		heap: Type.TInteger;
 		cpuMs: Type.TInteger;
 		uptimeMs: Type.TInteger;
+		heapTotal: Type.TOptional<Type.TInteger>;
+		external: Type.TOptional<Type.TInteger>;
+		node: Type.TOptional<Type.TString>;
+		platform: Type.TOptional<Type.TString>;
+		arch: Type.TOptional<Type.TString>;
 	}>>;
 }>;
 ```
@@ -134,7 +160,7 @@ declare const SessionInfo: Type.TObject<{
 
 Kind: value.
 
-[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L54).
+[Source declaration](../../../../../packages/kit/src/transport/protocol.ts#L66).
 
 ```ts
 declare const SessionReport: Type.TObject<{
@@ -150,6 +176,11 @@ declare const SessionReport: Type.TObject<{
 			heap: Type.TInteger;
 			cpuMs: Type.TInteger;
 			uptimeMs: Type.TInteger;
+			heapTotal: Type.TOptional<Type.TInteger>;
+			external: Type.TOptional<Type.TInteger>;
+			node: Type.TOptional<Type.TString>;
+			platform: Type.TOptional<Type.TString>;
+			arch: Type.TOptional<Type.TString>;
 		}>>;
 	}>>;
 }>;

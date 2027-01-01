@@ -3,6 +3,23 @@ import { memoryState, derived, type ReadableState } from "@tome/kit/state";
 import { defineObject, provideObject, ObjectHost, openObject } from "@tome/kit/objects";
 import { Type } from "typebox";
 
+it("can publish a distinct equal input once without rendering twice for the same immutable snapshot", () => {
+	const row = { id: 1 };
+	const state = memoryState(row, { compare: "identity" });
+	const notify = vi.fn();
+	const off = state.subscribe(notify);
+	state.set(row);
+	const replacement = { ...row };
+	state.set(replacement);
+	state.set(replacement);
+	state.set(state.getSnapshot());
+	expect(notify).toHaveBeenCalledOnce();
+	expect(Object.isFrozen(state.getSnapshot())).toBe(true);
+	replacement.id = 2;
+	expect(state.getSnapshot().id).toBe(1);
+	off();
+});
+
 it("shares a computed snapshot and follows conditional dependencies only while observed", () => {
 	const choose = memoryState(true),
 		first = memoryState({ id: 1 }),

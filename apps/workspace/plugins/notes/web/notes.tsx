@@ -9,6 +9,7 @@ import { bindReact } from "@tome/kit/react";
 
 import { lazy, Suspense, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
+const LiveBoard = lazy(() => import("./live-board"));
 const LiveDocument = lazy(() => import("./live-document"));
 
 const { useResource } = bindReact(useSyncExternalStore);
@@ -62,10 +63,23 @@ export default function Notes({
 	const select = selection?.choose ?? setLocal;
 	const documentGroup = selected ? groups.find((g) => g.documents?.some((d) => d.id === selected)) : undefined;
 	// A tool result can open a document before the next scheduled refresh of the groups.
-	const missingDocument = selected && !documentGroup ? selected : "";
+	const entry = documentGroup?.documents?.find((d) => d.id === selected);
+	const [known, setKnown] = useState<{ id: string; board: boolean }>();
 	useEffect(() => {
-		if (missingDocument) void view.refresh();
-	}, [view, missingDocument]);
+		if (!selected || entry) {
+			setKnown(entry && { id: entry.id, board: entry.kind === "board" });
+			return;
+		}
+		if (known?.id === selected) return;
+		let current = true;
+		void view.refresh().then(() => {
+			if (current) setKnown({ id: selected, board: false });
+		});
+		return () => {
+			current = false;
+		};
+	}, [view, entry, selected, known?.id]);
+	const isBoard = entry?.kind === "board" || (!entry && known?.id === selected && known.board);
 	function back() {
 		if (pendingNote) choose(pendingNote.groupId);
 		else if (documentGroup) choose(documentGroup.id);
@@ -154,29 +168,33 @@ export default function Notes({
 		}
 	}
 
-	const editor = selected ? (
-		<Suspense
-			fallback={
-				<p
-					role="status"
-					className={guest ? "fixed inset-x-4 bottom-4 z-50 rounded-lg bg-popover p-3 text-sm" : "p-3 text-sm"}
-				>
-					{t("Opening document…")}
-				</p>
-			}
+	const editorProps = {
+		id: selected,
+		path,
+		guest,
+		busy: busy || offline,
+		problem,
+		group: documentGroup,
+		back,
+		change,
+	};
+	const pendingEditor = (
+		<p
+			role="status"
+			className={guest ? "fixed inset-x-4 bottom-4 z-50 rounded-lg bg-popover p-3 text-sm" : "p-3 text-sm"}
 		>
-			<LiveDocument
-				key={JSON.stringify([path, selected])}
-				id={selected}
-				path={path}
-				guest={guest}
-				attach={selection?.attach ?? null}
-				busy={busy || offline}
-				problem={problem}
-				group={documentGroup}
-				back={back}
-				change={change}
-			/>
+			{isBoard ? t("Opening board…") : t("Opening document…")}
+		</p>
+	);
+	const editor = selected ? (
+		<Suspense key={JSON.stringify([path, selected])} fallback={pendingEditor}>
+			{!entry && known?.id !== selected ? (
+				pendingEditor
+			) : isBoard ? (
+				<LiveBoard {...editorProps} attach={selection?.attachBoard} />
+			) : (
+				<LiveDocument {...editorProps} attach={selection?.attach ?? null} />
+			)}
 		</Suspense>
 	) : null;
 	if (!guest && editor) return editor;
@@ -273,7 +291,9 @@ export default function Notes({
 							{sharing && (
 								<>
 									<p className="my-2 text-xs text-muted-foreground">
-										{t("Sharing includes notes, documents and author names. Only collaborators can edit.")}
+										{t(
+											"Sharing includes notes, documents, boards and author names. Only collaborators can edit.",
+										)}
 									</p>
 									<select
 										className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"

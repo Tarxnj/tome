@@ -78,6 +78,8 @@ export default {
 		possibleLoop: "ループの可能性",
 		sameCheckpoint:
 			"ステップ {first} から {last} まで同じチェックポイントが保存されました。タスクは引き続き実行中です。",
+		inspectSteps: "保存済みのステップを確認",
+		earlierSteps: "以前のステップ",
 		totalSteps: "保存済みステップ",
 		created: "開始済み",
 		lease: "リース期限",

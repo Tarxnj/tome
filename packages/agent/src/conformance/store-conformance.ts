@@ -21,6 +21,29 @@ export function registerStoreConformance(
 	withStore: (use: (store: ConversationStore) => Promise<void>) => Promise<void>,
 ): void {
 	runner.describe(name, () => {
+		runner.it("uses the memo key alone for a memoized state update", async () => {
+			await withStore(async (store) => {
+				if (!store.updateStateWithMemo) return;
+				const { id } = await store.createConversation();
+				const options = { forkPolicy: "asOf", idempotencyKey: "first" } as const;
+				await store.putState(id, "draft", 1, options);
+				const update = () =>
+					store.updateStateWithMemo?.<number, string>(
+						id,
+						"draft",
+						(value) => {
+							assert.equal(value, 1);
+							return value + 1;
+						},
+						{ scopeKey: "memo", value: "saved" },
+						options,
+					);
+				assert.deepEqual(await update(), { value: 2, memo: "saved", created: true });
+				assert.equal(await store.getState(id, "draft"), 2);
+				assert.deepEqual(await update(), { value: 2, memo: "saved", created: false });
+				assert.equal(await store.getState(id, "draft"), 2);
+			});
+		});
 		runner.it("only the owner may close a store", async () => {
 			await withStore(async (store) => {
 				if (!store.transaction) return;

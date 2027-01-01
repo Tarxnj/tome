@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@tome/ai";
-import { visitPage } from "../../../test/browser/browser-host.mjs";
+import { collectPage, visitPage } from "../../../test/browser/browser-host.mjs";
 
 export async function checkGuidedSession({ server, page, faux }) {
 	const { db } = server;
@@ -44,11 +44,19 @@ export async function checkGuidedSession({ server, page, faux }) {
 	assert.deepEqual((await db.getAgent(profile.id)).enabledTools, ["read"]);
 	assert.equal((await server.runtime.listChannels()).length, 0);
 	faux.setResponses([fauxAssistantMessage("Bring your passport, charger and travel tickets.")]);
+	await page.route("**/api/session-guide?*", (route) => route.fulfill({ status: 503, json: { error: "busy" } }), {
+		times: 1,
+	});
 	await input.press("Enter");
 	await page.getByText("Bring your passport, charger and travel tickets.").waitFor();
 	await guide.getByText("Review the reply").waitFor();
+	const localOnly = guide.getByText("Guide changes are saved on this device only.");
+	await localOnly.waitFor();
+	const write = page.waitForResponse("**/api/session-guide?*");
 	await guide.getByRole("button", { name: "Continue" }).click();
 	await guide.getByText("Find this chat again").waitFor();
+	assert.deepEqual(await (await write).json(), { progress: null });
+	assert.equal(await localOnly.count(), 1);
 	await button("Back to home").click();
 	await button("Reopen chat").click();
 	await guide.getByRole("button", { name: "Pair a phone" }).click();
@@ -68,9 +76,30 @@ export async function checkGuidedSession({ server, page, faux }) {
 		fauxAssistantMessage([fauxToolCall("write", { path: "guide.md", content: "# My checklist\n" }, { id: "note" })]),
 		fauxAssistantMessage("I wrote your checklist."),
 	]);
+	const started = page.waitForResponse("**/api/session-guide?*");
 	await input.press("Enter");
 	await page.getByText("I wrote your checklist.").waitFor();
+	assert.equal((await started).status(), 200);
 	const chat = page.url();
+	const other = await page
+		.context()
+		.browser()
+		.newPage({ viewport: { width: 390, height: 844 } });
+	other.setDefaultTimeout(4500);
+	try {
+		await other.goto(`${server.url}/onboarding`);
+		await other.getByRole("button", { name: "Resume guide", exact: true }).waitFor();
+		assert.equal(await other.getByRole("button", { name: "Start guided session" }).count(), 0);
+		await other.getByRole("button", { name: "Resume guide", exact: true }).click();
+		await other.getByRole("button", { name: "Reopen chat", exact: true }).click();
+		await other.getByRole("region", { name: "Guided session" }).getByText("Review the file").waitFor();
+		assert.equal(other.url(), chat);
+		assert.equal(await other.getByLabel("Message", { exact: true }).inputValue(), "");
+		assert.ok(await other.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+		await collectPage(other);
+	} finally {
+		await other.close();
+	}
 	await visitPage(page);
 	await guide.getByText("Review the file").waitFor();
 	await guide.getByRole("button", { name: "Files" }).click();

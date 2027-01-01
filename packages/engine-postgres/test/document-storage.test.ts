@@ -1,3 +1,4 @@
+import type { DocumentSelection } from "@tome/agent";
 import { expect, it } from "vitest";
 import { applyPostgresMigrations, PostgresConversationStore, postgresStoreMigrations } from "../src/index.ts";
 import { withDatabase } from "./database-fixture.ts";
@@ -175,6 +176,39 @@ it("selects live rows by field and key in one snapshot and declines text Postgre
 			const page = { ...collection, filters, limit: 3, order: { field: "score", direction: "asc" } } as const;
 			const keys = async (request: Parameters<NonNullable<typeof docs.selectPage>>[0]) =>
 				(await docs.selectPage?.(request))?.map((row) => row.identity.key);
+			const compound = {
+				...page,
+				filters: [],
+				order: { field: "team", direction: "asc" },
+				thenBy: [{ field: "score", direction: "desc" }],
+			} as const;
+			expect(await keys(compound)).toEqual(["x", "i", "f"]);
+			expect(await keys({ ...compound, after: { key: "f", value: "sales", thenValues: ["á"] } })).toEqual([
+				"e",
+				"h",
+				"c",
+			]);
+			expect(await keys({ ...compound, after: { key: "c", value: "sales", thenValues: [1] } })).toEqual([
+				"d",
+				"g",
+				"b",
+			]);
+			expect(await keys({ ...compound, after: { key: "b", value: "sales", thenValues: [false] } })).toEqual(["a"]);
+			const withScore = (
+				op: NonNullable<DocumentSelection["filters"][number]["op"]>,
+				...values: (string | number | boolean | null)[]
+			) => keys({ ...page, limit: 20, filters: [...filters, { field: "score", op, values }] });
+			expect(await withScore("lt", 2)).toEqual(["c", "d"]);
+			expect(await withScore("lte", "á")).toEqual(["e", "f"]);
+			expect(await withScore("gt", 1)).toEqual(["h"]);
+			expect(await withScore("gte", 4.2)).toEqual(["h"]);
+			expect(await withScore("isNull")).toEqual(["a"]);
+			expect(await withScore("isNotNull")).toEqual(["b", "g", "c", "d", "h", "e", "f", "i"]);
+			expect(await withScore("startsWith", "😀")).toEqual(["i"]);
+			expect(await withScore("contains", "á")).toEqual(["f"]);
+			expect(await withScore("endsWith", "1")).toEqual(["e"]);
+			expect(await withScore("endsWith", "")).toEqual(["e", "f", "i"]);
+			expect(await withScore("notIn", 1, "á", "😀", true, false, 4.2)).toEqual(["a", "e"]);
 			expect(await keys(page)).toEqual(["a", "b", "g"]);
 			expect(await keys({ ...page, after: { value: null, key: "a" } })).toEqual(["b", "g", "c"]);
 			expect(await keys({ ...page, after: { value: "1", key: "e" } })).toEqual(["f", "i"]);

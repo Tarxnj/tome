@@ -99,6 +99,12 @@ export type SendMessageInput = Static<typeof SendMessageSchema>;
 
 export type ChannelStarter = Static<typeof ChannelStarterSchema>;
 
+export const ArchiveChatSchema = Type.Object(
+	{ archived: Type.Boolean(), ifUpdatedAt: Type.String({ minLength: 1, maxLength: 64 }) },
+	{ additionalProperties: false },
+);
+export type ArchiveChat = Static<typeof ArchiveChatSchema>;
+
 export const ChannelSummarySchema = Type.Object({
 	profileId: Type.String(),
 	projectId: Type.Union([Type.String(), Type.Null()]),
@@ -115,6 +121,7 @@ export const ChannelSummarySchema = Type.Object({
 	lastMessageAt: Type.Union([Type.String(), Type.Null()]),
 	lastReadAt: Type.Union([Type.String(), Type.Null()]),
 	pinned: Type.Boolean(),
+	archived: Type.Optional(Type.Boolean()),
 	busy: Type.Boolean(),
 	waitingApproval: Type.Boolean(),
 	movedTo: Type.Optional(Type.String()),

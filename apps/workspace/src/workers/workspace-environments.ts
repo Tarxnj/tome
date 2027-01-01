@@ -4,7 +4,7 @@ import { NodeExecutionEnv, type ExecutionEnv } from "@tome/environments";
 import type { Agent } from "@tome/shared";
 import { onMachine, WorkspaceUnavailable } from "../../plugins/execution/server/remote-workspace.js";
 import { requireWork } from "../../plugins/execution/server/machine-work.js";
-import { previewWrites } from "../../plugins/preview/server/output-watcher.js";
+import { previewWrites, type SettleWrite } from "../../plugins/preview/server/preview-saves.js";
 import { AgentContextState, type AgentContextValue, type ResolvedToolContext } from "../agent-context.js";
 import type { TomeDb } from "../storage/database.js";
 import { closeInOrder } from "../shutdown.js";
@@ -16,7 +16,7 @@ export function createWorkspaceEnvironments(
 	options: {
 		store(): SqliteConversationStore;
 		machinesEnabled(): boolean;
-		previewEnabled(): boolean;
+		settleWrite(): SettleWrite | undefined;
 	},
 ) {
 	const envs = new Map<string, ExecutionEnv>();
@@ -73,7 +73,7 @@ export function createWorkspaceEnvironments(
 				cwd: workspaceDir,
 				shellEnv: scrubbedChildEnv(),
 			});
-			env.writeFile = previewWrites(env.writeFile.bind(env), options.previewEnabled);
+			env.writeFile = previewWrites(env.writeFile.bind(env), options.settleWrite);
 			envs.set(workspaceDir, env);
 		}
 		return env;

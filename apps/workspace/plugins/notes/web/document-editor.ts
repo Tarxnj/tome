@@ -1,3 +1,4 @@
+import { peerColor } from "./peer-color.js";
 import { utf8ByteLength } from "@tome/kit/output";
 import { collab, sendableUpdates, receiveUpdates, getSyncedVersion } from "@codemirror/collab";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
@@ -19,11 +20,6 @@ const warnings = {
 	splices: `Edit up to ${documentSpliceLimit} places at a time.`,
 } as const;
 export type DocumentWarning = (typeof warnings)[keyof typeof warnings];
-
-const colors = ["#86d6c8", "#d2adfa", "#80baf8", "#f6bc85", "#ef9db2"];
-export function peerColor(peer: DocumentPeer) {
-	return colors[Number.parseInt(peer.clientID.slice(0, 4), 16) % colors.length];
-}
 
 function insidePair(text: Text, at: number) {
 	return /[\uDC00-\uDFFF]/.test(text.sliceString(at, at + 1));

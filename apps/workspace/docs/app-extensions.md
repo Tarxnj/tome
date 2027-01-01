@@ -21,7 +21,7 @@ Each conversation uses one [profile](desktop.md#switch-profiles) and, optionally
 
 ## Manage plugins in a chat
 
-**Work on this device** lets one private chat install and change plugins without a second code review. Plugins run with your computer account’s privileges and affect every device connected to this host. Grant access only to a chat you trust. Use a [device view](ui-extensions.md) for a panel that needs no host access.
+**Work on this device** lets one private chat create and change plugins without a second code review. Before downloading a Git or npm package in chat, tome asks you to approve the source and its required plugins. Plugins run with your computer account’s privileges and affect every device connected to this host. Grant access only to a chat you trust. Use a [device view](ui-extensions.md) for a panel that needs no host access.
 
 1. In a private local chat on the computer running tome, wait for the current turn to finish.
 2. Select **This computer** below the message box. Under **Work on this device**, choose **Allow access**.
@@ -54,15 +54,22 @@ export default {
 };
 ```
 
+This same permission enables [private chat archive actions](model-context.md) within the current profile and project. Removing an archived chat needs a separate decision.
+
 Use `inspect_tome` to check the installation, active services, available tools and plugin revisions. If `preview_app` is missing, check `unavailable` for a disabled service or a profile or project that excludes Bash. For a plugin created in chat, pass its module ID as `plugin` to read the installed JavaScript. If the reply includes `nextStart`, pass it as `start` for the next part. Use [local guides](model-context.md#ask-tome-to-look-up-a-guide) for instructions.
 
 | Request to `manage_plugin`                      | What happens                                                                                                  |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `validate` with a name and `source`             | Compiles a draft and checks for a default export without installing or running the plugin.                    |
 | `create` with a name and `source`               | Builds the draft and queues its installation.                                                                 |
+| `install` with a package                        | Asks before downloading. Queues the pinned version and any required plugins together.                         |
 | `install` or `update` with an offered module ID | Queues the selected revision. For an enabled chat-created plugin, `update` also accepts replacement `source`. |
 | `enable` or `disable`                           | Switches an optional built-in by name or an installed module by ID.                                           |
 | `rollback` or `remove` with a module ID         | Restores the previous installed revision or removes the installation. The local offer remains available.      |
+
+For an npm package, set `plugin` to `{"kind":"npm","name":"reading-list","version":"1.0.0"}`. For Git, use `{"kind":"git","repository":"https://github.com/owner/repository","commit":"<40-character hash>"}`. You can also use the absolute path of a Git repository in this chat’s workspace. Add `"plugin":"daily"` inside that object to select a collection member.
+
+A package request needs a one-time decision even with automatic workspace approvals. Check the source and version before you choose **Allow once**. The request includes required plugins. To inspect their code before it runs, decline and [review the package in Settings](#install-from-git-or-npm). Use Settings for other Git hosts, branches and tags. Installing another revision of an enabled package uses the same `install` request. If someone changes the selection while your request is queued, the host keeps the newer selection.
 
 Wait for a pending change to finish or cancel it before requesting another change to the same plugin. Each chat tracks built-ins by name and offered files by module ID, so two files in different folders can share a filename. If names repeat, match the ID shown next to the filename in **Settings → Plugins** before you cancel a change.
 
@@ -82,13 +89,16 @@ Run `node apps/workspace/examples/plugin-host.ts` from a built checkout to [try 
 
 On the host, open **Settings → Plugins → Install from Git or npm**. For **npm**, enter a package name and exact version. For **Git**, enter an HTTPS repository URL or an absolute path to a trusted local repository. Choose a full 40-character commit hash, a branch or a tag. If the package contains several plugins, enter the name from `tome.plugins` in **Plugin in collection (optional)**.
 
+Closing the host cancels a download still in progress. If a package in the group fails to stage, tome tries to remove each staged copy and reports cleanup failures separately. The active versions stay in place.
+
 Use a host with Git and npm installed. On Windows, add the Node.js installation folder containing `npm.cmd` to PATH and restart the host. The desktop's bundled Node.js can run the app by itself, but package review needs npm.
 
 1. Choose **Review package**. tome prepares a private copy using Git and npm on this computer. Repository hooks and package lifecycle scripts stay off.
 2. Check the source, selected plugin, pinned dependencies, skipped scripts and exact executable. Under **Review dependencies**, expand a package to see its installation path and integrity hash. A Git review shows the full commit. If a branch or tag moves, the review still refers to that commit. Choose **Discard** to remove the staged copy and start again.
-3. Choose **Trust and install** only for a package you trust to run with your account’s privileges. An import can have effects even if validation later fails. The plugin appears under **Trusted host plugins**. Choose tools separately for each agent or project.
+3. If **Required plugins** appears, check each source, version and executable under it. **Trust and install all** approves every listed plugin in one decision. **Discard** rejects the whole group.
+4. Choose **Trust and install** for a single package. Only install code you trust to run with your account’s privileges. An import can have effects even if validation later fails. The plugin appears under **Trusted host plugins**. Choose tools separately for each agent or project.
 
-To update, review the same repository or package and plugin name again while the plugin is enabled. Use **Restore** to return to the previous executable. **Remove** deletes both saved executables and withdraws the package offer. It keeps the change history. Removing a locally offered file leaves the original file intact.
+To update, review the same repository or package and plugin name again while the plugin is enabled. Reviewing and accepting the exact same installed package again leaves the running plugin and its history unchanged. Use **Restore** to return to the previous executable. **Remove** deletes both saved executables and withdraws the package offer. It keeps the change history. Removing a locally offered file leaves the original file intact.
 
 If the copy kept for package review is damaged, the host still checks the separately installed executable. A verified installation keeps working. Stage and review the package again to update it. An invalid catalog identity or a changed active executable stops startup.
 
@@ -102,7 +112,7 @@ For a distributable package, set the following fields in `package.json` and expo
 }
 ```
 
-For a collection, put a manifest like that one in each plugin directory. Declare the directories by name in the root `package.json`. For example, selecting `reading` uses `plugins/reading/package.json` and resolves its entry inside `plugins/reading`. Review and install each plugin separately.
+For a collection, put a manifest like that one in each plugin directory. Declare the directories by name in the root `package.json`. For example, selecting `reading` uses `plugins/reading/package.json` and resolves its entry inside `plugins/reading`. Each member gets its own switch and version history.
 
 ```json
 {
@@ -115,7 +125,21 @@ For a collection, put a manifest like that one in each plugin directory. Declare
 }
 ```
 
-Declare dependencies at the package root. Git packages must include a version 2 or 3 `package-lock.json` there. Use separate directories for collection members. npm workspaces and committed `node_modules` directories are unsupported. Each entry must bundle to a single ES module. Packages that require a native install step or reads of adjacent assets at runtime need a separate host integration. See [the test package](../plugins/extension-manager/test/package-repository.ts).
+If the reading plugin needs the notes plugin, add `requires` inside `tome` in `plugins/reading/package.json`.
+
+```json
+{
+	"apiVersion": 1,
+	"entry": "./plugin.ts",
+	"requires": [{ "name": "notes", "minimumVersion": "1.0.0", "source": { "kind": "sibling", "plugin": "notes" } }]
+}
+```
+
+Use the exported plugin name for `name`. The optional minimum refers to the dependency's package version. Use `sibling` for the same collection at the reviewed commit or version. For a separate package, use `{"kind":"npm","name":"@team/notes","version":"1.2.0"}` on the same registry, or a Git source with an HTTPS GitHub repository and full commit hash. Git parents use the public npm registry for npm dependencies.
+
+tome reuses enabled plugins from the same source that meet the requirement. If a required plugin is disabled, enable it yourself first. An install can include up to 32 other plugins. A cycle, conflicting pin, missing export or rejected activation keeps the previous selection. Disable the dependent plugin before disabling or removing a requirement. After restoring an older version, tome checks that version's requirements.
+
+Declare ordinary npm dependencies at the package root. Git packages must include a version 2 or 3 `package-lock.json` there. Use separate directories for collection members. npm workspaces and committed `node_modules` directories are unsupported. Each entry must bundle to a single ES module. Packages that require a native install step or reads of adjacent assets at runtime need a separate host integration. See [the test package](../plugins/extension-manager/test/package-repository.ts).
 
 Use static imports such as `import { definePlugin } from "@tome/server/v1"`. The host supplies `@tome/server/v1` and `@tome/ai` when the approved module loads. These exact imports stay visible in the executable you review. Leave both out of the package’s runtime dependencies. Other dependencies must be Node built-ins or registry packages with integrity hashes.
 
@@ -173,7 +197,7 @@ export default definePlugin({
 
 Save the example as `palette.mts` and [offer the versioned plugin](#publish-a-versioned-bundle) with `--offer-extension`. After reviewing and installing it, enable `read_palette` for the profile or project. In an existing private chat where that tool can run without a prompt, type `@navigation` and choose **Navigation colors**. The chip identifies the plugin and the kind of content. The host calls the source directly. It leaves the tool available for ordinary model calls.
 
-Both callbacks receive `channelId`, `profileId`, `agentId` and an abort signal. Check any additional grants in both callbacks. Keep them read-only and safe to repeat. The host allows five seconds for discovery and a separate five seconds for all selected sources at send. It can call `list` more than once to verify access and identity.
+Both callbacks receive `channelId`, `profileId`, `agentId` and an abort signal. Check any additional grants in both callbacks. Keep them read-only and safe to repeat. The host allows five seconds for discovery and a separate five seconds for all selected sources at send. It can call `list` more than once to verify access and identity. If a selected source times out during lookup, reading or the final check, the host rejects the send with HTTP 504. Stop work when the signal fires.
 
 - Return up to 32 entries from `list`. Each needs a unique stable `id` and a `revision` of up to 128 characters each, a `name` of up to 512 characters and an `includesImage` boolean. Use public IDs and labels. A device can see up to 128 choices across all plugins. It filters the names locally.
 - Change `revision` whenever the text, image or identity changes. In `read`, look up the selected ID again. Return the current entry with nonempty `text`, or `undefined` when unavailable. For an image, set `includesImage` to `true` in both responses and include `image: { mimeType, data }` in the read result. Supply the original PNG, JPEG, GIF or WebP bytes as a `Uint8Array` within 64 megapixels. See [limits in chat](chat-and-voice.md#add-a-file-by-name).
@@ -334,7 +358,7 @@ For a live model, supply a [provider](../../../packages/ai/README.md) with its o
 
 The host derives the API key and OAuth choices from `provider.auth`. The API key form appears when `auth.apiKey.login` exists. Use `envApiKeyAuth` to read an owner-supplied key. For a custom login, call `interaction.prompt` for each choice, text field or secret in sequence. Return the credential only after collecting the required answers. The host stores the credential and runs the provider’s access check before choosing a chat default. Keep keys out of the plugin source, model names and descriptions. A provider that needs no login can return an empty `auth` object from its API key resolver. Review the [account lifecycle](providers-and-auth.md#plugin-providers) before changing a provider ID.
 
-Declare providers on `agent.providers` so the host and chat workers load the same set. A call to `context.auth.models.setProvider` in a startup callback changes only that process. Bump the plugin version to update the provider. A duplicate ID, another plugin’s ID, a conflicting model list or a worker reporting a different catalog prevents activation. The host and worker compare model IDs, supported inputs, reasoning options, limits and token prices, including tiered rates. Keep rates finite and nonnegative. Headers and credentials stay outside this comparison. The previous revision remains available when staging fails. If no conversation worker is running, the built-in session launcher checks a versioned update in a short-lived worker before saving it. This check loads the declarations without a conversation or credential key. It does not sign in or send a request to a model.
+Declare providers on `agent.providers` so the host and chat workers load the same set. A provider can return [a recommendation with a catalog update](../../../packages/ai/docs/spec.md#provider-composition) in each process. A refresh affects only the collection that requested it. Keep the public model identifiers consistent between workers. A call to `context.auth.models.setProvider` in a startup callback changes only that process. An overdue task can resume before the callback runs. Declaring the provider on `agent.providers` makes it available for recovery, including a compaction retry that came due while the host was off. Bump the plugin version to update the provider. A duplicate ID, another plugin’s ID, a conflicting model list or a worker reporting a different catalog prevents activation. The host and worker compare model IDs, supported inputs, reasoning options, limits and token prices, including tiered rates. Keep rates finite and nonnegative. Headers and credentials stay outside this comparison. The previous revision remains available when staging fails. If no conversation worker is running, the built-in session launcher checks a versioned update in a short-lived worker before saving it. This check loads the declarations without a conversation or credential key. It does not sign in or send a request to a model.
 
 ### Publish live data with a file plugin
 
@@ -366,7 +390,7 @@ export default definePlugin({
 
 Open `report.state` with key `null` on the authenticated [object connection](http-api.md#event-streams-and-host-apis). The initial value is `"Ready"`. A file plugin's routes and live objects are host-only. A sandboxed panel receives no host socket credentials.
 
-Return `contributions` from `start` for entries that other services can read with `context.objects?.catalog(catalog)`. For independently versioned contributions, use `context.objects?.registryReport` with the [consumer name and required entries](../../../packages/kit/README.md#publish-live-plugin-contributions). Use `context.objects?.presence` for counts and `context.objects?.invalidate` to announce changes. A duplicate catalog entry or object service rejects the replacement. Keep the old object contract compatible when you change the plugin's version. The [file plugin test](../test/host/extensions/module-updates.test.ts) exercises a live catalog over a WebSocket.
+Return `contributions` from `start` for entries that other services can read with `context.objects?.catalog(catalog)`. For independently versioned contributions, use `context.objects?.registryReport` with the [consumer name and required entries](../../../packages/kit/README.md#publish-live-plugin-contributions). A registry entry can set an integer `order`. The default is zero. Lower values come first. The plugin name and then its declaration order decide ties. Use `context.objects?.presence` for counts and `context.objects?.invalidate` to announce changes. A duplicate catalog entry or object service rejects the replacement. Keep the old object contract compatible when you change the plugin's version. The [file plugin test](../test/host/extensions/module-updates.test.ts) exercises a live catalog over a WebSocket.
 
 ### Restore an extension
 
@@ -610,7 +634,7 @@ Each `bash` or `remote_command` call starts a new shell. The remote account defi
 
 Use **Upload** in a remote folder or **Download** on a remote preview to transfer one file up to 8 MiB. The Files panel confirms a successful upload with the file and machine names. Upload requires a new name in an existing directory and filesystem support for hard links. To move a file between projects, download it from the source and upload it to the destination. A lost connection can leave a command’s outcome unknown. Check before retrying.
 
-To view a development server, open **Settings → Plugins → Remote machines**, choose the alias and enter the remote port. Optionally give the connection a name, then choose **Forward port**. In a chat for that machine, open **Computer → Preview** and choose the forwarded app. If the connection has closed, tome refreshes the list when you try to open it. To use a different browser, select the local address and open it on the host. For a web app, prefix the address with the scheme the service uses. Opening the same machine and remote port again keeps its local address and original name. **Rename** changes the label without interrupting connections. Each incoming connection uses SSH to reach the remote loopback port. Close the forward when done. Forwards end with the host. These controls and named terminals are unavailable with private chat folders.
+To view a development server, open **Settings → Plugins → Remote machines**, choose the alias and enter the remote port. Optionally give the connection a name, then choose **Forward port**. In a chat for that machine, open **Computer → Preview** and choose the forwarded app. Preview updates when a port opens, changes name or closes. A private project chat can also [manage its own forwards](machines.md#preview-a-remote-app) with the optional `remote_port` tool. To use a different browser, select the local address and open it on the host. For a web app, prefix the address with the scheme the service uses. Opening the same machine and remote port again keeps its local address and original name. **Rename** changes the label without interrupting connections. Each incoming connection uses SSH to reach the remote loopback port. Close the forward when done. Forwards end with the host. These controls and named terminals are unavailable with private chat folders.
 
 [HTTP routes](http-api.md#projects-and-execution) · [Source layout](source-layout.md) · [Verification](local-verification.md)
 

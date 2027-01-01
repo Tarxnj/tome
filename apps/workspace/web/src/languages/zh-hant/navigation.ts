@@ -23,8 +23,8 @@ export default {
 	"Choose a trace": "選擇追蹤記錄",
 	"Choose folder": "選擇資料夾",
 	"Choose the layout, messages and message input for this device.": "為此裝置選擇佈局、訊息和訊息輸入框。",
-	"Choose where files, previews and tools open beside chat. On phones they fill the screen.":
-		"選擇在對話旁開啟檔案、預覽和工具的位置。在手機上會全屏顯示。",
+	"Choose where files, previews and tools open. On phones they fill the screen.":
+		"選擇檔案、預覽和工具的開啟位置。在手機上，它們會佔滿整個螢幕。",
 	"Clear project filter for {name}": "清除 {name} 的專案篩選條件",
 	"Clear timings": "清除計時記錄",
 	"Close {name} panel": "關閉 {name} 面板",
@@ -83,6 +83,8 @@ export default {
 	"Process ID": "程序 ID",
 	Uptime: "執行時間",
 	"Total CPU time": "CPU 總耗時",
+	"Allocated heap": "已配置的堆積記憶體",
+	"External memory": "外部記憶體",
 	"JavaScript heap": "JavaScript 堆",
 	"Worker activity unavailable.": "無法獲取工作程序活動。",
 	"Up to {count} workers can run at once.": "最多可同時執行 {count} 個工作程序。",
@@ -112,6 +114,12 @@ export default {
 	"Open plugins": "開啟外掛",
 	"Open terminal": "開啟終端",
 	"Opening workspace…": "正在開啟工作區…",
+	"Panel above chat": "面板位於聊天上方",
+	"Panel below chat": "面板位於聊天下方",
+	Above: "上方",
+	Below: "下方",
+	"Expand chat": "展開聊天",
+	"Restore panels": "還原面板",
 	"Panel on left": "左側面板",
 	"Panel on right": "右側面板",
 	Panels: "面板",
@@ -148,8 +156,8 @@ export default {
 	Run: "執行",
 	"Save file": "儲存檔案",
 	"Save layout": "儲存佈局",
-	"Save this navigation, widget order, panel side and width on this device.":
-		"將導航、小元件順序、面板位置和寬度儲存在此裝置上。",
+	"Save the navigation, widget order, panel position and size on this device.":
+		"在此裝置上儲存導覽、小工具順序、面板位置和大小。",
 	"Save up to 1,000 step timings across all profiles for 24 hours on this host. Excludes messages and tool inputs. Turn off to erase timings.":
 		"在此主機上為所有設定檔共儲存最多 1,000 條步驟計時記錄，保留 24 小時。不包含訊息和工具輸入。關閉後刪除計時記錄。",
 	"Saved layouts": "已儲存的佈局",

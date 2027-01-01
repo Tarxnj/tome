@@ -39,7 +39,10 @@ describe("changed lines", () => {
 		for (const text of [
 			"",
 			"unknown",
+			"--- test.ts\n",
+			`${header}@@ -11,3 +11,3 @@\n first\n-before\n+after\n`,
 			`${header}@@ -1,1 +1,1 @@\n-malformed\n`,
+			`${header}@@ -1 +1 @@\n+malformed\n`,
 			`${header}@@ -1,1 +1,1 @@\n-x\n+y\n`.repeat(2),
 		])
 			expect(fileChanges(text)).toBeUndefined();

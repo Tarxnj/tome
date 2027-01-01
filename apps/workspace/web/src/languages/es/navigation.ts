@@ -24,8 +24,8 @@ export default {
 	"Choose folder": "Elegir carpeta",
 	"Choose the layout, messages and message input for this device.":
 		"Elige el diseño, los mensajes y el campo de texto de este dispositivo.",
-	"Choose where files, previews and tools open beside chat. On phones they fill the screen.":
-		"Elige dónde se abren los archivos, las vistas previas y las herramientas junto al chat. En el teléfono ocupan toda la pantalla.",
+	"Choose where files, previews and tools open. On phones they fill the screen.":
+		"Elige dónde se abren archivos, vistas previas y herramientas. En los teléfonos ocupan toda la pantalla.",
 	"Clear project filter for {name}": "Quitar filtro del proyecto {name}",
 	"Clear timings": "Borrar tiempos",
 	"Close {name} panel": "Cerrar el panel {name}",
@@ -85,6 +85,8 @@ export default {
 	"Process ID": "ID de proceso",
 	Uptime: "Tiempo de actividad",
 	"Total CPU time": "Tiempo total de CPU",
+	"Allocated heap": "Memoria de montón asignada",
+	"External memory": "Memoria externa",
 	"JavaScript heap": "Memoria dinámica de JavaScript",
 	"Worker activity unavailable.": "La actividad de los procesos no está disponible.",
 	"Up to {count} workers can run at once.": "Se pueden ejecutar hasta {count} procesos a la vez.",
@@ -114,6 +116,12 @@ export default {
 	"Open plugins": "Abrir complementos",
 	"Open terminal": "Abrir terminal",
 	"Opening workspace…": "Abriendo espacio de trabajo…",
+	"Panel above chat": "Panel encima del chat",
+	"Panel below chat": "Panel debajo del chat",
+	Above: "Arriba",
+	Below: "Abajo",
+	"Expand chat": "Ampliar chat",
+	"Restore panels": "Restaurar paneles",
 	"Panel on left": "Panel a la izquierda",
 	"Panel on right": "Panel a la derecha",
 	Panels: "Paneles",
@@ -151,8 +159,8 @@ export default {
 	Run: "Ejecutar",
 	"Save file": "Guardar archivo",
 	"Save layout": "Guardar diseño",
-	"Save this navigation, widget order, panel side and width on this device.":
-		"Guarda en este dispositivo la navegación, el orden de widgets, el lado del panel y su ancho.",
+	"Save the navigation, widget order, panel position and size on this device.":
+		"Guarda la navegación, el orden de los widgets, la posición y el tamaño del panel en este dispositivo.",
 	"Save up to 1,000 step timings across all profiles for 24 hours on this host. Excludes messages and tool inputs. Turn off to erase timings.":
 		"Guarda hasta 1000 tiempos de pasos de todos los perfiles durante 24 horas en este anfitrión. Se excluyen mensajes y entradas de herramientas. Al desactivar se borran los tiempos.",
 	"Saved layouts": "Diseños guardados",

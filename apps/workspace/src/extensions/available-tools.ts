@@ -59,8 +59,10 @@ export function createToolSelector(host: {
 			selected.delete("terminal");
 		if (!ownerChat) {
 			for (const name of builtins.documents) {
-				if (name === "read_document" && assignedDocument) continue;
-				if (name === "edit_document" && assignedDocument?.access === "edit") continue;
+				if (assignedDocument) {
+					const type = assignedDocument.kind ?? "document";
+					if (name === `read_${type}` || (name === `edit_${type}` && assignedDocument.access === "edit")) continue;
+				}
 				selected.delete(name);
 			}
 		}
@@ -93,6 +95,8 @@ export function createToolSelector(host: {
 		if (!peers.some((peer) => peer.enabled)) selected.delete("a2a_call_agent");
 		if (agent.kind === "profile" ? !remote.length : !remote.some((machine) => machine === agent.projectMachine))
 			selected.delete("remote_command");
+		if (!privateTools || !agent.projectMachine || agent.kind !== "project" || !selected.has("remote_command"))
+			selected.delete("remote_port");
 		for (const tool of host.savedTools()) if (tool.agentId !== agent.id) selected.delete(tool.name);
 
 		if (channelId && privateTools && !readOnly && !agent.projectMachine && (await management?.allowed(channelId)))

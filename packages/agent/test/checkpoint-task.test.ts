@@ -17,6 +17,7 @@ it.each(["group", "individual"])("resumes a checkpoint after timers and %s child
 	});
 	const task = defineCheckpointTask<string[], { phase: "wait" }, string[]>({
 		name: "collect",
+		onNoProgress: "fail",
 		initial: () => ({ phase: "wait" }),
 		phases: {
 			async wait({ checkpoint, stepIndex, input, wake }) {

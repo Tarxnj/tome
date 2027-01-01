@@ -141,7 +141,7 @@ Referenced declarations: [`Answer`](service.md#symbol-answer), [`MethodName`](co
 
 Kind: type.
 
-[Source declaration](../../../../../packages/kit/src/objects/service.ts#L401).
+[Source declaration](../../../../../packages/kit/src/objects/service.ts#L408).
 
 ```ts
 export type ObjectReaders<C extends ObjectContract> = Pick<ObjectInstance<C>, "fields" | "keyed" | "queries">;
@@ -160,6 +160,8 @@ export interface ObjectService<Principal, C extends ObjectContract = ObjectContr
 	readonly contract: C;
 	/** Accepted older contracts use the same domain service and current authorization. */
 	readonly versions?: readonly ObjectService<Principal>[];
+	/** Project the current authorized binding for transports that already resolved the object's key. */
+	adaptBinding?(current: BoundObject): BoundObject;
 	identify?(key: unknown): string;
 	canRead(principal: Principal, key: unknown, signal: AbortSignal): Promise<boolean>;
 	canMember?(principal: Principal, key: unknown, member: ObjectMember, signal: AbortSignal): Promise<boolean>;
@@ -175,10 +177,11 @@ Private members are omitted. Public and protected declarations retain their Type
 | --- | --- |
 | `contract` | [Source](../../../../../packages/kit/src/objects/service.ts#L88) |
 | `versions` | [Source](../../../../../packages/kit/src/objects/service.ts#L90) |
-| `identify` | [Source](../../../../../packages/kit/src/objects/service.ts#L91) |
-| `canRead` | [Source](../../../../../packages/kit/src/objects/service.ts#L92) |
-| `canMember` | [Source](../../../../../packages/kit/src/objects/service.ts#L93) |
-| `bind` | [Source](../../../../../packages/kit/src/objects/service.ts#L94) |
+| `adaptBinding` | [Source](../../../../../packages/kit/src/objects/service.ts#L92) |
+| `identify` | [Source](../../../../../packages/kit/src/objects/service.ts#L93) |
+| `canRead` | [Source](../../../../../packages/kit/src/objects/service.ts#L94) |
+| `canMember` | [Source](../../../../../packages/kit/src/objects/service.ts#L95) |
+| `bind` | [Source](../../../../../packages/kit/src/objects/service.ts#L96) |
 
 Referenced declarations: [`BoundObject`](service.md#symbol-boundobject), [`ObjectContract`](contract.md#symbol-objectcontract), [`ObjectMember`](contract.md#symbol-objectmember), [`SuspendObject`](service.md#symbol-suspendobject).
 
@@ -186,7 +189,7 @@ Referenced declarations: [`BoundObject`](service.md#symbol-boundobject), [`Objec
 
 Kind: class.
 
-[Source declaration](../../../../../packages/kit/src/objects/service.ts#L103).
+[Source declaration](../../../../../packages/kit/src/objects/service.ts#L105).
 
 ```ts
 export declare class ObjectUnavailable extends Error {
@@ -200,7 +203,7 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `constructor` | [Source](../../../../../packages/kit/src/objects/service.ts#L104) |
+| `constructor` | [Source](../../../../../packages/kit/src/objects/service.ts#L106) |
 
 ## Symbol `SuspendObject`
 
@@ -216,7 +219,7 @@ export type SuspendObject = (wait: (settle: (available: boolean) => void) => () 
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/objects/service.ts#L170).
+[Source declaration](../../../../../packages/kit/src/objects/service.ts#L172).
 
 ```ts
 export declare function provideObject<C extends ObjectContract, Principal>(contract: C, provider: ObjectProvider<C, Principal>): ObjectService<Principal, C>;

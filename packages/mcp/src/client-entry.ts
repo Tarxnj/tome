@@ -8,7 +8,7 @@ export {
 export { mcpProgressWriter, type McpProgress, type McpRequestOptions } from "./progress.ts";
 export { StreamMcpTransport, type StreamMcpTransportOptions } from "./stream.ts";
 export type { McpCatalog } from "./list-changes.ts";
-export { mcpToolOutput } from "./tool-output.ts";
+export { mcpToolOutput, createMcpOutput, type McpOutputFile, type McpOutputOptions } from "./tool-output.ts";
 export { readToolResult as parseMcpToolResult } from "./result-validation.ts";
 export { mcpToolBindings } from "./tool-bindings.ts";
 export type { McpInputHandler, McpInputHandlers, McpInteractionOptions } from "./interactions.ts";

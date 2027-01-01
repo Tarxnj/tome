@@ -3,8 +3,8 @@ export default {
 	"Include unused arguments": "Inclure les arguments inutilisés",
 	"Omit unused arguments": "Omettre les arguments inutilisés",
 	"Could not load project prompts.": "Impossible de charger les modèles du projet.",
-	"Review local {path} files before the agent can find them. Changes need a fresh review.":
-		"Vérifiez les fichiers locaux de {path} avant que l’agent puisse les découvrir. Toute modification nécessite une nouvelle vérification.",
+	"Review {path} files before the agent can find them. Changes need a fresh review.":
+		"Vérifiez les fichiers de {path} avant que l’agent puisse les découvrir. Toute modification nécessite une nouvelle vérification.",
 	"Enter arguments that produce a non-empty prompt.": "Saisissez des arguments pour obtenir une consigne non vide.",
 	"Prompt preview": "Aperçu de la consigne",
 	"Sent prompt": "Consigne envoyée",

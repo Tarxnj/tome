@@ -146,8 +146,11 @@ export async function checkResponsiveNavigation(browser) {
 		await btn("Archive thread").click();
 		await dialog.waitFor({ state: "hidden" });
 		await drawer.getByText("Archived · 1").click();
+		assert.equal((await host.db.getChannel(chat.id)).archived, true);
 		await actions.click();
 		await btn("Restore thread").click();
+		await drawer.getByText("Archived · 1").waitFor({ state: "hidden" });
+		assert.ok(!(await host.db.getChannel(chat.id)).archived);
 		await dialog.waitFor({ state: "hidden" });
 		await drawer.getByRole("button", { name: /^(Unread reply )?Plan the trip/ }).click();
 		await page.getByText("A new plan.", { exact: true }).waitFor();
@@ -288,6 +291,46 @@ export async function checkResponsiveNavigation(browser) {
 		await page.keyboard.press("Escape");
 		await page.mouse.up();
 		assert.equal(await divider.getAttribute("aria-valuenow"), wide, "Escape only cancels the resize");
+
+		const prompt = page.getByLabel("Message", { exact: true });
+		await prompt.fill("Wait for my review");
+		const pane = page.locator("[data-workspace-pane]");
+		const chatColumn = page.locator("[data-chat-column]");
+		const place = async (side) => {
+			await tabs.getByLabel("More panels").press("Enter");
+			await btn(side).press("Enter");
+		};
+		await place("Panel above chat");
+		await divider.and(page.locator('[aria-orientation="horizontal"]')).waitFor();
+		assert.ok((await pane.boundingBox()).y < (await chatColumn.boundingBox()).y);
+		const before = Number(await divider.getAttribute("aria-valuenow"));
+		await divider.press("ArrowDown");
+		assert.equal(Number(await divider.getAttribute("aria-valuenow")), before + 5);
+		await place("Panel below chat");
+		assert.ok((await pane.boundingBox()).y > (await chatColumn.boundingBox()).y);
+		await divider.press("ArrowDown");
+		assert.equal(Number(await divider.getAttribute("aria-valuenow")), before);
+		await divider.press("Home");
+		await tabs.getByLabel("More panels").press("Enter");
+		const controls = await tabs.locator("details > div").boundingBox();
+		assert.ok(controls.y >= 0 && controls.y + controls.height <= page.viewportSize().height);
+		await page.keyboard.press("Escape");
+		await btn("Expand chat").press("Enter");
+		await pane.waitFor({ state: "hidden" });
+		assert.equal(await prompt.inputValue(), "Wait for my review");
+		await page.setViewportSize({ width: 390, height: 844 });
+		await prompt.waitFor();
+		assert.equal(await prompt.inputValue(), "Wait for my review");
+		await page.setViewportSize({ width: 1850, height: 880 });
+		await btn("Restore panels").press("Enter");
+		await pane.waitFor();
+		await place("Panel on left");
+		await divider.and(page.locator('[aria-orientation="vertical"]')).waitFor();
+		assert.ok((await pane.boundingBox()).x < (await chatColumn.boundingBox()).x);
+		assert.equal(await divider.getAttribute("aria-valuenow"), wide);
+		await place("Panel on right");
+		assert.equal(await prompt.inputValue(), "Wait for my review");
+		await prompt.fill("");
 
 		await btn("Expand workspace").press("Enter");
 		await btn("Split workspace").press("Enter");

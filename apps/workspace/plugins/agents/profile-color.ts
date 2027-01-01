@@ -47,7 +47,7 @@ export const PROFILE_COLORS = [
 	},
 ] as const satisfies readonly [ProfileColor, ...ProfileColor[]];
 
-export function hashSeed(seed: string): number {
+function hashSeed(seed: string): number {
 	let h = 2166136261;
 	for (let i = 0; i < seed.length; i++) {
 		h ^= seed.charCodeAt(i);

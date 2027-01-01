@@ -8,7 +8,7 @@ Source: [`packages/agent/src/store/submission-admission.ts`](../../../../../pack
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L369).
+[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L372).
 
 ```ts
 type Admission = {
@@ -35,7 +35,7 @@ Referenced declarations: [`ActiveRunRecord`](../conversations/conversation-recor
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L242).
+[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L245).
 
 ```ts
 export declare function addUsage(base: Usage | undefined, delta: Usage): Usage;
@@ -47,7 +47,7 @@ Referenced declarations: [`Usage`](../../ai/message-types.md#symbol-usage).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L400).
+[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L403).
 
 ```ts
 export declare function admitNewSubmission(tx: Admission): Promise<AdmitResult>;
@@ -59,7 +59,7 @@ Referenced declarations: [`Admission`](submission-admission.md#symbol-admission)
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L176).
+[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L179).
 
 ```ts
 export declare function blocksContinuation(submission: SubmissionRecord): boolean;
@@ -71,7 +71,7 @@ Referenced declarations: [`SubmissionRecord`](../conversations/conversation-reco
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L309).
+[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L312).
 
 ```ts
 export declare function buildInputEntry(draft: Extract<SubmissionDraft, {
@@ -85,7 +85,7 @@ Referenced declarations: [`EntryDraft`](../conversations/conversation-records.md
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L335).
+[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L338).
 
 ```ts
 export declare function duplicateAdmission(submission: SubmissionRecord, saved: {
@@ -99,7 +99,7 @@ Referenced declarations: [`AdmitResult`](conversation-store.md#symbol-admitresul
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L126).
+[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L129).
 
 ```ts
 export declare function entryBindings(entry: EntryRecord): (string | number | null)[];
@@ -111,7 +111,7 @@ Referenced declarations: [`EntryRecord`](../conversations/conversation-records.m
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L145).
+[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L148).
 
 ```ts
 export declare function isStaleHead(expectedHead: EntryId | null | undefined, currentHead: Pick<EntryRecord, "id" | "head"> | undefined, firstKept: EntryDraft["head"], edits?: readonly ContextEdit[]): boolean;
@@ -123,7 +123,7 @@ Referenced declarations: [`ContextEdit`](../conversations/conversation-records.m
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L161).
+[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L164).
 
 ```ts
 export declare function isStaleWrite(write: WriteSubmissionDraft, currentHead: Pick<EntryRecord, "id" | "head"> | undefined, at?: "admission" | "placement", edits?: readonly ContextEdit[]): boolean;
@@ -135,7 +135,7 @@ Referenced declarations: [`ContextEdit`](../conversations/conversation-records.m
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L387).
+[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L390).
 
 ```ts
 export declare function isStaleWriteTx(tx: Pick<Admission, "head" | "editsAfter">, write: WriteSubmissionDraft, at?: "admission" | "placement"): Promise<boolean>;
@@ -147,7 +147,7 @@ Referenced declarations: [`Admission`](submission-admission.md#symbol-admission)
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L104).
+[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L107).
 
 ```ts
 export declare function materializeEntry(conversationId: ConversationId, id: EntryId, seq: number, draft: EntryDraft, now: number): EntryRecord;
@@ -159,7 +159,7 @@ Referenced declarations: [`ConversationId`](../conversations/record-ids.md#symbo
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L140).
+[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L143).
 
 ```ts
 export declare function nextChainedRunId(conversationId: ConversationId, submissionId: SubmissionId): string;
@@ -171,7 +171,7 @@ Referenced declarations: [`ConversationId`](../conversations/record-ids.md#symbo
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L203).
+[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L206).
 
 ```ts
 export declare function planQueuedInputs(queued: readonly SubmissionRecord[], { settlement, afterFailedRun, steeringMode, followUpMode }: SettleRunOptions): {
@@ -187,7 +187,7 @@ Referenced declarations: [`SettleRunOptions`](conversation-store.md#symbol-settl
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L98).
+[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L101).
 
 ```ts
 export declare function recordTimestamp(value: number): number;
@@ -197,7 +197,7 @@ export declare function recordTimestamp(value: number): number;
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L185).
+[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L188).
 
 ```ts
 export declare function selectQueuedInputs(submissions: readonly SubmissionRecord[], options: {
@@ -217,7 +217,7 @@ Referenced declarations: [`QueueMode`](../conversations/conversation-records.md#
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L86).
+[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L89).
 
 ```ts
 export declare function snapshotAppend(drafts: readonly EntryDraft[], options?: AppendEntriesOptions): {
@@ -232,7 +232,7 @@ Referenced declarations: [`AppendEntriesOptions`](conversation-store.md#symbol-a
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L352).
+[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L355).
 
 ```ts
 export declare function submissionFields(id: SubmissionId, conversationId: ConversationId, draft: SubmissionDraft, now: number): {
@@ -252,7 +252,7 @@ Referenced declarations: [`ConversationId`](../conversations/record-ids.md#symbo
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L69).
+[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L72).
 
 ```ts
 export declare function submissionStateStore(store: ConversationStore): SubmissionStateStore;
@@ -264,7 +264,7 @@ Referenced declarations: [`ConversationStore`](conversation-store.md#symbol-conv
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L284).
+[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L287).
 
 ```ts
 export declare function validateSubmissionDraft(draft: SubmissionDraft, now?: number): void;
@@ -276,7 +276,7 @@ Referenced declarations: [`SubmissionDraft`](../conversations/conversation-recor
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L296).
+[Source declaration](../../../../../packages/agent/src/store/submission-admission.ts#L299).
 
 ```ts
 export declare function validateSubmissionNotify(draft: SubmissionDraft): void;

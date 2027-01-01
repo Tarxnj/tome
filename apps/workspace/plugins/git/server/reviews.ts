@@ -5,6 +5,7 @@ import {
 	ReviewAnchorSchema,
 	ReviewSelectionSchema,
 	ReviewThreadSchema,
+	type Comparison,
 	type ReviewAction,
 	type Review,
 	type ReviewSelection,
@@ -122,7 +123,7 @@ export function reviews(sqlite: SqliteDatabase, scope: ReviewScope) {
 			scope.channel,
 			scope.folder,
 		);
-	async function suggestions(target: ReviewCapture & { added: boolean }): Promise<ReviewSuggestion[]> {
+	async function relatedThreads(target: ReviewCapture & { added: boolean }) {
 		const find = reviewLocations(target, async (id) => (await read(id))?.patch);
 		const rows = await sqlite.all<LocationRow & { thread: string; version: number; body: string }>(
 			`SELECT r.id AS review,r.selection,r.path,t.id AS thread,t.anchor,t.quote,t.version,json_extract(t.posts,'$[0].body') AS body
@@ -136,12 +137,22 @@ export function reviews(sqlite: SqliteDatabase, scope: ReviewScope) {
 			target.path,
 			target.added ? 1 : 0,
 		);
-		const result: ReviewSuggestion[] = [];
+		const suggestions: ReviewSuggestion[] = [];
+		const markers: Review["markers"] = [];
 		for (const row of rows) {
 			const prior = location(row);
+			const [marker] = await find(prior, "marker");
+			if (marker)
+				markers.push({
+					review: prior.review,
+					thread: row.thread,
+					body: row.body,
+					side: marker.side,
+					line: marker.line,
+				});
 			const choices = await find(prior);
 			if (choices.length)
-				result.push({
+				suggestions.push({
 					...prior,
 					thread: row.thread,
 					version: row.version,
@@ -149,7 +160,7 @@ export function reviews(sqlite: SqliteDatabase, scope: ReviewScope) {
 					choices,
 				});
 		}
-		return result;
+		return { suggestions, markers };
 	}
 	async function present(saved: ReviewCapture, suggest = false): Promise<Review> {
 		const rows = await sqlite.all<ThreadRow & { origin: string | null }>(
@@ -178,8 +189,9 @@ export function reviews(sqlite: SqliteDatabase, scope: ReviewScope) {
 			threads,
 			outdated,
 			moved: moved.map((row) => ({ thread: row.thread, ...location(row) })),
-			suggestions:
-				suggest && (!outdated || saved.selection.kind === "commits") ? await suggestions({ ...saved, added }) : [],
+			...(suggest && (!outdated || saved.selection.kind === "commits")
+				? await relatedThreads({ ...saved, added })
+				: { suggestions: [], markers: [] }),
 		};
 	}
 	async function open(id: string) {
@@ -187,9 +199,9 @@ export function reviews(sqlite: SqliteDatabase, scope: ReviewScope) {
 		if (!row) throw new HttpError(404, "Review unavailable in this conversation.");
 		return present(capture(row));
 	}
-	async function file(selection: ReviewSelection, path: string) {
+	async function file(selection: ReviewSelection, path: string, listed?: Comparison["files"]) {
 		const row = await read(reviewId(scope, selection, path));
-		return present(row ? capture(row) : await revisions.capture(selection, path), true);
+		return present(row ? capture(row) : await revisions.capture(selection, path, listed), true);
 	}
 	async function history() {
 		const rows = await sqlite.all<ReviewRow & { updatedAt: number; open: number; total: number }>(
@@ -236,7 +248,7 @@ export function reviews(sqlite: SqliteDatabase, scope: ReviewScope) {
 		async function moveContent(selection: ReviewSelection, path: string) {
 			const target = await revisions.capture(selection, path);
 			const { added, outdated } = await revisions.inspect(target);
-			if (selection.kind === "working" && outdated)
+			if (selection.kind !== "commits" && outdated)
 				throw new HttpError(409, "Revision changed. Refresh the file list.");
 			return { ...target, added };
 		}

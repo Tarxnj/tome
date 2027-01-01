@@ -46,7 +46,7 @@ function selection(value: string | null): Choice {
 	return value && isInterfaceLanguage(value) ? value : "system";
 }
 function systemLanguage() {
-	return matchLocale(interfaceLanguages, navigator.languages);
+	return matchLocale(interfaceLanguages, navigator.languages, { allowBaseLanguage: true });
 }
 
 const LanguageContext = createContext<Language | null>(null);

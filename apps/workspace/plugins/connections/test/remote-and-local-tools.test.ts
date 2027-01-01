@@ -43,7 +43,12 @@ describe("remote and local tools", () => {
 									},
 								],
 							}
-						: { content: [{ type: "text", text: "10:00 Project review" }], structuredContent: { count: 1 } };
+						: body.params?.arguments?.all
+							? {
+									content: [{ type: "text", text: `Opening agenda${"📝".repeat(16000)}Last meeting` }],
+									structuredContent: { count: 16000 },
+								}
+							: { content: [{ type: "text", text: "10:00 Project review" }], structuredContent: { count: 1 } };
 			res.writeHead(200, { "content-type": "application/json" });
 			res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id, result }));
 		});
@@ -77,6 +82,11 @@ describe("remote and local tools", () => {
 				text: "10:00 Project review",
 				structuredOutput: { count: 1 },
 			});
+			const long = await callApp(integration.id, "agenda", { all: true });
+			if (long.kind !== "complete") throw new Error("Expected a completed call.");
+			expect(long.structuredOutput).toEqual({ count: 16000 });
+			expect(long.text).toMatch(/^Opening agenda📝+\n…\n📝+Last meeting$/u);
+			expect(Buffer.byteLength(long.text)).toBeLessThanOrEqual(50 * 1024);
 			expect(live.mcp.sources[0]?.bindings[0]).toMatchObject({
 				structuredOutputSchema: { type: "object", properties: { count: { type: "integer" } } },
 			});

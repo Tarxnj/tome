@@ -2,11 +2,11 @@ import { useLayout } from "../../workspace/web/layout";
 import { useLanguage } from "@/lib/language";
 import {
 	DeviceSettingsSchema,
-	PairingCodeSchema,
+	PairingPassSchema,
 	type BootstrapData,
 	type A2aPeerConfig,
 	type PairedDevice,
-	type PairingCode,
+	type PairingPass,
 	type TailscaleAction,
 	type SignOutAction,
 } from "@tome/shared";
@@ -46,7 +46,7 @@ export function DevicesPage({ peers }: { peers: A2aPeerConfig[] }) {
 	const [requested, requestAdministration] = useState<string | null>(null);
 	const [check, setCheck] = useState(false);
 	const [before, remember] = useState<string[] | null>(null);
-	const [code, setCode] = useState<PairingCode | null>(null);
+	const [code, setCode] = useState<PairingPass | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 	const [phoneError, setPhoneError] = useState<{ target: "pairing" | "connection"; message: string } | null>(null);
@@ -84,14 +84,16 @@ export function DevicesPage({ peers }: { peers: A2aPeerConfig[] }) {
 	const confirmed = devices.filter((device) => !device.pending);
 	const selected = confirmed.find(({ id, administration }) => id === requested && !administration);
 	const joined = active && before && !expires && confirmed.find((device) => !before.includes(device.id));
-	async function updateCode(cancel?: string) {
-		if (cancel) {
-			await requestJson(`/api/devices/pair?expiresAt=${encodeURIComponent(cancel)}`, { method: "DELETE" });
+	async function updateCode(action: "code" | "link" | "cancel") {
+		if (action === "cancel") {
+			if (!expires) return;
+			await requestJson(`/api/devices/pair?expiresAt=${encodeURIComponent(expires)}`, { method: "DELETE" });
 			setCode(null);
 			remember(null);
 		} else {
 			remember(settings.data?.devices.map((device) => device.id) ?? []);
-			setCode(await requestData(PairingCodeSchema, "/api/devices/pair", { method: "POST" }));
+			const path = action === "link" ? "/api/devices/pair?method=link" : "/api/devices/pair";
+			setCode(await requestData(PairingPassSchema, path, { method: "POST" }));
 		}
 		await settings.refetch({ throwOnError: true });
 	}
@@ -366,7 +368,7 @@ export function DevicesPage({ peers }: { peers: A2aPeerConfig[] }) {
 						{waiting.length > 0 && (
 							<div role="status">
 								<PageSection
-									title={t("Code accepted")}
+									title={t("Waiting for device")}
 									description={t(
 										"Reopen tome on the phone within five minutes. If it still asks for a code, revoke the waiting device and get a new code.",
 									)}
@@ -405,9 +407,10 @@ export function DevicesPage({ peers }: { peers: A2aPeerConfig[] }) {
 											code={currentCode}
 											expires={expires ?? null}
 											busy={busy}
-											update={(cancel) =>
+											links={!settings.data.temporary}
+											update={(action) =>
 												void act(
-													() => updateCode(cancel),
+													() => updateCode(action),
 													(message) => setPhoneError({ target: "pairing", message }),
 												)
 											}

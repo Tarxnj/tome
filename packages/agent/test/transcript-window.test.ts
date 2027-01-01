@@ -324,6 +324,59 @@ it("keeps live tool updates after reconnecting past a full page, including park 
 	}
 });
 
+it.each(["memory", "sqlite"] as const)(
+	"anchors a %s view at a saved entry and follows later commits across sparse IDs",
+	async (kind) => {
+		const runtime = createRuntime({
+			models: createModels(),
+			...(kind === "sqlite" && { store: await openNodeSqliteStore(":memory:"), ownsStore: true }),
+		});
+		try {
+			const chat = await runtime.createConversation();
+			const other = await runtime.createConversation();
+			async function write() {
+				await runtime.store.appendEntries(other.id, [{ kind: "note" }]);
+				await runtime.store.appendEntries(chat.id, [{ kind: "note" }]);
+			}
+			for (let i = 0; i < 5; i++) await write();
+			const open = async (from: number, retain?: number) => {
+				const watch = await chat.watchView({
+					startAt: entryId(from),
+					limit: 4,
+					...(retain !== undefined && { retain }),
+					pollIntervalMs: 0,
+				});
+				const read = () => [watch.value.before, watch.value.entries.map((row) => row.id), watch.value.hasMore];
+				watch.start(async () => {});
+				return { read, close: () => watch.stop() };
+			};
+			const first = await open(4, 2);
+			const missing = await open(7);
+			const behind = await open(2, 2);
+			const ahead = await open(100, 1);
+			expect(first.read()).toEqual([2, [4, 6, 8, 10], false]);
+			expect(missing.read()).toEqual([6, [8, 10], false]);
+			expect(behind.read()).toEqual([6, [8, 10], false]);
+			expect(ahead.read()).toEqual([10, [], false]);
+			const bookmark = await chat.watchView({ startAt: entryId(8) });
+			expect(bookmark.value.entries.map((row) => row.id)).toEqual([8, 10]);
+			await bookmark.stop();
+			await expect(chat.watchView({ startAt: entryId(0) })).rejects.toThrow("startAt");
+			await write();
+			await expect.poll(first.read).toEqual([8, [10, 12], false]);
+			await expect.poll(missing.read).toEqual([6, [8, 10, 12], false]);
+			await expect.poll(ahead.read).toEqual([10, [12], false]);
+			for (const watch of [first, missing, behind, ahead]) await watch.close();
+			await expect(chat.watchView({ startAt: entryId(0) })).rejects.toThrow("startAt");
+			await expect(
+				Reflect.apply(chat.watchView, chat, [{ after: entryId(2), startAt: entryId(4) }]),
+			).rejects.toThrow("startAt");
+		} finally {
+			await runtime.close();
+		}
+	},
+);
+
 it("lets each watch grow to its limit and then retain its chosen number of recent entries", async () => {
 	const runtime = createRuntime({ models: createModels() });
 	try {

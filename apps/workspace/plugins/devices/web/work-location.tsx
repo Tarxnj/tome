@@ -209,7 +209,9 @@ function TransferChat({ id, close }: { id: string; close: () => void }) {
 					))}
 				</select>
 			</label>
-			{selected && <MoveThread key={selected.accessId} destination={selected} channel={id} opened={close} />}
+			{selected && (
+				<MoveThread key={`${selected.accessId}/${id}`} destination={selected} channel={id} opened={close} />
+			)}
 		</div>
 	);
 }

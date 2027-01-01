@@ -52,7 +52,7 @@ function PartialOutput({ bytes, lines }: NonNullable<TranscriptToolCall["omitted
 }
 
 function documentResult(tool: TranscriptToolCall) {
-	return tool.name === "create_document" || tool.name === "edit_document";
+	return ["create_document", "edit_document", "create_board", "edit_board"].includes(tool.name);
 }
 
 function modelResult(tool: TranscriptToolCall) {

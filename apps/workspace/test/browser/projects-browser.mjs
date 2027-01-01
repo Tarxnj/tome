@@ -8,6 +8,7 @@ import { checkAutomations } from "../../plugins/inbox/test/automations.browser.m
 import { checkWrittenFile } from "../../plugins/tools/test/open-written-file.browser.mjs";
 import { checkPreviewAccess } from "../../plugins/tools/test/tool-access.browser.mjs";
 import { checkRemoteFiles } from "../../plugins/execution/test/remote-files.browser.mjs";
+import { checkSharedArchive } from "../../plugins/workspace/test/archive.browser.mjs";
 import { checkResponsiveNavigation } from "../../plugins/workspace/test/responsive-navigation.browser.mjs";
 import { checkInteractiveAnswer } from "../../plugins/chat/test/interactive-answer.browser.mjs";
 import { checkModelTools } from "../../plugins/providers/test/model-tools.browser.mjs";
@@ -48,6 +49,7 @@ for (const name of files) {
 export const projectChecks = [
 	checkStartPage,
 	checkResponsiveNavigation,
+	checkSharedArchive,
 	checkRemoteFiles,
 	checkInteractiveAnswer,
 	checkModelTools,

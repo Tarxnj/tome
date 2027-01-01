@@ -10,7 +10,7 @@ import type { Resource, ResourceContract } from "./resources.ts";
 import { readSchema } from "./schema.ts";
 
 export type ReferenceRequest =
-	| { op: "read"; key: string; after?: string; textEdits?: boolean }
+	| { op: "read"; key: string; after?: string; textEdits?: boolean; compactEdits?: boolean }
 	| { op: "change"; key: string; input: unknown }
 	| { op: "release"; key: string };
 
@@ -130,7 +130,11 @@ export function createReferenceHost<C extends ResourceContract>(
 							const previous = frames.previous(source);
 							try {
 								const reply = await send(
-									{ op: "read", key: upstream, ...(previous && { after: previous.token, textEdits: true }) },
+									{
+										op: "read",
+										key: upstream,
+										...(previous && { after: previous.token, textEdits: true, compactEdits: true }),
+									},
 									stopped,
 								);
 								stopped.throwIfAborted();
@@ -185,6 +189,7 @@ export function createReferenceHost<C extends ResourceContract>(
 					const value = await raceWithAbort(target.read(), stopped);
 					return frames.frame(key, readSchema<C["view"]>(contract.view, copyJson(value)), base, {
 						text: request.textEdits === true,
+						compact: request.compactEdits === true,
 					});
 				}
 				if (!Object.hasOwn(request, "input")) throw denied();
@@ -229,7 +234,10 @@ export function connectReference<C extends ResourceContract>(
 		{
 			read(after, abort) {
 				active();
-				return client.call({ key, op: "read", ...(after && { after, textEdits: true }) }, abort);
+				return client.call(
+					{ key, op: "read", ...(after && { after, textEdits: true, compactEdits: true }) },
+					abort,
+				);
 			},
 			change(input, signal) {
 				active();

@@ -5,6 +5,9 @@ import { isTimerInterval, delay } from "../platform.ts";
 import type { SqliteDatabase, SqliteExecutor } from "../sqlite/database.ts";
 import { jobStore, prepareJobs, type JobRow, type JobStatus } from "./store.ts";
 
+import { captureJobContract, checkJobContract, versionedJobs } from "./versions.ts";
+
+export type { JobUpgrade, JobVersionCount } from "./versions.ts";
 export type { JobStatus } from "./store.ts";
 export interface JobContract {
 	readonly name: string;
@@ -30,6 +33,8 @@ export interface JobContext<C extends JobContract> {
 	readonly request: Static<C["request"]>;
 	readonly attempt: number;
 	readonly signal: AbortSignal;
+	/** Stable for the same action across attempts, workers and contract upgrades. */
+	operationKey(action: string): Promise<string>;
 	report(progress: Static<C["progress"]>): Promise<void>;
 	/** Consume the next input once. This is not an external side effect receipt. */
 	receive(): Promise<Static<C["input"]>>;
@@ -51,6 +56,8 @@ export interface JobOptions {
 	leaseMs?: number;
 	pollMs?: number;
 	now?: () => number;
+	/** Hold interrupted jobs for review by default. Count the first attempt toward maxAttempts. */
+	onInterrupt?: "review" | "cancel" | { readonly maxAttempts: number };
 }
 function valid(value: string) {
 	if (
@@ -69,7 +76,7 @@ function encode(schema: TSchema, value: unknown) {
 	return stringifyJson(readJsonSchema(schema, value));
 }
 
-function snapshot<C extends JobContract>(contract: C, row: JobRow): JobSnapshot<C> {
+function snapshot<C extends JobContract>(contract: Pick<C, keyof JobContract>, row: JobRow): JobSnapshot<C> {
 	const current = {
 		id: row.id,
 		attempt: row.attempt,
@@ -86,9 +93,19 @@ function snapshot<C extends JobContract>(contract: C, row: JobRow): JobSnapshot<
 }
 
 /** Each queue belongs to one trusted application scope. Check access before calling these operations. */
-export async function openJobs<C extends JobContract>(db: SqliteDatabase, contract: C, options: JobOptions) {
+export async function openJobs<C extends JobContract>(db: SqliteDatabase, definition: C, options: JobOptions) {
+	const contract = captureJobContract(definition);
 	const { scope, concurrency = 1, leaseMs = 30000, pollMs = 250, now = Date.now } = options;
 	const { name, version } = contract;
+	const policy = options.onInterrupt;
+	const onInterrupt =
+		typeof policy === "object" && policy !== null ? { maxAttempts: policy.maxAttempts } : (policy ?? "review");
+	if (
+		onInterrupt !== "review" &&
+		onInterrupt !== "cancel" &&
+		(!Number.isSafeInteger(onInterrupt.maxAttempts) || onInterrupt.maxAttempts < 1)
+	)
+		throw new RangeError("Invalid job interruption policy.");
 	valid(scope);
 	valid(name);
 	if (
@@ -101,8 +118,9 @@ export async function openJobs<C extends JobContract>(db: SqliteDatabase, contra
 		!isTimerInterval(pollMs)
 	)
 		throw new RangeError("Invalid queue version, concurrency or timer.");
-	if (!db.readOnly) await prepareJobs(db);
-	const store = jobStore(db, { scope, concurrency, leaseMs, now, name, version });
+	if (db.readOnly) await checkJobContract(db, scope, contract, true);
+	else await prepareJobs(db, scope, contract);
+	const store = jobStore(db, { scope, concurrency, leaseMs, now, name, version, onInterrupt });
 	function prepareSubmission(id: string, request: Static<C["request"]>) {
 		if (db.readOnly) throw new Error("Cannot submit to a read-only queue.");
 		valid(id);
@@ -162,6 +180,12 @@ export async function openJobs<C extends JobContract>(db: SqliteDatabase, contra
 				attempt,
 				signal,
 				receive,
+				async operationKey(action) {
+					valid(action);
+					const bytes = new TextEncoder().encode(JSON.stringify(["tome-job", scope, name, id, action]));
+					const digest = await crypto.subtle.digest("SHA-256", bytes);
+					return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+				},
 				request: decode<C["request"]>(contract.request, lease.request),
 				async report(value) {
 					signal.throwIfAborted();
@@ -189,17 +213,18 @@ export async function openJobs<C extends JobContract>(db: SqliteDatabase, contra
 	}
 
 	return {
+		...versionedJobs<C>(db, scope, contract),
 		submitIn: async (sql: SqliteExecutor, id: string, request: Static<C["request"]>) =>
 			prepareSubmission(id, request)(sql),
 		submit: async (id: string, request: Static<C["request"]>) => db.transaction(prepareSubmission(id, request)),
 		async get(id: string) {
 			valid(id);
 			const row = await store.get(id);
-			return row && snapshot(contract, row);
+			return row && snapshot<C>(contract, row);
 		},
 		async list(limit = 100) {
 			if (!Number.isSafeInteger(limit) || limit < 1 || limit > 10000) throw new RangeError("Invalid job page size.");
-			return (await store.list(limit)).map((row) => snapshot(contract, row));
+			return (await store.list(limit)).map((row) => snapshot<C>(contract, row));
 		},
 		async send(id: string, input: Static<C["input"]>) {
 			valid(id);
@@ -216,7 +241,7 @@ export async function openJobs<C extends JobContract>(db: SqliteDatabase, contra
 			if (changed) running.get(id)?.abort();
 			return changed;
 		},
-		/** Claim one intent. A lost lease fences late writes. Only an explicit retry can repeat interrupted work. */
+		/** Claim one intent. A lost lease fences late writes. Interrupted work waits for review by default. */
 		async runNext(run: JobWorker<C>["run"], finish?: JobWorker<C>["finish"], stop?: AbortSignal) {
 			stop?.throwIfAborted();
 			const lease = await store.claim(stop);

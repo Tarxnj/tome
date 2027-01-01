@@ -1,3 +1,4 @@
+import { branchHistory } from "../server/branch-history.js";
 import { changeDuringGit } from "./change-during-git.js";
 import { expectPresent } from "../../../../../test/expect-present.ts";
 import { execFileSync } from "node:child_process";
@@ -34,6 +35,126 @@ async function project() {
 	}
 	return { host, base, root, git, request, status, act, url, initialize };
 }
+
+it("pins a branch range before a diverged base and includes the first commit without writing a tree", async () => {
+	const { host, base, request, url, root, git, initialize } = await project();
+	initialize();
+	const channel = await host.runtime.createChannel({ agentId: base.id });
+	const reviews = `${url}/reviews?channel=${channel.id}`;
+	const stack = async () => (await request(`${url}?history=branch`)).json();
+	const first = git("rev-parse", "HEAD");
+	expect(await stack()).toMatchObject({ branch: null, commits: [{ hash: first }] });
+	await writeFile(join(root, "index.txt"), "initial\n");
+	git("add", "index.txt");
+	git("commit", "-m", "Start with a file");
+	const ancestor = git("rev-parse", "HEAD");
+	git("branch", "feature");
+	await writeFile(join(root, "main.txt"), "main only\n");
+	git("add", "main.txt");
+	git("commit", "-m", "Unrelated commit");
+	git("checkout", "-q", "feature");
+	expect(await stack()).toMatchObject({ commits: [], base: ancestor, branch: "main" });
+	await writeFile(join(root, "index.txt"), "on feature\n");
+	git("commit", "-am", "Change first file");
+	const changed = git("rev-parse", "HEAD");
+	await writeFile(join(root, "link.txt"), "other\n");
+	git("add", "link.txt");
+	git("commit", "-m", "Second file");
+	const latest = git("rev-parse", "HEAD");
+	expect((await request(`${url}?history=branch&tip=${ancestor}`)).status).toBe(409);
+	const selection = await stack();
+	expect(selection).toMatchObject({
+		branch: "main",
+		base: ancestor,
+		more: false,
+		commits: [
+			{ hash: latest, parent: changed, subject: "Second file" },
+			{ hash: changed, parent: ancestor, subject: "Change first file" },
+		],
+	});
+	const review = async (base: string, head: string) => (await request(`${reviews}&base=${base}&head=${head}`)).json();
+	expect((await review(selection.base, latest)).files).toEqual([
+		{ path: "index.txt", status: "M" },
+		{ path: "link.txt", status: "A" },
+	]);
+	const complete = await (await request(`${url}?history=branch&all=1`)).json();
+	expect(complete.commits).toHaveLength(4);
+	git("update-ref", "refs/remotes/origin/release", changed);
+	git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/release");
+	expect(await stack()).toMatchObject({ branch: "origin/release", base: changed, commits: [{ hash: latest }] });
+	git("symbolic-ref", "--delete", "refs/remotes/origin/HEAD");
+	git("branch", "-D", "main");
+	const all = await stack();
+	expect(all.commits).toHaveLength(4);
+	expect(all.commits.at(-1)).toMatchObject({ hash: first, parent: all.base });
+	expect((await review(all.base, latest)).files).toEqual([
+		{ path: "index.txt", status: "A" },
+		{ path: "link.txt", status: "A" },
+	]);
+	expect(git("status", "--porcelain")).toBe("");
+});
+
+it("compares since the latest upstream merge without attributing upstream files to the branch", async () => {
+	const { host, base, request, url, root, git, initialize } = await project();
+	initialize();
+	git("branch", "topic");
+	await writeFile(join(root, "upstream.txt"), "from main\n");
+	git("add", "upstream.txt");
+	git("commit", "-qm", "Change main");
+	const upstream = git("rev-parse", "HEAD");
+	git("checkout", "-q", "topic");
+	await writeFile(join(root, "topic.txt"), "from topic\n");
+	git("add", "topic.txt");
+	git("commit", "-qm", "Work on topic");
+	const topic = git("rev-parse", "HEAD");
+	git("merge", "--no-edit", "-q", "main");
+	const merge = git("rev-parse", "HEAD");
+	const channel = await host.runtime.createChannel({ agentId: base.id });
+	const stack = await (await request(`${url}?history=branch`)).json();
+	expect(stack).toMatchObject({
+		branch: "main",
+		base: upstream,
+		commits: [{ hash: merge, parent: topic }, { hash: topic }],
+	});
+	const review = await request(`${url}/reviews?channel=${channel.id}&base=${stack.base}&head=${merge}`);
+	expect((await review.json()).files).toEqual([{ path: "topic.txt", status: "A" }]);
+	const other = git("commit-tree", "HEAD^{tree}", "-m", "Separate history");
+	git("update-ref", "refs/remotes/origin/main", other);
+	expect(await (await request(`${url}?history=branch`)).json()).toMatchObject({ branch: "main", base: upstream });
+	git("branch", "-D", "main");
+	const separate = await (await request(`${url}?history=branch`)).json();
+	expect(separate.branch).toBeNull();
+	expect(separate.commits).toHaveLength(4);
+});
+
+it("includes individual changes from a merged topic branch", async () => {
+	const { request, url, initialize, git } = await project();
+	initialize();
+	const start = git("rev-parse", "HEAD");
+	git("checkout", "-qb", "notes");
+	git("commit", "--allow-empty", "-qm", "First note");
+	const note = git("rev-parse", "HEAD");
+	git("checkout", "-qb", "draft", "main");
+	git("commit", "--allow-empty", "-qm", "Outline");
+	git("merge", "--no-edit", "-q", "notes");
+	const history = await (await request(`${url}?history=branch`)).json();
+	expect(history.base).toBe(start);
+	expect(history.commits).toHaveLength(3);
+	expect(history.commits).toContainEqual({ hash: note, parent: start, subject: "First note" });
+});
+
+it("keeps whole-branch actions off a truncated commit list and rejects a partial Git record", async () => {
+	const hash = (i: number) => i.toString(16).padStart(40, "0");
+	const history = await branchHistory(
+		async () => Array.from({ length: 257 }, (_, i) => [hash(i), hash(i + 1), `Change ${i}`].join("\0")).join("\n"),
+		hash(0),
+		true,
+	);
+	expect(history.more).toBe(true);
+	expect(history.commits).toHaveLength(256);
+	expect(history.base).toBe(hash(256));
+	await expect(branchHistory(async () => "incomplete", hash(0), true)).rejects.toThrow(/commit list/);
+});
 
 it("shows new text and binary files before staging without modifying the index", async () => {
 	const { request, url, initialize, root, status, git } = await project();
@@ -122,6 +243,7 @@ it("opens an empty history and requires a commit for a worktree", async () => {
 	const { git, request, url, act } = await project();
 	git("init", "-b", "main");
 	expect(await (await request(`${url}?history=1`)).json()).toEqual([]);
+	expect(await (await request(`${url}?history=branch`)).json()).toBeNull();
 	expect((await act({ kind: "worktree", branch: "draft" })).status).toBe(409);
 });
 it("keeps committed history available when a new nested project cannot be fingerprinted", async () => {

@@ -1,9 +1,9 @@
 import { copyJson, isRecord, type JsonValue } from "../json.ts";
-import { applyDelta, diffJson, type JsonEdit, type JsonDiffOptions, type JsonSnapshot } from "../state/delta.ts";
+import { applyDelta, diffJson, type CompactJsonEdit, type JsonDiffOptions, type JsonSnapshot } from "../state/delta.ts";
 
 export type LiveFrame =
 	| { kind: "snapshot"; token: string; value: JsonValue }
-	| { kind: "delta"; token: string; base: string; edits: JsonEdit[] };
+	| { kind: "delta"; token: string; base: string; edits: CompactJsonEdit[] };
 
 export interface LivePublisher {
 	/** Supply only the current authorized projection. Scope identifies the caller, resource and view. */

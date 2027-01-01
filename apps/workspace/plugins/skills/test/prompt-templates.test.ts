@@ -1,34 +1,65 @@
-import { chmod, mkdir, writeFile, rm, symlink } from "node:fs/promises";
+import { chmod, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fauxAssistantMessage } from "@tome/ai";
 import type { Skill } from "@tome/shared";
 import { describe, expect, it } from "vitest";
 import { startServer } from "../../../test/host/fixtures/test-server.js";
 
-async function fixture() {
+async function templateExample(slug: "briefing" | "publish") {
+	const guide = await readFile(new URL("../../../docs/connections-and-skills.md", import.meta.url), "utf8");
+	const section = guide.split(`.tome/prompts/${slug}.md`)[1];
+	const example = section?.match(/```(?:markdown|text)\r?\n([\s\S]*?)\r?\n```/)?.[1];
+	if (!example) throw new Error(`No /${slug} example in the skills guide.`);
+	return example;
+}
+
+async function fixture(slug: "review" | "briefing" | "publish" = "review") {
 	const host = await startServer();
 	const project = await host.server.db.createProject({ name: "Release work", projectMachine: "" });
 	const directory = join(project.workspaceDir, ".tome", "prompts");
 	await mkdir(directory, { recursive: true });
-	const file = join(directory, "review.md");
-	await writeFile(
-		file,
-		"---\ntitle: Review release\ndescription: Check the selected work\n---\nReview {{1}} for {{audience|the team}}. Include {{2..|the changes}}.",
-	);
+	const file = join(directory, `${slug}.md`);
+	await writeFile(file, slug === "review" ? "Review {{1}}" : await templateExample(slug));
 	const channel = await host.server.runtime.createChannel({ agentId: project.id });
 	const path = `/api/skills/templates/${project.id}?channelId=${channel.id}`;
 	return { ...host, project, channel, directory, file, path };
 }
 
 describe("project prompt commands", () => {
-	it("loads a file command, previews its body, renders arguments at send, and keeps the accepted prompt", async () => {
-		const { api, server, faux, channel, path } = await fixture();
+	it("sends the positional /publish example from the guide and keeps its expansion in the transcript", async () => {
+		const { api, server, faux, channel, file, path } = await fixture("publish");
+		const command = (await api<Skill[]>(path)).data[0];
+		expect(command?.template?.arguments).toBe("positional");
+		const content = '"new readers" "" tag=ready';
+		let request = "";
+		faux.setResponses([
+			(context) => {
+				request = JSON.stringify(context.messages);
+				return fauxAssistantMessage("Okay.");
+			},
+		]);
+		const sent = await api(`/api/channels/${channel.id}/messages`, {
+			method: "POST",
+			body: JSON.stringify({ content, skillSlug: "publish", templateRevision: command?.template?.revision }),
+		});
+		expect(sent.status).toBe(200);
+		await expect.poll(() => server.runtime.isChannelRunning(channel.id)).toBe(false);
+		const renderedPrompt = "Publish notes for new readers.\ntag=ready";
+		expect(request).toContain(JSON.stringify(renderedPrompt).slice(1, -1));
+		const detail = await server.runtime.getChannelDetail(channel.id);
+		expect(detail?.messages[0]).toMatchObject({ content, renderedPrompt });
+		await writeFile(file, "---\narguments: invalid\n---\nPublish $@.");
+		expect((await api<Skill[]>(path)).data).toEqual([]);
+	});
+
+	it("expands the named /briefing example from the guide and keeps the accepted prompt", async () => {
+		const { api, server, faux, channel, path } = await fixture("briefing");
 		const listed = await api<Skill[]>(path);
 		expect(listed.status).toBe(200);
 		const command = listed.data[0];
 		expect(command).toMatchObject({
-			slug: "review",
-			title: "Review release",
+			slug: "briefing",
+			title: "Prepare a briefing",
 			template: { revision: expect.any(String) },
 		});
 		let received = "";
@@ -42,7 +73,7 @@ describe("project prompt commands", () => {
 			method: "POST",
 			body: JSON.stringify({
 				content: '"release notes" risks tests audience="new colleagues"',
-				skillSlug: "review",
+				skillSlug: "briefing",
 				templateRevision: command?.template?.revision,
 			}),
 		});
@@ -51,7 +82,7 @@ describe("project prompt commands", () => {
 		expect(received).toContain("Review release notes for new colleagues. Include risks tests.");
 		const detail = await server.runtime.getChannelDetail(channel.id);
 		expect(detail?.messages[0]).toMatchObject({
-			skillSlug: "review",
+			skillSlug: "briefing",
 			templateRevision: command?.template?.revision,
 			renderedPrompt: "Review release notes for new colleagues. Include risks tests.",
 		});
@@ -252,7 +283,6 @@ it("requires a selected workspace file to appear in the rendered prompt and keep
 
 it("requires a decision for unused values and delivers only the reviewed prompt", async () => {
 	const { api, server, channel, file, path, faux } = await fixture();
-	await writeFile(file, "Review {{1}}");
 	const command = (await api<Skill[]>(path)).data[0];
 	const send = (templateExtras?: string) =>
 		api(`/api/channels/${channel.id}/messages`, {
@@ -300,8 +330,7 @@ it("requires a decision for unused values and delivers only the reviewed prompt"
 });
 
 it("opens a chat with the reviewed text once and treats a different choice as a different request", async () => {
-	const { api, server, faux, file, path, project } = await fixture();
-	await writeFile(file, "Review {{1}}");
+	const { api, server, faux, path, project } = await fixture();
 	const revision = (await api<Skill[]>(path)).data[0]?.template?.revision;
 	const open = (templateExtras: "include" | "omit") =>
 		api<{ channel: { id: string } }>("/api/channels", {

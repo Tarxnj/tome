@@ -12,7 +12,12 @@ const fingerprint = Type.String({ pattern: "^[0-9a-f]{64}$" });
 const tab = Type.String({ pattern: "^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$" });
 export const documentAgent = Type.Enum(["none", "read", "edit", "helpers-read", "helpers-edit"]);
 export const documentTitle = Type.String({ minLength: 1, maxLength: 96, pattern: "\\S" });
-export const DocumentSummarySchema = Type.Object({ id: tab, title: documentTitle, agent: documentAgent });
+export const DocumentSummarySchema = Type.Object({
+	id: tab,
+	title: documentTitle,
+	agent: documentAgent,
+	kind: Type.Optional(Type.Literal("board")),
+});
 export const DocumentLinkSchema = Type.Object({ id: tab, title: documentTitle, version });
 export type DocumentSummary = Static<typeof DocumentSummarySchema>;
 

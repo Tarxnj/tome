@@ -22,10 +22,13 @@ correct(images.resolve("@silvia-odwyer/photon/photon_rs.d.ts"), "photon.d.ts", /
 // JSException overrides the optional native stack with an accessor that may
 // explicitly return undefined. Preserve the real accessor type and Error members.
 const vm = dirname(codeMode.resolve("quickjs-wasi"));
-for (const name of ["extensions.d.ts", "wasi-shim.d.ts"]) copyFileSync(join(vm, name), new URL(name, output));
+const declarations = new URL("quickjs/", output);
+mkdirSync(declarations, { recursive: true });
+for (const name of ["checkpoint.d.ts", "extensions.d.ts", "wasi-shim.d.ts"])
+	copyFileSync(join(vm, name), new URL(name, declarations));
 correct(
 	join(vm, "index.d.ts"),
-	"quickjs.d.ts",
+	"quickjs/index.d.ts",
 	/export declare class JSException extends Error/g,
 	'declare const ExceptionBase: new (message?: string) => Omit<Error, "stack">;\nexport declare class JSException extends ExceptionBase',
 	1,

@@ -12,6 +12,7 @@ export const TaskPageSchema = Type.Object(
 		after: Type.Optional(opaque),
 		focus: Type.Optional(opaque),
 		waitFrom: Type.Optional(waitFrom),
+		stepBefore: Type.Optional(waitFrom),
 		related: Type.Optional(opaque),
 	},
 	{ additionalProperties: false },
@@ -49,6 +50,26 @@ export const PendingTaskSchema = Type.Object(
 		waits: Type.Array(PendingWaitSchema, { maxItems: 8 }),
 		nextWait: Type.Optional(waitFrom),
 		lastStep: Type.Optional(opaque),
+		journal: Type.Optional(
+			Type.Object(
+				{
+					entries: Type.Array(
+						Type.Object(
+							{
+								id: opaque,
+								activity: StepTimingSchema.properties.activity,
+								outcome: StepTimingSchema.properties.outcome,
+								at: time,
+							},
+							{ additionalProperties: false },
+						),
+						{ maxItems: 20 },
+					),
+					nextBefore: Type.Optional(waitFrom),
+				},
+				{ additionalProperties: false },
+			),
+		),
 		checkpointWarning: Type.Optional(
 			Type.Object({ firstStep: count, lastStep: count }, { additionalProperties: false }),
 		),

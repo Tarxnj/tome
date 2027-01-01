@@ -76,6 +76,8 @@ export default {
 		view: "檢查任務",
 		possibleLoop: "可能陷入迴圈",
 		sameCheckpoint: "第 {first} 至第 {last} 步儲存了相同的檢查點。工作仍在執行中。",
+		inspectSteps: "檢視已儲存的步驟",
+		earlierSteps: "先前的步驟",
 		totalSteps: "已儲存的步驟",
 		created: "已啟動",
 		lease: "租約到期時間",

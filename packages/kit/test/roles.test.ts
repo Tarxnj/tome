@@ -44,6 +44,70 @@ const grant: RoleAssignment = {
 const resolve = (resource: string, assignments: readonly RoleAssignment[], groups: string[] = []) =>
 	resolveRoles({ policy, workspace: "one", member: "maya", resource, resources, assignments, groups });
 
+it("can prefer direct roles and apply only the nearest contributing groups", () => {
+	const rules = rolePolicy([...policy.definitions(), { id: "none", label: "No access" }], { inheritance: "nearest" });
+	const reader: RoleAssignment = { ...grant, id: "read", source: "manual", role: "viewer" };
+	const group = (id: string, role: string, resource: string): RoleAssignment => ({
+		...grant,
+		subject: { kind: "group", id },
+		resource,
+		role,
+		id: id + resource,
+		source: id,
+	});
+	const review = group("review", "reviews:reviewer", "document");
+	const write = group("writers", "editor", "project");
+	const check = (...assignments: RoleAssignment[]) =>
+		explainRoles({
+			policy: rules,
+			workspace: "one",
+			member: "maya",
+			groups: ["review", "writers"],
+			resource: "document",
+			resources,
+			assignments,
+		});
+	expect(check(grant, { ...reader, resource: "document" }, review).access.permissions).toEqual(["read"]);
+	expect(check(review, write, reader).access.permissions.sort()).toEqual(["approve", "read"]);
+	expect(check(review, write, { ...reader, role: "none" }).access.permissions).toEqual([]);
+	expect(check(review, write).matched).toEqual([review]);
+	expect(
+		check(write, group("writers", "none", "document"), group("review", "viewer", "workspace")).access.permissions,
+	).toEqual(["read"]);
+	expect(check(review, group("writers", "editor", "document")).access.permissions.sort()).toEqual([
+		"approve",
+		"read",
+		"write",
+	]);
+	expect(check(review, { ...reader, kind: "block" }).access.blocked).toBe(true);
+});
+
+it("requires explicit priority roles to cross private boundaries and preserves blocks and caps", () => {
+	const priority = ["admin"];
+	const rules = rolePolicy(definitions, { inheritance: "nearest", priorityRoles: priority });
+	priority.push("editor");
+	const local: RoleAssignment = { ...grant, id: "child", resource: "private", role: "viewer" };
+	const request = {
+		policy: rules,
+		workspace: "one",
+		member: "maya",
+		resource: "private",
+		resources,
+		assignments: [grant, local],
+	};
+	expect(explainRoles(request).matched).toEqual([grant]);
+	expect(resolveRoles({ ...request, permissionLimit: ["read"] }).permissions).toEqual(["read"]);
+	expect(resolveRoles({ ...request, assignments: [grant, { ...local, kind: "block" }] }).blocked).toBe(true);
+	expect(resolveRoles({ ...request, assignments: [{ ...grant, role: "editor" }, local] }).permissions).toEqual([
+		"read",
+	]);
+	expect(
+		resolveRoles({ ...request, policy: rolePolicy(definitions, { inheritance: "nearest" }) }).permissions,
+	).toEqual(["read"]);
+	expect(resolveRoles({ ...request, resources: resources.slice(1) }).blocked).toBe(true);
+	expect(() => rolePolicy(definitions, { inheritance: "nearest", priorityRoles: ["missing"] })).toThrow();
+});
+
 it("explains only relevant grants along the same path as enforcement, including the rule that blocked it", () => {
 	const rule: RoleAssignment = {
 		...grant,

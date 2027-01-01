@@ -65,6 +65,8 @@ For more help, choose a scope under **Roles** and assign **Administrator** direc
 - **Manage groups and see guests in this scope** lets the person create and edit groups using guests who joined at that scope. They can assign group roles within their own permissions. They cannot change individual roles, blocks, groups with stronger permissions or groups with guests from other scopes. They must close active links before deleting a group.
 - **Close other people’s links and withdraw their grants in this scope** lets the person stop new joins or withdraw access from ordinary links, including links created by the owner. Links granting stronger permissions directly or through a group stay protected.
 
+When you manage links for the workspace or the current project, **Created in another chat** marks links at that same scope. You can close those links or withdraw their grants from here. Invitations limited to another chat or item stay in the original chat.
+
 Clear either checkbox to withdraw that permission. Changing the assigned role clears both. Administrators appointed by group or invitation receive neither permission from that group or link.
 
 To manage a team, use **Groups** to name it and select members. In **Roles**, add a role at the same scope. New links can enroll people in this group. Expired guests leave the selection. Deleting the group closes its links and releases unclaimed names. People who joined keep any access they hold separately.
@@ -184,7 +186,7 @@ Removing someone keeps their existing posts. Turning off the feature prevents ac
 
 From a chat you started, open **Thread sidebar → Open notes**. Enter a title and choose **Create group**. Add a note, then edit it or move it up or down. Choose **+ New group** for another topic. Notes stay separate from chat messages and do not start an agent turn. You can work privately with invitations disabled.
 
-Open **Group settings** to rename or delete a group. When sharing is enabled, choose **All guests can read** or **All collaborators can edit** to share all its notes, live documents and author names with the discussion. An invited person opens **Shared notes** in their discussion. Viewers can only read. Editors can add, change, reorder and remove notes, including notes written by someone else. The name beside a note identifies its last editor. Only the owner controls the group title, visibility and deletion.
+Open **Group settings** to rename or delete a group. When sharing is enabled, choose **All guests can read** or **All collaborators can edit** to share all its notes, documents, boards and author names with the discussion. An invited person opens **Shared notes** in their discussion. Viewers can only read. Editors can add, change, reorder and remove notes, including notes written by someone else. The name beside a note identifies its last editor. Only the owner controls the group title, visibility and deletion.
 
 Choose **Selected people** to start with no readers. Pick **Can read** or **Edit if allowed** for each invitation. A viewer can only read. Changing between selected and all-guest access clears positive individual grants. **Block for this person** stays in force across group changes. To undo a block, choose **No access** in a selected group or **Use group access** in a group shared with all guests. All-guest access includes existing notes and future edits.
 
@@ -211,7 +213,7 @@ Use a live document when people want to write on the same page at the same time.
 
 A document you create starts with **No access** for tome. Anyone allowed to steer this chat can ask the agent to use a document you enable. Text can reach the model provider and appear in the transcript. Changing access later cannot recall earlier replies or copies.
 
-1. Check **Live documents** in **Tool access**. A project can restrict the profile's tools.
+1. Check **Documents and boards** in **Tool access**. A project can restrict the profile's tools.
 2. Open the document. Beside **tome**, choose **Can read** for feedback or **Can edit** for changes. These choices restrict document tools to the main agent in this chat. While you change access, editing pauses until the host confirms who can read the document.
 3. Ask "In Launch brief, shorten the first sentence. Leave the budget alone." The agent checks the passage before replacing it. If someone has changed that passage, ask the agent to read the current version.
 
@@ -227,11 +229,38 @@ To involve [local subagents](tasks.md#assign-a-live-document), choose **Read wit
 
 If you see **Reconnecting**, keep the tab open. The editor retries automatically. Choose **Retry now** to try again. If access changes or the host can no longer merge the draft, copy **Unsaved draft** before you select **Reload document**. Check the current text and audience before pasting. If you close the editor, reopen the same document in this tab to recover any unsent text. A browser may warn you before leaving. Closing or refreshing the tab can lose unsaved text.
 
-Each group can hold 12 live documents. The editor accepts up to 2,097,152 UTF-16 units per document, including guest and offline edits. A Chinese character usually takes one unit. An emoji can take two or more. If an edit cuts through a character, select the whole character and try again. If pasted text contains a null character, the editor rejects that paste and keeps your earlier edits.
+Each group can hold 12 live documents and boards in total. The editor accepts up to 2,097,152 UTF-16 units per document, including guest and offline edits. A Chinese character usually takes one unit. An emoji can take two or more. If an edit cuts through a character, select the whole character and try again. If pasted text contains a null character, the editor rejects that paste and keeps your earlier edits.
 
 For agent edits, the resulting text must also fit in 2 MiB of UTF-8. If a document is too large for the agent to edit, you can still work on it in the editor.
 
 Use **Document options** to rename or delete a document. Deleting a group removes its documents and their edit history. Full host backups include saved documents. A portable chat export omits them.
+
+## Draw together
+
+1. In your chat, open **Thread sidebar → Open notes**. Choose a private group for a new idea. If the group already has readers, they can see the drawing as soon as you create it.
+2. Choose **New board**, name it and choose **Create board**. Draw with the pen, add boxes and arrows or place text. Use **Select** to move a mark. Choose **Fit drawing** to see the whole board.
+3. To work together, [invite a collaborator](#send-an-invitation). Go **Back to notes** and open **Group settings**. Choose **Selected people**. Give the collaborator **Edit if allowed**, or **Can read** to let them watch. This shares the whole group. Put unrelated work in another group.
+4. Ask them to open **Shared notes** and select your board. Choose their name to follow their view. Anyone following you will still see the area you chose yourself. Pan to look around on your own. On a phone, pinch to zoom.
+5. Wait for **Saved**. As the owner, you can use **Board options → Download drawing** for an SVG copy. **Clear board** removes every mark for everyone and cannot be undone.
+
+With the drawing focused, press **V** for selection and use **Page Up** and **Page Down** to step through marks. Move a selected mark with the arrow keys. Press **Enter** to edit selected text or **Delete** to erase a mark. Press **0** to fit the drawing, **1** for actual size or **Tab** to leave the drawing.
+
+### Ask tome about a drawing
+
+A board you create starts with agent access off. In **Board options**, choose **Can read** or **Can edit**. People who can steer your chat can ask tome to use enabled boards. Check **Documents and boards** in **Tool access** if you cannot find the tools.
+
+In a private chat on this host you can send a drawing in two ways.
+
+- For a detail, zoom in and choose **Attach view**. Ask “Which arrow crosses the label?” The message tells tome where to look. It can call `read_board` for that region. The region does not limit access to the rest of the board.
+- For the whole diagram, type `@` and choose the board. Sending includes a picture and a short list of marks. This needs an image-capable model and permission to read the board without asking. On a large board the picture can omit marks. Attach a closer view to work on those. If attaching the board times out, your message stays in the draft. Retry or choose **Attach view** for a smaller area.
+
+If the board changes before you send, attach it again. If you want tome to start a drawing, try “Create a board in Notes showing the steps from signup to the first order.” A board created by tome starts in a private group with agent editing on. A brief **tome** pointer marks the latest additions or replacements while you have the board open. You can [assign the board to a local subagent](tasks.md#assign-a-live-document) separately.
+
+### When edits overlap
+
+Two people can draw at the same time. If both change the same mark, the first saved edit wins. Check the latest drawing before trying your edit again. Undo applies to your own recent edits while the board is open. It keeps up to 100 steps. Long strokes and large groups of marks can shorten that history. You can undo a large erase in one step. Undo cannot replace a collaborator’s newer version of a mark.
+
+If **Reconnecting** appears, keep the tab open. If you leave the panel, reopen the same board in this tab to retry pending edits. tome checks access again before retrying. A change of audience, a cleared board or a long gap in history can prevent recovery. Reloading or closing the tab can lose unsaved edits.
 
 ## Share a widget
 

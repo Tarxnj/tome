@@ -69,7 +69,7 @@ Kind: class.
 export declare class PairingCodes {
 	constructor(db: SqliteDatabase, options: PairingOptions);
 	initialize(): Promise<void>;
-	issue(): Promise<{
+	issue(format?: "digits" | "token"): Promise<{
 		code: string;
 		expires: number;
 	}>;

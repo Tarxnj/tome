@@ -1,3 +1,9 @@
+export function npmRegistry(value = "https://registry.npmjs.org/") {
+	const url = registryUrl(value);
+	if (!url.pathname.endsWith("/")) url.pathname += "/";
+	return url.href;
+}
+
 export function registryUrl(value: string) {
 	const url = new URL(value);
 	const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);

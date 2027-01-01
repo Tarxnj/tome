@@ -3,8 +3,8 @@ export default {
 	"Include unused arguments": "包含未使用的引數",
 	"Omit unused arguments": "略過未使用的引數",
 	"Could not load project prompts.": "無法載入專案提示詞。",
-	"Review local {path} files before the agent can find them. Changes need a fresh review.":
-		"請先稽核本地 {path} 檔案，智慧代理才能發現這些檔案。更改後需重新稽核。",
+	"Review {path} files before the agent can find them. Changes need a fresh review.":
+		"請先審查 {path} 檔案，代理程式才能找到這些檔案。變更後需重新審查。",
 	"Enter arguments that produce a non-empty prompt.": "請輸入能生成非空提示詞的引數。",
 	"Prompt preview": "提示詞預覽",
 	"Sent prompt": "已傳送的提示詞",

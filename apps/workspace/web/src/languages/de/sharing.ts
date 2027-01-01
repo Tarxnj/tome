@@ -33,6 +33,7 @@ export default {
 	"Includes existing and future discussions in this scope. Private chat history and host controls stay separate.":
 		"Umfasst bestehende und künftige Diskussionen in diesem Bereich. Private Chatverläufe und Hoststeuerung bleiben getrennt.",
 	"New invitation link": "Neuer Einladungslink",
+	"Created in another chat": "In einem anderen Chat erstellt",
 	"{used} of {limit} joins": "{used} von {limit} Beitritten",
 	Closed: "Geschlossen",
 	"Close link": "Link schließen",

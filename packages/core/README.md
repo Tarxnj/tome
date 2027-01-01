@@ -21,6 +21,8 @@ In a source checkout run `npm run build`. For another application, [install the 
 
 For a custom durable task, start with `defineCheckpointTask` from `@tome/core/engine`. Register its workflow and activities on your chosen engine. The phase result records what should happen next. Use `wf.step()` for direct control of replay. The [checkpoint example](../../examples/checkpoint-task.ts) restarts between a request and a decision.
 
+Set `onNoProgress: "fail"` for a task that must advance its saved state, declare progress or wait. An unmarked repeat fails with `CHECKPOINT_STALLED`. By default, tasks can repeat.
+
 Use `checkpointWarning(history)` from the same entry point to [inspect a possible loop](../../docs/durable-workflows.md#check-for-a-possible-loop). It returns only the first and last step numbers of a repeated sequence. See the [journal tests](test/checkpoint-warning.test.ts).
 
 ## Implement an engine

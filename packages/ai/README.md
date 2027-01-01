@@ -164,7 +164,7 @@ Simple requests estimate the prompt before choosing a maximum output length. For
 
 ## Discover provider capabilities
 
-Call `provider.getMetadata?.()` to read the recommended chat model and implemented chat, image and classifier APIs. A provider built with `createProvider` exposes this snapshot before any network refresh. A hand-written adapter can omit it. Check the current model list and account access before making a request.
+Call `provider.getMetadata?.()` to read the recommended chat model and implemented chat, image and classifier APIs. A provider built with `createProvider` exposes this snapshot before any network refresh. A hand-written adapter can omit it. A [catalog refresh](docs/spec.md#provider-composition) can publish a new suggestion with the models it discovers. Read a fresh snapshot after a refresh and check account access before making a request.
 
 ## Prompt cache warming
 
@@ -195,6 +195,8 @@ Optional adapter metrics record request duration, time to first event, tokens an
 ## Request lifetime and troubleshooting
 
 Pass an `AbortSignal` to cancel a request. Custom fetch implementations should honor it while waiting for headers and reading the body. The [stream contracts](docs/spec.md#streams-and-results) describe how adapters release late responses. Check the remote result before repeating a request that can have side effects.
+
+To check structured JSON without constructing a tool call, use [`createInputValidator`](docs/spec.md#read-structured-input-outside-a-tool-call). It resolves supplied schemas offline and checks JSON strictly. You can enable string format checks or convert a copy when reading form or model output.
 
 Treat partial tool arguments as a preview. Check `argumentsError` before using a completed call and validate its arguments against the tool schema. For invalid tool arguments, use the path in the validation error to locate the field. Length and count errors report the bound, actual size and difference. String lengths count Unicode code points. Arrays count items and objects count properties. Retry delays stay within the configured ceiling, including at very large attempt numbers. A zero base delay stays zero.
 

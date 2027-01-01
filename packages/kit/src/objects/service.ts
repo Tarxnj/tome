@@ -88,6 +88,8 @@ export interface ObjectService<Principal, C extends ObjectContract = ObjectContr
 	readonly contract: C;
 	/** Accepted older contracts use the same domain service and current authorization. */
 	readonly versions?: readonly ObjectService<Principal>[];
+	/** Project the current authorized binding for transports that already resolved the object's key. */
+	adaptBinding?(current: BoundObject): BoundObject;
 	identify?(key: unknown): string;
 	canRead(principal: Principal, key: unknown, signal: AbortSignal): Promise<boolean>;
 	canMember?(principal: Principal, key: unknown, member: ObjectMember, signal: AbortSignal): Promise<boolean>;
@@ -217,15 +219,18 @@ export function guardedObject<C extends ObjectContract, Principal>(
 			return activation((signal) => {
 				let pending: Promise<ObjectInstance<C> | Routed<C>> | undefined;
 				let revoked = false;
-				const subscriptions = new Set<() => void>();
 				const unwatch = provider.permissions?.subscribe?.({ principal, key, signal }, () => {
 					revoked = true;
 					revoke();
 				});
-				async function guard(action: "read" | MethodName<C>, stop: AbortSignal, member?: ObjectMember) {
+				// A cancellation or grant change can land between a completed check and its caller resuming.
+				function assertActive(stop: AbortSignal) {
 					stop.throwIfAborted();
+					if (revoked) throw new ObjectUnavailable();
+				}
+				async function guard(action: "read" | MethodName<C>, stop: AbortSignal, member?: ObjectMember) {
+					assertActive(stop);
 					if (
-						revoked ||
 						((member || action !== "read") &&
 							(await provider.allow({ principal, key, signal: stop, action: "read" })) !== true) ||
 						(await provider.allow({ principal, key, signal: stop, action, ...(member && { member }) })) !== true
@@ -237,9 +242,8 @@ export function guardedObject<C extends ObjectContract, Principal>(
 						signal: stop,
 						...(member && { member }),
 					});
-					stop.throwIfAborted();
+					assertActive(stop);
 					if (
-						revoked ||
 						!permits(
 							member
 								? memberPermission(provider.permissions, member)
@@ -256,7 +260,7 @@ export function guardedObject<C extends ObjectContract, Principal>(
 					if (!pending) {
 						// Authorize the first operation before acquiring a remote lease or starting a worker.
 						await guard(action, stop, member);
-						stop.throwIfAborted();
+						assertActive(stop);
 						pending ??= Promise.resolve(
 							provider.open({ principal, key, signal, invalidate, revoke, ...(suspend && { suspend }) }),
 						).catch((error) => {
@@ -275,14 +279,17 @@ export function guardedObject<C extends ObjectContract, Principal>(
 				) {
 					const current = await instance(action, stop, member);
 					await guard(action, stop, member);
+					assertActive(stop);
 					let value: unknown;
 					try {
 						value = await execute(current);
 					} catch (error) {
 						await guard(action, stop, member);
+						assertActive(stop);
 						throw error;
 					}
 					const grants = await guard(action, stop, member);
+					assertActive(stop);
 					return finish(value, grants);
 				}
 				return {
@@ -325,6 +332,7 @@ export function guardedObject<C extends ObjectContract, Principal>(
 						if (member.kind !== "event") throw new ObjectUnavailable();
 						const current = await instance("read", stop, member);
 						await guard("read", stop, member);
+						assertActive(stop);
 						let detached = false;
 						let detach: (() => void) | undefined;
 						let queued = 0;
@@ -336,7 +344,6 @@ export function guardedObject<C extends ObjectContract, Principal>(
 							if (detached) return;
 							detached = true;
 							stop.removeEventListener("abort", end);
-							subscriptions.delete(end);
 							delivery.abort();
 							ready.resolve();
 							if (detach) notifyObserver(detach);
@@ -359,7 +366,8 @@ export function guardedObject<C extends ObjectContract, Principal>(
 								.then(async () => {
 									if (detached) return;
 									await raceWithAbort(guard("read", delivery.signal, member), delivery.signal);
-									if (!detached) emit(event);
+									assertActive(delivery.signal);
+									emit(event);
 								})
 								.catch(fail)
 								.finally(() => {
@@ -367,7 +375,6 @@ export function guardedObject<C extends ObjectContract, Principal>(
 								});
 						};
 						stop.addEventListener("abort", end, { once: true });
-						subscriptions.add(end);
 						try {
 							if ("listen" in current && current.listen) detach = await current.listen(member, send, stop);
 							else detach = await requireHandler(current.events, member.name)(send, stop);
@@ -376,6 +383,7 @@ export function guardedObject<C extends ObjectContract, Principal>(
 								throw new ObjectUnavailable();
 							}
 							await guard("read", stop, member);
+							assertActive(stop);
 							if (detached) throw new ObjectUnavailable();
 							ready.resolve();
 							return end;
@@ -388,7 +396,6 @@ export function guardedObject<C extends ObjectContract, Principal>(
 						try {
 							unwatch?.();
 						} finally {
-							for (const end of [...subscriptions]) end();
 							await (await pending)?.close?.();
 						}
 					},

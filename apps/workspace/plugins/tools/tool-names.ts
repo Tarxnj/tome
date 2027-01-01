@@ -9,11 +9,21 @@ export interface HumanToolName {
 
 const KNOWN_TOOLS = {
 	inspect_tome: { running: "Inspecting tome", done: "Inspected tome", attempt: "inspect this host" },
+	manage_archive: {
+		running: "Checking archived chats",
+		done: "Checked archived chats",
+		attempt: "manage archived chats",
+	},
 	manage_plugin: { running: "Checking plugin change", done: "Checked plugin change", attempt: "manage a host plugin" },
 	read: { running: "Reading file", done: "Read file", attempt: "read a file" },
 	write: { running: "Saving file", done: "Saved file", attempt: "save a file" },
 	edit: { running: "Editing file", done: "Edited file", attempt: "edit a file" },
 	terminal: { running: "Using terminal", done: "Used terminal", attempt: "use a persistent shell" },
+	remote_port: {
+		running: "Managing SSH forward",
+		done: "Managed SSH forward",
+		attempt: "manage a private SSH forward",
+	},
 	remote_command: { running: "Running remotely", done: "Ran remotely", attempt: "run a remote command" },
 	preview_app: {
 		running: "Opening live preview",
@@ -34,6 +44,9 @@ const KNOWN_TOOLS = {
 	computer_key: { running: "Pressing key", done: "Pressed key", attempt: "press a key" },
 	computer_scroll: { running: "Scrolling page", done: "Scrolled page", attempt: "scroll the page" },
 	web_fetch: { running: "Reading web page", done: "Read web page", attempt: "read a web page" },
+	read_board: { running: "Reading board", done: "Read board", attempt: "view a drawing board" },
+	create_board: { running: "Creating board", done: "Created board", attempt: "create a drawing board" },
+	edit_board: { running: "Drawing", done: "Updated board", attempt: "edit a drawing board" },
 	read_document: { running: "Reading documents", done: "Read documents", attempt: "read live documents" },
 	create_document: { running: "Creating document", done: "Created document", attempt: "create a live document" },
 	edit_document: { running: "Editing document", done: "Edited document", attempt: "edit a live document" },
@@ -142,12 +155,40 @@ export function toolDetailSummary(name: string, args: Record<string, unknown>): 
 		typeof args.model === "string"
 	)
 		return `${args.provider}/${args.model}`;
-	if (name === "create_document" && typeof args.title === "string") return args.title;
+	if ((name === "create_document" || name === "create_board") && typeof args.title === "string") return args.title;
 	if (name === "lookup_docs" && typeof args.guide === "string") return args.guide;
+	if (name === "remote_port" && typeof args.action === "string")
+		return typeof args.port === "number" ? `${args.action} · ${args.port}` : args.action;
 	if (name === "preview_app" && typeof args.entry === "string") return args.entry;
 	if (typeof args.path === "string" && args.path.trim()) return args.path.trim();
 	if (typeof args.file_path === "string" && args.file_path.trim()) return args.file_path.trim();
-	if (name === "manage_plugin" && typeof args.plugin === "string") return args.plugin;
+	if (name === "manage_archive" && typeof args.action === "string")
+		return [args.action, typeof args.id === "string" ? args.id : ""].join(" ").trim();
+	if (name === "manage_plugin") {
+		const plugin = args.plugin;
+		if (typeof plugin === "string") return plugin;
+		if (plugin && typeof plugin === "object") {
+			if (
+				"name" in plugin &&
+				typeof plugin.name === "string" &&
+				"version" in plugin &&
+				typeof plugin.version === "string"
+			)
+				return `${plugin.name}@${plugin.version}`;
+			if (
+				"repository" in plugin &&
+				typeof plugin.repository === "string" &&
+				"commit" in plugin &&
+				typeof plugin.commit === "string"
+			) {
+				const member =
+					"plugin" in plugin && typeof plugin.plugin === "string"
+						? plugin.plugin
+						: plugin.repository.split(/[\\/]/).pop();
+				if (member) return `${member}@${plugin.commit.slice(0, 8)}`;
+			}
+		}
+	}
 	if (typeof args.command === "string" && args.command.trim()) {
 		const line = args.command.trim().split("\n")[0] ?? "";
 		return line.length > 80 ? `${line.slice(0, 79)}…` : line;

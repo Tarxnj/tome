@@ -97,8 +97,6 @@ export default {
 	"Test connection": "اختبار الاتصال",
 	"Forget machine": "نسيان الجهاز",
 	"Workspace owners": "مالكو مساحة العمل",
-	"Owners keep separate chats, settings and AI sign-ins. They can run commands as your computer account. Invite guests from a chat for limited access.":
-		"لكل مالك محادثاته وإعداداته وحسابات الذكاء الاصطناعي الخاصة. يمكنه تنفيذ أوامر بحسابك على الكمبيوتر. للوصول المحدود، ادعُ ضيوفًا من داخل المحادثة.",
 	"Copy sign-in address": "نسخ عنوان تسجيل الدخول",
 	"Enable private phone access first. Owners sign in at the same address.":
 		"فعّل أولًا الوصول الخاص من الهاتف. يسجّل المالكون الدخول عبر العنوان نفسه.",
@@ -111,8 +109,6 @@ export default {
 	"Pause access": "تعليق الوصول",
 	"No signed-in devices.": "لا توجد أجهزة مسجّل دخولها.",
 	"Sign out device": "تسجيل خروج الجهاز",
-	"Replace the key to sign out every device and prevent reuse. Pausing also stops this workspace and keeps its data.":
-		"استبدل المفتاح لتسجيل خروج كل الأجهزة ومنع استخدامه مجددًا. يؤدي التعليق أيضًا إلى إيقاف مساحة العمل مع حفظ بياناتها.",
 	"Save this key now. It will only appear once.": "احفظ هذا المفتاح الآن. سيظهر مرة واحدة فقط.",
 	"Copy owner key": "نسخ مفتاح المالك",
 	"Send the key privately. Open the address in a separate browser profile and choose Sign in with an owner key.":
@@ -122,6 +118,16 @@ export default {
 		"هل تسمح لهذا الشخص بتشغيل أدوات والوصول إلى ملفات باستخدام حسابك على الكمبيوتر؟",
 	"The previous key and all existing sign-ins will stop working.": "سيُبطل المفتاح السابق وكل جلسات الدخول الحالية.",
 	"Trust and issue key": "منح الثقة وإصدار مفتاح",
+	"Owner workspace": "مساحة عمل المالك",
+	"Separate workspace": "مساحة عمل منفصلة",
+	"This workspace": "مساحة العمل هذه",
+	"Owners can run commands as your computer account. Invite guests from a chat for limited access.":
+		"يمكن للمالكين تشغيل أوامر بحسابك على الحاسوب. للوصول المحدود، ادعُ ضيوفًا من محادثة.",
+	"This person can read all chats, use connected accounts, approve actions and edit your files.":
+		"يمكن لهذا الشخص قراءة جميع المحادثات واستخدام الحسابات المتصلة والموافقة على الإجراءات وتعديل ملفاتك.",
+	"Share workspace and issue key": "مشاركة مساحة العمل وإصدار مفتاح",
+	"Replacing the key or pausing access signs this person out on every device.":
+		"استبدال المفتاح أو تعليق الوصول يسجّل خروج هذا الشخص على كل الأجهزة.",
 	"Owner name": "اسم المالك",
 	"Add owner": "إضافة مالك",
 	"The phone service could not start. Check your connection and browser permissions.":
@@ -149,6 +155,7 @@ export default {
 	"Auto · Least busy computer": "تلقائي · الجهاز الأقل انشغالًا",
 	"Browse and reply": "التصفح والرد",
 	"Browse chats": "تصفح المحادثات",
+	"Cancel pairing": "إلغاء الاقتران",
 	"Cancel code": "إلغاء الرمز",
 	"Check again": "فحص مجددًا",
 	"Check connection": "فحص الاتصال",
@@ -164,7 +171,7 @@ export default {
 	"Choose a linked computer": "اختيار كمبيوتر مرتبط",
 	"Choose Share → Invite people in a chat. Stopping guest links removes temporary guests and closes their links.":
 		"اختر «مشاركة ← دعوة أشخاص» في محادثة. يؤدي إيقاف روابط الضيوف إلى إزالة الضيوف المؤقتين وإبطال روابطهم.",
-	"Code accepted": "قُبل الرمز",
+	"Waiting for device": "في انتظار الجهاز",
 	"Code expired": "انتهت صلاحية الرمز",
 	"Commands run over SSH. This machine has no configured folder for file tools.":
 		"تعمل الأوامر عبر SSH. لم يُحدّد مجلد لأدوات الملفات على هذا الجهاز.",
@@ -208,6 +215,12 @@ export default {
 	"Gateway ·": "بوابة ·",
 	"Get a new code": "الحصول على رمز جديد",
 	"Get a notification when an agent needs your approval.": "تلقَّ إشعارًا عندما يحتاج الوكيل إلى موافقتك.",
+	"Use a one-time link": "استخدام رابط لمرة واحدة",
+	"Open only on your own device. Anyone with this link can use your chats, files and tools. It replaces any unused code or link and expires in ten minutes.":
+		"افتحه على جهازك فقط. يمكن لأي شخص لديه الرابط استخدام محادثاتك وملفاتك وأدواتك. يحل محل أي رمز أو رابط غير مستخدم وتنتهي صلاحيته بعد عشر دقائق.",
+	"Cancel link": "إلغاء الرابط",
+	"Link expired": "انتهت صلاحية الرابط",
+	"New device link": "رابط جهاز جديد",
 	"Get pairing code": "الحصول على رمز الإقران",
 	Guests: "الضيوف",
 	"Guests need access to your Tailscale address. Pausing keeps existing invitations for later.":
@@ -360,6 +373,13 @@ export default {
 	"Unable to reach the gateway.": "تعذّر الوصول إلى البوابة.",
 	"Unpair this device": "إلغاء إقران هذا الجهاز",
 	"Up to date": "محدّث",
+	"Messages: {count}": "الرسائل: {count}",
+	"Staged: {file}": "مُجهّز للإيداع: {file}",
+	"Unstaged: {file}": "غير مُجهّز للإيداع: {file}",
+	"New file: {file}": "ملف جديد: {file}",
+	"The destination uses its own credentials, model and permissions.":
+		"تستخدم الوجهة بيانات اعتمادها ونموذجها وأذوناتها الخاصة.",
+	"Chat to move": "المحادثة المراد نقلها",
 	"Upload: {file} ({bytes} bytes)": "رفع {file} ‏({bytes} بايت)",
 	"Use Terminal instead": "استخدام الطرفية بدلًا من ذلك",
 	"Use this host’s chats and files": "استخدام محادثات هذا المضيف وملفاته",

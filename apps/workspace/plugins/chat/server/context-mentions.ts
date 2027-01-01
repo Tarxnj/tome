@@ -2,6 +2,7 @@ import { HttpError } from "@tome/kit/http";
 import { mentionName, mentionLabel, type ContextMention, type ChannelSummary } from "@tome/shared";
 import { DEFAULT_AGENT_ID, type TomeDb } from "../../../src/storage/database.js";
 import { restrictTools } from "../../../src/agent-context.js";
+import { boardsForAgent } from "../../notes/server/agent-notes.js";
 import { documentReference } from "../../notes/server/document-tools.js";
 import { hasGuestAccess } from "../../sharing/server/inherited-access.js";
 
@@ -19,6 +20,19 @@ async function readSubject(
 	permitted: readonly string[],
 ) {
 	const { id, kind, name } = reference;
+	if (kind === "Board") {
+		if (!permitted.includes("read_board")) throw unavailable(name);
+		const doc = await db.sqlite.get<{ title: string; version: number }>(
+			`SELECT d.title,d.version ${boardsForAgent} AND d.id=?`,
+			channel.id,
+			id,
+		);
+		if (!doc) throw unavailable(name);
+		checkName(reference, doc.title);
+		if (doc.version !== reference.version)
+			throw new HttpError(409, "The drawing changed. Attach its current view again in Notes.");
+		return { kind, name, read_board: { id, version: doc.version, region: reference.region } };
+	}
 	if (kind === "Passage") {
 		if (!permitted.includes("read_document")) throw unavailable(name);
 		const target = await documentReference(db.sqlite, channel.id, reference);
@@ -113,9 +127,20 @@ export async function mentionContext(
 			JSON.stringify(
 				ref.kind === "Extension"
 					? [ref.kind, ref.source, ref.id, ref.name, ref.revision, ref.includesImage]
-					: ref.kind === "Passage"
-						? [ref.kind, ref.id, ref.name, ref.version, ref.passage.from, ref.passage.to]
-						: [ref.kind, ref.id, ref.name],
+					: ref.kind === "Board"
+						? [
+								ref.kind,
+								ref.id,
+								ref.name,
+								ref.version,
+								ref.region.x,
+								ref.region.y,
+								ref.region.width,
+								ref.region.height,
+							]
+						: ref.kind === "Passage"
+							? [ref.kind, ref.id, ref.name, ref.version, ref.passage.from, ref.passage.to]
+							: [ref.kind, ref.id, ref.name],
 			),
 			ref,
 		]),

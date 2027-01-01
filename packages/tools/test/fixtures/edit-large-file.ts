@@ -11,6 +11,20 @@ if (mode === "line endings" || mode === "fuzzy") {
 	const after = lf ? "START\r\nDONE\r\n" : "START\nDONE\n";
 	const updated = applyEdits(side + before + side, [{ oldText, newText: "START\nDONE" }], "notes.txt");
 	assert.ok(updated === side + after + side);
+} else if (mode === "multi-region") {
+	const side = "stable unchanged text\n".repeat(500_000);
+	const original = `${side}target\n${side}`;
+	const updated = `first\n${side}updated\n${side}last\n`;
+	const changes = editDiffLines(original, updated);
+	assert.deepEqual(
+		changes.map((part) => part.count),
+		[1, 500_000, 1, 1, 500_000, 1],
+	);
+	const patch = generateUnifiedPatch("notes.txt", changes);
+	assert.match(patch, /\+first\n/);
+	assert.match(patch, /-target\n\+updated\n/);
+	assert.match(patch, /\+last\n/);
+	assert.ok(patch.length < 1024);
 } else {
 	const side = "stable unchanged text\n".repeat(500_000);
 	const original = `${side}target\n${side}`;

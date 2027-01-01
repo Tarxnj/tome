@@ -3,8 +3,8 @@ export default {
 	"Include unused arguments": "Ungenutzte Argumente anhängen",
 	"Omit unused arguments": "Ungenutzte Argumente weglassen",
 	"Could not load project prompts.": "Projektvorlagen konnten nicht geladen werden.",
-	"Review local {path} files before the agent can find them. Changes need a fresh review.":
-		"Prüfe lokale Dateien in {path}, bevor der Agent sie finden kann. Änderungen erfordern eine erneute Prüfung.",
+	"Review {path} files before the agent can find them. Changes need a fresh review.":
+		"Prüfe die Dateien in {path}, bevor der Agent sie finden kann. Änderungen erfordern eine erneute Prüfung.",
 	"Enter arguments that produce a non-empty prompt.": "Gib Argumente ein, die einen nicht leeren Prompt ergeben.",
 	"Prompt preview": "Prompt-Vorschau",
 	"Sent prompt": "Gesendeter Prompt",

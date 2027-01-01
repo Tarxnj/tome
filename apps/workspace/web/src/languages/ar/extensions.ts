@@ -48,6 +48,9 @@ export default {
 	"Stop {item}": "إيقاف {item}",
 	"Review the plugin first.": "راجع الإضافة أولًا.",
 	"Install from Git or npm": "التثبيت من Git أو npm",
+	"tome asks before downloading a plugin from Git or npm.": "يطلب tome موافقتك قبل تنزيل أي إضافة من Git أو npm.",
+	"Required plugins": "الإضافات المطلوبة",
+	"Trust and install all": "الوثوق بالكل وتثبيتها",
 	"Review dependencies": "مراجعة التبعيات",
 	Lockfile: "ملف القفل",
 	"Skipped scripts": "النصوص البرمجية المتخطاة",
@@ -75,6 +78,8 @@ export default {
 	"Read to the end before adding.": "اقرأ حتى النهاية قبل الإضافة.",
 	"Dismiss widget suggestion": "تجاهل اقتراح الأداة المصغرة",
 	Dismiss: "تجاهل",
+	"It can archive or restore other private chats in this profile and project. Deleting an archived chat needs your confirmation.":
+		"يمكنها أرشفة المحادثات الخاصة الأخرى في هذا الملف الشخصي والمشروع أو استعادتها. يتطلب حذف محادثة مؤرشفة تأكيدك.",
 	"Work on this device": "العمل على هذا الجهاز",
 	"Work on this device is allowed": "العمل على هذا الجهاز مسموح",
 	"Allow access": "السماح بالوصول",

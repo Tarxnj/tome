@@ -31,6 +31,7 @@ const request = Type.Union([
 		key,
 		after: Type.Optional(Type.String({ maxLength: 256 })),
 		textEdits: Type.Optional(Type.Boolean()),
+		compactEdits: Type.Optional(Type.Boolean()),
 	}),
 	Type.Object({ op: Type.Literal("change"), key, input: Type.Unknown() }),
 	Type.Object({ op: Type.Literal("release"), key }),

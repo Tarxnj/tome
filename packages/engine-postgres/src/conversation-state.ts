@@ -1,10 +1,21 @@
-import { EntryNotVisible, type ConversationId, type EntryId, type ForkStatePolicy, type UsageState } from "@tome/agent";
+import {
+	type StateReadOptions,
+	type StateUpdater,
+	type StateMemo,
+	type StateMemoResult,
+	type StateWriteOptions,
+	EntryNotVisible,
+	type ConversationId,
+	type ForkStatePolicy,
+	type UsageState,
+} from "@tome/agent";
 import {
 	type HistorySegment,
 	parseUsage,
 	addUsage,
 	validateStorageKey,
 	readForkPolicy,
+	captureStateOptions,
 } from "@tome/agent/store/records";
 import { entryAt } from "./entry-history.ts";
 import type { PgStateRow } from "./conversation-records.ts";
@@ -36,14 +47,6 @@ export async function resolveAsOfStateTx(
 		}
 	}
 	return undefined;
-}
-
-type StateWriteOptions = { readonly forkPolicy?: ForkStatePolicy; readonly idempotencyKey?: string };
-
-export function snapshotStateOptions(request?: StateWriteOptions): StateWriteOptions {
-	const options = { ...request };
-	if (options.idempotencyKey !== undefined) validateStorageKey(options.idempotencyKey, "Idempotency key");
-	return options;
 }
 
 export async function putStateTx<T>(
@@ -130,7 +133,7 @@ export async function getStateTx<T = JsonValue>(
 	tx: PostgresExecutor,
 	conversationId: ConversationId,
 	namespace: string,
-	{ atEntryId }: { readonly atEntryId?: EntryId } = {},
+	{ atEntryId }: StateReadOptions = {},
 ): Promise<T | undefined> {
 	validateStorageKey(namespace, "State namespace");
 	if (atEntryId === undefined) {
@@ -155,7 +158,7 @@ export async function getState<T = JsonValue>(
 	host: StoreHost,
 	conversationId: ConversationId,
 	namespace: string,
-	request?: { readonly atEntryId?: EntryId },
+	request?: StateReadOptions,
 ): Promise<T | undefined> {
 	const options = { ...request };
 	return host.db.transaction((tx) => getStateTx<T>(host, tx, conversationId, namespace, options));
@@ -182,7 +185,7 @@ export async function putState<T = JsonValue>(
 	request?: StateWriteOptions,
 ): Promise<void> {
 	const value = cloneJson(input);
-	const options = snapshotStateOptions(request);
+	const options = captureStateOptions(request, "write");
 	await host.writeTransaction(async (tx) => {
 		await host.lockConversationTx(tx, conversationId);
 		await putStateTx(host, tx, conversationId, namespace, value, options);
@@ -195,7 +198,7 @@ export async function updateStateTx<T = JsonValue>(
 	tx: PostgresExecutor,
 	conversationId: ConversationId,
 	namespace: string,
-	updater: (current: T | undefined) => T | undefined,
+	updater: StateUpdater<T>,
 	options?: StateWriteOptions,
 ): Promise<T | undefined> {
 	validateStorageKey(namespace, "State namespace");
@@ -249,10 +252,10 @@ export async function updateState<T = JsonValue>(
 	host: StoreHost,
 	conversationId: ConversationId,
 	namespace: string,
-	updater: (current: T | undefined) => T | undefined,
+	updater: StateUpdater<T>,
 	request?: StateWriteOptions,
 ): Promise<T | undefined> {
-	const options = snapshotStateOptions(request);
+	const options = captureStateOptions(request, "write");
 	const res = await host.writeTransaction((tx) =>
 		updateStateTx<T>(host, tx, conversationId, namespace, updater, options),
 	);
@@ -280,15 +283,15 @@ export async function updateStateWithMemo<T = JsonValue, M = JsonValue>(
 	host: StoreHost,
 	conversationId: ConversationId,
 	namespace: string,
-	updater: (current: T | undefined) => T | undefined,
-	memo: { readonly scopeKey: string; readonly value: M },
+	updater: StateUpdater<T>,
+	memo: StateMemo<M>,
 	request?: { readonly forkPolicy?: ForkStatePolicy },
-): Promise<{ readonly value: T | undefined; readonly memo: M; readonly created: boolean }> {
+): Promise<StateMemoResult<T, M>> {
 	validateStorageKey(namespace, "State namespace");
 	const { scopeKey, value } = memo;
 	validateStorageKey(scopeKey, "Memo scope key");
 	const clonedMemo = cloneJson(value);
-	const options = { ...request };
+	const options = captureStateOptions(request, "memo");
 	const res = await host.writeTransaction(async (tx) => {
 		await host.lockConversationTx(tx, conversationId);
 		const current = await getStateTx<T>(host, tx, conversationId, namespace);

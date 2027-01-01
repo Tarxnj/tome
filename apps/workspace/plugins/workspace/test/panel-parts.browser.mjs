@@ -48,6 +48,12 @@ export async function checkPanelParts({ page, server, dataDir, faux }) {
 	await example("studio.mjs", { projectId: project.id });
 	await install("zulu", controls("Z"));
 	await install("alfa", controls("A"));
+	await page.addInitScript(() => {
+		window.addEventListener("resize", () => {
+			const pane = document.querySelector("[data-workspace-pane]");
+			if (innerWidth === 320 && pane) window.firstNarrowPane ??= pane.getBoundingClientRect().width;
+		});
+	});
 	await open(server.url, chat.id);
 	await pane.getByRole("button", { name: "A: Steps", exact: true }).waitFor();
 	await active("settings");
@@ -80,6 +86,12 @@ export async function checkPanelParts({ page, server, dataDir, faux }) {
 		"Selecting an open view swaps it into the main pane",
 	);
 	await page.setViewportSize({ width: 320, height: 844 });
+	await page.waitForFunction(() => window.firstNarrowPane !== undefined);
+	assert.equal(
+		await page.evaluate(() => window.firstNarrowPane),
+		320,
+		"The workspace must fit on the first phone frame",
+	);
 	await active("steps");
 	await fits();
 	await pane.getByRole("button", { name: "Z: Chat settings", exact: true }).click();

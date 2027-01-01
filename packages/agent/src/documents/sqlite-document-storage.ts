@@ -76,6 +76,7 @@ function fromRow(row: DocumentRow): StoredDocument {
 }
 
 export class SqliteDocumentStorage implements DocumentStorage {
+	readonly selectionVersion = 2;
 	readonly #context: SqliteDocumentContext;
 	constructor(context: SqliteDocumentContext) {
 		this.#context = context;

@@ -5,6 +5,10 @@ export interface FileToolOptions {
 	readonly resolvePath?: (path: string, env: ExecutionEnv, context: Context) => string | Promise<string>;
 }
 
+export async function caseSensitivePaths(env: ExecutionEnv, path: string, context: Context): Promise<boolean> {
+	return env.pathCaseSensitive ? getOrThrow(await env.pathCaseSensitive(path, context)) : true;
+}
+
 export async function checkedPath(
 	env: ExecutionEnv,
 	path: string,

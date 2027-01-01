@@ -33,7 +33,7 @@ sed -n '/^[a-f0-9]\{64\}  packages\//p' .agents/skills/verify-tome-history/SKILL
 ```
 
 ```text
-109fc6f49fccf934c487ab6819d1a671900763fd155bc2c94908de0ea4597bda  packages/agent/src/store/memory-conversation-store.ts
+ec090c1cd52ef4dbb9eac103f0b1092260ffbcf6be763e9832add37e55152730  packages/agent/src/store/memory-conversation-store.ts
 89094edd91674f6a1f02dcfb5e8314a2628edda4883fe4bfa6b595365f0edee3  packages/agent/src/store/memory-records.ts
 80df859e184b2cd3776b278c25857856ba3be938f7e9e1a90c0766eaac1b2c26  packages/agent/src/subagents/task-graph.ts
 037edb1aa7667538d70a462fc82e3e77ea5c2130a28732b835996200ed57bcb4  packages/agent/test/memory-history.test.ts

@@ -26,7 +26,10 @@ function workerPair(policy?: SessionHost["policy"]) {
 	});
 	fork.mockReturnValueOnce(child);
 	const renew = vi.fn(async () => {});
-	const management = { allowed: vi.fn(async () => true), invoke: vi.fn(async () => "Queued") };
+	const management = {
+		allowed: vi.fn(async () => true),
+		invoke: vi.fn<NonNullable<SessionHost["management"]>["invoke"]>(async () => "Queued"),
+	};
 	const sessionKey = Buffer.alloc(32, 7);
 	const launch = localSessionLauncher(sessionKey);
 	const worker = launch(51, {
@@ -160,11 +163,20 @@ it("only forwards device work and permission checks for the worker's own convers
 	});
 	const channel = "owner-chat";
 	const allowed = (conversation: number) => client.call({ method: "canManage", conversation, channel });
-	const manage = (conversation: number) =>
-		client.call({
-			method: "management",
-			call: { conversation, channel, run: "run", call: "call", request: { action: "disable", plugin: "preview" } },
-		});
+	const manage = (conversation: number, signal?: AbortSignal) =>
+		client.call(
+			{
+				method: "management",
+				call: {
+					conversation,
+					channel,
+					run: "run",
+					call: "call",
+					request: { action: "disable", plugin: "preview" },
+				},
+			},
+			signal,
+		);
 	try {
 		await expect(allowed(52)).rejects.toThrow("another conversation");
 		await expect(manage(52)).rejects.toThrow("another conversation");
@@ -176,7 +188,23 @@ it("only forwards device work and permission checks for the worker's own convers
 		await expect(allowed(51)).resolves.toBe(true);
 		await expect(manage(51)).resolves.toBe("Queued");
 		expect(management.allowed).toHaveBeenCalledWith(channel, 51);
-		expect(management.invoke).toHaveBeenCalledWith(expect.objectContaining({ conversation: 51, channel }));
+		expect(management.invoke).toHaveBeenCalledWith(
+			expect.objectContaining({ conversation: 51, channel }),
+			expect.any(AbortSignal),
+		);
+
+		const active = Promise.withResolvers<AbortSignal>();
+		management.invoke.mockImplementationOnce(async (_request, signal) => {
+			if (!signal) throw new Error("Missing worker cancellation");
+			active.resolve(signal);
+			return new Promise((resolve) => signal.addEventListener("abort", () => resolve("Cancelled"), { once: true }));
+		});
+		const controller = new AbortController();
+		const pending = manage(51, controller.signal);
+		const remote = await active.promise;
+		controller.abort(new Error("Stopped"));
+		await expect(pending).rejects.toThrow(/Stopped|abort/i);
+		expect(remote.aborted).toBe(true);
 	} finally {
 		client.close();
 		stop();

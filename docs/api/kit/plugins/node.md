@@ -4,7 +4,7 @@
 
 Source: [`packages/kit/src/host/modules.ts`](../../../../packages/kit/src/host/modules.ts).
 
-17 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+19 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -21,7 +21,9 @@ Source: [`packages/kit/src/host/modules.ts`](../../../../packages/kit/src/host/m
 | [`RevisionStore`](../../declarations/kit/host/revision-store.md#symbol-revisionstore) | runtime, type | class | `RevisionStore` |
 | [`WatchModulesOptions`](../../declarations/kit/host/watch-modules.md#symbol-watchmodulesoptions) | type | interface | `WatchModulesOptions` |
 | [`applyModule`](../../declarations/kit/host/modules.md#symbol-applymodule) | runtime | function | `applyModule` |
+| [`dependencyOrder`](../../declarations/kit/host/dependency-order.md#symbol-dependencyorder) | runtime | function | `dependencyOrder` |
 | [`loadModule`](../../declarations/kit/host/watch-modules.md#symbol-loadmodule) | runtime | function | `loadModule` |
+| [`meetsMinimum`](../../declarations/kit/host/package-group.md#symbol-meetsminimum) | runtime | function | `meetsMinimum` |
 | [`restoreModule`](../../declarations/kit/host/modules.md#symbol-restoremodule) | runtime | function | `restoreModule` |
 | [`sha256Hex`](../../declarations/kit/host/revision-store.md#symbol-sha256hex) | runtime | function | `sha256Hex` |
 | [`watchModules`](../../declarations/kit/host/watch-modules.md#symbol-watchmodules) | runtime | function | `watchModules` |

@@ -23,13 +23,14 @@ Start at the repository root. Use the npm workspaces and the root lockfile. Chec
 
 Run `npm ci` for a clean checkout. Run `npm run build` before testing the app against the framework. Both `npm run verify` and `npm run test:browser` rebuild package output. Run them one at a time in a checkout. Use separate checkouts for concurrent builds, coverage and desktop update tests.
 
-| Change                      | Checks                                                                                                 |
-| --------------------------- | ------------------------------------------------------------------------------------------------------ |
-| A single framework behavior | Run `npm run test:framework -- packages/agent/test/hot-reload.test.ts` with the affected test path.    |
-| An app feature              | Run `npm run test:app`. For UI changes, also run `npm run test:app:browser` and `npm run test:webkit`. |
-| Offline browser storage     | Run `npm run test:browser`.                                                                            |
-| Package surface             | Run `npm run pack -- release/package` followed by `npm run verify:packages -- release/package`.        |
-| Integrated change           | Run `npm run verify` for lint, build, type checks, documentation checks and tests.                     |
+| Change                                       | Checks                                                                                                            |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| A single framework behavior                  | Run `npm run test:framework -- packages/agent/test/hot-reload.test.ts` with the affected test path.               |
+| An app feature                               | Run `npm run test:app`. For UI changes, also run `npm run test:app:browser` and `npm run test:webkit`.            |
+| A request across worker or plugin boundaries | Test the real caller and callee. Close one side before it finishes. Check the pending request, cleanup and retry. |
+| Offline browser storage                      | Run `npm run test:browser`.                                                                                       |
+| Package surface                              | Run `npm run pack -- release/package` followed by `npm run verify:packages -- release/package`.                   |
+| Integrated change                            | Run `npm run verify` for lint, build, type checks, documentation checks and tests.                                |
 
 For memory history, forks or task dependencies, follow the [history and task graph checks](.agents/skills/verify-tome-history/SKILL.md). `npm run check:packages` flags changes to the five files in that guide. Repeat the regression checks before updating the hashes.
 

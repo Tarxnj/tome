@@ -11,7 +11,12 @@ const access = Type.Enum(["private", "read", "edit", "selected"]);
 const grant = Type.Enum(["none", "read", "edit", "blocked"]);
 export const NoteChangeSchema = Type.Union([
 	Type.Object(
-		{ action: Type.Literal("new-document"), title, group: Type.Optional(Type.Object(current, strict)) },
+		{
+			action: Type.Literal("new-document"),
+			title,
+			kind: DocumentSummarySchema.properties.kind,
+			group: Type.Optional(Type.Object(current, strict)),
+		},
 		strict,
 	),
 	Type.Object({ ...existing, action: Type.Literal("rename-document"), title }, strict),

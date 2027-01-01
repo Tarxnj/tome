@@ -3,6 +3,7 @@ import { ArrowUp02Icon, ArrowDown02Icon, PinIcon, DashboardSquare01Icon } from "
 import { type IconSvgElement, HugeiconsIcon } from "@hugeicons/react";
 import { useState } from "react";
 import { ProjectWorkspaceSettings } from "./project-workspace-settings";
+import { PanelPlacement } from "./panel-placement";
 import { useLayout } from "./layout";
 import { Button, Input } from "@/components/ui/primitives";
 
@@ -86,45 +87,9 @@ export function LayoutSettings() {
 			<fieldset className="space-y-2">
 				<legend className="text-sm font-semibold">{t("Workspace panel")}</legend>
 				<p className="text-sm text-muted-foreground">
-					{t("Choose where files, previews and tools open beside chat. On phones they fill the screen.")}
+					{t("Choose where files, previews and tools open. On phones they fill the screen.")}
 				</p>
-				<div className="grid grid-cols-2 gap-3">
-					{(["left", "right"] as const).map((side) => {
-						const selected = (current.panelSide ?? "right") === side;
-						return (
-							<button
-								key={side}
-								type="button"
-								aria-pressed={selected}
-								aria-label={side === "left" ? t("Panel on left") : t("Panel on right")}
-								onClick={() => update({ panelSide: side })}
-								className="group flex flex-col gap-2 rounded-xl border border-border p-2.5 text-start text-sm font-medium hover:bg-muted/60 focus-visible:outline-ring aria-pressed:border-primary aria-pressed:bg-primary/5"
-							>
-								<span
-									aria-hidden="true"
-									className="flex h-20 w-full gap-1 rounded-lg border border-border/80 bg-background p-1"
-								>
-									<span className="flex flex-1 flex-col gap-2 p-2">
-										<span className="h-2 w-2/3 self-end rounded bg-muted-foreground/30" />
-										<span className="h-1 w-4/5 rounded bg-muted-foreground/25" />
-										<span className="h-1 w-1/2 rounded bg-muted-foreground/25" />
-										<span className="mt-auto h-3 rounded border border-border" />
-									</span>
-									<span
-										className={
-											"w-[34%] rounded bg-muted-foreground/15 group-aria-pressed:bg-primary/25 " +
-											(side === "left" ? "order-first" : "")
-										}
-									/>
-								</span>
-								<span className="flex w-full items-center gap-2 px-1">
-									<span className="size-3 rounded-full border border-muted-foreground/50 group-aria-pressed:border-[3px] group-aria-pressed:border-primary" />
-									{side === "left" ? t("Left") : t("Right")}
-								</span>
-							</button>
-						);
-					})}
-				</div>
+				<PanelPlacement side={current.panelSide} place={(panelSide) => update({ panelSide })} />
 			</fieldset>
 			<section className="space-y-3">
 				<h2 className="text-sm font-semibold">{t("Pinned destinations")}</h2>
@@ -172,7 +137,7 @@ export function LayoutSettings() {
 			<section className="space-y-3">
 				<h2 className="text-sm font-semibold">{t("Saved layouts")}</h2>
 				<p className="text-sm text-muted-foreground">
-					{t("Save this navigation, widget order, panel side and width on this device.")}
+					{t("Save the navigation, widget order, panel position and size on this device.")}
 				</p>
 				<form
 					className="flex gap-2"

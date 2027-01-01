@@ -99,6 +99,48 @@ A `Tool` contains `name`, `description`, and a TypeBox `parameters` schema. Para
 
 Non-strict Anthropic tools preserve an explicit `additionalProperties` policy, including a schema for extra arguments. Local definitions remain available to property references. Unsupported root schema combinators are omitted.
 
+### Read structured input outside a tool call
+
+`createInputValidator(schema, options)` from `@tome/ai/utils/validation` prepares a reusable reader. Supply a JSON schema as data or use TypeBox's JSON builders. Choose draft `"7"`, `"2019-09"` or `"2020-12"`. When `draft` is absent, the reader follows a declared `$schema` and otherwise defaults to 2020-12. It rejects malformed schemas and contradictory draft selections. Use `documents` to supply other schemas by absolute URI. The reader resolves their references locally and never fetches them. An unresolved reference fails that branch. It rejects duplicate identifiers and invalid document addresses when you create the reader.
+
+A string `format` is descriptive by default. Set `assertFormats: true` to check recognized formats. For example, a form can use `format: "email"` to suggest a keyboard and let the server enforce that format on submission. The standalone reader leaves tool argument validation unchanged.
+
+```ts
+import { createInputValidator } from "@tome/ai/utils/validation";
+
+const page = createInputValidator(
+	{ type: "object", required: ["page"], properties: { page: { type: "integer", minimum: 1 } } },
+	{ coerce: true },
+);
+const form = { page: "42" };
+page.check(form); // false
+page.read(form); // { page: 42 }
+```
+
+`check` always checks the original JSON value strictly. `read` returns a detached value or throws with the failed fields. Both reject non-JSON data. The reader prepares local references and uses interpreted validation without generating code. It keeps its own schema snapshot. Choose `coerce: true` only when tool conversion rules are wanted. They can drop optional nulls and truncate fractional numbers for integer fields. Leave conversion disabled for authorization and normal API requests.
+
+The following reader resolves a relative reference from its own document. Changing the supplied schema after construction leaves this reader unchanged.
+
+```ts
+const address = createInputValidator(
+	{ $id: "https://example.test/forms/user", $ref: "address" },
+	{
+		documents: { "https://example.test/forms/address": { type: "string", format: "email" } },
+		assertFormats: true,
+	},
+);
+address.check("name@example.test"); // true
+address.check("draft"); // false
+```
+
+A linked document can declare its own draft. Documents without a declaration inherit the input draft. Draft 7 supports tuple items and `dependencies`. Prefer `dependentRequired` and `dependentSchemas` in newer schemas. For a partially migrated form, `legacyDependencies: true` also evaluates `dependencies` in the newer drafts.
+
+A supplied 2019-09 or 2020-12 meta-schema can select standard vocabularies. Give it a matching absolute `$id`, declare the core vocabulary and provide its dependencies in `documents`. Unknown optional vocabularies are ignored. A required unsupported vocabulary stops preparation. A dialect that requires format assertions enforces them even when `assertFormats` is omitted. An unknown format in such a dialect stops preparation too.
+
+The reader checks JSON values already parsed by JavaScript. Use strings for identifiers or decimals that must preserve digits beyond JavaScript number precision. The reader leaves encoded content as text. Check the decoded value separately when needed. A value that exceeds the recursion limit fails `check` and causes `read` to throw.
+
+### Tool argument conversion
+
 Validation copies the arguments. Before conversion, it removes optional properties set to `null` if their declarations reject `null`. It skips this removal for properties declared with `$ref`. This step visits declared containers without following references or entering alternative branches. For example, a nested optional string behind a reference can convert from `null` to `"null"`.
 
 Validation converts structural values, then coerces explicitly declared primitive types. Serialized JSON schemas retain these conversions for pattern properties, tuple prefixes and extra items with an `items` or `additionalItems` schema. Matching union values remain unchanged. Invalid converted values raise a validation error.
@@ -325,11 +367,13 @@ The build-time catalog generator accepts token prices with an omitted unit or th
 
 ## Provider composition
 
-`getMetadata()` on a created provider exposes a frozen recommendation and the implemented API names by operation. A shared chat adapter can declare `chatApis` before its model list loads. A recommendation is a hint, independent of account authorization and subsequent catalog refreshes.
+`getMetadata()` on a created provider exposes a frozen recommendation and the implemented API names by operation. A shared chat adapter can declare `chatApis` before its model list loads. An earlier snapshot stays frozen when a later refresh changes the recommendation. The hint never grants access to a model.
 
 `createProvider()` accepts a provider identity, authentication methods, model definitions, and operation adapters. Supply a shared chat adapter or an API-keyed adapter map. Image and classifier adapters use separate maps. At least one operation adapter is required.
 
-`fetchModels` supplies dynamic model overlays. Overlay identity includes both model type and model ID, so chat and image operations can share an ID.
+A `fetchModels` callback may return a list of models or `{ models, recommendedModel }`. A list uses the initial recommendation. The object can suggest any chat model in the combined list or return `null` to clear the hint. An unknown ID uses the initial suggestion. A refresh publishes the models and suggestion together after storage succeeds. Restoring a stored update also restores its suggestion. Keep separate model stores for different accounts. Read the current account’s available models before choosing one.
+
+Overlay identity includes both model type and model ID, so chat and image operations can share an ID.
 
 `getAvailable()` uses the provider's `filterModels` for the current credential. If the provider supplies only `filterAllModels`, it filters the full catalog first and returns its chat entries. `getAllAvailable()` and `getAvailableOfType()` use `filterAllModels` when present. Otherwise, they apply `filterModels` to chat entries and keep the other model types.
 

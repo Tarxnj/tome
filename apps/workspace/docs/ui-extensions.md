@@ -189,7 +189,7 @@ Use `useMessage(notice)` for a registered catalog. For labels private to a contr
 
 `useLanguage()` returns the selected `language`, formatting `locale` and reading `direction`. Use `dir="auto"` for user text and `dir="ltr"` for code, paths and commands. The [message registry](../../../packages/kit/README.md#contribute-messages-from-another-module) can carry the same message references outside the workspace.
 
-With the system language selected, the workspace chooses a catalog in a compatible script. A request for `zh-Hant-MO` uses `zh-Hant` messages and keeps `zh-Hant-MO` formatting. A request for `ar-Latn` skips the Arabic-script `ar` catalog. If no later preference matches, the workspace uses English and left-to-right layout. A missing key within the selected catalog falls back to its source text when no compatible parent supplies it.
+With the system language selected, the workspace chooses a catalog in a compatible script. A request for `zh-Hant-MO` uses `zh-Hant` messages and keeps `zh-Hant-MO` formatting. When no script matches, the workspace tries the base language before the next preference. For example, `ar-Latn` uses the `ar` catalog, its number formatting and right-to-left layout. With no matching language the workspace uses English and left-to-right layout. A missing key within the selected catalog falls back to its source text when no compatible parent supplies it.
 
 Use the [translation checker](local-verification.md#check-translations) to review edits to built-in catalogs. For a separate workspace module, compare the module’s own message books with `inspectTranslations` from `@tome/kit/messages`. Keep the original references in saved events so each reader can change languages.
 
@@ -485,10 +485,10 @@ Send one to 64 changes as a JSON string of at most 4,096 characters. Use `["set"
 
 ## Arrange the workspace
 
-1. Open **Settings → Layout**. Choose **Left** or **Right** for the desktop workspace panel. Choose a destination to pin it. The arrows move each item. **Unpin** moves it to **More**. You can pin an individual extension panel.
+1. Open **Settings → Layout**. Choose **Left**, **Right**, **Above** or **Below** to position the desktop workspace panel relative to chat. Choose a destination to pin it. The arrows move each item. **Unpin** moves it to **More**. You can pin an individual extension panel.
 2. Under **Home widgets**, move your most useful widget to the top. Only enabled widgets appear here.
-3. In a chat, choose **Preview** on a document. Drag the divider or focus it and use the left and right arrow keys. The Computer and document panels share this width. Escape closes the preview.
-4. Return to Layout. Give this arrangement a name and choose **Save layout**. Use the same name to replace it. **Reset layout** restores the default destinations, widget order, panel side, width and split proportion. **Apply** restores the same choices from a saved layout. Resetting keeps your saved layouts.
+3. In a chat, choose **Preview** on a document. Use **More panels** to move the panel without leaving chat. Drag the divider or focus it and use the arrow keys. The panel keeps its preferred width and height separately. Escape closes the preview.
+4. Return to Layout. Give this arrangement a name and choose **Save layout**. Use the same name to replace it. **Reset layout** restores the default destinations, widget order, panel position, dimensions and split proportion. **Apply** restores the same choices from a saved layout. Resetting keeps your saved layouts.
 
 On a phone, **Open navigation** reveals the thread list and the first three pinned items. Pending approvals can take a slot. **More** opens the remaining destinations. **Settings** stays at the bottom of the drawer. A document fills the chat area. Swipe right from the left edge to return.
 

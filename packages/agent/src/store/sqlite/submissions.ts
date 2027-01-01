@@ -37,7 +37,7 @@ import {
 	type EntryRow,
 	type SubmissionRow,
 } from "./conversation-schema.ts";
-import type { AdmitResult, SettleRunOptions, SettleRunResult } from "../conversation-store.ts";
+import type { AdmitOptions, AdmitResult, SettleRunOptions, SettleRunResult } from "../conversation-store.ts";
 import { historySegments, visibleEntries } from "./entry-history.ts";
 
 export type SubmissionStore = {
@@ -95,7 +95,7 @@ export async function admitSubmission(
 	host: SubmissionStore,
 	conversationId: ConversationId,
 	draft: SubmissionDraft,
-	options: { readonly now: number; readonly runIdFactory: () => string },
+	options: AdmitOptions,
 ): Promise<AdmitResult> {
 	draft = cloneJson(draft);
 	options = { ...options };

@@ -4,7 +4,7 @@
 
 Source: [`packages/agent/src/store/submission-admission.ts`](../../../../packages/agent/src/store/submission-admission.ts).
 
-53 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+56 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -17,12 +17,15 @@ Source: [`packages/agent/src/store/submission-admission.ts`](../../../../package
 | [`captureDocumentPage`](../../declarations/agent/documents/document-records.md#symbol-capturedocumentpage) | runtime | function | `captureDocumentPage` |
 | [`captureDocumentSelection`](../../declarations/agent/documents/document-selection.md#symbol-capturedocumentselection) | runtime | function | `captureDocumentSelection` |
 | [`captureSignalTargets`](../../declarations/agent/store/record-validation.md#symbol-capturesignaltargets) | runtime | function | `captureSignalTargets` |
+| [`captureStateOptions`](../../declarations/agent/store/record-validation.md#symbol-capturestateoptions) | runtime | function | `captureStateOptions` |
 | [`checkedBody`](../../declarations/agent/documents/document-records.md#symbol-checkedbody) | runtime | function | `checkedBody` |
 | [`checkedSequence`](../../declarations/agent/documents/document-records.md#symbol-checkedsequence) | runtime | function | `checkedSequence` |
 | [`cloneJson`](../../declarations/kit/json.md#symbol-clonejson) | runtime | function | `cloneJson` |
 | [`compareDocumentValues`](../../declarations/agent/documents/document-selection.md#symbol-comparedocumentvalues) | runtime | function | `compareDocumentValues` |
 | [`copyMetadata`](../../declarations/agent/store/record-validation.md#symbol-copymetadata) | runtime | function | `copyMetadata` |
+| [`documentFilter`](../../declarations/agent/documents/document-selection.md#symbol-documentfilter) | runtime | function | `documentFilter` |
 | [`documentKey`](../../declarations/agent/documents/document-records.md#symbol-documentkey) | runtime | function | `documentKey` |
+| [`documentOrdering`](../../declarations/agent/documents/document-selection.md#symbol-documentordering) | runtime | function | `documentOrdering` |
 | [`documentReader`](../../declarations/agent/documents/document-records.md#symbol-documentreader) | runtime | function | `documentReader` |
 | [`documentScalarRank`](../../declarations/agent/documents/document-selection.md#symbol-documentscalarrank) | runtime | function | `documentScalarRank` |
 | [`documentScopeId`](../../declarations/agent/documents/document-records.md#symbol-documentscopeid) | runtime | function | `documentScopeId` |

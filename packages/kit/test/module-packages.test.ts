@@ -102,7 +102,10 @@ it("keeps accepted offers when a later stage fails and refuses changed reviewed 
 	const packages = new ModulePackages(data);
 	const source = { kind: "git", repository: fixture.repo, commit: fixture.commit } as const;
 	const first = await packages.stage(source);
+	expect(packages.matchesOffer(first)).toBe(false);
+	expect(() => packages.matchesOffer({ ...first, name: "not-the-same" })).toThrow(ModuleSourceChanged);
 	const accepted = packages.accept(first.stage, first.revision);
+	expect(packages.matchesOffer(first)).toBe(true);
 	await expect(packages.stage({ ...source, commit: "1".repeat(40) })).rejects.toThrow(/could not stage/);
 	expect(packages.list()).toEqual([accepted]);
 	const next = await packages.stage(source);
@@ -113,6 +116,7 @@ it("keeps accepted offers when a later stage fails and refuses changed reviewed 
 	expect(() => packages.accept(next.stage, next.revision)).toThrow(ModuleSourceChanged);
 	expect(packages.list()).toEqual([accepted]);
 	writeFileSync(accepted.path, "unexpected");
+	expect(packages.matchesOffer(first)).toBe(false);
 	expect(() => packages.list()).toThrow(ModuleSourceChanged);
 	const warn = vi.fn();
 	expect(packages.list(warn)).toEqual([]);
@@ -201,6 +205,7 @@ it("pins a moving Git branch and an annotated tag to the reviewed commit", async
 	expect([tag.id, pinned.id, changed.id]).toEqual([first.id, first.id, first.id]);
 	expect(changed.source).toEqual({ ...source, commit: (await git(["rev-parse", "HEAD"])).stdout.trim() });
 	expect(packages.read(changed.stage, changed.revision)).toContain("second");
+	expect(packages.matchesOffer(changed)).toBe(false);
 	writeFileSync(join(data, "modules", "packages", "pending", changed.stage, "lock.json"), "{}");
 	expect(() => packages.accept(changed.stage, changed.revision)).toThrow(ModuleSourceChanged);
 	expect(packages.list()).toEqual([accepted]);
@@ -214,12 +219,12 @@ it("pins a moving Git branch and an annotated tag to the reviewed commit", async
 		await expect(packages.stage({ ...source, ...invalid })).rejects.toThrow();
 });
 
-function member(name: string) {
+function member(name: string, requires?: object[]) {
 	return {
 		[`plugins/${name}/package.json`]: JSON.stringify({
 			name,
 			version: "2.1.0",
-			tome: { apiVersion: 1, entry: "./main.ts" },
+			tome: { apiVersion: 1, entry: "./main.ts", requires },
 			scripts: { install: "exit 1" },
 		}),
 		[`plugins/${name}/main.ts`]: `export default {name:"${name}"};`,
@@ -248,6 +253,43 @@ it("keeps independent offers and one lock for named members of a Git collection"
 	expect(new ModulePackages(data).list()).toHaveLength(2);
 	packages.forget(calendar.id);
 	expect(packages.list()).toEqual([saved]);
+});
+
+it("pins siblings together, reuses a compatible installation and resolves sources before downloads", async () => {
+	const shared = { name: "calendar", source: { kind: "sibling", plugin: "calendar" }, minimumVersion: "2.0.0" };
+	const external = {
+		name: "external",
+		source: { kind: "git", repository: "https://github.com/example/demo", commit: "1".repeat(40) },
+	};
+	const { repo, commit } = await packageRepository({
+		manifest: {
+			tome: {
+				apiVersion: 1,
+				plugins: { notes: "plugins/notes", calendar: "plugins/calendar", external: "plugins/external" },
+			},
+		},
+		extra: {
+			...member("notes", [shared]),
+			...member("calendar"),
+			...member("external", [
+				external,
+				{
+					name: "other",
+					source: { kind: "npm", name: "other", version: "1.0.0", registry: "https://registry.npmjs.org" },
+				},
+			]),
+		},
+	});
+	const source = { kind: "git", repository: repo, commit, plugin: "notes" };
+	const packages = new ModulePackages(await packageDirectory());
+	expect((await packages.stageGroup(source, { installed: () => "2.1.0" })).map((r) => r.name)).toEqual(["notes"]);
+	const group = await packages.stageGroup(source, { installed: () => "2.0.0-beta" });
+	expect(group.map((r) => r.source)).toEqual([{ ...source, plugin: "calendar" }, source]);
+	const externalReview = await packages.stage({ ...source, plugin: "external" });
+	expect(externalReview.requiredPlugins).toMatchObject([
+		external,
+		{ name: "other", source: { registry: "https://registry.npmjs.org/" } },
+	]);
 });
 
 it("reviews a named npm plugin with the collection's pinned dependencies", async () => {

@@ -10,8 +10,8 @@ Model Context Protocol (MCP) client, stdio/HTTP transports, and hot-reloading to
 
 | Import | Named exports | Reference |
 | --- | --- | --- |
-| `@tome/mcp` | 56 | [Reference](index.md) |
-| `@tome/mcp/client` | 50 | [Reference](client.md) |
+| `@tome/mcp` | 59 | [Reference](index.md) |
+| `@tome/mcp/client` | 53 | [Reference](client.md) |
 | `@tome/mcp/config` | 10 | [Reference](config.md) |
 | `@tome/mcp/oauth` | 6 | [Reference](oauth.md) |
 | `@tome/mcp/package.json` | Package metadata | [Reference](package.json.md) |

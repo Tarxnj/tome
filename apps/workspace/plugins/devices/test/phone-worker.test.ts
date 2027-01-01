@@ -95,6 +95,54 @@ async function shell() {
 	return { dispatch, visit, network, activate, keys, claim, assets, previous, mime };
 }
 
+it("warms only immutable public startup files from this build and falls back to the network", async () => {
+	const { dispatch, visit, network, assets } = await shell();
+	const script = "/assets/start-12345678.js";
+	const style = "/assets/start-12345678.css";
+	const load = () => dispatch("message", { data: "cache-startup" });
+	const response = (type: string, cache: string) =>
+		new Response("", { headers: { "content-type": type, "cache-control": cache } });
+	network.mockImplementation(async (request) =>
+		request.url.endsWith(".js")
+			? response("text/javascript", "public, immutable")
+			: response("text/css", 'public, immutable, private="cache"'),
+	);
+	await Promise.all([load(), load()]);
+	expect(network).toHaveBeenCalledTimes(2);
+	for (const [request] of network.mock.calls) {
+		expect(request.integrity).toMatch(/^sha256-/);
+		expect(request.mode).toBe("same-origin");
+		expect(request.redirect).toBe("error");
+	}
+	expect([...assets.keys()]).toEqual([script]);
+	expect(await visit(script, { mode: "cors" })).toBe(assets.get(script));
+	expect(await visit(script, { mode: "cors", headers: new Headers({ authorization: "private" }) })).toBeUndefined();
+	expect(await visit(script)).toBeUndefined();
+	expect(await visit(style, { mode: "cors" })).toBeInstanceOf(Response);
+	network.mockClear();
+	for (const content of [
+		response("text/css", "public, no-store, immutable"),
+		response("text/css", "public"),
+		response("text/html", "public, immutable"),
+		new Response("login", { status: 401 }),
+	]) {
+		network.mockResolvedValueOnce(content);
+		await load();
+		expect(assets.has(style)).toBe(false);
+	}
+	network.mockResolvedValueOnce(response("Text/CSS; charset=utf-8", "PUBLIC, Immutable"));
+	await load();
+	expect(assets.get(style)?.headers.get("x-tome-offline")).toBe("1");
+	expect(network).toHaveBeenCalledTimes(5);
+	vi.stubGlobal("caches", {
+		open: async () => {
+			throw new Error("No cache");
+		},
+	});
+	expect(await visit(script, { mode: "same-origin" })).toBeInstanceOf(Response);
+	expect(network).toHaveBeenCalledTimes(6);
+});
+
 it("keeps only public shell files and falls back on failed navigations, never on API calls or individual downloads", async () => {
 	const { dispatch, visit, network, activate, keys, claim, assets, previous, mime } = await shell();
 	await dispatch("install");

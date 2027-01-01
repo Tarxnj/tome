@@ -32,7 +32,7 @@ Referenced declarations: [`AgentRuntime`](agent-runtime.md#symbol-agentruntime),
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/runtime/create-runtime.ts#L782).
+[Source declaration](../../../../../packages/agent/src/runtime/create-runtime.ts#L797).
 
 ```ts
 export declare function requireConversation<T extends ToolRegistration>(runtime: AgentRuntime<T>, id: ConversationId, context?: Context): Promise<Conversation<T>>;

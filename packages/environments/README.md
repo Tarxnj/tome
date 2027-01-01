@@ -83,6 +83,10 @@ try {
 
 Use `listDir()` for one directory. `NodeExecutionEnv.listFiles()` visits a directory tree in name order, depth first. It follows a directory link selected as the root and lists nested symlinks without following them. It skips `.git` and checks for a work tree with a `HEAD` file. An empty `.git` directory leaves any enclosing work tree in effect. In a linked work tree the listing follows the `gitdir:` pointer and `commondir` to find the shared `info/exclude`. The work tree’s own `.gitignore` rules take precedence. This lookup runs without starting Git. Set `hidden: false` to skip dotfiles, `gitignore: false` to bypass ignore rules or `exclude` to omit names. `maxEntries`, `maxBytes` and `timeoutMs` limit the result. Each path counts its UTF-8 bytes plus two bytes for the kind and separator. Check `truncated` before treating the list as complete.
 
+File listing and completion match ignore patterns using the environment’s path case rules. On a case-sensitive system, `*.HTML` leaves `index.html` visible. A repository-specific `core.ignoreCase` override is not read.
+
+For an environment with its own reader, start with `new FileIgnoreRules()` for case-sensitive paths or `new FileIgnoreRules({ caseSensitive: false })` to ignore case. Call `rules.extend(text, "src")` to get a child filter that applies the patterns in `src/.gitignore`. The parent and sibling folders keep their rules. Use forward slashes for paths relative to the root. Call `child.ignores("src/output", true)` before descending into a directory and `child.ignores("src/output/file.js")` for a file. The filter runs in memory. The reader still decides which files it may open.
+
 ## Replace a file conditionally
 
 Open a binary reader with `noFollow: true`. Check for both `env.replaceFile` and `replaceRevision` on the reader’s `info` result. The POSIX Node.js worker and standalone Linux, Android and macOS workers supply a revision for regular, single-link files owned by the account, with owner write permission and no special mode bits. Windows workers leave the field unset. Treat the revision as opaque and reopen the file if the worker changes.

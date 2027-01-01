@@ -5,8 +5,8 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
-import { API, SymbolFlags } from "typescript/unstable/sync";
-import { SyntaxKind } from "typescript/unstable/ast";
+import { API, SymbolFlags } from "typescript/sync";
+import { SyntaxKind } from "typescript/ast";
 import { headingSlug } from "./markdown.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -332,9 +332,9 @@ try {
 			include: [slash(path.join(emitted, "packages/*/src/**/*.d.ts"))],
 		}),
 	);
-	const snapshot = api.updateSnapshot({ openProjects: [path.join(root, "tsconfig.json"), declarationConfig] });
-	sourceProject = snapshot.getProject(path.join(root, "tsconfig.json"));
-	declarationProject = snapshot.getProject(declarationConfig);
+	const snapshot = api.createSnapshot({ openProjects: [path.join(root, "tsconfig.json"), declarationConfig] });
+	sourceProject = snapshot.getConfiguredProject(path.join(root, "tsconfig.json"));
+	declarationProject = snapshot.getConfiguredProject(declarationConfig);
 	if (!sourceProject || !declarationProject) throw new Error("TypeScript did not load the API projects");
 	const runtimeFiles = new Map(
 		entries.filter((entry) => !entry.metadata).map((entry) => [entry.specifier, emittedJavaScript(entry.source)]),

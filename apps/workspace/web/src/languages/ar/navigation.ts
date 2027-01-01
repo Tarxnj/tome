@@ -24,8 +24,8 @@ export default {
 	"Choose folder": "اختيار مجلد",
 	"Choose the layout, messages and message input for this device.":
 		"اختر تخطيط هذا الجهاز ورسائله وحقل إدخال الرسالة.",
-	"Choose where files, previews and tools open beside chat. On phones they fill the screen.":
-		"اختر موضع فتح الملفات والمعاينات والأدوات بجوار المحادثة. تظهر بملء الشاشة على الهاتف.",
+	"Choose where files, previews and tools open. On phones they fill the screen.":
+		"اختر مكان فتح الملفات والمعاينات والأدوات. على الهاتف، تملأ الشاشة.",
 	"Clear project filter for {name}": "إزالة عامل تصفية المشروع {name}",
 	"Clear timings": "مسح التوقيتات",
 	"Close {name} panel": "إغلاق لوحة {name}",
@@ -85,6 +85,8 @@ export default {
 	"Process ID": "معرّف العملية",
 	Uptime: "مدة التشغيل",
 	"Total CPU time": "إجمالي وقت المعالج",
+	"Allocated heap": "ذاكرة الكومة المخصصة",
+	"External memory": "الذاكرة الخارجية",
 	"JavaScript heap": "ذاكرة JavaScript الديناميكية",
 	"Worker activity unavailable.": "نشاط العمليات غير متاح.",
 	"Up to {count} workers can run at once.": "يمكن تشغيل ما يصل إلى {count} من العمليات في الوقت نفسه.",
@@ -114,6 +116,12 @@ export default {
 	"Open plugins": "فتح الإضافات",
 	"Open terminal": "فتح الطرفية",
 	"Opening workspace…": "جارٍ فتح مساحة العمل…",
+	"Panel above chat": "اللوحة أعلى المحادثة",
+	"Panel below chat": "اللوحة أسفل المحادثة",
+	Above: "أعلى",
+	Below: "أسفل",
+	"Expand chat": "توسيع المحادثة",
+	"Restore panels": "استعادة اللوحات",
 	"Panel on left": "اللوحة على اليسار",
 	"Panel on right": "اللوحة على اليمين",
 	Panels: "اللوحات",
@@ -150,8 +158,8 @@ export default {
 	Run: "تشغيل",
 	"Save file": "حفظ الملف",
 	"Save layout": "حفظ التخطيط",
-	"Save this navigation, widget order, panel side and width on this device.":
-		"احفظ ترتيب التنقل والأدوات وموضع اللوحة وعرضها على هذا الجهاز.",
+	"Save the navigation, widget order, panel position and size on this device.":
+		"احفظ التنقل وترتيب الأدوات وموضع اللوحة وحجمها على هذا الجهاز.",
 	"Save up to 1,000 step timings across all profiles for 24 hours on this host. Excludes messages and tool inputs. Turn off to erase timings.":
 		"يحفظ على هذا المضيف حتى 1,000 توقيت للخطوات عبر جميع الملفات الشخصية لمدة 24 ساعة. لا يشمل الرسائل ومدخلات الأدوات. يؤدي إيقافه إلى محو التوقيتات.",
 	"Saved layouts": "التخطيطات المحفوظة",

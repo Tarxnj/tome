@@ -4,14 +4,38 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useState } from "react";
 import { Button } from "./ui/primitives";
 
-export function CopyButton({ text, label, compact }: { text: string; label: string; compact?: boolean }) {
+export function CopyButton({
+	text,
+	label,
+	compact,
+	manualFallback,
+}: {
+	text: string;
+	label: string;
+	compact?: boolean;
+	manualFallback?: boolean;
+}) {
 	const t = useLabels();
 	const [feedback, setFeedback] = useState<"Copy" | "Copied" | "Could not copy">("Copy");
 	useEffect(() => {
-		if (feedback === "Copy") return;
+		if (feedback === "Copy" || (feedback === "Could not copy" && manualFallback)) return;
 		const timer = setTimeout(() => setFeedback("Copy"), 2000);
 		return () => clearTimeout(timer);
-	}, [feedback]);
+	}, [feedback, manualFallback]);
+	if (manualFallback && feedback === "Could not copy")
+		return (
+			<label className="text-xs">
+				{t("Select the link and copy it manually.")}
+				<input
+					className="block min-w-0 max-w-full rounded-sm border px-2 py-1"
+					aria-label={label}
+					dir="ltr"
+					readOnly
+					value={text}
+					onFocus={(e) => e.target.select()}
+				/>
+			</label>
+		);
 	return (
 		<Button
 			aria-label={label}

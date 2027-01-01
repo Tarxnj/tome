@@ -8,7 +8,7 @@ Source: [`packages/kit/src/host/package-types.ts`](../../../../../packages/kit/s
 
 Kind: value.
 
-[Source declaration](../../../../../packages/kit/src/host/package-types.ts#L46).
+[Source declaration](../../../../../packages/kit/src/host/package-types.ts#L66).
 
 ```ts
 declare const PluginPackageReview: Type.TObject<{
@@ -16,6 +16,23 @@ declare const PluginPackageReview: Type.TObject<{
 	id: Type.TString;
 	revision: Type.TString;
 	moduleRevision: Type.TString;
+	requiredPlugins: Type.TOptional<Type.TArray<Type.TObject<{
+		name: Type.TString;
+		minimumVersion: Type.TOptional<Type.TString>;
+		id: Type.TString;
+		source: Type.TUnion<[Type.TObject<{
+			kind: Type.TLiteral<"npm">;
+			name: Type.TString;
+			version: Type.TString;
+			plugin: Type.TOptional<Type.TString>;
+			registry: Type.TOptional<Type.TString>;
+		}>, Type.TObject<{
+			kind: Type.TLiteral<"git">;
+			repository: Type.TString;
+			plugin: Type.TOptional<Type.TString>;
+			commit: Type.TString;
+		}>]>;
+	}>>>;
 	lockRevision: Type.TString;
 	filesRevision: Type.TString;
 	source: Type.TUnion<[Type.TObject<{
@@ -57,7 +74,7 @@ export type PluginPackageReview = Static<typeof PluginPackageReview>;
 
 Kind: value.
 
-[Source declaration](../../../../../packages/kit/src/host/package-types.ts#L16).
+[Source declaration](../../../../../packages/kit/src/host/package-types.ts#L18).
 
 ```ts
 declare const PluginPackageSource: Type.TUnion<[Type.TObject<{
@@ -80,7 +97,7 @@ export type PluginPackageSource = Static<typeof PluginPackageSource>;
 
 Kind: value.
 
-[Source declaration](../../../../../packages/kit/src/host/package-types.ts#L38).
+[Source declaration](../../../../../packages/kit/src/host/package-types.ts#L40).
 
 ```ts
 declare const PluginPackageTarget: Type.TUnion<[Type.TUnion<[Type.TObject<{

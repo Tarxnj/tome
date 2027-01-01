@@ -43,6 +43,7 @@ import type { SidebarPanelMode } from "../../plugins/workspace/web/desktop";
 import { TomeMark } from "@/components/tome-mark";
 import { Button } from "./components/ui/primitives";
 import { api } from "./lib/workspace-api";
+import { migrateArchive } from "../../plugins/workspace/web/migrate-archive";
 import { ThemeProvider, useTheme } from "../../plugins/appearance/web/theme";
 import { startEventSocket } from "./lib/server-events";
 
@@ -262,6 +263,14 @@ function WorkspaceRouter() {
 		queryFn: api.bootstrap,
 	});
 
+	const archiveChecked = useRef(false);
+	useEffect(() => {
+		if (!bootstrapQuery.data || archiveChecked.current) return;
+		archiveChecked.current = true;
+		void migrateArchive(bootstrapQuery.data.channels).then((changed) => {
+			if (changed) void qc.invalidateQueries({ queryKey: ["bootstrap"] });
+		});
+	}, [bootstrapQuery.data, qc]);
 	const active = useProfile(bootstrapQuery.data, pathname);
 	const home = useHomeSession(page === "/" ? active?.id : undefined);
 	const { send: sendOpening } = useMessageRequest(home.retry);
@@ -384,13 +393,19 @@ function WorkspaceRouter() {
 	const skillsDisabled = data.disabledExtensions.includes("skills");
 	const chatSkills = skillsDisabled ? [] : data.skills;
 
-	const handleTogglePin = async (channel: ChannelSummary) => {
+	const toggleChat = async (channel: ChannelSummary, field: "archive" | "pin") => {
 		setChatError("");
 		try {
-			await api.updateChannel(channel.id, { pinned: !channel.pinned });
-			void qc.invalidateQueries({ queryKey: ["bootstrap"] });
+			await api.updateChannel(
+				channel.id,
+				field === "pin"
+					? { pinned: !channel.pinned }
+					: { archived: !channel.archived, ifUpdatedAt: channel.updatedAt },
+			);
 		} catch (error) {
-			setChatError(error instanceof Error ? error.message : t("Could not change the pin."));
+			setChatError(error instanceof Error ? error.message : t("Could not update this chat."));
+		} finally {
+			void qc.invalidateQueries({ queryKey: ["bootstrap"] });
 		}
 	};
 
@@ -526,7 +541,8 @@ function WorkspaceRouter() {
 										onOpenPalette={() => setPaletteOpen(true)}
 										onOpenShortcuts={() => setShortcutsOpen(true)}
 										onPanelChange={setSidebarPanel}
-										onTogglePinChannel={(ch) => void handleTogglePin(ch)}
+										onTogglePinChannel={(ch) => void toggleChat(ch, "pin")}
+										onToggleArchive={(ch) => void toggleChat(ch, "archive")}
 										panel={sidebarPanel}
 										pathname={pathname}
 										pendingApprovalCount={data.pendingApprovals.length}

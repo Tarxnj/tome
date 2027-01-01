@@ -1,6 +1,6 @@
 import type { Static } from "typebox";
 import { binaryMethod, type ObjectContract } from "../objects/contract.ts";
-import type { ObjectService } from "../objects/service.ts";
+import type { BoundObject, ObjectService } from "../objects/service.ts";
 import { createLivePublisher, type LivePublisher } from "../transport/live.ts";
 import { InvalidChange, type Resource, type ResourceContract } from "../transport/resources.ts";
 import { isRecord, parseJson } from "../json.ts";
@@ -36,7 +36,10 @@ export async function resourceValue(
 		const value = await resource.read();
 		const after = url.searchParams.get("live");
 		return live && after !== null
-			? live.publisher.frame(live.scope, value, after, { text: url.searchParams.get("textEdits") === "1" })
+			? live.publisher.frame(live.scope, value, after, {
+					text: url.searchParams.get("textEdits") === "1",
+					compact: url.searchParams.get("compactEdits") === "1",
+				})
 			: value;
 	}
 	if (method !== "POST") throw new HttpError(405, "Method not allowed.");
@@ -49,14 +52,41 @@ export async function resourceValue(
 	}
 }
 
-export function objectHandler<P, C extends ObjectContract>(service: ObjectService<P, C>) {
+export interface ObjectRouteOptions {
+	limit: number;
+	/** Representation to serve when an older HTTP client sends no version. Defaults to the current contract. */
+	defaultVersion?: number;
+}
+
+export function objectHandler<P, C extends ObjectContract>(service: ObjectService<P, C>, options: ObjectRouteOptions) {
+	if (!Number.isSafeInteger(options.limit) || options.limit < 0) throw new RangeError("Invalid request size limit.");
+	const { contract } = service;
+	const versions = new Map<string, { contract: ObjectContract; project(current: BoundObject): BoundObject }>();
+	versions.set(String(contract.version), { contract, project: (current) => current });
+	for (const previous of service.versions ?? []) {
+		const older = previous.contract;
+		const version = String(older.version);
+		if (older.name !== contract.name || older.version >= contract.version || versions.has(version))
+			throw new TypeError("Expected distinct previous versions of this object.");
+		const project = previous.adaptBinding?.bind(previous);
+		if (project) versions.set(version, { contract: older, project });
+	}
+	const fallback = String(options.defaultVersion ?? service.contract.version);
+	if (!versions.has(fallback)) throw new TypeError("Unknown default object version.");
 	const publisher = createLivePublisher();
 	return async (operation: Operation, signal: AbortSignal, principal: P, key: Static<C["key"]>, scope: string) => {
 		signal.throwIfAborted();
 		if (!(await service.canRead(principal, key, signal))) throw new HttpError(403, "Object unavailable.");
 		signal.throwIfAborted();
-		const bound = service.bind(principal, key, () => {});
+		const requested = operation.url.searchParams.getAll("objectVersion");
+		const version = requested[0] ?? fallback;
+		if (requested.length > 1 || !/^[1-9]\d*$/.test(version) || !Number.isSafeInteger(Number(version)))
+			throw new HttpError(400, "Invalid object version.");
+		const selected = versions.get(version);
+		if (!selected) throw new HttpError(409, "Object version unavailable.");
+		const current = service.bind(principal, key, () => {});
 		try {
+			const bound = selected.project(current);
 			return await resourceValue(
 				operation,
 				{
@@ -65,19 +95,19 @@ export function objectHandler<P, C extends ObjectContract>(service: ObjectServic
 						if (
 							isRecord(input) &&
 							typeof input.method === "string" &&
-							Object.hasOwn(service.contract.methods, input.method)
+							Object.hasOwn(selected.contract.methods, input.method)
 						) {
-							const method = service.contract.methods[input.method];
+							const method = selected.contract.methods[input.method];
 							if (method && binaryMethod(method))
 								throw new HttpError(400, "Use an object channel for binary methods.");
 						}
 						return bound.change(input, signal);
 					},
 				},
-				{ publisher, scope: JSON.stringify([scope, key]) },
+				{ publisher, scope: JSON.stringify([scope, key, version]) },
 			);
 		} finally {
-			await bound.close();
+			await current.close();
 		}
 	};
 }

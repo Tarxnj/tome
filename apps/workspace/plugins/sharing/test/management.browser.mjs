@@ -162,6 +162,9 @@ async function checkChatLimit(owner, guest, host) {
 	const second = `/in/${other.id}`;
 	assert.equal((await edit(second, (await read(second)).revision, "Accepted")).status(), 200);
 	assert.equal((await read(second)).text, "Accepted");
+	const member = link.pathname.split("/").at(-1);
+	assert.equal((await api(chat.id, `/members/${member}`, "DELETE")).status, 200);
+	assert.equal((await guest.request.get(resource(second), { headers })).status(), 404);
 	assert.ok(await owner.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 }
 

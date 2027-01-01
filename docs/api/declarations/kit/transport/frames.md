@@ -19,11 +19,11 @@ export type LiveFrame = {
 	kind: "delta";
 	token: string;
 	base: string;
-	edits: JsonEdit[];
+	edits: CompactJsonEdit[];
 };
 ```
 
-Referenced declarations: [`JsonEdit`](../state/delta.md#symbol-jsonedit), [`JsonValue`](../json.md#symbol-jsonvalue).
+Referenced declarations: [`CompactJsonEdit`](../state/delta.md#symbol-compactjsonedit), [`JsonValue`](../json.md#symbol-jsonvalue).
 
 ## Symbol `LivePublisher`
 

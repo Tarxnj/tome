@@ -9,6 +9,9 @@ export default {
 	"Replace {file}?": "{file} ersetzen?",
 	"Install {file}?": "{file} installieren?",
 	"Try {number}": "Versuch {number}",
+	"Resume guide": "Anleitung fortsetzen",
+	"Guide changes are saved on this device only.":
+		"Änderungen an der Anleitung werden nur auf diesem Gerät gespeichert.",
 	"Guided session": "Geführte Sitzung",
 	"End guide": "Anleitung beenden",
 	"Finish guide": "Anleitung abschließen",
@@ -97,7 +100,7 @@ export default {
 	Conversations: "Unterhaltungen",
 	Copied: "Kopiert",
 	Copy: "Kopieren",
-	"Could not change the pin.": "Anheftung konnte nicht geändert werden.",
+	"Could not update this chat.": "Dieser Chat konnte nicht aktualisiert werden.",
 	"Could not copy": "Kopieren fehlgeschlagen",
 	"Could not create the chat.": "Chat konnte nicht erstellt werden.",
 	"Could not delete the chat.": "Chat konnte nicht gelöscht werden.",

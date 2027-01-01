@@ -1,3 +1,4 @@
+import type { SqliteExecutor } from "@tome/kit/sqlite";
 import { lstat } from "node:fs/promises";
 import { readCheckpointWarning } from "@tome/engine-sqlite";
 import type { TaskGraphView } from "@tome/agent";
@@ -28,6 +29,30 @@ async function bytes(file: string) {
 		if (error instanceof Error && "code" in error && error.code === "ENOENT") return 0;
 	}
 	return undefined;
+}
+
+async function stepPage(sql: SqliteExecutor, run: string, before?: string) {
+	const rows = await sql.all<{
+		cursor: number;
+		step_key: string;
+		activity: string | null;
+		failed: number;
+		created_at: number;
+	}>(
+		`SELECT rowid AS cursor,step_key,activity,status='err' AS failed,created_at FROM tome_engine_journal
+			WHERE run_id=? AND rowid<? ORDER BY rowid DESC LIMIT 21`,
+		run,
+		Number(before ?? Number.MAX_SAFE_INTEGER),
+	);
+	return {
+		entries: rows.slice(0, 20).map((row) => ({
+			id: timingKey(row.step_key),
+			activity: stepActivity(row.activity),
+			outcome: row.failed ? ("error" as const) : ("ok" as const),
+			at: validTime(row.created_at) ? row.created_at : 0,
+		})),
+		...(rows.length > 20 && { nextBefore: String(rows[19]?.cursor) }),
+	};
 }
 
 /** Return scheduler metadata and warning ranges only. Workflow names, keys, values and paths stay private. */
@@ -90,6 +115,7 @@ export async function pendingWork(
 				dependencies: links.dependencies.slice(0, edgeLimit),
 				hasMoreLinks,
 				steps: run.steps,
+				...(page.focus && !page.waitFrom && { journal: await stepPage(sql, node.runId, page.stepBefore) }),
 				reclaims: run.reclaim_count,
 				...(run.last_activity && { lastActivity: stepActivity(run.last_activity) }),
 				...(validTime(run.created_at) && { startedAt: run.created_at }),

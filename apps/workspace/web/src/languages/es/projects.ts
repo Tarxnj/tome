@@ -164,6 +164,15 @@ export default {
 	"Stopping host": "Deteniendo el anfitrión",
 	Summary: "Resumen",
 	"Switch profile": "Cambiar de perfil",
+	"Add from file": "Añadir desde archivo",
+	"Instruction files": "Archivos de instrucciones",
+	"Workspace root only": "Solo carpeta raíz del espacio",
+	"Workspace and subfolders": "Espacio de trabajo y subcarpetas",
+	"Include parent projects": "Incluir proyectos superiores",
+	"In private chats, also read AGENTS.md from linked parent projects that contain this folder.":
+		"En chats privados, leer también AGENTS.md de los proyectos superiores vinculados que contienen esta carpeta.",
+	"Use UTF-8 text up to 8 KiB and keep the total within 12,000 characters.":
+		"Usa texto UTF-8 de hasta 8 KiB y un máximo de 12.000 caracteres en total.",
 	"System instructions": "Instrucciones del sistema",
 	"These permissions apply to every chat in the project.": "Estos permisos se aplican a todos los chats del proyecto.",
 	"This host gives each chat its own files and terminal. The browser and connected apps are shared.":

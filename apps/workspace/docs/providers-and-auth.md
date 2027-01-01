@@ -10,7 +10,9 @@ The source project can run a weekly [catalog review](../../../packages/ai/docs/c
 
 tome reads models from its installed `@tome/ai` package, the endpoints you configure and enabled [provider plugins](#plugin-providers). The picker filters that list. The default provider registry uses bundled catalogs. New entries for OpenAI and ChatGPT arrive when you update the tome packages, rebuild and restart the host. Signing in again renews access to an account. It does not install a new catalog or guarantee access to every listed model.
 
-When you connect an account, tome suggests its preferred chat model if your account can use it. Otherwise it offers the first available chat model in the provider’s list. You can choose a different model in the chat. An explicit choice stays with that chat.
+On first connection, tome checks the configured default, the provider’s recommendation and then the first chat model in the list, in that order. It skips choices missing from the account’s current list. Choosing a different model in a chat keeps that choice with the chat.
+
+A bundled list can include models that need additional access. For example, xAI starts on Grok 4.7. Select Grok 5 Beta only if your account has beta access. For a new Moonshot AI connection, tome recommends Kimi K3.1 Pro. Existing chats keep their selected model.
 
 The picker waits for tome to check all connected accounts. Checks for saved sign-ins run in parallel. Once a conversation has a provider, sending a message checks only that provider. A renewal on an unrelated account cannot hold up that check. If a saved model becomes unavailable, choose another model or reconnect the account in **AI Providers**. An explicit selection cannot silently switch to a different provider. A custom endpoint can supply its own default when you leave the model unset.
 
@@ -28,7 +30,7 @@ The checked list is encrypted with the saved connection and survives restarts. S
 
 A trusted [host plugin](app-extensions.md#add-a-model-provider) can supply a model and its connection method. In **Settings → AI Providers**, look for the plugin name under the provider. Enter your key or sign in if required. Models that the plugin can use immediately appear in the picker.
 
-If a plugin cannot read its model list, tome marks that connection unavailable. You can still use other connections. The host checks that session workers agree on the plugin’s model list, recommended model, supported APIs and prompt cache lifetimes.
+If a plugin cannot read its model list, tome marks that connection unavailable. You can still use other connections. When installing a plugin, the host checks that session workers agree on its model list, recommended model, supported APIs and prompt cache lifetimes. A refreshed suggestion applies only to models available to the connected account. It leaves your explicit model choice in place.
 
 Disabling or removing the plugin stops new requests to its models and cancels any unanswered sign-in prompts. An unavailable provider with a saved login or default stays visible by ID. You can re-enable the plugin, choose a new default or select **Disconnect** to forget the saved login and clear that default. A plugin using the same ID can use the saved connection when it returns. Disconnect before installing an unrelated plugin with the same name.
 

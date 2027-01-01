@@ -94,7 +94,7 @@ export default {
 	"Host plugins": "Host-Plugins",
 	"Leave blank for local Ollama / LM Studio": "Für lokales Ollama / LM Studio leer lassen",
 	"Interactive widgets": "Interaktive Widgets",
-	"Live documents": "Live-Dokumente",
+	"Documents and boards": "Dokumente und Zeichenflächen",
 	"Loading appearance…": "Darstellung wird geladen…",
 	"Loading result…": "Ergebnis wird geladen…",
 	"Loading tools…": "Werkzeuge werden geladen…",

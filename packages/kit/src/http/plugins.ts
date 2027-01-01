@@ -34,7 +34,7 @@ export interface HttpCrossOrigin {
 interface RouteIdentity {
 	readonly id: string;
 	readonly method: string;
-	/** Literal path components and :parameter components. Overlapping routes are rejected. */
+	/** Literal and :parameter components, with an optional final * for the remaining path. */
 	readonly path: string;
 	readonly crossOrigin?: HttpCrossOrigin;
 }
@@ -51,18 +51,21 @@ export type HttpRoute<P> = RouteIdentity &
 				readonly middleware?: readonly HttpMiddleware<AuthenticatedHttpCall<P>>[];
 		  }
 	);
-export interface PluginHttpRoutes<P> {
+export interface HttpLayers<P> {
+	readonly before?: readonly HttpMiddleware[];
+	readonly authenticated?: readonly HttpMiddleware<AuthenticatedHttpCall<P>>[];
+	readonly responseHeaders?: (call: HttpCall, status: number) => HeadersInit | undefined;
+}
+export interface PluginHttpRoutes<P> extends HttpLayers<P> {
 	readonly routes: readonly HttpRoute<P>[];
+	/** Permit overlapping patterns in this declaration when a more specific match exists. */
+	readonly preferLiteral?: boolean;
 	/** Offer a named authentication provider. Only the host can choose who handles a request. */
 	readonly authenticate?: (request: Request) => unknown;
-	/** Add headers to this plugin's completed HTTP replies, before host policy. */
-	readonly responseHeaders?: (call: HttpCall, status: number) => HeadersInit | undefined;
+	/** Offer middleware to other services. The host must explicitly name this provider. */
+	readonly shared?: HttpLayers<P>;
 	/** Authenticated upgrade endpoints below the same base path as the HTTP routes. */
 	readonly sockets?: readonly HttpSocketRoute<P>[];
-	/** Run for this plugin's matched routes before authentication. */
-	readonly before?: readonly HttpMiddleware[];
-	/** Run for this plugin's authenticated routes after authentication. */
-	readonly authenticated?: readonly HttpMiddleware<AuthenticatedHttpCall<P>>[];
 }
 export interface PluginHttpOwner<P> {
 	readonly basePath?: string;
@@ -82,6 +85,10 @@ export interface PluginHttpOptions<P> {
 		request: Request,
 		use: <S extends TSchema>(schema: S, ...plugins: string[]) => Promise<Static<S> | undefined>,
 	): HttpAnswer<P | undefined>;
+	/** Try the next selected provider on an outage. Denials and malformed identities always stop. */
+	readonly retryAuthentication?: (plugin: string, cause: unknown) => boolean;
+	/** Apply only these services' shared middleware, in order. Missing services fail closed. */
+	readonly middlewarePlugins?: readonly string[];
 	/** Applies to HTTP responses including errors and preflight. Protected headers take precedence. */
 	readonly responseHeaders?: (request: Request, status: number) => HeadersInit | undefined;
 	readonly before?: readonly HttpMiddleware[];
@@ -97,6 +104,17 @@ function validId(id: string, ids: ReadonlySet<string>) {
 function wrappers(value: readonly unknown[] | undefined) {
 	if (value !== undefined && (!Array.isArray(value) || [...value].some((item) => typeof item !== "function")))
 		throw new TypeError("Invalid HTTP middleware.");
+}
+function freezeLayers<P>(layers: HttpLayers<P>): HttpLayers<P> {
+	if (!layers || (layers.responseHeaders !== undefined && typeof layers.responseHeaders !== "function"))
+		throw new TypeError("Invalid HTTP response headers callback.");
+	wrappers(layers.before);
+	wrappers(layers.authenticated);
+	return Object.freeze({
+		...(layers.before && { before: Object.freeze([...layers.before]) }),
+		...(layers.authenticated && { authenticated: Object.freeze([...layers.authenticated]) }),
+		...(layers.responseHeaders && { responseHeaders: layers.responseHeaders }),
+	});
 }
 function cors(config: HttpCrossOrigin | undefined) {
 	if (config === undefined) return;
@@ -122,6 +140,7 @@ export class PluginHttpRouter<P> {
 	readonly #routes = new RouteIndex<P, HttpRoute<P>>();
 	readonly #sockets = new RouteIndex<P, HttpSocketRoute<P>>();
 	readonly #providers = new Map<string, PluginHttpOwner<P>>();
+	readonly #shared = new Map<string, { owner: PluginHttpOwner<P>; layers: HttpLayers<P> }>();
 	constructor(owners: readonly PluginHttpOwner<P>[] = []) {
 		for (const candidate of owners) {
 			if (
@@ -132,20 +151,19 @@ export class PluginHttpRouter<P> {
 			)
 				throw new TypeError("Invalid HTTP route owner.");
 			if (!candidate.http || !Array.isArray(candidate.http.routes)) throw new TypeError("Invalid HTTP routes.");
+			if (candidate.http.preferLiteral !== undefined && typeof candidate.http.preferLiteral !== "boolean")
+				throw new TypeError("Invalid route preference.");
 			if (candidate.http.sockets !== undefined && !Array.isArray(candidate.http.sockets))
 				throw new TypeError("Invalid WebSocket routes.");
-			if (candidate.http.responseHeaders !== undefined && typeof candidate.http.responseHeaders !== "function")
-				throw new TypeError("Invalid HTTP response headers callback.");
-			wrappers(candidate.http.before);
-			wrappers(candidate.http.authenticated);
+			const shared = candidate.http.shared === undefined ? undefined : freezeLayers(candidate.http.shared);
 			const owner = Object.freeze({
 				...candidate,
-				http: Object.freeze({
-					...candidate.http,
-					...(candidate.http.before && { before: Object.freeze([...candidate.http.before]) }),
-					...(candidate.http.authenticated && { authenticated: Object.freeze([...candidate.http.authenticated]) }),
-				}),
+				http: Object.freeze({ ...candidate.http, ...freezeLayers(candidate.http), ...(shared && { shared }) }),
 			});
+			if (shared) {
+				if (this.#shared.has(owner.plugin)) throw new TypeError("Duplicate HTTP middleware provider.");
+				this.#shared.set(owner.plugin, { owner, layers: shared });
+			}
 			const base = segments(candidate.basePath ?? "/");
 			if (base.some((part) => "parameter" in part)) throw new TypeError("Plugin base paths must be literal.");
 			if (owner.http.authenticate !== undefined) {
@@ -195,13 +213,42 @@ export class PluginHttpRouter<P> {
 			}
 		}
 	}
-	async authenticate(request: Request, options: Pick<PluginHttpOptions<P>, "authenticate">): Promise<P> {
+	withMiddleware<T>(
+		owner: PluginHttpOwner<P>,
+		names: readonly string[],
+		run: (layers: readonly HttpLayers<P>[]) => Promise<T>,
+	): Promise<T> {
+		const layers: HttpLayers<P>[] = [];
+		const enter = (index: number): Promise<T> => {
+			const name = names[index];
+			if (name === undefined) {
+				layers.push(owner.http);
+				return owner.invoke(() => run(layers));
+			}
+			const provider = this.#shared.get(name);
+			if (!provider) throw new HttpError(503, "Required middleware unavailable.");
+			layers.push(provider.layers);
+			return provider.owner === owner ? enter(index + 1) : provider.owner.invoke(() => enter(index + 1));
+		};
+		return enter(0);
+	}
+	async authenticate(
+		request: Request,
+		options: Pick<PluginHttpOptions<P>, "authenticate" | "retryAuthentication">,
+	): Promise<P> {
 		const principal = await options.authenticate(request, async (schema, ...plugins) => {
 			for (const name of plugins) {
 				request.signal.throwIfAborted();
 				const provider = this.#providers.get(name);
 				if (!provider) continue;
-				const identity = await provider.invoke(async () => provider.http.authenticate?.(request));
+				let identity: unknown;
+				try {
+					identity = await provider.invoke(async () => provider.http.authenticate?.(request));
+				} catch (cause) {
+					request.signal.throwIfAborted();
+					if (cause instanceof HttpError || options.retryAuthentication?.(name, cause) !== true) throw cause;
+					continue;
+				}
 				if (identity === undefined) continue;
 				if (!Check(schema, identity)) throw new HttpError(401, "Invalid authentication response.");
 				return identity;
@@ -234,17 +281,20 @@ export function createPluginHttpHandler<P>(
 		throw new TypeError("Invalid HTTP response headers callback.");
 	wrappers(options.before);
 	wrappers(options.authenticated);
+	const names = [...(options.middlewarePlugins ?? [])];
+	if (names.some((name) => !isPluginName(name)) || new Set(names).size !== names.length)
+		throw new TypeError("Invalid or duplicate HTTP middleware provider.");
 	const before = [...(options.before ?? [])];
 	const authenticated = [...(options.authenticated ?? [])];
 	return async (request: Request): Promise<Response> => {
 		request.signal.throwIfAborted();
 		const replies = new ResponseChain();
 		const extra = new Headers();
-		const finish = (response: Response, headers?: Headers) => {
+		const finish = (response: Response, headers: readonly (Headers | undefined)[] = []) => {
 			const head = request.method === "HEAD";
 			try {
 				const host = options.responseHeaders?.(request, response.status);
-				const additions = [headers, host && new Headers(host)];
+				const additions = [...headers, host && new Headers(host)];
 				request.signal.throwIfAborted();
 				return protectedResponse(response, extra, head, additions);
 			} catch (error) {
@@ -303,21 +353,33 @@ export function createPluginHttpHandler<P>(
 				revision: owner.revision,
 				route: route.id,
 			});
-			const { response, headers } = await owner.invoke(async () => {
-				const response = await replies.run(call, [...before, ...(owner.http.before ?? [])], async () => {
-					if (route.access === "public")
-						return replies.run(call, route.middleware ?? [], () => route.handle(call));
-					const principal = await router.authenticate(request, options);
-					const authorized = Object.freeze({ ...call, principal });
-					return replies.run(
-						authorized,
-						[...authenticated, ...(owner.http.authenticated ?? []), ...(route.middleware ?? [])],
-						() => route.handle(authorized),
-					);
-				});
+			const { response, headers } = await router.withMiddleware(owner, names, async (layers) => {
+				const response = await replies.run(
+					call,
+					[...before, ...layers.flatMap((layer) => layer.before ?? [])],
+					async () => {
+						if (route.access === "public")
+							return replies.run(call, route.middleware ?? [], () => route.handle(call));
+						const principal = await router.authenticate(request, options);
+						const authorized = Object.freeze({ ...call, principal });
+						return replies.run(
+							authorized,
+							[
+								...authenticated,
+								...layers.flatMap((layer) => layer.authenticated ?? []),
+								...(route.middleware ?? []),
+							],
+							() => route.handle(authorized),
+						);
+					},
+				);
 				request.signal.throwIfAborted();
-				const fields = owner.http.responseHeaders?.(call, response.status);
-				return { response, headers: fields && new Headers(fields) };
+				const headers = layers.map((layer) => {
+					request.signal.throwIfAborted();
+					const fields = layer.responseHeaders?.(call, response.status);
+					return fields && new Headers(fields);
+				});
+				return { response, headers };
 			});
 			request.signal.throwIfAborted();
 			replies.discardUnused(response);

@@ -8,6 +8,7 @@ export function moonshotaiProvider(): Provider<"openai-completions"> {
 	return createProvider({
 		id: "moonshotai",
 		name: "Moonshot AI",
+		recommendedModel: MOONSHOTAI_MODELS["kimi-k3.1-pro"].id,
 		baseUrl: "https://api.moonshot.ai/v1",
 		models: Object.values(MOONSHOTAI_MODELS),
 		api: openAICompletionsApi(),

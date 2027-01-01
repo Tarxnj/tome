@@ -24,8 +24,8 @@ export default {
 	"Choose folder": "Choisir un dossier",
 	"Choose the layout, messages and message input for this device.":
 		"Choisissez la disposition, les messages et la zone de saisie sur cet appareil.",
-	"Choose where files, previews and tools open beside chat. On phones they fill the screen.":
-		"Choisissez où ouvrir les fichiers, les aperçus et les outils à côté de la discussion. Sur téléphone, ils occupent tout l’écran.",
+	"Choose where files, previews and tools open. On phones they fill the screen.":
+		"Choisissez où ouvrir les fichiers, les aperçus et les outils. Sur téléphone, ils occupent tout l’écran.",
 	"Clear project filter for {name}": "Ne plus filtrer sur le projet {name}",
 	"Clear timings": "Effacer les durées",
 	"Close {name} panel": "Fermer le panneau {name}",
@@ -85,6 +85,8 @@ export default {
 	"Process ID": "Identifiant du processus",
 	Uptime: "Durée de fonctionnement",
 	"Total CPU time": "Temps processeur cumulé",
+	"Allocated heap": "Tas alloué",
+	"External memory": "Mémoire externe",
 	"JavaScript heap": "Mémoire JavaScript",
 	"Worker activity unavailable.": "Activité des processus indisponible.",
 	"Up to {count} workers can run at once.": "Jusqu’à {count} processus peuvent fonctionner simultanément.",
@@ -114,6 +116,12 @@ export default {
 	"Open plugins": "Ouvrir les extensions",
 	"Open terminal": "Ouvrir un terminal",
 	"Opening workspace…": "Ouverture de l’espace…",
+	"Panel above chat": "Panneau au-dessus du chat",
+	"Panel below chat": "Panneau sous le chat",
+	Above: "En haut",
+	Below: "En bas",
+	"Expand chat": "Agrandir le chat",
+	"Restore panels": "Rétablir les panneaux",
 	"Panel on left": "Panneau à gauche",
 	"Panel on right": "Panneau à droite",
 	Panels: "Panneaux",
@@ -151,8 +159,8 @@ export default {
 	Run: "Exécuter",
 	"Save file": "Enregistrer le fichier",
 	"Save layout": "Enregistrer la disposition",
-	"Save this navigation, widget order, panel side and width on this device.":
-		"Enregistrez ici la navigation, l’ordre des widgets, la position et la largeur du panneau.",
+	"Save the navigation, widget order, panel position and size on this device.":
+		"Enregistrez sur cet appareil la navigation, l’ordre des widgets, la position et la taille du panneau.",
 	"Save up to 1,000 step timings across all profiles for 24 hours on this host. Excludes messages and tool inputs. Turn off to erase timings.":
 		"Conserver sur cet hôte jusqu’à 1 000 durées d’étapes pendant 24 heures, tous profils confondus. Les messages et les entrées des outils sont exclus. Désactivez cette option pour effacer les durées.",
 	"Saved layouts": "Dispositions enregistrées",

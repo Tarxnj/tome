@@ -161,6 +161,15 @@ export default {
 	"Stopping host": "ホストを停止中",
 	Summary: "概要",
 	"Switch profile": "プロフィールを切り替え",
+	"Add from file": "ファイルから追加",
+	"Instruction files": "指示ファイル",
+	"Workspace root only": "ワークスペースのルートのみ",
+	"Workspace and subfolders": "ワークスペースとサブフォルダー",
+	"Include parent projects": "親プロジェクトを含める",
+	"In private chats, also read AGENTS.md from linked parent projects that contain this folder.":
+		"非公開チャットでは、このフォルダーを含むリンク済みの親プロジェクトの AGENTS.md も読み込みます。",
+	"Use UTF-8 text up to 8 KiB and keep the total within 12,000 characters.":
+		"8 KiB 以下の UTF-8 テキストを選び、合計 12,000 文字以内にしてください。",
 	"System instructions": "システム指示",
 	"These permissions apply to every chat in the project.": "この権限はプロジェクトのすべてのチャットに適用されます。",
 	"This host gives each chat its own files and terminal. The browser and connected apps are shared.":

@@ -11,6 +11,7 @@ import {
 } from "./archive-inserts.js";
 import {
 	AgentIdSchema,
+	InstructionFilesSchema,
 	ProjectDefaultsSchema,
 	readSchema,
 	trySchema,
@@ -185,6 +186,7 @@ export async function exportTomeArchive(db: TomeDb, store: SqliteConversationSto
 			title: b.title,
 			roleDescription: b.roleDescription,
 			instructions: b.instructions,
+			...(b.instructionFiles && { instructionFiles: b.instructionFiles }),
 			avatarSeed: b.avatarSeed,
 			provider: b.provider,
 			modelId: b.modelId,
@@ -221,6 +223,7 @@ export async function exportTomeArchive(db: TomeDb, store: SqliteConversationSto
 			lastMessageRole: c.lastMessageRole,
 			lastMessageAt: c.lastMessageAt,
 			pinned: c.pinned,
+			...(c.archived && { archived: true }),
 			startedBy: c.startedBy,
 			modelProvider: c.modelProvider,
 			modelId: c.modelId,
@@ -344,6 +347,12 @@ function bindArchive(data: ReturnType<typeof archiveRecords>, current: Agent[], 
 			workspaceDir,
 			toolPolicy: asToolPolicy(agent.toolPolicy),
 			...(agent.defaults != null && { defaults: readSchema(ProjectDefaultsSchema, agent.defaults) }),
+			...(agent.instructionFiles != null && {
+				instructionFiles:
+					agent.instructionFiles === "parents"
+						? "workspace"
+						: readSchema(InstructionFilesSchema, agent.instructionFiles),
+			}),
 			...(typeof agent.projectMachine === "string" && { projectMachine: agent.projectMachine }),
 			enabledTools: Array.isArray(agent.enabledTools)
 				? agent.enabledTools.filter((t): t is string => typeof t === "string")
@@ -461,6 +470,7 @@ export async function importTomeArchive(
 					lastMessageRole: meta?.lastMessageRole ?? null,
 					lastMessageAt,
 					pinned: Boolean(meta?.pinned),
+					archived: Boolean(meta?.archived),
 					startedBy: meta?.startedBy ?? "user",
 					modelProvider: meta?.modelProvider ?? null,
 					modelId: meta?.modelId ?? null,

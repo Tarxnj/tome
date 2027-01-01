@@ -4,7 +4,7 @@
 
 Source: [`packages/kit/src/http/plugins.ts`](../../../../packages/kit/src/http/plugins.ts).
 
-16 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+17 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -12,6 +12,7 @@ Source: [`packages/kit/src/http/plugins.ts`](../../../../packages/kit/src/http/p
 | [`HttpAnswer`](../../declarations/kit/http/plugins.md#symbol-httpanswer) | type | type | `HttpAnswer` |
 | [`HttpCall`](../../declarations/kit/http/plugins.md#symbol-httpcall) | type | interface | `HttpCall` |
 | [`HttpCrossOrigin`](../../declarations/kit/http/plugins.md#symbol-httpcrossorigin) | type | interface | `HttpCrossOrigin` |
+| [`HttpLayers`](../../declarations/kit/http/plugins.md#symbol-httplayers) | type | interface | `HttpLayers` |
 | [`HttpMiddleware`](../../declarations/kit/http/plugins.md#symbol-httpmiddleware) | type | type | `HttpMiddleware` |
 | [`HttpRoute`](../../declarations/kit/http/plugins.md#symbol-httproute) | type | type | `HttpRoute` |
 | [`HttpSocket`](../../declarations/kit/http/plugin-sockets.md#symbol-httpsocket) | type | type | `HttpSocket` |

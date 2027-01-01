@@ -10,7 +10,7 @@ A dot labelled **Unread reply** marks a new answer in the conversation list. Ope
 
 You can switch profiles while a file uploads or the first message sends. Return to the original profile and project to finish the draft or find the new conversation. A late response leaves you on your current page.
 
-If sending the first message fails, the draft stays in the message box. Use **Archive thread** to hide a conversation you may want to restore. **Delete conversation** shows the title and asks for confirmation. Deletion stops work and removes the chat from the workspace and its search index. [Local data and backups](security.md#chat-deletion) can still contain the conversation. On a touchscreen, open the menu beside the title to find these actions. Pin and delete errors appear above the page. When you add several files, each upload finishes separately. If one fails, select it again or send only the files shown above the message box. If the host cannot read an attachment when you send, the message stays unsent. Remove the file and attach a fresh copy.
+If sending the first message fails, the draft stays in the message box. Use **Archive thread** to fold a quiet chat away on the host and paired devices. Open **Archived** and select **Restore thread** to bring it back. A new message also brings it back. **Delete conversation** shows the title and asks for confirmation. Deletion stops work and removes the chat from the workspace and its search index. [Local data and backups](security.md#chat-deletion) can still contain the conversation. On a touchscreen, open the menu beside the title to find these actions. Pin, archive and delete errors appear above the page. When you add several files, each upload finishes separately. If one fails, select it again or send only the files shown above the message box. If the host cannot read an attachment when you send, the message stays unsent. Remove the file and attach a fresh copy.
 
 The [first-use guide](README.md) explains how a conversation, a turn, a parent task and a subagent fit together in the same chat.
 
@@ -132,7 +132,9 @@ After an edit or write, select the change totals in the desktop header to open *
 
 On a phone the workspace opens only when requested and fills the conversation area. Close it to return to your draft and see replies that arrived while it was open. On desktop, **Expand workspace** hides the conversation and **Restore workspace** brings back the split view.
 
-On desktop, choose **Split workspace** to keep two tabs visible. Choose **Side by side** or **Stack panels**. Use the selector in the second panel to switch tabs. When a tab is available, **Split right** or **Split below** places it alongside that panel. Drag a divider or focus it and use the arrow keys. **Home** and **End** jump to the smallest and largest sizes that fit. Double-click the sidebar divider to reset its width. **Expand workspace** gives all panels more room. **Restore workspace** brings chat back. **Close panel** removes one view and **Close split** returns to a single view.
+On desktop, open **More panels** and choose a position for the panel to move it to the left, right, above or below the conversation. **Expand chat** keeps the panel out of the way while you write. **Restore panels** returns to the same arrangement.
+
+Choose **Split workspace** to keep two tabs visible. Choose **Side by side** or **Stack panels**. Use the selector in the second panel to switch tabs. When a tab is available, **Split right** or **Split below** places it alongside that panel. Drag a divider or focus it and use the arrow keys. **Home** and **End** jump to the smallest and largest sizes that fit. Double-click the sidebar divider to reset its width. **Expand workspace** gives all panels more room. **Restore workspace** brings chat back. **Close panel** removes one view and **Close split** returns to a single view.
 
 To exchange two open secondary panels, choose the other view marked **(swap)** in the selector. The layout saves the main split ratio. This browser stores nested panels and their dividers for each chat. Open the workspace again to restore that arrangement. Unavailable views drop out when the layout reopens. Narrow windows show one panel and restore the split when there is room.
 
@@ -172,13 +174,21 @@ If a rebase or cherry-pick stopped, continue that operation in **Terminal** afte
 
 ### Compare revisions and comment on a line
 
-1. In the project conversation, open **Git actions → Git changes**. Choose a changed file to inspect your working copy or staged changes. To compare commits, expand **Compare revisions**. For example, set **Base revision** to `HEAD~1` and **Head revision** to `HEAD` and choose **Compare**. If you expand the diff, press Escape to return to the same file in **Git changes**.
+When a list in **Git changes** has more than eight files, use **Search files** to filter by any part of a path. Paging and filtering apply separately to each list. You can still stage or unstage a file and inspect its diff.
+
+To choose commits without typing hashes, open **Git changes → Recent commits → Select range**. Choose one commit or the two ends of an inclusive range. Both directions work. You can also Shift-click to adjust the far end. Pick **Working tree** to include local edits, then choose **Compare range**. The diff starts just before the oldest change you selected.
+
+**Since main** shows what your branch and local edits changed since the last shared commit. If you merged `main` into your branch, the comparison leaves out changes that came from `main`. The button names the detected base branch and appears when Git finds one common base and the list fits. The list includes commits from merged branches. Selecting a merge compares it with its first parent. **Include earlier commits** also shows shared history. The list shows up to 256 commits. Use **Compare revisions** for another branch or older ranges.
+
+1. In the project conversation, open **Git actions → Git changes**. Choose a changed file to inspect your working copy or staged changes. To compare commits, expand **Compare revisions**. For example, set **Base revision** to `HEAD~1` and **Head revision** to `HEAD` and choose **Compare**. To include your latest local edits, check **Compare with working tree** instead of entering a head. The comparison uses the current file contents, including staged changes and new files. Choose **Refresh review** after editing. The base commit stays fixed. If you expand the diff, press Escape to return to the same file in **Git changes**.
 2. Select the first line number in the diff. To include more lines, set **Through line** to the last visible line you want in that block. Use one side of the diff, either the old file or the new one. Enter a comment and choose **Add comment**. You can reply, resolve a thread or reopen it. This saves a local review on the host. It doesn’t change Git or send anything to a remote repository.
 3. Choose **Refresh review** to check the latest working or staged diff. If you renamed the file, open its new path under **Git changes**. To update a comparison, choose **Compare** again with the same base commit and a new head. **Clear comparison** returns to your current changes.
 4. Look for **Suggested location** below the diff. If several ranges match, select one under **Choose a matching location**. Check the line numbers and choose **Move thread**. Until then, the discussion stays on its previous patch.
 5. Expand **Original patch** in the moved thread to inspect the first quotation, revision and diff. **Previous reviews** keeps each earlier patch. Choose **Open current thread** there to follow the discussion. **Out of date** means the working snapshot changed or the comparison’s head differs from the checked-out commit.
 
-tome checks open threads against the file you opened. The quoted lines must stay together on the same side of a visible diff block. Indentation and trailing spaces can change. When a neighboring line contains letters or numbers, at least one such neighbor must still match. Staged, unstaged and commit reviews stay separate. If the text disappears, you can still reply in **Previous reviews**.
+An **Earlier comment** under a line links back to the original discussion. In the same file, tome checks whether the last quoted line still has the same text and number on that side of the diff. If it moved, tome shows the link under the first exact copy of the full quote. Opening the link leaves the thread where it was. Use **Close previous review** to return to the file list.
+
+To suggest a move, tome checks open threads against the file you opened. The quoted lines must stay together on the same side of a visible diff block. Indentation and trailing spaces can change. When a neighboring line contains letters or numbers, at least one such neighbor must still match. Comparisons with the same base can suggest locations across commits and the working tree. A review of the index or unstaged edits alone stays separate. If the text disappears, you can still reply in **Previous reviews**.
 
 In a private project chat, check the box next to each thread you want the agent to review. Choose **Send to agent**. This sends the full discussion and quoted lines from each selected thread to the model as one message. It can include comments from an old patch. The agent can reply, add a comment on the same patch, or mark a thread resolved. Check for the **Agent** label next to its replies. You can send a thread again after an agent reply. Moving a thread or adding a reply yourself makes it private again until you send it. Earlier messages remain in the chat.
 
@@ -267,6 +277,7 @@ While **Compacting context…** appears below the message box, you can draft you
 - If the agent is busy, the summary may wait for the next step before appearing.
 - **Nothing to compact yet** means the conversation has too little older history to summarize.
 - If the request fails, you can edit the command and retry. A draft you typed in the meantime takes priority.
+- A scheduled retry can resume when you restart the host. If the selected model is unavailable, your original messages remain. Reconnect the provider or select another model before running `/compact` again.
 
 **Automatic compaction** can run in the background or pause the next model request. The status tells you which is happening. If the summary needs another attempt, the retry timer appears there too. On a context overflow, tome can compact and retry once. A single very large prompt can still exceed the limit. **Settings → Preferences → Compact spacing** only changes the gap between messages.
 
@@ -314,11 +325,22 @@ Code Mode shows the script and its calls while it runs. You can collapse it at a
 
 ## Workspace instructions
 
-For instructions you can edit inside tome, choose **tome → Agent settings → System instructions**. For a project, use **Project settings** and check whether instructions follow a parent. Saving these fields keeps them in the workspace database. To keep rules with the source code, create an `AGENTS.md` file in the working folder. The profile field does not edit that file.
+For instructions you can edit inside tome, choose **tome → Agent settings → System instructions**. For a project, use **Project settings** and check whether instructions follow a parent. Saving these fields keeps them in the workspace database. To keep rules with the source code, create an `AGENTS.md` file in the working folder. To start from an existing text file, choose **Add from file**. It appends the text to your draft. Check the result before you choose **Save changes**. Use a UTF-8 file up to 8 KiB and keep the whole field within 12,000 characters. Later edits to the file do not change the saved text.
 
-Set the agent’s workspace to a trusted project folder. On a host with private chat folders, put the project and its instructions in that chat's folder instead. For example, put “Preserve an explicit retry count of zero. Run `node --test` after edits.” in `AGENTS.md`, then ask tome to fix the retry policy. A root `AGENTS.override.md` takes precedence. tome can include this guidance in the model prompt for any chat using that workspace, so leave secrets out.
+Under **Instruction files**, choose which guidance tome can read automatically.
 
-Automatic loading needs the read tool and a policy that permits reading without a prompt. It skips links, non-text files and files larger than 8 KiB. tome does not search outside the workspace. When the agent reads a file, tome also checks instructions along its directory path, up to 16 levels deep. The same filename precedence applies in each directory. Instructions alone cannot enable tools or approve actions.
+| Choice                   | What reaches the model                                                                                                                       |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Off                      | Only your saved instructions. You can still ask tome to read a file.                                                                         |
+| Workspace root only      | Adds the guidance at the top of this workspace.                                                                                              |
+| Workspace and subfolders | Also reads guidance along the path to each file you use. This is the default.                                                                |
+| Include parent projects  | Adds guidance from linked local parent projects whose folders contain this project. Only private chats you start can use these parent files. |
+
+A profile set to **Off** or **Workspace root only** also limits its project chats. A project's own **Off** setting always applies.
+
+Set the agent’s workspace to a trusted project folder. On a host with private chat folders, put the project and its instructions in that chat's folder instead. For example, put “Preserve an explicit retry count of zero. Run `node --test` after edits.” in `AGENTS.md`, then ask tome to fix the retry policy. In each folder tome checks `AGENTS.override.md`, `AGENTS.md` and `AGENTS.MD` in order. The first file present takes precedence. tome can include this guidance in the model prompt for any chat using that workspace, so leave secrets out.
+
+Automatic loading needs the read tool and a policy that permits reading without a prompt. It skips links, non-text files and files larger than 8 KiB. By default the search stays in your workspace. Subfolder checks follow the path up to 16 levels deep. If you opt into parent projects, tome checks up to 16 linked projects and applies each project's read rules. Parent guidance comes before local guidance. Unlinked folders, remote parents and private chat folders stay outside that search. Instructions alone cannot enable tools or approve actions.
 
 ### Add a file by name
 
@@ -372,7 +394,7 @@ Open **Chat files** on the desktop or **Files** on your phone. Select **Artifact
 
 To try a visual artifact, ask “Make a single HTML page with a styled table and expandable notes. Use inline styles, save it as report.html and share it here.” Keep the file within 256 KiB. Choose **Preview** on the file card. Switch to **Source** to inspect the code. Inline styles and native controls such as expandable details work. The preview blocks scripts, external resources, links and form submissions. Download only files you trust. Markdown offers **Read** and **Source**. For another version, ask the agent to share a revised file.
 
-To search the agent’s workspace, ask “Find all `*.csv` files under reports, search them for Quarterly and share the budget here.” The `find` tool matches names without regard to case. A wildcard pattern with a slash, such as `reports/*.csv`, starts at the selected folder. The `grep` tool searches file contents and `send_file` adds a download to the chat. If a search reports that it is incomplete, narrow the folder or simplify the pattern and search again.
+To search the agent’s workspace, ask “Find all `*.csv` files under reports, search them for Quarterly and share the budget here.” The `find` tool matches names without regard to case. A wildcard pattern with a slash, such as `reports/*.csv`, starts at the selected folder. The `grep` tool searches file contents and `send_file` adds a download to the chat. For folder searches, tome skips files ignored by the workspace’s `.gitignore` rules. You can still ask for a specific ignored file by name if your agent can read it. If a search reports that it is incomplete, narrow the folder or simplify the pattern and search again.
 
 ## Use a widget from chat
 
@@ -421,12 +443,12 @@ When a live HTML page loads scripts, styles or images from its folder, tome watc
 
 Try “Build a budget dashboard, open it in Live Preview and check the month picker.” For a multi-file site, the agent can open an HTML entry and load its local assets. For an app, it can start the project's development server inside the same panel. You can keep chatting while the page changes.
 
-The host needs Chromium and the Preview and Computer services. In a writable local chat, the agent needs **Run commands** and **Run apps in Live Preview**. Starting a project can execute its code. Review unfamiliar scripts and dependencies first. Saving a manifest alone never runs it.
+The host needs Chrome or Chromium and the Preview and Computer services. You don’t need to install Playwright to use Preview or Screen. In a writable local chat, the agent needs **Run commands** and **Run apps in Live Preview**. Starting a project can execute its code. Review unfamiliar scripts and dependencies first. Saving a manifest alone never runs it.
 
 On the host, open **Preview**. If an HTML draft is visible, select its filename to change the **Project entry**. Use the same panel for local files, development servers and forwarded apps.
 
 1. For a static site, choose **Run** on the draft or enter a relative HTML path such as `site/index.html` and choose **Start preview**. Assets must be under that file’s directory. A saved change to a loaded local file reloads the preview. If the host cannot watch the folder, you can still view the page. Use **Reload** to reconnect.
-2. For a trusted project with dependencies already installed, enter its `package.json` path and choose **Start preview**. This runs `npm run dev` on the host. The server needs to honor the loopback address and port tome supplies. Servers with live updates can refresh the running page as files change. Use **Reload** for other servers.
+2. For a trusted project with dependencies already installed, enter its `package.json` path and choose **Start preview**. This runs `npm run dev` on the host. The server needs to honor the loopback address and port tome supplies. Servers with live updates can refresh the running page as files change. On rapid edits, tome briefly waits for the browser to pick up a change before saving the same file again. If the page falls behind or the server doesn’t send updates, choose **Reload**.
 3. In a remote project, start the server on its assigned machine, [forward its port](app-extensions.md#run-a-command-on-another-machine) on the host and choose that forward in Preview. If the list is unavailable, choose **Retry** to refresh it.
 4. Click, type or scroll inside the app. In **Desktop**, drag the divider to resize the page beside chat or choose **Expand workspace** for more room. The page adapts to the host panel without reloading. After a quick drag, Preview requests a fresh picture at the new size. If the connection drops during a resize, tome tries again once. Choose **Retry resize** if the app still doesn’t fit. **Restore workspace** puts the panel back beside chat.
 5. Choose **Phone** to test a fixed 390 × 844 layout. Choose **Desktop** to fit the panel again. The host starts in Phone view in a narrow portrait window. Everyone sees the selected view. Joining from a phone or opening a guest link leaves the layout alone.
@@ -449,7 +471,9 @@ Ask “Run this project's tests, fix any failures, then rerun them. Tell me whic
 
 ## Create and share documents
 
-To write together in a chat, open **Notes** and select **New document**. In a private local chat, you can [attach a passage](sharing.md#let-the-agent-help) to identify one occurrence of a repeated sentence. Ask tome to revise it or invite a collaborator to [edit the page with you](sharing.md#edit-a-document-together). For an illustration, ask a [connected image generator](providers-and-auth.md#generate-images-and-classify-information) to make one.
+To write together in a chat, open **Notes** and select **New document**. In a private local chat, you can [attach a passage](sharing.md#let-the-agent-help) to identify one occurrence of a repeated sentence. Ask tome to revise it or invite a collaborator to [edit the page with you](sharing.md#edit-a-document-together). To sketch an idea, choose **New board** in Notes. [Draw together](sharing.md#draw-together), attach the current view to a message or type `@` to share the diagram with tome.
+
+For an illustration, ask a [connected image generator](providers-and-auth.md#generate-images-and-classify-information) to make one.
 
 To share a generated file, the agent reads a regular file of up to 20 MiB. If it changes during the read or has extra hard links, save a fresh copy and try again.
 

@@ -45,6 +45,7 @@ export function Desktop({
 	onOpenShortcuts,
 	onNewChat,
 	onTogglePinChannel,
+	onToggleArchive,
 	onDeleteChannel,
 	children,
 }: {
@@ -61,6 +62,7 @@ export function Desktop({
 	onOpenShortcuts?: () => void;
 	onNewChat: (agentId?: string) => void;
 	onTogglePinChannel: (channel: ChannelSummary) => void;
+	onToggleArchive: (chat: ChannelSummary) => void;
 	onDeleteChannel: (channelId: string) => void;
 	children: ReactNode;
 }) {
@@ -381,6 +383,7 @@ export function Desktop({
 								pathname={pathname}
 								navigate={route}
 								onTogglePinChannel={onTogglePinChannel}
+								onToggleArchive={onToggleArchive}
 								onDeleteChannel={onDeleteChannel}
 							/>
 						</div>

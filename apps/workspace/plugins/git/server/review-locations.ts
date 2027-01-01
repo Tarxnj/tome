@@ -1,22 +1,23 @@
 import type { ReviewAnchor, ReviewSuggestion } from "../review-contract.js";
-import { reviewHunks, type ReviewCapture } from "./review-revisions.js";
+import { patchHunks } from "../../coding/patch-hunks.js";
+import type { ReviewCapture } from "./review-revisions.js";
 
 type Location = Pick<ReviewSuggestion, "review" | "selection" | "path" | "anchor" | "quote">;
-type Block = { start: number; text: string[] };
+type Block = { start: number; text: string[]; raw: string[] };
 type Position = { block: Block; index: number };
 type Side = ReviewAnchor["side"];
 
 function patchLines(patch: string) {
 	const sides = new Map<Side, Block[]>();
-	const hunks = reviewHunks(patch);
+	const hunks = patchHunks(patch);
 	return (side: Side) => {
 		let blocks = sides.get(side);
 		if (!blocks) {
 			const sign = side === "old" ? "-" : "+";
-			blocks = hunks.map((hunk) => ({
-				start: side === "old" ? hunk.oldStart : hunk.newStart,
-				text: hunk.lines.filter((line) => line[0] === " " || line[0] === sign).map((line) => line.slice(1).trim()),
-			}));
+			blocks = hunks.map((hunk) => {
+				const raw = hunk.lines.filter((line) => line[0] === " " || line[0] === sign).map((line) => line.slice(1));
+				return { start: side === "old" ? hunk.oldStart : hunk.newStart, raw, text: raw.map((line) => line.trim()) };
+			});
 			sides.set(side, blocks);
 		}
 		return blocks;
@@ -58,6 +59,20 @@ function matchingLines(range: string[], positions: Map<string, Position[]>) {
 	return lines;
 }
 
+// A marker opens the original discussion. Only the stricter context check below can authorize a move.
+function previousLine(anchor: ReviewAnchor, quote: string, blocks: Block[], positions: Map<string, Position[]>) {
+	const end = anchor.endLine ?? anchor.line;
+	const lines = quote.split("\n");
+	const at = blocks.find((block) => end >= block.start && end < block.start + block.raw.length);
+	if (at && at.raw[end - at.start] === lines.at(-1)) return end;
+	for (const { block, start } of matchingLines(
+		lines.map((value) => value.trim()),
+		positions,
+	))
+		if (lines.every((value, i) => block.raw[start + i] === value)) return block.start + start + lines.length - 1;
+	return undefined;
+}
+
 export function reviewLocations(
 	target: ReviewCapture & { added: boolean },
 	load: (id: string) => Promise<string | undefined>,
@@ -65,21 +80,32 @@ export function reviewLocations(
 	const indexes = new Map<Side, ReturnType<typeof indexLines>>();
 	let destination: ReturnType<typeof patchLines> | undefined;
 	let source: { id: string; lines: ReturnType<typeof patchLines> } | undefined;
-	return async function find(location: Location): Promise<ReviewAnchor[]> {
+	return async function find(location: Location, mode: "move" | "marker" = "move"): Promise<ReviewAnchor[]> {
 		const { review, path, selection, anchor, quote } = location;
 		const next = target.selection;
-		if (path !== target.path && !target.added) return [];
+		if (path !== target.path && (mode === "marker" || !target.added)) return [];
 		if (selection.kind === "working") {
 			if (next.kind !== "working" || next.staged !== selection.staged || next.snapshot === selection.snapshot)
 				return [];
-		} else if (next.kind !== "commits" || next.base !== selection.base || next.head === selection.head) return [];
+		} else if (
+			next.kind === "working" ||
+			next.base !== selection.base ||
+			(next.kind === "commits" && selection.kind === "commits" && next.head === selection.head) ||
+			(next.kind === "worktree" && selection.kind === "worktree" && next.snapshot === selection.snapshot)
+		)
+			return [];
 
 		const { side, line } = anchor;
+		destination ??= patchLines(target.patch);
+		const blocks = destination(side);
 		let positions = indexes.get(side);
 		if (!positions) {
-			destination ??= patchLines(target.patch);
-			positions = indexLines(destination(side));
+			positions = indexLines(blocks);
 			indexes.set(side, positions);
+		}
+		if (mode === "marker") {
+			const line = previousLine(anchor, quote, blocks, positions);
+			return line === undefined ? [] : [{ side, line }];
 		}
 		const range = quote.split("\n").map((text) => text.trim());
 		const matches = matchingLines(range, positions);

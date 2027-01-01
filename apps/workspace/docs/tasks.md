@@ -16,6 +16,8 @@ For review without changes, choose **Read with subagents**. **Can read** and **C
 
 The agent passes one `documentId` to `spawn_subagent`. If you specify a tool list, include `read_document`. Add `edit_document` only for writers. A helper cannot receive more document access than it had when assigned. It cannot grant access to another helper or move its assignment to a different host.
 
+To assign a [drawing board](sharing.md#draw-together), open **Board options** and choose **Read with subagents** or **Edit with subagents**. Use the board ID for `documentId` and include `read_board`. Add `edit_board` for changes. For example, ask “Have a local subagent check the arrows on the Signup board. Give it read access only.”
+
 ## Work in a separate folder
 
 Use a local project at the root of a Git repository with a commit. Give the agent write access only when needed. A writable background subagent normally starts from the latest commit in a separate worktree. Changes you have yet to commit in the original folder stay there. Read-only assignments and foreground work keep their usual folders unless you request `workspace: "isolated"`.

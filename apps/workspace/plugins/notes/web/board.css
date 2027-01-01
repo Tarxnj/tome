@@ -1,0 +1,387 @@
+.drawing-panel {
+	--drawing-bg: #141516;
+	--drawing-tray: #252628;
+	--drawing-edge: rgb(255 255 255 / 10%);
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+	min-height: 0;
+	padding: 0 10px 10px;
+	font-size: 13px;
+	container-type: inline-size;
+}
+[role="dialog"] .drawing-panel {
+	padding: 0;
+}
+.drawing-header,
+.drawing-people,
+.drawing-person,
+.drawing-rail,
+.drawing-bottom,
+.drawing-choices,
+.drawing-button {
+	display: flex;
+	align-items: center;
+}
+.drawing-header {
+	gap: 6px;
+	min-height: 38px;
+}
+.drawing-status {
+	color: var(--muted-foreground);
+	font-size: 11px;
+	white-space: nowrap;
+	margin-inline-start: auto;
+}
+.drawing-people {
+	gap: 4px;
+	max-width: 44%;
+	overflow-x: auto;
+	scrollbar-width: thin;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+.drawing-person {
+	background: #242528;
+	border-radius: 20px;
+	border: 1px solid var(--drawing-edge);
+	min-height: 30px;
+	flex: none;
+	max-width: 116px;
+	padding: 4px 9px;
+	font-size: 12px;
+	gap: 6px;
+	cursor: pointer;
+}
+.drawing-person:before {
+	content: "";
+	border-radius: 50%;
+	background: currentColor;
+	width: 6px;
+	height: 6px;
+	flex: none;
+}
+.drawing-person:hover,
+.drawing-person[aria-pressed="true"] {
+	background: color-mix(in srgb, currentColor 13%, #242528);
+	border-color: currentColor;
+}
+.drawing-settings {
+	max-height: 45%;
+	overflow: auto;
+	background: var(--card);
+	padding: 12px;
+	border: 1px solid var(--drawing-edge);
+	border-radius: 12px;
+	font-size: 12px;
+}
+.drawing-settings select {
+	min-width: 0;
+}
+.drawing-stage {
+	position: relative;
+	isolation: isolate;
+	flex: 1;
+	min-height: 185px;
+	overflow: hidden;
+	border: 1px solid var(--drawing-edge);
+	border-radius: 13px;
+	background: var(--drawing-bg);
+	color-scheme: dark;
+	color: #eeeeee;
+}
+.drawing-surface {
+	position: absolute;
+	inset: 0;
+	background-image: radial-gradient(circle at center, rgb(255 255 255 / 11%) 0.8px, transparent 1px);
+	touch-action: none;
+	overscroll-behavior: none;
+	user-select: none;
+	-webkit-user-select: none;
+	outline: none;
+	cursor: crosshair;
+}
+.drawing-surface:focus-visible {
+	box-shadow: inset 0 0 0 2px var(--ring);
+	border-radius: 12px;
+}
+.drawing-surface svg {
+	display: block;
+}
+.drawing-surface[data-tool="select"] {
+	cursor: default;
+}
+.drawing-surface[data-tool="select"] [data-mark] {
+	cursor: move;
+}
+.drawing-surface[data-tool="text"] {
+	cursor: text;
+}
+.drawing-surface[data-tool="hand"] {
+	cursor: grab;
+}
+.drawing-surface[data-tool="hand"]:active {
+	cursor: grabbing;
+}
+.drawing-surface[data-tool="erase"] {
+	cursor: cell;
+}
+.drawing-rail {
+	justify-content: center;
+	border-radius: 12px;
+	gap: 1px;
+	padding: 3px;
+	border: 1px solid var(--drawing-edge);
+	background: var(--drawing-tray);
+	box-shadow:
+		0 3px 12px rgb(0 0 0 / 22%),
+		0 1px 3px rgb(0 0 0 / 25%);
+}
+.drawing-button {
+	color: #d6d7da;
+	background: transparent;
+	position: relative;
+	justify-content: center;
+	min-width: 35px;
+	height: 35px;
+	border-radius: 8px;
+	font-size: 12px;
+	line-height: 1.18;
+	cursor: pointer;
+	transition:
+		color 0.12s,
+		background-color 0.12s;
+	gap: 5px;
+}
+.drawing-button:disabled {
+	color: #71747a;
+	cursor: default;
+}
+.drawing-button:hover:not(:disabled),
+.drawing-button[aria-expanded="true"] {
+	color: white;
+	background: #35373a;
+}
+.drawing-button[aria-pressed="true"] {
+	color: #141516;
+	background: #f2f2ef;
+}
+.drawing-button[aria-pressed="true"]:hover:not(:disabled) {
+	color: #101111;
+	background: #e0e0db;
+}
+.drawing-button:focus-visible,
+.drawing-person:focus-visible {
+	outline: 2px solid #a6cffc;
+	outline-offset: -2px;
+}
+.drawing-tools {
+	width: max-content;
+	position: absolute;
+	inset-block-start: 10px;
+	left: 50%;
+	transform: translateX(-50%);
+	max-width: calc(100% - 16px);
+	z-index: 1;
+}
+.drawing-divider {
+	flex: none;
+	width: 1px;
+	height: 17px;
+	background: var(--drawing-edge);
+	margin-inline: 3px;
+}
+.drawing-bottom {
+	position: absolute;
+	inset: auto 10px 10px;
+	pointer-events: none;
+	justify-content: space-between;
+	gap: 6px;
+}
+.drawing-bottom .drawing-rail {
+	pointer-events: auto;
+}
+.drawing-bottom .drawing-history {
+	margin-inline-start: auto;
+}
+.drawing-attach .drawing-button {
+	padding-inline: 8px;
+}
+[role="dialog"] .drawing-status {
+	margin-inline-start: 0;
+}
+[role="dialog"] .drawing-people {
+	margin-inline-start: auto;
+	max-width: 74%;
+}
+.drawing-rail .drawing-button.drawing-scale {
+	min-width: 47px;
+	font-variant-numeric: tabular-nums;
+	direction: ltr;
+}
+.drawing-swatch {
+	height: 16px;
+	width: 16px;
+	display: block;
+	border-radius: 50%;
+	box-shadow: inset 0 0 0 1px rgb(255 255 255 / 12%);
+}
+.drawing-pop,
+.drawing-selection {
+	position: absolute;
+	top: calc(100% + 7px);
+	left: 50%;
+	transform: translateX(-50%);
+	max-width: 100%;
+	width: max-content;
+}
+.drawing-selection {
+	top: 65px;
+}
+.drawing-ink {
+	flex-direction: column;
+	padding: 6px;
+	gap: 5px;
+}
+.drawing-swatches {
+	display: grid;
+	grid-template-columns: repeat(8, 1fr);
+	justify-content: space-between;
+	width: 100%;
+}
+.drawing-swatches .drawing-button[aria-pressed="true"] {
+	background: #303133;
+}
+.drawing-swatches .drawing-button[aria-pressed="true"] .drawing-swatch {
+	box-shadow:
+		0 0 0 3px #242527,
+		0 0 0 4.5px currentColor;
+	color: white;
+}
+.drawing-choices {
+	width: 100%;
+	gap: 3px;
+}
+.drawing-choices .drawing-button {
+	flex: 1;
+	overflow-wrap: anywhere;
+}
+.drawing-label {
+	position: absolute;
+	z-index: 2;
+	display: grid;
+	gap: 6px;
+	background: var(--drawing-tray);
+	border-radius: 10px;
+	border: 1px solid var(--drawing-edge);
+	box-shadow: 0 4px 26px #0006;
+	padding: 8px;
+}
+.drawing-label textarea {
+	color: #eeeeee;
+	width: 100%;
+	resize: none;
+	min-height: 72px;
+	font-size: 16px;
+	border: 1px solid var(--drawing-edge);
+	border-radius: 6px;
+	background: var(--drawing-bg);
+	padding: 6px;
+}
+.drawing-empty {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 85%;
+	transform: translate(-50%, -50%);
+	color: #949799;
+	pointer-events: none;
+	text-align: center;
+	font-size: 13px;
+}
+.drawing-stage:has(.drawing-label) .drawing-empty,
+.drawing-surface:active ~ .drawing-empty {
+	display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.drawing-arrival {
+		animation: drawing-reveal 0.35s ease-out;
+	}
+	@keyframes drawing-reveal {
+		from {
+			opacity: 0.15;
+		}
+		to {
+			opacity: 1;
+		}
+	}
+}
+@media (pointer: coarse) {
+	.drawing-button {
+		min-width: 42px;
+		height: 42px;
+	}
+	.drawing-person {
+		min-height: 38px;
+	}
+	.drawing-selection {
+		top: 73px;
+	}
+}
+@container (max-width: 423px) {
+	.drawing-tools > .drawing-rail:first-child {
+		flex-wrap: wrap;
+	}
+	.drawing-ink {
+		min-width: min(210px, 100%);
+	}
+	.drawing-swatches {
+		grid-template-columns: repeat(4, 1fr);
+	}
+	.drawing-selection {
+		left: auto;
+		right: 8px;
+		transform: none;
+	}
+	.drawing-header {
+		gap: 3px;
+	}
+	.drawing-attach .drawing-button > span {
+		display: none;
+	}
+	.drawing-people {
+		max-width: 35%;
+	}
+	.drawing-status {
+		font-size: 10px;
+	}
+	.drawing-bottom {
+		inset-inline: 6px;
+	}
+}
+@container (max-width: 342px) {
+	.drawing-rail {
+		gap: 0;
+	}
+	.drawing-tools .drawing-divider {
+		display: none;
+	}
+	.drawing-button {
+		min-width: clamp(31px, 12.4cqi, 41px);
+	}
+	.drawing-choices .drawing-button {
+		font-size: 11px;
+	}
+	.drawing-bottom .drawing-button {
+		min-width: 29px;
+	}
+	.drawing-bottom .drawing-attach .drawing-button {
+		padding-inline: 1px;
+	}
+	.drawing-bottom:has(.drawing-attach) .drawing-scale {
+		display: none;
+	}
+}

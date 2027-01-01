@@ -99,8 +99,10 @@ function chatOptions(models: readonly Model<Api>[], endpoint?: CustomProviderRec
 	return options;
 }
 
-function defaultModelId(models: ModelOption[], preferred: string | undefined): string | null {
-	return models.find((model) => model.id === preferred)?.id ?? models[0]?.id ?? null;
+function defaultModelId(models: ModelOption[], provider: Provider | undefined, preferred?: string): string | null {
+	if (preferred && models.some((model) => model.id === preferred)) return preferred;
+	const recommendation = providerRecommendation(provider);
+	return models.find((model) => model.id === recommendation)?.id ?? models[0]?.id ?? null;
 }
 
 /** Manages provider accounts and credentials for the workspace. */
@@ -298,10 +300,7 @@ export class AuthManager {
 				...(connectionError ? { error: connectionError } : {}),
 				isDefault: settings.defaultProvider === provider.id && !toolsOnly,
 				...(hasSpecialists && { specialists }),
-				defaultModel: defaultModelId(
-					models,
-					customRecord?.defaultModel ?? catalogMeta?.defaultModel ?? providerRecommendation(provider),
-				),
+				defaultModel: defaultModelId(models, provider, customRecord?.defaultModel ?? catalogMeta?.defaultModel),
 				...(customRecord ? { baseUrl: customRecord.baseUrl, endpointVersion: customRecord.updatedAt } : {}),
 				models,
 			});
@@ -376,7 +375,8 @@ export class AuthManager {
 					defaultProvider: providerId,
 					defaultModel: defaultModelId(
 						chatOptions(models),
-						catalogMeta?.defaultModel ?? providerRecommendation(this.models.getProvider(providerId)),
+						this.models.getProvider(providerId),
+						catalogMeta?.defaultModel,
 					),
 					onboardingCompleted: true,
 				});

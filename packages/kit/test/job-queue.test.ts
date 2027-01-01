@@ -8,7 +8,7 @@ import { expect, it, vi, onTestFinished } from "vitest";
 import { openNodeJsonlDatabase } from "@tome/kit/sqlite/jsonl/node";
 import { openObservedSqliteDatabase, type SqliteDatabase } from "@tome/kit/sqlite";
 import { openNodeSqliteDatabase } from "@tome/kit/sqlite/node";
-import { openJobs } from "@tome/kit/jobs";
+import { type JobContext, openJobs } from "@tome/kit/jobs";
 import { parseJson, stringifyJson } from "@tome/kit/json";
 
 const spec = {
@@ -34,6 +34,224 @@ async function setup() {
 	return { path, db, other };
 }
 
+const upgraded = {
+	...spec,
+	version: 2,
+	request: Type.Object({ name: Type.String() }),
+	progress: Type.String(),
+	input: Type.Object({ page: Type.Integer() }),
+	result: Type.Object({ text: Type.String() }),
+};
+
+it("uses the contract supplied at open even if the caller reuses its definition", async () => {
+	const { db } = await setup();
+	const request = Type.Refine(Type.String({ minLength: 3 }), (text) => text !== "reserved");
+	const definition = { ...spec, request: Type.Object({ label: request }) };
+	const queue = await openJobs(db, definition, { scope: "pages" });
+	Object.assign(request, { minLength: 1 });
+	await expect(queue.submit("short", { label: "x" })).rejects.toThrow();
+	await expect(queue.submit("blocked", { label: "reserved" })).rejects.toThrow();
+	await queue.submit("valid", { label: "draft" });
+	expect(await queue.list()).toMatchObject([{ id: "valid", request: { label: "draft" } }]);
+});
+
+it("pins both job versions and the field converters before the migration starts", async () => {
+	const { db } = await setup();
+	const previous = { ...spec };
+	const current = { ...spec, version: 2 };
+	const old = await openJobs(db, previous, { scope: "pages" });
+	const pages = Array.from({ length: 128 }, (_, index) => `page-${String(index).padStart(3, "0")}`);
+	await db.transaction(async (tx) => {
+		for (const id of pages) await old.submitIn(tx, id, id);
+	});
+	const queue = await openJobs(db, current, { scope: "pages" });
+	await expect(
+		queue.upgradeFrom(previous, {
+			request(text) {
+				if (text === pages.at(-1)) throw new Error("last page");
+				return text.toUpperCase();
+			},
+		}),
+	).rejects.toThrow("last page");
+	expect(await old.versions()).toEqual([{ version: 1, status: "queued", count: pages.length }]);
+	const convert = {
+		request(text: string) {
+			current.version = 3;
+			convert.request = () => "replaced";
+			return text.toUpperCase();
+		},
+	};
+	const changing = queue.upgradeFrom(previous, convert);
+	previous.request = Type.String({ minLength: 10 });
+	expect(await changing).toBe(pages.length);
+	expect(await queue.versions()).toEqual([{ version: 2, status: "queued", count: pages.length }]);
+	expect((await queue.list(pages.length)).map(({ request }) => request).sort()).toEqual(
+		pages.map((id) => id.toUpperCase()),
+	);
+});
+
+it("converts one job version with its saved results, progress and ordered input exactly once", async () => {
+	const { db, other } = await setup();
+	const from = await openJobs(db, spec, { scope: "reports" });
+	const isolated = await openJobs(db, spec, { scope: "other" });
+	await isolated.submit("draft", "untouched");
+	await from.submit("old", "paper");
+	await from.runNext(async (job) => {
+		await job.report(100);
+		return "printed";
+	});
+	await from.submit("draft", "contract");
+	await from.send("draft", "3");
+	await from.send("draft", "8");
+	const next = await openJobs(other, upgraded, { scope: "reports" });
+	expect(
+		await next.runNext(async () => {
+			throw new Error("missing adapter");
+		}),
+	).toBe(false);
+	expect(await next.versions()).toEqual([
+		{ version: 1, status: "completed", count: 1 },
+		{ version: 1, status: "queued", count: 1 },
+	]);
+	await expect(
+		next.upgradeFrom(spec, {
+			request: (name) => ({ name }),
+			progress: String,
+			result: (text) => ({ text }),
+			input: () => ({ page: 0.5 }),
+		}),
+	).rejects.toThrow();
+	await db.exec(
+		"CREATE TRIGGER stop_input BEFORE UPDATE ON tome_spine_job_input WHEN OLD.body='\"8\"' BEGIN SELECT RAISE(IGNORE); END;",
+	);
+	await expect(
+		next.upgradeFrom(spec, {
+			request: (name) => ({ name }),
+			progress: String,
+			result: (text) => ({ text }),
+			input: (value) => ({ page: Number(value) }),
+		}),
+	).rejects.toThrow(/input/);
+	await db.exec("DROP TRIGGER stop_input");
+	expect(await next.list()).toEqual([]);
+	expect(await from.list()).toHaveLength(2);
+	const count = await next.upgradeFrom(spec, {
+		request: (name) => ({ name }),
+		input: (value) => ({ page: Number(value) }),
+		result: (text) => ({ text }),
+		progress: (percent) => `${percent}%`,
+	});
+	expect(count).toBe(2);
+	expect(await next.upgradeFrom(spec)).toBe(0);
+	expect(await from.list()).toEqual([]);
+	expect(await next.get("old")).toMatchObject({
+		status: "completed",
+		progress: "100%",
+		result: { text: "printed" },
+		attempt: 1,
+	});
+	expect(await next.submit("old", { name: "paper" })).toBe(false);
+	await expect(from.send("draft", "1")).rejects.toThrow(/not accepting/);
+	expect(await isolated.get("draft")).toMatchObject({ request: "untouched" });
+	expect(
+		await next.runNext(async (job) => {
+			expect(job.request.name).toBe("contract");
+			expect(await job.receive()).toEqual({ page: 3 });
+			expect(await job.receive()).toEqual({ page: 8 });
+			return { text: "done" };
+		}),
+	).toBe(true);
+	expect(await next.versions()).toEqual([{ version: 2, status: "completed", count: 2 }]);
+});
+
+it("reads older job data unchanged and rejects incomplete writes or missing results during migration", async () => {
+	const { db, path } = await setup();
+	const old = await openJobs(db, spec, { scope: "records" });
+	await old.submit("old", "preserved");
+	await old.runNext(async () => "done");
+	await db.exec("DROP TABLE tome_job_contracts");
+	const read = await openNodeSqliteDatabase(path, { readOnly: true });
+	onTestFinished(() => read.close());
+	const history = await openJobs(read, spec, { scope: "records" });
+	expect(await history.get("old")).toMatchObject({ status: "completed", result: "done" });
+	const current = await openJobs(db, { ...spec, version: 2 }, { scope: "records" });
+	await db.exec("CREATE TRIGGER omit_contract BEFORE INSERT ON tome_job_contracts BEGIN SELECT RAISE(IGNORE); END;");
+	await expect(current.upgradeFrom(spec)).rejects.toThrow(/save job schema/);
+	await db.exec("DROP TRIGGER omit_contract; UPDATE tome_spine_jobs SET output=NULL WHERE scope='records'");
+	await expect(current.upgradeFrom(spec)).rejects.toThrow(/Missing job result/);
+	expect(await current.versions()).toEqual([{ version: 1, status: "completed", count: 1 }]);
+});
+
+it("protects queue schemas, live leases and unsent input during an upgrade", async () => {
+	const { db, other } = await setup();
+	const old = await openJobs(db, spec, { scope: "held" });
+	await old.submit("draft", "content");
+	await old.send("draft", "continue");
+	const current = await openJobs(other, { ...spec, version: 2 }, { scope: "held" });
+	await expect(openJobs(db, { ...spec, result: Type.Null() }, { scope: "held" })).rejects.toThrow(/schema/i);
+	await expect(current.upgradeFrom({ ...spec, name: "wrong" })).rejects.toThrow(/version/i);
+	await expect(current.upgradeFrom({ ...spec, version: 2 })).rejects.toThrow(/version/i);
+	await expect(current.upgradeFrom({ ...spec, input: Type.Number() })).rejects.toThrow(/schema/i);
+	await old.runNext(async (job) => {
+		await expect(current.upgradeFrom(spec)).rejects.toThrow(/running/);
+		return job.receive();
+	});
+	await db.exec(
+		"CREATE TRIGGER skip_change BEFORE UPDATE OF version ON tome_spine_jobs BEGIN SELECT RAISE(IGNORE); END;",
+	);
+	await expect(current.upgradeFrom(spec)).rejects.toThrow();
+	expect(await old.get("draft")).toMatchObject({ status: "completed", result: "continue" });
+	await db.exec("DROP TRIGGER skip_change");
+	expect(await current.upgradeFrom(spec)).toBe(1);
+});
+
+it("reuses the receiver action key across interruption, migration and retry while limiting automatic attempts", async () => {
+	const { db, other } = await setup();
+	const effects = new Set<string>();
+	const keys: string[] = [];
+	const run = async (worker: Awaited<ReturnType<typeof openJobs<typeof spec>>>) => {
+		const stop = new AbortController();
+		await expect(
+			worker.runNext(
+				async (job) => {
+					const key = await job.operationKey("upload");
+					expect(key).toMatch(/^[a-f0-9]{64}$/);
+					expect(await job.operationKey("second")).not.toBe(key);
+					await expect(job.operationKey("")).rejects.toThrow();
+					keys.push(key);
+					effects.add(key);
+					await job.report(job.attempt * 10);
+					stop.abort(new Error("offline"));
+					return "reply lost";
+				},
+				undefined,
+				stop.signal,
+			),
+		).rejects.toThrow("offline");
+	};
+	const original = await openJobs(db, spec, { scope: "a" });
+	await original.submit("one", "first");
+	await run(original);
+	const current = await openJobs(other, { ...spec, version: 2 }, { scope: "a", onInterrupt: { maxAttempts: 2 } });
+	await current.upgradeFrom(spec);
+	expect(await current.get("one")).toMatchObject({ status: "interrupted", progress: 10 });
+	await run(current);
+	expect(await current.runNext(async () => "unexpected")).toBe(false);
+	expect(await current.get("one")).toMatchObject({ status: "interrupted", attempt: 2, progress: 20 });
+	expect(keys).toHaveLength(2);
+	expect(effects.size).toBe(1);
+	const another = await openJobs(other, spec, { scope: "b", onInterrupt: "cancel" });
+	await another.submit("one", "first");
+	await another.send("one", "message");
+	await run(another);
+	await another.recover();
+	expect(await another.get("one")).toMatchObject({ status: "cancelled" });
+	expect(await another.retry("one")).toBe(false);
+	expect(await db.get("SELECT seq FROM tome_spine_job_input WHERE scope='b'")).toBeUndefined();
+	expect(effects.size).toBe(2);
+	await expect(openJobs(db, spec, { scope: "a", onInterrupt: { maxAttempts: 0 } })).rejects.toThrow();
+});
+
 async function holdWriter(db: SqliteDatabase) {
 	const hold = Promise.withResolvers<void>();
 	const acquired = Promise.withResolvers<void>();
@@ -56,6 +274,8 @@ it("reads saved jobs without a write connection and refuses to claim them", asyn
 	const reader = await openObservedSqliteDatabase(await openNodeSqliteDatabase(path, { readOnly: true }));
 	onTestFinished(() => reader.close());
 	const saved = await openJobs(reader, spec, { scope: "view" });
+	await expect(openJobs(reader, { ...spec, input: Type.Boolean() }, { scope: "view" })).rejects.toThrow(/schema/);
+	await expect(saved.upgradeFrom(spec)).rejects.toThrow(/read-only/);
 	expect(await saved.get("queued")).toEqual(await queue.get("queued"));
 	expect(await saved.list()).toEqual(await queue.list());
 	await expect(writer.transaction((tx) => saved.submitIn(tx, "another", "unexpected"))).rejects.toThrow(/read.only/i);
@@ -227,34 +447,50 @@ it("skips a finish callback still waiting for SQLite at shutdown", async () => {
 	expect(await queue.get("chapter")).toMatchObject({ status: "interrupted" });
 });
 
-it("holds interrupted jobs for review after process death and only restarts on explicit retry", async () => {
-	const { db, path } = await setup();
-	const queue = await openJobs(db, spec, { scope: "a", now: () => 1000000 });
-	await queue.submit("one", "first");
-	const child = fork(new URL("./fixtures/interrupted-job.mjs", import.meta.url), [path], { execArgv: [] });
-	const exited = once(child, "exit");
-	try {
-		await Promise.race([
-			once(child, "message"),
-			exited.then(() => {
-				throw new Error("Worker exited early");
-			}),
-		]);
-		child.kill("SIGKILL");
-		await exited;
-		const run = vi.fn(async () => "second");
-		expect(await queue.runNext(run)).toBe(false);
-		expect(run).not.toHaveBeenCalled();
-		expect(await queue.get("one")).toMatchObject({ status: "interrupted", progress: 50 });
-		expect(await queue.retry("one")).toBe(true);
-		await queue.runNext(run);
-		expect(run).toHaveBeenCalledOnce();
-		expect(await queue.get("one")).toMatchObject({ status: "completed", attempt: 2, result: "second" });
-	} finally {
-		if (child.exitCode === null && child.signalCode === null) child.kill();
-		await exited;
-	}
-});
+it.each([false, true])(
+	"keeps a single action identity across process death (automatic retry %s)",
+	async (automatic) => {
+		const { db, path } = await setup();
+		const queue = await openJobs(db, spec, {
+			scope: "a",
+			now: () => 1000000,
+			...(automatic && { onInterrupt: { maxAttempts: 2 } }),
+		});
+		await queue.submit("one", "first");
+		const child = fork(new URL("./fixtures/interrupted-job.mjs", import.meta.url), [path], { execArgv: [] });
+		const exited = once(child, "exit");
+		try {
+			const [saved] = await Promise.race([
+				once(child, "message"),
+				exited.then(() => {
+					throw new Error("Worker exited early");
+				}),
+			]);
+			child.kill("SIGKILL");
+			await exited;
+			if (typeof saved !== "string") throw new Error("Missing first action key");
+			const delivered = new Map([[saved, "second"]]);
+			const run = vi.fn(async (job: JobContext<typeof spec>) => {
+				const key = await job.operationKey("save");
+				if (!delivered.has(key)) delivered.set(key, "duplicate");
+				return delivered.get(key) ?? "missing";
+			});
+			if (!automatic) {
+				expect(await queue.runNext(run)).toBe(false);
+				expect(run).not.toHaveBeenCalled();
+				expect(await queue.get("one")).toMatchObject({ status: "interrupted", progress: 50 });
+				expect(await queue.retry("one")).toBe(true);
+			}
+			await queue.runNext(run);
+			expect(delivered.size).toBe(1);
+			expect(run).toHaveBeenCalledOnce();
+			expect(await queue.get("one")).toMatchObject({ status: "completed", attempt: 2, result: "second" });
+		} finally {
+			if (child.exitCode === null && child.signalCode === null) child.kill();
+			await exited;
+		}
+	},
+);
 
 it("fences a late completion even when another worker has already retried the same ID", async () => {
 	const { db, other } = await setup();
@@ -520,6 +756,36 @@ it("does not acknowledge a suppressed mailbox write or consume a retained input 
 	expect(await q.get("sample")).toMatchObject({ status: "completed", result: "second" });
 });
 
+it("gives one expiry sweep one timestamp and clears mail only for cancelled jobs", async () => {
+	const { db } = await setup();
+	let tick = 0;
+	const q = await openJobs(db, spec, { scope: "batch", onInterrupt: "cancel", now: () => ++tick });
+	const other = await openJobs(db, spec, { scope: "other" });
+	for (const id of ["x", "y", "held", "next"]) {
+		await q.submit(id, id);
+		await q.send(id, "go");
+	}
+	await other.submit("x", "x");
+	await other.send("x", "go");
+	await db.exec(`UPDATE tome_spine_jobs SET status='running', expires=0,owner='offline' WHERE scope='batch' AND id<>'next';
+CREATE TRIGGER hold_cancel BEFORE UPDATE ON tome_spine_jobs
+ WHEN NEW.id='held' AND NEW.status='cancelled' BEGIN SELECT RAISE(IGNORE); END;`);
+	expect(await q.recover()).toBe(3);
+	expect(await db.all("SELECT scope,id FROM tome_spine_job_input ORDER BY scope,id")).toMatchObject([
+		{ scope: "batch", id: "held" },
+		{ scope: "batch", id: "next" },
+		{ scope: "other", id: "x" },
+	]);
+	expect(
+		await db.get("SELECT COUNT(*) n,COUNT(DISTINCT updated) stamps FROM tome_spine_jobs WHERE status='cancelled'"),
+	).toMatchObject({ n: 2, stamps: 1 });
+	expect(await q.get("held")).toMatchObject({ status: "interrupted" });
+	await db.exec("DROP TRIGGER hold_cancel");
+	await q.recover();
+	expect(await q.get("held")).toMatchObject({ status: "cancelled" });
+	expect(await db.get("SELECT count(*) n FROM tome_spine_job_input")).toMatchObject({ n: 2 });
+});
+
 it("retains cancellation control over a retry that outlives an earlier attempt", async () => {
 	const { db } = await setup();
 	let clock = 0;
@@ -556,16 +822,14 @@ it("retains cancellation control over a retry that outlives an earlier attempt",
 
 it("propagates an error scheduling idle polling", async () => {
 	const { db } = await setup();
-	const q = await openJobs(db, spec, { scope: "timer", pollMs: 48932 });
-	const schedule = globalThis.setTimeout;
-	const spy = vi.spyOn(globalThis, "setTimeout").mockImplementation((...args) => {
-		if (args[1] === 48932) throw Error("timers disabled");
-		return Reflect.apply(schedule, globalThis, args);
+	const q = await openJobs(db, spec, { scope: "timer" });
+	const signal = AbortSignal.timeout(1000);
+	const error = new Error("timers disabled");
+	const spy = vi.spyOn(globalThis, "setTimeout").mockImplementation(() => {
+		throw error;
 	});
 	try {
-		await expect(
-			q.serve({ signal: AbortSignal.timeout(1000), run: async () => "done", onError: vi.fn() }),
-		).rejects.toThrow("timers disabled");
+		await expect(q.serve({ signal, run: async () => "done", onError: vi.fn() })).rejects.toBe(error);
 	} finally {
 		spy.mockRestore();
 	}
@@ -629,4 +893,16 @@ it("keeps a pending job, its input and its completion across JSONL restarts", as
 	expect(await reader.queue.get("render")).toMatchObject({ status: "completed", result: "draft ready" });
 	expect(await reader.queue.submit("render", "draft")).toBe(false);
 	expect(await reader.queue.runNext(async () => "again")).toBe(false);
+	const latest = { ...spec, version: 2, result: Type.Object({ text: Type.String() }) };
+	const options = { scope: "jobs" };
+	const next = await openJobs(reader.db, latest, options);
+	expect(await next.upgradeFrom(spec, { result: (text) => ({ text }) })).toBe(1);
+	await reader.db.close();
+	const reopened = await open();
+	expect(await reopened.queue.get("render")).toBeUndefined();
+	expect(await (await openJobs(reopened.db, latest, options)).get("render")).toMatchObject({
+		status: "completed",
+		result: { text: "draft ready" },
+	});
+	await expect(openJobs(reopened.db, { ...spec, version: 2 }, options)).rejects.toThrow(/schema/i);
 });

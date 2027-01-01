@@ -115,7 +115,11 @@ export function forwardObject<C extends ObjectContract, Principal>(
 					const prev = frames.previous(slot);
 					try {
 						const response = await link.call(
-							{ op: "read", key: handle, ...(prev && { after: prev.token, textEdits: true }) },
+							{
+								op: "read",
+								key: handle,
+								...(prev && { after: prev.token, textEdits: true, compactEdits: true }),
+							},
 							stop,
 						);
 						stop.throwIfAborted();

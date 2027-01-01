@@ -22,7 +22,9 @@ async function folder(path: string) {
 	return realpath(path);
 }
 
-type Selection = Exclude<RestoreRequest | RemoteRestoreRequest, { action: "list" }>;
+type Selection =
+	| (Exclude<RestoreRequest, { action: "list" }> & { keyFile: string })
+	| Exclude<RemoteRestoreRequest, { action: "list" }>;
 function history(revisions: number[]) {
 	if (!revisions.length)
 		throw new Error("No saved revisions in this folder. Choose the folder containing tome-recovery.");
@@ -47,7 +49,7 @@ async function prepare(db: TomeDb, request: RestoreRequest | RemoteRestoreReques
 	const root = await folder(request.directory);
 	if (request.action === "list") return history(await listReplicaRevisions(join(root, replicaFolder)));
 	const keyFile = await credentialFile(request.keyDirectory, root);
-	return recover(db, request, signal, root, readMasterKey(keyFile));
+	return recover(db, { ...request, keyFile }, signal, root, readMasterKey(keyFile));
 }
 
 async function credentialFile(path: string, root: string) {
@@ -99,10 +101,15 @@ async function recover(db: TomeDb, request: Selection, signal: AbortSignal, root
 		...(await db.listAgents(true)).map((agent) => agent.workspaceDir),
 	];
 	const protectedPaths = Array.from(new Set(paths), (path) => resolveCanonicalPath(path));
-	const settings =
-		"credentials" in request ? request.credentials : { mode: "original", keyDirectory: request.keyDirectory };
-	const file = "keyDirectory" in settings ? await credentialFile(settings.keyDirectory, root) : null;
-	const credentials = file ? { file, key: readMasterKey(file) } : null;
+	let credentials = null;
+	if ("credentials" in request) {
+		if (request.credentials.mode === "original") {
+			const file = await credentialFile(request.credentials.keyDirectory, root);
+			credentials = { file, key: readMasterKey(file), reset: false };
+		}
+	} else {
+		credentials = { file: request.keyFile, key, reset: !!request.resetSignIns };
+	}
 	await installRevision({
 		folder: root,
 		key,

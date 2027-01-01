@@ -40,7 +40,7 @@ const groupLabels = {
 	connections: ["Connected apps and agents", Globe02Icon],
 	history: ["Chat history", Search01Icon],
 	manuals: ["tome guides", Search01Icon],
-	documents: ["Live documents", Folder01Icon],
+	documents: ["Documents and boards", Folder01Icon],
 	widgets: ["Interactive widgets", Plug01Icon],
 	models: ["Specialist models", RoboticIcon],
 	skills: ["Skill tools", Plug01Icon],

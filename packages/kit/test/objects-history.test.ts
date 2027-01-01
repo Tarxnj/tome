@@ -80,7 +80,10 @@ it("records additions and renames and derives both directions of the old contrac
 	expectTypeOf<NonNullable<Rename["methods"]>>().toEqualTypeOf<{ rename?: "save" | "count" }>();
 	expectTypeOf<NonNullable<Rename["fields"]>>().toEqualTypeOf<{ heading?: "name" }>();
 	const original = objectHistory(previous);
+	const review = original.review(current, { rename: aliases });
+	expect(review.required).toEqual([]);
 	const history = original.next(current, { rename: aliases });
+	expect(history.revisions).toEqual([review.revision]);
 	expect(original.revisions).toEqual([]);
 	expect(history.revisions).toHaveLength(1);
 	expect(history.revisions[0]).toMatchObject({ from: 1, to: 2 });
@@ -147,7 +150,20 @@ it("requires explicit conversions for incompatible edits and composes them with 
 		fields: { name: { value: result } },
 	});
 	const history = objectHistory(previous).next(current, { rename: aliases });
-	expect(() => history.next(latest)).toThrow(/key/);
+	const review = history.review(latest);
+	expect(review.required).toEqual([
+		{ group: "key" },
+		{ group: "view" },
+		{ group: "methods", name: "save" },
+		{ group: "fields", name: "name" },
+	]);
+	expect(Object.isFrozen(review.required)).toBe(true);
+	expect(history.revisions).toHaveLength(1);
+	expect(history.review(latest, { key: (id) => ({ id }), member: () => undefined }).required).toEqual([
+		{ group: "view" },
+		{ group: "methods", name: "save" },
+	]);
+	expect(() => history.next(latest)).toThrow(/key.*view.*methods\.save.*fields\.name/);
 	const all = history.next(latest, {
 		key: (id) => ({ id }),
 		view: (name) => ({ name, locked: false, revision: 0 }),
@@ -228,6 +244,43 @@ it("rejects ambiguous names, incompatible schemas and the wrong service before a
 		history.serve({ ...incompatible, contract: { ...current, key: Type.String({ minLength: 1 }) } }),
 	).toThrow(/contract/);
 	expect(() => history.serve(history.serve(service()))).toThrow(/version/);
+});
+
+it("asks for a view conversion when projecting new fields could break older object constraints", async () => {
+	const properties = { title: Type.Optional(text) };
+	const original = defineObject({
+		name: "card",
+		key: text,
+		version: 1,
+		methods: {},
+		view: Type.Object(properties, { minProperties: 1 }),
+	});
+	const expanded = defineObject({
+		...original,
+		version: 2,
+		view: Type.Object({ ...properties, other: Type.Optional(text) }, { minProperties: 1 }),
+	});
+	const books = objectHistory(original);
+	expect(books.review(expanded).required).toEqual([{ group: "view" }]);
+	expect(() => books.next(expanded)).toThrow(/view/);
+	const convert = {
+		view: ({ title, other }: { title?: string; other?: string }) => ({ title: title ?? other ?? "" }),
+	};
+	expect(books.review(expanded, convert).required).toEqual([]);
+	const cards = provideObject<typeof expanded, string>(expanded, {
+		allow: () => true,
+		open: () => ({ read: () => ({ other: "Weekend" }), methods: {} }),
+	});
+	const host = new ObjectHost([books.next(expanded, convert).serve(cards)]);
+	const client = objectLink(host, "owner");
+	try {
+		const old = await openObject(client, original, "one");
+		expect(old.getSnapshot()).toEqual({ status: "ready", value: { title: "Weekend" } });
+	} finally {
+		client.close();
+		await host.close();
+	}
+	expect(books.review({ ...original, version: 2 }).required).toEqual([]);
 });
 
 it("records changed view constraints and when an optional property becomes guaranteed", () => {

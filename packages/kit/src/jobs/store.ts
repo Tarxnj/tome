@@ -1,6 +1,9 @@
 import type { SqliteDatabase, SqliteExecutor } from "../sqlite/database.ts";
 import { randomUUID } from "../platform.ts";
 
+import { checkJobContract } from "./versions.ts";
+import type { JobContract, JobOptions } from "./index.ts";
+
 export type JobStatus = "queued" | "running" | "completed" | "failed" | "cancelled" | "interrupted";
 export interface JobRow {
 	id: string;
@@ -23,10 +26,16 @@ interface Settings {
 	concurrency: number;
 	leaseMs: number;
 	now(): number;
+	onInterrupt: NonNullable<JobOptions["onInterrupt"]>;
 }
 
-export async function prepareJobs(db: SqliteDatabase) {
+export async function prepareJobs(db: SqliteDatabase, scope: string, contract: JobContract) {
 	await db.transaction(async (tx) => {
+		await tx.exec(`CREATE TABLE IF NOT EXISTS tome_job_contracts (
+  scope TEXT NOT NULL, queue TEXT NOT NULL, version INTEGER NOT NULL, definition TEXT NOT NULL,
+  PRIMARY KEY(scope,queue,version)
+ ) STRICT`);
+		await checkJobContract(tx, scope, contract);
 		await tx.exec(`CREATE TABLE IF NOT EXISTS tome_spine_jobs (
   scope TEXT NOT NULL, queue TEXT NOT NULL, version INTEGER NOT NULL, id TEXT NOT NULL,
   request TEXT NOT NULL,status TEXT NOT NULL,attempt INTEGER NOT NULL DEFAULT 0,owner TEXT,expires INTEGER,
@@ -60,13 +69,41 @@ export function jobStore(db: SqliteDatabase, options: Settings) {
 	}
 	const clear = (tx: SqliteExecutor, id: string) =>
 		tx.run(`DELETE FROM tome_spine_job_input WHERE ${scopeKey} AND id=?`, ...scope, id);
-	const expire = (tx: SqliteExecutor) =>
-		tx.runCounted(
+	const expire = async (tx: SqliteExecutor) => {
+		const time = now();
+		const expired = await tx.runCounted(
 			`UPDATE tome_spine_jobs SET status='interrupted',updated=?,owner=NULL,expires=NULL WHERE ${scopeKey} AND status='running' AND expires<=?`,
-			now(),
+			time,
 			...scope,
-			now(),
+			time,
 		);
+		const policy = options.onInterrupt;
+		const where = `${scopeKey} AND version=? AND status='interrupted'`;
+		if (policy === "cancel") {
+			const cancelled = await tx.runCounted(
+				`UPDATE tome_spine_jobs SET status='cancelled',updated=? WHERE ${where}`,
+				time,
+				...version,
+			);
+			if (cancelled)
+				await tx.run(
+					`DELETE FROM tome_spine_job_input WHERE ${scopeKey} AND id IN (
+					SELECT id FROM tome_spine_jobs WHERE ${scopeKey} AND version=? AND status='cancelled' AND updated=?
+				)`,
+					...scope,
+					...version,
+					time,
+				);
+		} else if (policy !== "review") {
+			await tx.run(
+				`UPDATE tome_spine_jobs SET status='queued',progress=NULL,updated=? WHERE ${where} AND attempt<?`,
+				time,
+				...version,
+				policy.maxAttempts,
+			);
+		}
+		return expired;
+	};
 	return {
 		get: (id: string) => db.get<JobRow>(`SELECT * FROM tome_spine_jobs WHERE ${key}`, ...find(id)),
 		list: (limit: number) =>

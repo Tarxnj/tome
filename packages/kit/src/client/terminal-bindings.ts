@@ -4,7 +4,10 @@ import { ListenerSet, notifyObserver } from "../state/observer.ts";
 import { immutable } from "../json-tree.ts";
 import type { TerminalApplication, TerminalScreen, TerminalSize } from "./terminal-runner.ts";
 
-export type TerminalRead = <T>(source: ReadableState<T>) => T;
+export type TerminalSource<T> = ReadableState<T> | { snapshot(): T; subscribe(listener: () => void): () => void };
+export type TerminalRead = <T>(source: TerminalSource<T>) => T;
+
+type ScreenWatch = { readers: Set<symbol | undefined>; release?: () => void };
 
 // A command can poll its signal only after both sources stop. Node 24 can then pick
 // the first signal in an AbortSignal.any list instead of the one that stopped first.
@@ -35,7 +38,7 @@ export class TerminalScope {
 	readonly #lifetime = new AbortController();
 	readonly #listeners = new ListenerSet();
 	readonly #cleanup = new Set<() => void>();
-	readonly #sources = new Set<ReadableState<unknown>>();
+	readonly #sources = new Map<TerminalSource<unknown>, ScreenWatch>();
 
 	constructor(options: { signal?: AbortSignal } = {}) {
 		if (options.signal?.aborted) this.close();
@@ -71,20 +74,31 @@ export class TerminalScope {
 		return this.own(subscribe(this.#invalidate));
 	}
 
-	/** Subscribe before reading. Repeated reads share one watch until the scope closes. */
-	read<T>(source: ReadableState<T>): T {
+	/** A direct read holds a subscription until the scope closes. */
+	read<T>(source: TerminalSource<T>): T {
+		return this.#read(source);
+	}
+
+	#read<T>(source: TerminalSource<T>, screen?: symbol): T {
 		this.signal.throwIfAborted();
-		if (!this.#sources.has(source)) {
-			this.#sources.add(source);
+		const current = this.#sources.get(source);
+		if (current) current.readers.add(screen);
+		else {
+			const watch: ScreenWatch = { readers: new Set([screen]) };
+			this.#sources.set(source, watch);
+			const refresh = () => {
+				if (this.#sources.get(source) === watch) this.#invalidate();
+			};
 			try {
-				this.listen((invalidate) => source.subscribe(invalidate, invalidate));
+				watch.release = this.own(source.subscribe(refresh, refresh));
 				this.signal.throwIfAborted();
+				if (this.#sources.get(source) !== watch) notifyObserver(watch.release);
 			} catch (error) {
-				this.#sources.delete(source);
+				if (this.#sources.get(source) === watch) this.#sources.delete(source);
 				throw error;
 			}
 		}
-		return source.getSnapshot();
+		return "getSnapshot" in source ? source.getSnapshot() : source.snapshot();
 	}
 
 	subscribe(listener: () => void): () => void {
@@ -109,12 +123,28 @@ export class TerminalScope {
 		submit: TerminalApplication["submit"],
 	): TerminalApplication & { close(): void } {
 		this.signal.throwIfAborted();
+		const screen = Symbol();
+		// A subscription can redraw synchronously, so only the newest render owns the visible sources.
+		let visible: Set<TerminalSource<unknown>>;
 		return {
 			signal: this.signal,
 			read: async (signal, size = { columns: 80, rows: 24 }) => {
 				this.signal.throwIfAborted();
 				signal.throwIfAborted();
-				return render((source) => this.read(source), size);
+				const frame = new Set<TerminalSource<unknown>>();
+				visible = frame;
+				try {
+					return render((source) => {
+						frame.add(source);
+						return this.#read(source, screen);
+					}, size);
+				} finally {
+					for (const [source, watch] of this.#sources) {
+						if (visible.has(source) || !watch.readers.delete(screen) || watch.readers.size) continue;
+						this.#sources.delete(source);
+						if (watch.release) notifyObserver(watch.release);
+					}
+				}
 			},
 			subscribe: (listener) => this.subscribe(listener),
 			submit: (line, signal) => runBound(this.signal, signal, (request) => submit(line, request)),

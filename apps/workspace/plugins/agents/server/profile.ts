@@ -18,6 +18,10 @@ export function bindProfile(project: Agent, profile: Agent | undefined): Agent {
 	return {
 		...project,
 		profileId: profile.id,
+		...((profile.instructionFiles === "off" ||
+			(profile.instructionFiles === "root" && project.instructionFiles !== "off")) && {
+			instructionFiles: profile.instructionFiles,
+		}),
 		...(name && { profileName: name }),
 		instructions: [...new Set(instructions)].join("\n\n"),
 		roleDescription: [role, project.roleDescription].filter(Boolean).join("\n"),

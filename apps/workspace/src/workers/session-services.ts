@@ -1,5 +1,6 @@
 import type { Management, ManagementCall } from "../../plugins/extension-manager/server/management-tools.js";
-import type { OpenPreview } from "../../plugins/preview/server/output-watcher.js";
+import type { PreviewHost } from "../../plugins/preview/server/output-watcher.js";
+import type { RequestPort } from "../../plugins/execution/server/agent-ports.js";
 import type { RequestWidget, WidgetCall } from "../../plugins/attachments/server/widget-actions.js";
 import type { CredentialStore } from "@tome/ai";
 import type { ComputerManager } from "../../plugins/computer/server/browser-sessions.js";
@@ -30,7 +31,9 @@ type BrowserCall = {
 export type HostCall =
 	| { method: "management"; call: ManagementCall }
 	| { method: "canManage"; channel: string; conversation: number }
+	| { method: "settlePreview"; path: string; since: number }
 	| { method: "preview"; channelId: string; entry: string }
+	| { method: "port"; request: Parameters<RequestPort>[0] }
 	| { method: "widget"; request: WidgetCall }
 	| { method: "app"; request: ConnectedCall }
 	| { method: "renew"; provider: string }
@@ -41,6 +44,8 @@ type HostResults = {
 	management: string;
 	canManage: boolean;
 	preview: string;
+	settlePreview: Awaited<ReturnType<PreviewHost["settleWrite"]>>;
+	port: string;
 	widget: string;
 	renew: Awaited<ReturnType<RenewAccount>>;
 	app: Awaited<ReturnType<ConnectedApps["invoke"]>>;
@@ -78,12 +83,14 @@ export async function runHostCall(
 		computer,
 		apps,
 		renew,
-		openPreview,
+		preview,
+		requestPort,
 		requestWidget,
 		management,
 	}: {
 		management?: Management;
-		openPreview?: OpenPreview;
+		preview?: PreviewHost;
+		requestPort?: RequestPort;
 		requestWidget?: RequestWidget;
 		computer: ToolComputer;
 		apps: ConnectedApps;
@@ -96,12 +103,17 @@ export async function runHostCall(
 	switch (call.method) {
 		case "management":
 			if (!management) throw new Error("Work on this device is unavailable.");
-			return management.invoke(call.call);
+			return management.invoke(call.call, signal);
 		case "canManage":
 			return management?.allowed(call.channel, call.conversation) ?? false;
+		case "settlePreview":
+			return preview?.settleWrite(call.path, call.since);
 		case "preview":
-			if (!openPreview) throw new Error("Live preview is disabled.");
-			return openPreview(call.channelId, call.entry);
+			if (!preview) throw new Error("Live preview is disabled.");
+			return preview.open(call.channelId, call.entry);
+		case "port":
+			if (!requestPort) throw new Error("SSH forwarding is disabled.");
+			return requestPort(call.request, signal);
 		case "widget":
 			if (!requestWidget) throw new Error("Widget actions are disabled.");
 			return requestWidget(call.request, signal);

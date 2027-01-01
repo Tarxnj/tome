@@ -1,9 +1,12 @@
+import { chatPackage } from "../../extension-manager/server/chat-package.js";
 import { accessibleApp, reviewAppSuggestion } from "../../connections/server/app-access.js";
 import type { ApprovalPolicy } from "./approval-extension.js";
 import { requireWork } from "../../execution/server/machine-work.js";
 import { isRemote, remotePath } from "../../execution/server/remote-workspace.js";
 import type { LiveRunBuffer } from "../../chat/server/live-reply.js";
 import {
+	approvalDigest,
+	machineScope,
 	fileApprovalField,
 	approvalScope,
 	matchesApprovalRule,
@@ -22,6 +25,8 @@ import {
 } from "@tome/agent";
 import {
 	isManagementTool,
+	PluginRequestSchema,
+	readSchema,
 	APP_SIGN_IN_SCOPE,
 	GOOGLE_CONFIRMATION_SCOPE,
 	POLICY_CONFIRMATION_SCOPE,
@@ -169,12 +174,6 @@ export async function evaluateBeforeTool(
 			};
 		rewrittenArgs = { ...rawArgs, peer: peer.id };
 	}
-	const effectiveArgs = rewrittenArgs ?? rawArgs;
-	const allowDecision: BeforeToolDecision = rewrittenArgs
-		? { kind: "allow", arguments: rewrittenArgs }
-		: { kind: "allow" };
-	const subject = toolDetailSummary(call.name, effectiveArgs) || call.name;
-
 	if (ctx.readOnly && !READ_ONLY_TOOLS.has(call.name)) {
 		return {
 			kind: "block",
@@ -183,6 +182,7 @@ export async function evaluateBeforeTool(
 		};
 	}
 
+	let plugin: ReturnType<typeof chatPackage> | undefined;
 	let previousName: string | undefined;
 	if (call.name.startsWith("mcp__")) {
 		if (agent) previousName = host.mcp.allowedMcpTools(agent, await host.db.listMcpServersRaw()).get(call.name);
@@ -197,10 +197,27 @@ export async function evaluateBeforeTool(
 		// The conversation grant is checked on the host at execution. It never belongs to a profile or nested task.
 		if (!agent || call.parent || ctx.startedBy !== "user" || ctx.depth || machine || ctx.readOnly)
 			return { kind: "block", reason: "Work on this device requires a direct owner request.", isError: true };
+		if (call.name === "manage_plugin" && typeof rawArgs.plugin === "object") {
+			try {
+				plugin = chatPackage(readSchema(PluginRequestSchema, rawArgs), workspaceDir, host.db);
+				rewrittenArgs = { action: "install", plugin };
+			} catch (error) {
+				return {
+					kind: "block",
+					reason: error instanceof Error ? error.message : "Choose a pinned package.",
+					isError: true,
+				};
+			}
+		}
 	} else if (agent && !agent.enabledTools.includes(call.name)) {
 		return { kind: "block", reason: `Tool "${call.name}" is turned off for ${agent.name}.`, isError: true };
 	}
 
+	const effectiveArgs = rewrittenArgs ?? rawArgs;
+	const allowDecision: BeforeToolDecision = rewrittenArgs
+		? { kind: "allow", arguments: rewrittenArgs }
+		: { kind: "allow" };
+	const subject = toolDetailSummary(call.name, effectiveArgs) || call.name;
 	const currentBrowserUrl =
 		call.name.startsWith("computer_") && ctx.agentId
 			? (await host.computer.getStatus(ctx.agentId, localWorkspaceDir)).currentUrl
@@ -208,10 +225,9 @@ export async function evaluateBeforeTool(
 	const location = agent?.projectMachine;
 	const localScope = approvalScope(call.name, effectiveArgs, workspaceDir, currentBrowserUrl);
 	const browserInput = BROWSER_INPUT_TOOLS.has(call.name);
-	const hash = (args: unknown) => sha256Hex(JSON.stringify(location ? [location, workspaceDir, args] : args));
-	const remoteScope = (digest: string) => `remote:${location}:${call.name}:sha256:${digest}`;
+	const hash = (args: unknown) => approvalDigest(location, workspaceDir, args);
 	const argsHash = hash(browserInput ? [localScope, effectiveArgs] : effectiveArgs);
-	const scope = location ? remoteScope(argsHash) : localScope;
+	const scope = location ? machineScope(location, call.name, argsHash) : localScope;
 
 	// A nested call must stop its script on refusal. The direct chat path can display the decision itself.
 	const refused = (reason: string) => ({ kind: "block" as const, reason, isError: !!call.parent });
@@ -230,7 +246,7 @@ export async function evaluateBeforeTool(
 	// Old scopes may restrict access but cannot approve a new site or workspace.
 	const previousScopes =
 		location && (delegated || browserInput || peer)
-			? [remoteScope(hash(rawArgs))]
+			? [machineScope(location, call.name, hash(rawArgs))]
 			: peer
 				? peerAliases(peer)
 				: delegated
@@ -317,6 +333,28 @@ export async function evaluateBeforeTool(
 			return ask(why, APP_SIGN_IN_SCOPE);
 		}
 	}
+	if (plugin) {
+		const origin =
+			plugin.kind === "git" ? `${plugin.repository} at ${plugin.commit}` : `${plugin.name}@${plugin.version}`;
+		return ask(
+			`Install and run ${origin.replace(/\p{C}/gu, " ")}${plugin.plugin ? ` (${plugin.plugin})` : ""} and its required plugins on this computer?`,
+			POLICY_CONFIRMATION_SCOPE,
+		);
+	}
+	if (call.name === "manage_archive" && effectiveArgs.action === "remove") {
+		const title = effectiveArgs.title;
+		if (typeof title !== "string" || !title.trim() || title.length > 320)
+			return refused("Include the title from the archive.");
+		return ask(
+			`Delete the archived chat “${title.replace(/\s+/g, " ")}” and close its terminals? This cannot be undone in the app.`,
+			POLICY_CONFIRMATION_SCOPE,
+		);
+	}
+	if (call.name === "remote_port" && effectiveArgs.action !== "list")
+		return ask(
+			`Allow this chat to ${effectiveArgs.action === "open" ? "open" : "close"} a private forward for port ${effectiveArgs.port}?`,
+			POLICY_CONFIRMATION_SCOPE,
+		);
 	if (requiresManagedConfirmation(host.db.policy, call.name))
 		return ask("Your administrator requires confirmation for this action.", POLICY_CONFIRMATION_SCOPE);
 	if (policy?.kind === "ask") return ask(policy.reason, POLICY_CONFIRMATION_SCOPE);

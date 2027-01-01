@@ -92,7 +92,7 @@ export default {
 	"Host plugins": "호스트 플러그인",
 	"Leave blank for local Ollama / LM Studio": "로컬 Ollama / LM Studio는 비워 두세요",
 	"Interactive widgets": "대화형 위젯",
-	"Live documents": "실시간 문서",
+	"Documents and boards": "문서 및 보드",
 	"Loading appearance…": "화면 설정 불러오는 중…",
 	"Loading result…": "결과 불러오는 중…",
 	"Loading tools…": "도구 불러오는 중…",

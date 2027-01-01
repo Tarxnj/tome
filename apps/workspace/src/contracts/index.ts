@@ -24,6 +24,7 @@ export * from "../../plugins/devices/contract.js";
 export * from "../../plugins/sharing/contract.js";
 export * from "../../plugins/notes/contract.js";
 export * from "../../plugins/notes/document-contract.js";
+export * from "../../plugins/notes/board-contract.js";
 export * from "../../plugins/execution/contract.js";
 export * from "../../plugins/installation/contract.js";
 export * from "../../plugins/git/contract.js";

@@ -6,11 +6,14 @@ import { compressAsset } from "@tome/kit/compression";
 import { resolve } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, normalizePath } from "vite";
+import { buildPhoneWorker } from "./phone-worker-build.js";
 
 // Keep HTML entries under Vite's canonical root even when Windows uses a short installation path.
 const root = realpathSync.native(import.meta.dirname);
 const serverPort = process.env.TOME_PORT ?? "4188";
+const pages = { main: resolve(root, "index.html"), guest: resolve(root, "guest.html") };
+let ownerModules = new Set<string>();
 
 export default defineConfig({
 	root,
@@ -36,7 +39,12 @@ export default defineConfig({
 					target: "es2022",
 				});
 				const integrity: Record<string, string> = {};
-				for (const name of ["offline.html", "offline.css", "offline.js", "tome-icon.png"]) {
+				const html = readFileSync(resolve(dir, "index.html"), "utf8");
+				const names = new Set(["offline.html", "offline.css", "offline.js", "tome-icon.png"]);
+				for (const [, asset] of html.matchAll(/(?:src|href)="\/(assets\/[\w.-]+-[\w-]{8,}\.(?:css|js|woff2?))"/g)) {
+					if (asset) names.add(asset);
+				}
+				for (const name of names) {
 					const digest = createHash("sha256")
 						.update(readFileSync(resolve(dir, name)))
 						.digest("base64");
@@ -45,20 +53,9 @@ export default defineConfig({
 				const worker = resolve(dir, "phone-worker.js");
 				// Notification images can bypass the shell cache and hold up delivery on a slow network.
 				const icon = readFileSync(resolve(dir, "tome-icon.png"), "base64");
-				const body = readFileSync(worker, "utf8")
-					.replace("const shellIntegrity = {};", `const shellIntegrity = ${JSON.stringify(integrity)};`)
-					.replace(
-						'const notificationIcon = "/tome-icon.png";',
-						`const notificationIcon = "data:image/png;base64,${icon}";`,
-					);
-				// A worker-only upgrade must not overwrite the previous worker's offline cache while installing.
-				const hash = createHash("sha256").update(body);
 				writeFileSync(
 					worker,
-					body.replace(
-						'const shellRevision = "development";',
-						`const shellRevision = "${hash.digest("hex").slice(0, 20)}";`,
-					),
+					buildPhoneWorker(readFileSync(worker, "utf8"), integrity, `data:image/png;base64,${icon}`),
 				);
 			},
 		},
@@ -68,6 +65,18 @@ export default defineConfig({
 			name: "lazy-renderer-assets",
 			apply: "build",
 			enforce: "pre",
+			buildEnd() {
+				// Keep shared workspace code together without preloading it on the invitation page.
+				const initial = (entry: string) => {
+					const ids = new Set([normalizePath(entry)]);
+					for (const id of ids) {
+						for (const child of this.getModuleInfo(id)?.importedIds ?? []) ids.add(child);
+					}
+					return ids;
+				};
+				ownerModules = initial(pages.main);
+				for (const id of initial(pages.guest)) ownerModules.delete(id);
+			},
 			async transform(code, id) {
 				// Cache the parser and C++ preprocessor separately without splitting the app shell.
 				if (id.endsWith("/parse5/dist/index.js") || id.endsWith("/@shikijs/langs/dist/cpp-macro.mjs")) {
@@ -130,7 +139,20 @@ export default defineConfig({
 		outDir: "dist",
 		reportCompressedSize: false,
 		rolldownOptions: {
-			input: { main: resolve(root, "index.html"), guest: resolve(root, "guest.html") },
+			input: pages,
+			output: {
+				codeSplitting: {
+					groups: [
+						{
+							name: "workspace",
+							test: (id) => ownerModules.has(id),
+							tags: ["$initial"],
+							minShareCount: 2,
+							includeDependenciesRecursively: false,
+						},
+					],
+				},
+			},
 		},
 		emptyOutDir: true,
 		sourcemap: false,

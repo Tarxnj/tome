@@ -4,16 +4,30 @@
 
 Source: [`packages/kit/src/state/delta.ts`](../../../../../packages/kit/src/state/delta.ts).
 
+## Symbol `CompactJsonEdit`
+
+Kind: type.
+
+[Source declaration](../../../../../packages/kit/src/state/delta.ts#L6).
+
+```ts
+export type CompactJsonEdit = JsonEdit | ["order", Path, number, number[]];
+```
+
+Referenced declarations: [`JsonEdit`](delta.md#symbol-jsonedit), [`Path`](delta.md#symbol-path).
+
 ## Symbol `JsonDiffOptions`
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/state/delta.ts#L7).
+[Source declaration](../../../../../packages/kit/src/state/delta.ts#L8).
 
 ```ts
 export interface JsonDiffOptions {
 	/** Send string replacements as splices when both endpoints support UTF-16 offsets. */
 	text?: boolean;
+	/** Both endpoints accept permutations and reuse of a previous path prefix. */
+	compact?: boolean;
 }
 ```
 
@@ -23,7 +37,8 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `text` | [Source](../../../../../packages/kit/src/state/delta.ts#L9) |
+| `text` | [Source](../../../../../packages/kit/src/state/delta.ts#L10) |
+| `compact` | [Source](../../../../../packages/kit/src/state/delta.ts#L12) |
 
 ## Symbol `JsonEdit`
 
@@ -45,7 +60,7 @@ Referenced declarations: [`JsonValue`](../json.md#symbol-jsonvalue), [`Path`](de
 
 Kind: type.
 
-[Source declaration](../../../../../packages/kit/src/state/delta.ts#L127).
+[Source declaration](../../../../../packages/kit/src/state/delta.ts#L183).
 
 ```ts
 export type JsonSnapshot = Exclude<JsonValue, object> | readonly JsonSnapshot[] | {
@@ -69,7 +84,7 @@ type Path = (string | number)[];
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/state/delta.ts#L160).
+[Source declaration](../../../../../packages/kit/src/state/delta.ts#L247).
 
 ```ts
 export declare function applyDelta(base: unknown, edits: unknown): JsonValue;
@@ -85,19 +100,23 @@ Referenced declarations: [`JsonSnapshot`](delta.md#symbol-jsonsnapshot), [`JsonV
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/state/delta.ts#L78).
+[Source declaration](../../../../../packages/kit/src/state/delta.ts#L126).
 
 ```ts
-export declare function diffJson(before: unknown, after: unknown, options?: JsonDiffOptions): JsonEdit[];
+export declare function diffJson(before: unknown, after: unknown, options?: JsonDiffOptions & {
+	compact?: false;
+}): JsonEdit[];
+
+export declare function diffJson(before: unknown, after: unknown, options?: JsonDiffOptions): CompactJsonEdit[];
 ```
 
-Referenced declarations: [`JsonDiffOptions`](delta.md#symbol-jsondiffoptions), [`JsonEdit`](delta.md#symbol-jsonedit).
+Referenced declarations: [`CompactJsonEdit`](delta.md#symbol-compactjsonedit), [`JsonDiffOptions`](delta.md#symbol-jsondiffoptions), [`JsonEdit`](delta.md#symbol-jsonedit).
 
 ## Symbol `mergeJson`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/state/delta.ts#L229).
+[Source declaration](../../../../../packages/kit/src/state/delta.ts#L319).
 
 ```ts
 export declare function mergeJson(base: unknown, proposed: unknown, stored: unknown, { overlap }?: {

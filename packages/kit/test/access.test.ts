@@ -93,6 +93,22 @@ it("claims one pairing code atomically, consumes failed attempts and cancels onl
 	expect(await pairing.redeem(fourth.code, async () => {})).toBeUndefined();
 	expect(() => new PairingCodes(db, { table: "bad-name" })).toThrow();
 });
+it("replaces a numeric code with one opaque pass and grants only the first redemption", async () => {
+	const db = await fixture();
+	const codes = new PairingCodes(db, { table: "private_codes" });
+	await codes.initialize();
+	const digits = await codes.issue();
+	const pass = await codes.issue("token");
+	expect(pass.code).toMatch(/^[A-Za-z0-9_-]{43}$/);
+	expect(JSON.stringify(await db.all("SELECT * FROM private_codes"))).not.toContain(pass.code);
+	await codes.cancel(digits.expires);
+	const redeemed = vi.fn(async () => {});
+	expect(await codes.redeem(digits.code, redeemed)).toBeUndefined();
+	const results = await Promise.all([codes.redeem(pass.code, redeemed), codes.redeem(pass.code, redeemed)]);
+	expect(results.filter(Boolean)).toHaveLength(1);
+	expect(redeemed).toHaveBeenCalledTimes(1);
+});
+
 it("refuses to display a pairing code that SQLite did not save", async () => {
 	const db = await fixture();
 	const codes = new PairingCodes(db, { table: "phone_codes" });

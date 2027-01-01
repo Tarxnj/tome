@@ -73,9 +73,11 @@ export function DraftContext({
 								? ref.includesImage
 									? t("Text and image")
 									: t("Text context")
-								: ref.kind === "Passage"
-									? t("Passage")
-									: ref.kind}
+								: ref.kind === "Board"
+									? t("Board")
+									: ref.kind === "Passage"
+										? t("Passage")
+										: ref.kind}
 					</span>
 					<button
 						type="button"

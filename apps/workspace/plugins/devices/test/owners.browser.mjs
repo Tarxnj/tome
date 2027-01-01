@@ -44,13 +44,38 @@ export async function checkWorkspaceOwners(browser, desktop, origin) {
 		await visitPage(user, origin);
 		await user.getByText("Sign in with an owner key", { exact: true }).waitFor();
 		await click("Pause access");
-		await desktop.getByText("Access paused", { exact: true }).waitFor();
+		await desktop.getByText(/Access paused/).waitFor();
 		await click("Restore access");
 		await click("Trust and issue key");
 		assert.notEqual(await secret.innerText(), key);
 		await click("Hide key");
 		await click("Pause access");
-		await desktop.getByText("Access paused", { exact: true }).waitFor();
+		await desktop.getByText(/Access paused/).waitFor();
+		const workspace = desktop.getByLabel("Owner workspace", { exact: true });
+		assert.equal(await workspace.inputValue(), "separate");
+		await workspace.selectOption("shared");
+		await label.fill("River");
+		await click("Add owner");
+		await desktop.getByText(/This person can read all chats/).waitFor();
+		await click("Share workspace and issue key");
+		const shared = await secret.innerText();
+		await click("Hide key");
+		assert.equal(await workspace.inputValue(), "separate");
+		await user.getByText("Sign in with an owner key", { exact: true }).click();
+		await user.getByLabel("Owner key", { exact: true }).fill(shared);
+		await user.getByLabel("Sign-in label").fill("River phone");
+		const loaded = user.waitForResponse((r) => r.url() === `${origin}/api/bootstrap` && r.status() === 200);
+		await user.getByRole("button", { name: "Open my workspace" }).click();
+		await loaded;
+		await visitPage(user, `${origin}/settings/devices`);
+		await user.getByText("River", { exact: true }).first().waitFor();
+		await click("Pause access");
+		await desktop
+			.getByText(/Access paused/)
+			.nth(1)
+			.waitFor();
+		await visitPage(user, origin);
+		await user.getByText("Sign in with an owner key", { exact: true }).waitFor();
 		await click("Workspace owners");
 		await collectPage(user);
 	} finally {

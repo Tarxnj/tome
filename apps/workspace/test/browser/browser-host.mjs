@@ -62,6 +62,8 @@ export function clickToReload(page, button) {
 
 // Preserve the last action before a reload replaces the instrumented document.
 export async function actAndReload(page, action) {
+	// A device marker can appear before the reconnecting document finishes loading.
+	await page.waitForLoadState("domcontentloaded");
 	if (scratch) await page.evaluate(capturePage, true);
 	await Promise.all([page.waitForEvent("domcontentloaded"), action()]);
 	if (scratch) {

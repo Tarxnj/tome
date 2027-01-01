@@ -8,7 +8,7 @@ Source: [`packages/kit/src/host/modules.ts`](../../../../../packages/kit/src/hos
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/host/modules.ts#L10).
+[Source declaration](../../../../../packages/kit/src/host/modules.ts#L11).
 
 ```ts
 export interface ModuleRollout<T extends ModuleSelection> {
@@ -30,12 +30,12 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `store` | [Source](../../../../../packages/kit/src/host/modules.ts#L11) |
-| `source` | [Source](../../../../../packages/kit/src/host/modules.ts#L12) |
-| `current` | [Source](../../../../../packages/kit/src/host/modules.ts#L13) |
-| `check` | [Source](../../../../../packages/kit/src/host/modules.ts#L15) |
-| `prepare` | [Source](../../../../../packages/kit/src/host/modules.ts#L17) |
-| `activate` | [Source](../../../../../packages/kit/src/host/modules.ts#L19) |
+| `store` | [Source](../../../../../packages/kit/src/host/modules.ts#L12) |
+| `source` | [Source](../../../../../packages/kit/src/host/modules.ts#L13) |
+| `current` | [Source](../../../../../packages/kit/src/host/modules.ts#L14) |
+| `check` | [Source](../../../../../packages/kit/src/host/modules.ts#L16) |
+| `prepare` | [Source](../../../../../packages/kit/src/host/modules.ts#L18) |
+| `activate` | [Source](../../../../../packages/kit/src/host/modules.ts#L20) |
 
 Referenced declarations: [`ModuleSelection`](revision-store.md#symbol-moduleselection), [`ModuleSource`](module-source.md#symbol-modulesource), [`RevisionStore`](revision-store.md#symbol-revisionstore).
 
@@ -43,7 +43,7 @@ Referenced declarations: [`ModuleSelection`](revision-store.md#symbol-modulesele
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/host/modules.ts#L103).
+[Source declaration](../../../../../packages/kit/src/host/modules.ts#L100).
 
 ```ts
 export declare function applyModule<T extends ModuleSelection>(change: ModuleRequest, rollout: ModuleRollout<T>): Promise<T>;
@@ -55,7 +55,7 @@ Referenced declarations: [`ModuleRequest`](../transport/protocol.md#symbol-modul
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/host/modules.ts#L33).
+[Source declaration](../../../../../packages/kit/src/host/modules.ts#L26).
 
 ```ts
 export declare function restoreModule(store: RevisionStore, id: string, source: ModuleSource): ModuleSelection;

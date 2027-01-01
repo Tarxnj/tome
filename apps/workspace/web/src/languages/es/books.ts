@@ -77,6 +77,8 @@ export default {
 		view: "Inspeccionar tarea",
 		possibleLoop: "Posible bucle",
 		sameCheckpoint: "Los pasos del {first} al {last} guardaron el mismo estado. La tarea sigue en curso.",
+		inspectSteps: "Ver pasos guardados",
+		earlierSteps: "Pasos anteriores",
 		totalSteps: "Pasos guardados",
 		created: "Iniciado",
 		lease: "Vencimiento de la concesión",

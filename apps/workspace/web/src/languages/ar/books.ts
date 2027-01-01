@@ -77,6 +77,8 @@ export default {
 		view: "فحص المهمة",
 		possibleLoop: "تكرار محتمل",
 		sameCheckpoint: "حفظت الخطوات من {first} إلى {last} نقطة التحقق نفسها. لا تزال المهمة قيد التشغيل.",
+		inspectSteps: "عرض الخطوات المحفوظة",
+		earlierSteps: "الخطوات السابقة",
 		totalSteps: "الخطوات المحفوظة",
 		created: "بدأ",
 		lease: "انتهاء مدة الحجز",

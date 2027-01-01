@@ -80,11 +80,17 @@ async function start({ settings, id, sources, sessionKey }: Extract<SessionComma
 		...(settings.memory !== undefined && { memory: settings.memory }),
 		...(settings.management && {
 			management: {
-				invoke: (args) => call({ method: "management", call: args }),
+				invoke: (args, signal) => call({ method: "management", call: args }, signal),
 				allowed: (channel) => call({ method: "canManage", channel, conversation: id }),
 			},
 		}),
-		...(settings.preview && { preview: (channelId, entry) => call({ method: "preview", channelId, entry }) }),
+		...(settings.preview && {
+			preview: {
+				open: (channelId, entry) => call({ method: "preview", channelId, entry }),
+				settleWrite: (path, since) => call({ method: "settlePreview", path, since }),
+			},
+		}),
+		requestPort: (request, signal) => call({ method: "port", request }, signal),
 		requestWidget: (request, signal) => call({ method: "widget", request }, signal),
 		disabledExtensions,
 		maxSubagentDepth,

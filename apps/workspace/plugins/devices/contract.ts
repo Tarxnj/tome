@@ -66,6 +66,9 @@ export const MachineReviewSchema = Type.Object({
 	branch: Type.String(),
 	head: Type.String(),
 	bytes: Type.Number(),
+	messages: Type.Integer({ minimum: 1 }),
+	staged: Type.Array(Type.String()),
+	unstaged: Type.Array(Type.String()),
 	files: Type.Array(Type.String()),
 	attachments: Type.Array(Type.Object({ filename: Type.String(), sizeBytes: Type.Number() })),
 	text: Type.String(),
@@ -205,7 +208,11 @@ export const DeviceSettingsSchema = Type.Object({
 export type DeviceSettings = Static<typeof DeviceSettingsSchema>;
 
 export const PairingCodeSchema = Type.Object({ code: Type.String(), expiresAt: Type.String() });
-export type PairingCode = Static<typeof PairingCodeSchema>;
+export const PairingPassSchema = Type.Union([
+	PairingCodeSchema,
+	Type.Object({ link: Type.String(), expiresAt: Type.String() }),
+]);
+export type PairingPass = Static<typeof PairingPassSchema>;
 
 export const PushSubscriptionSchema = Type.Object({
 	endpoint: Type.String({ format: "uri", maxLength: 4096 }),
@@ -217,6 +224,7 @@ export const PushSubscriptionSchema = Type.Object({
 export type DeviceSubscription = Static<typeof PushSubscriptionSchema>;
 
 export const OwnerSchema = Type.Object({
+	workspace: Type.Enum(["separate", "shared"]),
 	id: Type.String(),
 	name: Type.String(),
 	enabled: Type.Boolean(),

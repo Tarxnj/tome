@@ -140,7 +140,9 @@ try {
 			},
 			files: [
 				"fixtures/consumer.ts",
+				"fixtures/quick-start.mts",
 				"fixtures/ai-subpath-consumer.ts",
+				"fixtures/input-reader.mts",
 				"fixtures/node-bindings.mts",
 				"fixtures/react-bindings.mts",
 				...readdirSync(path.join(appDir, "examples"))
@@ -154,7 +156,10 @@ try {
 	runChecked(process.execPath, ["--conditions=source", "fixtures/installed-exports.mjs", root], appDir);
 	runChecked(process.execPath, aliasCheck, appDir);
 	runChecked(process.execPath, ["fixtures/crash-recovery.mjs"], appDir);
+	runChecked(process.execPath, ["--disallow-code-generation-from-strings", "fixtures/input-reader.mts"], appDir);
+	runChecked(process.execPath, ["fixtures/quick-start.mts"], appDir);
 	runChecked(process.execPath, ["fixtures/react-bindings.mts"], appDir);
+	runChecked(process.execPath, ["fixtures/terminal-extension.mjs"], appDir);
 	runChecked(process.execPath, ["examples/mcp-sign-in.ts"], appDir);
 	runChecked(process.execPath, ["examples/agent-evaluation.ts"], appDir);
 	runChecked(process.execPath, ["--conditions=source", ...aliasCheck], appDir);
@@ -177,6 +182,7 @@ try {
 			compilerOptions: { lib: ["ES2024"], types: [] },
 			files: [
 				"fixtures/workers-consumer.ts",
+				"fixtures/workflow-example.mts",
 				"fixtures/worker-bindings.mts",
 				path.join(root, "node_modules/@cloudflare/workers-types/index.d.ts"),
 			],

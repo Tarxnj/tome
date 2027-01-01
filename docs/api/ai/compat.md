@@ -4,7 +4,7 @@
 
 Source: [`packages/ai/src/compat.ts`](../../../packages/ai/src/compat.ts).
 
-374 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+379 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -121,6 +121,8 @@ Source: [`packages/ai/src/compat.ts`](../../../packages/ai/src/compat.ts).
 | [`ImagesStopReason`](../declarations/ai/message-types.md#symbol-imagesstopreason) | type | type | `ImagesStopReason` |
 | [`InMemoryCredentialStore`](../declarations/ai/auth/credential-store.md#symbol-inmemorycredentialstore) | runtime, type | class | `InMemoryCredentialStore` |
 | [`InMemoryModelsStore`](../declarations/ai/model-store.md#symbol-inmemorymodelsstore) | runtime, type | class | `InMemoryModelsStore` |
+| [`InputValidationOptions`](../declarations/ai/internal/input-draft.md#symbol-inputvalidationoptions) | type | type | `InputValidationOptions` |
+| [`InputValidator`](../declarations/ai/utils/tool-validation.md#symbol-inputvalidator) | type | type | `InputValidator` |
 | [`JsonChange`](../declarations/ai/utils/streaming-json.md#symbol-jsonchange) | type | type | `JsonChange` |
 | [`JsonObject`](../declarations/ai/json-types.md#symbol-jsonobject) | type | type | `JsonObject` |
 | [`JsonPath`](../declarations/ai/utils/streaming-json.md#symbol-jsonpath) | type | type | `JsonPath` |
@@ -190,6 +192,7 @@ Source: [`packages/ai/src/compat.ts`](../../../packages/ai/src/compat.ts).
 | [`Provider`](../declarations/ai/model-registry.md#symbol-provider) | type | interface | `Provider` |
 | [`ProviderAuth`](../declarations/ai/auth/auth-provider.md#symbol-providerauth) | type | interface | `ProviderAuth` |
 | [`ProviderAuthInteraction`](../declarations/ai/auth/auth-provider.md#symbol-providerauthinteraction) | type | type | `ProviderAuthInteraction` |
+| [`ProviderCatalogUpdate`](../declarations/ai/model-registry.md#symbol-providercatalogupdate) | type | interface | `ProviderCatalogUpdate` |
 | [`ProviderClassifier`](../declarations/ai/provider-options.md#symbol-providerclassifier) | type | interface | `ProviderClassifier` |
 | [`ProviderEnv`](../declarations/ai/provider-options.md#symbol-providerenv) | type | type | `ProviderEnv` |
 | [`ProviderHeaders`](../declarations/ai/provider-options.md#symbol-providerheaders) | type | type | `ProviderHeaders` |
@@ -208,6 +211,7 @@ Source: [`packages/ai/src/compat.ts`](../../../packages/ai/src/compat.ts).
 | [`RetryPolicy`](../declarations/ai/utils/retry.md#symbol-retrypolicy) | type | interface | `RetryPolicy` |
 | [`SamplingParams`](../declarations/ai/model-types.md#symbol-samplingparams) | type | type | `SamplingParams` |
 | [`SamplingParamsByThinkingLevel`](../declarations/ai/model-types.md#symbol-samplingparamsbythinkinglevel) | type | type | `SamplingParamsByThinkingLevel` |
+| [`SchemaDraft`](../declarations/ai/internal/input-draft.md#symbol-schemadraft) | type | type | `SchemaDraft` |
 | [`SessionAffinityFormat`](../declarations/ai/providers/compat-schema.md#symbol-sessionaffinityformat) | type | type | `SessionAffinityFormat` |
 | [`SessionResourceCleanup`](../declarations/ai/session-resources.md#symbol-sessionresourcecleanup) | type | type | `SessionResourceCleanup` |
 | [`SimpleStreamOptions`](../declarations/ai/provider-options.md#symbol-simplestreamoptions) | type | interface | `SimpleStreamOptions` |
@@ -270,6 +274,7 @@ Source: [`packages/ai/src/compat.ts`](../../../packages/ai/src/compat.ts).
 | [`createAssistantMessageEventStream`](../declarations/ai/utils/event-stream.md#symbol-createassistantmessageeventstream) | runtime | function | `createAssistantMessageEventStream` |
 | [`createFauxCore`](../declarations/ai/providers/faux.md#symbol-createfauxcore) | runtime | function | `createFauxCore` |
 | [`createInitialSystemMessage`](../declarations/ai/utils/transcript.md#symbol-createinitialsystemmessage) | runtime | function | `createInitialSystemMessage` |
+| [`createInputValidator`](../declarations/ai/utils/tool-validation.md#symbol-createinputvalidator) | runtime | function | `createInputValidator` |
 | [`createModels`](../declarations/ai/model-registry.md#symbol-createmodels) | runtime | function | `createModels` |
 | [`createProvider`](../declarations/ai/model-registry.md#symbol-createprovider) | runtime | function | `createProvider` |
 | [`declarationsEqual`](../declarations/ai/utils/transcript.md#symbol-declarationsequal) | runtime | function | `declarationsEqual` |

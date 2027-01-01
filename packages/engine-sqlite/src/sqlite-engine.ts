@@ -255,6 +255,9 @@ export class SqliteDurableEngine implements DurableEngine {
 		return engine;
 	}
 
+	get readOnly(): boolean {
+		return this.#db.readOnly;
+	}
 	get workerId(): string {
 		return this.#workerId;
 	}

@@ -1,15 +1,26 @@
 import { AssistantEntry, UserEntry, conversationId } from "@tome/agent";
-import { fauxAssistantMessage } from "@tome/ai";
+import { fauxAssistantMessage, fauxProvider } from "@tome/ai";
 import type { ChannelDetail } from "@tome/shared";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { definePlugin } from "../../../src/extensions/v1.js";
 import { openEventsWs, startServer } from "../../../test/host/fixtures/test-server.js";
 import { useChatHost } from "../../../test/support/chat-host.js";
 
 describe("compaction recovery", () => {
 	const { start, stop } = useChatHost();
-	it("restores a waiting compaction before the next model attempt", async () => {
-		const { live, faux } = await start();
-		const chat = await live.runtime.createChannel({ agentId: "agent-tome" });
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	async function suspendSummary() {
+		vi.setSystemTime(Date.now());
+		const provider = "plugin.history";
+		const faux = fauxProvider({ provider, models: [{ id: "studio" }] });
+		const options = {
+			appExtensions: [definePlugin({ name: "history", version: "1", agent: { providers: [faux.provider] } })],
+		};
+		const { live } = await start(options);
+		const chat = await live.runtime.createChannel({ agentId: "agent-tome", provider, modelId: "studio" });
 		await live.runtime.store.appendEntries(conversationId(chat.runtimeConversationId), [
 			{ kind: UserEntry.kind, model: [{ role: "user", content: "Remember Friday.", timestamp: 1 }] },
 			{ kind: AssistantEntry.kind, model: [fauxAssistantMessage("project history ".repeat(8000))] },
@@ -24,15 +35,37 @@ describe("compaction recovery", () => {
 			{ timeout: 4000 },
 		);
 		const active = (await live.runtime.getChannelDetail(chat.id))?.compaction;
-		if (!active?.runId) throw new Error("Expected a paused compaction");
+		if (!active?.runId || !active.retryAt) throw new Error("Expected a paused compaction");
 		expect(active.retryAt).toBeGreaterThan(Date.now());
 		await stop();
 		await pending;
-		const { live: reopened } = await start();
+		return { chat, active: { ...active, runId: active.runId, retryAt: active.retryAt }, options, faux };
+	}
+
+	it("restores a waiting compaction before the next model attempt", async () => {
+		const { chat, active, options } = await suspendSummary();
+		const { live: reopened } = await start(options);
 		expect((await reopened.runtime.getChannelDetail(chat.id))?.compaction).toEqual(active);
 		await expect(reopened.runtime.compactChannel(chat.id)).rejects.toThrow(/already being compacted/);
 		await reopened.runtime.cancelCompaction(chat.id, active.runId);
 		expect((await reopened.runtime.getChannelDetail(chat.id))?.compaction).toBeUndefined();
+	});
+
+	it("summarizes once when the retry came due while the host was stopped", async () => {
+		const { chat, active, options, faux } = await suspendSummary();
+		const callsBeforeRestart = faux.state.callCount;
+		faux.setResponses([fauxAssistantMessage("The launch is Friday.")]);
+		vi.setSystemTime(active.retryAt + 1);
+		const { live } = await start(options);
+		const summaries = async (host: typeof live) => {
+			const detail = await host.runtime.getChannelDetail(chat.id);
+			return detail?.messages.filter((message) => message.isCompaction).map((message) => message.content);
+		};
+		await expect.poll(() => summaries(live), { timeout: 3000 }).toEqual(["The launch is Friday."]);
+		await stop();
+		const { live: reopened } = await start(options);
+		expect(await summaries(reopened)).toEqual(["The launch is Friday."]);
+		expect(faux.state.callCount).toBe(callsBeforeRestart + 1);
 	});
 });
 

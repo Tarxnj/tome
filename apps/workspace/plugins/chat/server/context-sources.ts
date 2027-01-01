@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { conversationId } from "@tome/agent";
 import type { ImageContent } from "@tome/ai";
 import { HttpError } from "@tome/kit/http";
+import { raceWithAbort } from "@tome/kit/platform";
 import { mentionName, readSchema, type ExtensionSuggestion } from "@tome/shared";
 import { Type } from "typebox";
 import { AgentContextState, restrictTools, type AgentContextValue } from "../../../src/agent-context.js";
@@ -57,16 +58,15 @@ function identity(source: ContextSource) {
 	return token;
 }
 
+const contextDeadline = () => AbortSignal.timeout(5_000);
+
+function checkDeadline(signal: AbortSignal) {
+	if (signal.aborted) throw new HttpError(504, "Attaching context timed out. Try again or remove the attachment.");
+}
+
 async function bounded<T>(signal: AbortSignal, run: () => T | Promise<T>): Promise<T> {
 	signal.throwIfAborted();
-	const { promise, reject } = Promise.withResolvers<never>();
-	const abort = () => reject(signal.reason);
-	signal.addEventListener("abort", abort, { once: true });
-	try {
-		return await Promise.race([run(), promise]);
-	} finally {
-		signal.removeEventListener("abort", abort);
-	}
+	return raceWithAbort(Promise.resolve(run()), signal);
 }
 
 async function grants(host: ChannelHost, channelId: string, selected?: readonly ExtensionSuggestion[]) {
@@ -191,6 +191,7 @@ async function directory(
 	);
 	// The plugin may have awaited an external service while the owner changed access.
 	const current = await grants(host, channelId, selected);
+	if (selected) checkDeadline(signal);
 	if (extensions !== host.extensions()) return [];
 	const items: ListedResource[] = [];
 	for (const item of results.flat()) {
@@ -202,7 +203,7 @@ async function directory(
 }
 
 export async function listContextSuggestions(host: ChannelHost, channelId: string) {
-	return (await directory(host, channelId, AbortSignal.timeout(5000))).map((item) => item.suggestion);
+	return (await directory(host, channelId, contextDeadline())).map((item) => item.suggestion);
 }
 
 export const unavailable = (name: string) =>
@@ -226,7 +227,7 @@ export async function readContextSources(
 	const images: ImageContent[] = [];
 	const subjects = [];
 	let remaining = modelImageByteLimit;
-	const signal = AbortSignal.timeout(5000);
+	const signal = contextDeadline();
 	const available = await directory(host, channelId, signal, refs);
 	const selections = refs.map((ref) => resolve(available, ref));
 	if (!vision && refs.some((ref) => ref.includesImage))
@@ -238,6 +239,7 @@ export async function readContextSources(
 		const result = await bounded(signal, () => source.read({ ...scope, signal }, { ...resource })).catch(
 			() => undefined,
 		);
+		checkDeadline(signal);
 		if (!result) throw unavailable(name);
 		if (
 			result.id !== resource.id ||

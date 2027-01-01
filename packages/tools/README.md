@@ -25,6 +25,8 @@ Use `extensions: [ReadOnlyTools]` for a file review. The agent gets `read`, `ls`
 
 Use `createReadOnlyTools({ resolvePath })` for a host path policy. The callback receives an absolute path, the execution environment and the request context. Return an authorized path or throw to refuse it. The tools check requested paths, alternative spellings and discovered entries. A refused direct request fails. A denied child makes a listing or search incomplete. With a path policy the tools walk directories to a depth of eight. Otherwise they can use a bulk listing when the environment provides one.
 
+`find` and `grep` match ignore patterns using the environment’s path case rules. The `caseSensitive` option on `grep` controls the text search separately. During a scoped walk, both tools honor nested `.gitignore` files and a readable `.git/info/exclude` in the working directory. Starting in a subfolder inherits the rules from the working directory. The walker checks rule files against the same path policy. It skips redirected or unavailable rules and reports an incomplete search if it cannot read them. It rechecks aliases against the resolved filename and reports a partial result if a redirected directory entry leaves the folder being searched. Ignore patterns filter discovery. They do not restrict explicitly requested files. To restrict access, reject those paths in `resolvePath`.
+
 The preset limits which tools the agent can call. Use a restricted execution environment when you need filesystem isolation. A working directory alone allows traversal outside it.
 
 ## Usage

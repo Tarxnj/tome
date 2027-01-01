@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
 	DeviceWorkStatusSchema,
@@ -15,6 +15,7 @@ import type { AppContext } from "../../../src/extensions/app-registry.js";
 import { HostModules } from "../../../src/extensions/host-modules.js";
 import { applyChange, prepareChange } from "../server/plugin-change.js";
 import { useChatHost } from "../../../test/support/chat-host.js";
+import { packageRepository } from "./package-repository.js";
 import { toolTurn } from "../../../test/support/tool-turn.js";
 
 const { start, directory } = useChatHost();
@@ -124,7 +125,7 @@ it("rejects a change when the runtime accepts it but leaves the wrong revision o
 	}
 });
 
-it("refuses to confirm a discarded draft or a switch that left the feature active", async () => {
+async function pluginHost() {
 	const ready = Promise.withResolvers<AppContext>();
 	await start({
 		appExtensions: [
@@ -137,9 +138,27 @@ it("refuses to confirm a discarded draft or a switch that left the feature activ
 			},
 		],
 	});
-	const context = await ready.promise;
 	const modules = new HostModules(directory(), {});
 	onTestFinished(() => modules.close());
+	return { context: await ready.promise, modules };
+}
+
+it("rejects confirmation of an already reviewed package after shutdown", async () => {
+	const { modules, context } = await pluginHost();
+	const { source, marker } = await packageRepository(directory());
+	const staged = await modules.preparePackage(await source("1.0.0"), new AbortController().signal);
+	try {
+		await modules.close();
+		await expect(modules.applyPackage(context, staged, vi.fn())).rejects.toThrow(/unavailable/);
+		expect(existsSync(marker)).toBe(false);
+		expect(await modules.list()).toEqual([]);
+	} finally {
+		staged.discard();
+	}
+}, 15000);
+
+it("refuses to confirm a discarded draft or a switch that left the feature active", async () => {
+	const { modules, context } = await pluginHost();
 	const feature = { name: "preview", title: "Live preview", enabled: true, active: true };
 	const draft = await prepareChange("draft", { action: "create", plugin: "daily", source }, modules, []);
 	const off = await prepareChange("switch", { action: "disable", plugin: "preview" }, modules, [feature]);

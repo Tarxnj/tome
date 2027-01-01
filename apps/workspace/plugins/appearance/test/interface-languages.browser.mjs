@@ -48,7 +48,8 @@ export async function checkInterfaceLanguages({ page, server }) {
 	await choice(labels["zh-Hant"]).waitFor();
 	for (const [requested, language, locale, direction] of [
 		["zh-Hant-MO", "zh-Hant", "zh-Hant-MO", "ltr"],
-		["ar-Latn", "en", "en", "ltr"],
+		["ar-Latn", "ar", "ar", "rtl"],
+		["xx-CA", "en", "en", "ltr"],
 		["ar-EG", "ar", "ar-EG", "rtl"],
 	]) {
 		await page.evaluate((tag) => {

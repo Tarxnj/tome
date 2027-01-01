@@ -78,7 +78,7 @@ export function httpLiveTransport<C extends ResourceContract>(
 	return {
 		read: (after, signal) =>
 			request(
-				`${path + (path.includes("?") ? "&" : "?")}live=${encodeURIComponent(after ?? "")}${after ? "&textEdits=1" : ""}`,
+				`${path + (path.includes("?") ? "&" : "?")}live=${encodeURIComponent(after ?? "")}${after ? "&textEdits=1&compactEdits=1" : ""}`,
 				{ signal },
 			),
 		change: (input, signal) =>

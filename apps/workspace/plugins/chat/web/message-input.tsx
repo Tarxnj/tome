@@ -502,7 +502,13 @@ export function MessageInput({
 		promptError = t("This template changed. Remove it and select the command again.");
 	else if (promptSkill?.template && !localAction) {
 		try {
-			promptPreview = renderMessagePrompt(promptSkill.instructions, content, submittedMentions);
+			promptPreview = renderMessagePrompt(
+				promptSkill.instructions,
+				content,
+				submittedMentions,
+				undefined,
+				promptSkill.template.arguments,
+			);
 			if (!promptPreview.text.trim() && !promptPreview.unused.length)
 				promptError = t("Enter arguments that produce a non-empty prompt.");
 		} catch (error) {

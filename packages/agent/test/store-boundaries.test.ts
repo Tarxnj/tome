@@ -141,6 +141,25 @@ describe.each(["memory", "sqlite"])("%s queued writes", (name) => {
 		expect(await store.getProgress(id, "run", good)).toMatchObject({ payload: draft });
 	});
 
+	it("rejects an invalid state policy before calling the updater or recording a memo", async () => {
+		const { id } = await store.createConversation();
+		let calls = 0;
+		const update = () => {
+			calls++;
+			return undefined;
+		};
+		const invalid = { forkPolicy: "unknown" };
+		const memo = { scopeKey: "draft", value: 1 };
+		await expect(Reflect.apply(store.updateState, store, [id, "draft", update, invalid])).rejects.toThrow(
+			/fork policy/,
+		);
+		await expect(
+			Reflect.apply(store.updateStateWithMemo, store, [id, "draft", update, memo, invalid]),
+		).rejects.toThrow(/fork policy/);
+		expect(calls).toBe(0);
+		expect(await store.getMemo(memo.scopeKey)).toBeUndefined();
+	});
+
 	it("keeps the checked idempotency key and receipt if an updater mutates its request", async () => {
 		const { id } = await store.createConversation();
 		const options = { idempotencyKey: "claim" };

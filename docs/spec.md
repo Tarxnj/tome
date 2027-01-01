@@ -123,7 +123,13 @@ A browser recognition failure such as a permission or network error stops automa
 
 `defineCheckpointTask()` produces one workflow and a set of activities. Register both on each host. When a task resumes it uses the journaled phase result and saved wait. External actions with no recorded outcome may repeat. The [two-process example](../examples/checkpoint-task.ts) verifies that a completed preparation phase runs once across a restart.
 
+With `onNoProgress: "fail"`, a phase returning `running` with an unchanged JSON checkpoint and no progress declaration records a `CHECKPOINT_STALLED` failure. The check runs in the activity before saving its outcome. Activity retries do not retry the recorded task failure. A saved result replays without applying a new policy. The default is `"continue"`. [Reopen a stalled task](../packages/engine-sqlite/test/checkpoint-warning.test.ts)
+
 [`checkpointWarning()`](../packages/core/test/checkpoint-warning.test.ts) reports the inclusive, zero-based range of the last four consecutive phase results when they repeat the same phase and checkpoint with status `running` and no declared progress. A running transition may declare `progress` as `external` or `intentional-repeat`. The warning reveals only step numbers. Inspection adds no journal entries and cannot alter replay or cancel work.
+
+## Typed table pages
+
+A [table query](../packages/tables/README.md) reads one committed snapshot. Named scalar filters and ordered pages can run in the backing store. Secondary fields use their own directions, then the row key breaks ties in ascending order. A missing field sorts as null. `isNull` matches missing and null, while equality with null requires a present value. Readers that cannot apply every condition decline the page so the portable reader can run the complete query. The authorization check for a live page runs in the same snapshot as its rows. [SQLite and memory](../packages/tables/test/field-query.test.ts) · [PostgreSQL](../packages/engine-postgres/test/document-storage.test.ts)
 
 ## Application objects and jobs
 
@@ -134,6 +140,7 @@ A browser recognition failure such as a permission or network error stops automa
 - [Related views](../packages/kit/docs/live-application.md#read-two-related-views-together) can share one read transaction through `readSqliteObjects`. Providers must use the same SQLite handle. A reader sees only the fields allowed for that caller.
 - An [ordered query](../packages/kit/test/objects-index.test.ts) can share a bounded row index with keyed reads. The index filters rows before it counts a page and checks for more results.
 - When a [replacement adapter](../packages/kit/test/objects-versions.test.ts) rejects an old key, the host revokes its leases and continues rebinding the other clients.
+- An [upgrade review](../packages/kit/test/objects-history.test.ts) lists the changes and all required conversions before recording a new contract. The HTTP client sends its version on reads and writes. The host selects a registered adapter, authorizes the current key and separates live deltas by version. Unsupported versions fail before any method runs.
 - A [contract history](../packages/kit/test/objects-history.test.ts) records additions, renames, removals and schema changes. It maps compatible names and requires explicit conversions for incompatible data. Older handles can call only their declared operations.
 - A [paused destination](../packages/kit/test/objects-routes.test.ts) closes its links and refuses new ones. Other destinations stay available. After every caller releases its pause, routes with `refreshOnResume` recheck access and restore mounted reads and events through a new authenticated link. Writes never replay.
 - A [plugin change](../packages/kit/test/objects-plugins.test.ts) publishes compatible object services and contributions with the selected service revision. Disabled objects become unavailable. The host closes retired activations before their service.
@@ -182,6 +189,8 @@ A session pool obtains runnable IDs from the application. Waiting IDs keep their
 
 ## Agent tools and extensions
 
+An [MCP tool reply](../packages/mcp/README.md#read-a-result) has separate projections for the model and a nested caller. The extension and workspace limit rendered text to 2,000 lines and 50 KiB by default. Excerpts preserve both ends and keep images separate. The renderer leaves the declared structured result unchanged. Only a host that supplies a saver can write attachments through this adapter.
+
 During turn preparation, [`selectModel`](building-an-agent.md#choose-a-model-for-one-request) hooks run in extension order on the configured model and conversation messages. The last returned model reference controls context sizing, model execution and deferred polling for that preparation. No hook changes the saved default through this return value. A selection error ends preparation and an unavailable final model produces `no_model`. A completed preparation replays its recorded choice.
 
 The runtime scales the default summary reserve and background band by `min(1, contextWindow / 128000)` for known positive context windows and rounds down. Explicit thresholds and per-model overrides remain in tokens. Unknown windows keep the full defaults.
@@ -191,6 +200,8 @@ The runtime scales the default summary reserve and background band by `min(1, co
 A text response that reaches the model's output limit can still answer the input. When a `length` response includes tool calls, the runtime runs none of them. It keeps the partial text, usage and raw stop reason in an error entry and excludes that entry from model context. The submission settles as `unanswered` with reason `failed` without an automatic retry.
 
 After a tool round, termination takes precedence over `maxTurns`. Otherwise the runtime checks the saved limit after `afterTools` hooks and before placing queued steering. Reaching the limit settles the input as `unanswered` with reason `turn_limit`. The queue follows `afterFailedRun`. [Turn limit tests](../packages/agent/test/turn-limits.test.ts)
+
+For data outside a tool call, the [structured input reader](../packages/ai/docs/spec.md#read-structured-input-outside-a-tool-call) validates a JSON value against a schema and any locally supplied documents. It supports draft 7, 2019-09 and 2020-12. Input conversion and support for the older `dependencies` keyword in later drafts require explicit options.
 
 Tool argument schemas describe and validate completed calls. Tools can provide bounded progress, structured output, diagnostics, usage, state, and replay memos. A tool's `callers` policy distinguishes model and nested-tool access. Deferred tool availability is explicit.
 
@@ -210,11 +221,15 @@ Typed documents have a definition, scope/owner, optional key, schema version, an
 
 Memory, SQLite and PostgreSQL support shared application writes. Native transactions stage conversation, state, document, and application writes together. SQLite additionally exposes its SQL executor. Transaction-bound handles expire and cannot be replaced with copied or foreign scope tokens. `startRunInTransaction()` is an optional native extension of the engine contract, not a requirement imposed on a seven-method engine. Inside activities, `ActivityContext.commit()` and `ConversationStore.joinTransaction()` commit application data and the step's journal row in one fenced engine transaction.
 
+A state write can use a retry key scoped to its conversation and namespace. A memoized update instead uses its memo scope key to atomically store the decision and state change. The memoized operation ignores extra write keys on a shared options object. A store must reject invalid fork policies before calling the updater. [State update semantics](../packages/agent/README.md#update-state-once)
+
 Task lifecycle atomicity requires the store and engine to use the same database adapter identity with the lifecycle participant registered. Independently opened connections to an equal filename do not provide that shared transaction. Definition migrations expose a current validated value without writing it until the user's next write; physical snapshots and history retain stored schema versions. [Document specification](documents.md) · [Atomic admission](atomic-workflow-admission.md)
 
 A [deferred document](documents.md#save-progress-less-often) holds replaceable progress in memory. Only current, latest-only conversation documents with initial fork policy are eligible. A live read or opted-in watch on the same document storage can see the pending value. The stored sequence and observation cursor advance only on persistence. The earliest deadline groups outstanding drafts in the same store into one atomic commit. A current document accessed by identity through `tx.documents` joins the transaction with its captured draft. `commitWith()` captures the writer at call time, including a clean writer. Later edits remain pending. A failed commit preserves the draft for retry. Concurrent model and tool checkpoints queued in the same turn share a transaction when supported. Owner decisions and tool results use ordinary commits.
 
 ## Views and streams
+
+A view can start with an inclusive `startAt` entry ID or resume after an exclusive `after` cursor. `startAt` only affects the first window. On overflow it opens at the recent tail. `after` first delivers the unread page. [Window tests](../packages/agent/test/transcript-window.test.ts) check sparse IDs, future positions and independent bounds.
 
 Conversation `watchView()` acquires committed fields and combines local progress events with the store’s last committed model and tool batches. Native SQLite reads its committed fields coherently, refreshes immediately on local notifications, and polls the database's committed observation revision (`pollIntervalMs`, default `200`, or `0` to disable) to pick up writes from other processes. The active run’s saved batches are available after reopening through `liveProgress()` and `watchView()`. Unflushed updates can be lost. Settlement clears the temporary progress records. When a model step already has a saved result, replay reuses it and retries cleanup of that step's draft. By default an interrupted model call preserves a flushed draft as an aborted transcript entry and submits a fresh provider request when retries remain.
 

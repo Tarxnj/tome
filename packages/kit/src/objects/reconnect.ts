@@ -102,16 +102,29 @@ export class ObjectClient {
 	view<C extends ObjectContract>(
 		type: C,
 		raw: Static<C["key"]>,
-		options: { fallback?: () => ObjectView<C> } = {},
+		options: {
+			fallback?: () => ObjectView<C>;
+			/** Wait for this connection's first authorized read. Never replay a call on a replacement link. */
+			waitWhileOpening?: boolean;
+		} = {},
 	): ObjectView<C> {
 		const key = checked<C["key"]>(type.key, raw);
-		const { view, current } = this.#observe<Static<C["view"]>, ObjectView<C>>(
+		const { waitWhileOpening } = options;
+		const { view, current, pending } = this.#observe<Static<C["view"]>, ObjectView<C>>(
 			(link, signal) => openObject(link, type, key, { signal }),
 			options.fallback,
 		);
 		return {
 			...view,
 			async call(method, input, options) {
+				const wait = waitWhileOpening && pending();
+				if (wait) {
+					const signal = options?.signal ? AbortSignal.any([wait.signal, options.signal]) : wait.signal;
+					signal.throwIfAborted();
+					input = structuredClone(input);
+					await raceWithAbort(wait.ready, signal);
+					signal.throwIfAborted();
+				}
 				const active = current();
 				if (active?.view.getSnapshot().status !== "ready") throw new ObjectUnavailable();
 				const signal = options?.signal ? AbortSignal.any([active.signal, options.signal]) : active.signal;
@@ -212,7 +225,11 @@ export class ObjectClient {
 	#observe<T, V extends ResourceView<T> & { isPaused?(): boolean }>(
 		start: (link: ObjectLink, signal: AbortSignal) => Promise<V>,
 		fallback?: () => V,
-	): { view: ResourceView<T>; current: () => Binding<V> | undefined } {
+	): {
+		view: ResourceView<T>;
+		current: () => Binding<V> | undefined;
+		pending: () => { signal: AbortSignal; ready: Promise<void> } | undefined;
+	} {
 		const listeners = new ListenerSet();
 		let snapshot: ResourceViewSnapshot<T> = loading;
 		let active: Binding<V> | undefined;
@@ -283,6 +300,7 @@ export class ObjectClient {
 		}
 		return {
 			current: () => active,
+			pending: () => (!active && opening && stop ? { signal: stop.signal, ready: opening } : undefined),
 			view: {
 				getSnapshot: () => snapshot,
 				subscribe: (listener) => {

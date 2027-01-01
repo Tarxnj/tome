@@ -9,6 +9,47 @@ function text(value: unknown) {
 	return value;
 }
 
+it("keeps contribution order stable when plugins start in a different order and reload", async () => {
+	const labels = defineRegistry("labels", { version: 1, parse: text });
+	const active = memoryState("extended");
+	const actions = (version: string) =>
+		definePlugin({
+			name: "tools",
+			version,
+			reload: "live",
+			start: () => ({
+				registries: [
+					labels.item("add", "Add"),
+					labels.computed("edit", (read) => read(active), { order: -1 }),
+					labels.item("about", "About"),
+				],
+			}),
+		});
+	const help = definePlugin({
+		name: "help",
+		version: "1",
+		start: () => ({ registries: [labels.item("home", "Home"), labels.source("aside", active, { order: 10 })] }),
+	});
+	for (const plugins of [
+		[actions("1"), help],
+		[help, actions("1")],
+	]) {
+		const host = new PluginHost(plugins);
+		const menu = host.registry(labels);
+		const report = host.registryReport(labels, { consumer: "commands" });
+		await host.start();
+		try {
+			const expected = ["edit", "home", "add", "about", "aside"];
+			expect(menu.getSnapshot().map((item) => item.id)).toEqual(expected);
+			await host.reload(actions("2"));
+			expect(report.getSnapshot().items.map((item) => item.id)).toEqual(expected);
+		} finally {
+			await host.close();
+		}
+	}
+	expect(() => labels.item("oops", "Broken", { order: Number.NaN })).toThrow(/order/);
+});
+
 it("computes live contributions, switches dependencies and removes only the retired owner's entries", async () => {
 	const labels = defineRegistry("labels", { version: 1, parse: text });
 	const first = memoryState("First");

@@ -9,6 +9,7 @@ import { HttpError, serveResource, type ApiRequest } from "@tome/kit/http";
 
 import { authorizeNotes, describeAudience, type NoteReader, type NoteScope } from "./note-access.js";
 import { manageDocument, newGroup, newDocument, withDocuments } from "./documents.js";
+import { syncBoard } from "./board-sync.js";
 import { syncDocument } from "./document-sync.js";
 
 const publishers = new WeakMap<SqliteDatabase, ReturnType<typeof createLivePublisher>>();
@@ -21,7 +22,8 @@ const decode = (row: NoteGroupRow): NoteGroup => ({ ...row, notes: JSON.parse(ro
 async function update(tx: SqliteExecutor, channel: string, change: NoteChange, guest?: NoteReader) {
 	if (change.action === "create" || change.action === "new-document") {
 		if (guest) throw denied();
-		if (change.action === "new-document") return newDocument(tx, channel, change.title, change.group);
+		if (change.action === "new-document")
+			return newDocument(tx, channel, change.title, change.group, { kind: change.kind });
 		return { id: await newGroup(tx, channel, change.title) };
 	}
 	const row = guest
@@ -121,6 +123,11 @@ async function update(tx: SqliteExecutor, channel: string, change: NoteChange, g
 export async function notes(request: ApiRequest, db: SqliteDatabase, scope: NoteScope) {
 	if (request.method !== "GET" && request.method !== "POST") throw missing();
 	const document = request.url.searchParams.get("document");
+	const board = request.url.searchParams.get("board");
+	if (board !== null) {
+		if (document !== null) throw new HttpError(400, "Open one document at a time.");
+		return syncBoard(request, db, scope, board);
+	}
 	if (document !== null) return syncDocument(request, db, scope, document);
 	const resource = sqliteResource(notesContract, db, {
 		authorize: (tx) => authorizeNotes(tx, scope),

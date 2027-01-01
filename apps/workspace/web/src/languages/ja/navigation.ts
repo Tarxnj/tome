@@ -24,8 +24,8 @@ export default {
 	"Choose folder": "フォルダーを選択",
 	"Choose the layout, messages and message input for this device.":
 		"このデバイスのレイアウト、メッセージ、入力欄を選択します。",
-	"Choose where files, previews and tools open beside chat. On phones they fill the screen.":
-		"ファイル、プレビュー、ツールをチャットのどちら側に開くか選択します。スマートフォンでは全画面表示になります。",
+	"Choose where files, previews and tools open. On phones they fill the screen.":
+		"ファイル、プレビュー、ツールを開く位置を選びます。スマートフォンでは全画面で開きます。",
 	"Clear project filter for {name}": "{name} のプロジェクトフィルターを解除",
 	"Clear timings": "計測データを消去",
 	"Close {name} panel": "{name} パネルを閉じる",
@@ -85,6 +85,8 @@ export default {
 	"Process ID": "プロセス ID",
 	Uptime: "稼働時間",
 	"Total CPU time": "合計 CPU 時間",
+	"Allocated heap": "割り当て済みヒープ",
+	"External memory": "外部メモリ",
 	"JavaScript heap": "JavaScript ヒープ",
 	"Worker activity unavailable.": "ワーカーの動作を確認できません。",
 	"Up to {count} workers can run at once.": "最大 {count} 個のワーカーを同時実行できます。",
@@ -114,6 +116,12 @@ export default {
 	"Open plugins": "プラグインを開く",
 	"Open terminal": "ターミナルを開く",
 	"Opening workspace…": "ワークスペースを開いています…",
+	"Panel above chat": "チャットの上にパネルを配置",
+	"Panel below chat": "チャットの下にパネルを配置",
+	Above: "上",
+	Below: "下",
+	"Expand chat": "チャットを拡大",
+	"Restore panels": "パネルを復元",
 	"Panel on left": "左にパネル",
 	"Panel on right": "右にパネル",
 	Panels: "パネル",
@@ -151,8 +159,8 @@ export default {
 	Run: "実行",
 	"Save file": "ファイルを保存",
 	"Save layout": "レイアウトを保存",
-	"Save this navigation, widget order, panel side and width on this device.":
-		"ナビゲーション、ウィジェットの順序、パネルの位置と幅をこのデバイスに保存します。",
+	"Save the navigation, widget order, panel position and size on this device.":
+		"ナビゲーション、ウィジェットの順序、パネルの位置とサイズをこのデバイスに保存します。",
 	"Save up to 1,000 step timings across all profiles for 24 hours on this host. Excludes messages and tool inputs. Turn off to erase timings.":
 		"全プロフィールで最大 1,000 ステップの計測データをこのホストに 24 時間保存します。メッセージとツールの入力は含みません。オフにするとデータを削除します。",
 	"Saved layouts": "保存済みレイアウト",

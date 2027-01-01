@@ -20,6 +20,7 @@ export const ServerEventSchema = Type.Union([
 	Type.Object({ type: Type.Literal("agents.updated") }),
 	Type.Object({ type: Type.Literal("tools.updated") }),
 	Type.Object({ type: Type.Literal("services.updated") }),
+	Type.Object({ type: Type.Literal("forwards.updated") }),
 	Type.Object({ type: Type.Literal("device-work.updated"), channelId: Type.String() }),
 	Type.Object({ type: Type.Literal("app.catalog"), appId: Type.String() }),
 	Type.Object({ type: Type.Literal("ui.updated") }),

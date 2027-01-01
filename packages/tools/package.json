@@ -51,8 +51,8 @@
 		"@tome/codemode": "0.0.1",
 		"@tome/environments": "0.0.1",
 		"@tome/images": "0.0.1",
-		"diff": "9.0.0",
-		"typebox": "1.4.9",
+		"diff": "10.0.1",
+		"typebox": "1.4.13",
 		"@tome/kit": "0.0.1"
 	},
 	"engines": {

@@ -1,3 +1,10 @@
+import type {
+	StateReadOptions,
+	StateWriteOptions,
+	StateUpdater,
+	StateMemo,
+	StateMemoResult,
+} from "../conversation-store.ts";
 import { writeOne } from "./write-one.ts";
 import { parseUsage } from "../record-validation.ts";
 import { requireStored } from "../require-stored.ts";
@@ -5,9 +12,15 @@ import type { Usage } from "@tome/ai";
 import type { SqliteExecutor } from "@tome/kit/sqlite";
 import { parseJson, copyJson, type JsonValue } from "@tome/kit/json";
 import { EntryNotVisible } from "../../errors.ts";
-import type { ConversationId, EntryId } from "../../conversations/record-ids.ts";
+import type { ConversationId } from "../../conversations/record-ids.ts";
 import type { ForkStatePolicy, UsageState } from "../../conversations/conversation-records.ts";
-import { addUsage, validateStorageKey, cloneJson, readForkPolicy } from "../submission-admission.ts";
+import {
+	addUsage,
+	validateStorageKey,
+	cloneJson,
+	captureStateOptions,
+	readForkPolicy,
+} from "../submission-admission.ts";
 import type { StoreHost } from "./store-host.ts";
 import type { HistorySegment } from "../fork-history.ts";
 import { historySegments, visibleEntries } from "./entry-history.ts";
@@ -80,7 +93,7 @@ export async function getState<T = JsonValue>(
 	host: StoreHost,
 	conversationId: ConversationId,
 	namespace: string,
-	{ atEntryId }: { readonly atEntryId?: EntryId } = {},
+	{ atEntryId }: StateReadOptions = {},
 ): Promise<T | undefined> {
 	validateStorageKey(namespace, "State namespace");
 	return host.db.readTransaction(async (tx) => {
@@ -117,12 +130,11 @@ export async function putState<T = JsonValue>(
 	conversationId: ConversationId,
 	namespace: string,
 	input: T,
-	request?: { readonly forkPolicy?: ForkStatePolicy; readonly idempotencyKey?: string },
+	request?: StateWriteOptions,
 ): Promise<void> {
 	validateStorageKey(namespace, "State namespace");
 	const value = cloneJson(input),
-		options = { ...request };
-	if (options?.idempotencyKey !== undefined) validateStorageKey(options.idempotencyKey, "Idempotency key");
+		options = captureStateOptions(request, "write");
 	await host.write(async (tx) => {
 		await putStateTx(host, tx, conversationId, namespace, value, options);
 	});
@@ -134,7 +146,7 @@ async function putStateTx<T = JsonValue>(
 	conversationId: ConversationId,
 	namespace: string,
 	value: T,
-	options?: { readonly forkPolicy?: ForkStatePolicy; readonly idempotencyKey?: string },
+	options?: StateWriteOptions,
 ): Promise<void> {
 	await host.requireConvRow(tx, conversationId);
 
@@ -191,12 +203,11 @@ export async function updateState<T = JsonValue>(
 	host: StoreHost,
 	conversationId: ConversationId,
 	namespace: string,
-	updater: (current: T | undefined) => T | undefined,
-	options?: { readonly forkPolicy?: ForkStatePolicy; readonly idempotencyKey?: string },
+	updater: StateUpdater<T>,
+	options?: StateWriteOptions,
 ): Promise<T | undefined> {
 	validateStorageKey(namespace, "State namespace");
-	options = { ...options };
-	if (options.idempotencyKey !== undefined) validateStorageKey(options.idempotencyKey, "Idempotency key");
+	options = captureStateOptions(options, "write");
 	return host.write(async (tx) => {
 		await host.requireConvRow(tx, conversationId);
 		const current = await currentState<T>(host, tx, conversationId, namespace);
@@ -245,15 +256,15 @@ export async function updateStateWithMemo<T = JsonValue, M = JsonValue>(
 	host: StoreHost,
 	conversationId: ConversationId,
 	namespace: string,
-	updater: (current: T | undefined) => T | undefined,
-	memo: { readonly scopeKey: string; readonly value: M },
+	updater: StateUpdater<T>,
+	memo: StateMemo<M>,
 	options?: { readonly forkPolicy?: ForkStatePolicy },
-): Promise<{ readonly value: T | undefined; readonly memo: M; readonly created: boolean }> {
+): Promise<StateMemoResult<T, M>> {
 	validateStorageKey(namespace, "State namespace");
 	const scopeKey = memo.scopeKey;
 	validateStorageKey(scopeKey, "Memo scope key");
 	const value = cloneJson(memo.value);
-	options = { ...options };
+	options = captureStateOptions(options, "memo");
 	return host.write(async (tx) => {
 		await host.requireConvRow(tx, conversationId);
 		const current = await currentState<T>(host, tx, conversationId, namespace);

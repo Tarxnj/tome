@@ -3,9 +3,15 @@ import { join } from "node:path";
 import type { Context } from "@tome/kit/context";
 import { FileError, type FileListing, type ListFilesOptions } from "../execution-env.ts";
 import { checkFileContext } from "./file-operations.ts";
-import { isIgnored, loadIgnoreRules, workTreeRules, type IgnoreRule } from "./ignore-rules.ts";
+import type { FileIgnoreRules } from "../file-ignore.ts";
+import { loadIgnoreRules, workTreeRules } from "./ignore-rules.ts";
 
-export async function listNodeFiles(root: string, options: ListFilesOptions, context: Context): Promise<FileListing> {
+export async function listNodeFiles(
+	root: string,
+	options: ListFilesOptions,
+	context: Context,
+	initial: FileIgnoreRules,
+): Promise<FileListing> {
 	for (const value of [options.maxEntries, options.maxBytes, options.timeoutMs]) {
 		if (value !== undefined && (!Number.isSafeInteger(value) || value < 0))
 			throw new FileError("invalid", "Listing limits must be non-negative integers", root);
@@ -16,10 +22,10 @@ export async function listNodeFiles(root: string, options: ListFilesOptions, con
 	const excluded = new Set([".git", ...(options.exclude ?? [])]);
 	const entries: FileListing["entries"] = [];
 	let bytes = 0;
-	const git = options.gitignore === false ? undefined : await workTreeRules(root);
+	const git = options.gitignore === false ? undefined : await workTreeRules(root, initial);
 	const prefix = git?.prefix ?? "";
 
-	async function visit(base: string, parents: readonly IgnoreRule[]): Promise<boolean> {
+	async function visit(base: string, parents: FileIgnoreRules): Promise<boolean> {
 		const directory = join(root, base);
 		checkFileContext(context, directory);
 		if (expired()) return true;
@@ -38,7 +44,7 @@ export async function listNodeFiles(root: string, options: ListFilesOptions, con
 					: child.isFile()
 						? "file"
 						: undefined;
-			if (!kind || isIgnored(rules, prefix + path, kind === "directory")) continue;
+			if (!kind || rules.ignores(prefix + path, kind === "directory")) continue;
 			bytes += Buffer.byteLength(path) + 2;
 			if (entries.length >= (options.maxEntries ?? Infinity) || bytes > (options.maxBytes ?? Infinity)) return true;
 			entries.push({ path, kind });
@@ -46,6 +52,6 @@ export async function listNodeFiles(root: string, options: ListFilesOptions, con
 		}
 		return false;
 	}
-	const truncated = await visit("", git?.rules ?? []);
+	const truncated = await visit("", git?.rules ?? initial);
 	return { entries, truncated };
 }

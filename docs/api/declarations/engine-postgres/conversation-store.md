@@ -8,7 +8,7 @@ Source: [`packages/engine-postgres/src/conversation-store.ts`](../../../../packa
 
 Kind: class.
 
-[Source declaration](../../../../packages/engine-postgres/src/conversation-store.ts#L139).
+[Source declaration](../../../../packages/engine-postgres/src/conversation-store.ts#L145).
 
 <details>
 <summary>Declaration</summary>
@@ -50,14 +50,8 @@ export declare class PostgresConversationStore implements ConversationStore {
 		readonly conversationId: ConversationId;
 		readonly runId: string;
 	}[]>;
-	admitSubmission(conversationId: ConversationId, draft: SubmissionDraft, options: {
-		readonly now: number;
-		readonly runIdFactory: () => string;
-	}): Promise<AdmitResult>;
-	admitSubmissionWithState(conversationId: ConversationId, draft: SubmissionDraft, options: {
-		readonly now: number;
-		readonly runIdFactory: () => string;
-	}, update: (store: SubmissionStateStore) => Promise<void>): Promise<AdmitResult>;
+	admitSubmission(conversationId: ConversationId, draft: SubmissionDraft, options: AdmitOptions): Promise<AdmitResult>;
+	admitSubmissionWithState(conversationId: ConversationId, draft: SubmissionDraft, options: AdmitOptions, update: (store: SubmissionStateStore) => Promise<void>): Promise<AdmitResult>;
 	getSubmission(id: SubmissionId): Promise<SubmissionRecord | undefined>;
 	abortSubmission(id: SubmissionId, options?: {
 		readonly conversationId?: ConversationId;
@@ -65,28 +59,13 @@ export declare class PostgresConversationStore implements ConversationStore {
 	drainBoundary(conversationId: ConversationId, options: DrainBoundaryOptions): Promise<DrainBoundaryResult>;
 	settleRun(conversationId: ConversationId, rawOptions: SettleRunOptions): Promise<SettleRunResult>;
 	withdrawQueuedSubmissions(conversationId: ConversationId, reason: "aborted" | "failed"): Promise<readonly SettledSubmissionRecord[]>;
-	getState<T = JsonValue>(conversationId: ConversationId, namespace: string, options?: {
-		readonly atEntryId?: EntryId;
-	}): Promise<T | undefined>;
+	getState<T = JsonValue>(conversationId: ConversationId, namespace: string, options?: StateReadOptions): Promise<T | undefined>;
 	listStateNamespaces(conversationId: ConversationId): Promise<readonly string[]>;
-	putState<T = JsonValue>(conversationId: ConversationId, namespace: string, value: T, options?: {
+	putState<T = JsonValue>(conversationId: ConversationId, namespace: string, value: T, options?: StateWriteOptions): Promise<void>;
+	updateState<T = JsonValue>(conversationId: ConversationId, namespace: string, updater: StateUpdater<T>, options?: StateWriteOptions): Promise<T | undefined>;
+	updateStateWithMemo<T = JsonValue, M = JsonValue>(conversationId: ConversationId, namespace: string, updater: StateUpdater<T>, memo: StateMemo<M>, options?: {
 		readonly forkPolicy?: ForkStatePolicy;
-		readonly idempotencyKey?: string;
-	}): Promise<void>;
-	updateState<T = JsonValue>(conversationId: ConversationId, namespace: string, updater: (current: T | undefined) => T | undefined, options?: {
-		readonly forkPolicy?: ForkStatePolicy;
-		readonly idempotencyKey?: string;
-	}): Promise<T | undefined>;
-	updateStateWithMemo<T = JsonValue, M = JsonValue>(conversationId: ConversationId, namespace: string, updater: (current: T | undefined) => T | undefined, memo: {
-		readonly scopeKey: string;
-		readonly value: M;
-	}, options?: {
-		readonly forkPolicy?: ForkStatePolicy;
-	}): Promise<{
-		readonly value: T | undefined;
-		readonly memo: M;
-		readonly created: boolean;
-	}>;
+	}): Promise<StateMemoResult<T, M>>;
 	recordUsage(conversationId: ConversationId, bucket: "models" | "tools", key: string, usage: Usage, options?: {
 		readonly idempotencyKey?: string;
 	}): Promise<void>;
@@ -130,66 +109,66 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `supportsIdempotentConversationCreation` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L140) |
-| `supportsIdempotentForks` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L141) |
-| `supportsRetainedActiveRun` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L142) |
-| `supportsAtomicContinuations` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L143) |
-| `supportsAtomicSubmissionState` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L144) |
-| `documents` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L154) |
-| `open` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L188) |
-| `transaction` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L195) |
-| `joinTransaction` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L202) |
-| `prepareTaskDocumentStart` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L218) |
-| `prepareTaskDocumentRetirement` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L235) |
-| `subscribeCommits` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L249) |
-| `observationSource` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L256) |
-| `readTransaction` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L420) |
-| `createConversation` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L504) |
-| `forkConversation` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L553) |
-| `getConversation` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L618) |
-| `listOwnedConversations` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L624) |
-| `listConversations` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L633) |
-| `appendEntries` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L654) |
-| `getEntry` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L709) |
-| `scanEntries` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L728) |
-| `latestEntryId` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L733) |
-| `findLatestHeadMarker` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L737) |
-| `getActiveRun` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L744) |
-| `clearActiveRun` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L748) |
-| `acknowledgeRunDispatch` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L752) |
-| `listPendingRunDispatches` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L756) |
-| `admitSubmission` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L775) |
-| `admitSubmissionWithState` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L783) |
-| `getSubmission` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L792) |
-| `abortSubmission` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L796) |
-| `drainBoundary` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L803) |
-| `settleRun` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L807) |
-| `withdrawQueuedSubmissions` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L811) |
-| `getState` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L818) |
-| `listStateNamespaces` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L826) |
-| `putState` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L830) |
-| `updateState` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L839) |
-| `updateStateWithMemo` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L848) |
-| `recordUsage` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L858) |
-| `getUsage` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L868) |
-| `getMemo` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L872) |
-| `putMemo` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L876) |
-| `saveSignal` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L880) |
-| `consumeSignal` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L884) |
-| `putProgress` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L892) |
-| `getProgress` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L902) |
-| `listProgress` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L906) |
-| `deleteProgress` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L913) |
-| `pruneMaintenanceData` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L918) |
-| `close` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L925) |
+| `supportsIdempotentConversationCreation` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L146) |
+| `supportsIdempotentForks` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L147) |
+| `supportsRetainedActiveRun` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L148) |
+| `supportsAtomicContinuations` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L149) |
+| `supportsAtomicSubmissionState` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L150) |
+| `documents` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L160) |
+| `open` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L194) |
+| `transaction` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L201) |
+| `joinTransaction` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L208) |
+| `prepareTaskDocumentStart` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L224) |
+| `prepareTaskDocumentRetirement` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L241) |
+| `subscribeCommits` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L255) |
+| `observationSource` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L262) |
+| `readTransaction` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L426) |
+| `createConversation` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L510) |
+| `forkConversation` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L559) |
+| `getConversation` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L624) |
+| `listOwnedConversations` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L630) |
+| `listConversations` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L639) |
+| `appendEntries` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L660) |
+| `getEntry` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L715) |
+| `scanEntries` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L734) |
+| `latestEntryId` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L739) |
+| `findLatestHeadMarker` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L743) |
+| `getActiveRun` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L750) |
+| `clearActiveRun` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L754) |
+| `acknowledgeRunDispatch` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L758) |
+| `listPendingRunDispatches` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L762) |
+| `admitSubmission` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L781) |
+| `admitSubmissionWithState` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L789) |
+| `getSubmission` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L798) |
+| `abortSubmission` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L802) |
+| `drainBoundary` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L809) |
+| `settleRun` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L813) |
+| `withdrawQueuedSubmissions` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L817) |
+| `getState` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L824) |
+| `listStateNamespaces` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L832) |
+| `putState` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L836) |
+| `updateState` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L845) |
+| `updateStateWithMemo` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L854) |
+| `recordUsage` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L864) |
+| `getUsage` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L874) |
+| `getMemo` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L878) |
+| `putMemo` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L882) |
+| `saveSignal` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L886) |
+| `consumeSignal` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L890) |
+| `putProgress` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L898) |
+| `getProgress` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L908) |
+| `listProgress` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L912) |
+| `deleteProgress` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L919) |
+| `pruneMaintenanceData` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L924) |
+| `close` | [Source](../../../../packages/engine-postgres/src/conversation-store.ts#L931) |
 
-Referenced declarations: [`ActiveRunRecord`](../agent/conversations/conversation-records.md#symbol-activerunrecord), [`AdmitResult`](../agent/store/conversation-store.md#symbol-admitresult), [`AppendEntriesOptions`](../agent/store/conversation-store.md#symbol-appendentriesoptions), [`ConversationId`](../agent/conversations/record-ids.md#symbol-conversationid), [`ConversationReadStore`](../agent/store/conversation-store.md#symbol-conversationreadstore), [`ConversationRecord`](../agent/conversations/conversation-records.md#symbol-conversationrecord), [`ConversationStore`](../agent/store/conversation-store.md#symbol-conversationstore), [`ConversationTransaction`](../agent/store/conversation-store.md#symbol-conversationtransaction), [`CreateConversationOptions`](../agent/store/conversation-store.md#symbol-createconversationoptions), [`Cursor`](../agent/conversations/conversation-records.md#symbol-cursor), [`DocumentStorage`](../agent/documents/document-contracts.md#symbol-documentstorage), [`DrainBoundaryOptions`](../agent/store/conversation-store.md#symbol-drainboundaryoptions), [`DrainBoundaryResult`](../agent/store/conversation-store.md#symbol-drainboundaryresult), [`EntryDraft`](../agent/conversations/conversation-records.md#symbol-entrydraft), [`EntryId`](../agent/conversations/record-ids.md#symbol-entryid), [`EntryQuery`](../agent/conversations/conversation-records.md#symbol-entryquery), [`EntryRecord`](../agent/conversations/conversation-records.md#symbol-entryrecord), [`ForkStatePolicy`](../agent/conversations/conversation-records.md#symbol-forkstatepolicy), [`JsonValue`](../kit/json.md#symbol-jsonvalue), [`Page`](../agent/conversations/conversation-records.md#symbol-page), [`PostgresDatabase`](database.md#symbol-postgresdatabase), [`PostgresStoreOptions`](conversation-store.md#symbol-postgresstoreoptions), [`RunTerminalScope`](../core/engine/durable-engine.md#symbol-runterminalscope), [`SettleRunOptions`](../agent/store/conversation-store.md#symbol-settlerunoptions), [`SettleRunResult`](../agent/store/conversation-store.md#symbol-settlerunresult), [`SettledSubmissionRecord`](../agent/conversations/conversation-records.md#symbol-settledsubmissionrecord), [`SignalBufferOutcome`](../agent/store/conversation-store.md#symbol-signalbufferoutcome), [`SnapshotSource`](../kit/state/index.md#symbol-snapshotsource), [`StepCommitTransaction`](../core/engine/durable-engine.md#symbol-stepcommittransaction), [`StreamProgressPayload`](../agent/conversations/conversation-records.md#symbol-streamprogresspayload), [`StreamProgressRecord`](../agent/conversations/conversation-records.md#symbol-streamprogressrecord), [`SubmissionDraft`](../agent/conversations/conversation-records.md#symbol-submissiondraft), [`SubmissionId`](../agent/conversations/record-ids.md#symbol-submissionid), [`SubmissionRecord`](../agent/conversations/conversation-records.md#symbol-submissionrecord), [`SubmissionStateStore`](../agent/store/conversation-store.md#symbol-submissionstatestore), [`Usage`](../ai/message-types.md#symbol-usage), [`UsageState`](../agent/conversations/conversation-records.md#symbol-usagestate).
+Referenced declarations: [`ActiveRunRecord`](../agent/conversations/conversation-records.md#symbol-activerunrecord), [`AdmitOptions`](../agent/store/conversation-store.md#symbol-admitoptions), [`AdmitResult`](../agent/store/conversation-store.md#symbol-admitresult), [`AppendEntriesOptions`](../agent/store/conversation-store.md#symbol-appendentriesoptions), [`ConversationId`](../agent/conversations/record-ids.md#symbol-conversationid), [`ConversationReadStore`](../agent/store/conversation-store.md#symbol-conversationreadstore), [`ConversationRecord`](../agent/conversations/conversation-records.md#symbol-conversationrecord), [`ConversationStore`](../agent/store/conversation-store.md#symbol-conversationstore), [`ConversationTransaction`](../agent/store/conversation-store.md#symbol-conversationtransaction), [`CreateConversationOptions`](../agent/store/conversation-store.md#symbol-createconversationoptions), [`Cursor`](../agent/conversations/conversation-records.md#symbol-cursor), [`DocumentStorage`](../agent/documents/document-contracts.md#symbol-documentstorage), [`DrainBoundaryOptions`](../agent/store/conversation-store.md#symbol-drainboundaryoptions), [`DrainBoundaryResult`](../agent/store/conversation-store.md#symbol-drainboundaryresult), [`EntryDraft`](../agent/conversations/conversation-records.md#symbol-entrydraft), [`EntryId`](../agent/conversations/record-ids.md#symbol-entryid), [`EntryQuery`](../agent/conversations/conversation-records.md#symbol-entryquery), [`EntryRecord`](../agent/conversations/conversation-records.md#symbol-entryrecord), [`ForkStatePolicy`](../agent/conversations/conversation-records.md#symbol-forkstatepolicy), [`JsonValue`](../kit/json.md#symbol-jsonvalue), [`Page`](../agent/conversations/conversation-records.md#symbol-page), [`PostgresDatabase`](database.md#symbol-postgresdatabase), [`PostgresStoreOptions`](conversation-store.md#symbol-postgresstoreoptions), [`RunTerminalScope`](../core/engine/durable-engine.md#symbol-runterminalscope), [`SettleRunOptions`](../agent/store/conversation-store.md#symbol-settlerunoptions), [`SettleRunResult`](../agent/store/conversation-store.md#symbol-settlerunresult), [`SettledSubmissionRecord`](../agent/conversations/conversation-records.md#symbol-settledsubmissionrecord), [`SignalBufferOutcome`](../agent/store/conversation-store.md#symbol-signalbufferoutcome), [`SnapshotSource`](../kit/state/index.md#symbol-snapshotsource), [`StateMemo`](../agent/store/conversation-store.md#symbol-statememo), [`StateMemoResult`](../agent/store/conversation-store.md#symbol-statememoresult), [`StateReadOptions`](../agent/store/conversation-store.md#symbol-statereadoptions), [`StateUpdater`](../agent/store/conversation-store.md#symbol-stateupdater), [`StateWriteOptions`](../agent/store/conversation-store.md#symbol-statewriteoptions), [`StepCommitTransaction`](../core/engine/durable-engine.md#symbol-stepcommittransaction), [`StreamProgressPayload`](../agent/conversations/conversation-records.md#symbol-streamprogresspayload), [`StreamProgressRecord`](../agent/conversations/conversation-records.md#symbol-streamprogressrecord), [`SubmissionDraft`](../agent/conversations/conversation-records.md#symbol-submissiondraft), [`SubmissionId`](../agent/conversations/record-ids.md#symbol-submissionid), [`SubmissionRecord`](../agent/conversations/conversation-records.md#symbol-submissionrecord), [`SubmissionStateStore`](../agent/store/conversation-store.md#symbol-submissionstatestore), [`Usage`](../ai/message-types.md#symbol-usage), [`UsageState`](../agent/conversations/conversation-records.md#symbol-usagestate).
 
 ## Symbol `PostgresStoreOptions`
 
 Kind: type.
 
-[Source declaration](../../../../packages/engine-postgres/src/conversation-store.ts#L125).
+[Source declaration](../../../../packages/engine-postgres/src/conversation-store.ts#L131).
 
 ```ts
 export type PostgresStoreOptions = {

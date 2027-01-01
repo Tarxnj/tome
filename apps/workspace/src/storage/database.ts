@@ -117,7 +117,7 @@ type ProjectInput = Pick<Agent, "name" | "defaults" | "projectMachine" | "ownerP
 		>
 	>;
 const channelQuery = `SELECT c.id, c.runtime_conversation_id, c.agent_id, c.profile_id, c.name, c.summary, c.opening,
-	c.last_message, c.last_message_role, c.last_message_at, c.last_read_at, c.pinned, c.started_by,
+	c.last_message, c.last_message_role, c.last_message_at, c.last_read_at, c.pinned, c.archived, c.started_by,
 	c.parent_channel_id, c.parent_agent_id, c.subagent_role, c.model_provider, c.model_id, c.thinking_level,
 	c.approval_mode, c.created_at, c.updated_at, m.machine AS moved_to, (m.machine IS NOT NULL AND m.receipt IS NULL) AS move_pending,
 	b.name AS agent_name, b.avatar_seed AS agent_avatar_seed
@@ -522,7 +522,7 @@ export class TomeDb {
 					name = ?, title = ?, role_description = ?, instructions = ?, avatar_seed = ?,
 					provider = ?, model_id = ?, thinking_level = ?, workspace_dir = ?, tool_policy = ?,
 					enabled_tools_json = COALESCE(?,enabled_tools_json), a2a_exposed = ?, allow_subagents = COALESCE(?,allow_subagents), allow_delegation = COALESCE(?,allow_delegation),
-					pinned = ?, hidden = ?, paused = COALESCE(?,paused), updated_at = ?,defaults_json = ?
+					pinned = ?, hidden = ?, paused = COALESCE(?,paused), updated_at = ?,defaults_json = ?,instruction_files = ?
 				WHERE id = ?`,
 				next.name,
 				next.title,
@@ -543,6 +543,7 @@ export class TomeDb {
 				patch.paused === undefined ? null : Number(patch.paused),
 				next.updatedAt,
 				next.defaults ? JSON.stringify(next.defaults) : null,
+				next.instructionFiles ?? null,
 				id,
 			);
 			return next.defaults ? (await this.#storedAgent(tx, id))?.agent : next;
@@ -726,6 +727,7 @@ export class TomeDb {
 			assignments.push(`${column} = ?`);
 			values.push(typeof value === "boolean" ? Number(value) : value);
 		}
+		if (patch.lastMessage !== undefined || patch.lastMessageAt !== undefined) assignments.push("archived = 0");
 		if (initialTitle !== undefined) {
 			for (const column of ["summary", "opening"] as const) {
 				if (patch[column] !== undefined) continue;
@@ -754,8 +756,9 @@ export class TomeDb {
 		return reindex ? this.sqlite.transaction(save) : save(this.sqlite);
 	}
 
-	async deleteChannel(id: string): Promise<boolean> {
+	async deleteChannel(id: string, authorize?: (tx: SqliteExecutor) => Promise<void>): Promise<boolean> {
 		return this.sqlite.transaction(async (tx) => {
+			await authorize?.(tx);
 			const count = await tx.runCounted("DELETE FROM tome_app_channels WHERE id = ?", id);
 			if (!count) return false;
 			await detachChannels(tx, [{ id }]);

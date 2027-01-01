@@ -2,7 +2,7 @@ import { defineState } from "@tome/agent";
 import type { Agent, ChannelStarter } from "@tome/shared";
 
 /** A local helper can only receive one of its parent chat's documents. This is an upper bound. */
-export type DocumentAssignment = { id: string; channel: string; access: "read" | "edit" };
+export type DocumentAssignment = { kind?: "board"; id: string; channel: string; access: "read" | "edit" };
 
 export interface AgentContextValue {
 	agentId: string;

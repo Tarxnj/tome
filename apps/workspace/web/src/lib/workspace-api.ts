@@ -36,6 +36,7 @@ import {
 	WorkspaceFilePreviewSchema,
 	type CreateProfileInput,
 	type ApprovalDecision,
+	type ArchiveChat,
 	type ChannelSummary,
 	type CreateChannelInput,
 	type SendMessageInput,
@@ -155,9 +156,14 @@ export const api = {
 	getChannel: (id: string) => requestData(ChannelDetailSchema, `/api/channels/${encodeURIComponent(id)}?history=page`),
 	updateChannel: (
 		id: string,
-		patch: Partial<
-			Pick<ChannelSummary, "summary" | "pinned" | "modelProvider" | "modelId" | "thinkingLevel" | "approvalMode">
-		>,
+		patch:
+			| ArchiveChat
+			| Partial<
+					Pick<
+						ChannelSummary,
+						"summary" | "pinned" | "modelProvider" | "modelId" | "thinkingLevel" | "approvalMode"
+					>
+			  >,
 	) => patchJson(ChannelSummarySchema, `/api/channels/${encodeURIComponent(id)}`, patch),
 	deleteChannel: (id: string) => deleteJson(successResponse, `/api/channels/${encodeURIComponent(id)}`),
 	sendMessage: (channelId: string, input: SendMessageInput) =>

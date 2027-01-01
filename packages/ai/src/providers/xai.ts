@@ -7,6 +7,7 @@ export function xaiProvider(): Provider<"openai-responses"> {
 	return createProvider({
 		id: "xai",
 		name: "xAI",
+		recommendedModel: XAI_MODELS["grok-4.7"].id,
 		baseUrl: "https://api.x.ai/v1",
 		models: Object.values(XAI_MODELS),
 		api: openAIResponsesApi(),

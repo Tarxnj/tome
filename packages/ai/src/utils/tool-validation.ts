@@ -1,477 +1,23 @@
-import { isRecord } from "../internal/is-record.ts";
-import { Type } from "typebox";
-import { Compile } from "typebox/compile";
+import { isRecord, isJsonValue } from "../internal/is-record.ts";
+import { Type, type Static } from "typebox";
 import type { TLocalizedValidationError } from "typebox/error";
-import { NextUri } from "typebox/schema";
 import { Value } from "typebox/value";
 import type { Tool, ToolCall } from "../types.ts";
+import { type InputValidationOptions, type SchemaDraft, prepareInputSchema } from "../internal/input-draft.ts";
+import { coerceInput } from "../internal/input-conversion.ts";
+import {
+	resolve,
+	patternExpression,
+	prepareSchema,
+	schemaErrors,
+	validator,
+	checkSubschema,
+	schemaBranch,
+	type Schema,
+	type SchemaNode,
+	type PreparedSchema,
+} from "../internal/input-schema.ts";
 
-type Schema = SchemaNode | boolean;
-interface SchemaNode {
-	type?: string | string[];
-	properties?: Record<string, Schema>;
-	patternProperties?: Record<string, Schema>;
-	required?: string[];
-	items?: Schema | Schema[];
-	prefixItems?: Schema[];
-	additionalItems?: Schema;
-	additionalProperties?: boolean | Schema;
-	allOf?: Schema[];
-	anyOf?: Schema[];
-	oneOf?: Schema[];
-	if?: Schema;
-	then?: Schema;
-	else?: Schema;
-	const?: unknown;
-	enum?: unknown[];
-	$ref?: string;
-	$id?: string;
-	$anchor?: string;
-	$dynamicAnchor?: string;
-}
-type CheckedSchema = Pick<ReturnType<typeof Compile>, "Check">;
-interface PatternContext {
-	legacyProperties: boolean;
-	keys?: ReadonlySet<string>;
-}
-interface ToolSchema {
-	schema: SchemaNode;
-	links: Map<SchemaNode, { name: string; target: Schema }>;
-	references: Record<string, Tool["parameters"]>;
-	validators: WeakMap<object, CheckedSchema>;
-	legacyProperties: boolean;
-}
-const cache = new WeakMap<object, ToolSchema>();
-const conversions = new Map<string, Tool["parameters"]>([
-	["string", Type.String()],
-	["number", Type.Number()],
-	["integer", Type.Integer()],
-	["boolean", Type.Boolean()],
-	["bigint", Type.BigInt()],
-	["undefined", Type.Undefined()],
-	["null", Type.Null()],
-	["array", Type.Array(Type.Unknown())],
-]);
-function resolve(schema: SchemaNode, root: ToolSchema): Schema {
-	const visited = new Set<Schema>();
-	while (typeof schema.$ref === "string" && !visited.has(schema)) {
-		visited.add(schema);
-		const target = root.links.get(schema)?.target;
-		if (target === undefined) break;
-		if (typeof target === "boolean") return target;
-		schema = target;
-	}
-	return schema;
-}
-function propertyKeys(value: unknown): Set<string> {
-	const keys = new Set<string>();
-	const pending = [value];
-	while (pending.length) {
-		const current = pending.pop();
-		if (typeof current !== "object" || current === null) continue;
-		for (const key of Object.keys(current)) {
-			keys.add(key);
-			pending.push(Reflect.get(current, key));
-		}
-	}
-	return keys;
-}
-function patternExpression(source: string): RegExp {
-	try {
-		return new RegExp(source, "u");
-	} catch {
-		return new RegExp(source);
-	}
-}
-function prepareSchema(parameters: SchemaNode): ToolSchema {
-	const cached = cache.get(parameters);
-	if (cached) return cached;
-
-	const resources = new Map<string, SchemaNode>();
-	const pending: { node: SchemaNode; ref: string; base: string }[] = [];
-	function collect(node: SchemaNode, base: string): SchemaNode {
-		const copy = { ...node };
-		if (typeof node.$id === "string") {
-			const id = NextUri(node.$id, base);
-			if (id.hash) resources.set(id.href, copy);
-			else {
-				base = id.href.replace(/#$/, "");
-				resources.set(base, copy);
-			}
-		}
-		for (const anchor of [node.$anchor, node.$dynamicAnchor])
-			if (typeof anchor === "string") resources.set(`${base}#${anchor}`, copy);
-		if (typeof node.$ref === "string") pending.push({ node: copy, ref: node.$ref, base });
-		mapSubschemas(copy, (child) => collect(child, base));
-		return copy;
-	}
-
-	const base = "schema://tool/";
-	const schema = collect(parameters, base);
-	if (!resources.has(base)) resources.set(base, schema);
-	const links: ToolSchema["links"] = new Map();
-	for (const { node, ref, base } of pending) {
-		let uri: URL, fragment: string;
-		try {
-			uri = NextUri(ref, base);
-			fragment = decodeURIComponent(uri.hash.slice(1));
-		} catch {
-			continue;
-		}
-		const name = uri.href;
-		uri.hash = "";
-		const target: unknown = fragment.startsWith("/")
-			? Value.Pointer.Get(resources.get(uri.href), fragment)
-			: resources.get(fragment ? `${uri.href}#${fragment}` : uri.href);
-		if (isRecord(target) || typeof target === "boolean") links.set(node, { name, target });
-	}
-	const root: ToolSchema = { schema, links, references: {}, validators: new WeakMap(), legacyProperties: false };
-	const patterns: PatternContext = { legacyProperties: false };
-	const normalized = schemaForValidation(schema, root, patterns);
-	root.references = referenceSchemas(root, patterns);
-	root.legacyProperties = patterns.legacyProperties;
-	if (!root.legacyProperties) root.validators.set(schema, compile(normalized, root.references));
-	cache.set(parameters, root);
-	return root;
-}
-function referenceSchemas(root: ToolSchema, patterns?: PatternContext): Record<string, Tool["parameters"]> {
-	const references: ToolSchema["references"] = Object.create(null);
-	for (const { name, target } of root.links.values()) {
-		if (Object.hasOwn(references, name)) continue;
-		references[name] =
-			typeof target === "boolean"
-				? target
-					? Type.Unknown()
-					: Type.Never()
-				: schemaForValidation(target, root, patterns);
-	}
-	return references;
-}
-function schemaForValidation(schema: SchemaNode, root: ToolSchema, patterns?: PatternContext): Tool["parameters"] {
-	const copy: Record<string, unknown> = { ...schema };
-	if (typeof schema.$ref === "string") {
-		const link = root.links.get(schema);
-		if (!link || resolve(schema, root) === schema) return Type.Never();
-		copy.$ref = link.name;
-	}
-	if (typeof copy.pattern === "string") {
-		const expression = patternExpression(copy.pattern);
-		if (!expression.unicode) copy.pattern = expression;
-	}
-	if (patterns) {
-		let fields: Record<string, Schema> | undefined;
-		for (const [pattern, field] of Object.entries(schema.patternProperties ?? {})) {
-			const expression = patternExpression(pattern);
-			if (expression.unicode) continue;
-			patterns.legacyProperties = true;
-			if (!patterns.keys) continue;
-			// The input fixes the set of keys, so an older expression can use an exact Unicode match.
-			const names = [...patterns.keys].filter((key) => expression.test(key));
-			const alternatives = names.map((key) => key.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"));
-			let exact = names.length ? `^(?:${alternatives.join("|")})$(?![\\s\\S])` : "(?!)";
-			fields ??= { ...schema.patternProperties };
-			while (Object.hasOwn(fields, exact)) exact = `(?:${exact})`;
-			fields[exact] = field;
-			delete fields[pattern];
-		}
-		if (fields) copy.patternProperties = fields;
-	}
-	mapSubschemas(copy, (child) => schemaForValidation(child, root, patterns));
-	return copy;
-}
-function schemaBranch(value: unknown): Schema {
-	if (typeof value === "boolean" || isRecord(value)) return value;
-	throw new TypeError("Invalid schema branch");
-}
-function mapSubschemas(copy: Record<string, unknown>, visit: (child: SchemaNode) => Tool["parameters"]): void {
-	for (const key of ["$defs", "definitions", "properties", "patternProperties", "dependentSchemas", "dependencies"]) {
-		const members = copy[key];
-		if (isRecord(members))
-			copy[key] = Object.fromEntries(
-				Object.entries(members).map(([name, child]) => [name, isRecord(child) ? visit(child) : child]),
-			);
-	}
-	for (const key of [
-		"items",
-		"prefixItems",
-		"allOf",
-		"anyOf",
-		"oneOf",
-		"additionalProperties",
-		"additionalItems",
-		"not",
-		"if",
-		"then",
-		"else",
-		"contains",
-		"propertyNames",
-		"unevaluatedProperties",
-		"unevaluatedItems",
-	]) {
-		const child = copy[key];
-		if (Array.isArray(child))
-			copy[key] = Array.from(child, (item: unknown) => {
-				const branch = schemaBranch(item);
-				return typeof branch === "boolean" ? branch : visit(branch);
-			});
-		else if (isRecord(child)) copy[key] = visit(child);
-	}
-}
-
-function compile(schema: Tool["parameters"], references: ToolSchema["references"]): CheckedSchema {
-	try {
-		return Compile(references, schema);
-	} catch (error) {
-		if (!(error instanceof RangeError)) throw error;
-		// Large enum expressions can exceed the compiler's stack; the interpreter checks the same schema.
-		return { Check: (value): value is unknown => Value.Check(references, schema, value) };
-	}
-}
-function validator(schema: Tool["parameters"], root: ToolSchema): CheckedSchema {
-	const old = root.validators.get(schema);
-	if (old) return old;
-	const compiled: CheckedSchema = root.legacyProperties
-		? {
-				Check: (value): value is unknown => {
-					// TypeBox requires Unicode property patterns. Exact names preserve legacy UTF-16 matches for this input.
-					const patterns: PatternContext = { legacyProperties: false, keys: propertyKeys(value) };
-					return compile(schemaForValidation(schema, root, patterns), referenceSchemas(root, patterns)).Check(
-						value,
-					);
-				},
-			}
-		: compile(schemaForValidation(schema, root), root.references);
-	root.validators.set(schema, compiled);
-	return compiled;
-}
-function schemaErrors(value: unknown, schema: SchemaNode, root: ToolSchema): TLocalizedValidationError[] {
-	const patterns = root.legacyProperties ? { legacyProperties: true, keys: propertyKeys(value) } : undefined;
-	const references = patterns ? referenceSchemas(root, patterns) : root.references;
-	return Value.Errors(references, schemaForValidation(schema, root, patterns), value);
-}
-function checkSubschema(value: unknown, schema: Schema, root: ToolSchema): boolean | undefined {
-	if (typeof schema === "boolean") return schema;
-	let compiled: CheckedSchema;
-	try {
-		compiled = validator(schema, root);
-	} catch {
-		// An unresolved branch cannot decide whether to coerce or discard a value.
-		return undefined;
-	}
-	return compiled.Check(value);
-}
-function matches(value: unknown, type: string): boolean {
-	switch (type) {
-		case "number":
-			return typeof value === "number";
-		case "integer":
-			return typeof value === "number" && Number.isInteger(value);
-		case "boolean":
-			return typeof value === "boolean";
-		case "string":
-			return typeof value === "string";
-		case "null":
-			return value === null;
-		case "array":
-			return Array.isArray(value);
-		case "object":
-			return typeof value === "object" && value !== null && !Array.isArray(value);
-		default:
-			return false;
-	}
-}
-function primitive(value: unknown, type: string): unknown {
-	if (type === "string")
-		return value === null ? "" : typeof value === "number" || typeof value === "boolean" ? String(value) : value;
-	if (type === "null") return value === "" || value === 0 || value === false ? null : value;
-	if (type === "boolean") {
-		if (value === null || value === 0 || value === "false") return false;
-		if (value === 1 || value === "true") return true;
-		return value;
-	}
-	if (type === "number" || type === "integer") {
-		if (value === null) return 0;
-		if (typeof value === "boolean") return Number(value);
-		if (typeof value === "string" && value.trim()) {
-			const parsed = Number(value);
-			if (type === "integer" ? Number.isInteger(parsed) : Number.isFinite(parsed)) return parsed;
-		}
-	}
-	return value;
-}
-type Transform = (value: unknown, schema: Schema) => unknown;
-function arrayMembers(value: unknown[], schema: SchemaNode, transform: Transform): unknown[] {
-	let result = value;
-	for (let index = 0; index < value.length; index++) {
-		const item = Array.isArray(schema.items)
-			? (schema.items[index] ?? (typeof schema.additionalItems === "object" ? schema.additionalItems : undefined))
-			: (schema.prefixItems?.[index] ?? schema.items);
-		if (item && typeof item === "object") {
-			const next = transform(value[index], item);
-			if (!Object.is(next, result[index])) {
-				if (result === value) result = value.slice();
-				result[index] = next;
-			}
-		}
-	}
-	return result;
-}
-function objectMembers(value: unknown, schema: SchemaNode, transform: Transform): unknown {
-	if (!isRecord(value)) return value;
-	let object = value;
-	const set = (key: string, next: unknown) => {
-		if (Object.is(object[key], next)) return;
-		if (object === value) object = Object.assign(Object.create(Object.getPrototypeOf(object)), object);
-		Object.defineProperty(object, key, { value: next, enumerable: true, writable: true, configurable: true });
-	};
-	for (const [key, property] of Object.entries(schema.properties ?? {}))
-		if (Object.hasOwn(object, key) && object[key] !== undefined) set(key, transform(object[key], property));
-	const patterns = Object.entries(schema.patternProperties ?? {}).map(
-		([pattern, property]) => [patternExpression(pattern), property] as const,
-	);
-	if (patterns.length || typeof schema.additionalProperties === "object")
-		for (const key of Object.keys(object)) {
-			if (object[key] === undefined) continue;
-			let matched = Object.hasOwn(schema.properties ?? {}, key);
-			for (const [pattern, property] of patterns)
-				if (pattern.test(key)) {
-					matched = true;
-					set(key, transform(object[key], property));
-				}
-			if (!matched && schema.additionalProperties && typeof schema.additionalProperties === "object")
-				set(key, transform(object[key], schema.additionalProperties));
-		}
-	return object;
-}
-function literal(value: unknown, expected: unknown): unknown {
-	const target = conversions.get(typeof expected);
-	if (!target) return value;
-	const next = Value.Convert(target, value);
-	return next === expected ? next : value;
-}
-type Conversion = { state: "active" } | { state: "complete"; value: unknown };
-interface ConversionContext {
-	values: Map<Schema, Map<unknown, Conversion>>;
-	cycles: number;
-}
-function transformValues(
-	value: unknown,
-	schema: Schema,
-	root: ToolSchema,
-	step: typeof convertNode,
-	context: ConversionContext = { values: new Map(), cycles: 0 },
-): unknown {
-	if (typeof schema === "boolean") return value;
-	let values = context.values.get(schema);
-	if (!values) {
-		values = new Map();
-		context.values.set(schema, values);
-	}
-	const previous = values.get(value);
-	if (previous?.state === "complete") return previous.value;
-	if (previous?.state === "active") {
-		context.cycles++;
-		return value;
-	}
-	values.set(value, { state: "active" });
-	const cycles = context.cycles;
-	try {
-		const result = step(value, schema, root, (input, target) => transformValues(input, target, root, step, context));
-		// A result reached through an active cycle depends on that call stack and must not enter the cache.
-		if (context.cycles === cycles) values.set(value, { state: "complete", value: result });
-		return result;
-	} finally {
-		if (values.get(value)?.state === "active") values.delete(value);
-	}
-}
-function convertNode(value: unknown, schema: SchemaNode, root: ToolSchema, visit: Transform): unknown {
-	if (typeof schema.$ref === "string") {
-		const target = resolve(schema, root);
-		return target === schema ? value : visit(value, target);
-	}
-	if (Object.hasOwn(schema, "const")) return literal(value, schema.const);
-	if (Array.isArray(schema.enum)) {
-		if (schema.enum.includes(value)) return value;
-		for (const member of schema.enum) {
-			const next = literal(value, member);
-			if (next === member && checkSubschema(next, schema, root)) return next;
-		}
-		return value;
-	}
-	const branches = schema.anyOf ?? schema.oneOf;
-	if (Array.isArray(branches)) {
-		if (branches.some((branch) => checkSubschema(value, branch, root))) return objectMembers(value, schema, visit);
-		for (const branch of branches) {
-			const next = objectMembers(visit(value, branch), schema, visit);
-			if (checkSubschema(next, schema, root)) return next;
-		}
-		return objectMembers(value, schema, visit);
-	}
-	if (Array.isArray(schema.allOf)) {
-		for (const branch of schema.allOf) value = visit(value, branch);
-		return objectMembers(value, schema, visit);
-	}
-	const type =
-		schema.type ??
-		(schema.properties || schema.patternProperties
-			? "object"
-			: schema.items !== undefined || schema.prefixItems
-				? "array"
-				: undefined);
-	if (type === "object") return objectMembers(value, schema, visit);
-	if (type === "array") {
-		if (Array.isArray(value)) return arrayMembers(value, schema, visit);
-		if (schema.prefixItems || Array.isArray(schema.items)) return value;
-		return [schema.items && typeof schema.items === "object" ? visit(value, schema.items) : value];
-	}
-	const target = typeof type === "string" ? conversions.get(type) : undefined;
-	return target ? Value.Convert(target, value) : value;
-}
-function coerceNode(value: unknown, schema: SchemaNode, root: ToolSchema, visit: Transform): unknown {
-	let nextValue = value;
-	const target = root.links.get(schema)?.target;
-	if (target !== undefined) nextValue = visit(nextValue, target);
-	if (Array.isArray(schema.allOf)) for (const branch of schema.allOf) nextValue = visit(nextValue, branch);
-	for (const branches of [schema.anyOf, schema.oneOf]) {
-		if (!Array.isArray(branches) || branches.some((branch) => checkSubschema(nextValue, branch, root))) continue;
-		for (const branch of branches) {
-			const next = visit(nextValue, branch);
-			if (checkSubschema(next, branch, root)) {
-				nextValue = next;
-				break;
-			}
-		}
-	}
-	const types = typeof schema.type === "string" ? [schema.type] : (schema.type ?? []);
-	if (!(types.length > 1 && types.some((type) => matches(nextValue, type))))
-		for (const type of types) {
-			const next = primitive(nextValue, type);
-			if (next !== nextValue) {
-				nextValue = next;
-				break;
-			}
-		}
-	if (types.includes("array") && Array.isArray(nextValue)) nextValue = arrayMembers(nextValue, schema, visit);
-	else if (types.includes("object")) nextValue = objectMembers(nextValue, schema, visit);
-	return nextValue;
-}
-function omitOptionalNulls(value: unknown, schema: Schema, root: ToolSchema): unknown {
-	if (!schema || typeof schema !== "object") return value;
-	const visit: Transform = (input, target) => omitOptionalNulls(input, target, root);
-	if (Array.isArray(value)) return arrayMembers(value, schema, visit);
-	if (!isRecord(value)) return value;
-	const object = value;
-	for (const [key, property] of Object.entries(schema.properties ?? {}))
-		if (
-			Object.hasOwn(object, key) &&
-			object[key] === null &&
-			!schema.required?.includes(key) &&
-			(typeof property !== "object" || typeof property.$ref !== "string") &&
-			checkSubschema(null, property, root) === false
-		)
-			delete object[key];
-	return objectMembers(value, schema, visit);
-}
 function location(pointer: string): string {
 	return pointer
 		? pointer
@@ -503,7 +49,7 @@ function diagnosticDepth(error: TLocalizedValidationError): number {
 			return depth;
 	}
 }
-function diagnostic(error: TLocalizedValidationError, value: unknown, root: ToolSchema): string[] {
+function diagnostic(error: TLocalizedValidationError, value: unknown, root: PreparedSchema): string[] {
 	if (error.keyword === "required")
 		return error.params.requiredProperties.map((property) => {
 			const pointer = `${error.instancePath}/${property.replaceAll("~", "~0").replaceAll("/", "~1")}`;
@@ -628,7 +174,7 @@ const errorKeywords = [
 	"unevaluatedProperties",
 	"unevaluatedItems",
 ];
-function errorSchema(root: ToolSchema, pointer: string): unknown {
+function errorSchema(root: PreparedSchema, pointer: string): unknown {
 	let node: unknown = root.schema;
 	const keys =
 		pointer === "#"
@@ -647,7 +193,7 @@ function errorSchema(root: ToolSchema, pointer: string): unknown {
 		node = typeof node === "object" && node !== null ? Reflect.get(node, key) : undefined;
 	}
 }
-function errorPosition(error: TLocalizedValidationError, schema: ToolSchema): number[] {
+function errorPosition(error: TLocalizedValidationError, schema: PreparedSchema): number[] {
 	const segments =
 		error.schemaPath === "#"
 			? []
@@ -676,7 +222,7 @@ function comparePosition(a: number[], b: number[]): number {
 function unionTag(
 	branches: Schema[],
 	input: unknown,
-	root: ToolSchema,
+	root: PreparedSchema,
 ): { key: string; values: unknown[]; index: number; actual: unknown } | undefined {
 	if (typeof input !== "object" || input === null || Array.isArray(input)) return;
 	const members = branches.map((branch) => (typeof branch === "object" ? resolve(branch, root) : branch));
@@ -700,7 +246,7 @@ function unionTag(
 function failures(
 	value: unknown,
 	schema: Schema,
-	root: ToolSchema,
+	root: PreparedSchema,
 	memo = new Map<Schema, Map<unknown, TLocalizedValidationError[]>>(),
 	active = new Map<Schema, Set<unknown>>(),
 	state = { cycles: 0 },
@@ -896,20 +442,14 @@ export function validateToolArguments(tool: Tool, call: ToolCall): Record<string
 }
 function checkedArguments(tool: Tool, call: ToolCall): Record<string, unknown> {
 	const input = ownProperties(structuredClone(call.arguments), null),
-		root = prepareSchema(tool.parameters),
-		schema = root.schema;
-	const converted = transformValues(omitOptionalNulls(input, schema, root), schema, root, convertNode);
-	const args = transformValues(converted, schema, root, coerceNode);
-	const compiled = validator(schema, root);
+		root = prepareSchema(tool.parameters);
+	const args = coerceInput(input, root);
+	const compiled = validator(root.schema, root);
 	if (compiled.Check(args)) {
 		if (!isRecord(args)) throw new Error(`Validation failed for tool "${call.name}": expected an argument object`);
 		return ownProperties(args, Object.prototype);
 	}
-	const problems =
-		failures(args, schema, root)
-			.toSorted((a, b) => comparePosition(errorPosition(a, root), errorPosition(b, root)))
-			.flatMap((error) => diagnostic(error, args, root))
-			.join("\n") || "Unknown validation error";
+	const problems = describeIssues(args, root);
 	throw new Error(
 		`Validation failed for tool "${call.name}":\n${problems}\n\nReceived arguments:\n${JSON.stringify(call.arguments, null, 2)}`,
 	);
@@ -930,4 +470,67 @@ function ownProperties<T>(value: T, prototype: object | null, visited = new Map<
 	}
 	visited.set(value, "done");
 	return value;
+}
+
+function describeIssues(args: unknown, root: PreparedSchema) {
+	const { schema } = root;
+	return (
+		failures(args, schema, root)
+			.toSorted((a, b) => comparePosition(errorPosition(a, root), errorPosition(b, root)))
+			.flatMap((error) => diagnostic(error, args, root))
+			.join("\n") || "Unknown validation error"
+	);
+}
+
+export type InputValidator<T> = {
+	/** Check the original input strictly, even when read allows conversion. */
+	check(value: unknown): value is T;
+	/** Return a detached, validated value, or throw a field-level error. */
+	read(value: unknown): T;
+};
+export type { SchemaDraft, InputValidationOptions };
+
+/** Prepare one JSON schema and reuse its references without generating executable code. */
+export function createInputValidator<const S extends object>(
+	schema: S,
+	options?: InputValidationOptions,
+): InputValidator<Static<S>>;
+export function createInputValidator(
+	schema: object | boolean,
+	options?: InputValidationOptions,
+): InputValidator<unknown>;
+export function createInputValidator(
+	schema: object | boolean,
+	options: InputValidationOptions = {},
+): InputValidator<unknown> {
+	const { coerce = false } = options;
+	if (typeof coerce !== "boolean") throw new TypeError("Expected a boolean coerce option");
+	const root = prepareInputSchema(schema, options);
+	const strict = validator(root.schema, root);
+	function inputProblem(error: unknown) {
+		if (error instanceof RangeError) return "Recursive schema or input exceeds validation limits";
+		if (error instanceof DOMException && error.name === "DataCloneError") return "Expected JSON input";
+		throw error;
+	}
+	return {
+		check(value): value is unknown {
+			try {
+				return isJsonValue(value) && strict.Check(ownProperties(structuredClone(value), null));
+			} catch (error) {
+				inputProblem(error);
+				return false;
+			}
+		},
+		read(value) {
+			try {
+				if (!isJsonValue(value)) throw new TypeError("Expected JSON input");
+				const detached = ownProperties(structuredClone(value), null);
+				const result = coerce ? coerceInput(detached, root) : detached;
+				if (!strict.Check(result)) throw new TypeError(describeIssues(result, root));
+				return ownProperties(result, Object.prototype);
+			} catch (error) {
+				throw new TypeError(inputProblem(error), { cause: error });
+			}
+		},
+	};
 }

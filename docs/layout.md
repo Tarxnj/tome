@@ -278,4 +278,8 @@ For a tool whose result was lost or truncated, follow [result preparation and co
 
 The [PostgreSQL transaction adapter](../packages/engine-postgres/src/transactions.ts) binds the conversation store to a worker commit. [Document records](../packages/engine-postgres/src/documents.ts) handle scope, history and forks. [Managed workflow ownership](../packages/engine-cloudflare/src/conversation-ownership.ts) records reserved children.
 
+For a change that has to survive an upgrade, start with the stored or transmitted data. [Object history](../packages/kit/src/objects/history.ts) compares contracts and identifies mappings an older client needs. [Job versions](../packages/kit/src/jobs/versions.ts) adapt saved calls. [JSON edits](../packages/kit/src/state/delta.ts) describe changes to a value when the reader and writer agree on a base.
+
+For a plugin with required dependencies, follow [group preparation](../packages/kit/src/host/package-group.ts) into the [installation transaction](../packages/kit/src/host/package-transaction.ts). The workspace owns the [review and activation flow](../apps/workspace/src/extensions/package-installs.ts).
+
 The [module watcher](../packages/kit/src/host/watch-modules.ts) tracks trusted local entry points and their relative imports. The [agent adapter](../packages/agent/src/extensions/watch-node.ts) reads extensions from those modules. The [registry reloader](../packages/agent/src/extensions/hot-reload.ts) checks which installed objects it may replace.

@@ -178,6 +178,7 @@ describe("SQLite durable schedules and checkpoint tasks", () => {
 			{ item: string; approved: boolean }
 		>({
 			name: "app.approvalTask",
+			onNoProgress: "fail",
 			initial: () => ({ phase: "fetch" }),
 			phases: {
 				async fetch({ input }) {

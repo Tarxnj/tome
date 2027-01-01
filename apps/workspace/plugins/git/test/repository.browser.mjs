@@ -255,12 +255,12 @@ export async function checkRepository(browser) {
 		await list.getByRole("button", { name: /^Actions for / }).click();
 		await page.getByRole("menuitem", { name: "Archive thread", exact: true }).click();
 		await list.getByText("Archived · 1").click();
-		const archives = await page.evaluate(() => JSON.parse(localStorage.getItem("tome.archived")));
-		assert.equal(archives.previous, "saved");
-		assert.equal(Object.hasOwn(archives, "malformed"), false);
+		assert.equal(await page.evaluate(() => localStorage.getItem("tome.archived")), null);
+		assert.equal((await host.db.getChannel(thread.id)).archived, true);
 		await list.getByRole("button", { name: /^Actions for / }).click();
 		await page.getByRole("menuitem", { name: "Restore thread", exact: true }).click();
 		await list.getByRole("heading", { name: "Recent" }).waitFor();
+		assert.ok(!(await host.db.getChannel(thread.id)).archived);
 		const initialWidth = (await list.boundingBox()).width;
 		await page.getByRole("separator", { name: "Resize sidebar" }).press("ArrowRight");
 		assert.equal((await list.boundingBox()).width, initialWidth + 16);

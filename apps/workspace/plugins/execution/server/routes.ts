@@ -1,5 +1,5 @@
 import { canAdministerWorkspace } from "../../../src/extensions/app-registry.js";
-import { machineAccessChanged, workRules } from "./machine-work.js";
+import { machineAccessChanged, workRules, checkMembers, machineMembers } from "./machine-work.js";
 import { sshSetup } from "./ssh-setup.js";
 import type { SshMachine } from "@tome/environments/node";
 import { MachineWorkSchema, OpenForwardSchema, RenameForwardSchema, type MachineList } from "@tome/shared";
@@ -14,20 +14,32 @@ import {
 	remoteChatTerminals,
 	namedRemoteBackend,
 } from "./terminals.js";
-type Forward = { machine: string; remote: number; name: string; close(): void };
-const activeForwards = new WeakMap<object, Map<number, Forward>>();
-export function forwardForPreview(db: object, port: number) {
-	return activeForwards.get(db)?.get(port);
-}
+import { requirePortAccess } from "./agent-ports.js";
+import { listenForwards } from "./port-forwards.js";
 
 export const executionApp: AppExtension = {
 	name: "execution",
 	toolGroups: ["terminals", "machines"],
-	start({ db, options, runtime }) {
+	start({ db, options, runtime, events }) {
 		const enabled = !db.isolateWorkspaces && !options.disabledExtensions?.includes("machines");
-		const forwards = new Map<number, Forward>();
-		activeForwards.set(db, forwards);
-		const ports = new Map<string, Promise<number>>();
+		const changed = () => events.emit({ type: "forwards.updated" });
+		const forwards = enabled ? listenForwards(db, changed) : undefined;
+		const unwatch =
+			forwards &&
+			events.observe((event) => {
+				if (
+					event.type !== "channel.deleted" &&
+					event.type !== "agents.updated" &&
+					event.type !== "discussion.updated"
+				)
+					return;
+				for (const forward of forwards.list()) {
+					if (!forward.channel || (event.type !== "agents.updated" && event.channelId !== forward.channel))
+						continue;
+					if (event.type === "channel.deleted") forward.close();
+					else void requirePortAccess(db, forward.channel, forward.machine).catch(forward.close);
+				}
+			});
 		const setup = enabled ? sshSetup(db) : undefined;
 		return {
 			async handle(request) {
@@ -78,6 +90,7 @@ export const executionApp: AppExtension = {
 						await readJsonBody(req),
 					);
 					if (!targets.has(machine)) throw new HttpError(404, "Unknown machine.");
+					await checkMembers(db, machine, access, request);
 					const json = JSON.stringify(agents);
 					const permissions = access ? JSON.stringify(access) : null;
 					const scopes = projects && Object.keys(projects).length ? JSON.stringify(projects) : null;
@@ -109,68 +122,47 @@ export const executionApp: AppExtension = {
 						if (!Object.hasOwn(rules, machine)) rules[machine] = { agents: [], revision: 0 };
 					}
 					sendJson(res, 200, {
+						...(request.device === undefined && targets.size > 0 ? { members: await machineMembers(db) } : {}),
 						work: Object.fromEntries(Object.entries(rules).filter(([machine]) => targets.has(machine))),
 						machines: [...targets.keys()],
 						workspaces: [...targets.keys()].filter((name) => db.ssh.root(name)),
 						...(connections && { connections }),
-						forwards: [...forwards].map(([port, { machine, remote, name }]) => ({ port, machine, remote, name })),
+						forwards: (forwards?.list() ?? []).map(({ port, machine, remote, name }) => ({
+							port,
+							machine,
+							remote,
+							name,
+						})),
 					} satisfies MachineList);
 					return true;
 				}
 				if (method === "POST") {
 					const { machine, port, name = "" } = parseSchema(OpenForwardSchema, await readJsonBody(req));
 					const target = targets.get(machine);
-					if (!target) throw new HttpError(404, "Unknown machine.");
-					const key = `${machine}:${port}`;
-					const existing = ports.get(key);
-					if (existing) {
-						sendJson(res, 200, { port: await existing, reused: true });
-						return true;
-					}
-					const opened = target
-						.forward(port)
-						.then((handle) => {
-							const close = () => {
-								target.signal?.removeEventListener("abort", close);
-								handle.close();
-								forwards.delete(handle.port);
-								ports.delete(key);
-							};
-							if (target.signal?.aborted) {
-								handle.close();
-								throw new HttpError(409, "This machine was disconnected.");
-							}
-							target.signal?.addEventListener("abort", close, { once: true });
-							forwards.set(handle.port, { machine, remote: port, name: name.trim(), close });
-							return handle.port;
-						})
-						.catch((error) => {
-							ports.delete(key);
-							throw error;
-						});
-					ports.set(key, opened);
-					sendJson(res, 201, { port: await opened });
+					if (!target || !forwards) throw new HttpError(404, "Unknown machine.");
+					const { forward, reused } = await forwards.open(target, machine, port, name);
+					sendJson(res, reused ? 200 : 201, { port: forward.port, ...(reused && { reused }) });
 					return true;
 				}
 				if (method === "DELETE" || method === "PATCH") {
 					const port = Number(url.searchParams.get("port"));
 					const update =
 						method === "PATCH" ? parseSchema(RenameForwardSchema, await readJsonBody(req)) : undefined;
-					const handle = forwards.get(port);
+					const handle = forwards?.get(port);
 					if (!handle) throw new HttpError(404, "Unknown forward.");
-					if (update) handle.name = update.name.trim();
-					else handle.close();
+					if (update) {
+						handle.name = update.name.trim();
+						changed();
+					} else handle.close();
 					sendJson(res, 200, { ok: true });
 					return true;
 				}
 				return false;
 			},
 			async close() {
+				unwatch?.();
 				setup?.close();
-				await Promise.allSettled(ports.values());
-				ports.clear();
-				for (const forward of forwards.values()) forward.close();
-				forwards.clear();
+				await forwards?.close();
 			},
 		};
 	},

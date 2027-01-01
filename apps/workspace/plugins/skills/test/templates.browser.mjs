@@ -80,6 +80,7 @@ export async function checkPromptTemplates({ server, page, faux }) {
 async function checkUnusedArguments({ page, server, faux, project, directory, input }) {
 	const file = join(directory, "review.md");
 	await writeFile(file, "Review {{1}}");
+	await writeFile(join(directory, "publish.md"), "---\narguments: positional\n---\nSend $2 to $1");
 	await writeFile(join(directory, "repeat.md"), "{{1}}".repeat(4));
 	const chat = await server.runtime.createChannel({ agentId: project.id, approvalMode: "auto_approve" });
 	await visitPage(page, `${server.url}/channel/${chat.id}`);
@@ -189,4 +190,12 @@ async function checkUnusedArguments({ page, server, faux, project, directory, in
 	await action("Send as new branch").click();
 	await page.getByText("Branched review.", { exact: true }).waitFor();
 	assert.equal(prompts.at(-1), "Review release tomorrow");
+	faux.setResponses([request("Sent.")]);
+	await input.fill('/publish "all readers" release tag=ready');
+	await page.getByText("Prompt preview", { exact: true }).click();
+	const accepted = "Send release to all readers\ntag=ready";
+	await page.getByText(accepted, { exact: true }).waitFor();
+	await input.press("Enter");
+	await page.getByText("Sent.", { exact: true }).waitFor();
+	assert.equal(prompts.at(-1), accepted);
 }

@@ -8,7 +8,7 @@ Source: [`packages/kit/src/host/process-samples.ts`](../../../../../packages/kit
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/host/process-samples.ts#L46).
+[Source declaration](../../../../../packages/kit/src/host/process-samples.ts#L60).
 
 ```ts
 export declare function connectProcessSamples(channel: ObjectChannel): {
@@ -18,6 +18,11 @@ export declare function connectProcessSamples(channel: ObjectChannel): {
 		heap: number;
 		cpuMs: number;
 		uptimeMs: number;
+		heapTotal?: number;
+		external?: number;
+		node?: string;
+		platform?: string;
+		arch?: string;
 	}>;
 	close: () => void;
 };
@@ -29,7 +34,7 @@ Referenced declarations: [`ObjectChannel`](../objects/channel.md#symbol-objectch
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/host/process-samples.ts#L16).
+[Source declaration](../../../../../packages/kit/src/host/process-samples.ts#L17).
 
 ```ts
 export declare function sampleProcess(): ProcessSample;
@@ -41,7 +46,7 @@ Referenced declarations: [`ProcessSample`](../transport/protocol.md#symbol-proce
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/host/process-samples.ts#L30).
+[Source declaration](../../../../../packages/kit/src/host/process-samples.ts#L44).
 
 ```ts
 export declare function serveProcessSamples(channel: ObjectChannel): () => void;

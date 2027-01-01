@@ -22,7 +22,7 @@ import {
 	McpError,
 	type McpAuthorizationChallenge,
 	mcpToolBindings,
-	mcpToolOutput,
+	createMcpOutput,
 	mcpProgressWriter,
 } from "@tome/mcp/client";
 import { LocalMcpTransport } from "./local-transport.js";
@@ -81,9 +81,11 @@ export type ConnectedCall = {
 	args: Record<string, unknown>;
 	answer?: Parameters<typeof callGoogleTool>[4];
 };
+const renderResult = createMcpOutput();
+
 type AppResult =
 	| Extract<Awaited<ReturnType<typeof callGoogleTool>>, { kind: "confirmation" }>
-	| ({ kind: "complete"; text: string } & ReturnType<typeof mcpToolOutput>);
+	| ({ kind: "complete"; text: string } & Awaited<ReturnType<typeof renderResult>>);
 export interface ConnectedApps {
 	sources: readonly ToolSource[];
 	invoke(request: ConnectedCall, signal?: AbortSignal, report?: (text: string) => void): Promise<AppResult>;
@@ -745,7 +747,8 @@ export class McpManager {
 		}
 		if (!permitted()) throw changed();
 		if (result.kind === "confirmation") return result;
-		const output = mcpToolOutput(binding.tool, result.reply);
+		const output = await renderResult(binding.tool, result.reply, { signal: access.signal });
+		if (!permitted()) throw changed();
 		const text =
 			output.output
 				.map((item) => (item.type === "text" ? item.text : `[image ${item.mimeType}]`))

@@ -4,10 +4,11 @@
 
 Source: [`packages/kit/src/state/delta.ts`](../../../packages/kit/src/state/delta.ts).
 
-6 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+7 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
+| [`CompactJsonEdit`](../declarations/kit/state/delta.md#symbol-compactjsonedit) | type | type | `CompactJsonEdit` |
 | [`JsonDiffOptions`](../declarations/kit/state/delta.md#symbol-jsondiffoptions) | type | interface | `JsonDiffOptions` |
 | [`JsonEdit`](../declarations/kit/state/delta.md#symbol-jsonedit) | type | type | `JsonEdit` |
 | [`JsonSnapshot`](../declarations/kit/state/delta.md#symbol-jsonsnapshot) | type | type | `JsonSnapshot` |

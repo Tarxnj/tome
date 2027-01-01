@@ -1,4 +1,5 @@
 import { expect, expectTypeOf, it } from "vitest";
+import { calculateCost, usageFromTokens } from "../src/internal/usage.ts";
 import type { ProviderCompat } from "@tome/ai/providers/compat-schema";
 import { buildModelsDevCatalog, parseModelsDev } from "../catalog/sources/models-dev.ts";
 import { assembleCatalog } from "../catalog/assemble.ts";
@@ -155,6 +156,7 @@ it("retains only documented fixed models when the upstream catalog has none", ()
 		catalog[provider]?.filter((model) => model.type === "chat").map((model) => model.id);
 	expect(chats("openai")).toEqual([]);
 	expect(chats("github-copilot")).toEqual(["gpt-6-luna"]);
+	expect(chats("xai")).toEqual(["grok-5-beta"]);
 	expect(chats("azure")).toEqual(["deepseek-v4-pro"]);
 	expect(catalog.mistral ?? []).toEqual([]);
 });
@@ -521,8 +523,19 @@ it("keeps separate typed model identities across all included providers", () => 
 it.each([
 	["grok-4.3", ["off", "low", "medium", "high", "xhigh"]],
 	["grok-4.5", ["low", "medium", "high", "xhigh"]],
+	["grok-5-beta", ["low", "medium", "high", "max"]],
 ] as const)("exposes the supported reasoning choices for %s", (id, levels) => {
 	expect(getSupportedThinkingLevels(MODELS.xai[id])).toEqual(levels);
+});
+it("prices the entire prompt at the long rate once cached and uncached tokens reach 256k", () => {
+	const model = MODELS.xai["grok-5-beta"];
+	const cost = (input: number) =>
+		calculateCost(model, usageFromTokens({ input, cacheRead: 1000, cacheWrite: 0, output: 1000 }));
+	expect(cost(254999)).toMatchObject({ input: 0.254999, cacheRead: 0.0001, output: 0.003 });
+	expect(cost(255000)).toMatchObject({ input: 0.51, cacheRead: 0.0002, output: 0.006 });
+});
+it.each(["moonshotai", "moonshotai-cn"] as const)("offers the full K3.2 Flash effort range on %s", (id) => {
+	expect(getSupportedThinkingLevels(MODELS[id]["kimi-k3.2-flash"])).toEqual(["low", "medium", "high", "xhigh", "max"]);
 });
 it("uses the last matching entry without cloning or splitting colon-containing IDs", () => {
 	const first = { type: "chat", id: "account:model", value: 1 };

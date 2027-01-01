@@ -12,7 +12,8 @@ import { publishOutput, type PreviewTarget } from "./output-watcher.js";
 import type { TomeDb } from "../../../src/storage/database.js";
 import { type ApiRequest, HttpError, sendJson, parseSchema, readJsonBody } from "@tome/kit/http";
 import { findBrowserBinary, launchChromiumPage } from "../../computer/server/chromium-page.js";
-import { forwardForPreview } from "../../execution/server/routes.js";
+import { portForwards } from "../../execution/server/port-forwards.js";
+import { previewReloads } from "./preview-saves.js";
 import { spawnDevServer } from "./dev-server.js";
 import { resolvePreviewEntry, servePreviewAssets } from "./preview-assets.js";
 
@@ -26,6 +27,7 @@ async function openViewer(
 	nextVersion: () => number,
 	assigned: () => boolean,
 	onExit: () => void,
+	reloads: ReturnType<typeof previewReloads>,
 ) {
 	const binary = findBrowserBinary();
 	if (!binary) throw new HttpError(422, "Install Chromium on the host to run an app.");
@@ -59,6 +61,8 @@ async function openViewer(
 			cleanup.push(dev.close);
 			checkSession();
 		}
+		const saves = project?.script ? reloads.watch(project.root) : undefined;
+		if (saves) cleanup.push(saves.close);
 		const origin =
 			action.action === "forward" ? `http://127.0.0.1:${action.port}` : (dev?.origin ?? "http://preview.invalid");
 		const url = `${origin}/${encodeURIComponent(project?.page ?? "")}`;
@@ -146,6 +150,8 @@ async function openViewer(
 				if (!isRecord(params.request) || typeof params.request.url !== "string") throw expired();
 				const target = new URL(params.request.url);
 				if (target.origin !== origin && !["data:", "blob:"].includes(target.protocol)) throw expired();
+				if (target.origin === origin && ["Document", "Script", "Stylesheet"].includes(String(params.resourceType)))
+					saves?.request(target.pathname);
 				if (failedModule && target.pathname.endsWith(failedModule) && params.resourceType === "Script") {
 					failedModule = undefined;
 					notify();
@@ -412,6 +418,7 @@ export function appPreviews(db: TomeDb, target: PreviewTarget) {
 		root: string;
 		machine?: string;
 	};
+	const reloads = previewReloads();
 	const sessions = new Map<string, Session>();
 	const pending = new Set<{ id: string }>();
 	const closing = new Map<string, Promise<void>>();
@@ -451,11 +458,11 @@ export function appPreviews(db: TomeDb, target: PreviewTarget) {
 		if (sessions.has(id)) throw new HttpError(409, "Stop the running preview first.");
 		if (sessions.size + closing.size >= 3) throw new HttpError(409, "Stop an unused preview first.");
 		const port = input.action === "forward" ? input.port : undefined;
-		const forward = port !== undefined ? forwardForPreview(db, port) : undefined;
+		const forward = port !== undefined ? portForwards(db)?.get(port) : undefined;
 		if (port !== undefined && (!forward || forward.machine !== machine)) throw expired();
 		if (input.action === "start" && machine) throw new HttpError(400, "Choose a forwarded project port.");
 		const assigned = (): boolean =>
-			sessions.get(id) === session && (port === undefined || forwardForPreview(db, port) === forward);
+			sessions.get(id) === session && (port === undefined || portForwards(db)?.get(port) === forward);
 		const onExit = () => {
 			if (sessions.get(id) === session) void stop(id);
 		};
@@ -464,7 +471,7 @@ export function appPreviews(db: TomeDb, target: PreviewTarget) {
 			root,
 			...(machine !== undefined && { machine }),
 			...(input.action === "start" && { shareId: randomUUID(), entry: input.entry }),
-			viewer: openViewer(db, root, input, nextVersion, assigned, onExit),
+			viewer: openViewer(db, root, input, nextVersion, assigned, onExit, reloads),
 		};
 		sessions.set(id, session);
 		return session;
@@ -483,6 +490,7 @@ export function appPreviews(db: TomeDb, target: PreviewTarget) {
 	}
 	return {
 		stop,
+		settleWrite: reloads.settleWrite,
 		shareId: (channel: string) => sessions.get(channel)?.shareId,
 		async sharedView(
 			channel: string,

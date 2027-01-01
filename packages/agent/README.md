@@ -146,6 +146,8 @@ The first declaration of a namespace specifies whether its tools are still conne
 
 ### Render a prompt with arguments
 
+Use `expandPositionalPrompt("Check $2", "safety tests")` for commands whose arguments are all positional. The result is `{ text: "Check tests\nsafety", positions: [] }`. The helper keeps extra values on a new line and treats `owner=sam` as one word. Use `$@` or `$ARGUMENTS` for all words, `${@:2:3}` for up to three starting at the second, and `${1:-today}` for a missing or empty value. Pass ordered `{ start, text }` selections as the third argument. Each result position is the first UTF-16 offset of that selection in the output.
+
 Use `renderPromptTemplate` from `@tome/agent/prompts` to expand a reviewed template. The helper accepts a string of arguments or the result of `parsePromptArguments`. Positional indices start at one. Named values use `name=value`. Names start with an ASCII letter and can contain up to 64 ASCII letters, digits, hyphens or underscores in total. Single quotes group words at the start of an argument or immediately after `=`. Apostrophes in words such as `don't` are literal. Use double quotes for a group that contains an apostrophe. A default applies to a missing value, including a missing slice. An explicit empty string stays empty.
 
 ```ts
@@ -269,6 +271,12 @@ Use a stable submission `requestId` for one incoming message. Request IDs, store
 
 `SqliteConversationStore.transaction(async ({ store, sql, sequence }) => ...)` combines application SQL and conversation operations in one commit. Use the supplied handles only inside the callback. If a database adapter retries a transaction, the store runs the previous attempt's rollback handlers before it calls you again. Only the committed attempt runs its commit handlers. Keep external delivery in an outbox and deduplicate messages at the receiver. See [atomic admission and host transactions](../../docs/runtime-contract.md#atomic-message-admission-and-host-state) for examples and limits.
 
+### Update state once
+
+Use `store.updateState(id, namespace, updater, { idempotencyKey })` to deduplicate a write in one namespace. The updater receives the current value. Returning `undefined` leaves it unchanged.
+
+Use `store.updateStateWithMemo` when the same transaction must save a receipt. Check that your store offers the method first. Supply a unique `scopeKey` for each decision. Retrying that key returns the stored memo and current state with `created: false`, even after a different update. The memo key controls deduplication on this path. The store takes only `forkPolicy` from the options, so a prior write key cannot prevent the state change. A rejected policy leaves both the state and the receipt unchanged.
+
 ## Connecting a durable engine
 
 Implement `DurableEngine` and pass it into `createRuntime({ models, store, engine })`.
@@ -326,6 +334,8 @@ To follow active work, merge `watch.value` and subsequent updates from `await co
 
 Use `conv.watchView({ limit: 50, retain: 20 })` to start with the newest 20 entries. The view grows to 50 entries, then drops back to the newest 20 when another entry arrives. With an `after` cursor, the first page starts after that cursor and can contain up to `limit` entries. Each watch has its own bounds. Set `retain` to a whole number between 1 and `limit` or omit it to keep a fixed limit.
 
+To open a saved position, use `conv.watchView({ startAt: savedId, limit: 50, retain: 20 })`. This includes the saved message when the range fits and falls back to the newest 20 entries on overflow. A position past the end opens an empty view that still receives the next message. Choose either `startAt` or `after`.
+
 Merge ascending, complete windows of committed entries. Use `loadEarlier(context)` at the start of history and `fillGap(item, context)` between windows. The transcript keeps each visible entry object and each gap object whose bounds stay the same. A renderer can use these objects as scroll anchors. Older empty snapshots leave the view intact.
 
 A gap covers IDs strictly between `after` and `upTo`. The upper label is the first visible row's ID. An empty tail uses the next ID after its cursor and keeps that label when rows arrive there. The loader skips ranges already known to be empty, so the size of a gap does not tell you how many messages will load.
@@ -335,6 +345,8 @@ A gap covers IDs strictly between `after` and `upTo`. The upper label is the fir
 Native SQLite views read committed fields in one transaction and refresh after commits on that store handle, including direct `store.transaction` writes. Views poll the database revision every 200 ms to discover commits from other processes or handles. Set `pollIntervalMs: 0` to disable polling. Stream and state events also refresh the view. Other adapters control read consistency through `readTransaction` and local commit notifications through `subscribeCommits`.
 
 After a restart, `conv.liveProgress()` returns the last saved batch. A tool keeps its saved progress until its result or park commits. Finalization clears progress records. The default `commit_and_retry` policy commits an interrupted draft and starts a fresh provider request when retries remain.
+
+For a [read-only runtime](docs/observation.md#persistence-and-readers), supply a read-only SQLite store and engine together. The viewer can follow a live conversation without dispatching, repairing or cancelling work. It needs no model credentials.
 
 `runtime.watchDocument(identity)`, `runtime.watchDocuments(query)` and `runtime.watchTaskTree(runId)` acquire committed full-value views with resumable cursors by default. For replaceable progress on the same store, use [live document reads and watches](docs/observation.md#show-unsaved-progress). Native SQLite readers discover commits from other handles/processes; memory revisions remain process-local. Read-only standalone viewers can use the root `watchDocument(store, ...)` and `watchTaskTree(engine, ...)` exports without starting a runtime. See [committed document and task views](docs/observation.md) for retirement, retention/reset and backend contracts.
 

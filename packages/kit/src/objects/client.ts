@@ -315,5 +315,6 @@ export function openHttpObject<C extends ObjectContract>(
 	options?: ResourceViewOptions,
 ): ObjectView<C> {
 	const schema = objectResource(contract);
-	return objectView(contract, openLiveResource(schema, httpLiveTransport<typeof schema>(request, path), options));
+	const target = `${path + (path.includes("?") ? "&" : "?")}objectVersion=${contract.version}`;
+	return objectView(contract, openLiveResource(schema, httpLiveTransport<typeof schema>(request, target), options));
 }

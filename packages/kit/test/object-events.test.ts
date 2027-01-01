@@ -113,6 +113,38 @@ it("waits for the listener acknowledgement even when the link reports availabili
 	expect(calls).toEqual(["observe", "listen", "release"]);
 });
 
+it("ignores a buffered event if the last listener leaves during registration", async () => {
+	const client = new ObjectClient();
+	const calls: string[] = [];
+	const receive = vi.fn();
+	const detach = vi.fn();
+	const states: string[] = [];
+	client.connect({
+		signal: new AbortController().signal,
+		async call(request) {
+			calls.push(request.op);
+			return request.op === "observe" ? "lease" : null;
+		},
+		subscribe(notify) {
+			off();
+			notify({ kind: "event", key: "lease", value: 1 });
+			return detach;
+		},
+		close() {},
+	});
+	const off = client.on(counter, null, "sample", receive, (state) => states.push(state));
+	try {
+		await nextTurn();
+		expect(states).toEqual(["loading"]);
+		expect(receive).not.toHaveBeenCalled();
+		expect(detach).toHaveBeenCalledOnce();
+		expect(calls).toEqual(["observe", "release"]);
+	} finally {
+		off();
+		client.close();
+	}
+});
+
 it("cleans up synchronous revocation without reporting two failures to an observer", async () => {
 	const client = new ObjectClient();
 	const released = vi.fn(),

@@ -2,7 +2,7 @@
 
 Open **Settings → Devices** on the computer running tome. The host stays local until you connect it. For private access away from home, [connect Tailscale](#set-up-the-host) on both devices. If you already have a protected HTTPS address or gateway, see [Connect without Tailscale](#other-connection-options).
 
-The QR code opens the private address. Your phone needs a route to the host before you scan it. tome does not provide a hosted relay. The separate one-time code grants owner access. Only pair devices you own. To invite someone else, use [Share](sharing.md) in a conversation.
+The QR code opens the private address. Your phone needs a route to the host before you scan it. tome does not provide a hosted relay. A one-time code or device link grants owner access. Only pair devices you own. To invite someone else, use [Share](sharing.md) in a conversation.
 
 On a paired device you can continue chats and [choose folders on the host](desktop-and-cli.md#choose-a-working-folder). Pairing does not share your phone’s storage. Attach a file to send a copy. Manage [trusted modules](app-extensions.md) on the host. You can [allow a phone to manage SSH machines](#grant-workspace-administration) separately. A discussion invitation has separate [status and stop permissions](sharing.md#change-or-end-access).
 
@@ -10,16 +10,16 @@ tome is an installable web app for iPhone and Android. Your computer runs the ag
 
 On a paired device, **Paired host** means the computer running tome. A project on another machine shows its SSH name. The paired computer still keeps the conversation.
 
-### Give a trusted person a separate workspace
+### Give a trusted person owner access
 
-An owner has independent chats, provider credentials and settings. An owner can also run commands with your computer account’s permissions. For access to one chat, [invite a guest](sharing.md) instead.
+Owners can run commands with your computer account’s permissions. Give each person their own key so you can end their access independently. For access to one chat, [invite a guest](sharing.md) instead.
 
 1. On the host, enable private phone access. Open **Settings → Devices → Workspace owners**.
-2. Enter the owner’s name, select **Add owner** and review the permission. **Trust and issue key** shows the key once. Share it privately and select **Hide key**.
+2. Choose **Separate workspace** for independent chats, AI sign-ins and settings. Choose **This workspace** only if this person should be able to use all your chats and connected accounts, approve actions and edit your files. Enter their name and select **Add owner**. Review the workspace and issue the key. Share it privately and select **Hide key**. You cannot change the workspace for an existing key.
 3. On a device with access to the private address, open that address in a separate browser profile. Select **Sign in with an owner key**, enter the key, label the device and select **Open my workspace**. Use a separate browser profile for each person because cookies and browser extensions belong to the profile.
-4. Connect an AI account in the new workspace. The primary host administrator keeps control of devices, networking and installation.
+4. Connect an AI account if you chose a separate workspace. In a shared workspace, the owner uses this host’s connections. The host administrator keeps control of enrollment, networking and installation.
 
-Under **Signed-in devices**, **Sign out device** ends one session. Anyone with the key can sign back in. **Replace key** ends all sessions for this person and issues a different key. **Pause access** stops their workspace while keeping chats and settings. Use **Restore access** to issue a fresh key.
+Under **Signed-in devices**, **Sign out device** ends one session. Anyone with the key can sign back in. **Replace key** ends all sessions for this person and issues a different key. **Pause access** ends the person’s sessions and stops their separate workspace if they have one. Chats and settings stay on disk. Other people can keep working. Use **Restore access** to issue a fresh key.
 
 If your phone disconnects while your workspace starts, reconnect and reopen it. The host drops requests that were still waiting for startup. Work already running continues, and you stay signed in.
 
@@ -63,7 +63,7 @@ On the host, **Settings → Devices** groups paired devices, configured SSH mach
 | **Approve this computer**                         | Ask the private network owner to approve the mini PC, then try again.                                                                                                                                                                                       |
 | **Tailscale is starting**                         | Let the service finish starting and retry.                                                                                                                                                                                                                  |
 | **Allow private HTTPS**                           | Choose **Allow HTTPS in Tailscale** if offered. Approve the request for this host, then choose **Try again**. [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) requires MagicDNS, HTTPS and permission to reach the host on port 443. |
-| **Code accepted**                                 | Open tome again in the same browser or Home Screen app. If the form reappears, allow cookies for this site. Revoke the waiting device on the computer and get a fresh code.                                                                                 |
+| **Waiting for device**                            | Open tome again in the same browser or Home Screen app. If the form reappears, allow cookies for this site. Revoke the waiting device on the computer and get a fresh code.                                                                                 |
 
 [operator]: https://tailscale.com/docs/reference/troubleshooting/linux/linux-operator-permission
 
@@ -135,6 +135,14 @@ Open **Settings → Devices** on the host. Scan the QR code with your phone came
 2. Enter the eight digits. Keep **My phone** or choose a name you will recognize. A code expires after five minutes, five incorrect entries, or the first successful pairing. A new code replaces the old one. **Cancel code** invalidates the displayed code. During pairing, the desktop checks for completion and lists the new device automatically.
 3. On the phone, open **Open navigation → Settings → Devices → Turn on notifications** and allow the system request. iPhone Home Screen web apps support Web Push on iOS 16.4 and later. [WebKit’s iOS push guide](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)
 
+### Pair with a link
+
+For a browser that already reaches your private host, open **Settings → Devices → Use a one-time link** on the computer. Choose **Create link** and **Copy**. Open it only on your own device, check the address, enter a device name and tap **Pair this device**. The recipient can use all your chats, connected accounts, files and tools. Use a [guest invitation](sharing.md) for a collaborator.
+
+The link works once for ten minutes. Opening the page alone leaves it unused. Choose **Cancel link** to stop it before pairing. A new code or link replaces the current one. The QR code never contains the secret. For a Home Screen installation, open the installed icon and enter the numeric code there. Temporary phone addresses support the numeric code only.
+
+### Approval notifications
+
 A pending approval can now notify this device. The installed web app includes its notification icon, so the phone can display the alert without contacting your host for an image. Tap the notification to open the conversation, then review the request and choose an action in the chat. The lock screen receives a generic title. Message contents and proposed tool arguments stay in the workspace.
 
 If you reinstall the host at the same address, pair your phone again and turn on notifications. tome replaces the browser subscription if the new host uses a different notification key.
@@ -149,17 +157,17 @@ Under **Open when connected**, keep **This page** to return to the current addre
 
 Select **Try again** to check the host now. Automatic checks pause while the page is hidden and resume when you return. The host checks the current sign-in before the selected page opens. If access has ended, the host asks you to pair again. A page that was already open can still show content during an outage.
 
-The offline cache contains one public page, script, stylesheet, and icon. An update keeps the previous set until all four files match the new build. If your browser clears the cache, open the app or pairing page online to restore it. Chats, drafts, uploads, account credentials, and API responses stay out of this cache. Push permission is optional.
+The offline cache keeps one public reconnect page, its script, stylesheet and icon. An update keeps the previous screen until all four files match the new build. After pairing, the phone also saves verified public startup files for a faster return. If a file is missing, the phone can still show the reconnect screen and request the file when online. If your browser clears the cache, open the app or pairing page online to restore it. Chats, drafts, uploads, account credentials, and API responses stay out of this cache. Push permission is optional.
 
 ## Offer tome to another person
 
 - For one chat, send a [guest invitation](sharing.md). You can separately let the guest [steer the agent](sharing.md#steer-the-agent-together) or [try a running app](sharing.md#share-a-running-app).
-- For someone you trust to run commands under your computer account, [create a separate workspace](#give-a-trusted-person-a-separate-workspace). They sign in with their own owner key at the same private address. Pairing them with your code would give them your workspace. Creating another agent leaves both agents in the same account.
+- For someone you trust to run commands under your computer account, [issue an owner key](#give-a-trusted-person-owner-access). They sign in with their own owner key at the same private address. Pairing them with your code would give them your workspace. Creating another agent leaves both agents in the same account.
 - For unrelated users, [prepare a dedicated host](hosting.md#prepare-a-host-for-each-owner) with a separate execution environment and private HTTPS address for each person. A trusted operator can run a [relay](relay.md) for several independent hosts. Each workspace keeps its own pairing and storage.
 
 ## Use your workspace
 
-Tap **Open navigation** in the upper left. The drawer brings together **New chat**, **Search**, **Projects**, your shortcuts and recent chats. Open the actions beside a chat to pin, archive or delete it. **Settings** stays at the bottom. Tap **Settings** at the top to choose a section. **Done** returns to the screen where you opened Settings, or Home if you followed a direct link. Tap **tome** on Home to open **Agent settings** or **Memory**. Pending decisions appear first. Tap a chat to answer. Use `/tools` to manage tool permissions.
+Tap **Open navigation** in the upper left. The drawer brings together **New chat**, **Search**, **Projects**, your shortcuts and recent chats. Open the actions beside a chat to pin, archive or delete it. Archiving and restoring change the list on the computer as well. **Settings** stays at the bottom. Tap **Settings** at the top to choose a section. **Done** returns to the screen where you opened Settings, or Home if you followed a direct link. Tap **tome** on Home to open **Agent settings** or **Memory**. Pending decisions appear first. Tap a chat to answer. Use `/tools` to manage tool permissions.
 
 While the agent works, tap **Steer now** beside Send to switch to **Queue**. Tap a [waiting message](chat-and-voice.md#queue-or-steer) above the message box to read it. You can edit or cancel an owner message from a paired phone. Open **Subagents** to see messages waiting for a helper. Tap **Open thread** to send one to that helper. [Unsent drafts](chat-and-voice.md#return-to-a-draft) stay in the tab where you typed them. To reply to an earlier answer, tap **⋯ → Quote reply** below it and add your question.
 

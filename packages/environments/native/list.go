@@ -34,6 +34,9 @@ func rulePattern(pattern string) *regexp.Regexp {
 	anchored := strings.Contains(strings.TrimPrefix(pattern, "/"), "/") || strings.HasPrefix(pattern, "/")
 	pattern = strings.TrimPrefix(pattern, "/")
 	var out strings.Builder
+	if !caseSensitivePaths {
+		out.WriteString("(?i)")
+	}
 	if anchored {
 		out.WriteString("^")
 	} else {

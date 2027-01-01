@@ -82,6 +82,32 @@ Private members are omitted. Public and protected declarations retain their Type
 | `headers` | [Source](../../../../../packages/kit/src/http/plugins.ts#L31) |
 | `credentials` | [Source](../../../../../packages/kit/src/http/plugins.ts#L32) |
 
+## Symbol `HttpLayers`
+
+Kind: interface.
+
+[Source declaration](../../../../../packages/kit/src/http/plugins.ts#L54).
+
+```ts
+export interface HttpLayers<P> {
+	readonly before?: readonly HttpMiddleware[];
+	readonly authenticated?: readonly HttpMiddleware<AuthenticatedHttpCall<P>>[];
+	readonly responseHeaders?: (call: HttpCall, status: number) => HeadersInit | undefined;
+}
+```
+
+### Members
+
+Private members are omitted. Public and protected declarations retain their TypeScript modifiers.
+
+| Member | Declaration |
+| --- | --- |
+| `before` | [Source](../../../../../packages/kit/src/http/plugins.ts#L55) |
+| `authenticated` | [Source](../../../../../packages/kit/src/http/plugins.ts#L56) |
+| `responseHeaders` | [Source](../../../../../packages/kit/src/http/plugins.ts#L57) |
+
+Referenced declarations: [`AuthenticatedHttpCall`](plugins.md#symbol-authenticatedhttpcall), [`HttpCall`](plugins.md#symbol-httpcall), [`HttpMiddleware`](plugins.md#symbol-httpmiddleware).
+
 ## Symbol `HttpMiddleware`
 
 Kind: type.
@@ -118,7 +144,7 @@ Referenced declarations: [`AuthenticatedHttpCall`](plugins.md#symbol-authenticat
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/http/plugins.ts#L77).
+[Source declaration](../../../../../packages/kit/src/http/plugins.ts#L80).
 
 ```ts
 export interface PluginHttpOptions<P> {
@@ -126,6 +152,10 @@ export interface PluginHttpOptions<P> {
 	readonly origin: string;
 	/** Return the host principal or ask selected plugins in order. Undefined denies access. */
 	authenticate(request: Request, use: <S extends TSchema>(schema: S, ...plugins: string[]) => Promise<Static<S> | undefined>): HttpAnswer<P | undefined>;
+	/** Try the next selected provider on an outage. Denials and malformed identities always stop. */
+	readonly retryAuthentication?: (plugin: string, cause: unknown) => boolean;
+	/** Apply only these services' shared middleware, in order. Missing services fail closed. */
+	readonly middlewarePlugins?: readonly string[];
 	/** Applies to HTTP responses including errors and preflight. Protected headers take precedence. */
 	readonly responseHeaders?: (request: Request, status: number) => HeadersInit | undefined;
 	readonly before?: readonly HttpMiddleware[];
@@ -140,12 +170,14 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `origin` | [Source](../../../../../packages/kit/src/http/plugins.ts#L79) |
-| `authenticate` | [Source](../../../../../packages/kit/src/http/plugins.ts#L81) |
-| `responseHeaders` | [Source](../../../../../packages/kit/src/http/plugins.ts#L86) |
-| `before` | [Source](../../../../../packages/kit/src/http/plugins.ts#L87) |
-| `authenticated` | [Source](../../../../../packages/kit/src/http/plugins.ts#L88) |
-| `onError` | [Source](../../../../../packages/kit/src/http/plugins.ts#L89) |
+| `origin` | [Source](../../../../../packages/kit/src/http/plugins.ts#L82) |
+| `authenticate` | [Source](../../../../../packages/kit/src/http/plugins.ts#L84) |
+| `retryAuthentication` | [Source](../../../../../packages/kit/src/http/plugins.ts#L89) |
+| `middlewarePlugins` | [Source](../../../../../packages/kit/src/http/plugins.ts#L91) |
+| `responseHeaders` | [Source](../../../../../packages/kit/src/http/plugins.ts#L93) |
+| `before` | [Source](../../../../../packages/kit/src/http/plugins.ts#L94) |
+| `authenticated` | [Source](../../../../../packages/kit/src/http/plugins.ts#L95) |
+| `onError` | [Source](../../../../../packages/kit/src/http/plugins.ts#L96) |
 
 Referenced declarations: [`AuthenticatedHttpCall`](plugins.md#symbol-authenticatedhttpcall), [`HttpAnswer`](plugins.md#symbol-httpanswer), [`HttpMiddleware`](plugins.md#symbol-httpmiddleware).
 
@@ -153,7 +185,7 @@ Referenced declarations: [`AuthenticatedHttpCall`](plugins.md#symbol-authenticat
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/http/plugins.ts#L67).
+[Source declaration](../../../../../packages/kit/src/http/plugins.ts#L70).
 
 ```ts
 export interface PluginHttpOwner<P> {
@@ -174,12 +206,12 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `basePath` | [Source](../../../../../packages/kit/src/http/plugins.ts#L68) |
-| `plugin` | [Source](../../../../../packages/kit/src/http/plugins.ts#L69) |
-| `revision` | [Source](../../../../../packages/kit/src/http/plugins.ts#L70) |
-| `http` | [Source](../../../../../packages/kit/src/http/plugins.ts#L71) |
-| `signal` | [Source](../../../../../packages/kit/src/http/plugins.ts#L73) |
-| `invoke` | [Source](../../../../../packages/kit/src/http/plugins.ts#L75) |
+| `basePath` | [Source](../../../../../packages/kit/src/http/plugins.ts#L71) |
+| `plugin` | [Source](../../../../../packages/kit/src/http/plugins.ts#L72) |
+| `revision` | [Source](../../../../../packages/kit/src/http/plugins.ts#L73) |
+| `http` | [Source](../../../../../packages/kit/src/http/plugins.ts#L74) |
+| `signal` | [Source](../../../../../packages/kit/src/http/plugins.ts#L76) |
+| `invoke` | [Source](../../../../../packages/kit/src/http/plugins.ts#L78) |
 
 Referenced declarations: [`PluginHttpRoutes`](plugins.md#symbol-pluginhttproutes).
 
@@ -187,12 +219,13 @@ Referenced declarations: [`PluginHttpRoutes`](plugins.md#symbol-pluginhttproutes
 
 Kind: class.
 
-[Source declaration](../../../../../packages/kit/src/http/plugins.ts#L121).
+[Source declaration](../../../../../packages/kit/src/http/plugins.ts#L139).
 
 ```ts
 export declare class PluginHttpRouter<P> {
 	constructor(owners?: readonly PluginHttpOwner<P>[]);
-	authenticate(request: Request, options: Pick<PluginHttpOptions<P>, "authenticate">): Promise<P>;
+	withMiddleware<T>(owner: PluginHttpOwner<P>, names: readonly string[], run: (layers: readonly HttpLayers<P>[]) => Promise<T>): Promise<T>;
+	authenticate(request: Request, options: Pick<PluginHttpOptions<P>, "authenticate" | "retryAuthentication">): Promise<P>;
 	matchSocket(path: string): {
 		mounted: {
 			owner: PluginHttpOwner<P>;
@@ -229,32 +262,31 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `constructor` | [Source](../../../../../packages/kit/src/http/plugins.ts#L125) |
-| `authenticate` | [Source](../../../../../packages/kit/src/http/plugins.ts#L198) |
-| `matchSocket` | [Source](../../../../../packages/kit/src/http/plugins.ts#L215) |
-| `match` | [Source](../../../../../packages/kit/src/http/plugins.ts#L218) |
+| `constructor` | [Source](../../../../../packages/kit/src/http/plugins.ts#L144) |
+| `withMiddleware` | [Source](../../../../../packages/kit/src/http/plugins.ts#L216) |
+| `authenticate` | [Source](../../../../../packages/kit/src/http/plugins.ts#L235) |
+| `matchSocket` | [Source](../../../../../packages/kit/src/http/plugins.ts#L262) |
+| `match` | [Source](../../../../../packages/kit/src/http/plugins.ts#L265) |
 
-Referenced declarations: [`HttpRoute`](plugins.md#symbol-httproute), [`HttpSocketRoute`](plugin-sockets.md#symbol-httpsocketroute), [`PluginHttpOptions`](plugins.md#symbol-pluginhttpoptions), [`PluginHttpOwner`](plugins.md#symbol-pluginhttpowner).
+Referenced declarations: [`HttpLayers`](plugins.md#symbol-httplayers), [`HttpRoute`](plugins.md#symbol-httproute), [`HttpSocketRoute`](plugin-sockets.md#symbol-httpsocketroute), [`PluginHttpOptions`](plugins.md#symbol-pluginhttpoptions), [`PluginHttpOwner`](plugins.md#symbol-pluginhttpowner).
 
 ## Symbol `PluginHttpRoutes`
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/http/plugins.ts#L54).
+[Source declaration](../../../../../packages/kit/src/http/plugins.ts#L59).
 
 ```ts
-export interface PluginHttpRoutes<P> {
+export interface PluginHttpRoutes<P> extends HttpLayers<P> {
 	readonly routes: readonly HttpRoute<P>[];
+	/** Permit overlapping patterns in this declaration when a more specific match exists. */
+	readonly preferLiteral?: boolean;
 	/** Offer a named authentication provider. Only the host can choose who handles a request. */
 	readonly authenticate?: (request: Request) => unknown;
-	/** Add headers to this plugin's completed HTTP replies, before host policy. */
-	readonly responseHeaders?: (call: HttpCall, status: number) => HeadersInit | undefined;
+	/** Offer middleware to other services. The host must explicitly name this provider. */
+	readonly shared?: HttpLayers<P>;
 	/** Authenticated upgrade endpoints below the same base path as the HTTP routes. */
 	readonly sockets?: readonly HttpSocketRoute<P>[];
-	/** Run for this plugin's matched routes before authentication. */
-	readonly before?: readonly HttpMiddleware[];
-	/** Run for this plugin's authenticated routes after authentication. */
-	readonly authenticated?: readonly HttpMiddleware<AuthenticatedHttpCall<P>>[];
 }
 ```
 
@@ -264,14 +296,13 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `routes` | [Source](../../../../../packages/kit/src/http/plugins.ts#L55) |
-| `authenticate` | [Source](../../../../../packages/kit/src/http/plugins.ts#L57) |
-| `responseHeaders` | [Source](../../../../../packages/kit/src/http/plugins.ts#L59) |
-| `sockets` | [Source](../../../../../packages/kit/src/http/plugins.ts#L61) |
-| `before` | [Source](../../../../../packages/kit/src/http/plugins.ts#L63) |
-| `authenticated` | [Source](../../../../../packages/kit/src/http/plugins.ts#L65) |
+| `routes` | [Source](../../../../../packages/kit/src/http/plugins.ts#L60) |
+| `preferLiteral` | [Source](../../../../../packages/kit/src/http/plugins.ts#L62) |
+| `authenticate` | [Source](../../../../../packages/kit/src/http/plugins.ts#L64) |
+| `shared` | [Source](../../../../../packages/kit/src/http/plugins.ts#L66) |
+| `sockets` | [Source](../../../../../packages/kit/src/http/plugins.ts#L68) |
 
-Referenced declarations: [`AuthenticatedHttpCall`](plugins.md#symbol-authenticatedhttpcall), [`HttpCall`](plugins.md#symbol-httpcall), [`HttpMiddleware`](plugins.md#symbol-httpmiddleware), [`HttpRoute`](plugins.md#symbol-httproute), [`HttpSocketRoute`](plugin-sockets.md#symbol-httpsocketroute).
+Referenced declarations: [`HttpLayers`](plugins.md#symbol-httplayers), [`HttpRoute`](plugins.md#symbol-httproute), [`HttpSocketRoute`](plugin-sockets.md#symbol-httpsocketroute).
 
 ## Symbol `RouteIdentity`
 
@@ -283,7 +314,7 @@ Kind: interface.
 interface RouteIdentity {
 	readonly id: string;
 	readonly method: string;
-	/** Literal path components and :parameter components. Overlapping routes are rejected. */
+	/** Literal and :parameter components, with an optional final * for the remaining path. */
 	readonly path: string;
 	readonly crossOrigin?: HttpCrossOrigin;
 }
@@ -306,7 +337,7 @@ Referenced declarations: [`HttpCrossOrigin`](plugins.md#symbol-httpcrossorigin).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/http/plugins.ts#L228).
+[Source declaration](../../../../../packages/kit/src/http/plugins.ts#L275).
 
 ```ts
 export declare function createPluginHttpHandler<P>(options: PluginHttpOptions<P>, selection: PluginHttpRouter<P> | (() => PluginHttpRouter<P>)): (request: Request) => Promise<Response>;
@@ -318,7 +349,7 @@ Referenced declarations: [`PluginHttpOptions`](plugins.md#symbol-pluginhttpoptio
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/http/plugins.ts#L116).
+[Source declaration](../../../../../packages/kit/src/http/plugins.ts#L134).
 
 ```ts
 export declare function defineHttpRoute<P = unknown>(route: HttpRoute<P>): HttpRoute<P>;

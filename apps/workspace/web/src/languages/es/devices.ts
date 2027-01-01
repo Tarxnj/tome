@@ -98,8 +98,6 @@ export default {
 	"Test connection": "Probar conexión",
 	"Forget machine": "Olvidar equipo",
 	"Workspace owners": "Propietarios del espacio de trabajo",
-	"Owners keep separate chats, settings and AI sign-ins. They can run commands as your computer account. Invite guests from a chat for limited access.":
-		"Los propietarios tienen chats, ajustes y cuentas de IA separados. Pueden ejecutar comandos con tu cuenta del equipo. Para limitar el acceso, invita a personas como huéspedes desde un chat.",
 	"Copy sign-in address": "Copiar dirección de inicio de sesión",
 	"Enable private phone access first. Owners sign in at the same address.":
 		"Primero activa el acceso privado desde el teléfono. Los propietarios usan la misma dirección.",
@@ -112,8 +110,6 @@ export default {
 	"Pause access": "Pausar acceso",
 	"No signed-in devices.": "No hay dispositivos con sesión iniciada.",
 	"Sign out device": "Cerrar sesión en el dispositivo",
-	"Replace the key to sign out every device and prevent reuse. Pausing also stops this workspace and keeps its data.":
-		"Reemplaza la clave para cerrar todas las sesiones e impedir que vuelva a usarse. Al pausar, también se detiene este espacio y se conservan sus datos.",
 	"Save this key now. It will only appear once.": "Guarda la clave ahora. Solo se mostrará una vez.",
 	"Copy owner key": "Copiar clave de propietario",
 	"Send the key privately. Open the address in a separate browser profile and choose Sign in with an owner key.":
@@ -124,6 +120,16 @@ export default {
 	"The previous key and all existing sign-ins will stop working.":
 		"La clave anterior y todas las sesiones existentes dejarán de funcionar.",
 	"Trust and issue key": "Confiar y emitir clave",
+	"Owner workspace": "Espacio del propietario",
+	"Separate workspace": "Espacio independiente",
+	"This workspace": "Este espacio",
+	"Owners can run commands as your computer account. Invite guests from a chat for limited access.":
+		"Los propietarios pueden ejecutar comandos con tu cuenta del sistema. Para limitar el acceso, invita a personas desde el chat.",
+	"This person can read all chats, use connected accounts, approve actions and edit your files.":
+		"Esta persona puede leer todos los chats, usar las cuentas conectadas, aprobar acciones y editar tus archivos.",
+	"Share workspace and issue key": "Compartir espacio y crear clave",
+	"Replacing the key or pausing access signs this person out on every device.":
+		"Cambiar la clave o pausar el acceso cierra la sesión de esta persona en todos sus dispositivos.",
 	"Owner name": "Nombre del propietario",
 	"Add owner": "Añadir propietario",
 	"The phone service could not start. Check your connection and browser permissions.":
@@ -152,6 +158,7 @@ export default {
 	"Auto · Least busy computer": "Automático · Equipo menos ocupado",
 	"Browse and reply": "Explorar y responder",
 	"Browse chats": "Explorar chats",
+	"Cancel pairing": "Cancelar emparejamiento",
 	"Cancel code": "Cancelar código",
 	"Check again": "Volver a comprobar",
 	"Check connection": "Comprobar conexión",
@@ -167,7 +174,7 @@ export default {
 	"Choose a linked computer": "Elegir equipo vinculado",
 	"Choose Share → Invite people in a chat. Stopping guest links removes temporary guests and closes their links.":
 		"En el chat elige Compartir → Invitar a personas. Desactivar los enlaces temporales retira a los invitados temporales e invalida sus enlaces.",
-	"Code accepted": "Código aceptado",
+	"Waiting for device": "Esperando al dispositivo",
 	"Code expired": "Código caducado",
 	"Commands run over SSH. This machine has no configured folder for file tools.":
 		"Los comandos se ejecutan por SSH. Este equipo no tiene una carpeta configurada para las herramientas de archivos.",
@@ -212,6 +219,12 @@ export default {
 	"Get a new code": "Obtener un código nuevo",
 	"Get a notification when an agent needs your approval.":
 		"Recibe una notificación cuando un agente necesite tu aprobación.",
+	"Use a one-time link": "Usar un enlace de un solo uso",
+	"Open only on your own device. Anyone with this link can use your chats, files and tools. It replaces any unused code or link and expires in ten minutes.":
+		"Ábrelo solo en tu dispositivo. Quien tenga el enlace podrá usar tus chats, archivos y herramientas. Reemplaza los códigos o enlaces sin usar y caduca en diez minutos.",
+	"Cancel link": "Cancelar enlace",
+	"Link expired": "Enlace caducado",
+	"New device link": "Enlace para un nuevo dispositivo",
 	"Get pairing code": "Obtener código de vinculación",
 	Guests: "Invitados",
 	"Guests need access to your Tailscale address. Pausing keeps existing invitations for later.":
@@ -366,6 +379,13 @@ export default {
 	"Unable to reach the gateway.": "No se puede acceder a la puerta de enlace.",
 	"Unpair this device": "Desvincular este dispositivo",
 	"Up to date": "Al día",
+	"Messages: {count}": "Mensajes: {count}",
+	"Staged: {file}": "Preparado: {file}",
+	"Unstaged: {file}": "Sin preparar: {file}",
+	"New file: {file}": "Archivo nuevo: {file}",
+	"The destination uses its own credentials, model and permissions.":
+		"El destino usa sus propias credenciales, modelo y permisos.",
+	"Chat to move": "Chat que se va a mover",
 	"Upload: {file} ({bytes} bytes)": "Subida: {file} ({bytes} bytes)",
 	"Use Terminal instead": "Usar el terminal en su lugar",
 	"Use this host’s chats and files": "Usar chats y archivos de este anfitrión",

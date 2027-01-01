@@ -13,6 +13,7 @@ export type FileLocation = { folder: string; page?: number; file?: string };
 export type DocumentSelection = {
 	id: string;
 	choose: (id: string) => void;
+	attachBoard?: ((ref: Extract<ContextMention, { kind: "Board" }>) => void) | null;
 	attach: ((ref: Extract<ContextMention, { kind: "Passage" }>) => void) | null;
 };
 

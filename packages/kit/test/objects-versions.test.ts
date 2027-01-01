@@ -1,3 +1,5 @@
+import { fetchObject } from "@tome/kit/http/fetch";
+import { openHttpObject } from "@tome/kit/objects";
 import { readSchema } from "@tome/kit/schema";
 import { Type } from "typebox";
 import { it, expect, vi } from "vitest";
@@ -81,6 +83,72 @@ function withOlder(service: ObjectService<string, typeof latest>) {
 		}),
 	});
 }
+
+it("serves earlier HTTP clients through the current key, authorization and method contracts", async () => {
+	const { items, adapted } = fixture();
+	const route = fetchObject(adapted, { limit: 512 });
+	const get = (path: string, init?: RequestInit, role = "owner") =>
+		route(new Request(`https://app.test${path}`, init), role, { id: "first" }, role);
+	const paths: string[] = [];
+	const request = (role: string) => async (path: string, init?: RequestInit) => {
+		paths.push(path);
+		return (await get(path, init, role)).json();
+	};
+	const before = openHttpObject(older, request("owner"), "/book?folder=one");
+	const now = openHttpObject(latest, request("owner"), "/book");
+	const viewer = openHttpObject(older, request("viewer"), "/book");
+	const stop = before.subscribe(() => {});
+	const close = now.subscribe(() => {});
+	try {
+		await before.refresh();
+		expect(before.getSnapshot()).toEqual({ status: "ready", value: "a" });
+		expect(await before.call("rename", "Revised")).toBe("Revised");
+		await now.refresh();
+		expect(now.getSnapshot()).toEqual({ status: "ready", value: { name: "Revised" } });
+		expect(paths[0]).toContain("folder=one&objectVersion=1");
+		expect(paths).toContain("/book?folder=one&objectVersion=1");
+		await expect(viewer.call("rename", "Changed")).rejects.toThrow();
+		for (const version of ["0", "01", "1&objectVersion=2", "bad", ""])
+			await expect(get(`/book?objectVersion=${version}`)).rejects.toMatchObject({ status: 400 });
+		await expect(get("/book?objectVersion=3", { method: "POST", body: "{}" })).rejects.toMatchObject({ status: 409 });
+		expect(items.get("first")).toBe("Revised");
+		expect(await (await get("/book")).json()).toEqual({ name: "Revised" });
+		const compatible = fetchObject(adapted, { limit: 64, defaultVersion: 1 });
+		expect(
+			await (await compatible(new Request("https://app.test/book"), "owner", { id: "first" }, "owner")).json(),
+		).toBe("Revised");
+		expect(() => fetchObject(adapted, { limit: 64, defaultVersion: 8 })).toThrow(/version/);
+	} finally {
+		close();
+		stop();
+	}
+});
+
+it("pins HTTP projections at registration and rejects conflicting version declarations", async () => {
+	const { service, adapted } = fixture();
+	const legacy = adapted.versions?.[0];
+	if (!legacy?.adaptBinding) throw new Error("Missing previous version");
+	const project = legacy.adaptBinding;
+	const selected = { ...legacy, adaptBinding: project };
+	const handler = fetchObject({ ...service, versions: [selected] }, { limit: 64 });
+	selected.adaptBinding = () => {
+		throw new Error("Replaced mapping");
+	};
+	const response = await handler(
+		new Request("https://app.test/book?objectVersion=1"),
+		"owner",
+		{ id: "first" },
+		"owner",
+	);
+	expect(await response.json()).toBe("a");
+	expect(() => fetchObject({ ...service, versions: [legacy, legacy] }, { limit: 64 })).toThrow(/version/);
+	expect(() => fetchObject({ ...service, versions: [service] }, { limit: 64 })).toThrow(/version/);
+	const { adaptBinding: _, ...socketOnly } = legacy;
+	const current = fetchObject({ ...service, versions: [socketOnly] }, { limit: 64 });
+	await expect(
+		current(new Request("https://app.test/book?objectVersion=1"), "owner", { id: "first" }, "owner"),
+	).rejects.toMatchObject({ status: 409 });
+});
 
 it("keeps a read-only backend usable for older clients without granting unsupported fields or events", async () => {
 	let wake = () => {};

@@ -13,6 +13,8 @@ import (
 	"unicode/utf8"
 )
 
+const caseSensitivePaths = runtime.GOOS != "windows" && runtime.GOOS != "darwin"
+
 type info struct {
 	ReplaceRevision string `json:"replaceRevision,omitempty"`
 	Name            string `json:"name"`
@@ -168,7 +170,7 @@ func (w *worker) operation(ctx context.Context, r request) (any, error) {
 		}
 		return ".", nil
 	case "pathCaseSensitive":
-		return runtime.GOOS != "windows" && runtime.GOOS != "darwin", nil
+		return caseSensitivePaths, nil
 	case "canonicalPath":
 		return filepath.EvalSymlinks(path)
 	case "exists":

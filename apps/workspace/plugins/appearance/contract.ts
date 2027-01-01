@@ -5,7 +5,8 @@ const keys = Type.Array(Type.String({ minLength: 1, maxLength: 100 }), { uniqueI
 const layout = Type.Object({
 	pinned: keys,
 	splitPercent: Type.Optional(Type.Integer({ minimum: 25, maximum: 75 })),
-	panelSide: Type.Optional(Type.Enum(["left", "right"])),
+	panelSide: Type.Optional(Type.Enum(["left", "right", "top", "bottom"])),
+	heightPercent: Type.Optional(Type.Integer({ minimum: 25, maximum: 65 })),
 	widgets: keys,
 	width: Type.Integer({ minimum: 340, maximum: 720 }),
 });

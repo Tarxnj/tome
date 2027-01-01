@@ -97,8 +97,6 @@ export default {
 	"Test connection": "연결 테스트",
 	"Forget machine": "컴퓨터 등록 해제",
 	"Workspace owners": "작업 공간 소유자",
-	"Owners keep separate chats, settings and AI sign-ins. They can run commands as your computer account. Invite guests from a chat for limited access.":
-		"소유자마다 별도의 채팅, 설정, AI 로그인 정보가 있습니다. 소유자는 이 컴퓨터의 내 계정으로 명령을 실행할 수 있습니다. 제한된 접근만 허용하려면 채팅에서 게스트로 초대하세요.",
 	"Copy sign-in address": "로그인 주소 복사",
 	"Enable private phone access first. Owners sign in at the same address.":
 		"먼저 휴대폰 비공개 접근을 켜세요. 소유자는 같은 주소에서 로그인합니다.",
@@ -111,8 +109,6 @@ export default {
 	"Pause access": "접근 일시 중지",
 	"No signed-in devices.": "로그인한 기기가 없습니다.",
 	"Sign out device": "기기 로그아웃",
-	"Replace the key to sign out every device and prevent reuse. Pausing also stops this workspace and keeps its data.":
-		"키를 교체하면 모든 기기에서 로그아웃되고 기존 키는 재사용할 수 없습니다. 일시 중지하면 작업 공간도 중지되지만 데이터는 유지됩니다.",
 	"Save this key now. It will only appear once.": "지금 이 키를 저장하세요. 한 번만 표시됩니다.",
 	"Copy owner key": "소유자 키 복사",
 	"Send the key privately. Open the address in a separate browser profile and choose Sign in with an owner key.":
@@ -122,6 +118,16 @@ export default {
 		"이 사람이 내 컴퓨터 계정으로 도구를 실행하고 파일에 접근하도록 허용할까요?",
 	"The previous key and all existing sign-ins will stop working.": "이전 키와 모든 기존 로그인이 무효화됩니다.",
 	"Trust and issue key": "신뢰하고 키 발급",
+	"Owner workspace": "소유자 작업 공간",
+	"Separate workspace": "별도 작업 공간",
+	"This workspace": "이 작업 공간",
+	"Owners can run commands as your computer account. Invite guests from a chat for limited access.":
+		"소유자는 내 컴퓨터 계정으로 명령을 실행할 수 있습니다. 접근을 제한하려면 채팅에서 게스트를 초대하세요.",
+	"This person can read all chats, use connected accounts, approve actions and edit your files.":
+		"이 사용자는 모든 채팅을 읽고 연결된 계정을 사용하며 작업을 승인하고 파일을 편집할 수 있습니다.",
+	"Share workspace and issue key": "작업 공간 공유 및 키 발급",
+	"Replacing the key or pausing access signs this person out on every device.":
+		"키를 변경하거나 접근을 중지하면 이 사용자의 모든 기기에서 로그아웃됩니다.",
 	"Owner name": "소유자 이름",
 	"Add owner": "소유자 추가",
 	"The phone service could not start. Check your connection and browser permissions.":
@@ -149,6 +155,7 @@ export default {
 	"Auto · Least busy computer": "자동 · 가장 한가한 컴퓨터",
 	"Browse and reply": "둘러보기 및 답변",
 	"Browse chats": "채팅 둘러보기",
+	"Cancel pairing": "페어링 취소",
 	"Cancel code": "코드 취소",
 	"Check again": "다시 확인",
 	"Check connection": "연결 확인",
@@ -164,7 +171,7 @@ export default {
 	"Choose a linked computer": "연결된 컴퓨터 선택",
 	"Choose Share → Invite people in a chat. Stopping guest links removes temporary guests and closes their links.":
 		"채팅에서 공유 → 사람 초대를 선택하세요. 게스트 링크를 중지하면 임시 게스트가 제거되고 링크가 닫힙니다.",
-	"Code accepted": "코드 승인됨",
+	"Waiting for device": "기기 대기 중",
 	"Code expired": "코드 만료됨",
 	"Commands run over SSH. This machine has no configured folder for file tools.":
 		"명령은 SSH로 실행됩니다. 이 컴퓨터에 파일 도구용 폴더가 설정되지 않았습니다.",
@@ -208,6 +215,12 @@ export default {
 	"Gateway ·": "게이트웨이 ·",
 	"Get a new code": "새 코드 받기",
 	"Get a notification when an agent needs your approval.": "에이전트에 내 승인이 필요할 때 알림을 받습니다.",
+	"Use a one-time link": "일회용 링크 사용",
+	"Open only on your own device. Anyone with this link can use your chats, files and tools. It replaces any unused code or link and expires in ten minutes.":
+		"본인 기기에서만 여세요. 이 링크를 가진 사람은 내 채팅, 파일, 도구를 사용할 수 있습니다. 사용하지 않은 코드나 링크를 대체하고 10분 뒤에 만료됩니다.",
+	"Cancel link": "링크 취소",
+	"Link expired": "링크 만료됨",
+	"New device link": "새 기기 링크",
 	"Get pairing code": "페어링 코드 받기",
 	Guests: "게스트",
 	"Guests need access to your Tailscale address. Pausing keeps existing invitations for later.":
@@ -362,6 +375,13 @@ export default {
 	"Unable to reach the gateway.": "게이트웨이에 연결할 수 없습니다.",
 	"Unpair this device": "이 기기 페어링 해제",
 	"Up to date": "최신 상태",
+	"Messages: {count}": "메시지 수: {count}",
+	"Staged: {file}": "스테이징됨: {file}",
+	"Unstaged: {file}": "스테이징 안 됨: {file}",
+	"New file: {file}": "새 파일: {file}",
+	"The destination uses its own credentials, model and permissions.":
+		"대상 컴퓨터에서 자체 인증 정보, 모델 및 권한을 사용합니다.",
+	"Chat to move": "이동할 채팅",
 	"Upload: {file} ({bytes} bytes)": "업로드: {file}({bytes}바이트)",
 	"Use Terminal instead": "터미널 사용",
 	"Use this host’s chats and files": "이 호스트의 채팅과 파일 사용",

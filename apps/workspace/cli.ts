@@ -60,7 +60,7 @@ Connect to the running local host:
 
 Maintenance commands:
   tome recover <backup-folder> --check --key-file <original-master.key> [--revision <n>]
-  tome recover <backup-folder> <new-directory> --key-file <original-master.key> --source-stopped [--revision <n>] [--projects <folders.json>]
+  tome recover <backup-folder> <new-directory> --key-file <original-master.key> --source-stopped [--reset-sign-ins] [--revision <n>] [--projects <folders.json>]
   tome copy-workspace <new-directory> [--data-dir <dir>]
       Copy a stopped workspace including saved credentials and local projects. Use private storage.
   tome backup [dest.sqlite] [--data-dir <dir>] [--overwrite] [--no-verify]

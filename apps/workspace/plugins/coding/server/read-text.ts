@@ -3,9 +3,25 @@ import { BACKGROUND_CONTEXT as ctx } from "@tome/kit/context";
 import type { ExecutionEnv } from "@tome/environments";
 import { remotePath } from "../../execution/server/remote-workspace.js";
 import type { Agent } from "@tome/shared";
-import { approvalScope, matchesApprovalRule } from "../../approvals/server/policy.js";
+import { approvalDigest, machineScope, approvalScope, matchesApprovalRule } from "../../approvals/server/policy.js";
 import type { TomeDb } from "../../../src/storage/database.js";
 import { assertWithinWorkspace } from "../../../src/security.js";
+
+export async function permitsWorkspaceRead(db: TomeDb, agent: Agent, channelId: string | null, path: string) {
+	if (channelId === "" || !agent.enabledTools.includes("read")) return false;
+	const mode = (channelId ? (await db.getChannel(channelId))?.approvalMode : undefined) ?? agent.toolPolicy;
+	if (mode === "ask_always") return false;
+	const rules = await db.approvals.listRules();
+	if (!rules.length) return true;
+	const scopes = [approvalScope("read", { path }, agent.workspaceDir)];
+	const machine = agent.projectMachine;
+	if (machine)
+		for (const args of [{ path }, { file_path: path }])
+			scopes.push(machineScope(machine, "read", approvalDigest(machine, agent.workspaceDir, args)));
+	return !rules.some(
+		(rule) => rule.decision !== "allow" && scopes.some((scope) => matchesApprovalRule(rule, agent.id, "read", scope)),
+	);
+}
 
 // null means the file does not exist. An unavailable or restricted file is never an empty baseline.
 export async function readWorkspaceText(
@@ -16,12 +32,7 @@ export async function readWorkspaceText(
 	maxBytes: number,
 	env?: ExecutionEnv,
 ): Promise<string | null | undefined> {
-	if (channelId === "" || !agent.enabledTools.includes("read")) return;
-	const mode = (channelId ? (await db.getChannel(channelId))?.approvalMode : undefined) ?? agent.toolPolicy;
-	if (mode === "ask_always") return;
-	const scope = approvalScope("read", { path }, agent.workspaceDir);
-	const rules = await db.approvals.listRules();
-	if (rules.some((rule) => rule.decision !== "allow" && matchesApprovalRule(rule, agent.id, "read", scope))) return;
+	if (!(await permitsWorkspaceRead(db, agent, channelId, path))) return;
 	if (agent.projectMachine) {
 		if (!env || env.id !== `ssh:${agent.projectMachine}` || env.cwd !== agent.workspaceDir) return;
 		try {

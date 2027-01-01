@@ -336,6 +336,8 @@ export interface RunSession {
 
 /** Execution contract implemented by built-in engines and any adapters supplied by an application. */
 export interface DurableEngine {
+	/** An observer refuses mutations and never claims or recovers work. Pair it with a read-only store. */
+	readonly readOnly?: boolean;
 	readonly buffersSignals?: boolean;
 	readonly validatesSignals?: boolean;
 	/** The adapter awaits SendSignalOptions.buffer after validation and before dispatch. */

@@ -80,7 +80,7 @@ async function snapshot(db: TomeDb, runtime: WorkspaceRuntime, id: string) {
 		throw new HttpError(409, "Choose a conversation with 1–2,000 messages.");
 	const uploads = await captureUploads(db, id, attachments);
 	const title = (channel.summary || channel.opening || agent.name).slice(0, 240);
-	const project = await captureGit(agent.workspaceDir);
+	const { project, staged, unstaged } = await captureGit(agent.workspaceDir);
 	const packet = parseSchema(Package, {
 		source: id,
 		title,
@@ -103,6 +103,9 @@ async function snapshot(db: TomeDb, runtime: WorkspaceRuntime, id: string) {
 		head: project.head,
 		bytes,
 		attachments: attachments.map(({ filename, sizeBytes }) => ({ filename, sizeBytes })),
+		messages: turns.length,
+		staged,
+		unstaged,
 		files: project.files.map((f) => f.path),
 	};
 	return { data, review, updatedAt: channel.updatedAt };

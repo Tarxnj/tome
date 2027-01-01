@@ -1,30 +1,48 @@
 import assert from "node:assert/strict";
-import { visitPage, waitForResult } from "../../../test/browser/browser-host.mjs";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { visitPage, waitForResult, webDistDir } from "../../../test/browser/browser-host.mjs";
 
 export async function checkOfflinePhone(page, paired) {
 	const context = page.context();
-	const expected = ["/offline.css", "/offline.html", "/offline.js", "/tome-icon.png"];
+	const html = await readFile(join(webDistDir, "index.html"), "utf8");
+	const startup = Array.from(html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g), (match) => match[1]);
+	assert.ok(startup.some((path) => path.endsWith(".js")));
+	assert.ok(startup.some((path) => path.endsWith(".css")));
+	const required = ["/offline.css", "/offline.html", "/offline.js", "/tome-icon.png"];
+	const permitted = [...required, ...startup].sort();
 	// Await each cache read. A promise itself satisfies the browser's synchronous polling check.
 	const paths = await waitForResult("the activated phone worker and its offline files", () =>
-		page.evaluate(async (count) => {
-			const worker = navigator.serviceWorker.controller;
-			if (worker?.state !== "activated") return;
-			const active = await navigator.serviceWorker.getRegistration();
-			if (active?.active !== worker || active.installing || active.waiting) return;
-			const endpoints = [];
-			for (const name of await caches.keys()) {
-				if (!name.startsWith("tome-phone-shell-")) continue;
-				const cache = await caches.open(name);
-				for (const request of await cache.keys()) {
-					const response = await cache.match(request);
-					if (response?.headers.get("x-tome-offline") !== "1") throw new Error("Unexpected private cache entry");
-					endpoints.push(new URL(request.url).pathname);
+		page.evaluate(
+			async (count) => {
+				const worker = navigator.serviceWorker.controller;
+				if (worker?.state !== "activated") return;
+				const active = await navigator.serviceWorker.getRegistration();
+				if (active?.active !== worker || active.installing || active.waiting) return;
+				const endpoints = [];
+				for (const name of await caches.keys()) {
+					if (!name.startsWith("tome-phone-shell-")) continue;
+					const cache = await caches.open(name);
+					for (const request of await cache.keys()) {
+						const response = await cache.match(request);
+						if (response?.headers.get("x-tome-offline") !== "1")
+							throw new Error("Unexpected private cache entry");
+						endpoints.push(new URL(request.url).pathname);
+					}
 				}
-			}
-			if (endpoints.length >= count) return endpoints.sort();
-		}, expected.length),
+				if (endpoints.length >= count) return endpoints.sort();
+			},
+			paired ? permitted.length : required.length,
+		),
 	);
-	assert.deepEqual(paths, expected);
+	// Unpair requests site data removal. Browsers can retain a verified public file during cleanup.
+	if (paired) assert.deepEqual(paths, permitted);
+	else {
+		assert.deepEqual(
+			paths.filter((path) => !startup.includes(path)),
+			required,
+		);
+	}
 	const original = page.url();
 	const radio = (name) => page.getByRole("radio", { name, exact: true });
 	await context.setOffline(true);
@@ -32,6 +50,24 @@ export async function checkOfflinePhone(page, paired) {
 		await visitPage(page);
 		await page.getByRole("heading", { name: "You’re offline" }).waitFor({ timeout: 5000 });
 		assert.equal(page.url(), original);
+		if (paired) {
+			const reopened = await context.newPage();
+			try {
+				await visitPage(reopened, original);
+				await reopened.getByRole("heading", { name: "You’re offline" }).waitFor({ timeout: 5000 });
+				assert.equal(
+					await reopened.evaluate(async (files) => {
+						const responses = await Promise.all(files.map((path) => fetch(path, { cache: "no-store" })));
+						return responses.every(
+							(r) => r.ok && r.headers.get("x-tome-offline") === "1" && !r.headers.has("set-cookie"),
+						);
+					}, startup),
+					true,
+				);
+			} finally {
+				await reopened.close();
+			}
+		}
 		assert.equal(await page.locator("meta[name=tome-device],meta[name=tome-token]").count(), 0);
 		assert.doesNotMatch(await page.locator("body").innerText(), /approved brief|Meeting confirmed|Pairing code/);
 		assert.ok(await page.evaluate(() => Array.from(document.images).every((img) => img.naturalWidth > 0)));

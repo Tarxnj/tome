@@ -6,6 +6,8 @@ Use the [extension chooser](app-extensions.md) to decide between a skill, saved 
 
 Open **Settings → Apps → MCP apps → Connect app**. Pick an app and choose which workspaces may use it. The preset supplies the server address. A connection card shows the sign-in or connection status. Expand **available tools** to see what the service offers. Use **Workspace access** on the card to change where those tools are available.
 
+When a connected app returns more than 50 KiB of text or 2,000 lines, the agent sees the beginning and end with an ellipsis between them. Images remain visible. Ask for a narrower query or a specific page if you need the middle. The workspace does not save a separate file for an oversized reply.
+
 The connection form selects the active profile. Select the profile and project together to use a restricted app in that project’s chats. **All profiles and projects** includes future profiles and projects. Clearing that option selects just the current profile. Pinning or reordering projects never changes the selection.
 
 For another service, type its name and press **Search**. The host sends the submitted search text to the [public MCP Registry](https://registry.modelcontextprotocol.io/). Keep private details out of searches. Results show compatible HTTPS Streamable HTTP endpoints from the latest active listings. Review the publisher and address. Selecting a result fills in the connection form. Nothing is installed or connected until you choose to connect.
@@ -182,11 +184,10 @@ You can turn either option off later. tome checks access when loading the skill.
 
 ## Prompt templates
 
-For a reusable slash command with arguments, put a Markdown file in `.tome/prompts` inside a local workspace. For example, save this as `.tome/prompts/briefing.md`.
+For a reusable slash command with arguments, put a Markdown file in `.tome/prompts` in a local workspace or a configured SSH project folder. For example, save this as `.tome/prompts/briefing.md`.
 
-```markdown
+```text
 ---
-
 title: Prepare a briefing
 description: Choose a topic and audience.
 ---
@@ -202,13 +203,31 @@ An unused named value keeps its name, such as `audience=editors`. To fill one pa
 
 Use `{{1}}` for the first positional argument, `{{2..4}}` for arguments two through four, `{{2..}}` for the rest after the first, and `{{*}}` for all positional arguments. Write `name=value` for a named argument. Use single or double quotes to group words. A single quote opens a group at the start of an argument or after `=`. In `don't` or `author=O'Neil` the apostrophe stays in the word. Use double quotes around `"Sam's notes"` to pass it as one argument. A backslash escapes the following character outside single quotes. A fallback after `|` fills in a missing argument. Values are plain text. No shell command runs when tome expands a template.
 
-Selecting a chat, project, profile or helper keeps its full label together as one argument, even when the name contains spaces or quotes. File references such as `@"release plan.md"#L1` also stay together. For example, type `/briefing @` and select a chat named **Mobile search**. Its label fills `{{1}}`. A template must use every argument with attached context. If the preview reports an omitted selection, move it into a parameter the template uses, remove the file reference or choose **Detach context** on the chip.
+Selecting a chat, project, profile or helper keeps its full label together as one argument, even when the name contains spaces or quotes. File references such as `@"release plan.md"#L1` also stay together. For example, type `/briefing @` and select a chat named **Mobile search**. Its label fills `{{1}}`. A template with double braces must use every argument with attached context. If the preview reports an omitted selection, move it into a parameter the template uses, remove the file reference or choose **Detach context** on the chip.
 
-Templates are owner commands. The host checks workspace read access when listing the commands and again on send. An always-ask reading policy, disabled file access or an SSH workspace makes these local templates unavailable. Saved skills take precedence over matching template names. If a file changes, review the new template and select it again. If tome can’t reload a draft’s template, it keeps the selection and pauses sending. Choose **Try again** to reload the template or **Remove skill** to use the draft as ordinary text. Use 2–40 lowercase letters, digits or hyphens in a file name, starting with a letter or digit. tome checks the first 32 eligible files in name order. Each file must be at most 16 KiB with up to 16,000 characters of instructions.
+### Keep all arguments in order
+
+To accept free text and preserve extra words automatically, add `arguments: positional` to the file header. For example, save this as `.tome/prompts/publish.md`.
+
+```text
+---
+arguments: positional
+---
+
+Publish ${2:-notes} for $1.
+```
+
+Type `/publish "new readers" "" tag=ready`. The preview shows “Publish notes for new readers.” followed by `tag=ready` on a new line. Each extra appears once, in the original order. In this format, `=` stays in the word and quotes group words only at the beginning of an argument. An unclosed quote stays in the text. A backslash before a matching quote inside a group inserts that quote.
+
+Use `$1` for the first argument, `$@` or `$ARGUMENTS` for all of them, `${@:2}` for the tail or `${@:2:3}` for up to three starting at the second. Defaults apply to missing and empty values. tome expands parameters once and preserves selections even when they appear among the extras.
+
+### Access and limits
+
+Templates are owner commands. The host checks workspace read access when listing the commands and again on send. An always-ask reading policy or disabled file access hides templates. An SSH project needs a configured folder, agent access to that computer and read access for the person choosing the template. The command stays bound to the computer and file you reviewed. Saved skills take precedence over matching template names. If a file changes, review the new template and select it again. If tome can’t reload a draft’s template, it keeps the selection and pauses sending. Choose **Try again** to reload the template or **Remove skill** to use the draft as ordinary text. Use 2–40 lowercase letters, digits or hyphens in a file name, starting with a letter or digit. tome checks the first 32 eligible files in name order. Each file must be at most 16 KiB with up to 16,000 characters of instructions.
 
 ## Project skills
 
-A project can carry its own instructions in a file. The owner reviews that file before tome lists its name and summary for the agent. For example, create `.agents/skills/budget-check/SKILL.md` inside the local project folder.
+A project can carry its own instructions in a file. The owner reviews that file before tome lists its name and summary for the agent. For example, create `.agents/skills/budget-check/SKILL.md` in the project folder on this computer or a configured SSH machine.
 
 ```text
 ---
@@ -218,14 +237,14 @@ description: Review a travel budget before sharing it.
 Group expenses by date. Flag duplicate charges and total each category.
 ```
 
-1. Open **Skills → Project skills**. Choose the agent and check the displayed folder. Choose **Refresh** after editing a file.
+1. Open **Skills → Project skills**. Choose the project and check the folder or SSH name. Choose **Refresh** after editing a file.
 2. Expand the skill and read the full instructions. Choose **Enable this version** only if you trust them.
 3. In an owner chat for that project, ask “Check my travel budget for duplicate charges.” The model can request the instructions with `load_skill`. It still needs permission for every tool in the instructions.
 4. Choose **Disable** to revoke that version. tome checks the exact path and file contents at discovery and load. A changed file needs fresh review. Restoring the exact reviewed version restores its eligibility unless you disabled it.
 
 Use a folder name of 2–40 lowercase letters, digits or hyphens starting with a letter or digit. Match it in `name`. Use simple single-line fields, a description of at most 240 characters and instructions of at most 16,000 characters. The whole UTF-8 file must fit in 64 KiB. Set `disable-model-invocation: true` to exclude a file. A saved command with the same name takes precedence.
 
-The review list checks the first 64 matching directories in name order. It skips linked files, remote projects and isolated workspaces. Check that file reads are allowed without prompting and that `read` and `load_skill` are enabled for the conversation. Project skills stay local to eligible owner chats. They are never published in the agent card.
+The review list checks the first 64 matching directories in name order. It skips symbolic links and isolated workspaces. For SSH projects, set a workspace folder and allow both **Read** for the person reviewing the file and work on the machine for the project. Switching machines, changing folders or replacing a saved SSH connection requires a fresh review. Check that file reads are allowed without prompting and that `read` and `load_skill` are enabled for the conversation. Only eligible owner chats can load the reviewed instructions. They are never published in the agent card.
 
 ## Conversation Tools
 

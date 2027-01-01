@@ -1,7 +1,7 @@
 import type { JsonValue } from "@tome/kit/json";
 import type { Context } from "@tome/kit/context";
 import { cloneJson, readForkPolicy } from "../store/submission-admission.ts";
-import type { ConversationStore } from "../store/conversation-store.ts";
+import type { StateReadOptions, ConversationStore } from "../store/conversation-store.ts";
 import { type ConversationId, type EntryId, validateStorageKey } from "./record-ids.ts";
 import type {
 	Cursor,
@@ -40,7 +40,7 @@ export async function readDefinedState<T>(
 	store: ConversationStore,
 	conversationId: ConversationId,
 	state: StateDefinition<T>,
-	options?: { readonly atEntryId?: EntryId },
+	options?: StateReadOptions,
 	context?: Context,
 ): Promise<T> {
 	const stored = await store.getState<T>(conversationId, state.namespace, options, context);

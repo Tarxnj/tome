@@ -4,11 +4,12 @@
 
 Source: [`packages/kit/src/host/registries.ts`](../../../packages/kit/src/host/registries.ts).
 
-12 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+13 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
 | [`ContributionError`](../declarations/kit/host/registries.md#symbol-contributionerror) | runtime, type | class | `ContributionError` |
+| [`ContributionOrder`](../declarations/kit/host/registries.md#symbol-contributionorder) | type | interface | `ContributionOrder` |
 | [`ContributionRegistries`](../declarations/kit/host/registries.md#symbol-contributionregistries) | runtime, type | class | `ContributionRegistries` |
 | [`Registry`](../declarations/kit/host/registries.md#symbol-registry) | type | interface | `Registry` |
 | [`RegistryContribution`](../declarations/kit/host/registries.md#symbol-registrycontribution) | type | interface | `RegistryContribution` |

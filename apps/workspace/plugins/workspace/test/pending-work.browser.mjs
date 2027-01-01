@@ -58,6 +58,13 @@ export async function checkPendingWork({ page, server, faux }) {
 	await narrow(page);
 	assert.ok(await region.evaluate((node) => node.scrollWidth <= node.clientWidth));
 	assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+	await detail.getByRole("button", { name: "Inspect saved steps" }).click();
+	const journal = region.getByRole("list", { name: "Saved steps", exact: true });
+	await journal.getByRole("listitem").first().waitFor();
+	assert.doesNotMatch(await journal.innerText(), /private-|approval\.response|write/);
+	assert.ok(await region.evaluate((node) => node.scrollWidth <= node.clientWidth));
+	await region.getByRole("button", { name: "Back", exact: true }).click();
+	await list.getByText("Needs approval", { exact: true }).first().waitFor();
 	const [pending] = await server.db.approvals.list({ channelId: chat.id, status: "pending" });
 	assert.ok(pending);
 	await server.runtime.decideApproval(pending.id, "deny");
@@ -100,6 +107,24 @@ export async function checkPendingWork({ page, server, faux }) {
 	await page.route(`${endpoint}*`, (route) => {
 		const params = new URL(route.request().url()).searchParams;
 		const report = { summary: summaryStats, at: Date.now() };
+		if (params.has("stepBefore")) {
+			assert.equal(params.get("focus"), remote.id);
+			assert.equal(params.get("stepBefore"), "2");
+			return route.fulfill({
+				json: {
+					...report,
+					tasks: [
+						{
+							...remote,
+							journal: {
+								entries: [{ id: "1212121212121212", activity: "Tool", outcome: "error", at: report.at }],
+							},
+						},
+					],
+					truncated: false,
+				},
+			});
+		}
 		if (params.has("waitFrom")) {
 			assert.equal(params.get("focus"), parent);
 			assert.equal(params.get("waitFrom"), "8");
@@ -116,7 +141,19 @@ export async function checkPendingWork({ page, server, faux }) {
 				params.get("focus") === parent
 					? { ...report, tasks: [tasks[0]], truncated: false }
 					: params.size
-						? { ...report, tasks: [remote], truncated: false }
+						? {
+								...report,
+								tasks: [
+									{
+										...remote,
+										journal: {
+											entries: [{ id: "3434343434343434", activity: "Model", outcome: "ok", at: report.at }],
+											nextBefore: "2",
+										},
+									},
+								],
+								truncated: false,
+							}
 						: { ...report, tasks, truncated: true, nextAfter: child },
 		});
 	});
@@ -145,6 +182,12 @@ export async function checkPendingWork({ page, server, faux }) {
 	await entry.getByRole("button", { name: /Inspect task/ }).click();
 	await list.getByText("Lease expires").waitFor();
 	await list.getByText("Recoveries").waitFor();
+	await list.getByText("#3434343434343434", { exact: true }).waitFor();
+	await list.getByRole("button", { name: "Earlier steps", exact: true }).click();
+	await list.getByText("#1212121212121212", { exact: true }).waitFor();
+	assert.equal(await list.getByRole("button", { name: "Earlier steps", exact: true }).count(), 0);
+	await back.click();
+	await list.getByText("#3434343434343434", { exact: true }).waitFor();
 	await back.click();
 	await entry.locator("summary").click();
 	await entry.getByRole("button", { name: "More waits" }).click();

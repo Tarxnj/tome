@@ -74,7 +74,9 @@ it.skipIf(process.platform !== "linux" || !process.env.PATH?.includes("/usr/bin"
 		try {
 			const path = join(temp, "tome-test.service");
 			writeFileSync(path, serviceDefinition("linux", "/tmp/tome", 4188, {}));
-			execFileSync("/usr/bin/systemd-analyze", ["--user", "verify", path]);
+			execFileSync("/usr/bin/systemd-analyze", ["--user", "verify", path], {
+				env: { HOME: temp, XDG_RUNTIME_DIR: temp, PATH: "/usr/bin:/bin" },
+			});
 		} finally {
 			rmSync(temp, { recursive: true, force: true });
 		}

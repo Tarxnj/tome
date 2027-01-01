@@ -40,3 +40,26 @@ export type LiveScope = {
 ```
 
 Referenced declarations: [`LivePublisher`](../transport/frames.md#symbol-livepublisher).
+
+## Symbol `ObjectRouteOptions`
+
+Kind: interface.
+
+[Source declaration](../../../../../packages/kit/src/http/resource.ts#L55).
+
+```ts
+export interface ObjectRouteOptions {
+	limit: number;
+	/** Representation to serve when an older HTTP client sends no version. Defaults to the current contract. */
+	defaultVersion?: number;
+}
+```
+
+### Members
+
+Private members are omitted. Public and protected declarations retain their TypeScript modifiers.
+
+| Member | Declaration |
+| --- | --- |
+| `limit` | [Source](../../../../../packages/kit/src/http/resource.ts#L56) |
+| `defaultVersion` | [Source](../../../../../packages/kit/src/http/resource.ts#L58) |

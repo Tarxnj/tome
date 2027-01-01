@@ -2,6 +2,36 @@ import type { Api, ClassifierApi, ClassifierModel, Model, ModelCost } from "../s
 
 type FixedChats = Readonly<Record<string, Model<Api>>>;
 export const fixedChats: Readonly<Record<string, FixedChats>> & { readonly "openai-codex": FixedChats } = {
+	xai: {
+		"grok-5-beta": {
+			id: "grok-5-beta",
+			name: "Grok 5 Beta",
+			provider: "xai",
+			api: "openai-responses",
+			baseUrl: "https://api.x.ai/v1",
+			reasoning: true,
+			input: ["text", "image"],
+			contextWindow: 576000,
+			maxTokens: 128000,
+			cost: {
+				input: 1,
+				output: 3,
+				cacheRead: 0.1,
+				cacheWrite: 0,
+				tiers: [{ inputTokensAbove: 255999, input: 2, output: 6, cacheRead: 0.2, cacheWrite: 0 }],
+			},
+			compat: { supportsLongCacheRetention: false },
+			thinkingLevelMap: {
+				off: null,
+				minimal: null,
+				low: "low",
+				medium: "medium",
+				high: "high",
+				xhigh: null,
+				max: "max",
+			},
+		},
+	},
 	anthropic: {
 		"claude-fable-5-2": {
 			id: "claude-fable-5-2",

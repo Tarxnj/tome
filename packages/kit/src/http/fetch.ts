@@ -4,8 +4,8 @@ import type { Static } from "typebox";
 import type { ObjectContract } from "../objects/contract.ts";
 import { ObjectUnavailable, type ObjectService } from "../objects/service.ts";
 import { notifyObserver } from "../state/observer.ts";
-import { decodeBody, HttpError, objectHandler } from "./resource.ts";
-export { HttpError } from "./resource.ts";
+import { decodeBody, HttpError, objectHandler, type ObjectRouteOptions } from "./resource.ts";
+export { HttpError, type ObjectRouteOptions } from "./resource.ts";
 
 type RequestScope<P> = { readonly request: Request; readonly url: URL; readonly principal: P };
 export type FetchCall<P> = RequestScope<P> & { respond(response: Response): true };
@@ -71,9 +71,9 @@ export function createFetchHandler<P>(app: FetchApplication<P>) {
 }
 
 /** Pass a stable scope for one authorized representation. Keys and method arguments are validated by the service. */
-export function fetchObject<P, C extends ObjectContract>(service: ObjectService<P, C>, { limit }: { limit: number }) {
-	if (!Number.isSafeInteger(limit) || limit < 0) throw new RangeError("Invalid request size limit.");
-	const dispatch = objectHandler(service);
+export function fetchObject<P, C extends ObjectContract>(service: ObjectService<P, C>, options: ObjectRouteOptions) {
+	const { limit } = options;
+	const dispatch = objectHandler(service, options);
 	return async (request: Request, principal: P, key: Static<C["key"]>, scope: string) => {
 		const result = await dispatch(
 			{

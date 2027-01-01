@@ -98,18 +98,45 @@ describe("keyboard shortcuts", () => {
 		},
 	);
 
-	it.each([
-		"a",
-		"Shift+A",
-		"Ctrl+Ctrl+K",
-		"Mod+Ctrl+K",
-		"Ctrl+<script>",
-		"Ctrl+",
-		"Ctrl+K+J",
-		"Ctrl+Dead",
-		"x".repeat(100),
-	])("rejects malformed or typing-only global shortcuts: %s", (binding) => {
-		expect(shortcutChange("newChat", binding, {}, "other").kind).toBe("invalid");
+	it.each(["a", "Shift+A", "Ctrl+Ctrl+K", "Ctrl+<script>", "Ctrl+", "Ctrl+K+J", "Ctrl+Dead", "x".repeat(100)])(
+		"rejects malformed or typing-only global shortcuts: %s",
+		(binding) => {
+			expect(shortcutChange("newChat", binding, {}, "other").kind).toBe("invalid");
+		},
+	);
+
+	it("handles combinations of platform and device modifiers without duplicate keys or hidden conflicts", () => {
+		expect(shortcutChange("newChat", "Mod+Ctrl+K", {}, "other")).toEqual({ kind: "conflict", action: "palette" });
+		expect(shortcutChange("newChat", "Mod+Ctrl+K", {}, "mac").kind).toBe("valid");
+		expect(matchShortcut("MOD+ctrl+j", { key: "j", ctrlKey: true }, "other")).toBe(true);
+		expect(matchShortcut("mod+CTRL+J", { key: "j", ctrlKey: true, metaKey: true }, "mac")).toBe(true);
+		expect(matchShortcut("ctrl+mod+j", { key: "j", metaKey: true }, "mac")).toBe(false);
+		expect(formatShortcut("Mod+Ctrl+J", "other", true)).toBe("Control+J");
+		expect(formatShortcut("Mod+Super+J", "mac")).toBe("Cmd + J");
+		expect(formatShortcut("super+j", "other")).toBe("Super + J");
+		expect(parseShortcutPreferences({ home: "super+meta+b", settings: "Shift+shift+F3" })).toEqual({});
+	});
+
+	it("accepts named navigation keys, keypad positions and international keys", () => {
+		const bindings = {
+			home: "alt+pageup",
+			newChat: "mod+right",
+			settings: "sUPER+[IntlBackslash]",
+			terminal: "Alt+[Numpad2]",
+		};
+		expect(parseShortcutPreferences(bindings)).toEqual({
+			home: "Alt+PageUp",
+			newChat: "Mod+Right",
+			settings: "Meta+[IntlBackslash]",
+			terminal: "Alt+[Numpad2]",
+		});
+		expect(matchShortcut("super+pageup", { key: "PageUp", metaKey: true }, "other")).toBe(true);
+		expect(matchShortcut("Mod+Right", { key: "ArrowRight", metaKey: true }, "mac")).toBe(true);
+		expect(formatShortcut("Mod+Right", "mac", true)).toBe("Meta+ArrowRight");
+		expect(matchShortcut("alt+[Numpad2]", { key: "2", altKey: true, code: "Numpad2" }, "other")).toBe(true);
+		expect(matchShortcut("alt+[Numpad2]", { key: "2", altKey: true, code: "Digit2" }, "other")).toBe(false);
+		expect(shortcutChange("home", "Ctrl+alt+delete", {}, "other").kind).toBe("reserved");
+		expect(shortcutChange("home", "Alt+Left", {}, "other").kind).toBe("reserved");
 	});
 
 	it("keeps contextual Enter available only for sending, and leaves fixed safety controls unchanged", () => {

@@ -8,7 +8,7 @@ Source: [`packages/core/src/engine/checkpoint-task.ts`](../../../../../packages/
 
 Kind: type.
 
-[Source declaration](../../../../../packages/core/src/engine/checkpoint-task.ts#L15).
+[Source declaration](../../../../../packages/core/src/engine/checkpoint-task.ts#L16).
 
 ```ts
 export type CheckpointPhase = {
@@ -24,7 +24,7 @@ Referenced declarations: [`EngineJsonValue`](durable-engine.md#symbol-enginejson
 
 Kind: type.
 
-[Source declaration](../../../../../packages/core/src/engine/checkpoint-task.ts#L49).
+[Source declaration](../../../../../packages/core/src/engine/checkpoint-task.ts#L50).
 
 ```ts
 export type CheckpointPhaseContext<I extends EngineJsonValue, C extends CheckpointPhase> = {
@@ -44,7 +44,7 @@ Referenced declarations: [`ActivityContext`](durable-engine.md#symbol-activityco
 
 Kind: type.
 
-[Source declaration](../../../../../packages/core/src/engine/checkpoint-task.ts#L60).
+[Source declaration](../../../../../packages/core/src/engine/checkpoint-task.ts#L61).
 
 ```ts
 export type CheckpointPhaseHandlers<I extends EngineJsonValue, C extends CheckpointPhase, R extends EngineJsonValue> = {
@@ -60,7 +60,7 @@ Referenced declarations: [`CheckpointPhase`](checkpoint-task.md#symbol-checkpoin
 
 Kind: type.
 
-[Source declaration](../../../../../packages/core/src/engine/checkpoint-task.ts#L67).
+[Source declaration](../../../../../packages/core/src/engine/checkpoint-task.ts#L68).
 
 ```ts
 export type CheckpointTaskDefinition<I extends EngineJsonValue = EngineJsonValue, C extends CheckpointPhase = CheckpointPhase, R extends EngineJsonValue = EngineJsonValue> = {
@@ -69,6 +69,8 @@ export type CheckpointTaskDefinition<I extends EngineJsonValue = EngineJsonValue
 	readonly supervision?: WorkflowDefinition["supervision"];
 	readonly signals?: readonly SignalValidator[];
 	readonly stepOptions?: StepOptions;
+	/** Fail an unmarked running transition that leaves its state unchanged. Defaults to continuing the task. */
+	readonly onNoProgress?: "continue" | "fail";
 	initial(input: I): C;
 	readonly phases: CheckpointPhaseHandlers<I, C, R>;
 	abort?(context: {
@@ -87,7 +89,7 @@ Referenced declarations: [`ActivityContext`](durable-engine.md#symbol-activityco
 
 Kind: type.
 
-[Source declaration](../../../../../packages/core/src/engine/checkpoint-task.ts#L18).
+[Source declaration](../../../../../packages/core/src/engine/checkpoint-task.ts#L19).
 
 ```ts
 export type CheckpointTaskWake = SignalWake | {
@@ -105,7 +107,7 @@ Referenced declarations: [`RunOutcome`](durable-engine.md#symbol-runoutcome), [`
 
 Kind: type.
 
-[Source declaration](../../../../../packages/core/src/engine/checkpoint-task.ts#L26).
+[Source declaration](../../../../../packages/core/src/engine/checkpoint-task.ts#L27).
 
 ```ts
 export type CheckpointTransition<C extends CheckpointPhase, R extends EngineJsonValue> = {
@@ -139,7 +141,7 @@ Referenced declarations: [`CheckpointPhase`](checkpoint-task.md#symbol-checkpoin
 
 Kind: type.
 
-[Source declaration](../../../../../packages/core/src/engine/checkpoint-task.ts#L89).
+[Source declaration](../../../../../packages/core/src/engine/checkpoint-task.ts#L92).
 
 ```ts
 export type CompiledCheckpointTask<I extends EngineJsonValue = EngineJsonValue, R extends EngineJsonValue = EngineJsonValue> = {
@@ -156,7 +158,7 @@ Referenced declarations: [`ActivityMap`](durable-engine.md#symbol-activitymap), 
 
 Kind: function.
 
-[Source declaration](../../../../../packages/core/src/engine/checkpoint-task.ts#L127).
+[Source declaration](../../../../../packages/core/src/engine/checkpoint-task.ts#L130).
 
 ```ts
 export declare function defineCheckpointTask<I extends EngineJsonValue, C extends CheckpointPhase, R extends EngineJsonValue>(definition: CheckpointTaskDefinition<I, C, R>): CompiledCheckpointTask<I, R>;

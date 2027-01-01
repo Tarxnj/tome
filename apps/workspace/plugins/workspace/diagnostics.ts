@@ -65,7 +65,7 @@ export const TraceListSchema = Type.Array(TraceSummarySchema, { maxItems: 1000 }
 export const TraceEntriesSchema = Type.Array(StepTimingSchema, { maxItems: 1000 });
 export const workerActivity = defineObject({
 	name: "workspace.workers",
-	version: 1,
+	version: 2,
 	key: Type.Literal("local"),
 	view: Type.Object(
 		{ host: ProcessSample, pool: Type.Union([SessionReport, Type.Null()]), at: integer },

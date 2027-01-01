@@ -213,6 +213,7 @@ it("negotiates compact text updates and preserves snapshot support for older cli
 	const http = httpLiveTransport<typeof contract>(async (path) => {
 		const params = new URL(path, "https://service.test").searchParams;
 		expect(params.get("textEdits")).toBe("1");
+		expect(params.get("compactEdits")).toBe("1");
 		expect(params.get("live")).toBe(base.token);
 		return frame;
 	}, "/note");

@@ -109,7 +109,7 @@
 		"@tome/core": "0.0.1",
 		"@tome/environments": "0.0.1",
 		"@tome/telemetry": "0.0.1",
-		"typebox": "1.4.9",
+		"typebox": "1.4.13",
 		"@tome/kit": "0.0.1"
 	},
 	"engines": {

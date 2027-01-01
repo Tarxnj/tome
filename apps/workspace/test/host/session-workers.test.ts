@@ -493,6 +493,38 @@ it.runIf(process.platform === "linux" && existsSync("/usr/bin/bwrap"))(
 	60000,
 );
 
+it("keeps an approved SSH listener on the host until the worker's chat is deleted", async () => {
+	vi.stubEnv("TOME_MACHINES", "studio");
+	onTestFinished(() => {
+		vi.unstubAllEnvs();
+	});
+	const { host, agentId, tools, launches, outputs, complete } = await fixture();
+	const enabledTools = ["remote_command", "remote_port"];
+	await host.db.updateAgent(agentId, { enabledTools });
+	const project = await host.db.createProject({ name: "Kitchen", projectMachine: "studio", enabledTools });
+	const { id } = await host.runtime.createChannel({ agentId: project.id, approvalMode: "auto_approve" });
+	const ports = async () => {
+		const res = await fetch(new URL("/api/machines", host.url), { headers: { "x-tome-token": host.token } });
+		return (await res.json()).forwards;
+	};
+	const label = "forward development server";
+	tools.set(label, ["remote_port", { action: "open", port: 5173, name: "Site" }]);
+	await host.runtime.sendMessage(id, { content: label });
+	const decision = await vi.waitFor(async () => {
+		const record = (await host.db.approvals.list({ channelId: id, status: "pending" }))[0];
+		expect(record?.toolName).toBe("remote_port");
+		return expectPresent(record);
+	}, workerPoll());
+	expect(await ports()).toEqual([]);
+	await host.runtime.decideApproval(decision.id, "allow_once");
+	await complete(id);
+	expect(launches.length).toBeGreaterThan(0);
+	expect(outputs.get(label)).toContain("5173");
+	expect(await ports()).toMatchObject([{ machine: "studio", remote: 5173, name: "Site" }]);
+	expect(await host.runtime.deleteChannel(id)).toBe(true);
+	expect(await ports()).toEqual([]);
+}, 60_000);
+
 it("routes a worker's typed widget request to its own chat and returns the reviewed result", async () => {
 	const { host, agentId, tools, complete, outputs, launches } = await fixture();
 	await host.db.updateAgent(agentId, { enabledTools: ["widget_action"] });
@@ -534,6 +566,21 @@ it("routes a worker's typed widget request to its own chat and returns the revie
 	await post({ action: "result", id: request.id, value: 4593 });
 	await complete(id);
 	expect(outputs.get("widget average")).toContain("4593");
+});
+
+it("saves successive versions of the same file in a worker with Preview enabled", async () => {
+	const { host, agentId, tools, send, complete, outputs } = await fixture();
+	await host.db.updateAgent(agentId, { enabledTools: ["write", "codemode"] });
+	const agent = expectPresent(await host.db.getAgent(agentId));
+	tools.set("revise", [
+		"codemode",
+		{
+			code: 'for (const content of ["draft", "final"]) await tools.write({path: "page.txt", content}); return "Saved both revisions";',
+		},
+	]);
+	await complete(await send("revise"));
+	expect(outputs.get("revise")).toContain("Saved both revisions");
+	expect(await readFile(join(agent.workspaceDir, "page.txt"), "utf8")).toBe("final");
 });
 
 it("opens a worker preview on the host only after the owner approves it", async () => {

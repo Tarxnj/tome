@@ -13,12 +13,14 @@ export async function checkConnectionControls(page, server) {
 	let tailscale = { status: "off" };
 	let next = { status: "unavailable", setup: "login", linuxSetup: "terminal" };
 	let expires = null;
+	let expired = false;
 	const actions = [];
 	await page.route(`${endpoint}/programs`, (route) =>
 		route.fulfill({ json: { tailscale: installed, cloudflared: false } }),
 	);
 	await page.route(`${endpoint}/pair*`, (route) => {
-		expires = route.request().method() === "POST" ? new Date(Date.now() + 300_000).toISOString() : null;
+		expires =
+			route.request().method() === "POST" ? new Date(Date.now() + (expired ? -1000 : 300_000)).toISOString() : null;
 		return route.fulfill({ json: expires ? { code: "17845230", expiresAt: expires } : { ok: true } });
 	});
 	await page.route(endpoint, (route) =>
@@ -131,7 +133,12 @@ export async function checkConnectionControls(page, server) {
 		assert.equal(await qr.innerHTML(), address);
 		assert.equal(await approve.count(), 0);
 		await button("Cancel code").click();
-		await button("Get pairing code").waitFor();
+		expired = true;
+		await getCode.click();
+		await page.getByText("Code expired", { exact: true }).waitFor();
+		assert.equal(await page.getByText("17845230", { exact: true }).count(), 0);
+		await button("Cancel code").click();
+		await getCode.waitFor();
 		const phone = await button("Back to settings").isVisible();
 		await page.keyboard.press("Escape");
 		await qr.waitFor({ state: "hidden" });

@@ -4,55 +4,10 @@ import { randomUUID } from "node:crypto";
 import { fauxAssistantMessage, fauxToolCall, getCurrentTools } from "@tome/ai";
 import { expect, it, vi } from "vitest";
 import { expectPresent } from "../../../../../test/expect-present.ts";
-import { useChatHost } from "../../../test/support/chat-host.js";
+import { agentId, json, open, send } from "./live-notes.js";
 import { toolTurn } from "../../../test/support/tool-turn.js";
 
-const { start, stop } = useChatHost();
-const agentId = "agent-tome";
-const origin = "https://review.example.test";
-const config = { devMode: true, phone: { port: 0, origin, sharing: true }, disabledExtensions: ["codemode"] as const };
-const send = (value: object) => ({
-	method: "POST",
-	// Large JSON fixtures can block the in-process client past the server's idle socket timeout.
-	headers: { "content-type": "application/json", connection: "close" },
-	body: JSON.stringify(value),
-});
 const add = (from: number, insert: string, to = from) => [{ from, to, insert }];
-async function json(response: Response) {
-	const body = await response.json();
-	expect(response.ok, body.error).toBe(true);
-	return body;
-}
-
-async function open() {
-	let host = await start(config);
-	const chat = await host.live.runtime.createChannel({ agentId, approvalMode: "auto_approve" });
-	const root = `/api/channels/${chat.id}`;
-	const notes = (change?: object) => host.call(`${root}/notes`, change ? send(change) : undefined);
-	const owner = (packet: object, doc = document) => host.call(`${root}/notes?document=${doc}`, send(packet));
-	const { id, document } = await json(await notes({ action: "new-document", title: "Field guide" }));
-	async function invite(name: string, role = "collaborator") {
-		const { url } = await json(await host.call(`${root}/sharing`, send({ name, role })));
-		const invite = new URL(url);
-		const path = () => `http://127.0.0.1:${host.live.phonePort}/api${invite.pathname}`;
-		const joined = await fetch(`${path()}/join`, { ...send({ token: invite.hash.slice(1) }), headers: { origin } });
-		const cookie = expectPresent(expectPresent(joined.headers.get("set-cookie")).split(";")[0]);
-		return {
-			member: invite.pathname.split("/").pop(),
-			post: (packet: object, manage = false) =>
-				fetch(`${path()}/notes${manage ? "" : `?document=${document}`}`, {
-					...send(packet),
-					headers: { origin, cookie },
-				}),
-		};
-	}
-	async function restart() {
-		await stop();
-		host = await start(config);
-		return host;
-	}
-	return { host, id, chat, notes, owner, document, invite, restart };
-}
 
 it("merges two authors, acknowledges a lost response after restart and never sends old text to a new session", async () => {
 	const { id, document, notes, owner, invite, restart } = await open();
@@ -272,97 +227,113 @@ it.each(["read_document", "create_document"])(
 	},
 );
 
-it("lets an invited local helper work on just its assigned page and rechecks the grant on each turn", async () => {
-	const { host, chat, id, document, notes, owner } = await open();
-	await host.live.db.updateSettings({ askFirst: false });
-	const access = (revision: number, agent: string) =>
-		notes({ action: "document-access", id, revision, document, agent }).then(json);
-	const task = {
-		name: "reviewer",
-		role: "Reviewer",
-		task: "Check this page",
-		documentId: document,
-		tools: ["read_document"],
-	};
-	await access(1, "edit");
-	expect((await toolTurn(host, chat.id, "spawn_subagent", task)).text).toMatch(/document/i);
-	await access(2, "helpers-read");
-	const assignment = { ...task, tools: ["read_document", "edit_document"] };
-	expect((await toolTurn(host, chat.id, "spawn_subagent", assignment)).isError).toBe(true);
-	await access(3, "helpers-edit");
-	expect((await toolTurn(host, chat.id, "spawn_subagent", { ...task, machine: "another-machine" })).text).toMatch(
-		/local subagent/,
-	);
-	expect((await toolTurn(host, chat.id, "spawn_subagent", { ...task, tools: [] })).text).toContain("read_document");
-	const another = await json(
-		await notes({ action: "new-document", title: "Private plans", group: { id, revision: 4 } }),
-	);
-	await json(
-		await notes({ action: "document-access", id, revision: 5, document: another.document, agent: "helpers-edit" }),
-	);
-	const seen: string[] = [];
-	const tool = (name: string, args: Parameters<typeof fauxToolCall>[1]) =>
-		fauxAssistantMessage([fauxToolCall(name, args, { id: randomUUID() })], { stopReason: "toolUse" });
-	const edit = { id: document, version: 0, find: "", replace: "New headline" };
-	host.faux.setResponses([
-		tool("spawn_subagent", assignment),
-		(ctx) => {
-			seen.push(
-				getCurrentTools(ctx.messages)
-					.map((t) => t.name)
-					.sort()
-					.join(","),
-			);
-			return tool("read_document", {});
-		},
-		(ctx) => {
-			seen.push(JSON.stringify(ctx.messages.at(-1)));
-			return tool("read_document", { id: another.document });
-		},
-		(ctx) => {
-			seen.push(JSON.stringify(ctx.messages.at(-1)));
-			return tool("edit_document", edit);
-		},
-		(ctx) => {
-			seen.push(JSON.stringify(ctx.messages.at(-1)));
-			return tool("edit_document", { ...edit, version: 1, replace: "Changed after revocation" });
-		},
-		(ctx) => {
-			seen.push(JSON.stringify(ctx.messages.at(-1)));
-			return fauxAssistantMessage("Reviewed");
-		},
-		fauxAssistantMessage("Review finished"),
-	]);
-	await host.live.runtime.sendMessage(chat.id, { content: "Review the page with a helper" });
-	for (const action of ["allow", "revoke"]) {
-		const pending = await vi.waitFor(
-			async () => expectPresent((await host.live.db.approvals.list({ status: "pending" }))[0]),
-			{ timeout: 3500 },
+it.each(["board", "document"] as const)(
+	"keeps a helper on its assigned %s and rechecks the grant before each edit",
+	async (kind) => {
+		const { host, chat, id, document, notes, owner } = await open(kind);
+		const board = kind === "board";
+		const read = `read_${kind}`;
+		const update = `edit_${kind}`;
+		await host.live.db.updateSettings({ askFirst: false });
+		const access = (revision: number, agent: string) =>
+			notes({ action: "document-access", id, revision, document, agent }).then(json);
+		const task = {
+			name: "reviewer",
+			role: "Reviewer",
+			task: "Check this page",
+			documentId: document,
+			tools: [read],
+		};
+		await access(1, "edit");
+		expect((await toolTurn(host, chat.id, "spawn_subagent", task)).text).toMatch(/document/i);
+		await access(2, "helpers-read");
+		const assignment = { ...task, tools: [read, update] };
+		expect((await toolTurn(host, chat.id, "spawn_subagent", assignment)).isError).toBe(true);
+		await access(3, "helpers-edit");
+		expect((await toolTurn(host, chat.id, "spawn_subagent", { ...task, machine: "another-machine" })).text).toMatch(
+			/local subagent/,
 		);
-		expect(pending.reason).toMatch(/live document/);
-		if (action === "revoke") await access(6, "edit");
-		await host.live.runtime.decideApproval(pending.id, "allow_once");
-	}
-	await expect.poll(() => host.live.runtime.isChannelRunning(chat.id), { timeout: 8000 }).toBe(false);
-	expect(seen[0]).toBe("edit_document,read_document");
-	expect(seen[1]).toContain("Field guide");
-	expect(seen[1]).not.toContain(another.document);
-	expect(seen[2]).toMatch(/unavailable/i);
-	expect(seen[3]).toContain(document);
-	expect(seen[4]).toMatch(/unavailable/i);
-	const transfer = await toolTurn(host, chat.id, "message_subagent", {
-		action: "configure",
-		name: task.name,
-		machine: "another-machine",
-	});
-	expect(transfer.isError).toBe(true);
-	expect(transfer.text).toMatch(/remain on this host/);
-	expect(await json(await owner({ tab: randomUUID() }))).toMatchObject({
-		text: "New headline",
-		author: "tome · Reviewer",
-		version: 1,
-	});
-});
+		expect((await toolTurn(host, chat.id, "spawn_subagent", { ...task, tools: [] })).text).toContain(read);
+		const another = await json(
+			await notes({
+				action: "new-document",
+				title: "Private plans",
+				...(board && { kind: "board" }),
+				group: { id, revision: 4 },
+			}),
+		);
+		await json(
+			await notes({ action: "document-access", id, revision: 5, document: another.document, agent: "helpers-edit" }),
+		);
+		const seen: string[] = [];
+		const tool = (name: string, args: Parameters<typeof fauxToolCall>[1]) =>
+			fauxAssistantMessage([fauxToolCall(name, args, { id: randomUUID() })], { stopReason: "toolUse" });
+		const edit = (version: number, text: string) => ({
+			id: document,
+			version,
+			...(board ? { add: [{ type: "text", text, x: 0, y: 0 }] } : { find: "", replace: text }),
+		});
+		host.faux.setResponses([
+			tool("spawn_subagent", assignment),
+			(ctx) => {
+				seen.push(
+					getCurrentTools(ctx.messages)
+						.map((t) => t.name)
+						.sort()
+						.join(","),
+				);
+				return tool(read, board ? { picture: false } : {});
+			},
+			(ctx) => {
+				seen.push(JSON.stringify(ctx.messages.at(-1)));
+				return tool(read, { id: another.document });
+			},
+			(ctx) => {
+				seen.push(JSON.stringify(ctx.messages.at(-1)));
+				return tool(update, edit(0, "New headline"));
+			},
+			(ctx) => {
+				seen.push(JSON.stringify(ctx.messages.at(-1)));
+				return tool(update, edit(1, "Changed after revocation"));
+			},
+			(ctx) => {
+				seen.push(JSON.stringify(ctx.messages.at(-1)));
+				return fauxAssistantMessage("Reviewed");
+			},
+			fauxAssistantMessage("Review finished"),
+		]);
+		await host.live.runtime.sendMessage(chat.id, { content: "Review the page with a helper" });
+		for (const action of ["allow", "revoke"]) {
+			const pending = await vi.waitFor(
+				async () => expectPresent((await host.live.db.approvals.list({ status: "pending" }))[0]),
+				{ timeout: 3500 },
+			);
+			expect(pending.reason).toMatch(board ? /drawing/ : /live document/);
+			if (action === "revoke") await access(6, "edit");
+			await host.live.runtime.decideApproval(pending.id, "allow_once");
+		}
+		await expect.poll(() => host.live.runtime.isChannelRunning(chat.id), { timeout: 8000 }).toBe(false);
+		expect(seen[0]).toBe([update, read].join(","));
+		expect(seen[1]).toContain("Field guide");
+		expect(seen[1]).not.toContain(another.document);
+		expect(seen[2]).toMatch(/unavailable/i);
+		expect(seen[3]).toContain(document);
+		expect(seen[4]).toMatch(/unavailable/i);
+		const transfer = await toolTurn(host, chat.id, "message_subagent", {
+			action: "configure",
+			name: task.name,
+			machine: "another-machine",
+		});
+		expect(transfer.isError).toBe(true);
+		expect(transfer.text).toMatch(/remain on this host/);
+		expect(await json(await owner({ tab: randomUUID() }))).toMatchObject({
+			...(board
+				? { items: [{ shape: { text: "New headline" }, byAgent: true }] }
+				: { text: "New headline", author: "tome · Reviewer" }),
+			version: 1,
+		});
+	},
+);
 
 it("merges a human edit with two independently approved subagents working from the same text", async () => {
 	const { host, chat, id, document, notes, owner } = await open();

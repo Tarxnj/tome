@@ -8,6 +8,7 @@ const languages = Object.keys(copy).filter((name): name is InterfaceLanguage => 
 const { language, direction } = matchLocale(
 	["en", ...languages],
 	chosen && Object.hasOwn(copy, chosen) ? [chosen] : navigator.languages,
+	{ allowBaseLanguage: true },
 );
 const text = copy[language];
 document.documentElement.lang = language;

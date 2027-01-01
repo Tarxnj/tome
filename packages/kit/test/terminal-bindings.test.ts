@@ -1,9 +1,115 @@
 import { getEventListeners } from "node:events";
 import { expect, it, vi } from "vitest";
+import { createHeldView } from "@tome/kit/client";
 import { memoryState } from "@tome/kit/state";
 import { TerminalScope, TerminalDraft, TerminalEditPending, launchTerminal } from "@tome/kit/terminal";
 import { terminal } from "./fixtures/terminal.ts";
 import { setImmediate as tick } from "node:timers/promises";
+
+it("drops hidden live views, shares watches between screens and preserves explicit reads", async () => {
+	const scope = new TerminalScope();
+	const changed = vi.fn();
+	scope.subscribe(changed);
+	const release = vi.fn();
+	const view = createHeldView(async () => ({ value: "Budget", release }));
+	let open = true;
+	const page = () =>
+		scope.bind(
+			(read) => ({
+				title: open ? read(view).status : "Home",
+				lines: [],
+				status: "Ready",
+			}),
+			async () => {},
+		);
+	const first = page(),
+		second = page();
+	const subscribe = vi.spyOn(view, "subscribe");
+	await first.read(scope.signal);
+	await second.read(scope.signal);
+	await tick();
+	expect(subscribe).toHaveBeenCalledOnce();
+	expect((await first.read(scope.signal)).title).toBe("ready");
+	open = false;
+	await first.read(scope.signal);
+	expect(release).not.toHaveBeenCalled();
+	await second.read(scope.signal);
+	expect(release).toHaveBeenCalledOnce();
+	scope.read(view);
+	await tick();
+	open = true;
+	await first.read(scope.signal);
+	open = false;
+	await first.read(scope.signal);
+	expect(release).toHaveBeenCalledOnce();
+	scope.close();
+	expect(release).toHaveBeenCalledTimes(2);
+});
+
+it("keeps the newest screen when a synchronous subscription redraw switches pages", async () => {
+	const scope = new TerminalScope();
+	const first = vi.fn();
+	const second = vi.fn();
+	const previous = {
+		getSnapshot: () => "Previous",
+		subscribe(redraw: () => void) {
+			redraw();
+			return first;
+		},
+	};
+	const next = { getSnapshot: () => "Next", subscribe: () => second };
+	let view = previous;
+	const app = scope.bind(
+		(read) => ({ title: read(view), lines: [], status: "Ready" }),
+		async () => {},
+	);
+	const titles: string[] = [];
+	scope.subscribe(() => {
+		view = next;
+		void app.read(scope.signal).then((screen) => titles.push(screen.title));
+	});
+	try {
+		await app.read(scope.signal);
+		await tick();
+		expect(titles).toEqual(["Next"]);
+		expect(first).toHaveBeenCalledOnce();
+		expect(second).not.toHaveBeenCalled();
+	} finally {
+		scope.close();
+	}
+	expect(first).toHaveBeenCalledOnce();
+	expect(second).toHaveBeenCalledOnce();
+});
+
+it("reads host registries directly and releases them after the screen changes", async () => {
+	const scope = new TerminalScope(),
+		invalidate = vi.fn(),
+		stop = vi.fn();
+	let refresh = () => {};
+	const source = {
+		snapshot: () => ["pin", "copy"],
+		subscribe(fn: () => void) {
+			refresh = fn;
+			return stop;
+		},
+	};
+	scope.subscribe(invalidate);
+	let show = true;
+	const page = scope.bind(
+		(read) => ({ title: "Actions", lines: show ? read(source) : [], status: "Ready" }),
+		async () => {},
+	);
+	expect((await page.read(scope.signal)).lines).toEqual(["pin", "copy"]);
+	refresh();
+	expect(invalidate).toHaveBeenCalledOnce();
+	show = false;
+	await page.read(scope.signal);
+	refresh();
+	expect(invalidate).toHaveBeenCalledOnce();
+	expect(stop).toHaveBeenCalledOnce();
+	scope.close();
+	expect(stop).toHaveBeenCalledOnce();
+});
 
 it("follows multiple stores and host events, then releases every owned resource on terminal exit", async () => {
 	const scope = new TerminalScope();
@@ -182,6 +288,22 @@ it("releases the terminal and stops sending when the scope owner closes", async 
 		io.input.write("\x03");
 		await done;
 	}
+});
+
+it("disposes a source that closes its terminal during the initial subscription", () => {
+	const scope = new TerminalScope();
+	const release = vi.fn();
+	const snapshot = vi.fn();
+	const source = {
+		snapshot,
+		subscribe() {
+			scope.close();
+			return release;
+		},
+	};
+	expect(() => scope.read(source)).toThrow(expect.objectContaining({ name: "AbortError" }));
+	expect(release).toHaveBeenCalledOnce();
+	expect(snapshot).not.toHaveBeenCalled();
 });
 
 it("shares an eager source when a redraw reads it immediately and retries a failed subscription", () => {

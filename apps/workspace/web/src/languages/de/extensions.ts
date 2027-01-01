@@ -50,6 +50,10 @@ export default {
 	"Stop {item}": "{item} anhalten",
 	"Review the plugin first.": "Prüfe zuerst das Plugin.",
 	"Install from Git or npm": "Aus Git oder npm installieren",
+	"tome asks before downloading a plugin from Git or npm.":
+		"tome fragt vor dem Herunterladen eines Plugins aus Git oder npm nach.",
+	"Required plugins": "Erforderliche Plugins",
+	"Trust and install all": "Allen vertrauen und installieren",
 	"Review dependencies": "Abhängigkeiten prüfen",
 	Lockfile: "Sperrdatei",
 	"Skipped scripts": "Übersprungene Skripte",
@@ -77,6 +81,8 @@ export default {
 	"Read to the end before adding.": "Lies vor dem Hinzufügen bis zum Ende.",
 	"Dismiss widget suggestion": "Widget-Vorschlag verwerfen",
 	Dismiss: "Verwerfen",
+	"It can archive or restore other private chats in this profile and project. Deleting an archived chat needs your confirmation.":
+		"Andere private Chats in diesem Profil und Projekt können archiviert oder wiederhergestellt werden. Das Löschen eines archivierten Chats erfordert deine Bestätigung.",
 	"Work on this device": "Auf diesem Gerät arbeiten",
 	"Work on this device is allowed": "Arbeit auf diesem Gerät erlaubt",
 	"Allow access": "Zugriff erlauben",

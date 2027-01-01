@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLabels, useLanguage } from "@/lib/language";
 import { requestData } from "@/lib/http-client";
@@ -22,17 +22,18 @@ export function reviewEndpoint(url: string) {
 	return `${path}/reviews?${query ?? ""}`;
 }
 export function selectionParams(selection: ReviewSelection) {
+	if (selection.kind === "worktree") return `&base=${selection.base}&worktree=1&snapshot=${selection.snapshot}`;
 	return selection.kind === "commits"
 		? `&base=${selection.base}&head=${selection.head}`
 		: `&snapshot=${selection.snapshot}${selection.staged ? "&staged=1" : ""}`;
 }
-export function revisionLabel(selection: ReviewSelection) {
-	return selection.kind === "commits"
-		? `${selection.base.slice(0, 8)} → ${selection.head.slice(0, 8)}`
-		: selection.snapshot.slice(0, 8);
+function revisionTitle(selection: ReviewSelection, length?: number) {
+	if (selection.kind === "working") return selection.snapshot.slice(0, length);
+	const end = selection.kind === "commits" ? selection.head : selection.snapshot;
+	return `${selection.base.slice(0, length)} → ${end.slice(0, length)}`;
 }
-function revisionTitle(selection: ReviewSelection) {
-	return selection.kind === "commits" ? `${selection.base} → ${selection.head}` : selection.snapshot;
+export function revisionLabel(selection: ReviewSelection) {
+	return revisionTitle(selection, 8);
 }
 type NewAction = ReviewAction extends infer Action
 	? Action extends ReviewAction
@@ -250,6 +251,8 @@ function Comments({
 			}
 			accept({
 				...result,
+				markers:
+					action.kind === "move" ? review.markers.filter((item) => item.thread !== action.thread) : review.markers,
 				suggestions:
 					action.kind === "move"
 						? review.suggestions.filter((item) => item.thread !== action.thread)
@@ -280,6 +283,27 @@ function Comments({
 		const key = `${thread.anchor.side}:${thread.anchor.line}`;
 		counts[key] = (counts[key] ?? 0) + 1;
 	}
+	const notes = new Map<string, ReactNode[]>();
+	if (openReview)
+		for (const item of review.markers) {
+			const at = `${item.side}:${item.line}`;
+			const group = notes.get(at) ?? [];
+			group.push(
+				<button
+					type="button"
+					key={item.thread}
+					className="col-span-full flex min-h-8 w-full min-w-0 items-center gap-2 border-s-2 border-primary/50 bg-secondary/50 px-3 text-start font-sans text-xs hover:bg-secondary focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-11"
+					onClick={() => openReview(item.review, item.thread)}
+				>
+					<span className="shrink-0 text-muted-foreground">{t("Earlier comment")}</span>
+					<bdi className="truncate">{item.body}</bdi>
+					<span className="ms-auto text-muted-foreground rtl:rotate-180" aria-hidden="true">
+						›
+					</span>
+				</button>,
+			);
+			notes.set(at, group);
+		}
 	const changes = useMemo(() => fileChanges(review.patch), [review.patch]);
 	const section = anchor && changes && reviewHunk(changes.hunks, anchor);
 	function lineLabel({ side, line, endLine }: ReviewAnchor, thread = false) {
@@ -300,7 +324,13 @@ function Comments({
 		<div className="space-y-3">
 			{changes ? (
 				<Suspense fallback={t("Reading diff…")}>
-					<FileDiff path={review.path} changes={changes} onLineSelect={select} commentCounts={counts} />
+					<FileDiff
+						path={review.path}
+						changes={changes}
+						onLineSelect={select}
+						commentCounts={counts}
+						notes={notes}
+					/>
 				</Suspense>
 			) : (
 				<GitPatch path={review.path} patch={review.patch} />
@@ -539,7 +569,7 @@ export function ReviewFile({
 								? t("Out of date")
 								: review.selection.kind === "commits"
 									? t("Pinned commits")
-									: review.selection.staged
+									: review.selection.kind === "working" && review.selection.staged
 										? t("Staged revision")
 										: t("Working revision")}
 						</span>

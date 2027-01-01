@@ -72,6 +72,142 @@ describe.each(["memory", "sqlite"] as const)("%s field queries", (engine) => {
 		}
 	});
 
+	it("keeps object and array comparisons structural when the storage index only knows scalars", async () => {
+		const db = engine === "sqlite" ? await openNodeSqliteDatabase(":memory:") : undefined;
+		const store = db ? await SqliteConversationStore.open(db) : new MemoryConversationStore();
+		const table = defineTable(
+			"locations",
+			Type.Object({ point: Type.Object({ x: Type.Number(), y: Type.Number() }), names: Type.Array(Type.String()) }),
+		);
+		try {
+			await store.transaction(async ({ store: tx }) => {
+				await table.put(tx, "a", { point: { x: 1, y: 2 }, names: ["left", "right"] });
+				await table.put(tx, "b", { point: { x: 2, y: 1 }, names: ["right", "left"] });
+			});
+			const target = { y: 2, x: 1 };
+			const matches = table.query().where("point", { op: "eq", value: target });
+			target.x = 2;
+			const keys = async (q: typeof matches) => (await q.page(store, { limit: 10 })).items.map((r) => r.key);
+			expect(await keys(matches)).toEqual(["a"]);
+			expect(await keys(table.query().where("names", { op: "notIn", values: [["left", "right"]] }))).toEqual(["b"]);
+		} finally {
+			await store.close();
+			await db?.close();
+		}
+	});
+
+	it("pages mixed field directions without materializing the collection", async () => {
+		const db = engine === "sqlite" ? await openNodeSqliteDatabase(":memory:") : undefined;
+		const store = db ? await SqliteConversationStore.open(db) : new MemoryConversationStore();
+		try {
+			const ranks = ["a", true, "a", null, 1, "😀", "a", 1, null, 0, -1, false];
+			await store.transaction(async ({ store: tx }) => {
+				for (const [i, rank] of ranks.entries()) {
+					for (const team of ["A", "B", "C"]) {
+						await work.put(tx, `${team}${i}`, { team, rank, owner: i % 2 ? "Sam" : null });
+					}
+				}
+				await work.delete(tx, "B2");
+				await work.put(tx, "A5", { team: "B", rank: 0, owner: null });
+			});
+			const rows = work.query().where("team", { op: "in", values: ["A", "B"] });
+			for (const direction of ["asc", "desc"] as const) {
+				const expected = await rows
+					.orderBy((row) => row.value.rank, direction)
+					.thenBy((row) => row.value.team, "desc")
+					.thenBy((row) => row.value.owner)
+					.page(store, { limit: 100 });
+				const actual = rows.orderBy("rank", direction).thenBy("team", "desc").thenBy("owner");
+				let cursor: TablePageCursor | undefined;
+				const items = [];
+				do {
+					const page = await actual.page(store, { limit: 2, maxRows: 3, ...(cursor && { after: cursor }) });
+					items.push(...page.items);
+					cursor = page.next;
+					expect(items.length).toBeLessThanOrEqual(expected.items.length);
+				} while (cursor);
+				expect(items).toEqual(expected.items);
+			}
+		} finally {
+			await store.close();
+			await db?.close();
+		}
+	});
+
+	it("keeps scalar comparisons, text boundaries and missing fields consistent across live pages", async () => {
+		const db = engine === "sqlite" ? await openNodeSqliteDatabase(":memory:") : undefined;
+		const store = db ? await SqliteConversationStore.open(db) : new MemoryConversationStore();
+		const list = defineTable(
+			"tasks",
+			Type.Object({ name: Type.String(), score: Type.Optional(Type.Union([Type.Number(), Type.Null()])) }),
+		);
+		try {
+			const names = ["", "😀", "B", "A", "B😀", "x\0y", "déjà", "école", "%._", "Z"];
+			await store.transaction(async ({ store: tx }) => {
+				for (const [i, name] of names.entries())
+					await list.put(tx, String(i), { name, ...(i !== 1 && { score: i === 2 ? null : i - 3 }) });
+			});
+			const q = list.query();
+			const queries = [
+				q.where("name", { op: "startsWith", value: "" }),
+				q.where("name", { op: "startsWith", value: "%." }),
+				q.where("name", { op: "endsWith", value: "😀" }),
+				q.where("name", { op: "endsWith", value: "" }),
+				q.where("name", { op: "endsWith", value: "y" }),
+				q.where("name", { op: "contains", value: "\0" }),
+				q.where("name", { op: "contains", value: "é" }),
+				q.where("score", { op: "isNull" }),
+				q.where("score", { op: "isNotNull" }),
+				q.where("score", { op: "ne", value: null }),
+				q.where("score", { op: "notIn", values: [null, 0, 1] }),
+				q.where("score", { op: "notIn", values: [] }),
+				q.where("score", { op: "gte", value: 0 }).where("score", { op: "lt", value: 5 }),
+				q.where("name", { op: "gt", value: "A" }).where("name", { op: "lte", value: "école" }),
+			];
+			const all = {
+				documents: {
+					scan: store.documents.scan.bind(store.documents),
+					snapshot: store.documents.snapshot.bind(store.documents),
+				},
+			};
+			for (const filtered of queries) {
+				const sorted = filtered.orderBy("name").thenBy("score", "desc");
+				const expected = await sorted.page(all, { limit: 2 });
+				expect(await sorted.page(store, { limit: 2, maxRows: 3 })).toEqual(expected);
+			}
+			const legacy = {
+				documents: {
+					...all.documents,
+					selectPage: () => {
+						throw Error("Reader only supports basic equality");
+					},
+				},
+			};
+			const sorted = q.orderBy("name").thenBy("score");
+			expect(await sorted.page(legacy, { limit: 3 })).toEqual(await sorted.page(all, { limit: 3 }));
+			const query = q.where("score", { op: "gt", value: 1 }).orderBy("score", "desc").thenBy("name");
+			const view = createQueryProjection(store, {
+				query,
+				page: { limit: 2, maxRows: 3 },
+				authorize: async () => true,
+			}).live();
+			const stop = view.subscribe(() => {});
+			try {
+				await expect
+					.poll(() => view.getSnapshot())
+					.toMatchObject({ status: "ready", value: { items: [{ key: "9" }, { key: "8" }] } });
+				await list.put(store, "1", { name: "most recent", score: 30 });
+				await expect
+					.poll(() => view.getSnapshot())
+					.toMatchObject({ status: "ready", value: { items: [{ key: "1" }, { key: "9" }] } });
+			} finally {
+				stop();
+			}
+		} finally {
+			await store.close();
+			await db?.close();
+		}
+	});
 	it("uses the portable reader for unusual field names, absent fields and long filters", async () => {
 		const db = engine === "sqlite" ? await openNodeSqliteDatabase(":memory:") : undefined;
 		const store = db ? await SqliteConversationStore.open(db) : new MemoryConversationStore();
@@ -141,7 +277,20 @@ it("captures named fields, rejects malformed requests and excludes retired keys 
 			{ filters: [{ field: 42, values: [] }] },
 			{ order: { field: "x", direction: "backwards" } },
 			{ order: { field: 42, direction: "asc" } },
+			{ filters: [{ field: "x", op: "unknown", values: [] }] },
+			{ filters: [{ field: "x", op: "isNull", values: [1] }] },
+			{ filters: [{ field: "x", op: "lt", values: [null] }] },
+			{ filters: [{ field: "x", op: "contains", values: [1] }] },
 			{ order: null },
+			{ thenBy: [{ field: "x", direction: "asc" }] },
+			{ order: { field: "x", direction: "asc" }, thenBy: "x" },
+			{ order: { field: "x", direction: "asc" }, thenBy: [{ field: "y", direction: 2 }] },
+			{
+				order: { field: "x", direction: "asc" },
+				thenBy: [{ field: "y", direction: "desc" }],
+				after: { key: "a", value: 1 },
+			},
+			{ after: { key: "a", thenValues: [1] } },
 		]) {
 			// @ts-expect-error A storage request can come from an untyped caller.
 			await expect(store.documents.selectPage?.({ ...page, ...input })).rejects.toThrow(TypeError);

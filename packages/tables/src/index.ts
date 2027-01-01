@@ -98,6 +98,7 @@ export function defineTable<Schema extends TSchema>(name: string, schema: Schema
 	};
 	const base = tableQuery(table, async (store, selection) => {
 		const reader = documents(store);
+		if (reader.selectionVersion !== 2 && (selection.thenBy || selection.filters.some((filter) => filter.op))) return;
 		const { keys, filters, order, limit, after } = selection;
 		const rows =
 			keys || filters.length || order

@@ -35,7 +35,7 @@ Referenced declarations: [`ReferenceOperation`](references.md#symbol-referenceop
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/transport/references.ts#L206).
+[Source declaration](../../../../../packages/kit/src/transport/references.ts#L211).
 
 ```ts
 export interface LiveReference<C extends ResourceContract> extends LiveResource<C> {
@@ -50,7 +50,7 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `release` | [Source](../../../../../packages/kit/src/transport/references.ts#L208) |
+| `release` | [Source](../../../../../packages/kit/src/transport/references.ts#L213) |
 
 Referenced declarations: [`LiveResource`](live.md#symbol-liveresource), [`ResourceContract`](resources.md#symbol-resourcecontract).
 
@@ -120,6 +120,7 @@ export type ReferenceRequest = {
 	key: string;
 	after?: string;
 	textEdits?: boolean;
+	compactEdits?: boolean;
 } | {
 	op: "change";
 	key: string;
@@ -134,7 +135,7 @@ export type ReferenceRequest = {
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/transport/references.ts#L212).
+[Source declaration](../../../../../packages/kit/src/transport/references.ts#L217).
 
 ```ts
 export declare function connectReference<C extends ResourceContract>(contract: C, key: string, client: ReferenceClient, options?: ResourceViewOptions & {

@@ -4,12 +4,13 @@
 
 Source: [`packages/kit/src/http/index.ts`](../../../packages/kit/src/http/index.ts).
 
-17 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+18 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
 | [`ApiRequest`](../declarations/kit/http/index.md#symbol-apirequest) | type | interface | `ApiRequest` |
 | [`HttpError`](../declarations/kit/http/resource.md#symbol-httperror) | runtime, type | class | `HttpError` |
+| [`ObjectRouteOptions`](../declarations/kit/http/resource.md#symbol-objectrouteoptions) | type | interface | `ObjectRouteOptions` |
 | [`ShutdownOptions`](../declarations/kit/http/listener.md#symbol-shutdownoptions) | type | interface | `ShutdownOptions` |
 | [`WebPage`](../declarations/kit/http/web-page.md#symbol-webpage) | type | interface | `WebPage` |
 | [`canSendError`](../declarations/kit/http/listener.md#symbol-cansenderror) | runtime | function | `canSendError` |

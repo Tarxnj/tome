@@ -7,6 +7,9 @@ import { WorkspaceShell } from "./workspace-shell";
 import "./styles.css";
 
 if (isPairedDevice() && "serviceWorker" in navigator) {
+	const warm = () => navigator.serviceWorker.controller?.postMessage("cache-startup");
+	navigator.serviceWorker.addEventListener("controllerchange", warm);
+	warm();
 	void registerPhone().catch(() => undefined);
 }
 

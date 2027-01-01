@@ -91,9 +91,7 @@ Kind: function.
 [Source declaration](../../../../../packages/kit/src/http/fetch.ts#L74).
 
 ```ts
-export declare function fetchObject<P, C extends ObjectContract>(service: ObjectService<P, C>, { limit }: {
-	limit: number;
-}): (request: Request, principal: P, key: Static<C["key"]>, scope: string) => Promise<Response>;
+export declare function fetchObject<P, C extends ObjectContract>(service: ObjectService<P, C>, options: ObjectRouteOptions): (request: Request, principal: P, key: Static<C["key"]>, scope: string) => Promise<Response>;
 ```
 
-Referenced declarations: [`ObjectContract`](../objects/contract.md#symbol-objectcontract), [`ObjectService`](../objects/service.md#symbol-objectservice).
+Referenced declarations: [`ObjectContract`](../objects/contract.md#symbol-objectcontract), [`ObjectRouteOptions`](resource.md#symbol-objectrouteoptions), [`ObjectService`](../objects/service.md#symbol-objectservice).

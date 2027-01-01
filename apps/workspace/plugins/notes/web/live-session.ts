@@ -4,6 +4,7 @@ import type { Text } from "@codemirror/state";
 import { DocumentFrameSchema, type DocumentFrame, type DocumentSync } from "@tome/shared";
 import { ResponseError } from "@tome/kit/client";
 import { applyFrame, editorState, pendingEdits, type DocumentWarning } from "./document-editor.js";
+import { protect } from "./protect-edits.js";
 import { notesClient } from "./notes-client.js";
 
 export interface SessionView {
@@ -21,20 +22,6 @@ export interface SessionView {
 // is unreachable, offer the unsent copy on reopening without putting shared text on disk.
 const closing = new Map<string, Promise<void>>();
 const drafts = new Map<string, string>();
-const saving = new Set<string>();
-
-function warn(event: BeforeUnloadEvent) {
-	event.preventDefault();
-}
-
-// Saving can outlive the editor. Release the browser's leave warning only after
-// every open or closing editor has saved and the user has cleared any drafts.
-function protect(tab: string, pending: boolean) {
-	if (pending) saving.add(tab);
-	else saving.delete(tab);
-	if (saving.size || drafts.size) window.addEventListener("beforeunload", warn);
-	else window.removeEventListener("beforeunload", warn);
-}
 
 export function attachDocument(root: HTMLElement, path: string, guest: boolean, publish: (state: SessionView) => void) {
 	const tab = crypto.randomUUID();
@@ -191,7 +178,10 @@ export function attachDocument(root: HTMLElement, path: string, guest: boolean, 
 		try {
 			await inFlight;
 			while (pending() && !blocked && !retry) await exchange();
-			if (editor && pending()) drafts.set(path, editor.state.doc.toString());
+			if (editor && pending()) {
+				drafts.set(path, editor.state.doc.toString());
+				protect(path, true);
+			}
 		} finally {
 			lifetime.abort();
 			editor?.destroy();
@@ -210,6 +200,7 @@ export function attachDocument(root: HTMLElement, path: string, guest: boolean, 
 		discard: () => {
 			discarded = true;
 			drafts.delete(path);
+			protect(path, false);
 			show();
 		},
 		close() {

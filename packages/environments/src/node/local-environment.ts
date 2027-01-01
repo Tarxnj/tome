@@ -39,6 +39,7 @@ import {
 	withFile,
 } from "./file-operations.ts";
 import { replaceContents } from "./conditional-file.ts";
+import { FileIgnoreRules } from "../file-ignore.ts";
 import { listNodeFiles } from "./file-listing.ts";
 import { openNodeFileSearch } from "./file-search.ts";
 import { terminate } from "./process-tree.ts";
@@ -57,6 +58,7 @@ export class NodeExecutionEnv implements ExecutionEnv {
 	readonly id: string = "node:local";
 	cwd: string;
 	private readonly caseSensitivePaths: boolean;
+	private readonly ignoreRules: FileIgnoreRules;
 	private readonly shellPath: string | undefined;
 	private readonly shellEnv: NodeJS.ProcessEnv | undefined;
 	private readonly watchOptions: NodeWatchOptions;
@@ -73,6 +75,7 @@ export class NodeExecutionEnv implements ExecutionEnv {
 		this.cwd = options.cwd;
 		this.caseSensitivePaths =
 			options.caseSensitivePaths ?? (process.platform !== "win32" && process.platform !== "darwin");
+		this.ignoreRules = new FileIgnoreRules({ caseSensitive: this.caseSensitivePaths });
 		this.shellPath = options.shellPath;
 		this.shellEnv = options.shellEnv;
 		this.watchOptions = options.watch ?? {};
@@ -229,7 +232,7 @@ export class NodeExecutionEnv implements ExecutionEnv {
 		context: Context,
 	): Promise<Result<FileSearch, FileError>> {
 		const target = this.resolvePath(path);
-		return fileOperation(target, context, () => openNodeFileSearch(target, options ?? {}, context));
+		return fileOperation(target, context, () => openNodeFileSearch(target, options ?? {}, context, this.ignoreRules));
 	}
 	listFiles(
 		path: string,
@@ -237,7 +240,7 @@ export class NodeExecutionEnv implements ExecutionEnv {
 		context: Context,
 	): Promise<Result<FileListing, FileError>> {
 		const root = this.resolvePath(path);
-		return fileOperation(root, context, () => listNodeFiles(root, options ?? {}, context));
+		return fileOperation(root, context, () => listNodeFiles(root, options ?? {}, context, this.ignoreRules));
 	}
 	listDir(path: string, context: Context): Promise<Result<FileInfo[], FileError>> {
 		const target = this.resolvePath(path);

@@ -5,16 +5,19 @@ import { expect, test } from "vitest";
 import { generateDiffString, generateUnifiedPatch } from "../src/coding/edit-diff.ts";
 import { editDiffLines } from "../src/coding/edit-diff-lines.ts";
 
-test.each(["exact", "line endings", "fuzzy"])("prepares an %s edit in a large file with a 96 MiB heap", (mode) => {
-	const worker = join(import.meta.dirname, "fixtures/edit-large-file.ts");
-	const result = spawnSync(process.execPath, ["--max-old-space-size=96", "--conditions=source", worker, mode], {
-		encoding: "utf8",
-		timeout: 20_000,
-	});
-	expect(result.error).toBeUndefined();
-	expect(result.status, result.stderr.slice(-1500)).toBe(0);
-	expect(result.stdout).toBe("large edit details prepared\n");
-});
+test.each(["exact", "multi-region", "line endings", "fuzzy"])(
+	"prepares an %s edit in a large file with a 96 MiB heap",
+	(mode) => {
+		const worker = join(import.meta.dirname, "fixtures/edit-large-file.ts");
+		const result = spawnSync(process.execPath, ["--max-old-space-size=96", "--conditions=source", worker, mode], {
+			encoding: "utf8",
+			timeout: 20_000,
+		});
+		expect(result.error).toBeUndefined();
+		expect(result.status, result.stderr.slice(-1500)).toBe(0);
+		expect(result.stdout).toBe("large edit details prepared\n");
+	},
+);
 
 test.each([
 	["", ""],

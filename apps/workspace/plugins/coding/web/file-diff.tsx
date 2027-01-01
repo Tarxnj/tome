@@ -1,5 +1,5 @@
 import { useLabels } from "@/lib/language";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { StructuredPatchHunk } from "diff";
 import { type DiffLine, type FileChanges, isCompactDiff, linePairs } from "./patches";
 import { cn } from "@/lib/class-names";
@@ -14,6 +14,7 @@ interface FileDiffLine {
 interface LineActions {
 	onLineSelect?: ((line: FileDiffLine) => void) | undefined;
 	commentCounts?: Readonly<Record<string, number>> | undefined;
+	notes?: ReadonlyMap<string, ReactNode> | undefined;
 }
 
 function Hunk({
@@ -23,6 +24,7 @@ function Hunk({
 	digits,
 	onLineSelect,
 	commentCounts,
+	notes,
 }: {
 	hunk: StructuredPatchHunk;
 	split: boolean;
@@ -108,6 +110,8 @@ function Hunk({
 				>
 					{(split || !right) && cell(left, "-", context)}
 					{(split || right) && cell(right, "+", context)}
+					{left && notes?.get(`old:${left.number}`)}
+					{right && notes?.get(`new:${right.number}`)}
 				</div>
 			))}
 		</div>
@@ -119,6 +123,7 @@ export default function FileDiff({
 	path,
 	onLineSelect,
 	commentCounts,
+	notes,
 }: { changes: FileChanges; path: string } & LineActions) {
 	const t = useLabels();
 
@@ -161,6 +166,7 @@ export default function FileDiff({
 					split={sideBySide}
 					digits={digits + badge}
 					commentCounts={commentCounts}
+					notes={notes}
 					onLineSelect={
 						onLineSelect
 							? (line) => {

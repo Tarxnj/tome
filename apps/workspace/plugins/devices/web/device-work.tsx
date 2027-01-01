@@ -89,6 +89,12 @@ export function DeviceWorkAccess({
 						"This chat can inspect tome and install or change plugins without a code review. Plugins run with your permissions for everyone on this computer.",
 					)}
 				</p>
+				<p>{t("tome asks before downloading a plugin from Git or npm.")}</p>
+				<p>
+					{t(
+						"It can archive or restore other private chats in this profile and project. Deleting an archived chat needs your confirmation.",
+					)}
+				</p>
 				<p>
 					{status.granted
 						? t("Sharing this chat or revoking access cancels queued changes. Installed plugins stay active.")
@@ -103,6 +109,19 @@ export function DeviceWorkAccess({
 						<p className="font-medium [overflow-wrap:anywhere]">
 							{t(verbs[change.action])} {change.plugin}
 						</p>
+						{change.required?.length ? (
+							<div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+								{t("Required plugins")} ·{" "}
+								{change.required.map(({ name, version }, index) => (
+									<span key={name}>
+										{index > 0 && ", "}
+										<bdi dir="ltr">
+											{name}@{version}
+										</bdi>
+									</span>
+								))}
+							</div>
+						) : null}
 						<p
 							role="status"
 							className={

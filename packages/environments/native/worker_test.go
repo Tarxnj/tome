@@ -21,6 +21,13 @@ func createFile(t *testing.T, root, path, stringValue string) {
 	}
 }
 
+func TestIgnoreCaseMatchesPathIdentity(t *testing.T) {
+	rule := rulePattern("*.HTML")
+	if !rule.MatchString("page.HTML") || rule.MatchString("page.html") == caseSensitivePaths {
+		t.Fatalf("ignore pattern did not follow path case sensitivity %t", caseSensitivePaths)
+	}
+}
+
 func TestGitRoot(t *testing.T) {
 	root := t.TempDir()
 	createFile(t, root, ".git/not-a-repo", "")

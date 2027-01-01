@@ -1,6 +1,7 @@
 import type { Context } from "@tome/kit/context";
 import { raceWithAbort } from "@tome/kit/platform";
 import { type ExecutionEnv, getOrThrow } from "@tome/environments";
+import { caseSensitivePaths } from "./tool-paths.ts";
 
 const tails = new Map<string, Promise<void>>();
 
@@ -25,7 +26,7 @@ export async function withFileMutationQueue<T>(
 	const rawAbsolute = getOrThrow(await env.absolutePath(path, context));
 	const normalized = getOrThrow(await env.joinPath([rawAbsolute], context));
 	const canonical = await canonicalPathViaExistingParent(env, normalized, context);
-	const caseSensitive = env.pathCaseSensitive ? getOrThrow(await env.pathCaseSensitive(canonical, context)) : true;
+	const caseSensitive = await caseSensitivePaths(env, canonical, context);
 	const key = `${env.id}\0${caseSensitive ? canonical : canonical.toLowerCase()}`;
 	const previous = tails.get(key) ?? Promise.resolve();
 	const gate = Promise.withResolvers<void>();

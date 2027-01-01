@@ -11,7 +11,9 @@ import { checkReplyStream } from "../../plugins/chat/test/reply-stream.browser.m
 import { Type } from "typebox";
 import { inviteHost, serveRelay } from "@tome/tunnel";
 import { checkDeviceAdministration } from "../../plugins/devices/test/device-administration.browser.mjs";
+import { checkDeviceLink } from "../../plugins/devices/test/pair-link.browser.mjs";
 import { checkWorkspaceOwners } from "../../plugins/devices/test/owners.browser.mjs";
+import { checkBoards } from "../../plugins/notes/test/boards.browser.mjs";
 import { checkDocuments } from "../../plugins/notes/test/documents.browser.mjs";
 import { checkTeamInvitations } from "../../plugins/sharing/test/management.browser.mjs";
 import { checkSharing } from "../../plugins/sharing/test/sharing.browser.mjs";
@@ -184,6 +186,7 @@ try {
 		await desktop.getByText("Tunnel connected", { exact: true }).waitFor({ timeout: 15000 });
 	}
 	await checkWorkspaceOwners(browser, desktop, origin);
+	await checkDeviceLink(browser, desktop, origin);
 	const getCode = desktop.getByRole("button", { name: "Get pairing code" });
 	await getCode.click();
 	await desktop.getByRole("button", { name: "Cancel code" }).click({ timeout: 4000 });
@@ -212,7 +215,7 @@ try {
 	});
 	assert.equal(accepted.status(), 303);
 	await ctx.clearCookies();
-	const waitingPhone = desktop.getByText("Code accepted", { exact: true });
+	const waitingPhone = desktop.getByText("Waiting for device", { exact: true });
 	await waitingPhone.waitFor({ timeout: 6500 });
 	assert.equal(await desktop.getByText("Phone paired", { exact: true }).count(), 0);
 	assert.equal(await map.getByText("1 paired device").count(), 0);
@@ -487,7 +490,8 @@ try {
 		.getByRole("button", { name: /Allow once/ })
 		.first()
 		.click();
-	await page.getByText("Your approved brief is ready.", { exact: true }).first().waitFor({ timeout: 12000 });
+	const approvedBrief = page.getByText("Your approved brief is ready.", { exact: true }).first();
+	await approvedBrief.waitFor({ timeout: 12000 });
 	assert.equal(await readFile(join(agent.workspaceDir, "brief.txt"), "utf8"), "Meeting confirmed");
 	await page.getByRole("button", { name: "Work location, Paired host" }).tap();
 	const location = page.getByRole("dialog", { name: "Work location" });
@@ -593,9 +597,10 @@ try {
 	await page.waitForURL(origin + path);
 	await page.setViewportSize(devices[`${profile} landscape`].viewport);
 	await visitPage(page);
-	await page.getByText("Your approved brief is ready.", { exact: true }).first().waitFor();
+	await approvedBrief.waitFor();
 	assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
 	await checkOfflinePhone(page, true);
+	await approvedBrief.waitFor();
 	await clickToReload(page, desktop.getByRole("button", { name: "Revoke", exact: true }));
 	await desktop.getByText(profile, { exact: true }).waitFor({ state: "hidden" });
 	assert.equal((await ctx.request.get(`${origin}/api/bootstrap`)).status(), 401);
@@ -616,6 +621,7 @@ try {
 	await checkTeamInvitations(browser, host, model);
 	await checkWidgetCollaboration(browser, host, model);
 	await checkDocuments(browser, host, model);
+	await checkBoards(browser, host, model);
 	await collectPage(desktop);
 	console.log(
 		useWebKit

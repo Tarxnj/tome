@@ -4,42 +4,20 @@
 
 Source: [`packages/kit/src/client/web.ts`](../../../../../packages/kit/src/client/web.ts).
 
-## Symbol `ColorScheme`
-
-Kind: type.
-
-[Source declaration](../../../../../packages/kit/src/client/web.ts#L53).
-
-```ts
-export type ColorScheme = "light" | "dark";
-```
-
-## Symbol `Preference`
-
-Kind: type.
-
-[Source declaration](../../../../../packages/kit/src/client/web.ts#L54).
-
-```ts
-type Preference = ColorScheme | "system";
-```
-
-Referenced declarations: [`ColorScheme`](web.md#symbol-colorscheme).
-
 ## Symbol `WebApplication`
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/client/web.ts#L87).
+[Source declaration](../../../../../packages/kit/src/client/web.ts#L67).
 
 ```ts
-export interface WebApplication<S extends TSchema> extends ObjectSocketOptions {
+export interface WebApplication<S extends TSchema> extends ObjectSocketOptions, LocaleOptions {
 	schema: S;
 	element?: {
 		textContent: string | null;
 	} | null;
 	languages: readonly [string, ...string[]];
-	scheme?: Preference;
+	scheme?: ColorPreference;
 	build: string;
 	account(page: Static<S>): string;
 	/** Identify the signed-in account and the serving bundle on every attempt. */
@@ -58,23 +36,23 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `schema` | [Source](../../../../../packages/kit/src/client/web.ts#L88) |
-| `element` | [Source](../../../../../packages/kit/src/client/web.ts#L89) |
-| `languages` | [Source](../../../../../packages/kit/src/client/web.ts#L90) |
-| `scheme` | [Source](../../../../../packages/kit/src/client/web.ts#L91) |
-| `build` | [Source](../../../../../packages/kit/src/client/web.ts#L92) |
-| `account` | [Source](../../../../../packages/kit/src/client/web.ts#L93) |
-| `open` | [Source](../../../../../packages/kit/src/client/web.ts#L95) |
-| `mount` | [Source](../../../../../packages/kit/src/client/web.ts#L99) |
-| `onAccountChange` | [Source](../../../../../packages/kit/src/client/web.ts#L100) |
+| `schema` | [Source](../../../../../packages/kit/src/client/web.ts#L68) |
+| `element` | [Source](../../../../../packages/kit/src/client/web.ts#L69) |
+| `languages` | [Source](../../../../../packages/kit/src/client/web.ts#L70) |
+| `scheme` | [Source](../../../../../packages/kit/src/client/web.ts#L71) |
+| `build` | [Source](../../../../../packages/kit/src/client/web.ts#L72) |
+| `account` | [Source](../../../../../packages/kit/src/client/web.ts#L73) |
+| `open` | [Source](../../../../../packages/kit/src/client/web.ts#L75) |
+| `mount` | [Source](../../../../../packages/kit/src/client/web.ts#L79) |
+| `onAccountChange` | [Source](../../../../../packages/kit/src/client/web.ts#L80) |
 
-Referenced declarations: [`ObjectSocketOptions`](../objects/socket.md#symbol-objectsocketoptions), [`Preference`](web.md#symbol-preference), [`WebHandshake`](web.md#symbol-webhandshake), [`WebSession`](web.md#symbol-websession).
+Referenced declarations: [`ColorPreference`](preferences.md#symbol-colorpreference), [`LocaleOptions`](languages.md#symbol-localeoptions), [`ObjectSocketOptions`](../objects/socket.md#symbol-objectsocketoptions), [`WebHandshake`](web.md#symbol-webhandshake), [`WebSession`](web.md#symbol-websession).
 
 ## Symbol `WebConnection`
 
 Kind: type.
 
-[Source declaration](../../../../../packages/kit/src/client/web.ts#L74).
+[Source declaration](../../../../../packages/kit/src/client/web.ts#L54).
 
 ```ts
 export type WebConnection = "connecting" | "online" | "offline" | "reconnecting" | "closed";
@@ -84,7 +62,7 @@ export type WebConnection = "connecting" | "online" | "offline" | "reconnecting"
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/client/web.ts#L103).
+[Source declaration](../../../../../packages/kit/src/client/web.ts#L83).
 
 ```ts
 export interface WebHandshake {
@@ -100,15 +78,15 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `account` | [Source](../../../../../packages/kit/src/client/web.ts#L104) |
-| `build` | [Source](../../../../../packages/kit/src/client/web.ts#L105) |
-| `socket` | [Source](../../../../../packages/kit/src/client/web.ts#L106) |
+| `account` | [Source](../../../../../packages/kit/src/client/web.ts#L84) |
+| `build` | [Source](../../../../../packages/kit/src/client/web.ts#L85) |
+| `socket` | [Source](../../../../../packages/kit/src/client/web.ts#L86) |
 
 ## Symbol `WebSession`
 
 Kind: interface.
 
-[Source declaration](../../../../../packages/kit/src/client/web.ts#L75).
+[Source declaration](../../../../../packages/kit/src/client/web.ts#L55).
 
 ```ts
 export interface WebSession<T> {
@@ -130,44 +108,22 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `page` | [Source](../../../../../packages/kit/src/client/web.ts#L76) |
-| `objects` | [Source](../../../../../packages/kit/src/client/web.ts#L77) |
-| `connection` | [Source](../../../../../packages/kit/src/client/web.ts#L78) |
-| `language` | [Source](../../../../../packages/kit/src/client/web.ts#L79) |
-| `scheme` | [Source](../../../../../packages/kit/src/client/web.ts#L80) |
-| `update` | [Source](../../../../../packages/kit/src/client/web.ts#L81) |
-| `signal` | [Source](../../../../../packages/kit/src/client/web.ts#L82) |
-| `applyUpdate` | [Source](../../../../../packages/kit/src/client/web.ts#L84) |
+| `page` | [Source](../../../../../packages/kit/src/client/web.ts#L56) |
+| `objects` | [Source](../../../../../packages/kit/src/client/web.ts#L57) |
+| `connection` | [Source](../../../../../packages/kit/src/client/web.ts#L58) |
+| `language` | [Source](../../../../../packages/kit/src/client/web.ts#L59) |
+| `scheme` | [Source](../../../../../packages/kit/src/client/web.ts#L60) |
+| `update` | [Source](../../../../../packages/kit/src/client/web.ts#L61) |
+| `signal` | [Source](../../../../../packages/kit/src/client/web.ts#L62) |
+| `applyUpdate` | [Source](../../../../../packages/kit/src/client/web.ts#L64) |
 
-Referenced declarations: [`ColorScheme`](web.md#symbol-colorscheme), [`ObjectClient`](../objects/reconnect.md#symbol-objectclient), [`ReadableState`](../state/derived.md#symbol-readablestate), [`WebConnection`](web.md#symbol-webconnection).
-
-## Symbol `preferredColorScheme`
-
-Kind: function.
-
-[Source declaration](../../../../../packages/kit/src/client/web.ts#L56).
-
-```ts
-export declare function preferredColorScheme(mode: Preference): ColorScheme;
-```
-
-Referenced declarations: [`ColorScheme`](web.md#symbol-colorscheme), [`Preference`](web.md#symbol-preference).
-
-## Symbol `preferredLanguage`
-
-Kind: function.
-
-[Source declaration](../../../../../packages/kit/src/client/web.ts#L47).
-
-```ts
-export declare function preferredLanguage<const T extends string>(supported: readonly [T, ...T[]], requested?: readonly string[]): T;
-```
+Referenced declarations: [`ColorScheme`](preferences.md#symbol-colorscheme), [`ObjectClient`](../objects/reconnect.md#symbol-objectclient), [`ReadableState`](../state/derived.md#symbol-readablestate), [`WebConnection`](web.md#symbol-webconnection).
 
 ## Symbol `readPageData`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/client/web.ts#L14).
+[Source declaration](../../../../../packages/kit/src/client/web.ts#L22).
 
 ```ts
 export declare function readPageData<S extends TSchema>(schema: S, element?: {
@@ -179,7 +135,7 @@ export declare function readPageData<S extends TSchema>(schema: S, element?: {
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/client/web.ts#L110).
+[Source declaration](../../../../../packages/kit/src/client/web.ts#L90).
 
 ```ts
 export declare function startWebApplication<S extends TSchema>(app: WebApplication<S>): WebSession<Static<S>> & {
@@ -189,23 +145,11 @@ export declare function startWebApplication<S extends TSchema>(app: WebApplicati
 
 Referenced declarations: [`WebApplication`](web.md#symbol-webapplication), [`WebSession`](web.md#symbol-websession).
 
-## Symbol `watchColorScheme`
-
-Kind: function.
-
-[Source declaration](../../../../../packages/kit/src/client/web.ts#L62).
-
-```ts
-export declare function watchColorScheme(mode: Preference, apply: (scheme: ColorScheme) => void): () => void;
-```
-
-Referenced declarations: [`ColorScheme`](web.md#symbol-colorscheme), [`Preference`](web.md#symbol-preference).
-
 ## Symbol `webObjects`
 
 Kind: function.
 
-[Source declaration](../../../../../packages/kit/src/client/web.ts#L23).
+[Source declaration](../../../../../packages/kit/src/client/web.ts#L31).
 
 ```ts
 export declare function webObjects(open: Parameters<typeof connectSocket>[0], input?: ObjectSocketOptions): ObjectClient;

@@ -66,7 +66,19 @@ async function checkIndex(cwd: string) {
 		if (!/^H 100(?:644|755) [a-f0-9]{40} 0\t/.test(entry)) fail();
 	}
 }
-export async function captureGit(folder: string): Promise<GitTransferSnapshot> {
+function readPatch(output: Buffer) {
+	if (!output.length) return { paths: [], patch: output };
+	// Git separates NUL-terminated stats and the exact patch they describe with a second NUL.
+	const end = output.indexOf("\0\0");
+	if (end < 0) fail();
+	const paths = output
+		.toString("utf8", 0, end)
+		.split("\0")
+		.map((row) => row.replace(/^[^\t]+\t[^\t]+\t/, ""));
+	return { paths, patch: output.subarray(end + 2) };
+}
+
+export async function captureGit(folder: string) {
 	const cwd = await realpath(folder);
 	const tmp = await mkdtemp(join(tmpdir(), "tome-project-"));
 	try {
@@ -90,6 +102,9 @@ export async function captureGit(folder: string): Promise<GitTransferSnapshot> {
 		if (size > limit) fail();
 		const diff = [
 			"diff",
+			"--numstat",
+			"-z",
+			"--patch",
 			"--unified=3",
 			"--binary",
 			"--no-ext-diff",
@@ -99,8 +114,8 @@ export async function captureGit(folder: string): Promise<GitTransferSnapshot> {
 			"--src-prefix=a/",
 			"--dst-prefix=b/",
 		];
-		const index = await git(cwd, ...diff, "--cached", "HEAD"),
-			edits = await git(cwd, ...diff);
+		const { paths: staged, patch: index } = readPatch(await git(cwd, ...diff, "--cached", "HEAD"));
+		const { paths: unstaged, patch: edits } = readPatch(await git(cwd, ...diff));
 		size += index.length + edits.length;
 		if (size > limit) fail();
 		if (/^new (?:file )?mode (?:120000|160000)$/m.test(String(edits))) fail();
@@ -112,7 +127,7 @@ export async function captureGit(folder: string): Promise<GitTransferSnapshot> {
 			if (!info.isFile() || size > limit || (await realpath(file)) !== resolve(file)) fail();
 			files.push({ path, data: (await readFile(file)).toString("base64"), executable: !!(info.mode & 0o111) });
 		}
-		return {
+		const project: GitTransferSnapshot = {
 			head,
 			branch,
 			bundle: await readFile(pack, "base64"),
@@ -120,6 +135,7 @@ export async function captureGit(folder: string): Promise<GitTransferSnapshot> {
 			edits: edits.toString("base64"),
 			files,
 		};
+		return { project, staged, unstaged };
 	} catch (error) {
 		if (error instanceof HttpError) throw error;
 		return fail();

@@ -61,7 +61,7 @@ type OrderedCondition<Value> = ([Value] extends [string | number] ? {
 
 Kind: interface.
 
-[Source declaration](../../../../packages/tables/src/query.ts#L381).
+[Source declaration](../../../../packages/tables/src/query.ts#L365).
 
 ```ts
 export interface QueryProjection<T> {
@@ -77,8 +77,8 @@ Private members are omitted. Public and protected declarations retain their Type
 
 | Member | Declaration |
 | --- | --- |
-| `read` | [Source](../../../../packages/tables/src/query.ts#L382) |
-| `live` | [Source](../../../../packages/tables/src/query.ts#L384) |
+| `read` | [Source](../../../../packages/tables/src/query.ts#L366) |
+| `live` | [Source](../../../../packages/tables/src/query.ts#L368) |
 
 Referenced declarations: [`Context`](../kit/context/index.md#symbol-context), [`ResourceView`](../kit/client/resource-view.md#symbol-resourceview), [`ResourceViewOptions`](../kit/client/resource-view.md#symbol-resourceviewoptions), [`TablePage`](query.md#symbol-tablepage).
 
@@ -86,7 +86,7 @@ Referenced declarations: [`Context`](../kit/context/index.md#symbol-context), [`
 
 Kind: type.
 
-[Source declaration](../../../../packages/tables/src/query.ts#L375).
+[Source declaration](../../../../packages/tables/src/query.ts#L359).
 
 ```ts
 export type QueryProjectionOptions<T> = {
@@ -285,7 +285,7 @@ Referenced declarations: [`Direction`](query.md#symbol-direction), [`Load`](quer
 
 Kind: function.
 
-[Source declaration](../../../../packages/tables/src/query.ts#L388).
+[Source declaration](../../../../packages/tables/src/query.ts#L372).
 
 ```ts
 export declare function createQueryProjection<T>(store: Pick<ConversationStore, "observationSource">, options: QueryProjectionOptions<T>): QueryProjection<T>;

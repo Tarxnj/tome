@@ -49,6 +49,10 @@ export default {
 	"Stop {item}": "{item} を停止",
 	"Review the plugin first.": "先にプラグインを確認してください。",
 	"Install from Git or npm": "Git または npm からインストール",
+	"tome asks before downloading a plugin from Git or npm.":
+		"Git または npm からプラグインをダウンロードする前に、tome が確認を求めます。",
+	"Required plugins": "必要なプラグイン",
+	"Trust and install all": "すべて信頼してインストール",
 	"Review dependencies": "依存関係を確認",
 	Lockfile: "ロックファイル",
 	"Skipped scripts": "スキップしたスクリプト",
@@ -76,6 +80,8 @@ export default {
 	"Read to the end before adding.": "追加する前に最後まで読んでください。",
 	"Dismiss widget suggestion": "ウィジェットの提案を破棄",
 	Dismiss: "閉じる",
+	"It can archive or restore other private chats in this profile and project. Deleting an archived chat needs your confirmation.":
+		"同じプロフィールとプロジェクト内の他の非公開チャットをアーカイブまたは復元できます。アーカイブ済みのチャットを削除するには確認が必要です。",
 	"Work on this device": "このデバイスで作業",
 	"Work on this device is allowed": "このデバイスでの作業は許可されています",
 	"Allow access": "アクセスを許可",

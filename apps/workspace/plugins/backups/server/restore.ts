@@ -45,17 +45,12 @@ type RestoreOptions = {
 	review?: { receipt: string; protectedPaths: string[]; signal: AbortSignal; runningFingerprint: string };
 };
 
-async function restoreWorkspace(options: RestoreOptions & { keyFile: string }) {
-	const key = readMasterKey(options.keyFile);
-	return installRevision({ ...options, key, credentials: { key, file: options.keyFile } });
-}
-
-type Keys = { key: Buffer; file: string } | null;
+type Keys = { key: Buffer; file: string; reset: boolean } | null;
 function credentialKey(source: string, credentials: Keys, runningFingerprint?: string) {
 	const saved = new DatabaseSync(source);
 	try {
 		verifySourceKey(saved, runningFingerprint, credentials?.key);
-		if (credentials) return credentials.key;
+		if (credentials && !credentials.reset) return credentials.key;
 		const fresh = randomBytes(32);
 		saved.exec(`PRAGMA foreign_keys=ON; BEGIN IMMEDIATE;
 			DELETE FROM tome_app_credentials;
@@ -126,6 +121,7 @@ export async function recoverWorkspace(argv: string[]) {
 			"key-file": { type: "string" },
 			check: { type: "boolean" },
 			"source-stopped": { type: "boolean" },
+			"reset-sign-ins": { type: "boolean" },
 			revision: { type: "string" },
 			projects: { type: "string" },
 		},
@@ -140,6 +136,7 @@ export async function recoverWorkspace(argv: string[]) {
 			positionals.length !== 1 ||
 			!values["key-file"] ||
 			values["source-stopped"] ||
+			values["reset-sign-ins"] ||
 			values.projects !== undefined
 		)
 			throw new Error("Use tome recover <backup-folder> --check --key-file <original-master.key> [--revision <n>].");
@@ -154,14 +151,16 @@ export async function recoverWorkspace(argv: string[]) {
 		throw new Error("Stop the original host before recovery, then pass --source-stopped.");
 	if (!folder || !destination || positionals.length !== 2 || !values["key-file"])
 		throw new Error(
-			"Use tome recover <backup-folder> <new-directory> --key-file <original-master.key> --source-stopped [--revision <n>] [--projects <folders.json>].",
+			"Use tome recover <backup-folder> <new-directory> --key-file <original-master.key> --source-stopped [--reset-sign-ins] [--revision <n>] [--projects <folders.json>].",
 		);
 	const projects =
 		values.projects === undefined ? {} : parseJson((await readStableFile(resolve(values.projects), 1)).toString());
-	return restoreWorkspace({
+	const key = readMasterKey(values["key-file"]);
+	return installRevision({
 		folder,
 		destination,
-		keyFile: values["key-file"],
+		key,
+		credentials: { key, file: values["key-file"], reset: !!values["reset-sign-ins"] },
 		projects,
 		...(revision !== undefined && { revision }),
 	});

@@ -8,7 +8,7 @@ Source: [`packages/kit/src/jobs/store.ts`](../../../../../packages/kit/src/jobs/
 
 Kind: type.
 
-[Source declaration](../../../../../packages/kit/src/jobs/store.ts#L4).
+[Source declaration](../../../../../packages/kit/src/jobs/store.ts#L7).
 
 ```ts
 export type JobStatus = "queued" | "running" | "completed" | "failed" | "cancelled" | "interrupted";

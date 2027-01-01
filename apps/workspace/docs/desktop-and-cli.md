@@ -63,6 +63,8 @@ A paired phone chooses folders on the host. A guest invitation does not grant ac
 
 Before updating, finish active work. Turn off **Keep running in background** on a managed Linux desktop if enabled and close the window. [Keep a pre-update copy](#roll-back-a-managed-update) in case the new host migrates the database.
 
+Let active Code Mode scripts finish before you update or roll back. If the JavaScript engine changes, tome stops an interrupted script before it can issue more calls. Check the actions that already ran before starting a new script.
+
 Run `tome update` in a terminal using your installation's command directory. Updates build the host, interface and any installed desktop window together. Reopen **tome** afterward and turn background startup back on if needed. To switch between web-only and desktop installs, run `tome uninstall` to keep the data, then reinstall with the desired command.
 
 In a managed session started in an interactive terminal, open **Settings → Data & Backup → Manage installation** on the host. Choose an action, then select **Review in terminal**. Check the operation and data path in the original terminal. Type the displayed phrase within 60 seconds to confirm or press Enter alone to cancel. Approval closes the host and disconnects other devices. To check the running host, run `tome status`. Run `tome restart` in a second terminal to request a restart. Both commands accept `--port <number>`. Confirm the restart in the original host terminal.
@@ -117,6 +119,8 @@ From the gear on desktop or **Open navigation → Settings** on a phone, open **
 **Export JSON** downloads a portable workspace archive. Review its contents before sharing. Both export and import require valid history links and readable conversation and message dates. Each chat assignment must point to a conversation in the archive. If these checks fail, the host stops the export before download. Use **Create backup** to preserve the database instead.
 
 Only import trusted archives. They may contain tools that can run scripts. Choose a JSON file and review its name before selecting **Import archive**. The app checks the conversation checksum and rejects invalid history or chat assignments before adding agents, tools or skills. If a chat references a missing agent or an invalid profile, export the project together with its profiles and retry. A successful import reports how many conversations and agents it added. Use the host CLI for JSONL or archives close to the 28 MiB request limit. A SQLite database copy cannot be imported through this JSON form.
+
+After importing a portable workspace archive, check **Project settings → Instruction files**. Projects that allowed parent guidance return to **Workspace and subfolders**. Check the new folder paths and the linked parent project before you enable parent guidance again.
 
 If a database write fails, no part of the merge is saved. You can retry the same archive after correcting the error. A power interruption can leave an empty project folder. Keep it in place for the retry.
 
@@ -234,27 +238,27 @@ Use [`tome inbox`](background-tasks.md#use-the-terminal) for scheduled requests,
 
 ## Choose built-in extensions
 
-Omit whole services with `--without-apps voice,execution`. Use `--without-apps notes` to turn off Notes and live documents for everyone while preserving saved data. Use `--without documents` to keep the editor available to people and disable the agent tools. For example, omitting voice removes the speech controls and routes. `--offer-extension /absolute/path/tool.mjs` makes a reviewed file available in **Settings → Plugins**. For TypeScript, pass the `.ts`, `.mts` or `.tsx` entry directly. tome builds it on review. Repeat the option for each offer. Use a [versioned bundle](app-extensions.md#publish-a-versioned-bundle) to update a service and its tools together. Use `--without-apps modules` to skip all offers and their installed copies at startup. Configured `--extension` files still load. [Service names, examples and trust boundaries](app-extensions.md#select-features-at-startup)
+Omit whole services with `--without-apps voice,execution`. Use `--without-apps notes` to turn off notes, documents and boards for everyone while preserving saved data. Use `--without documents` to keep the editor available to people and disable the agent tools. For example, omitting voice removes the speech controls and routes. `--offer-extension /absolute/path/tool.mjs` makes a reviewed file available in **Settings → Plugins**. For TypeScript, pass the `.ts`, `.mts` or `.tsx` entry directly. tome builds it on review. Repeat the option for each offer. Use a [versioned bundle](app-extensions.md#publish-a-versioned-bundle) to update a service and its tools together. Use `--without-apps modules` to skip all offers and their installed copies at startup. Configured `--extension` files still load. [Service names, examples and trust boundaries](app-extensions.md#select-features-at-startup)
 
 To keep shell and browser tools out of this host’s model registry, start it with `--without shell,browser`. The same selection in a program is `createTomeServer({ disabledExtensions: ["shell", "browser"] })`. The host registers groups when their prerequisites are present. Named terminals and remote commands require separate permission on the agent. The agent’s own permissions still decide which tools it receives.
 
-| Group             | What the model gets                                                                                                                     |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `manuals`         | [Guide and API lookup](model-context.md#ask-tome-to-look-up-a-guide) with `lookup_docs`                                                 |
-| `models`          | [Specialist models](providers-and-auth.md#generate-images-and-classify-information) with `list_models`, `generate_image` and `classify` |
-| `documents`       | [Live documents](sharing.md#edit-a-document-together) with `read_document`, `create_document` and `edit_document`                       |
-| `widgets`         | [Owner-reviewed actions](ui-extensions.md#register-an-action-for-the-agent) in running chat widgets with `widget_action`                |
-| `history`         | Private conversation search with `search_history`                                                                                       |
-| `files`           | Workspace reads, searches, edits, file sharing, project instructions and file mentions                                                  |
-| `shell`           | Single workspace commands                                                                                                               |
-| `terminals`       | [Named terminal sessions](app-extensions.md#work-on-a-project) scoped to one chat                                                       |
-| `machines`        | [Commands over OpenSSH](app-extensions.md#run-a-command-on-another-machine) on configured aliases                                       |
-| `connections`     | MCP tools and remote A2A calls. Calling an agent also requires delegation                                                               |
-| `browser`, `web`  | Interactive browser control and URL fetching, respectively                                                                              |
-| `delegation`      | Local subagents, helper messages, work in other projects and remote agent calls                                                         |
-| `skills`, `tools` | Saved skills and agent-authored JavaScript tools, respectively                                                                          |
-| `codemode`        | QuickJS scripts that can combine permitted tool calls                                                                                   |
-| `appearance`      | A [device preview](ui-extensions.md#customize-by-chat) for colors, wallpaper, chat text and navigation                                  |
+| Group             | What the model gets                                                                                                                                                                             |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `manuals`         | [Guide and API lookup](model-context.md#ask-tome-to-look-up-a-guide) with `lookup_docs`                                                                                                         |
+| `models`          | [Specialist models](providers-and-auth.md#generate-images-and-classify-information) with `list_models`, `generate_image` and `classify`                                                         |
+| `documents`       | [Documents](sharing.md#edit-a-document-together) and [boards](sharing.md#draw-together) with `read_document`, `create_document`, `edit_document`, `read_board`, `create_board` and `edit_board` |
+| `widgets`         | [Owner-reviewed actions](ui-extensions.md#register-an-action-for-the-agent) in running chat widgets with `widget_action`                                                                        |
+| `history`         | Private conversation search with `search_history`                                                                                                                                               |
+| `files`           | Workspace reads, searches, edits, file sharing, project instructions and file mentions                                                                                                          |
+| `shell`           | Single workspace commands                                                                                                                                                                       |
+| `terminals`       | [Named terminal sessions](app-extensions.md#work-on-a-project) scoped to one chat                                                                                                               |
+| `machines`        | [Commands over OpenSSH](app-extensions.md#run-a-command-on-another-machine) on configured aliases                                                                                               |
+| `connections`     | MCP tools and remote A2A calls. Calling an agent also requires delegation                                                                                                                       |
+| `browser`, `web`  | Interactive browser control and URL fetching, respectively                                                                                                                                      |
+| `delegation`      | Local subagents, helper messages, work in other projects and remote agent calls                                                                                                                 |
+| `skills`, `tools` | Saved skills and agent-authored JavaScript tools, respectively                                                                                                                                  |
+| `codemode`        | QuickJS scripts that can combine permitted tool calls                                                                                                                                           |
+| `appearance`      | A [device preview](ui-extensions.md#customize-by-chat) for colors, wallpaper, chat text and navigation                                                                                          |
 
 Use **Tool access** to change an individual agent’s selection. A launch exclusion preserves its saved choices, including after reloading a trusted module. Restart without the exclusion to restore the group. These options control model access. The host still serves user settings, connected services and saved data. Keep trusted modules, local servers and terminal access within the host account’s trust boundary.
 
@@ -333,7 +337,7 @@ For a manually configured route, set `TOME_PHONE_ORIGIN` to use HTTPS through a 
 
 ## Pair a phone
 
-The optional phone listener uses a separate loopback port and an HTTPS address. Scan the address under **Settings → Devices** and enter the one-time code on your phone. Keep the page open until the host shows **Phone paired**. If it stays on **Code accepted**, [check the phone browser and retry](phone.md#if-setup-stops). Notifications are optional.
+The optional phone listener uses a separate loopback port and an HTTPS address. Scan the address under **Settings → Devices** and enter the one-time code on your phone. Keep the page open until the host shows **Phone paired**. If it stays on **Waiting for device**, [check the phone browser and retry](phone.md#if-setup-stops). Notifications are optional.
 
 ## Run the host in the background
 

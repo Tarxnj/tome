@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { visitPage, selectPanel } from "../../../test/browser/browser-host.mjs";
+import { visitPage, selectPanel, useSshFixture } from "../../../test/browser/browser-host.mjs";
 
 export async function checkForwardedApp(page, host) {
 	const project = await host.db.createProject({ name: "Site", projectMachine: "studio" });
 	const chat = await host.runtime.createChannel({ agentId: project.id });
+	const restore = useSshFixture("studio");
+	const button = (name) => page.getByRole("button", { name, exact: true });
 	const machinePath = "**/api/machines";
 	let ended = false;
 	const machines = (route) =>
@@ -20,12 +22,25 @@ export async function checkForwardedApp(page, host) {
 						],
 			},
 		});
-	await page.route(machinePath, machines);
-	const button = (name) => page.getByRole("button", { name, exact: true });
 	try {
 		await visitPage(page, `${host.url}/channel/${chat.id}`);
 		await button("Computer").click();
 		await selectPanel(page, "Preview");
+		await page.getByText(/Choose a port forwarded/).waitFor();
+		const url = new URL("/api/machines", host.url);
+		const headers = { "x-tome-token": host.token, "content-type": "application/json" };
+		const opened = await fetch(url, {
+			method: "POST",
+			headers,
+			body: JSON.stringify({ machine: "studio", port: 5173, name: "Live project" }),
+		});
+		assert.equal(opened.status, 201);
+		const item = button("Open Live project");
+		await item.waitFor();
+		await page.route(machinePath, machines);
+		url.searchParams.set("port", String((await opened.json()).port));
+		assert.equal((await fetch(url, { method: "DELETE", headers })).status, 200);
+		await item.waitFor({ state: "hidden" });
 		const open = button("Open Gallery");
 		await open.waitFor();
 		assert.equal(await button("Open Other site").count(), 0);
@@ -82,6 +97,7 @@ export async function checkForwardedApp(page, host) {
 		await machine.selectOption("studio");
 		assert.equal(await page.getByText("Remote host is offline.").count(), 0);
 	} finally {
+		restore();
 		await page.unroute(machinePath, machines);
 	}
 }

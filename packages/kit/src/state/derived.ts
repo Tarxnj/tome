@@ -11,16 +11,23 @@ function publish<Args extends unknown[]>(listeners: ListenerSet<Args>, ...args: 
 	for (const listener of listeners.snapshot()) notifyObserver(() => listener(...args));
 }
 
-/** An immutable JSON snapshot. Equivalent writes keep the previous identity. */
-export function memoryState<T>(initial: T): ReadableState<T> & { set(value: T): void } {
+/** An immutable JSON snapshot. Compare by value unless the writer publishes immutable inputs by identity. */
+export function memoryState<T>(
+	initial: T,
+	options?: { compare: "identity" | "value" },
+): ReadableState<T> & { set(value: T): void } {
 	let current = immutable(initial);
+	const identity = options?.compare === "identity";
+	let source = identity ? initial : undefined;
 	const listeners = new ListenerSet();
 	return {
 		getSnapshot: () => current,
 		subscribe: (listener) => listeners.subscribe(() => listener()),
 		set(value) {
+			if (identity && (Object.is(value, source) || Object.is(value, current))) return;
 			const next = immutable(value);
-			if (jsonEqual(current, next)) return;
+			if (identity) source = value;
+			else if (jsonEqual(current, next)) return;
 			current = next;
 			publish(listeners);
 		},

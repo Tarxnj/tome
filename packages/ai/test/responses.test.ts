@@ -1,3 +1,4 @@
+import { XAI_MODELS } from "../src/providers/xai.models.ts";
 import { retryRequest } from "./fixtures/retry-request.ts";
 import type { ResponseStreamEvent } from "openai/resources/responses/responses.js";
 import { Type } from "typebox";
@@ -183,6 +184,24 @@ it.each([true, false])("explicit long cache retention respects provider support=
 	expect(payload).toMatchObject({ tool_choice: "none", reasoning: { effort: "medium", summary: "detailed" } });
 	if (supported) expect(payload).toHaveProperty("prompt_cache_options", { ttl: "30m" });
 	else expect(payload).toHaveProperty("prompt_cache_options", undefined);
+});
+
+it("sends the highest supported effort and requests reusable encrypted reasoning for Grok 5", async () => {
+	let body: unknown;
+	const result = await streamSimple(XAI_MODELS["grok-5-beta"], context, {
+		apiKey: "fixture",
+		reasoning: "max",
+		fetch: async (_url, init) => {
+			body = JSON.parse(String(init?.body));
+			return answer();
+		},
+	}).result();
+	expect(result.stopReason).toBe("stop");
+	expect(body).toMatchObject({
+		model: "grok-5-beta",
+		reasoning: { effort: "max" },
+		include: ["reasoning.encrypted_content"],
+	});
 });
 
 it.each(["openrouter", "github-copilot", "xai"])(

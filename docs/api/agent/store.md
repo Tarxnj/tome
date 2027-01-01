@@ -4,10 +4,11 @@
 
 Source: [`packages/agent/src/store/index.ts`](../../../packages/agent/src/store/index.ts).
 
-37 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+43 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
+| [`AdmitOptions`](../declarations/agent/store/conversation-store.md#symbol-admitoptions) | type | type | `AdmitOptions` |
 | [`AdmitResult`](../declarations/agent/store/conversation-store.md#symbol-admitresult) | type | type | `AdmitResult` |
 | [`AppendEntriesOptions`](../declarations/agent/store/conversation-store.md#symbol-appendentriesoptions) | type | type | `AppendEntriesOptions` |
 | [`ArchivedConversation`](../declarations/agent/store/archive.md#symbol-archivedconversation) | type | type | `ArchivedConversation` |
@@ -31,6 +32,11 @@ Source: [`packages/agent/src/store/index.ts`](../../../packages/agent/src/store/
 | [`SignalBufferOutcome`](../declarations/agent/store/conversation-store.md#symbol-signalbufferoutcome) | type | type | `SignalBufferOutcome` |
 | [`SqliteConversationStore`](../declarations/agent/store/sqlite/conversation-store.md#symbol-sqliteconversationstore) | runtime, type | class | `SqliteConversationStore` |
 | [`SqliteStoreOptions`](../declarations/agent/store/sqlite/conversation-store.md#symbol-sqlitestoreoptions) | type | type | `SqliteStoreOptions` |
+| [`StateMemo`](../declarations/agent/store/conversation-store.md#symbol-statememo) | type | type | `StateMemo` |
+| [`StateMemoResult`](../declarations/agent/store/conversation-store.md#symbol-statememoresult) | type | type | `StateMemoResult` |
+| [`StateReadOptions`](../declarations/agent/store/conversation-store.md#symbol-statereadoptions) | type | type | `StateReadOptions` |
+| [`StateUpdater`](../declarations/agent/store/conversation-store.md#symbol-stateupdater) | type | type | `StateUpdater` |
+| [`StateWriteOptions`](../declarations/agent/store/conversation-store.md#symbol-statewriteoptions) | type | type | `StateWriteOptions` |
 | [`SubmissionStateStore`](../declarations/agent/store/conversation-store.md#symbol-submissionstatestore) | type | type | `SubmissionStateStore` |
 | [`TOME_STORE_ARCHIVE_FORMAT`](../declarations/agent/store/archive.md#symbol-tome_store_archive_format) | runtime | value | `TOME_STORE_ARCHIVE_FORMAT` |
 | [`TomeStoreArchiveV1`](../declarations/agent/store/archive.md#symbol-tomestorearchivev1) | type | type | `TomeStoreArchiveV1` |

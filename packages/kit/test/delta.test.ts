@@ -2,6 +2,64 @@ import { applyDelta, diffJson, mergeJson } from "@tome/kit/delta";
 import { jsonEqual, parseJson } from "@tome/kit/json";
 import { expect, it } from "vitest";
 
+it("reorders whole rows in a small frame and reuses the moved snapshots", () => {
+	const rows = Array.from({ length: 300 }, (_, id) => ({ id, text: "An entry in a live list. ".repeat(5) + id }));
+	const frame = applyDelta(rows, [], { immutable: true });
+	const after = rows.toReversed().map((row) => ({ ...row }));
+	const edits = diffJson(frame, after, { compact: true });
+	const wire = JSON.stringify(edits);
+	expect(wire.length).toBeLessThan(1300);
+	const result = applyDelta(frame, JSON.parse(wire), { immutable: true });
+	expect(result).toEqual(after);
+	if (!Array.isArray(result) || !Array.isArray(frame)) throw new Error("Expected arrays");
+	expect(result[0]).toBe(frame.at(-1));
+	expect(result.at(-1)).toBe(frame[0]);
+	expect(diffJson([1, 2, 3, 4, 5], [1, 3, 2, 4, 5], { compact: true })).toEqual([["order", [], 1, [1, 0]]]);
+});
+
+it("reuses a repeated path only within a single opted-in batch", () => {
+	const key = "messages in a nested project view";
+	const vals = (a: string, b: string, c: string) => ({ [key]: { items: [{ a, b, c }] } });
+	const first = vals("before", "before", "before"),
+		next = vals("after", "after", "after");
+	const edits = diffJson(first, next, { compact: true });
+	expect(JSON.stringify(edits).split(key).length).toBe(2);
+	expect(JSON.stringify(diffJson(first, next)).split(key).length).toBe(4);
+	expect(applyDelta(first, edits)).toEqual(next);
+	expect(() => applyDelta(first, edits.slice(1))).toThrow();
+});
+
+it("checks moved rows with duplicate keys and keeps edits outside the reordered segment", () => {
+	const before = [1, 2, 3, 2, 4].map((id) => ({ id, text: `record ${id}` }));
+	const moved = [1, 3, 2, 2, 4].map((id) => ({ id, text: `record ${id}` }));
+	const edits = diffJson(before, moved, { compact: true });
+	expect(applyDelta(before, edits)).toEqual(moved);
+	expect(edits).toEqual([["order", [], 1, [1, 0]]]);
+	for (const i of [0, 1, 4]) {
+		const changed = moved.with(i, { id: 2, text: "updated" });
+		const patch = diffJson(before, changed, { compact: true });
+		expect(applyDelta(before, patch)).toEqual(changed);
+	}
+	const repeated = [2, 2, 3, 4, 4, 1];
+	const next = [4, 4, 1, 2, 2, 3];
+	expect(applyDelta(repeated, diffJson(repeated, next, { compact: true }))).toEqual(next);
+});
+it("rejects invalid rearrangements and relative paths atomically", () => {
+	const before = { ids: [1, 2, 3] };
+	for (const edit of [
+		["order", ["ids"], 0, [1, 1]],
+		["order", ["ids"], 0, [1, 2]],
+		["order", ["ids"], -1, [1, 0]],
+		["order", ["ids"], 2, [1, 0]],
+		["order", [], 0, [0]],
+		["order", ["ids"], 0, ["1", 0]],
+		["set", [-2, "x"], "broken"],
+		["set", [-0.5, 0], 1],
+	])
+		expect(() => applyDelta(before, [["set", ["ids"], [9, 8, 7]], edit])).toThrow();
+	expect(before.ids).toEqual([1, 2, 3]);
+});
+
 it("transfers one edited row without resending an entire conversation", () => {
 	const rows = Array.from({ length: 1000 }, (_, id) => ({ id, text: "A paragraph for every message" }));
 	const after = rows.with(855, { id: 855, text: "Changed" });
@@ -29,7 +87,9 @@ it("round-trips strict JSON including removals, splices, null and special keys",
 		parseJson('{"__proto__":{"text":"literal"},"constructor":false}'),
 	];
 	for (const a of corpus)
-		for (const b of corpus) expect(applyDelta(a, JSON.parse(JSON.stringify(diffJson(a, b))))).toEqual(b);
+		for (const b of corpus)
+			for (const compact of [false, true])
+				expect(applyDelta(a, JSON.parse(JSON.stringify(diffJson(a, b, { compact }))))).toEqual(b);
 });
 it("rejects malformed deltas without mutating the base or its prototype", () => {
 	const source = { a: [1, 2] };

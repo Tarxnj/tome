@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { OwnerKeySchema, PairedDeviceSchema, WorkspaceOwnersSchema } from "@tome/shared";
 import { Type } from "typebox";
 import { requestData, requestJson } from "@/lib/http-client";
@@ -9,11 +9,13 @@ import { CopyButton } from "@/components/copy-button";
 
 const api = "/api/device-owners";
 const Sessions = Type.Object({ devices: Type.Array(PairedDeviceSchema) });
-type Issue = { name: string; id?: string };
+type Issue = { name: string; workspace: "separate" | "shared"; id?: string };
 
 export function WorkspaceOwnersPanel() {
 	const t = useLabels();
+	const cache = useQueryClient();
 	const [label, setLabel] = useState("");
+	const [shared, setShared] = useState(false);
 	const [attention, review] = useState<Issue>();
 	const [created, show] = useState<{ name: string; key: string }>();
 	const [expanded, expand] = useState<string>();
@@ -37,30 +39,33 @@ export function WorkspaceOwnersPanel() {
 		report("");
 		try {
 			await work();
-			await list.refetch();
+			await Promise.all([
+				list.refetch(),
+				cache.invalidateQueries({ queryKey: ["devices"] }),
+				cache.invalidateQueries({ queryKey: ["machines"] }),
+			]);
 		} catch (reason) {
 			report(reason instanceof Error ? reason.message : String(reason));
 		} finally {
 			setBusy(false);
 		}
 	}
-	async function issue({ name, id }: Issue) {
+	async function issue({ name, id, workspace }: Issue) {
 		const { key } = await requestData(OwnerKeySchema, id ? `${api}/${id}/rotate` : api, {
 			method: "POST",
-			body: JSON.stringify({ trusted: true, ...(!id && { name }) }),
+			body: JSON.stringify({ trusted: true, workspace, ...(!id && { name }) }),
 		});
 		show({ name, key });
 		review(undefined);
 		setLabel("");
+		setShared(false);
 		expand(undefined);
 	}
 	const origin = list.data?.origin;
 	return (
-		<div className="space-y-4 text-sm">
+		<div className="space-y-4 text-sm py-3">
 			<p className="text-muted-foreground">
-				{t(
-					"Owners keep separate chats, settings and AI sign-ins. They can run commands as your computer account. Invite guests from a chat for limited access.",
-				)}
+				{t("Owners can run commands as your computer account. Invite guests from a chat for limited access.")}
 			</p>
 			{origin ? (
 				<div className="flex min-w-0 items-center gap-2">
@@ -76,6 +81,7 @@ export function WorkspaceOwnersPanel() {
 						<div className="grow basis-28 min-w-0">
 							<p className="font-medium break-words">{owner.name}</p>
 							<p className="text-xs text-muted-foreground">
+								{owner.workspace === "shared" ? t("This workspace") : t("Separate workspace")} ·{" "}
 								{!owner.enabled
 									? t("Access paused")
 									: owner.running
@@ -144,9 +150,7 @@ export function WorkspaceOwnersPanel() {
 								</div>
 							))}
 							<p className="text-xs text-muted-foreground">
-								{t(
-									"Replace the key to sign out every device and prevent reuse. Pausing also stops this workspace and keeps its data.",
-								)}
+								{t("Replacing the key or pausing access signs this person out on every device.")}
 							</p>
 						</div>
 					)}
@@ -174,14 +178,22 @@ export function WorkspaceOwnersPanel() {
 				</div>
 			) : attention ? (
 				<div className="space-y-2 rounded-lg border p-3">
-					<p>
-						{t("Allow this person to run tools and access files as your computer account?")}{" "}
-						<b className="break-all">{attention.name}</b>
-					</p>
+					<p className="font-semibold break-words">{attention.name}</p>
+					<p>{t("Allow this person to run tools and access files as your computer account?")}</p>
+					{attention.workspace === "shared" && (
+						<p className="font-medium">
+							{t("This person can read all chats, use connected accounts, approve actions and edit your files.")}
+						</p>
+					)}
 					{attention.id && <p>{t("The previous key and all existing sign-ins will stop working.")}</p>}
 					<div className="flex flex-wrap gap-2">
-						<Button size="sm" disabled={busy || !origin} onClick={() => void change(() => issue(attention))}>
-							{t("Trust and issue key")}
+						<Button
+							className="h-auto min-h-8 whitespace-normal"
+							size="sm"
+							disabled={busy || !origin}
+							onClick={() => void change(() => issue(attention))}
+						>
+							{attention.workspace === "shared" ? t("Share workspace and issue key") : t("Trust and issue key")}
 						</Button>
 						<Button
 							size="sm"
@@ -202,9 +214,18 @@ export function WorkspaceOwnersPanel() {
 						className="flex flex-wrap gap-2 items-center"
 						onSubmit={(event) => {
 							event.preventDefault();
-							if (label.trim()) review({ name: label.trim() });
+							if (label.trim()) review({ name: label.trim(), workspace: shared ? "shared" : "separate" });
 						}}
 					>
+						<select
+							aria-label={t("Owner workspace")}
+							className="min-w-0 max-w-full h-9 border bg-background px-2 text-sm rounded-md"
+							value={shared ? "shared" : "separate"}
+							onChange={(event) => setShared(event.target.value === "shared")}
+						>
+							<option value="separate">{t("Separate workspace")}</option>
+							<option value="shared">{t("This workspace")}</option>
+						</select>
 						<Input
 							className="min-w-0 flex-1 basis-36"
 							value={label}

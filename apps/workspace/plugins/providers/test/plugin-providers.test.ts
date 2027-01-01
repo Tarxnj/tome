@@ -1,4 +1,4 @@
-import { fauxProvider, type ClassifierModel, type ImageModel, type Provider } from "@tome/ai";
+import { createProvider, fauxProvider, type ClassifierModel, type ImageModel, type Provider } from "@tome/ai";
 import { expect, it, onTestFinished } from "vitest";
 import { definePlugin } from "../../../src/extensions/v1.js";
 import { createTestHost } from "../../../src/extensions/testing.js";
@@ -144,6 +144,19 @@ it("keeps the other accounts usable if a plugin catalog becomes unreadable", asy
 	expect(auth.providerCatalog.find((entry) => entry.id === other.id)).toBeDefined();
 });
 
+it.each([
+	["xai", "grok-4.7"],
+	["moonshotai", "kimi-k3.1-pro"],
+])("selects the recommended chat model on first connection to %s", async (provider, modelId) => {
+	const app = await createTestHost();
+	onTestFinished(app.dispose);
+	const { auth } = app.host;
+	const catalog = await auth.saveApiKey(provider, "fixture");
+	expect(catalog.connections.find((item) => item.id === provider)?.defaultModel).toBe(modelId);
+	expect(catalog).toMatchObject({ defaultProvider: provider, defaultModel: modelId });
+	expect(await auth.resolveModelRef({ provider })).toMatchObject({ provider, modelId });
+});
+
 it("uses a provider recommendation only when the account can access that model", async () => {
 	const provider = pluginModel();
 	const first = provider.getModels()[0];
@@ -171,6 +184,30 @@ it("uses a provider recommendation only when the account can access that model",
 	};
 	expect(await auth.resolveModelRef({ provider: id, modelId: first.id })).toMatchObject({ modelId: first.id });
 	expect(await auth.resolveModelRef({ provider: id })).toMatchObject({ modelId: first.id });
+});
+
+it("checks a refreshed recommendation against the current account without replacing an explicit choice", async () => {
+	const fixture = fauxProvider({ provider: id });
+	const original = fixture.getModel();
+	const next = { ...original, id: "another", name: "Another" };
+	let allowed = true;
+	const provider = createProvider({
+		id,
+		auth: fixture.provider.auth,
+		api: fixture.provider,
+		models: [original],
+		fetchModels: async () => ({ models: [next], recommendedModel: next.id }),
+		filterModels: (catalog) => (allowed ? catalog : [original]),
+	});
+	const app = await createTestHost({ extensions: [{ name, providers: [provider] }] });
+	onTestFinished(app.dispose);
+	const { auth } = app.host;
+	expect(await auth.resolveModelRef({ provider: id })).toMatchObject({ modelId: original.id });
+	expect((await auth.models.refresh({ providers: [id], allowNetwork: true })).errors.size).toBe(0);
+	expect(await auth.resolveModelRef({ provider: id })).toMatchObject({ modelId: next.id });
+	expect(await auth.resolveModelRef({ provider: id, modelId: original.id })).toMatchObject({ modelId: original.id });
+	allowed = false;
+	expect(await auth.resolveModelRef({ provider: id })).toMatchObject({ modelId: original.id });
 });
 
 it("only offers cache controls for models the connected account can access", async () => {

@@ -4,7 +4,7 @@
 
 Source: [`packages/kit/src/client/terminal.ts`](../../../packages/kit/src/client/terminal.ts).
 
-51 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+52 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -36,6 +36,7 @@ Source: [`packages/kit/src/client/terminal.ts`](../../../packages/kit/src/client
 | [`TerminalScope`](../declarations/kit/client/terminal-bindings.md#symbol-terminalscope) | runtime, type | class | `TerminalScope` |
 | [`TerminalScreen`](../declarations/kit/client/terminal-runner.md#symbol-terminalscreen) | type | interface | `TerminalScreen` |
 | [`TerminalSize`](../declarations/kit/client/terminal-runner.md#symbol-terminalsize) | type | interface | `TerminalSize` |
+| [`TerminalSource`](../declarations/kit/client/terminal-bindings.md#symbol-terminalsource) | type | type | `TerminalSource` |
 | [`TerminalTheme`](../declarations/kit/client/terminal-runner.md#symbol-terminaltheme) | type | type | `TerminalTheme` |
 | [`bindTerminal`](../declarations/kit/client/terminal-runner.md#symbol-bindterminal) | runtime | function | `bindTerminal` |
 | [`clipTerminal`](../declarations/kit/client/terminal-text.md#symbol-clipterminal) | runtime | function | `clipTerminal` |

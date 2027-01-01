@@ -9,7 +9,7 @@ import { requestJson, requestData } from "@/lib/http-client";
 export function ProjectSkills({ agents }: { agents: Agent[] }) {
 	const t = useLabels();
 
-	const projects = agents.filter((a) => !a.hidden && !a.projectMachine);
+	const projects = agents.filter((a) => !a.hidden);
 	const [open, setOpen] = useState(false);
 	const [chosen, select] = useState("");
 	const project = projects.find((p) => p.id === chosen) ?? projects[0];
@@ -32,7 +32,7 @@ export function ProjectSkills({ agents }: { agents: Agent[] }) {
 			<summary className="cursor-pointer font-medium">{t("Project skills")}</summary>
 			<p className="my-3 text-muted-foreground">
 				<RichLabel
-					message="Review local {path} files before the agent can find them. Changes need a fresh review."
+					message="Review {path} files before the agent can find them. Changes need a fresh review."
 					parts={{ path: <code dir="ltr">.agents/skills</code> }}
 				/>
 			</p>
@@ -50,6 +50,7 @@ export function ProjectSkills({ agents }: { agents: Agent[] }) {
 					{projects.map((p) => (
 						<option key={p.id} value={p.id}>
 							{p.name}
+							{p.projectMachine && ` · ${p.projectMachine}`}
 						</option>
 					))}
 				</select>
@@ -65,7 +66,9 @@ export function ProjectSkills({ agents }: { agents: Agent[] }) {
 					{t("Refresh")}
 				</Button>
 			</div>
-			<p className="my-2 break-all font-mono text-xs text-muted-foreground">{project.workspaceDir}</p>
+			<p dir="ltr" className="my-2 break-all font-mono text-xs text-muted-foreground">
+				{project.projectMachine ? `${project.projectMachine} · .agents/skills` : project.workspaceDir}
+			</p>
 			{error && (
 				<p role="alert" className="text-destructive">
 					{error.message}

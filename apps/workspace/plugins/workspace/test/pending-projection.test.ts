@@ -153,6 +153,42 @@ it("pages a large task graph, follows inherited owners and bounds wait metadata"
 	expect(JSON.stringify(report)).not.toMatch(/private|workflow|payload|signal"\s*:/);
 });
 
+it("pages a growing step journal by insertion order without returning arguments or error text", async () => {
+	const { live } = await start();
+	const chat = await live.runtime.createChannel({ agentId: "agent-tome" });
+	const runId = "private-run";
+	await live.db.sqlite.run(
+		"INSERT INTO tome_engine_runs(run_id,workflow,status,input_json,created_at,updated_at) VALUES(?,'private-workflow','suspended','{}',0,0)",
+		runId,
+	);
+	const graph: TaskGraphView = {
+		rootRunIds: [runId],
+		nodes: [{ runId, workflow: "private-workflow", status: "suspended", blocked: [] }],
+		conversations: [{ runId, conversationId: conversationId(chat.runtimeConversationId) }],
+	};
+	const append = (n: number) =>
+		live.db.sqlite.run(
+			"INSERT INTO tome_engine_journal(run_id,step_key,kind,activity,status,value_json,created_at) VALUES(?,?,'step',?,?,'\"private-message\"',1)",
+			runId,
+			`private-${n}`,
+			n === 1 ? "turn.callModel" : "private-step",
+			n === 2 ? "err" : "ok",
+		);
+	for (let i = 1; i <= 25; i++) await append(i);
+	const focus = timingKey(runId);
+	const first = (await pendingWork(live.db, graph, { focus })).tasks[0]?.journal;
+	expect(first?.entries).toHaveLength(20);
+	expect(first?.entries[0]?.id).toBe(timingKey("private-25"));
+	expect(first?.nextBefore).toBeTruthy();
+	await append(26);
+	const last = (await pendingWork(live.db, graph, { focus, stepBefore: String(first?.nextBefore) })).tasks[0]?.journal;
+	expect(last?.entries).toHaveLength(5);
+	expect(last?.nextBefore).toBeUndefined();
+	expect(last?.entries.at(-1)).toMatchObject({ activity: "Model", at: 1, id: timingKey("private-1"), outcome: "ok" });
+	expect(last?.entries.at(-2)).toMatchObject({ activity: "Agent step", outcome: "error" });
+	expect(JSON.stringify([first, last])).not.toMatch(/private/);
+});
+
 it("projects current scheduler steps, excludes closed signal waits and distinguishes deadlines from timers and retries", async () => {
 	const { live } = await start();
 	const chat = await live.runtime.createChannel({ agentId: "agent-tome" });

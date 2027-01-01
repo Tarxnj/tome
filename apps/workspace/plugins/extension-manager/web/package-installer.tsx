@@ -36,7 +36,7 @@ export function PackageInstaller() {
 			const { review, lastChange } = result;
 			const body =
 				action === "install"
-					? { action, stage: review.stage, revision: review.revision, lastChange }
+					? { action, stage: review.stage, revision: review.revision, lastChange, group: result.group }
 					: { action, stage: review.stage };
 			return requestData(ok, endpoint, { method: "POST", body: JSON.stringify(body) });
 		},
@@ -52,7 +52,6 @@ export function PackageInstaller() {
 			await cache.invalidateQueries({ queryKey: ["host-modules"] });
 		},
 	});
-	const review = result?.review;
 	const error = stage.error ?? decide.error;
 	const pins = {
 		commit: { name: t("Full commit hash"), hint: t("40 characters") },
@@ -62,74 +61,23 @@ export function PackageInstaller() {
 	return (
 		<details className="min-w-0 rounded-xl border border-border px-4 py-3 text-sm">
 			<summary className="cursor-pointer font-medium">{t("Install from Git or npm")}</summary>
-			{result && review ? (
+			{result ? (
 				<div className="mt-3 space-y-3">
-					<div className="flex flex-wrap items-baseline gap-2">
-						<strong className="break-all">{review.name}</strong>
-						<code>{review.version}</code>
-					</div>
-					<div className="space-y-1 break-all text-xs text-muted-foreground">
-						{review.source.kind === "git" ? (
-							<>
-								<p dir="ltr">{review.source.repository}</p>
-								{review.ref && (
-									<p>
-										{review.ref.kind === "branch" ? t("Branch") : t("Tag")} ·{" "}
-										<code dir="ltr">{review.ref.name}</code>
-									</p>
-								)}
-								<p>
-									{t("Commit hash")} · <code dir="ltr">{review.source.commit}</code>
-								</p>
-							</>
-						) : (
-							<p dir="ltr">
-								{review.source.name}@{review.source.version} · {review.source.registry}
-							</p>
-						)}
-						{review.source.plugin && (
-							<p>
-								{t("Plugin")} · <code dir="ltr">{review.source.plugin}</code> ·{" "}
-								<code dir="ltr">{review.entry}</code>
-							</p>
-						)}
-					</div>
-					<details>
-						<summary className="cursor-pointer">
-							{t("Review dependencies")} · {review.dependencies.length}
-						</summary>
-						<ul className="mt-2 max-h-48 overflow-auto font-mono text-xs" dir="ltr">
-							{review.dependencies.map(({ path, name, version, integrity }) => (
-								<li key={path} className="break-all">
-									<details>
-										<summary className="cursor-pointer py-1">
-											{name}@{version}
-										</summary>
-										<div className="mb-2 space-y-1 ps-4 text-muted-foreground select-text">
-											<p>{path}</p>
-											<p>{integrity}</p>
-										</div>
-									</details>
-								</li>
-							))}
-						</ul>
-						<p className="mt-2 text-xs text-muted-foreground">
-							{t("Lockfile")} · <span className="break-all">{review.lockRevision}</span>
-						</p>
-						{review.skippedScripts.length > 0 && (
-							<p className="mt-2 text-xs">
-								{t("Skipped scripts")} ·{" "}
-								{review.skippedScripts.map((v) => `${v.package} (${v.names.join(", ")})`).join(", ")}
-							</p>
-						)}
-					</details>
-					<details>
-						<summary className="cursor-pointer">{t("Review executable code")}</summary>
-						<pre className="mt-2 max-h-72 overflow-auto rounded-lg bg-secondary p-3 text-xs" dir="ltr">
-							{result.code}
-						</pre>
-						<p className="mt-2 break-all font-mono text-xs text-muted-foreground">{review.moduleRevision}</p>
-					</details>
+					<PackageReview review={result.review} code={result.code} />
+					{result.required?.length ? (
+						<section className="space-y-2 border-y border-border py-3">
+							<h3 className="font-medium">
+								{t("Required plugins")} · {result.required.length}
+							</h3>
+							<ul className="divide-y divide-border">
+								{result.required.map(({ review, code }) => (
+									<li key={review.id} className="min-w-0 space-y-2 py-2 first:pt-0 last:pb-0">
+										<PackageReview review={review} code={code} />
+									</li>
+								))}
+							</ul>
+						</section>
+					) : null}
 					<p className="text-xs">
 						{t(
 							"This code will run with your computer account’s access. Install only if you trust the package and its dependencies.",
@@ -145,7 +93,11 @@ export function PackageInstaller() {
 							{t("Discard")}
 						</Button>
 						<Button size="sm" disabled={decide.isPending} onClick={() => decide.mutate("install")}>
-							{decide.isPending ? t("Working…") : t("Trust and install")}
+							{decide.isPending
+								? t("Working…")
+								: result.required?.length
+									? t("Trust and install all")
+									: t("Trust and install")}
 						</Button>
 					</div>
 				</div>
@@ -260,5 +212,78 @@ export function PackageInstaller() {
 				</p>
 			)}
 		</details>
+	);
+}
+
+function PackageReview({ review, code }: Pick<StagedPlugin, "review" | "code">) {
+	const t = useLabels();
+	return (
+		<>
+			<div className="flex flex-wrap items-baseline gap-2">
+				<strong className="break-all">{review.name}</strong>
+				<code>{review.version}</code>
+			</div>
+			<div className="space-y-1 break-all text-xs text-muted-foreground">
+				{review.source.kind === "git" ? (
+					<>
+						<p dir="ltr">{review.source.repository}</p>
+						{review.ref && (
+							<p>
+								{review.ref.kind === "branch" ? t("Branch") : t("Tag")} ·{" "}
+								<code dir="ltr">{review.ref.name}</code>
+							</p>
+						)}
+						<p>
+							{t("Commit hash")} · <code dir="ltr">{review.source.commit}</code>
+						</p>
+					</>
+				) : (
+					<p dir="ltr">
+						{review.source.name}@{review.source.version} · {review.source.registry}
+					</p>
+				)}
+				{review.source.plugin && (
+					<p>
+						{t("Plugin")} · <code dir="ltr">{review.source.plugin}</code> · <code dir="ltr">{review.entry}</code>
+					</p>
+				)}
+			</div>
+			<details>
+				<summary className="cursor-pointer">
+					{t("Review dependencies")} · {review.dependencies.length}
+				</summary>
+				<ul className="mt-2 max-h-48 overflow-auto font-mono text-xs" dir="ltr">
+					{review.dependencies.map(({ path, name, version, integrity }) => (
+						<li key={path} className="break-all">
+							<details>
+								<summary className="cursor-pointer py-1">
+									{name}@{version}
+								</summary>
+								<div className="mb-2 space-y-1 ps-4 text-muted-foreground select-text">
+									<p>{path}</p>
+									<p>{integrity}</p>
+								</div>
+							</details>
+						</li>
+					))}
+				</ul>
+				<p className="mt-2 text-xs text-muted-foreground">
+					{t("Lockfile")} · <span className="break-all">{review.lockRevision}</span>
+				</p>
+				{review.skippedScripts.length > 0 && (
+					<p className="mt-2 text-xs">
+						{t("Skipped scripts")} ·{" "}
+						{review.skippedScripts.map((v) => `${v.package} (${v.names.join(", ")})`).join(", ")}
+					</p>
+				)}
+			</details>
+			<details>
+				<summary className="cursor-pointer">{t("Review executable code")}</summary>
+				<pre className="mt-2 max-h-72 overflow-auto rounded-lg bg-secondary p-3 text-xs" dir="ltr">
+					{code}
+				</pre>
+				<p className="mt-2 break-all font-mono text-xs text-muted-foreground">{review.moduleRevision}</p>
+			</details>
+		</>
 	);
 }

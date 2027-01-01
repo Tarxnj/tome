@@ -18,6 +18,7 @@ export const ImportedChannelSchema = Type.Object({
 		"lastMessageRole",
 		"lastMessageAt",
 		"pinned",
+		"archived",
 		"startedBy",
 		"modelProvider",
 		"modelId",
@@ -34,8 +35,8 @@ export async function insertAgent(sqlite: SqliteExecutor, input: ImportedAgent):
 				id, name, title, role_description, instructions, avatar_seed,
 				provider, model_id, thinking_level, workspace_dir, tool_policy,
 				enabled_tools_json, a2a_exposed, allow_subagents, allow_delegation,
-				pinned, hidden, paused, built_in, created_at, updated_at, project_machine,defaults_json,kind,owner_profile
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
+				pinned, hidden, paused, built_in, created_at, updated_at, project_machine,defaults_json,kind,owner_profile,instruction_files
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
 		input.id,
 		input.name,
 		input.title,
@@ -61,6 +62,7 @@ export async function insertAgent(sqlite: SqliteExecutor, input: ImportedAgent):
 		input.defaults ? JSON.stringify(input.defaults) : null,
 		input.kind,
 		input.ownerProfileId ?? null,
+		input.instructionFiles ?? null,
 	);
 	return count > 0;
 }
@@ -71,9 +73,9 @@ export async function insertChannel(sqlite: SqliteExecutor, input: ImportedChann
 		`INSERT INTO tome_app_channels (
 				id, runtime_conversation_id, agent_id, name, summary, opening,
 				last_message, last_message_role, last_message_at, last_read_at,
-				pinned, started_by, parent_channel_id, parent_agent_id, subagent_role,
+				pinned, archived, started_by, parent_channel_id, parent_agent_id, subagent_role,
 				model_provider, model_id, thinking_level, approval_mode, created_at, updated_at,profile_id,search_text
-			) VALUES (CASE WHEN EXISTS (SELECT 1 FROM tome_app_channels WHERE id = ?) THEN ? ELSE ? END, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(runtime_conversation_id) DO NOTHING`,
+			) VALUES (CASE WHEN EXISTS (SELECT 1 FROM tome_app_channels WHERE id = ?) THEN ? ELSE ? END, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(runtime_conversation_id) DO NOTHING`,
 		input.id,
 		`ch-${randomUUID().slice(0, 10)}`,
 		input.id,
@@ -87,6 +89,7 @@ export async function insertChannel(sqlite: SqliteExecutor, input: ImportedChann
 		input.lastMessageAt,
 		now,
 		input.pinned ? 1 : 0,
+		input.archived ? 1 : 0,
 		input.startedBy,
 		input.modelProvider,
 		input.modelId,

@@ -1,3 +1,4 @@
+import { cloneJson, jsonEqual } from "@tome/kit/json";
 import type {
 	ActivityContext,
 	ActivityMap,
@@ -74,6 +75,8 @@ export type CheckpointTaskDefinition<
 	readonly supervision?: WorkflowDefinition["supervision"];
 	readonly signals?: readonly SignalValidator[];
 	readonly stepOptions?: StepOptions;
+	/** Fail an unmarked running transition that leaves its state unchanged. Defaults to continuing the task. */
+	readonly onNoProgress?: "continue" | "fail";
 	initial(input: I): C;
 	readonly phases: CheckpointPhaseHandlers<I, C, R>;
 	abort?(context: {
@@ -130,6 +133,7 @@ export function defineCheckpointTask<I extends EngineJsonValue, C extends Checkp
 	const name = definition.name.trim();
 	if (!name) throw new RangeError("Checkpoint task name must be non-empty");
 	const version = definition.version ?? 1;
+	const strict = definition.onNoProgress === "fail";
 	function bind(action: string, options?: StepOptions) {
 		const previousActivity = `${name}.__${action}`;
 		return version === 1
@@ -154,15 +158,28 @@ export function defineCheckpointTask<I extends EngineJsonValue, C extends Checkp
 				ctx: CheckpointPhaseContext<I, C>,
 			) => Promise<CheckpointTransition<C, R>>;
 			if (typeof handler !== "function") throw new TypeError(`Invalid checkpoint handler for "${phaseName}"`);
-			return handler({
+			const transition = await handler({
 				runId: activity.runId,
 				stepIndex: raw.stepIndex,
 				input: raw.input,
-				checkpoint: raw.checkpoint,
+				checkpoint: strict ? cloneJson(raw.checkpoint) : raw.checkpoint,
 				...(raw.wake === undefined ? {} : { wake: raw.wake }),
 				signal: activity.signal,
 				activity,
 			});
+			if (
+				strict &&
+				transition.status === "running" &&
+				transition.progress === undefined &&
+				jsonEqual(raw.checkpoint, transition.checkpoint)
+			) {
+				return {
+					status: "failed",
+					code: "CHECKPOINT_STALLED",
+					error: `Checkpoint unchanged at step ${raw.stepIndex}. Advance the state, wait or declare progress.`,
+				} satisfies CheckpointTransition<C, R>;
+			}
+			return transition;
 		},
 	};
 

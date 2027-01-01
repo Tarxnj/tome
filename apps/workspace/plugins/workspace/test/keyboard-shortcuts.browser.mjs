@@ -106,7 +106,7 @@ export async function checkKeyboardShortcuts({ page, server }) {
 	await help.waitFor({ state: "hidden" });
 	await assign(page, "home", "Control+Shift+e");
 	await assign(page, "settings", "Control+Shift+d");
-	await assign(page, "focusMessage", "Control+Shift+u");
+	await assign(page, "focusMessage", "Control+ArrowRight");
 	await assign(page, "newChat", "Control+Shift+b");
 	await page.keyboard.press("Control+Shift+e");
 	await page.waitForURL(`${server.url}/`);
@@ -115,9 +115,12 @@ export async function checkKeyboardShortcuts({ page, server }) {
 	assert.equal(await button(page, "Search").getAttribute("aria-keyshortcuts"), "Control+Shift+K");
 	assert.equal(await button(page, "New chat").getAttribute("aria-keyshortcuts"), "Control+Shift+B");
 	await page.getByRole("heading").first().click();
-	await page.keyboard.press("Control+Shift+u");
+	await page.keyboard.press("Control+ArrowRight");
 	assert.equal(await message.evaluate((node) => node === document.activeElement), true);
 	await message.fill("A draft stays here");
+	await message.press("Home");
+	await message.press("Control+ArrowRight");
+	assert.ok(await message.evaluate((node) => node.selectionStart > 0 && node.selectionStart < node.value.length));
 	await message.press("?");
 	assert.equal(
 		await page.getByRole("dialog", { name: "Keyboard shortcuts" }).count(),

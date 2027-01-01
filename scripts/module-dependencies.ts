@@ -1,6 +1,6 @@
 import { isBuiltin } from "node:module";
 import { posix } from "node:path";
-import * as ts from "typescript/unstable/ast";
+import * as ts from "typescript/ast";
 
 export function moduleDependencies(source: ts.SourceFile) {
 	const all = new Set<string>();

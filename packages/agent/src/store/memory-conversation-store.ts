@@ -16,6 +16,12 @@ import { MemoryDocumentStorage } from "../documents/memory-document-storage.ts";
 import { documentReader } from "../documents/document-records.ts";
 import type { DocumentStorage, DocumentTerminalScope } from "../documents/document-contracts.ts";
 import type {
+	AdmitOptions,
+	StateReadOptions,
+	StateWriteOptions,
+	StateUpdater,
+	StateMemo,
+	StateMemoResult,
 	ConversationReadStore,
 	ConversationTransaction,
 	AdmitResult,
@@ -676,7 +682,7 @@ export class MemoryConversationStore implements ConversationStore {
 	async admitSubmissionWithState(
 		conversationId: ConversationId,
 		draft: SubmissionDraft,
-		options: { readonly now: number; readonly runIdFactory: () => string },
+		options: AdmitOptions,
 		update: (store: SubmissionStateStore) => Promise<void>,
 	): Promise<AdmitResult> {
 		draft = cloneJson(draft);
@@ -704,7 +710,7 @@ export class MemoryConversationStore implements ConversationStore {
 	admitSubmission(
 		conversationId: ConversationId,
 		draft: SubmissionDraft,
-		options: { readonly now: number; readonly runIdFactory: () => string },
+		options: AdmitOptions,
 	): Promise<AdmitResult> {
 		return admitSubmission(this.#records, conversationId, draft, options);
 	}
@@ -738,7 +744,7 @@ export class MemoryConversationStore implements ConversationStore {
 	getState<T = JsonValue>(
 		conversationId: ConversationId,
 		namespace: string,
-		options?: { readonly atEntryId?: EntryId },
+		options?: StateReadOptions,
 	): Promise<T | undefined> {
 		return getState<T>(this.#records, conversationId, namespace, options);
 	}
@@ -751,7 +757,7 @@ export class MemoryConversationStore implements ConversationStore {
 		conversationId: ConversationId,
 		namespace: string,
 		value: T,
-		options?: { readonly forkPolicy?: ForkStatePolicy; readonly idempotencyKey?: string },
+		options?: StateWriteOptions,
 	): Promise<void> {
 		return putState<T>(this.#records, conversationId, namespace, value, options);
 	}
@@ -759,8 +765,8 @@ export class MemoryConversationStore implements ConversationStore {
 	updateState<T = JsonValue>(
 		conversationId: ConversationId,
 		namespace: string,
-		updater: (current: T | undefined) => T | undefined,
-		options?: { readonly forkPolicy?: ForkStatePolicy; readonly idempotencyKey?: string },
+		updater: StateUpdater<T>,
+		options?: StateWriteOptions,
 	): Promise<T | undefined> {
 		return updateState<T>(this.#records, conversationId, namespace, updater, options);
 	}
@@ -768,10 +774,10 @@ export class MemoryConversationStore implements ConversationStore {
 	updateStateWithMemo<T = JsonValue, M = JsonValue>(
 		conversationId: ConversationId,
 		namespace: string,
-		updater: (current: T | undefined) => T | undefined,
-		memo: { readonly scopeKey: string; readonly value: M },
+		updater: StateUpdater<T>,
+		memo: StateMemo<M>,
 		options?: { readonly forkPolicy?: ForkStatePolicy },
-	): Promise<{ readonly value: T | undefined; readonly memo: M; readonly created: boolean }> {
+	): Promise<StateMemoResult<T, M>> {
 		return updateStateWithMemo<T, M>(this.#records, conversationId, namespace, updater, memo, options);
 	}
 

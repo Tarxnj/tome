@@ -1,6 +1,7 @@
 import { entryAt, historyWhere } from "./entry-history.ts";
 import { readIdempotency, writeIdempotency } from "./idempotency.ts";
 import {
+	captureStateOptions,
 	parseSettleResult,
 	parseActiveRun,
 	admitNewSubmission,
@@ -17,6 +18,10 @@ import {
 } from "@tome/agent/store/records";
 import { type PgConversationRow, type PgSubmissionRow, decodeSubmission } from "./conversation-records.ts";
 import {
+	type AdmitOptions,
+	type StateReadOptions,
+	type StateWriteOptions,
+	type StateUpdater,
 	submissionId as parseSubmissionId,
 	type ActiveRunRecord,
 	type AdmitResult,
@@ -24,7 +29,6 @@ import {
 	type EntryDraft,
 	type EntryId,
 	type EntryRecord,
-	type ForkStatePolicy,
 	type SettleRunOptions,
 	type SettleRunResult,
 	type SettledSubmissionRecord,
@@ -33,7 +37,6 @@ import {
 	type SubmissionRecord,
 	type SubmissionStateStore,
 } from "@tome/agent";
-import { snapshotStateOptions } from "./conversation-state.ts";
 import type { JsonValue } from "@tome/kit/json";
 import type { PostgresDatabase, PostgresExecutor } from "./database.ts";
 
@@ -52,7 +55,7 @@ export type SubmissionStore = {
 		tx: PostgresExecutor,
 		conversationId: ConversationId,
 		namespace: string,
-		options?: { readonly atEntryId?: EntryId },
+		options?: StateReadOptions,
 	): Promise<T | undefined>;
 	latestHeadMarkerTx(
 		tx: PostgresExecutor,
@@ -68,15 +71,15 @@ export type SubmissionStore = {
 		conversationId: ConversationId,
 		namespace: string,
 		value: T,
-		options?: { readonly forkPolicy?: ForkStatePolicy; readonly idempotencyKey?: string },
+		options?: StateWriteOptions,
 	): Promise<void>;
 	putSubmissionTx(tx: PostgresExecutor, record: SubmissionRecord): Promise<void>;
 	updateStateTx<T = JsonValue>(
 		tx: PostgresExecutor,
 		conversationId: ConversationId,
 		namespace: string,
-		updater: (current: T | undefined) => T | undefined,
-		options?: { readonly forkPolicy?: ForkStatePolicy; readonly idempotencyKey?: string },
+		updater: StateUpdater<T>,
+		options?: StateWriteOptions,
 	): Promise<T | undefined>;
 };
 
@@ -99,7 +102,7 @@ export async function admitSubmission(
 	tx: PostgresExecutor,
 	conversationId: ConversationId,
 	draft: SubmissionDraft,
-	options: { readonly now: number; readonly runIdFactory: () => string },
+	options: AdmitOptions,
 	beforeAdmit?: (stateStore: SubmissionStateStore) => Promise<void>,
 ): Promise<{ readonly result: AdmitResult; readonly changed: boolean }> {
 	const convRow = await host.lockConversationTx(tx, conversationId);
@@ -122,8 +125,10 @@ export async function admitSubmission(
 	if (beforeAdmit) {
 		await beforeAdmit({
 			getState: (cid, ns, opts) => host.getStateTx(tx, cid, ns, opts),
-			putState: (cid, ns, val, opts) => host.putStateTx(tx, cid, ns, cloneJson(val), snapshotStateOptions(opts)),
-			updateState: (cid, ns, updater, opts) => host.updateStateTx(tx, cid, ns, updater, snapshotStateOptions(opts)),
+			putState: (cid, ns, val, opts) =>
+				host.putStateTx(tx, cid, ns, cloneJson(val), captureStateOptions(opts, "write")),
+			updateState: (cid, ns, updater, opts) =>
+				host.updateStateTx(tx, cid, ns, updater, captureStateOptions(opts, "write")),
 		});
 	}
 

@@ -1,17 +1,16 @@
+import { sessionGuide } from "../../home/server/guide-progress.js";
 import { canAdministerWorkspace } from "../../../src/extensions/app-registry.js";
 import { PolicyLocked } from "@tome/kit/policy";
 import { workspaceFolders } from "./folders.js";
 import { pendingWork } from "./pending-work.js";
 import { Guard } from "typebox/guard";
 import { maxSearchCharacters } from "./search.js";
-import { provideObject } from "@tome/kit/objects";
-import { sampleProcess } from "@tome/kit/workers";
-import type { AppExtension, HostSession } from "../../../src/extensions/app-registry.js";
+import { workerReport } from "./worker-activity.js";
+import type { AppExtension } from "../../../src/extensions/app-registry.js";
 import { HttpError, objectRoute, sendJson, readJsonBody, parseSchema } from "@tome/kit/http";
 import { assertSafeWorkspaceDir } from "../../../src/security.js";
 import { sendAppearance } from "../../../src/http/web-assets.js";
 import {
-	workerActivity,
 	DiagnosticsChangeSchema,
 	TaskPageSchema,
 	readSchema,
@@ -22,23 +21,17 @@ export const workspaceApp: AppExtension = {
 	name: "workspace",
 	toolGroups: ["history", "manuals"],
 	start({ db, runtime, events }) {
-		const activity = provideObject<typeof workerActivity, HostSession>(workerActivity, {
-			allow: ({ principal }) => canAdministerWorkspace(principal),
-			open: () => ({
-				read: async (signal) => ({
-					pool: await runtime.inspectWorkers(signal),
-					host: sampleProcess(),
-					at: Date.now(),
-				}),
-				methods: {},
-			}),
-		});
-		const workers = objectRoute(activity, { limit: 0 });
+		const activity = workerReport(runtime);
+		const workers = objectRoute(activity, { limit: 0, defaultVersion: 1 });
 		return {
 			objects: [activity],
 			async handle(request) {
 				const { req, res, url, method } = request;
 				const path = url.pathname;
+				if (path === "/api/session-guide") {
+					await sessionGuide(db, request);
+					return true;
+				}
 				if (path === "/api/diagnostics/tasks") {
 					if (!canAdministerWorkspace(request)) throw new HttpError(403, "Inspect tasks on the host.");
 					if (method !== "GET") throw new HttpError(405, "Task inspection is read-only.");
@@ -46,6 +39,7 @@ export const workspaceApp: AppExtension = {
 					if (
 						(page.focus && (page.after || page.related)) ||
 						(page.waitFrom && !page.focus) ||
+						(page.stepBefore && (!page.focus || page.waitFrom)) ||
 						new Set(url.searchParams.keys()).size !== url.searchParams.size
 					)
 						throw new HttpError(400, "Choose a single task filter.");

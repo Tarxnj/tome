@@ -72,6 +72,59 @@ async function directory() {
 	};
 }
 
+it("lets named owners share this workspace and end one person's sessions independently", async () => {
+	const context = await directory();
+	const { host, login, restart } = context;
+	const add = async (name: string): Promise<{ key: string; id: string }> => {
+		const response = await host("", "POST", { name, trusted: true, workspace: "shared" });
+		expect(response.status).toBe(201);
+		return response.json();
+	};
+	expect((await host("", "POST", { name: "Lee", workspace: "shared" })).status).toBe(400);
+	const lee = await add("Lee");
+	const ari = await add("Ari");
+	const laptop = await login(lee.key, "Laptop");
+	const second = await login(lee.key, "Mobile");
+	const other = await login(ari.key);
+	expect(laptop.result.status).toBe(303);
+	expect(await (await laptop.api("device-session")).json()).toMatchObject({ owner: "Lee" });
+	const created = await laptop.api("channels", "POST", { profileId: "agent-tome" });
+	expect(created.ok).toBe(true);
+	const { channel } = await created.json();
+	expect(await (await other.api("bootstrap")).text()).toContain(channel.id);
+	expect((await other.api("device-owners")).status).toBe(403);
+	expect((await other.api("devices")).status).toBe(403);
+	expect(await (await host()).json()).toMatchObject({
+		owners: [
+			{ name: "Ari", workspace: "shared" },
+			{ name: "Lee", workspace: "shared" },
+		],
+	});
+	const sessions = async (id: string) => (await (await host(`/${id}/sessions`)).json()).devices;
+	const users = await sessions(lee.id);
+	expect(users).toMatchObject([{ name: "Laptop" }, { name: "Mobile" }]);
+	const [device] = await sessions(ari.id);
+	expect((await host(`/${lee.id}/sessions/${device.id}`, "DELETE")).status).toBe(404);
+	expect((await host(`/${lee.id}/sessions/${users[0].id}`, "DELETE")).ok).toBe(true);
+	expect((await laptop.api("bootstrap")).status).toBe(401);
+	await restart();
+	expect((await second.api("bootstrap")).ok).toBe(true);
+	const socket = second.socket();
+	const closed = once(socket, "close", { signal: AbortSignal.timeout(8000) });
+	await once(socket, "open", { signal: AbortSignal.timeout(8000) });
+	const rotated = await host(`/${lee.id}/rotate`, "POST", { trusted: true, workspace: "shared" });
+	expect(rotated.ok).toBe(true);
+	await closed;
+	expect((await second.api("bootstrap")).status).toBe(401);
+	expect((await login(lee.key)).result.status).toBe(401);
+	const returned = await login((await rotated.json()).key);
+	expect(await (await returned.api("bootstrap")).text()).toContain(channel.id);
+	await host(`/${lee.id}`, "DELETE");
+	expect((await returned.api("bootstrap")).status).toBe(401);
+	expect((await other.api("bootstrap")).ok).toBe(true);
+	expect((await host(`/${lee.id}/rotate`, "POST", { trusted: true })).status).toBe(409);
+}, 60000);
+
 it("requires host trust, issues keys once, and keeps a revoked account from reaching another owner", async () => {
 	const { host, create, login } = await directory();
 	expect((await host("", "POST", { name: "Dana" })).status).toBe(400);

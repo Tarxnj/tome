@@ -115,6 +115,23 @@ const taskWatch = await watchTaskTree(engine, rootRunId);
 // Start listeners as above, then stop watches before closing the adapters.
 ```
 
+A single runtime can own both readers and their watches. For a complete example, see [committed views](../../../examples/committed-views.ts).
+
+```ts
+import { createRuntime } from "@tome/agent";
+import { createModels } from "@tome/ai";
+
+const viewer = createRuntime({ models: createModels(), store, engine, ownsStore: true, ownsEngine: true });
+try {
+	const chat = await viewer.openConversation(conversationId);
+	if (chat) console.log(await chat.snapshot());
+} finally {
+	await viewer.close();
+}
+```
+
+Both adapters must be read-only. A mixed pair is rejected before startup. A viewer can inspect committed conversations, submission status, usage, documents and task trees. It never registers workflows, rechecks approval gates or retries pending work. Use a watch to observe a pending turn. An idle wait can reconcile unfinished work and therefore needs a writer. Use the writer for submissions, cancellation, signals, schedule changes and agent updates.
+
 An older database needs one writer upgrade before this reader can open it. Mutation APIs on these read-only adapters reject. `worker: false` remains a writable API-server mode and does not mean read-only. The standalone watch functions create no runtime and schedule no workflow work.
 
 For Node openers, `mode: "read-only"` or `readOnly: true` selects a physically read-only database connection. Conflicting explicit settings reject with `TypeError` before opening the file. A wrapper around an already read-only adapter cannot enable writes with `readOnly: false`. Stop all acquired watches in a `finally` block, then close the reader engine and store. The application still owns those resources when using standalone watch functions.

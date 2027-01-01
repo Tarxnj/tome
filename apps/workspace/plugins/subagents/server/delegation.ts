@@ -93,7 +93,7 @@ export function delegationTools({
 					minLength: 1,
 					maxLength: 64,
 					description:
-						"Assign one live document ID from read_document. Requires helpers-read or helpers-edit access. Local helpers only.",
+						"Assign one live Notes item by ID from read_document or read_board. Requires helpers-read or helpers-edit access. Local helpers only.",
 				}),
 			),
 			context: Type.Optional(

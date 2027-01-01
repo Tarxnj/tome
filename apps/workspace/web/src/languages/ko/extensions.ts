@@ -48,6 +48,10 @@ export default {
 	"Stop {item}": "{item} 중지",
 	"Review the plugin first.": "먼저 플러그인을 검토하세요.",
 	"Install from Git or npm": "Git 또는 npm에서 설치",
+	"tome asks before downloading a plugin from Git or npm.":
+		"Git이나 npm에서 플러그인을 다운로드하기 전에 tome이 승인을 요청합니다.",
+	"Required plugins": "필수 플러그인",
+	"Trust and install all": "모두 신뢰하고 설치",
 	"Review dependencies": "종속성 검토",
 	Lockfile: "잠금 파일",
 	"Skipped scripts": "건너뛴 스크립트",
@@ -75,6 +79,8 @@ export default {
 	"Read to the end before adding.": "추가하기 전에 끝까지 읽으세요.",
 	"Dismiss widget suggestion": "위젯 제안 닫기",
 	Dismiss: "닫기",
+	"It can archive or restore other private chats in this profile and project. Deleting an archived chat needs your confirmation.":
+		"같은 프로필과 프로젝트의 다른 비공개 채팅을 보관하거나 복원할 수 있습니다. 보관된 채팅을 삭제하려면 확인이 필요합니다.",
 	"Work on this device": "이 기기에서 작업",
 	"Work on this device is allowed": "이 기기에서 작업 허용됨",
 	"Allow access": "접근 허용",

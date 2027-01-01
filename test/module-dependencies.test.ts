@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { API } from "typescript/unstable/sync";
+import { API } from "typescript/sync";
 import { expect, test } from "vitest";
 import { importedPackage, moduleDependencies, workspaceRuntimeViolation } from "../scripts/module-dependencies.ts";
 
@@ -33,7 +33,7 @@ test("package checks separate erased imports from modules a workflow actually lo
 				"const choose = (path: string) => import(path);",
 			].join("\n"),
 		);
-		const project = api.updateSnapshot({ openProjects: [config] }).getProject(config);
+		const project = api.createSnapshot({ openProjects: [config] }).getConfiguredProject(config);
 		const source = project?.program.getSourceFile(file);
 		if (!source) throw new Error("TypeScript did not load the test module");
 		const graph = moduleDependencies(source);

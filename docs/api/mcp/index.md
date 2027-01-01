@@ -4,7 +4,7 @@
 
 Source: [`packages/mcp/src/index.ts`](../../../packages/mcp/src/index.ts).
 
-56 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
+59 named exports. Runtime marks a JavaScript value. Type marks a type declaration or a type-only binding.
 
 | Export | Availability | Kind | Declaration |
 | --- | --- | --- | --- |
@@ -35,6 +35,8 @@ Source: [`packages/mcp/src/index.ts`](../../../packages/mcp/src/index.ts).
 | [`McpManagedServerStatus`](../declarations/mcp/server-manager.md#symbol-mcpmanagedserverstatus) | type | type | `McpManagedServerStatus` |
 | [`McpManager`](../declarations/mcp/server-manager.md#symbol-mcpmanager) | runtime, type | class | `McpManager` |
 | [`McpManagerOptions`](../declarations/mcp/server-manager.md#symbol-mcpmanageroptions) | type | type | `McpManagerOptions` |
+| [`McpOutputFile`](../declarations/mcp/tool-output.md#symbol-mcpoutputfile) | type | type | `McpOutputFile` |
+| [`McpOutputOptions`](../declarations/mcp/tool-output.md#symbol-mcpoutputoptions) | type | interface | `McpOutputOptions` |
 | [`McpPage`](../declarations/mcp/mcp-messages.md#symbol-mcppage) | type | type | `McpPage` |
 | [`McpPageOptions`](../declarations/mcp/mcp-messages.md#symbol-mcppageoptions) | type | type | `McpPageOptions` |
 | [`McpProgress`](../declarations/mcp/progress.md#symbol-mcpprogress) | type | type | `McpProgress` |
@@ -57,6 +59,7 @@ Source: [`packages/mcp/src/index.ts`](../../../packages/mcp/src/index.ts).
 | [`StreamMcpTransportOptions`](../declarations/mcp/stream.md#symbol-streammcptransportoptions) | type | type | `StreamMcpTransportOptions` |
 | [`createInMemoryMcpPair`](../declarations/mcp/transports.md#symbol-createinmemorymcppair) | runtime | function | `createInMemoryMcpPair` |
 | [`createMcpExtension`](../declarations/mcp/mcp-extension.md#symbol-createmcpextension) | runtime | function | `createMcpExtension` |
+| [`createMcpOutput`](../declarations/mcp/tool-output.md#symbol-createmcpoutput) | runtime | function | `createMcpOutput` |
 | [`discoverMcpAuthorization`](../declarations/mcp/authorization.md#symbol-discovermcpauthorization) | runtime | function | `discoverMcpAuthorization` |
 | [`isTransportMessage`](../declarations/mcp/mcp-messages.md#symbol-istransportmessage) | runtime | function | `isTransportMessage` |
 | [`mcpAuthorizationChallenge`](../declarations/mcp/authorization.md#symbol-mcpauthorizationchallenge-1) | runtime | function | `mcpAuthorizationChallenge` |

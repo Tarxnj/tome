@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { createModels, createProvider, fauxProvider } from "../src/index.ts";
+import { createModels, createProvider, fauxProvider, InMemoryModelsStore } from "../src/index.ts";
 
 const auth = { apiKey: { name: "Fixture", resolve: async () => ({ auth: {} }) } };
 
@@ -78,6 +78,61 @@ test("metadata is immutable and a catalog refresh cannot change the configured r
 	expect((await models.refresh({ allowNetwork: true })).errors.size).toBe(0);
 	expect(provider.getModels().map((model) => model.id)).toContain("new");
 	expect(provider.getMetadata?.()).toBe(metadata);
+});
+
+test("publishes the suggested chat model with its refreshed catalog and restores both offline", async () => {
+	const store = new InMemoryModelsStore();
+	const fixture = fauxProvider({ provider: "team" });
+	const initial = fixture.getModel();
+	const option = { ...initial, id: "project" };
+	let preferred: string | null = option.id;
+	const open = () => {
+		const provider = createProvider({
+			id: "team",
+			models: [initial],
+			auth,
+			api: fixture.provider,
+			fetchModels: async () => ({ models: [option], recommendedModel: preferred }),
+		});
+		const models = createModels({ modelsStore: store });
+		models.setProvider(provider);
+		return { models, read: () => provider.getMetadata?.() };
+	};
+	const { models, read } = open();
+	const previous = read();
+	expect((await models.refresh({ allowNetwork: true })).errors.size).toBe(0);
+	expect(read()?.recommendedModel).toBe(option.id);
+	expect(previous?.recommendedModel).toBe(initial.id);
+	expect(Object.isFrozen(read())).toBe(true);
+	const offline = open();
+	await offline.models.refresh({ allowNetwork: false });
+	expect(offline.read()).toEqual(read());
+	expect(offline.models.getModel("team", option.id)).toEqual(option);
+	preferred = "missing";
+	await models.refresh({ allowNetwork: true });
+	expect(read()?.recommendedModel).toBe(initial.id);
+	preferred = null;
+	await models.refresh({ allowNetwork: true });
+	expect(read()?.recommendedModel).toBeNull();
+});
+
+test("a rejected publication cannot replace the current recommendation", async () => {
+	const fixture = fauxProvider({ provider: "race" });
+	const initial = fixture.getModel();
+	const store = new InMemoryModelsStore();
+	const provider = createProvider({
+		id: "race",
+		models: [initial],
+		auth,
+		api: fixture.provider,
+		fetchModels: async () => ({ models: [{ ...initial, id: "new" }], recommendedModel: "new" }),
+	});
+	const models = createModels({ modelsStore: store });
+	models.setProvider(provider);
+	vi.spyOn(store, "write").mockRejectedValueOnce(new Error("Full"));
+	expect((await models.refresh({ allowNetwork: true })).errors.get("race")?.message).toBe("Full");
+	expect(provider.getMetadata?.()?.recommendedModel).toBe(initial.id);
+	expect(models.getModel("race", "new")).toBeUndefined();
 });
 
 test("bundled provider operations cover every shipped model without a refresh", async () => {

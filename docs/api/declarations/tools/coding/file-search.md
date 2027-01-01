@@ -44,7 +44,7 @@ Referenced declarations: [`ls`](file-search.md#symbol-ls).
 
 Kind: function.
 
-[Source declaration](../../../../../packages/tools/src/coding/file-search.ts#L254).
+[Source declaration](../../../../../packages/tools/src/coding/file-search.ts#L331).
 
 ```ts
 export declare function createFindTool(options?: FileToolOptions): import("@tome/agent").ToolRegistration<Type.TObject<{
@@ -60,7 +60,7 @@ Referenced declarations: [`FileToolOptions`](tool-paths.md#symbol-filetooloption
 
 Kind: function.
 
-[Source declaration](../../../../../packages/tools/src/coding/file-search.ts#L234).
+[Source declaration](../../../../../packages/tools/src/coding/file-search.ts#L311).
 
 ```ts
 export declare function createGrepTool(options?: FileToolOptions): import("@tome/agent").ToolRegistration<Type.TObject<{
@@ -80,7 +80,7 @@ Referenced declarations: [`FileToolOptions`](tool-paths.md#symbol-filetooloption
 
 Kind: function.
 
-[Source declaration](../../../../../packages/tools/src/coding/file-search.ts#L265).
+[Source declaration](../../../../../packages/tools/src/coding/file-search.ts#L342).
 
 ```ts
 export declare function createLsTool(options?: FileToolOptions): import("@tome/agent").ToolRegistration<Type.TObject<{

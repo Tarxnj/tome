@@ -44,13 +44,34 @@ export type DocumentKeyPage = Pick<DocumentIdentity, "scope" | "name"> & {
 };
 /** A scalar field of a stored JSON value. */
 export type DocumentScalar = null | boolean | number | string;
+type DocumentOrder = { readonly field: string; readonly direction: "asc" | "desc" };
 /** A keyset page with optional key and field intersections. A missing sort field orders as null. */
 export type DocumentSelection = Pick<DocumentIdentity, "scope" | "name"> & {
 	readonly limit: number;
 	readonly keys?: readonly string[];
-	readonly filters: readonly { readonly field: string; readonly values: readonly DocumentScalar[] }[];
-	readonly order?: { readonly field: string; readonly direction: "asc" | "desc" };
-	readonly after?: { readonly key: string; readonly value?: DocumentScalar };
+	readonly filters: readonly {
+		readonly field: string;
+		/** An omitted operation matches any of the given scalar values. */
+		readonly op?:
+			| "notIn"
+			| "lt"
+			| "lte"
+			| "gt"
+			| "gte"
+			| "isNull"
+			| "isNotNull"
+			| "contains"
+			| "startsWith"
+			| "endsWith";
+		readonly values: readonly DocumentScalar[];
+	}[];
+	readonly order?: DocumentOrder;
+	readonly thenBy?: readonly DocumentOrder[];
+	readonly after?: {
+		readonly key: string;
+		readonly value?: DocumentScalar;
+		readonly thenValues?: readonly DocumentScalar[];
+	};
 };
 /** Storage operations for reading an individual snapshot or scanning a collection. */
 export interface DocumentReader {
@@ -61,6 +82,8 @@ export interface DocumentReader {
 	scan(query?: DocumentQuery): Promise<readonly StoredDocument[]>;
 	/** Return up to limit current, non-retired records strictly after the given key. */
 	scanPage?(page: DocumentKeyPage): Promise<readonly StoredDocument[]>;
+	/** Version 2 adds named filter operations and multiple sort fields. Omit to receive only equality and membership requests. */
+	readonly selectionVersion?: 2;
 	/** Return the exact selection or undefined to request a portable query. Never return partial matches. */
 	selectPage?(page: DocumentSelection): Promise<readonly StoredDocument[] | undefined>;
 }

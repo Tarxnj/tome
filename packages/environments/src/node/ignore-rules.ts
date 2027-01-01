@@ -1,8 +1,6 @@
 import { lstat, readFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import ignore from "ignore";
-
-export type IgnoreRule = { base: string; matcher: ReturnType<typeof ignore> };
+import type { FileIgnoreRules } from "../file-ignore.ts";
 
 async function metadata(path: string) {
 	try {
@@ -36,10 +34,10 @@ async function workTree(path: string) {
 	}
 }
 
-export async function workTreeRules(root: string) {
+export async function workTreeRules(root: string, initial: FileIgnoreRules) {
 	const git = await workTree(root);
 	if (!git) return;
-	let rules = await loadIgnoreRules([], git.exclude, "");
+	let rules = await loadIgnoreRules(initial, git.exclude, "");
 	let prefix = "";
 	for (const name of relative(git.root, root).split(sep).filter(Boolean)) {
 		rules = await loadIgnoreRules(rules, join(git.root, prefix, ".gitignore"), prefix);
@@ -48,26 +46,14 @@ export async function workTreeRules(root: string) {
 	return { rules, prefix };
 }
 
-export async function loadIgnoreRules(
-	rules: readonly IgnoreRule[],
-	file: string,
-	base: string,
-): Promise<readonly IgnoreRule[]> {
+export async function loadIgnoreRules(rules: FileIgnoreRules, file: string, base: string): Promise<FileIgnoreRules> {
 	try {
 		if (!(await lstat(file)).isFile()) return rules;
 		const content = await readFile(file, "utf8");
-		return [{ base, matcher: ignore().add(content) }, ...rules];
+		return rules.extend(content, base);
 	} catch (error) {
 		if (error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ENOTDIR"))
 			return rules;
 		throw error;
 	}
-}
-
-export function isIgnored(rules: readonly IgnoreRule[], path: string, directory: boolean) {
-	for (const rule of rules) {
-		const match = rule.matcher.test(path.slice(rule.base.length) + (directory ? "/" : ""));
-		if (match.ignored || match.unignored) return match.ignored;
-	}
-	return false;
 }

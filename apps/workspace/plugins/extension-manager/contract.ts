@@ -1,5 +1,5 @@
 import { type Static, Type } from "typebox";
-import { PluginPackageTarget, PluginPackageReview } from "@tome/kit/plugins";
+import { PluginPackageSource, PluginPackageTarget, PluginPackageReview } from "@tome/kit/plugins";
 import { readSchema } from "@tome/kit/schema";
 import { ModuleAction, ModuleRevision, ModuleRequest, ModuleFailure } from "@tome/kit/protocol";
 
@@ -97,12 +97,24 @@ const lastChange = Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }
 export const PluginInstallRequest = Type.Union([
 	Type.Object({ action: Type.Literal("stage"), source: PluginPackageTarget }, { additionalProperties: false }),
 	Type.Object(
-		{ action: Type.Literal("install"), stage, revision: ModuleRevision, lastChange },
+		{
+			action: Type.Literal("install"),
+			stage,
+			revision: ModuleRevision,
+			lastChange,
+			group: Type.Optional(ModuleRevision),
+		},
 		{ additionalProperties: false },
 	),
 	Type.Object({ action: Type.Literal("discard"), stage }, { additionalProperties: false }),
 ]);
-export const StagedPlugin = Type.Object({ review: PluginPackageReview, code: Type.String(), lastChange });
+const reviewedPlugin = { review: PluginPackageReview, code: Type.String() };
+export const StagedPlugin = Type.Object({
+	...reviewedPlugin,
+	lastChange,
+	group: Type.Optional(ModuleRevision),
+	required: Type.Optional(Type.Array(Type.Object(reviewedPlugin))),
+});
 export type StagedPlugin = Static<typeof StagedPlugin>;
 
 export const HostModuleSchema = Type.Object({
@@ -160,7 +172,7 @@ export function hostModuleLabel({ id, name }: HostModule, offers: readonly HostM
 	return `${name} · ${other.some((item) => item.id.startsWith(prefix)) ? id : prefix}`;
 }
 
-export const managementTools = ["inspect_tome", "manage_plugin"] as const;
+export const managementTools = ["inspect_tome", "manage_plugin", "manage_archive"] as const;
 export function isManagementTool(name: string) {
 	return managementTools.some((tool) => tool === name);
 }
@@ -168,7 +180,7 @@ export function isManagementTool(name: string) {
 export const PluginRequestSchema = Type.Object(
 	{
 		action: Type.Enum(["validate", "create", "install", "update", "enable", "disable", "rollback", "remove"]),
-		plugin: Type.String({ minLength: 1, maxLength: 128 }),
+		plugin: Type.Union([Type.String({ minLength: 1, maxLength: 128 }), PluginPackageSource]),
 		source: Type.Optional(Type.String({ minLength: 1, maxLength: 65536 })),
 	},
 	{ additionalProperties: false },
@@ -184,6 +196,7 @@ export type DeviceWorkDecision = Static<typeof DeviceWorkDecisionSchema>;
 const change = {
 	id: Type.String(),
 	plugin: Type.String(),
+	required: Type.Optional(Type.Array(Type.Object({ name: Type.String(), version: Type.String() }))),
 	action: ModuleAction,
 	revision: Type.Optional(ModuleRevision),
 };

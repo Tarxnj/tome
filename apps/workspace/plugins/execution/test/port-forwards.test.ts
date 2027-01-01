@@ -1,5 +1,5 @@
 import { SshMachine } from "@tome/environments/node";
-import { forwardForPreview } from "../server/routes.js";
+import { portForwards } from "../server/port-forwards.js";
 import { createServer } from "node:net";
 import { once } from "node:events";
 import { afterEach, expect, it, vi } from "vitest";
@@ -60,10 +60,10 @@ it("allows a failed forward to be retried and releases the preview mapping on cl
 		} = await open();
 		expect(status).toBe(201);
 		expect(listen).toHaveBeenCalledTimes(2);
-		expect(forwardForPreview(server.db, port)).toMatchObject({ machine: "studio", remote: 5173, name: "Web" });
+		expect(portForwards(server.db)?.get(port)).toMatchObject({ machine: "studio", remote: 5173, name: "Web" });
 		expect((await api("/api/machines", { method: "PUT" })).status).toBe(404);
 		expect((await api(`/api/machines?port=${port}`, { method: "DELETE" })).status).toBe(200);
-		expect(forwardForPreview(server.db, port)).toBeUndefined();
+		expect(portForwards(server.db)?.get(port)).toBeUndefined();
 	} finally {
 		listen.mockRestore();
 	}

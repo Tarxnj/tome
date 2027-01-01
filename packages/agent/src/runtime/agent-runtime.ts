@@ -26,7 +26,7 @@ import type {
 import type { AgentBlueprint } from "../extensions/agent-definitions.ts";
 import type { SubagentHandle, SubagentRecord, SubagentSpec } from "../subagents/subagent-lifecycle.ts";
 import type { TaskGraphNode, TaskGraphOptions, TaskGraphSnapshot } from "../subagents/task-graph.ts";
-import type { ConversationStore, SubmissionStateStore } from "../store/conversation-store.ts";
+import type { StateReadOptions, ConversationStore, SubmissionStateStore } from "../store/conversation-store.ts";
 import type { LiveStreamSink } from "../stream/index.ts";
 import type {
 	ActiveRunRecord,
@@ -188,7 +188,7 @@ export interface Conversation<Tool extends ToolRegistration = ToolRegistration> 
 	usage(context?: Context): Promise<UsageState>;
 	getState<T extends JsonValue = JsonValue>(
 		namespace: string,
-		options?: { readonly atEntryId?: EntryId },
+		options?: StateReadOptions,
 		context?: Context,
 	): Promise<T | undefined>;
 	putState<T extends JsonValue = JsonValue>(
@@ -197,7 +197,7 @@ export interface Conversation<Tool extends ToolRegistration = ToolRegistration> 
 		options?: { readonly forkPolicy?: ForkStatePolicy },
 		context?: Context,
 	): Promise<void>;
-	readState<T>(state: StateDefinition<T>, options?: { readonly atEntryId?: EntryId }, context?: Context): Promise<T>;
+	readState<T>(state: StateDefinition<T>, options?: StateReadOptions, context?: Context): Promise<T>;
 	writeState<T>(state: StateDefinition<T>, value: T, context?: Context): Promise<void>;
 	updateState<T>(state: StateDefinition<T>, updater: (current: T) => T, context?: Context): Promise<T>;
 	/** Use `abort({ runId })` to stop only that run. A string is a reason for stopping the current run. */

@@ -29,6 +29,7 @@ export const CreateProfileSchema = Type.Object(
 );
 export type CreateProfileInput = Static<typeof CreateProfileSchema>;
 
+export const InstructionFilesSchema = Type.Enum(["off", "root", "workspace", "parents"]);
 export const AgentSchema = Type.Object({
 	kind: Type.Enum(["profile", "project"]),
 	profileId: Type.Optional(Type.String()),
@@ -41,6 +42,7 @@ export const AgentSchema = Type.Object({
 	title: Type.String(),
 	roleDescription: Type.String(),
 	instructions: Type.String(),
+	instructionFiles: Type.Optional(InstructionFilesSchema),
 	avatarSeed: Type.String(),
 	provider: Type.Union([Type.String(), Type.Null()]),
 	modelId: Type.Union([Type.String(), Type.Null()]),
@@ -59,6 +61,26 @@ export const AgentSchema = Type.Object({
 	updatedAt: Type.String(),
 });
 export type Agent = Static<typeof AgentSchema>;
+
+export function hasInstructionParent(
+	project: Agent,
+	parent: Agent | undefined,
+	folder = project.workspaceDir,
+): parent is Agent {
+	if (
+		project.kind !== "project" ||
+		project.projectMachine ||
+		parent?.kind !== "project" ||
+		parent.projectMachine ||
+		project.defaults?.parentId !== parent.id ||
+		!parent.workspaceDir ||
+		folder === parent.workspaceDir
+	)
+		return false;
+	const root = parent.workspaceDir;
+	const separator = root.startsWith("/") ? "/" : "\\";
+	return folder.startsWith(root.endsWith(separator) ? root : root + separator);
+}
 
 export const AgentMemorySchema = Type.Object(
 	{
@@ -93,6 +115,7 @@ export const UpdateAgentSchema = Type.Object({
 	title: Type.Optional(Type.String({ trim: true, maxLength: 160 })),
 	roleDescription: Type.Optional(Type.String({ trim: true, maxLength: 500 })),
 	instructions: Type.Optional(Type.String({ maxLength: 12_000 })),
+	instructionFiles: Type.Optional(InstructionFilesSchema),
 	avatarSeed: Type.Optional(Type.String({ trim: true, maxLength: 80 })),
 	provider: Type.Optional(Type.Union([Type.String({ trim: true }), Type.Null()])),
 	modelId: Type.Optional(Type.Union([Type.String({ trim: true }), Type.Null()])),

@@ -39,10 +39,16 @@ export interface LocaleMatch<T extends string = string> {
 	readonly direction: TextDirection;
 }
 
+export interface LocaleOptions {
+	/** When no script matches, try an unqualified language catalog before the next preference. */
+	readonly allowBaseLanguage?: boolean;
+}
+
 /** Match language and maximized script. The first supported catalog is the explicit fallback. */
 export function matchLocale<const T extends string>(
 	supported: readonly [T, ...T[]],
 	requested: readonly string[],
+	options?: LocaleOptions,
 ): LocaleMatch<T> {
 	const available = supported.map((language) => ({ language, tag: new Intl.Locale(language) }));
 	for (const raw of requested) {
@@ -64,6 +70,11 @@ export function matchLocale<const T extends string>(
 		}
 		const found = compatible[0];
 		if (found) return { language: found.language, locale: tag.toString(), direction: textDirection(raw) };
+		if (options?.allowBaseLanguage) {
+			const base = available.find((item) => item.tag.baseName === tag.language);
+			if (base)
+				return { language: base.language, locale: base.tag.baseName, direction: textDirection(base.language) };
+		}
 	}
 	return {
 		language: supported[0],

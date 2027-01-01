@@ -154,6 +154,39 @@ it("does not consult a source when its tool, approval or private-chat grant is m
 	await blocked();
 });
 
+it.each(["list", "read", "recheck"])(
+	"reports a slow context %s without admitting a request or blaming access",
+	async (phase) => {
+		const { choices, send, list, read, runtime, chat, faux } = await fixture();
+		const selected = expectPresent((await choices())[1]);
+		const clock = new AbortController();
+		const timeout = AbortSignal.timeout.bind(AbortSignal);
+		const deadlines = vi
+			.spyOn(AbortSignal, "timeout")
+			.mockImplementation((ms) => (ms === 5_000 ? clock.signal : timeout(ms)));
+		function expire(): never {
+			clock.abort(new DOMException("Private provider details", "TimeoutError"));
+			throw clock.signal.reason;
+		}
+		try {
+			if (phase === "read") read.mockImplementationOnce(expire);
+			else {
+				if (phase === "recheck") list.mockReturnValueOnce([card]);
+				list.mockImplementationOnce(expire);
+			}
+			const response = await send(selected);
+			expect(response.status).toBe(504);
+			expect(await response.json()).toEqual({
+				error: "Attaching context timed out. Try again or remove the attachment.",
+			});
+			expect((await runtime.getChannelDetail(chat.id))?.messages).toHaveLength(0);
+			expect(faux.state.callCount).toBe(0);
+		} finally {
+			deadlines.mockRestore();
+		}
+	},
+);
+
 it("rejects a changed grant during expansion without admitting the model request", async () => {
 	const { choices, send, chat, runtime, agentId, db, read } = await fixture();
 	const selected = expectPresent((await choices())[1]);

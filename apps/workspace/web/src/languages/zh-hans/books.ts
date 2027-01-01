@@ -76,6 +76,8 @@ export default {
 		view: "检查任务",
 		possibleLoop: "可能陷入循环",
 		sameCheckpoint: "第 {first} 至第 {last} 步保存了相同的检查点。任务仍在运行。",
+		inspectSteps: "查看已保存的步骤",
+		earlierSteps: "更早的步骤",
 		totalSteps: "已保存的步骤",
 		created: "已启动",
 		lease: "租约到期时间",

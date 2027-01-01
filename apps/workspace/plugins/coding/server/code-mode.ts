@@ -40,6 +40,8 @@ export function codeMode(db: Pick<TomeDb, "getSettings">): Extension {
 			"send_file",
 			"create_document",
 			"edit_document",
+			"create_board",
+			"edit_board",
 			"generate_image",
 			"classify",
 			"propose_appearance",

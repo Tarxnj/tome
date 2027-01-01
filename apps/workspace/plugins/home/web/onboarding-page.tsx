@@ -3,12 +3,12 @@ import type { ModelCatalogue, ProviderCatalogEntry } from "@tome/shared";
 import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { TomeMark } from "@/components/tome-mark";
 import { Button } from "@/components/ui/primitives";
 import { api } from "@/lib/workspace-api";
 import { useWorkspaceScope } from "../../agents/web/workspace-scope";
-import { beginGuide } from "./session-guide";
+import { beginGuide, resumeGuide, savedGuide } from "./session-guide";
 import { ProvidersView } from "../../providers/web/providers-page";
 
 export function OnboardingPage({
@@ -27,6 +27,13 @@ export function OnboardingPage({
 	const [saving, setSaving] = useState(false);
 	const { id } = useWorkspaceScope();
 	const [guided, setGuided] = useState(false);
+	const checkpoint = useQuery({
+		queryKey: ["session-guide", id],
+		queryFn: () => savedGuide(id),
+		enabled: !catalogue.needsSetup,
+		retry: false,
+		gcTime: 0,
+	});
 	const [failed, setFailed] = useState(false);
 	const heading = useRef<HTMLHeadingElement>(null);
 	const search = useRef<HTMLInputElement>(null);
@@ -65,7 +72,7 @@ export function OnboardingPage({
 						<h1 ref={heading} tabIndex={-1} className="text-xl font-semibold tracking-tight sm:text-2xl">
 							{t("Welcome to tome")}
 						</h1>
-						<p className="order-last w-full text-sm text-muted-foreground">
+						<p className="w-full text-sm text-muted-foreground sm:order-last">
 							{catalogue.needsSetup && catalogue.connections.some((c) => c.ready && c.specialists)
 								? t("Your specialist tools are connected. Choose a chat model to start.")
 								: t("Choose a service or local model. You can switch anytime.")}
@@ -76,18 +83,22 @@ export function OnboardingPage({
 							</p>
 						)}
 						{!catalogue.needsSetup ? (
-							<div className="flex flex-wrap gap-2">
-								<Button className="max-sm:h-11" disabled={saving} onClick={() => void complete(guided)}>
-									<span>{guided ? t("Start guided session") : t("Start chatting")}</span>
+							<div className="flex flex-wrap gap-2 max-sm:mt-2">
+								<Button className="max-sm:h-11" disabled={saving} onClick={() => void complete()}>
+									<span>{t("Start chatting")}</span>
 									<HugeiconsIcon icon={ArrowRight01Icon} className="rtl:-scale-x-100" size={15} />
 								</Button>
 								<Button
 									className="max-sm:h-11"
 									variant="outline"
-									disabled={saving}
-									onClick={() => void complete(!guided)}
+									disabled={saving || checkpoint.isLoading}
+									onClick={() => {
+										if (!checkpoint.data) return void complete(true);
+										resumeGuide(id, checkpoint.data);
+										onFinish();
+									}}
 								>
-									{guided ? t("Start chatting") : t("Start guided session")}
+									{checkpoint.data ? t("Resume guide") : t("Start guided session")}
 								</Button>
 							</div>
 						) : (

@@ -34,7 +34,7 @@ import {
 	checkPendingDependencies,
 	checkPendingWithoutTimings,
 } from "../../plugins/workspace/test/pending-work.browser.mjs";
-import { checkRevisionReviews } from "../../plugins/git/test/reviews.browser.mjs";
+import { checkLargeReview, checkRevisionReviews } from "../../plugins/git/test/reviews.browser.mjs";
 import { checkWorkspaceControls } from "../../plugins/workspace/test/workspace-controls.browser.mjs";
 import { checkDiscord } from "../../plugins/discord/test/discord.browser.mjs";
 import { checkReports } from "../../plugins/reports/test/reports.browser.mjs";
@@ -91,8 +91,9 @@ import { checkAppConnections } from "../../plugins/connections/test/app-connecti
 import { checkMcpSignIn } from "../../plugins/connections/test/mcp-sign-in.browser.mjs";
 import { chromiumOptions, collectPage, visitPage, createTomeServer, webDistDir } from "./browser-host.mjs";
 
-import { checkPackageInstall } from "../../plugins/extension-manager/test/packages.browser.mjs";
+import { checkChatInstall, checkPackageInstall } from "../../plugins/extension-manager/test/packages.browser.mjs";
 export const settingsChecks = [
+	checkChatInstall,
 	checkPackageInstall,
 	checkCompaction,
 	checkRetryProgress,
@@ -114,6 +115,7 @@ export const settingsChecks = [
 	checkWorkspaceViews,
 	checkWorkspaceParts,
 	checkPanelParts,
+	checkLargeReview,
 	checkRevisionReviews,
 	checkAccessParts,
 	checkChatParts,

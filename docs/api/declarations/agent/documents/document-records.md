@@ -8,7 +8,7 @@ Source: [`packages/agent/src/documents/document-records.ts`](../../../../../pack
 
 Kind: type.
 
-[Source declaration](../../../../../packages/agent/src/documents/document-records.ts#L83).
+[Source declaration](../../../../../packages/agent/src/documents/document-records.ts#L84).
 
 ```ts
 type Policy = Pick<DocumentBody, "history" | "forkPolicy">;
@@ -20,7 +20,7 @@ Referenced declarations: [`DocumentBody`](document-contracts.md#symbol-documentb
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/documents/document-records.ts#L49).
+[Source declaration](../../../../../packages/agent/src/documents/document-records.ts#L50).
 
 ```ts
 export declare function captureDocumentPage({ scope, name, limit, after }: DocumentKeyPage): DocumentKeyPage;
@@ -32,7 +32,7 @@ Referenced declarations: [`DocumentKeyPage`](document-contracts.md#symbol-docume
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/documents/document-records.ts#L94).
+[Source declaration](../../../../../packages/agent/src/documents/document-records.ts#L95).
 
 ```ts
 export declare function checkedBody(body: Omit<DocumentBody, keyof Policy> & {
@@ -47,7 +47,7 @@ Referenced declarations: [`DocumentBody`](document-contracts.md#symbol-documentb
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/documents/document-records.ts#L66).
+[Source declaration](../../../../../packages/agent/src/documents/document-records.ts#L67).
 
 ```ts
 export declare function checkedSequence(sequence: number | undefined): void;
@@ -57,7 +57,7 @@ export declare function checkedSequence(sequence: number | undefined): void;
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/documents/document-records.ts#L42).
+[Source declaration](../../../../../packages/agent/src/documents/document-records.ts#L43).
 
 ```ts
 export declare function documentKey(identity: DocumentIdentity): string;
@@ -81,7 +81,7 @@ Referenced declarations: [`DocumentReader`](document-contracts.md#symbol-documen
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/documents/document-records.ts#L23).
+[Source declaration](../../../../../packages/agent/src/documents/document-records.ts#L24).
 
 ```ts
 export declare function documentScopeId(scope: DocumentScope): string;
@@ -93,7 +93,7 @@ Referenced declarations: [`DocumentScope`](document-contracts.md#symbol-document
 
 Kind: function.
 
-[Source declaration](../../../../../packages/agent/src/documents/document-records.ts#L56).
+[Source declaration](../../../../../packages/agent/src/documents/document-records.ts#L57).
 
 ```ts
 export declare function matchesDocument(record: StoredDocument, query: DocumentQuery): boolean;

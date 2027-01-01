@@ -235,6 +235,7 @@ function relocate(db: DatabaseSync, previous: string, target: string, projects?:
 		"tome_app_invitation_tokens",
 		"tome_app_roles",
 		"tome_app_sharing_audit",
+		"tome_app_session_guides",
 		"tome_app_workspace_owners",
 		"tome_app_owner_epoch",
 	]) {

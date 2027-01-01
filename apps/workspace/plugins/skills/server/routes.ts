@@ -1,3 +1,6 @@
+import type { ExecutionEnv } from "@tome/environments";
+import type { Agent } from "@tome/shared";
+import { requireMachineAccess } from "../../execution/server/machine-work.js";
 import type { AppExtension } from "../../../src/extensions/app-registry.js";
 import { safeDecodeParam, HttpError, sendJson, readJsonBody, parseSchema } from "@tome/kit/http";
 import { conversationId } from "@tome/agent";
@@ -14,7 +17,32 @@ export const skillsApp: AppExtension = {
 		const changed = () => events.emit({ type: "skills.updated" });
 		const filesEnabled = !options.disabledExtensions?.includes("files");
 		return {
-			async handle({ req, res, method, url }) {
+			async handle(request) {
+				const { req, res, method, url } = request;
+				async function readProject<T>(
+					agent: Agent,
+					channel: string | null,
+					read: (env?: ExecutionEnv) => Promise<T[]>,
+				) {
+					const machine = agent.projectMachine;
+					if (!machine) return read();
+					if (
+						!agent.enabledTools.includes("read") ||
+						!db.ssh.root(machine) ||
+						options.disabledExtensions?.includes("machines") ||
+						options.disabledApps?.includes("execution")
+					)
+						return [];
+					const check = () => requireMachineAccess(db, agent.id, machine, "read", request);
+					await check();
+					const remote = await runtime.remoteWorkspace(agent, channel ?? "");
+					if (!remote) return [];
+					const result = await read(remote.env);
+					await check();
+					return result;
+				}
+				const reviewed = (agent: Agent, slug?: string) =>
+					readProject(agent, null, (env) => reviewSkills(db, agent, env, slug));
 				const path = url.pathname;
 				const templates = /^\/api\/skills\/templates\/([^/]+)$/.exec(path);
 				if (method === "GET" && templates) {
@@ -42,7 +70,14 @@ export const skillsApp: AppExtension = {
 					if (agent?.kind === "project" && !channelId)
 						agent = bindProfile(agent, await db.getAgent(profileId ?? DEFAULT_AGENT_ID));
 					if (!agent || agent.hidden || agent.paused) throw new HttpError(404, "Workspace unavailable.");
-					sendJson(res, 200, readable ? await listPromptTemplates(db, agent, channelId) : []);
+					const project = agent;
+					sendJson(
+						res,
+						200,
+						readable
+							? await readProject(project, channelId, (env) => listPromptTemplates(db, project, channelId, env))
+							: [],
+					);
 					return true;
 				}
 				if (method === "GET" && path === "/api/skills") {
@@ -67,14 +102,14 @@ export const skillsApp: AppExtension = {
 				if (project && (method === "GET" || method === "PUT")) {
 					const agent = await db.getAgent(safeDecodeParam(project[1]));
 					if (!agent || agent.hidden) throw new HttpError(404, "Project unavailable.");
-					if (method === "GET") sendJson(res, 200, filesEnabled ? await reviewSkills(db, agent) : []);
+					if (method === "GET") sendJson(res, 200, filesEnabled ? await reviewed(agent) : []);
 					else {
 						const choice = parseSchema(ProjectSkillChoice, await readJsonBody(req, 512));
 						if (choice.enabled) {
 							if (!filesEnabled) throw new HttpError(403, "Project skills require file access.");
 							if (await db.skills.get(choice.slug))
 								throw new HttpError(409, "A saved skill already uses this name.");
-							const file = (await reviewSkills(db, agent)).find((s) => s.slug === choice.slug);
+							const [file] = await reviewed(agent, choice.slug);
 							if (file?.revision !== choice.revision)
 								throw new HttpError(409, "The skill changed. Refresh and review it again.");
 							await db.sqlite.run(

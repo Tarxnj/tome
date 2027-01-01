@@ -131,6 +131,7 @@ ORDER BY seq DESC`,
 			if (selected) return decode(selected);
 			return current && current.sequence <= atSequence ? current : undefined;
 		},
+		selectionVersion: 2,
 		async selectPage(request) {
 			const query = selectionQuery(p, request);
 			if (!query) return undefined;

@@ -145,6 +145,14 @@ it("returns portable paths for a Windows workspace regardless of the server plat
 	for (const path of ["C:/other/file.txt", "D:/file.txt", "src/file.txt:alias", "src./file.txt"])
 		expect((await request("file", path)).status).toBe(400);
 
+	mkdirSync(join(dataDir, ".agents", "skills", "weekly"), { recursive: true });
+	writeFileSync(
+		join(dataDir, ".agents", "skills", "weekly", "SKILL.md"),
+		"---\r\nname: weekly\r\ndescription: Weekly summary\r\n---\r\nReview tasks.",
+	);
+	expect((await api(`/api/skills/project/${project.id}`)).data).toMatchObject([
+		{ slug: "weekly", instructions: "Review tasks." },
+	]);
 	writeFileSync(join(dataDir, "src", "AGENTS.md"), "Nested project rule");
 	let context = "";
 	faux.setResponses([

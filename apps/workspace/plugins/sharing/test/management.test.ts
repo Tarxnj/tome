@@ -195,11 +195,7 @@ it("caps only one inherited discussion, never creates access and preserves block
 	const guest = await join(link);
 	const path = `/in/${second.id}`;
 	const owner = (method: string, body: unknown) =>
-		fetch(`${app.host.url}/api/channels/${second.id}/sharing/management/access/${guest.id}`, {
-			method,
-			body: JSON.stringify(body),
-			headers: { "x-tome-token": app.host.token, "content-type": "application/json" },
-		});
+		app.ownerIn(second.id, `${originPath}/access/${guest.id}`, method, body);
 	const change = { kind: "limit", readOnly: true };
 	const response = await owner("POST", change);
 	expect(response.status).toBe(200);
@@ -468,6 +464,47 @@ it("limits delegated group roles and new invitations when the owner caps the adm
 	expect((await assign(readers, "viewer", conversation, "group", admin.manage)).ok).toBe(true);
 	expect((await admin.manage("/invitations", "POST", { name: "Guest 2", role: "collaborator" })).status).toBe(403);
 	expect((await join(link)).status).toBe(401);
+});
+
+it("manages workspace and project links across chats without revealing private chat links or elevated groups", async () => {
+	const { app, create, join, get, assign, owner, revoke } = await setup();
+	const second = await app.host.runtime.createChannel({ agentId: "agent-tome" });
+	const other: Request = (path = "", method, body) => app.ownerIn(second.id, originPath + path, method, body);
+	const admin = await join(await create("Ari"));
+	const teamAccess = (links: boolean) =>
+		owner("/roles", "PUT", {
+			target: team,
+			subject: { kind: "member", id: admin.id },
+			role: "admin",
+			delegation: { groups: false, links },
+		});
+	expect((await teamAccess(true)).ok).toBe(true);
+	const local = await create("Local", {}, other);
+	const wide = await create("Wide", { target: team, maxUses: 4 }, other);
+	const project = await create("Project", { target: { scope: "project" } }, other);
+	const group = await (await other("/groups", "POST", { name: "Managers", target: team, members: [] })).json();
+	const elevated = await create("Restricted", { target: team, group: group.id }, other);
+	expect((await assign(group.id, "admin", team, "group", other)).ok).toBe(true);
+	const member = await join(wide, "River");
+	expect(
+		(await get()).invitations
+			.filter((i) => i.otherChat)
+			.map((i) => i.name)
+			.sort(),
+	).toEqual(["Project", "Restricted", "Wide"]);
+	expect((await get(admin.manage)).invitations.map((i) => i.name)).toEqual(["Wide"]);
+	expect((await revoke(local.id)).status).toBe(404);
+	expect((await revoke(project.id, true, admin.manage)).ok).toBe(false);
+	expect((await revoke(elevated.id, true, admin.manage)).ok).toBe(false);
+	expect((await revoke(wide.id, false, admin.manage)).ok).toBe(true);
+	expect((await join(wide, "New person")).status).toBe(401);
+	expect((await member.guest()).ok).toBe(true);
+	expect((await teamAccess(false)).ok).toBe(true);
+	expect((await revoke(wide.id, true, admin.manage)).ok).toBe(false);
+	expect((await revoke(wide.id)).ok).toBe(true);
+	expect((await member.guest()).status).toBe(401);
+	expect((await join(local)).status).toBe(200);
+	expect((await join(project)).status).toBe(200);
 });
 
 it("delegates ordinary link withdrawal separately and leaves elevated links and other scopes to the owner", async () => {
@@ -769,14 +806,7 @@ it("covers future discussions in a reusable link's scope until its last place ex
 	const project = await db.createProject({ name: "Unrelated" });
 	const other = await runtime.createChannel({ agentId: project.id });
 	const later = await runtime.createChannel({ agentId: app.chat.agentId });
-	const available = async (id: string) =>
-		(
-			await (
-				await fetch(`${app.host.url}/api/channels/${id}/device-work`, {
-					headers: { "x-tome-token": app.host.token },
-				})
-			).json()
-		).available;
+	const available = async (id: string) => (await (await app.ownerIn(id, "/device-work")).json()).available;
 	expect(await available(other.id)).toBe(true);
 	expect(await available(later.id)).toBe(false);
 	await db.sqlite.run("UPDATE tome_app_invitation_tokens SET expires=0 WHERE id=?", link.id);

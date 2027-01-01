@@ -5,6 +5,53 @@ import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@tome/kit/contex
 import { expect, it } from "vitest";
 import { getOrThrow } from "../src/execution-env.ts";
 import { NodeExecutionEnv } from "../src/node/index.ts";
+import { FileIgnoreRules } from "@tome/environments";
+
+it("keeps folder overrides local to their own filter and descendants", () => {
+	const root = new FileIgnoreRules().extend("*.log\ncache/");
+	const child = root.extend("!keep.log\n/dist/", "src");
+	expect(child.ignores("src/keep.log")).toBe(false);
+	expect(child.ignores("src2/keep.log")).toBe(true);
+	expect(root.ignores("src/keep.log")).toBe(true);
+	expect(child.ignores("src/dist", true)).toBe(true);
+	expect(child.ignores("src/sub/dist", true)).toBe(false);
+	expect(child.ignores("src/cache", true)).toBe(true);
+	expect(child.ignores("src/cache")).toBe(false);
+});
+
+it("scopes a folded folder prefix to the matching subtree", () => {
+	const rules = new FileIgnoreRules({ caseSensitive: false }).extend("*.html", "Site");
+	expect(rules.ignores("SITE/README.HTML")).toBe(true);
+	expect(rules.ignores("sites/readme.html")).toBe(false);
+	expect(new FileIgnoreRules().extend("*.html").ignores("README.HTML")).toBe(false);
+});
+
+it.each([true, false])("uses path case policy %s for Git listing and completion", async (caseSensitivePaths) => {
+	const root = await mkdtemp(join(tmpdir(), "tome-path-case-"));
+	const env = new NodeExecutionEnv({ cwd: root, caseSensitivePaths });
+	try {
+		await mkdir(join(root, ".git"));
+		await writeFile(join(root, ".git", "HEAD"), "ref: refs/heads/main\n");
+		await writeFile(join(root, ".gitignore"), "*.HTML\n");
+		await mkdir(join(root, "src"));
+		await writeFile(join(root, "src", ".gitignore"), "!keep.html\n");
+		for (const file of ["index.html", "skip.HTML", "keep.html"]) await writeFile(join(root, "src", file), "page");
+		const paths = caseSensitivePaths ? ["src/index.html", "src/keep.html"] : ["src/keep.html"];
+		const listing = getOrThrow(await env.listFiles("src", { hidden: false }, context));
+		expect(listing.entries.map((x) => x.path)).toEqual(paths.map((x) => x.slice(4)));
+		const search = getOrThrow(await env.openFileSearch(".", {}, context));
+		try {
+			const results = async () => getOrThrow(await search.query("html", undefined, context));
+			await expect.poll(async () => (await results()).complete).toBe(true);
+			expect((await results()).matches.map((match) => match.path).sort()).toEqual(paths);
+		} finally {
+			await search.close(context);
+		}
+	} finally {
+		await env.cleanup();
+		await rm(root, { recursive: true, force: true });
+	}
+});
 
 it("completes paths with ignore rules, deferred directories and match offsets", async () => {
 	const root = await mkdtemp(join(tmpdir(), "tome-search-"));

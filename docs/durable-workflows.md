@@ -30,6 +30,7 @@ import { defineCheckpointTask } from "@tome/core/engine";
 type Progress = { phase: "prepare" } | { phase: "review"; draft: string };
 const task = defineCheckpointTask<{ title: string }, Progress, string>({
 	name: "review-draft",
+	onNoProgress: "fail",
 	initial: () => ({ phase: "prepare" }),
 	phases: {
 		async prepare({ input }) {
@@ -87,6 +88,8 @@ When you change the behavior of a task, give it a new `version`. Register both v
 An external action can happen twice if the process dies after the service accepts the action and before the engine records the result. Build the service's idempotency key from `activity.runId` and `activity.stepKey` in the phase handler, or check the previous outcome before retrying. See [activities, tools and replay](runtime-contract.md#activities-tools-and-replay).
 
 ## Check for a possible loop
+
+For tasks that must advance on each step, set `onNoProgress: "fail"` on the task definition. If the handler returns `running` with unchanged state and no progress declaration, the run fails with `CHECKPOINT_STALLED` and the zero-based step number. Reordering object keys makes no difference. Waiting for a timer, signal or child is allowed. A saved failure survives a restart. The default, `"continue"`, lets the handler repeat.
 
 If a running task seems stuck, inspect one run’s saved steps on a trusted host. The SQLite and PostgreSQL engines expose `getRunHistory()`. The history can contain private inputs and results. Only send the warning’s step numbers to an inspector.
 

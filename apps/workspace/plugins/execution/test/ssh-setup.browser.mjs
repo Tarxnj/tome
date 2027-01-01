@@ -8,6 +8,12 @@ export async function checkSshSetup({ page, server, dataDir }) {
 	const button = (name) => page.getByRole("button", { name, exact: true });
 	const label = (name) => page.getByLabel(name, { exact: true });
 	try {
+		const owner = await fetch(`${server.url}/api/device-owners`, {
+			method: "POST",
+			headers: { "x-tome-token": server.token },
+			body: JSON.stringify({ name: "Jo", trusted: true, workspace: "shared" }),
+		});
+		assert.equal(owner.status, 201);
 		await visitPage(page, `${server.url}/settings/devices`);
 		await button("Add SSH machine").click();
 		await label("Host or IP address").fill("dev.example");
@@ -57,6 +63,29 @@ export async function checkSshSetup({ page, server, dataDir }) {
 			.check();
 		await machine.getByRole("button", { name: "Save agent access", exact: true }).click();
 		await machine.getByText("Agent access · All enabled").waitFor();
+		const members = async () => {
+			await machine.getByText("Files and terminal", { exact: true }).click();
+			await machine.getByText(/^Browse files ·/).click();
+		};
+		await members();
+		const limit = machine
+			.getByRole("group", { name: "Browse files", exact: true })
+			.getByRole("checkbox", { name: "Limit by person or device", exact: true });
+		await limit.check();
+		const jo = machine.getByRole("checkbox", { name: "Jo", exact: true });
+		await jo.check();
+		await jo.uncheck();
+		await limit.uncheck();
+		await jo.waitFor({ state: "hidden" });
+		await limit.check();
+		assert.equal(await jo.isChecked(), false);
+		await jo.check();
+		await button("Save SSH access").click();
+		await jo.waitFor({ state: "hidden" });
+		await visitPage(page);
+		await members();
+		assert.ok(await jo.isChecked());
+		assert.ok(await machine.evaluate((item) => item.scrollWidth <= item.clientWidth));
 		await visitPage(page);
 		await page.getByText("SSH connection", { exact: true }).click();
 		await button("Test connection").click();

@@ -98,8 +98,6 @@ export default {
 	"Test connection": "接続をテスト",
 	"Forget machine": "マシンの登録を解除",
 	"Workspace owners": "ワークスペースの所有者",
-	"Owners keep separate chats, settings and AI sign-ins. They can run commands as your computer account. Invite guests from a chat for limited access.":
-		"所有者ごとにチャット、設定、AI のログイン情報が分かれます。所有者はこのコンピューターであなたのアカウントとしてコマンドを実行できます。制限付きアクセスにはチャットからゲストを招待してください。",
 	"Copy sign-in address": "ログインアドレスをコピー",
 	"Enable private phone access first. Owners sign in at the same address.":
 		"先にスマートフォンのプライベートアクセスを有効にしてください。所有者は同じアドレスからログインします。",
@@ -112,8 +110,6 @@ export default {
 	"Pause access": "アクセスを一時停止",
 	"No signed-in devices.": "ログイン中のデバイスはありません。",
 	"Sign out device": "デバイスをログアウト",
-	"Replace the key to sign out every device and prevent reuse. Pausing also stops this workspace and keeps its data.":
-		"鍵を交換すると全デバイスがログアウトし、元の鍵は再利用できません。一時停止するとこのワークスペースも停止し、データは保持されます。",
 	"Save this key now. It will only appear once.": "今すぐ鍵を保存してください。表示されるのは一度だけです。",
 	"Copy owner key": "所有者キーをコピー",
 	"Send the key privately. Open the address in a separate browser profile and choose Sign in with an owner key.":
@@ -124,6 +120,16 @@ export default {
 	"The previous key and all existing sign-ins will stop working.":
 		"以前の鍵と既存のすべてのログインが無効になります。",
 	"Trust and issue key": "信頼してキーを発行",
+	"Owner workspace": "所有者のワークスペース",
+	"Separate workspace": "個別のワークスペース",
+	"This workspace": "このワークスペース",
+	"Owners can run commands as your computer account. Invite guests from a chat for limited access.":
+		"所有者はこのコンピューターのアカウントでコマンドを実行できます。アクセスを制限する場合はチャットからゲストを招待してください。",
+	"This person can read all chats, use connected accounts, approve actions and edit your files.":
+		"この人はすべてのチャットを読み、接続済みのアカウントを使用し、操作を承認し、ファイルを編集できます。",
+	"Share workspace and issue key": "ワークスペースを共有してキーを発行",
+	"Replacing the key or pausing access signs this person out on every device.":
+		"キーの再発行またはアクセスの一時停止で、この人はすべての端末からサインアウトされます。",
 	"Owner name": "所有者名",
 	"Add owner": "所有者を追加",
 	"The phone service could not start. Check your connection and browser permissions.":
@@ -152,6 +158,7 @@ export default {
 	"Auto · Least busy computer": "自動 · 最も空いているマシン",
 	"Browse and reply": "閲覧と返信",
 	"Browse chats": "チャットを閲覧",
+	"Cancel pairing": "ペアリングをキャンセル",
 	"Cancel code": "コードを取り消す",
 	"Check again": "もう一度確認",
 	"Check connection": "接続を確認",
@@ -167,7 +174,7 @@ export default {
 	"Choose a linked computer": "リンク済みのコンピューターを選択",
 	"Choose Share → Invite people in a chat. Stopping guest links removes temporary guests and closes their links.":
 		"チャットで「共有 → ユーザーを招待」を選びます。ゲストリンクを停止すると一時ゲストが削除され、リンクは無効になります。",
-	"Code accepted": "コードを受理しました",
+	"Waiting for device": "端末を待機中",
 	"Code expired": "コードの有効期限切れ",
 	"Commands run over SSH. This machine has no configured folder for file tools.":
 		"コマンドは SSH 経由で実行されます。このマシンではファイルツールのフォルダーが未設定です。",
@@ -212,6 +219,12 @@ export default {
 	"Gateway ·": "ゲートウェイ ·",
 	"Get a new code": "新しいコードを取得",
 	"Get a notification when an agent needs your approval.": "エージェントに承認が必要なときに通知を受け取ります。",
+	"Use a one-time link": "使い切りのリンクを使用",
+	"Open only on your own device. Anyone with this link can use your chats, files and tools. It replaces any unused code or link and expires in ten minutes.":
+		"自分の端末でのみ開いてください。このリンクを持つ人はチャット、ファイル、ツールを利用できます。未使用のコードやリンクは無効になり、新しいリンクは10分で期限切れになります。",
+	"Cancel link": "リンクを取り消す",
+	"Link expired": "リンクの有効期限が切れました",
+	"New device link": "新しい端末用リンク",
 	"Get pairing code": "ペアリングコードを取得",
 	Guests: "ゲスト",
 	"Guests need access to your Tailscale address. Pausing keeps existing invitations for later.":
@@ -368,6 +381,13 @@ export default {
 	"Unable to reach the gateway.": "ゲートウェイに接続できません。",
 	"Unpair this device": "このデバイスのペアリングを解除",
 	"Up to date": "最新",
+	"Messages: {count}": "メッセージ数：{count}",
+	"Staged: {file}": "ステージ済み：{file}",
+	"Unstaged: {file}": "未ステージ：{file}",
+	"New file: {file}": "新規ファイル：{file}",
+	"The destination uses its own credentials, model and permissions.":
+		"転送先では、転送先の認証情報、モデル、権限が使われます。",
+	"Chat to move": "移動するチャット",
 	"Upload: {file} ({bytes} bytes)": "アップロード: {file}（{bytes} バイト）",
 	"Use Terminal instead": "代わりにターミナルを使う",
 	"Use this host’s chats and files": "このホストのチャットとファイルを使う",

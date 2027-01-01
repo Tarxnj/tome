@@ -30,7 +30,7 @@ async function checkAddedComment(comment) {
 	assert.ok(ratio >= 4.5, `Expected readable comment text on an added line, got ${ratio}:1`);
 }
 
-export async function checkRevisionReviews({ page, server, faux }) {
+async function openReviewProject(page, server) {
 	const project = await server.db.createProject({ name: "Review studio", projectMachine: "" });
 	const cwd = project.workspaceDir;
 	const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -49,21 +49,153 @@ export async function checkRevisionReviews({ page, server, faux }) {
 	git("update-index", "--chmod=+x", "other.txt");
 	git("commit", "-m", "Second");
 	const head = git("rev-parse", "HEAD");
+	git("update-ref", "refs/remotes/origin/main", base);
 	const chat = await server.runtime.createChannel({ agentId: project.id, approvalMode: "auto_approve" });
 	await visitPage(page, `${server.url}/channel/${chat.id}`);
 	async function open() {
-		await page.getByRole("button", { name: "Git actions", exact: true }).click();
+		const sidebar = page.getByRole("button", { name: "Thread sidebar", exact: true });
+		await sidebar.waitFor();
+		const git = page.getByRole("button", { name: "Git actions", exact: true });
+		if (await git.isVisible()) await git.click();
+		else if ((await sidebar.getAttribute("aria-expanded")) !== "true") await sidebar.click();
 		await page.getByTitle("Open repository changes").click();
 	}
 	await open();
 	const dialog = page.getByRole("dialog", { name: "Git changes", exact: true });
 	const button = (name) => dialog.getByRole("button", { name, exact: true });
 	await dialog.getByText("Working tree clean", { exact: true }).waitFor();
+	return { project, cwd, git, chat, base, head, open, dialog, button };
+}
+
+export async function checkLargeReview({ page, server }) {
+	const { cwd, git, dialog, button } = await openReviewProject(page, server);
+	const files = Array.from({ length: 29 }, (_, i) => `print-${String(i + 1).padStart(2, "0")}.txt`);
+	await Promise.all(files.map((file) => writeFile(join(cwd, file), `Review ${file}\n`)));
+	await button("Refresh").click();
+	await dialog.getByText("Unstaged · 29").waitFor();
+	const rows = dialog.getByRole("button", { name: /^\? print-/ });
+	assert.equal(await rows.count(), 8);
+	await button("Next page").click();
+	await button("Next page").press("Enter");
+	await button("Next page").press("Enter");
+	await dialog.getByText("Page 4 / 4").waitFor();
+	assert.equal(await rows.count(), 5);
+	await button("Previous page").click();
+	const find = dialog.getByRole("searchbox", { name: "Search files" });
+	await find.fill("nothing");
+	await dialog.getByText("No matching files").waitFor();
+	await find.fill("PRINT-29");
+	await button("? print-29.txt").click();
+	await dialog.getByRole("region", { name: "File changes for print-29.txt" }).waitFor();
+	await button("Stage").click();
+	await dialog.getByText("Staged · 1").waitFor();
+	assert.equal(git("diff", "--cached", "--name-only"), "print-29.txt");
+	git("add", ".");
+	git("commit", "-m", "Print pages");
+	await button("Refresh").click();
+	await dialog.getByText("Working tree clean", { exact: true }).waitFor();
+	await dialog.getByText("Compare revisions", { exact: true }).click();
+	await dialog.getByLabel("Base revision", { exact: true }).fill("HEAD~1");
+	await button("Compare").click();
+	await dialog.getByText("Compared files · 29").waitFor();
+	await find.fill("print-27");
+	await button("A print-27.txt").press("Enter");
+	await dialog
+		.getByRole("region", { name: "File changes for print-27.txt" })
+		.getByText("Review print-27.txt")
+		.waitFor();
+	assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+}
+
+export async function checkRevisionReviews({ page, server, faux }) {
+	const { project, cwd, git, chat, base, head, open, dialog, button } = await openReviewProject(page, server);
+	await dialog.getByText("Recent commits", { exact: true }).click();
+	const pickRange = dialog.getByRole("checkbox", { name: "Select range" });
+	await page.route(
+		"**/git?*history=branch*",
+		(route) => route.fulfill({ status: 409, json: { error: "Moved branch" } }),
+		{ times: 1 },
+	);
+	await pickRange.check();
+	await dialog.getByRole("alert").filter({ hasText: "Moved branch" }).waitFor();
+	await pickRange.uncheck();
+	await pickRange.check();
+	await button("Since origin/main").waitFor();
+	await dialog.getByRole("checkbox", { name: "Include earlier commits" }).check();
+	const start = dialog.getByRole("button", { name: /First$/ });
+	const end = dialog.getByRole("button", { name: /Second$/ });
+	await start.click();
+	await end.click();
+	assert.equal(await start.getAttribute("aria-pressed"), "true");
+	assert.equal(await end.getAttribute("aria-pressed"), "true");
+	await button("Compare range").click();
+	await dialog.getByText("Compared files · 2", { exact: true }).waitFor();
+	assert.equal(await dialog.getByLabel("Head revision", { exact: true }).inputValue(), head);
+	assert.match(await dialog.getByLabel("Base revision", { exact: true }).inputValue(), /^[a-f0-9]{40,64}$/);
+	await dialog
+		.getByRole("region", { name: "File changes for notes.txt" })
+		.getByText("kept", { exact: true })
+		.waitFor();
+	const finish = Promise.withResolvers();
+	const replies = "**/reviews?*base=*";
+	await page.route(
+		replies,
+		async (route) => {
+			const response = await route.fetch();
+			await finish.promise;
+			await route.fulfill({ response });
+		},
+		{ times: 1 },
+	);
+	const launched = page.waitForRequest(replies);
+	await button("Compare").click();
+	await launched;
+	const delayedReview = page.waitForResponse(replies);
+	try {
+		await button("Clear comparison").click();
+	} finally {
+		finish.resolve();
+	}
+	await delayedReview;
+	await page.waitForLoadState("networkidle");
+	assert.equal(
+		await dialog.getByText("Compare revisions", { exact: true }).evaluate((el) => el.parentElement.open),
+		false,
+		"A delayed response reopened a cleared comparison",
+	);
+	await writeFile(join(cwd, "notes.txt"), "uncommitted\nkept\n");
+	await button("Refresh").click();
+	await dialog
+		.getByRole("button", { name: /^M notes\.txt$/ })
+		.first()
+		.waitFor();
+	await dialog.getByText("Recent commits", { exact: true }).click();
+	await button("Working tree").click();
+	await end.click();
+	assert.equal(await button("Working tree").getAttribute("aria-pressed"), "true");
+	await button("Since origin/main").click();
+	await dialog
+		.getByRole("region", { name: "File changes for notes.txt" })
+		.getByText("uncommitted", { exact: true })
+		.waitFor();
+	assert.equal(await dialog.getByLabel("Base revision", { exact: true }).inputValue(), base);
+	await button("Clear comparison").click();
 	await dialog.getByText("Compare revisions", { exact: true }).click();
 	await dialog.getByLabel("Base revision", { exact: true }).fill("--help");
 	await button("Compare").click();
 	await dialog.getByRole("alert").filter({ hasText: "Choose a commit or branch revision." }).waitFor();
 	await dialog.getByLabel("Base revision", { exact: true }).fill("HEAD~1");
+	const includeWorktree = dialog.getByRole("checkbox", { name: "Compare with working tree" });
+	await includeWorktree.check();
+	await writeFile(join(cwd, "notes.txt"), "draft\nkept\n");
+	await button("Compare").click();
+	const firstFile = dialog.getByRole("region", { name: "File changes for notes.txt", exact: true });
+	await firstFile.getByText("draft", { exact: true }).waitFor();
+	await writeFile(join(cwd, "notes.txt"), "latest\nkept\n");
+	await button("Refresh review").click();
+	await firstFile.getByText("latest", { exact: true }).waitFor();
+	await writeFile(join(cwd, "notes.txt"), "after\nkept\n");
+	await includeWorktree.uncheck();
 	await dialog.getByLabel("Head revision", { exact: true }).fill("main");
 	await button("Compare").click();
 	await dialog.getByText(`${base.slice(0, 8)} → ${head.slice(0, 8)}`, { exact: true }).waitFor();
@@ -199,6 +331,7 @@ export async function checkRevisionReviews({ page, server, faux }) {
 	);
 	assert.equal(git("status", "--porcelain"), "");
 	assert.equal(git("rev-parse", "HEAD"), head);
+	if ((page.viewportSize()?.width ?? 0) < 768) await page.setViewportSize({ width: 1280, height: 844 });
 	await button("Expand diff").click();
 	const expanded = page.getByRole("dialog", { name: "notes.txt", exact: true });
 	await expanded.getByRole("button", { name: "Split", exact: true }).click();
@@ -370,11 +503,20 @@ export async function checkRevisionReviews({ page, server, faux }) {
 	await button("Refresh review").press("Enter");
 	const move = button("Move thread");
 	await dialog.getByText("Suggested location").waitFor();
+	const earlier = dialog.getByRole("button", { name: /Earlier comment.*Check the retry limit/ });
+	await earlier.waitFor();
+	await earlier.press("Enter");
+	await first.waitFor();
+	assert.ok(await first.evaluate((node) => node === document.activeElement));
+	await button("Close previous review").click();
+	await button(/^\? renamed\.ts$/).click();
+	await earlier.waitFor();
 	await checkAddedComment(dialog.locator("code span").filter({ hasText: "// Retry policy" }).first());
 	assert.equal(await dialog.getByRole("article").count(), 0);
 	await move.press("Enter");
 	const moved = dialog.getByRole("article", { name: "Thread on new lines 3–4" });
 	await moved.getByText("Check the retry limit.").waitFor();
+	await earlier.waitFor({ state: "hidden" });
 	assert.ok(await moved.evaluate((node) => node === document.activeElement));
 	await moved.getByText("Original patch").click();
 	const original = moved.getByRole("region", { name: "File changes for renamed.ts" });

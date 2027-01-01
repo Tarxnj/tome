@@ -32,8 +32,8 @@
 		"build": "tsc -p tsconfig.json"
 	},
 	"dependencies": {
-		"typebox": "1.4.9",
-		"ws": "8.23.2"
+		"typebox": "1.4.13",
+		"ws": "8.23.4"
 	},
 	"engines": {
 		"node": ">=22.19.0 <26 || >=26.15.1"

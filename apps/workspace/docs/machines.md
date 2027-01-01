@@ -116,7 +116,11 @@ Under an SSH target with a project folder, open **Files and terminal**. These pe
 | **Edit files**   | Save an existing text file with **Browse files** enabled                | Off     |
 | **Terminal**     | Open an interactive shell or use an otherwise authorized named terminal | On      |
 
-Expand a setting. Choose **All projects** or clear it and allow specific projects under **by project**. A block also covers linked children. Select **Administrators only** to exclude ordinary paired devices. Select **Save SSH access**. An administrator can change these settings again.
+Expand a setting. Choose **All projects** or clear it and allow specific projects under **by project**. A block also covers linked children. Select **Administrators only** to exclude ordinary paired devices. Select **Save SSH access**.
+
+To limit an operation further, select **Limit by person or device** on the host. Choose a shared workspace owner to include all their signed-in devices, or an individually paired device for one pairing. With no selections, only this computer is eligible. The project and administrator rules still apply. To let one person edit files, select that person for both **Browse files** and **Edit files**. A disconnected pairing needs a new selection if you pair it again. With any of these lists in use, only the host can save machine permissions.
+
+These controls govern direct SSH operations. Shared workspace owners are trusted users who can also direct agents. Check **Agent access** separately before sharing a machine.
 
 For example, to let a paired device edit one project, allow browsing and editing there. Turn off uploads, terminal access and **Agent access**. Check the project rules for each setting. Enabling agent work can still let an agent run commands and edit files with its tools. The SSH permissions leave other connections to the account unchanged.
 
@@ -129,6 +133,14 @@ Choose **Edit file** on a complete UTF-8 preview up to 256 KiB. Save with Ctrl+S
 When two previews start at the same revision, only the first save succeeds. A conflict leaves the other draft open. Copy that draft before you refresh. If the connection breaks during a save, reopen the file to check which version arrived before you retry. Shell commands and other tools can still change files independently.
 
 When you cancel an agent command or write in an SSH workspace, tome waits up to 1.5 seconds for the remote worker to reply. If the outcome is unknown, check the remote files or process before trying again.
+
+## Preview a remote app
+
+Run the development server on the SSH machine. In **Settings → Plugins → Remote machines**, select the machine, enter the port and choose **Forward port**. In a project on that machine, choose **Computer → Preview** and open the app. A new forward appears even when Preview is already open. Use **Remote machines** to rename or close it.
+
+To let an agent manage its own forwards, allow **Agent access** for that project. Enable **Run a remote command** and **Manage a private SSH forward** on both the profile and project. In a private project chat, ask “Forward port 5173 as Demo.” Check the machine and port before approving. Choose **Open Demo** in Preview. Afterward ask the same chat to close port 5173, or close it yourself in Settings.
+
+The local address listens on this computer only. Other programs on this computer can reach it. A forward gives no shell or guest access. The agent can list and close only the forwards it opened in this chat. Deleting the chat, removing permission, changing machine access or stopping the host closes those forwards. Closing Preview alone leaves the connection open.
 
 ## Join a remote terminal
 
@@ -166,7 +178,7 @@ Choose **Stop syncing** on either computer to stop exchanges. Confirm to remove 
 
 ## Move one conversation
 
-Select the destination in the map. Choose **Move a Git conversation here**, an idle local conversation and **Review transfer**. Check the branch, commit, chat text, uploads, total size and new files. Review the contents of any uploads before sending. The review lists their names and sizes. **Review all tracked files and branch history for secrets**, including deleted files in earlier commits. When ready, select **Move to** and the destination name.
+Select the destination in the map. Choose **Move a Git conversation here**, an idle local conversation and **Review transfer**. Check the branch, commit, message count, chat text, uploads and total size. Review the lists of staged, unstaged and new files. A file can appear twice if you made more edits after staging it. Review the contents of any uploads before sending. The review lists their names and sizes. **Review all tracked files and branch history for secrets**, including deleted files in earlier commits. When ready, select **Move to** and the destination name.
 
 A successful move preserves the current branch and its reachable commit history, staged and unstaged changes, and regular untracked files that Git does not ignore. The destination displays the transferred turns and their uploads. Its agent receives the same length of quoted context as a synced chat, with a notice when earlier text was omitted. You can still open the earlier messages and download the files. In the receiving conversation, connected image and classification tools can use the transferred images when the selected model supports image input. It uses its own settings, credentials and tools. The original files stay in place and the original chat stops accepting messages. Changes after transfer are independent.
 

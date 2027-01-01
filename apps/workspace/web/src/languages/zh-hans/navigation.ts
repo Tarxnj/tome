@@ -23,8 +23,8 @@ export default {
 	"Choose a trace": "选择追踪记录",
 	"Choose folder": "选择文件夹",
 	"Choose the layout, messages and message input for this device.": "为此设备选择布局、消息和消息输入框。",
-	"Choose where files, previews and tools open beside chat. On phones they fill the screen.":
-		"选择在对话旁打开文件、预览和工具的位置。在手机上会全屏显示。",
+	"Choose where files, previews and tools open. On phones they fill the screen.":
+		"选择文件、预览和工具的打开位置。在手机上，它们会占满整个屏幕。",
 	"Clear project filter for {name}": "清除 {name} 的项目筛选条件",
 	"Clear timings": "清除计时记录",
 	"Close {name} panel": "关闭 {name} 面板",
@@ -83,6 +83,8 @@ export default {
 	"Process ID": "进程 ID",
 	Uptime: "运行时间",
 	"Total CPU time": "CPU 总耗时",
+	"Allocated heap": "已分配的堆内存",
+	"External memory": "外部内存",
 	"JavaScript heap": "JavaScript 堆",
 	"Worker activity unavailable.": "无法获取工作进程活动。",
 	"Up to {count} workers can run at once.": "最多可同时运行 {count} 个工作进程。",
@@ -112,6 +114,12 @@ export default {
 	"Open plugins": "打开插件",
 	"Open terminal": "打开终端",
 	"Opening workspace…": "正在打开工作区…",
+	"Panel above chat": "面板位于聊天上方",
+	"Panel below chat": "面板位于聊天下方",
+	Above: "上方",
+	Below: "下方",
+	"Expand chat": "展开聊天",
+	"Restore panels": "恢复面板",
 	"Panel on left": "左侧面板",
 	"Panel on right": "右侧面板",
 	Panels: "面板",
@@ -148,8 +156,8 @@ export default {
 	Run: "运行",
 	"Save file": "保存文件",
 	"Save layout": "保存布局",
-	"Save this navigation, widget order, panel side and width on this device.":
-		"将导航、小组件顺序、面板位置和宽度保存在此设备上。",
+	"Save the navigation, widget order, panel position and size on this device.":
+		"在此设备上保存导航、微件顺序、面板位置和大小。",
 	"Save up to 1,000 step timings across all profiles for 24 hours on this host. Excludes messages and tool inputs. Turn off to erase timings.":
 		"在此主机上为所有配置档共保存最多 1,000 条步骤计时记录，保留 24 小时。不包含消息和工具输入。关闭后删除计时记录。",
 	"Saved layouts": "已保存的布局",

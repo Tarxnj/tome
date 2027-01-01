@@ -6,7 +6,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { WebSocket } from "ws";
 import type { SqliteDatabase, SqliteExecutor } from "@tome/kit/sqlite";
-import type { DeviceSettings, PairedDevice, PairingCode } from "@tome/shared";
+import type { DeviceSettings, PairedDevice, PairingPass } from "@tome/shared";
 import { HttpError, readRequestBody, readJsonBody, sendJson } from "@tome/kit/http";
 import { pairingPage } from "./pairing-page.js";
 import { PhoneNotifications, type SendPhonePush } from "./phone-notifications.js";
@@ -28,7 +28,8 @@ export interface PhoneOptions {
 export const deviceCookieName = "__Host-tome_app_device";
 export const deviceCookie = (token: string, seconds = year) =>
 	`${deviceCookieName}=${token}; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=${seconds}`;
-const pairing = (db: SqliteDatabase) => new PairingCodes(db, { table: "tome_app_pairing" });
+const pairing = (db: SqliteDatabase, link = false) =>
+	new PairingCodes(db, { table: "tome_app_pairing", lifetimeMs: (link ? 10 : 5) * 60_000 });
 const year = 365 * 86400;
 const confirmationMs = 5 * 60_000;
 const activeDevice = "expires > ? AND (pending_until IS NULL OR pending_until > ?)";
@@ -39,6 +40,15 @@ export async function deviceSettings(
 	tunnel?: DeviceSettings["tunnel"],
 ): Promise<DeviceSettings> {
 	const pending = await pairing(db).pending();
+	return {
+		origin,
+		...(tunnel ? { tunnel, relayConnected: tunnel.status === "connected" } : {}),
+		pairingExpiresAt: pending ? new Date(pending).toISOString() : null,
+		devices: await activeDevices(db),
+	};
+}
+
+export async function activeDevices(db: SqliteDatabase, owner?: string): Promise<PairedDevice[]> {
 	const now = Date.now();
 	const rows = await db.all<
 		Omit<PairedDevice, "notifications" | "pending" | "administration"> & {
@@ -47,22 +57,22 @@ export async function deviceSettings(
 			administration: number;
 		}
 	>(
-		`SELECT id,name,administration,created_at AS createdAt,subscription IS NOT NULL AS notifications, pending_until IS NOT NULL AS pending
-		FROM tome_app_devices WHERE ${activeDevice} ORDER BY created_at`,
+		`SELECT id,CASE WHEN owner_id IS NOT NULL AND ? IS NULL THEN
+			(SELECT name FROM tome_app_workspace_owners WHERE id=owner_id) || ' · ' || name ELSE name END AS name,
+			administration,created_at AS createdAt,subscription IS NOT NULL AS notifications, pending_until IS NOT NULL AS pending
+		FROM tome_app_devices WHERE ${activeDevice} AND (? IS NULL OR owner_id=?) ORDER BY created_at,rowid`,
+		owner ?? null,
 		now,
 		now,
+		owner ?? null,
+		owner ?? null,
 	);
-	return {
-		origin,
-		...(tunnel ? { tunnel, relayConnected: tunnel.status === "connected" } : {}),
-		pairingExpiresAt: pending ? new Date(pending).toISOString() : null,
-		devices: rows.map((row) => ({
-			...row,
-			notifications: Boolean(row.notifications),
-			administration: row.administration === 1,
-			pending: Boolean(row.pending),
-		})),
-	};
+	return rows.map((row) => ({
+		...row,
+		notifications: Boolean(row.notifications),
+		administration: row.administration === 1,
+		pending: Boolean(row.pending),
+	}));
 }
 
 export async function cancelPairing(db: SqliteDatabase, expiresAt: string | null): Promise<void> {
@@ -97,6 +107,26 @@ function disconnect(sockets: Map<string, Set<WebSocket>>, id: string) {
 	for (const ws of sockets.get(id) ?? []) ws.terminate();
 	sockets.delete(id);
 }
+async function addDevice(tx: SqliteExecutor, name: string, hash: string, owner?: string) {
+	const now = Date.now();
+	await tx.run(
+		"INSERT INTO tome_app_devices(id,name,session_hash,expires,created_at,pending_until,owner_id) VALUES (?,?,?,?,?,?,?)",
+		randomUUID(),
+		name,
+		hash,
+		now + year * 1000,
+		new Date(now).toISOString(),
+		now + confirmationMs,
+		owner ?? null,
+	);
+}
+
+export async function sharedOwnerCookie(tx: SqliteExecutor, owner: string, label: string) {
+	const token = randomBytes(32).toString("base64url");
+	await addDevice(tx, label, credentialHash(token), owner);
+	return deviceCookie(token);
+}
+
 export class PhoneAccess {
 	readonly #sockets: Map<string, Set<WebSocket>>;
 	readonly #objectAccess = new WeakMap<WebSocket, boolean>();
@@ -195,30 +225,18 @@ export class PhoneAccess {
 	async signInOwner(name: string) {
 		if (!this.account) throw new Error("No attached owner.");
 		const token = `${this.account.route}.${randomBytes(32).toString("base64url")}`;
-		await this.db.transaction((tx) => this.#addDevice(tx, name, credentialHash(token)));
+		await this.db.transaction((tx) => addDevice(tx, name, credentialHash(token)));
 		return deviceCookie(token);
 	}
 
-	async issueCode(): Promise<PairingCode> {
-		const { code, expires } = await pairing(this.db).issue();
-		return { code, expiresAt: new Date(expires).toISOString() };
+	async issuePass(link: boolean): Promise<PairingPass> {
+		const { code, expires } = await pairing(this.db, link).issue(link ? "token" : "digits");
+		const expiresAt = new Date(expires).toISOString();
+		return link ? { link: `${this.origin}/pair-device#${code}`, expiresAt } : { code, expiresAt };
 	}
 
 	async #pair(code: string, name: string): Promise<string | undefined> {
-		return pairing(this.db).redeem(code, (tx, hash) => this.#addDevice(tx, name, hash));
-	}
-
-	async #addDevice(tx: SqliteExecutor, name: string, hash: string) {
-		const now = Date.now();
-		await tx.run(
-			"INSERT INTO tome_app_devices(id,name,session_hash,expires,created_at,pending_until) VALUES (?,?,?,?,?,?)",
-			randomUUID(),
-			name,
-			hash,
-			now + year * 1000,
-			new Date(now).toISOString(),
-			now + confirmationMs,
-		);
+		return pairing(this.db).redeem(code, (tx, hash) => addDevice(tx, name, hash));
 	}
 
 	async revoke(id: string): Promise<void> {
@@ -295,11 +313,23 @@ export class PhoneAccess {
 				res.end();
 				return;
 			}
+			const link = form.get("token");
 			const code = form.get("code") ?? "";
 			const name = (form.get("name") ?? "").trim();
-			const token = name && name.length <= 60 && /^\d{8}$/.test(code) ? await this.#pair(code, name) : undefined;
+			const pass =
+				link === null
+					? /^\d{8}$/.test(code)
+						? code
+						: undefined
+					: offerLogin && !code && /^[\w-]{43}$/.test(link)
+						? link
+						: undefined;
+			const token =
+				pass && name && name.length <= 60 && !/[\p{Cc}\p{Cf}]/u.test(name)
+					? await this.#pair(pass, name)
+					: undefined;
 			if (!token) {
-				pairingPage(res, "retry", offerLogin);
+				pairingPage(res, link === null ? "retry" : "link-retry", offerLogin);
 				return;
 			}
 			res.writeHead(303, {
@@ -332,14 +362,14 @@ export class PhoneAccess {
 				res.writeHead(200, { "cache-control": "no-store", "x-tome-device": "paired" });
 				res.end();
 			} else if (req.method === "GET") {
-				const state = await this.db.get<{ subscribed: number }>(
-					"SELECT subscription IS NOT NULL AS subscribed FROM tome_app_devices WHERE id=?",
+				const state = await this.db.get<{ subscribed: number; owner: string | null }>(
+					"SELECT d.subscription IS NOT NULL AS subscribed,o.name AS owner FROM tome_app_devices d LEFT JOIN tome_app_workspace_owners o ON o.id=d.owner_id WHERE d.id=?",
 					id,
 				);
 				sendJson(res, 200, {
 					publicKey: this.notifications.publicKey,
 					subscribed: Boolean(state?.subscribed),
-					...(this.account && { owner: this.account.name }),
+					...((this.account || state?.owner) && { owner: this.account?.name ?? state?.owner }),
 				});
 			} else if (req.method === "DELETE") {
 				await this.revoke(id);

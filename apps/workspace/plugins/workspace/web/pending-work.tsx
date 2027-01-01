@@ -60,6 +60,7 @@ function TaskList({
 		>
 			{tasks.map((task) => {
 				const nextWait = task.nextWait;
+				const stepBefore = task.journal?.nextBefore;
 				const otherChildren = task.children.filter((id) => !task.dependencies.includes(id));
 				return (
 					<li key={task.id} className="min-w-0">
@@ -144,6 +145,50 @@ function TaskList({
 										</time>
 									</dd>
 								</dl>
+								{task.journal ? (
+									<>
+										<ol aria-label={text("totalSteps")} className="divide-y divide-border">
+											{task.journal.entries.map((entry) => (
+												<li
+													key={entry.id}
+													className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2 tabular-nums"
+												>
+													<span className="min-w-16 font-medium">{t(entry.activity)}</span>
+													<span className="font-mono text-muted-foreground">#{entry.id}</span>
+													<time dateTime={new Date(entry.at).toISOString()} className="ms-auto">
+														{clock.format(entry.at)}
+													</time>
+													<span
+														className={
+															entry.outcome === "error" ? "text-destructive" : "text-muted-foreground"
+														}
+													>
+														{entry.outcome === "error" ? t("Failed") : t("Saved")}
+													</span>
+												</li>
+											))}
+										</ol>
+										{stepBefore && (
+											<Button
+												variant="outline"
+												className="justify-self-start"
+												onClick={() => inspect({ focus: task.id, stepBefore })}
+											>
+												{text("earlierSteps")}
+											</Button>
+										)}
+									</>
+								) : (
+									task.steps > 0 && (
+										<Button
+											variant="outline"
+											className="justify-self-start"
+											onClick={() => inspect({ focus: task.id })}
+										>
+											{text("inspectSteps")}
+										</Button>
+									)
+								)}
 								{task.hasMoreLinks && (
 									<Button
 										variant="outline"

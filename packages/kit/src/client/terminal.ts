@@ -30,6 +30,7 @@ export {
 	TerminalDraft,
 	TerminalEditPending,
 	type TerminalRead,
+	type TerminalSource,
 	type TerminalDraftSnapshot,
 } from "./terminal-bindings.ts";
 

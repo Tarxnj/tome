@@ -1,7 +1,29 @@
-import { useLanguage } from "@/lib/language";
+import { useLanguage, useLabels } from "@/lib/language";
 import { useFollowLatest } from "@/lib/use-follow-latest";
-import type { DiscussionPost, DiscussionReader } from "@tome/shared";
+import type { DiscussionPost, DiscussionReader, GuestDiscussion } from "@tome/shared";
 import { useEffect, useRef, useState } from "react";
+
+export function SharedMessages({ messages }: Pick<GuestDiscussion, "messages">) {
+	const t = useLabels();
+
+	return (
+		<>
+			{messages?.map((message) => (
+				<p key={message.id} className="mt-3 whitespace-pre-wrap break-words">
+					<strong className="block mb-1 text-xs text-muted-foreground">
+						{message.guest
+							? `${message.guest.name} ${t(message.guest.delivery === "steer" ? "· Steer" : "· Follow-up")}`
+							: message.role === "user"
+								? t("Owner")
+								: "Agent"}
+					</strong>
+					{message.content}
+				</p>
+			))}
+			{!messages?.length && <p>{t("No messages yet.")}</p>}
+		</>
+	);
+}
 
 export type DiscussionDraft = { text: string; nonce?: string };
 type ReportReadPosition = (through: number, signal: AbortSignal) => Promise<DiscussionReader[]>;

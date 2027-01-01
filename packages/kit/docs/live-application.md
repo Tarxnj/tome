@@ -109,6 +109,8 @@ Keep `allow` as the gate for the whole object. Use `permissions.grants` to retur
 
 Protect an aggregate property separately with `permissions.view`. If you define a contract named `board`, check its rules with `satisfies ObjectRules<typeof board>` from `@tome/kit/objects`. TypeScript checks the declared names, rejects rules for missing member groups and accepts only optional properties under `view`. A hidden property must be optional with no default so validation cannot recreate it. A separate `fields` permission controls a direct field subscription. For dynamic grants, call the change callback supplied to `permissions.subscribe` as soon as rights change. The host revokes outstanding handles. A new lease uses the new grants. SQLite handlers can derive grants from the current transaction scope. [Permission tests](../test/objects-members.test.ts) exercise guest responses, event delivery and revocation.
 
+At each asynchronous permission check, the binding checks for cancellation or revocation again before starting a read, method or event subscription. Closing the binding stops delivery and releases its listeners. A handler that has already started should observe its signal and stop at a safe point. Cancellation cannot undo a committed write.
+
 Cancelling an open view stops an outstanding permission check. If the host already issued a handle and its reply is in transit, the host releases that handle without dropping unrelated views. When you release a field, query or event stream, the host cancels any pending permission check for that handle. A failed member check revokes that handle and reports the cause to `ObjectHost` through `onError`. Other readers keep their access. If the check for the whole object fails, all its handles on that connection close. A compatible service swap keeps the handles and cancels outstanding reads and calls. The previous service can still finish work that ignored cancellation. Its old response or error does not reach the view. Check the outcome before retrying a write.
 
 ### Send bytes and connect different versions
@@ -121,11 +123,19 @@ To accept an older client, pass `acceptObjectVersion(current, previous, adapter)
 
 When a replacement adapter rejects an existing key or maps it to a different identity, the host revokes those handles. Other clients continue with the replacement. The host reports a thrown mapping error through `onError`.
 
+HTTP clients created with `openHttpObject` send the contract version as `objectVersion` on reads and writes. The route resolves the current object key from the request and the authenticated caller. A registered adapter projects that authorized binding into the older representation. An old key in a URL must still resolve to a current key in your route. Cache entries for different representations are separate.
+
+Both `objectRoute` and `fetchObject` capture the adapters when you register the route. They reject duplicate versions. Register a new route to change the projections. A request without a version gets the current contract. If existing clients predate version selection, set `defaultVersion` to a supported earlier version. A malformed or repeated parameter returns 400. An unknown version returns 409 before a write can run. Reopen with a supported client.
+
 ### Record contract changes
+
+Use `books.review(nextContract, mappings)` before calling `books.next(nextContract, mappings)`. Read `revision.changes` for the proposed change list and `required` for every missing conversion. A group such as `methods` identifies the old name that needs handling. The review leaves the published revisions intact. Incorrect renames still throw. A complete mapping must also return valid data when it runs.
 
 The host captures conversion functions when you register an adapter. A history records its conversions when you call `next`. Editing the original mapping later leaves connected clients on their registered version. Install a replacement service to switch the mappings for those clients.
 
-Use `objectHistory` from `@tome/kit/objects` to publish a sequence of compatible releases. Start with the oldest contract you still support. For an additive release, call `objectHistory(first).next(second)`. An older client sees only its declared properties and operations.
+Use `objectHistory` from `@tome/kit/objects` to publish a sequence of compatible releases. Start with the oldest contract you still support. For an additive release with ordinary object fields, call `objectHistory(first).next(second)`. An older client sees only its declared properties and operations.
+
+An older view may have a rule that checks the entire object. For example, with `minProperties: 1` a newer view can satisfy the minimum using only a new field. Dropping it would leave the older client with an invalid empty object. If the older view uses object-wide validation and its fields or schema change, supply a `view` conversion that preserves the rule. An unchanged view and ordinary additional-property restrictions need no conversion.
 
 When a name changes, put the old name on the left and the current name on the right. This example assumes the second release renamed a view property, a method and an event. The service implements the second release.
 
@@ -176,6 +186,8 @@ If you cancel an open while access is being checked, the client returns any hand
 
 Pass `{ signal }` as the third argument to `view.call` to cancel an HTTP or object request. A live resource accepts the signal directly in `change(input, signal)`. If the write has already finished, cancellation ends your wait while other subscribers can still receive the refreshed view. A released or revoked object drops any result still waiting for that refresh.
 
+A method call normally requires a ready view. To let the user act while the first authorized read loads, create a mounted view with `client.view(chapter, id, { waitWhileOpening: true })`. The client copies the input and waits on the current connection. Pass `{ signal: AbortSignal.timeout(5000) }` to the call to bound the wait. A denial, cancellation, replacement connection or final unsubscribe rejects the pending call. An unmounted view or a disconnected client rejects immediately.
+
 On reconnect the client discards the old view and reads it again. It never retries a method. A server may have committed a write before the connection failed. Look up the request ID before you retry. A transport fallback must authenticate the same user and enforce the same access policy. A refused object does not trigger the fallback.
 
 ## Replace a plugin
@@ -204,4 +216,30 @@ If a worker stops while waiting for SQLite, an unclaimed job stays queued. For a
 
 A worker renews its lease while it runs. An expired lease prevents the old worker from publishing a result. Call `recover()` or claim another job to mark expired jobs as `interrupted`. Inspect `get(id)` or `list()` and reconcile external effects before you call `retry(id)`. Consumed input stays consumed. A retry starts a new attempt. A cancelled job cannot restart.
 
-The application owns the retry decision. If an external service supports idempotency keys, use a stable key for each external action. A database commit cannot make a request to a separate service atomic.
+**Review is the default.** Set `onInterrupt` on `openJobs` to change how the next recovery or claim handles interrupted jobs of that version. Give workers in the same queue the same policy.
+
+| Choice               | After interruption                                                                                                                                          |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `"review"`           | Preserve progress and wait for a decision.                                                                                                                  |
+| `"cancel"`           | Cancel the job and discard unread input.                                                                                                                    |
+| `{ maxAttempts: 3 }` | Allow up to three attempts including the original. Each retry clears progress and keeps unread input. An interruption on the last attempt waits for review. |
+
+A recovery sweep uses one timestamp for the batch. Cancellation and removal of unread input commit together. If the job stays interrupted, its unread input stays available for review.
+
+Before you allow a retry, consider what happens if the receiver accepted a request just before the worker died. For a receiver that supports idempotency keys, send `await job.operationKey("publish")` with the request. The key is stable across attempts and schema upgrades. It depends on scope, queue name, job ID and the action name. Use a distinct scope for every source sharing a receiver and a different action name for each separate effect. The receiver must remember keys long enough to cover the entire retry period. Otherwise keep review enabled. A database commit cannot make a request to another service atomic.
+
+## Upgrade a job contract
+
+Choose a new positive version when you change any of the four schemas or their validation rules. `openJobs` takes a copy of the schemas. `upgradeFrom` captures the previous schemas and conversion functions before it starts the transaction. Reusing an object for another version leaves the running queue and upgrade unchanged.
+
+Opening a different JSON schema for a recorded version fails. Keep custom validation functions consistent across workers because SQLite records only the JSON definition. A queue created before schema tracking records its contract on the first writable open. A reader can inspect existing work without registering a schema.
+
+Use `await jobs.versions()` to see counts by version and status, including jobs this worker cannot claim. Stop submitting to the old version, let running jobs drain, then call `recover()` to mark expired leases. Take a backup before migrating. Use `upgradeFrom` on the new queue.
+
+```ts
+const current = { ...previous, version: 2, request: Type.Object({ text: Type.String() }) };
+const jobs = await openJobs(db, current, { scope: "reading-group" });
+const changed = await jobs.upgradeFrom(previous, { request: (text) => ({ text }) });
+```
+
+The example changes a plain text request into an object. Supply synchronous conversions for any changed `request`, `input`, `progress` or `result` values. Omitted conversions pass the existing value to the new schema. Each old and new value must validate. IDs, timestamps, attempts, statuses and unread input order survive. A running job, an invalid value or a failed write cancels the entire transaction. Each upgrade returns the number of jobs moved. Running the same conversion again returns zero unless new work arrived for the older version. [Restart and upgrade tests](../test/job-queue.test.ts)

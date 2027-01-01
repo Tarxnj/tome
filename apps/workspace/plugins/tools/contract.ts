@@ -8,7 +8,7 @@ export const builtins = {
 	files: ["read", "write", "edit", "grep", "find", "ls", "send_file", "git_review"],
 	shell: [...commandTools, "preview_app"],
 	terminals: ["terminal"],
-	machines: ["remote_command"],
+	machines: ["remote_command", "remote_port"],
 	browser: [
 		"computer_navigate",
 		"computer_read",
@@ -24,7 +24,7 @@ export const builtins = {
 	connections: ["a2a_call_agent", "app_access"],
 	history: ["search_history"],
 	manuals: ["lookup_docs"],
-	documents: ["read_document", "create_document", "edit_document"],
+	documents: ["read_document", "create_document", "edit_document", "read_board", "create_board", "edit_board"],
 	widgets: ["widget_action"],
 	models: ["list_models", "generate_image", "classify"],
 	skills: ["save_skill", "load_skill"],

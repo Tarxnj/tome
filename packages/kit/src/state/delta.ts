@@ -3,10 +3,13 @@ import { cloneJson, copyJson, isJsonValue, jsonEqual, type JsonValue, type JsonO
 type Path = (string | number)[];
 export type JsonEdit =
 	["set", Path, JsonValue] | ["remove", Path] | ["splice", Path, number, number, JsonValue[] | string];
+export type CompactJsonEdit = JsonEdit | ["order", Path, number, number[]];
 
 export interface JsonDiffOptions {
 	/** Send string replacements as splices when both endpoints support UTF-16 offsets. */
 	text?: boolean;
+	/** Both endpoints accept permutations and reuse of a previous path prefix. */
+	compact?: boolean;
 }
 
 // Compare non-overlapping chunks with the native string comparison. A mismatch
@@ -74,10 +77,57 @@ interface Visit {
 	after: JsonValue;
 	trail: Trail | null;
 }
+function rowKey(value: JsonValue | undefined) {
+	return record(value) && (typeof value.id === "string" || typeof value.id === "number") ? value.id : value;
+}
+
+// Keys are hints only. Verify each complete row before omitting its contents.
+function movement(before: JsonValue[], after: JsonValue[]) {
+	let start = 0;
+	while (start < before.length && rowKey(before[start]) === rowKey(after[start])) start++;
+	if (start === before.length) return;
+	let end = before.length;
+	while (end > start && rowKey(before[end - 1]) === rowKey(after[end - 1])) end--;
+	if (end - start < 2) return;
+	const positions = new Map<ReturnType<typeof rowKey>, number[]>();
+	for (let i = end - 1; i >= start; i--) {
+		const key = rowKey(at(before, i));
+		const slots = positions.get(key);
+		if (slots) slots.push(i);
+		else positions.set(key, [i]);
+	}
+	const order: number[] = [];
+	for (const [i, row] of after.entries()) {
+		const moving = i >= start && i < end;
+		const index = moving ? positions.get(rowKey(row))?.pop() : i;
+		if (index === undefined || !jsonEqual(before[index], row)) return;
+		if (moving) order.push(index - start);
+	}
+	return { start, order };
+}
+
+function packPaths(edits: CompactJsonEdit[]) {
+	let previous: Path = [];
+	for (const edit of edits) {
+		const path = edit[1];
+		let keep = 0;
+		while (keep < path.length && previous[keep] === path[keep]) keep++;
+		// A negative first index cannot be an array offset. Reuse that many components of the last full path.
+		if (keep > 1 || (keep === 1 && typeof path[0] === "string")) {
+			const short = path.slice(keep - 1);
+			short[0] = -keep;
+			edit[1] = short;
+		}
+		previous = path;
+	}
+}
+
 /** Compute edits against an exact JSON base. Object keys and array indexes stay distinct on the wire. */
-export function diffJson(before: unknown, after: unknown, options: JsonDiffOptions = {}): JsonEdit[] {
+export function diffJson(before: unknown, after: unknown, options?: JsonDiffOptions & { compact?: false }): JsonEdit[];
+export function diffJson(before: unknown, after: unknown, options?: JsonDiffOptions): CompactJsonEdit[];
+export function diffJson(before: unknown, after: unknown, options: JsonDiffOptions = {}): CompactJsonEdit[] {
 	if (!isJsonValue(before) || !isJsonValue(after)) throw new TypeError("Expected strict JSON.");
-	const edits: JsonEdit[] = [];
+	const edits: CompactJsonEdit[] = [];
 	const pending: Visit[] = [{ before, after, trail: null }];
 	for (let current = pending.pop(); current !== undefined; current = pending.pop()) {
 		const { before: a, after: b, trail } = current;
@@ -86,6 +136,11 @@ export function diffJson(before: unknown, after: unknown, options: JsonDiffOptio
 			edits.push(...textChanges(a, b, pathFor(trail)));
 		} else if (Array.isArray(a) && Array.isArray(b)) {
 			if (a.length === b.length) {
+				const move = options.compact && a.length > 1 && movement(a, b);
+				if (move) {
+					edits.push(["order", pathFor(trail), move.start, move.order]);
+					continue;
+				}
 				for (let i = b.length - 1; i >= 0; i--) {
 					const next = at(b, i);
 					if (a[i] !== next) pending.push({ before: a[i], after: next, trail: { key: i, parent: trail } });
@@ -109,6 +164,7 @@ export function diffJson(before: unknown, after: unknown, options: JsonDiffOptio
 			}
 		} else edits.push(["set", pathFor(trail), copyJson(b)]);
 	}
+	if (options.compact) packPaths(edits);
 	return edits;
 }
 function invalid(): never {
@@ -156,6 +212,37 @@ function put(target: JsonValue, key: JsonValue | undefined, value: JsonValue) {
 	else invalid();
 }
 
+function expandPath(path: JsonValue | undefined, previous: JsonValue[]) {
+	if (!Array.isArray(path)) return invalid();
+	const head = path[0];
+	if (typeof head !== "number" || head >= 0) return path;
+	const keep = -head;
+	if (!Number.isSafeInteger(keep) || keep > previous.length) return invalid();
+	const expanded = previous.slice(0, keep);
+	for (let i = 1; i < path.length; i++) expanded.push(at(path, i));
+	return expanded;
+}
+
+function reorder(current: JsonValue, start: number, order: JsonValue[]) {
+	if (!Array.isArray(current) || !Number.isSafeInteger(start) || start < 0 || start + order.length > current.length)
+		return invalid();
+	const seen = new Set<number>();
+	const result = current.slice();
+	for (const [index, offset] of order.entries()) {
+		if (
+			typeof offset !== "number" ||
+			!Number.isSafeInteger(offset) ||
+			offset < 0 ||
+			offset >= order.length ||
+			seen.has(offset)
+		)
+			return invalid();
+		seen.add(offset);
+		result[start + index] = at(current, start + offset);
+	}
+	return result;
+}
+
 /** Apply a complete wire batch to a private copy. Reject invalid paths, sparse writes and out-of-range splices. */
 export function applyDelta(base: unknown, edits: unknown): JsonValue;
 /** Freeze the result and retain unchanged branches of a previous immutable result. */
@@ -164,10 +251,11 @@ export function applyDelta(base: unknown, edits: unknown, options?: { immutable:
 	const batch = copyJson(edits);
 	if (!Array.isArray(batch)) return invalid();
 	let root = options?.immutable && sealed(base) ? base : copyJson(base);
+	let path: JsonValue[] = [];
 	for (const edit of batch) {
 		if (!Array.isArray(edit)) return invalid();
-		const [op, path, value, count, items] = edit;
-		if (!Array.isArray(path)) return invalid();
+		const [op, targetPath, value, count, items] = edit;
+		path = expandPath(targetPath, path);
 		if (path.length) root = editable(root);
 		let target = root;
 		for (let i = 0; i < path.length - 1; i++) {
@@ -189,7 +277,9 @@ export function applyDelta(base: unknown, edits: unknown, options?: { immutable:
 		}
 		let replacement: JsonValue;
 		if (op === "set" && edit.length === 3 && value !== undefined) replacement = value;
-		else if (
+		else if (op === "order" && edit.length === 4 && typeof value === "number" && Array.isArray(count)) {
+			replacement = reorder(path.length ? at(target, key) : target, value, count);
+		} else if (
 			op === "splice" &&
 			edit.length === 5 &&
 			typeof value === "number" &&

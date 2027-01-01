@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { visitPage, expectActionFailure } from "../../../test/browser/browser-host.mjs";
+import { visitPage, expectActionFailure, useSshFixture } from "../../../test/browser/browser-host.mjs";
 
 export async function checkProjectOptions(page, host) {
 	const studio = await host.db.createProject({ name: "Project defaults" });
@@ -47,47 +47,49 @@ export async function checkProjectOptions(page, host) {
 	await instructions.click();
 	await instructions.waitFor({ state: "hidden" });
 	assert.equal((await host.db.getAgent(project.id)).defaults.instructions, true);
-	await page.route("**/api/machines", (route) =>
-		route.fulfill({ json: { machines: ["studio"], work: {}, workspaces: ["studio"], forwards: [] } }),
-	);
-	await visitPage(page, `${host.url}/projects`);
-	await button("New project").click();
-	const dialog = page.getByRole("dialog", { name: "New project" });
-	const name = dialog.getByLabel("Project name");
-	const folder = dialog.getByLabel("Project folder", { exact: true });
-	for (const length of [78, 79]) {
-		const prefix = "a".repeat(length);
-		await folder.fill(`/projects/${prefix}📚draft`);
-		assert.equal(await name.inputValue(), length === 78 ? `${prefix}📚` : prefix);
-	}
-	const machine = dialog.getByLabel("Machine");
-	await machine.selectOption("studio");
-	await dialog.getByText("File tools and shell commands run together", { exact: false }).waitFor();
-	await name.fill("A new draft");
-	const pending = Promise.withResolvers();
-	const path = "**/api/projects";
-	await page.route(
-		path,
-		async (route) => {
-			await pending.promise;
-			await route.fulfill({ status: 409, json: { error: "Machine unavailable." } });
-		},
-		{ times: 1 },
-	);
+	const restore = useSshFixture("studio", "/projects");
 	try {
-		const request = page.waitForRequest(path);
-		await button("Create project").click();
-		assert.equal((await request).postDataJSON().machine, "studio");
-		assert.ok(await machine.isDisabled(), "Change of machine must wait for the host to finish");
-		assert.ok(await name.isDisabled());
+		await visitPage(page, `${host.url}/projects`);
+		await button("New project").click();
+		const dialog = page.getByRole("dialog", { name: "New project" });
+		const name = dialog.getByLabel("Project name");
+		const folder = dialog.getByLabel("Project folder", { exact: true });
+		for (const length of [78, 79]) {
+			const prefix = "a".repeat(length);
+			await folder.fill(`/projects/${prefix}📚draft`);
+			assert.equal(await name.inputValue(), length === 78 ? `${prefix}📚` : prefix);
+		}
+		const machine = dialog.getByLabel("Machine");
+		await machine.selectOption("studio");
+		await dialog.getByText("File tools and shell commands run together", { exact: false }).waitFor();
+		await name.fill("A new draft");
+		const pending = Promise.withResolvers();
+		const path = "**/api/projects";
+		await page.route(
+			path,
+			async (route) => {
+				await pending.promise;
+				await route.fulfill({ status: 409, json: { error: "Machine unavailable." } });
+			},
+			{ times: 1 },
+		);
+		try {
+			const request = page.waitForRequest(path);
+			await button("Create project").click();
+			assert.equal((await request).postDataJSON().machine, "studio");
+			assert.ok(await machine.isDisabled(), "Change of machine must wait for the host to finish");
+			assert.ok(await name.isDisabled());
+		} finally {
+			pending.resolve();
+		}
+		await dialog.getByText("Machine unavailable.").waitFor();
+		await machine.selectOption("");
+		assert.equal(await name.inputValue(), "A new draft");
+		assert.equal(await dialog.getByRole("alert").count(), 0, "Previous machine failure must clear after switching");
+		await page.keyboard.press("Escape");
 	} finally {
-		pending.resolve();
+		restore();
 	}
-	await dialog.getByText("Machine unavailable.").waitFor();
-	await machine.selectOption("");
-	assert.equal(await name.inputValue(), "A new draft");
-	assert.equal(await dialog.getByRole("alert").count(), 0, "Previous machine failure must clear after switching");
-	await page.keyboard.press("Escape");
 }
 
 export async function checkPausedProject(page, host) {

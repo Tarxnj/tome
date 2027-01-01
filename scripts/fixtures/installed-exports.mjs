@@ -97,6 +97,17 @@ for (const name of Object.keys(manifest.dependencies)) {
 	for (const file of included) if (file.endsWith(".md")) documents.push(path.join(directory, file));
 }
 
+// Use the guides developers actually receive. Compile each one with its own platform globals.
+function extractExample(file, title, name) {
+	const readme = readFileSync(file, "utf8");
+	const section = readme.split(/^#{2,3} /m).find((part) => part.split(/\r?\n/, 1)[0] === title);
+	const source = section?.match(/^```ts\r?\n([\s\S]+?)^```\r?$/m)?.[1];
+	assert(source, `${file}: missing TypeScript example under ${title}`);
+	writeFileSync(`fixtures/${name}.mts`, source);
+}
+extractExample(path.join(sourceRoot, "README.md"), "Run an agent without an API key", "quick-start");
+extractExample("node_modules/@tome/engine-cloudflare/README.md", "Usage", "workflow-example");
+
 documents.push(path.resolve("README.md"));
 Object.assign(counts, verifyMarkdown(documents));
 assert.deepEqual(
@@ -108,17 +119,5 @@ assert.equal(counts.cloudflare, cloudflare.size);
 const { defineEngineFactory } = await import("@tome/core/engine");
 assert.equal((await import("@tome/agent")).defineEngineFactory, defineEngineFactory);
 assert.equal((await import("@tome/agent/engine")).defineEngineFactory, defineEngineFactory);
-const { createNodePhotonImages } = await import("@tome/images/node");
-const { DEFAULT_IMAGE_LIMITS } = await import("@tome/images");
-const pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AP8AAP8FAAH/+lyI0QAAAABJRU5ErkJggg==";
-let processedInWorker = false;
-process.once("worker", (worker) => {
-	worker.on("message", (reply) => {
-		if (reply.kind === "prepared") processedInWorker = true;
-	});
-});
-const images = await createNodePhotonImages({ idleMs: 100 });
-const image = await images.prepare(Buffer.from(pixel, "base64"), "image/png", DEFAULT_IMAGE_LIMITS);
-assert.equal(image?.data, pixel);
-assert(processedInWorker, "Installed images package fell back to inline processing");
+await import("./image-worker.mjs");
 console.log("Installed export verification", JSON.stringify({ conditions: process.execArgv, ...counts }));

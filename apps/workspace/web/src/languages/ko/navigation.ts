@@ -24,8 +24,8 @@ export default {
 	"Choose folder": "폴더 선택",
 	"Choose the layout, messages and message input for this device.":
 		"이 기기의 레이아웃, 메시지 및 메시지 입력란을 선택하세요.",
-	"Choose where files, previews and tools open beside chat. On phones they fill the screen.":
-		"파일과 미리 보기, 도구를 채팅 옆 어디에 열지 선택하세요. 휴대폰에서는 전체 화면으로 열립니다.",
+	"Choose where files, previews and tools open. On phones they fill the screen.":
+		"파일, 미리보기, 도구를 열 위치를 선택하세요. 휴대폰에서는 전체 화면으로 열립니다.",
 	"Clear project filter for {name}": "{name} 프로젝트 필터 지우기",
 	"Clear timings": "시간 측정값 지우기",
 	"Close {name} panel": "{name} 패널 닫기",
@@ -85,6 +85,8 @@ export default {
 	"Process ID": "프로세스 ID",
 	Uptime: "가동 시간",
 	"Total CPU time": "총 CPU 시간",
+	"Allocated heap": "할당된 힙",
+	"External memory": "외부 메모리",
 	"JavaScript heap": "JavaScript 힙",
 	"Worker activity unavailable.": "워커 활동을 확인할 수 없습니다.",
 	"Up to {count} workers can run at once.": "워커를 한 번에 최대 {count}개 실행할 수 있습니다.",
@@ -114,6 +116,12 @@ export default {
 	"Open plugins": "플러그인 열기",
 	"Open terminal": "터미널 열기",
 	"Opening workspace…": "작업 공간 여는 중…",
+	"Panel above chat": "채팅 위에 패널 배치",
+	"Panel below chat": "채팅 아래에 패널 배치",
+	Above: "위",
+	Below: "아래",
+	"Expand chat": "채팅 확대",
+	"Restore panels": "패널 복원",
 	"Panel on left": "패널을 왼쪽에",
 	"Panel on right": "패널을 오른쪽에",
 	Panels: "패널",
@@ -151,8 +159,8 @@ export default {
 	Run: "실행",
 	"Save file": "파일 저장",
 	"Save layout": "레이아웃 저장",
-	"Save this navigation, widget order, panel side and width on this device.":
-		"이 기기에 탐색 메뉴, 위젯 순서, 패널 위치 및 너비를 저장합니다.",
+	"Save the navigation, widget order, panel position and size on this device.":
+		"탐색 메뉴, 위젯 순서, 패널 위치와 크기를 이 기기에 저장합니다.",
 	"Save up to 1,000 step timings across all profiles for 24 hours on this host. Excludes messages and tool inputs. Turn off to erase timings.":
 		"모든 프로필의 단계별 시간 측정값을 이 호스트에 최대 1,000개까지 24시간 보관합니다. 메시지와 도구 입력은 제외됩니다. 끄면 측정값이 삭제됩니다.",
 	"Saved layouts": "저장된 레이아웃",

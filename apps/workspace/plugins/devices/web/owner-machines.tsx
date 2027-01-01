@@ -160,7 +160,7 @@ export function OwnerMachines() {
 				))}
 			</div>
 			{detached}
-			{machine && <MachineAccess key={machine.accessId} machine={machine} />}
+			{machine && <MachineAccess key={`access:${machine.accessId}`} machine={machine} />}
 			<div className="space-y-2 rounded-xl bg-muted/40 p-3">
 				<div className="grid gap-2 sm:grid-cols-2">
 					<select
@@ -277,14 +277,19 @@ export function OwnerMachines() {
 			</div>
 			{machine && directory.data.history && (
 				<SyncChats
-					key={machine.accessId}
+					key={`sync:${machine.accessId}`}
 					machine={machine}
 					links={directory.data.history}
 					threads={machine.online && machine.read && !tasks.error ? (tasks.data?.threads ?? []) : []}
 				/>
 			)}
 			{machine?.imports && (
-				<MoveThread key={machine.accessId} destination={machine} pending={directory.data.pending} opened={opened} />
+				<MoveThread
+					key={`move:${machine.accessId}`}
+					destination={machine}
+					pending={directory.data.pending}
+					opened={opened}
+				/>
 			)}
 			{directory.data.pending.map((p) => (
 				<Retry key={p.id} pending={p} opened={opened} />

@@ -53,10 +53,55 @@ it("routes at the root and across literal base paths with method order independe
 	expect(() => router.match("xapi/posts/feed", "GET")).toThrow(/path/i);
 });
 
+it("keeps the leading literal's trailing match ahead of a later parameter match", () => {
+	const service = owner([route("downloads", "/public/*"), route("single", "/:category/info")]);
+	const router = new PluginHttpRouter([{ ...service, http: { ...service.http, preferLiteral: true } }]);
+	expect(router.match("/public/info", "GET").selected?.mounted.route.id).toBe("downloads");
+	expect(router.match("/docs/info", "GET").selected?.params).toEqual({ category: "docs" });
+});
+
+it("routes literal, named and trailing paths within one explicit route set", async () => {
+	const feed = route("feed", "/files/recent");
+	const item = route("item", "/files/:key");
+	const fallback = route("tree", "/files/*");
+	for (const choices of [
+		[fallback, item, feed],
+		[feed, item, fallback],
+	]) {
+		const service = owner(choices, "/api");
+		const source = { ...service, http: { ...service.http, preferLiteral: true } };
+		const router = new PluginHttpRouter([source]);
+		const get = (path: string) => router.match(path, "GET");
+		expect(get("/api/files/recent").selected?.mounted.route.id).toBe("feed");
+		expect(get("/api/files/recent").allowed).toEqual(["GET"]);
+		expect(get("/api/files/a").selected?.params).toEqual({ key: "a" });
+		expect(get("/api/files").selected?.params).toEqual({ "*": "" });
+		expect(get("/api/files/one/two%20files").selected?.params).toEqual({ "*": "one/two files" });
+		expect(get("/api/else").selected).toBeUndefined();
+		const fetch = createPluginHttpHandler(options, router);
+		expect((await fetch(new Request(`${origin}/api/files/q/a%2Fb`))).status).toBe(400);
+		expect(() => new PluginHttpRouter([source, owner([route("other", "/api/files/:other")])])).toThrow(/Overlapping/);
+		expect(
+			() =>
+				new PluginHttpRouter([
+					{ ...source, http: { preferLiteral: true, routes: [item, route("second", "/files/:other")] } },
+				]),
+		).toThrow(/Overlapping/);
+	}
+	expect(() => new PluginHttpRouter([owner([route("bad", "/files/*/more")])])).toThrow();
+	for (const choices of [
+		[feed, fallback],
+		[fallback, feed],
+	])
+		expect(() => new PluginHttpRouter([owner(choices)])).toThrow(/Overlapping/);
+	expect(() => new PluginHttpRouter([owner([feed], "/api/*")])).toThrow();
+});
+
 it("validates owner, mount and browser policy declarations up front", () => {
 	const root = owner([route("home", "/")]);
 	for (const candidate of [
 		{ ...root, revision: 0 },
+		{ ...root, http: { ...root.http, preferLiteral: JSON.parse("1") } },
 		{ ...root, plugin: "" },
 		{ ...root, basePath: "/data/:key" },
 		{ ...root, http: { ...root.http, sockets: JSON.parse("{}") } },

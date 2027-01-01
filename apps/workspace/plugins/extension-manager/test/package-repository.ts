@@ -26,11 +26,19 @@ export async function packageRepository(root: string) {
 			)
 		).stdout.trim();
 	await git("init", "--template=", "--initial-branch=main", ".");
-	async function source(version: string, broken = false, plugin?: string) {
+	async function source(version: string, broken = false, plugin?: string, dependency?: string) {
 		const manifest = {
 			name: "test-post",
 			version,
-			tome: { apiVersion: 1, entry: "plugin.ts" },
+			tome: {
+				apiVersion: 1,
+				entry: "plugin.ts",
+				...(dependency && {
+					requires: [
+						{ name: "calendar", source: { kind: "sibling", plugin: "calendar" }, minimumVersion: "1.0.0" },
+					],
+				}),
+			},
 			scripts: { install: "exit 1" },
 		};
 		const path = plugin ? join(repo, "plugins", plugin) : repo;
@@ -38,8 +46,26 @@ export async function packageRepository(root: string) {
 			await mkdir(path, { recursive: true });
 			await writeFile(join(path, "package.json"), JSON.stringify(manifest));
 		}
+		if (dependency) {
+			const calendar = join(repo, "plugins", "calendar");
+			await mkdir(calendar, { recursive: true });
+			await writeFile(
+				join(calendar, "package.json"),
+				JSON.stringify({ name: "calendar", version: dependency, tome: { apiVersion: 1, entry: "calendar.ts" } }),
+			);
+			await writeFile(
+				join(calendar, "calendar.ts"),
+				`import {definePlugin} from "@tome/server/v1"; export default definePlugin({name:"calendar",version:${JSON.stringify(dependency)},start(){return {handle({res}){res.end(${JSON.stringify(dependency)});return true}}}});`,
+			);
+		}
 		const root = plugin
-			? { ...manifest, tome: { apiVersion: 1, plugins: { [plugin]: `plugins/${plugin}` } } }
+			? {
+					...manifest,
+					tome: {
+						apiVersion: 1,
+						plugins: { [plugin]: `plugins/${plugin}`, ...(dependency && { calendar: "plugins/calendar" }) },
+					},
+				}
 			: manifest;
 		await writeFile(join(repo, "package.json"), JSON.stringify(root));
 		await writeFile(

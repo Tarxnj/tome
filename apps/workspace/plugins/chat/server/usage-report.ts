@@ -44,7 +44,7 @@ function contextParts(messages: readonly Message[], used: number) {
 		const skill = !system && text.match(/^<skill name="([a-z0-9-]{2,40})"[^>]*>[\s\S]*?<\/skill>\s*/i);
 		if (skill) take(`Skill · ${skill[1]}`, estimateTextTokens(skill[0]));
 		for (const guidance of text.matchAll(
-			/Workspace guidance from [^\n]*AGENTS(?:\.override)?\.md applies only to project tasks[^\n]*\n[^\n]*/g,
+			/Workspace guidance from [^\n]*AGENTS(?:\.override)?\.(?:md|MD) applies only to project tasks[^\n]*\n[^\n]*/g,
 		)) {
 			take("AGENTS.md", estimateTextTokens(guidance[0]));
 		}

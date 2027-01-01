@@ -1,11 +1,11 @@
 import { posix, win32 } from "node:path";
 import { defineTool } from "@tome/agent";
-import { FileError, type ExecutionEnv, type FileInfo, getOrThrow } from "@tome/environments";
+import { FileIgnoreRules, FileError, type ExecutionEnv, type FileInfo, getOrThrow } from "@tome/environments";
 import { BACKGROUND_CONTEXT, type Context } from "@tome/kit/context";
 import { Type, type Static } from "typebox";
 import { requireEnv } from "./require-environment.ts";
 import { createSearchMatcher, SearchPatternTimeout } from "./search-pattern.ts";
-import { checkedPath, type FileToolOptions } from "./tool-paths.ts";
+import { caseSensitivePaths, checkedPath, type FileToolOptions } from "./tool-paths.ts";
 
 function searchPattern({ pattern, literal, caseSensitive }: GrepToolInput): RegExp {
 	const flags = caseSensitive ? "" : "i";
@@ -80,7 +80,62 @@ async function* directoryEntries(env: ExecutionEnv, dir: string, ctx: Context) {
 	}
 }
 
-async function* candidates(env: ExecutionEnv, base: FileInfo, text: boolean, ctx: Context, options: FileToolOptions) {
+function scopedRules(env: ExecutionEnv, ctx: Context, options: FileToolOptions, root: string, target: string) {
+	const paths = pathFormat(target);
+	const subpath = paths.relative(root, target);
+	const inside = !paths.isAbsolute(subpath) && subpath !== ".." && !subpath.startsWith(`..${paths.sep}`);
+	const anchor = inside ? root : target;
+	let incomplete = false;
+	const relative = (file: string) => paths.relative(anchor, file).split(paths.sep).join("/");
+	async function load(rules: FileIgnoreRules, folder: string, name = ".gitignore") {
+		const file = paths.join(folder, name);
+		try {
+			const source = options.resolvePath ? await options.resolvePath(file, env, ctx) : file;
+			if (source !== file) {
+				incomplete = true;
+				return rules;
+			}
+			const info = getOrThrow(await env.fileInfo(source, ctx));
+			if (info.kind !== "file") return rules;
+			if (info.size > 1024 * 1024) throw new Error("Ignore file exceeds the 1 MiB search limit.");
+			return rules.extend(getOrThrow(await env.readTextFile(source, ctx)), relative(folder));
+		} catch (error) {
+			if (error instanceof FileError && (error.code === "not_found" || error.code === "not_directory")) return rules;
+			requireContinuation(error, ctx);
+			incomplete = true;
+			return rules;
+		}
+	}
+	async function ancestors() {
+		const initial = new FileIgnoreRules({ caseSensitive: await caseSensitivePaths(env, anchor, ctx) });
+		let rules = await load(initial, anchor, ".git/info/exclude");
+		let current = anchor;
+		if (inside && subpath) {
+			for (const name of subpath.split(paths.sep)) {
+				rules = await load(rules, current);
+				current = paths.join(current, name);
+			}
+		}
+		return rules;
+	}
+	return {
+		ancestors,
+		load,
+		relative,
+		get incomplete() {
+			return incomplete;
+		},
+	};
+}
+
+async function* candidates(
+	env: ExecutionEnv,
+	base: FileInfo,
+	root: string,
+	text: boolean,
+	ctx: Context,
+	options: FileToolOptions,
+) {
 	if (base.kind === "file") {
 		yield base;
 		return;
@@ -101,31 +156,52 @@ async function* candidates(env: ExecutionEnv, base: FileInfo, text: boolean, ctx
 		return;
 	}
 	let visits = 0;
-	async function* walk(path: string, depth: number): AsyncGenerator<Candidate | undefined> {
+	const policy = scopedRules(env, ctx, options, root, base.path);
+	const seen = new Set([base.path]);
+	async function* walk(
+		path: string,
+		depth: number,
+		inherited: FileIgnoreRules,
+	): AsyncGenerator<Candidate | undefined> {
 		if (depth > 8) {
 			yield undefined;
 			return;
 		}
 		try {
 			const current = depth && options.resolvePath ? await options.resolvePath(path, env, ctx) : path;
+			const rules = await policy.load(inherited, current);
+			const ignored = (item: FileInfo) =>
+				item.kind === "symlink" ||
+				exclude.includes(item.name) ||
+				rules.ignores(policy.relative(item.path), item.kind === "directory");
 			for await (const item of directoryEntries(env, current, ctx)) {
 				if (++visits > entryLimit) {
 					yield undefined;
 					return;
 				}
-				if (item.kind === "symlink" || exclude.includes(item.name)) continue;
-				let resolved = item.path;
+				if (ignored(item)) continue;
+				let candidate = item;
 				if (options.resolvePath) {
 					try {
-						resolved = await options.resolvePath(item.path, env, ctx);
+						const resolved = await options.resolvePath(item.path, env, ctx);
+						if (seen.has(resolved)) continue;
+						if (resolved !== item.path) {
+							if (pathFormat(resolved).dirname(resolved) !== current) {
+								yield undefined;
+								continue;
+							}
+							candidate = getOrThrow(await env.fileInfo(resolved, ctx));
+							if (ignored(candidate)) continue;
+						}
+						seen.add(resolved);
 					} catch (error) {
 						requireContinuation(error, ctx);
 						yield undefined;
 						continue;
 					}
 				}
-				yield { kind: item.kind, path: resolved, size: item.size };
-				if (item.kind === "directory") yield* walk(resolved, depth + 1);
+				yield candidate;
+				if (candidate.kind === "directory") yield* walk(candidate.path, depth + 1, rules);
 				if (visits > entryLimit) return;
 			}
 		} catch (error) {
@@ -134,7 +210,8 @@ async function* candidates(env: ExecutionEnv, base: FileInfo, text: boolean, ctx
 			yield undefined;
 		}
 	}
-	yield* walk(base.path, 0);
+	yield* walk(base.path, 0, await policy.ancestors());
+	if (policy.incomplete) yield undefined;
 }
 
 export async function searchFiles(
@@ -166,7 +243,7 @@ export async function searchFiles(
 	let files = 0;
 	let matcher: ReturnType<typeof createSearchMatcher> | undefined;
 	try {
-		for await (const item of candidates(env, base, !!pattern, ctx, options)) {
+		scan: for await (const item of candidates(env, base, root, !!pattern, ctx, options)) {
 			ctx.abortSignal?.throwIfAborted();
 			if (!item) {
 				partial = true;
@@ -187,7 +264,7 @@ export async function searchFiles(
 				found.push(name);
 				continue;
 			}
-			if (hits >= cap || ++files > 1_000) {
+			if (++files > 1_000) {
 				partial = true;
 				break;
 			}
@@ -211,7 +288,7 @@ export async function searchFiles(
 				}
 				if (hits >= cap) {
 					partial = true;
-					break;
+					break scan;
 				}
 				hits++;
 				found.push(`${name}:${line.line}: ${line.text}`);

@@ -44,6 +44,7 @@ function saveVersion(versions: StoredDocument[], record: StoredDocument): void {
 }
 
 export class MemoryDocumentStorage implements DocumentStorage {
+	readonly selectionVersion = 2;
 	readonly #context: MemoryDocumentContext;
 	#versions = new Map<string, StoredDocument[]>();
 	#tasks = new Map<string, "live" | "retired">();
@@ -84,7 +85,12 @@ export class MemoryDocumentStorage implements DocumentStorage {
 		const rows: StoredDocument[] = [];
 		const accept = (versions?: readonly StoredDocument[]) => {
 			const row = versions?.at(-1);
-			if (row && matchesDocument(row, query) && selection.matches(row)) rows.push(row);
+			if (!row || !matchesDocument(row, query) || !selection.matches(row)) return;
+			rows.push(row);
+			if (rows.length === 2 * page.limit) {
+				rows.sort(selection.compare);
+				rows.length = page.limit;
+			}
 		};
 		if (page.keys) {
 			for (const key of new Set(page.keys))

@@ -46,6 +46,9 @@ export default {
 	"Stop {item}": "停止 {item}",
 	"Review the plugin first.": "請先檢查外掛。",
 	"Install from Git or npm": "從 Git 或 npm 安裝",
+	"tome asks before downloading a plugin from Git or npm.": "從 Git 或 npm 下載外掛程式前，tome 會徵求你的同意。",
+	"Required plugins": "必要的外掛程式",
+	"Trust and install all": "信任並全部安裝",
 	"Review dependencies": "檢查依賴項",
 	Lockfile: "鎖檔案",
 	"Skipped scripts": "跳過的指令碼",
@@ -72,6 +75,8 @@ export default {
 	"Read to the end before adding.": "新增前請閱讀完畢。",
 	"Dismiss widget suggestion": "忽略小元件建議",
 	Dismiss: "忽略",
+	"It can archive or restore other private chats in this profile and project. Deleting an archived chat needs your confirmation.":
+		"可以封存或還原此個人檔案和專案中的其他私人聊天。刪除已封存的聊天需要你確認。",
 	"Work on this device": "在此裝置上工作",
 	"Work on this device is allowed": "允許在此裝置上工作",
 	"Allow access": "允許訪問",

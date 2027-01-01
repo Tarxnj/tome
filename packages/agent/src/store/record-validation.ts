@@ -1,7 +1,7 @@
 import { UsageSchema } from "@tome/ai/providers/model-schema";
 import type { Usage } from "@tome/ai";
 import type { SignalSubscription } from "@tome/core/engine";
-import type { AppendEntriesOptions } from "./conversation-store.ts";
+import type { AppendEntriesOptions, StateWriteOptions } from "./conversation-store.ts";
 import { cloneJson, copyJson, type JsonObject } from "@tome/kit/json";
 import { Type } from "typebox";
 import { Check } from "typebox/value";
@@ -18,6 +18,17 @@ export function captureAppendOptions(options?: AppendEntriesOptions): AppendEntr
 	if (meter) validateStorageKey(meter.key, "Usage key");
 	if (receipt) validateStorageKey(receipt.scopeKey, "Memo scope key");
 	return { ...fields, ...(meter && { usage: meter }), ...(receipt && { memo: receipt }) };
+}
+
+/** Capture only the retry key owned by this operation. A memo has its own key. */
+export function captureStateOptions(request: StateWriteOptions | undefined, mode: "write" | "memo"): StateWriteOptions {
+	const forkPolicy = request?.forkPolicy;
+	const idempotencyKey = mode === "write" ? request?.idempotencyKey : undefined;
+	if (idempotencyKey !== undefined) validateStorageKey(idempotencyKey, "Idempotency key");
+	return {
+		...(forkPolicy !== undefined && { forkPolicy: readForkPolicy(forkPolicy) }),
+		...(idempotencyKey !== undefined && { idempotencyKey }),
+	};
 }
 
 /** Check a signal address before it reaches a storage driver. */

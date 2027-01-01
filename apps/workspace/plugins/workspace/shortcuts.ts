@@ -111,10 +111,34 @@ const punctuation = new Map(
 	}),
 );
 
+const namedKeys = [
+	"Enter",
+	"Escape",
+	"Tab",
+	"Space",
+	"Backspace",
+	"Delete",
+	"Insert",
+	"Home",
+	"End",
+	"PageUp",
+	"PageDown",
+	"Up",
+	"Down",
+	"Left",
+	"Right",
+	...Array.from({ length: 12 }, (_, i) => `F${i + 1}`),
+];
+const named = new Map(namedKeys.map((name) => [name.toLowerCase(), name]));
+const arrow = /^(Up|Down|Left|Right)$/;
+const additionalCodes =
+	/^(?:Intl(?:Ro|Yen|Backslash)|Numpad(?:[0-9]|Add|Subtract|Multiply|Divide|Decimal|Equal|Comma|Enter))$/;
+
 function positionKey(code: string) {
 	if (/^Key[A-Z]$/.test(code)) return code.slice(3);
 	if (/^Digit[0-9]$/.test(code)) return code.slice(5);
-	if (/^(?:Enter|Escape|Tab|Space|F(?:[1-9]|1[0-2]))$/.test(code)) return code;
+	if (code.startsWith("Arrow") && arrow.test(code.slice(5))) return code.slice(5);
+	if ((namedKeys.includes(code) && !arrow.test(code)) || additionalCodes.test(code)) return code;
 	return punctuation.get(code);
 }
 
@@ -128,20 +152,16 @@ function parseBinding(source: string) {
 	if (!last) return;
 	const modifiers = new Set<Modifier>();
 	for (const part of parts) {
-		const modifier = modifierOrder.find((item) => item === part);
+		const lower = part.toLowerCase();
+		const modifier = lower === "super" ? "Meta" : modifierOrder.find((item) => item.toLowerCase() === lower);
 		if (!modifier || modifiers.has(modifier)) return;
 		modifiers.add(modifier);
 	}
-	if (modifiers.has("Mod") && (modifiers.has("Ctrl") || modifiers.has("Meta"))) return;
-	const upper = last.toUpperCase();
-	const key =
-		last === "Enter" || last === "Escape" || last === "Tab" || last === "Space" || /^F(?:[1-9]|1[0-2])$/.test(last)
-			? last
-			: /^[\p{L}\p{N}`/\\[\],.;'=?-]$/u.test(last)
-				? [...upper].length === 1
-					? upper
-					: last
-				: undefined;
+	let key = position ? last : named.get(last.toLowerCase());
+	if (!key && /^[\p{L}\p{N}`/\\[\],.;'=?-]$/u.test(last)) {
+		const upper = last.toUpperCase();
+		key = [...upper].length === 1 ? upper : last;
+	}
 	if (!key) return;
 	if (key === "?") modifiers.delete("Shift");
 	const label = position ? token : key;
@@ -168,6 +188,7 @@ export function captureShortcut(
 	)
 		return;
 	let key = event.key === " " ? "Space" : event.key;
+	if (key.startsWith("Arrow") && arrow.test(key.slice(5))) key = key.slice(5);
 	if (platform === "mac" && event.altKey && !event.ctrlKey && !event.metaKey && /^Key[A-Z]$/.test(event.code ?? ""))
 		key = event.code?.slice(3) ?? key;
 	if (mode === "physical") {
@@ -186,7 +207,11 @@ export function captureShortcut(
 }
 
 function resolvePrimary(source: string, platform: ShortcutPlatform) {
-	return source.startsWith("Mod+") ? `${platform === "mac" ? "Meta" : "Ctrl"}${source.slice(3)}` : source;
+	if (!source.startsWith("Mod+")) return source;
+	const parts = source.slice(4).split("+");
+	const label = parts.pop();
+	const primary = platform === "mac" ? "Meta" : "Ctrl";
+	return [...modifierOrder.filter((item) => item === primary || parts.includes(item)), label].join("+");
 }
 
 function stepSignature(binding: string, platform: ShortcutPlatform, purpose: "match" | "conflict") {
@@ -271,6 +296,8 @@ function problem(
 	const command = modifiers.has("Mod") || modifiers.has("Ctrl") || modifiers.has("Meta");
 	if (
 		["Escape", "Tab", "Space"].includes(parsed.key) ||
+		(modifiers.has("Alt") && ["Left", "Right", "Home"].includes(parsed.key) && modifiers.size === 1) ||
+		(command && modifiers.has("Alt") && parsed.key === "Delete") ||
 		(parsed.key === "Enter" && modifiers.has("Shift") && modifiers.size === 1) ||
 		["F1", "F4", "F5", "F6", "F10", "F11", "F12"].includes(parsed.key) ||
 		(command && parsed.key === "A" && (parsed.label !== "[KeyA]" || scope === "message" || scope === "file")) ||
@@ -380,14 +407,16 @@ function formatStep(binding: string, platform: ShortcutPlatform, aria: boolean) 
 	const parsed = parseBinding(binding);
 	if (!parsed) return binding;
 	if (aria && parsed.key !== parsed.label) return "";
-	const modifiers = modifierOrder
-		.filter((item) => parsed.modifiers.has(item))
-		.map((item) => {
-			const key = item === "Mod" ? (platform === "mac" ? "Meta" : "Ctrl") : item;
+	const modifiers = resolvePrimary(parsed.source, platform)
+		.split("+")
+		.slice(0, -1)
+		.map((key) => {
 			if (aria) return key === "Ctrl" ? "Control" : key;
-			return key === "Meta" ? "Cmd" : key === "Alt" && platform === "mac" ? "Option" : key;
+			if (key === "Meta") return platform === "mac" ? "Cmd" : "Super";
+			return key === "Alt" && platform === "mac" ? "Option" : key;
 		});
-	return [...modifiers, parsed.label === "Escape" && !aria ? "Esc" : parsed.label].join(aria ? "+" : " + ");
+	const label = aria && arrow.test(parsed.label) ? `Arrow${parsed.label}` : parsed.label;
+	return [...modifiers, label === "Escape" && !aria ? "Esc" : label].join(aria ? "+" : " + ");
 }
 
 export type ShortcutLayers = {

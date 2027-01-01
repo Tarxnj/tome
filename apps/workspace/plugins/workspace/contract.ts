@@ -11,6 +11,27 @@ import { SavedToolSchema } from "../authoring/contract.js";
 import { SkillSchema } from "../skills/contract.js";
 import { ProviderCatalogEntrySchema } from "../providers/provider-catalog.js";
 
+export const guideStages = ["review", "edit", "history", "return"] as const;
+const guideStage = Type.Enum(guideStages);
+const guideChat = Type.String({ minLength: 1, maxLength: 128 });
+export const GuideProgressSchema = Type.Object(
+	{
+		progress: Type.Union([
+			Type.Null(),
+			Type.Object({ chat: guideChat, stage: guideStage }, { additionalProperties: false }),
+		]),
+	},
+	{ additionalProperties: false },
+);
+export type GuideProgress = NonNullable<Static<typeof GuideProgressSchema>["progress"]>;
+export const GuideChangeSchema = Type.Object(
+	{
+		chat: guideChat,
+		stage: Type.Union([guideStage, Type.Literal("done")]),
+	},
+	{ additionalProperties: false },
+);
+
 export const WorkspaceFoldersSchema = Type.Object({ directory: Type.String(), folders: Type.Array(Type.String()) });
 export type WorkspaceFolders = Static<typeof WorkspaceFoldersSchema>;
 

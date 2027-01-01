@@ -13,7 +13,14 @@ export class Owners extends DurableObject {
     await this.ctx.storage.put(key,next);
     return next;
   }
-  async reached(){return await this.ctx.storage.get("passes")??0}
+  async count(key){return await this.ctx.storage.get(key)??0}
+  async receive(key, deduplicate){
+    const delivery=await this.ctx.storage.get(key)??{attempts:0,effects:0};
+    delivery.attempts++;
+    if(!deduplicate||!delivery.effects)delivery.effects++;
+    await this.ctx.storage.put(key,delivery);
+    return delivery;
+  }
   async listTasks(){return (await this.ready).listTasks()}
   async openActivity(...args){return (await this.ready).openActivity(...args)}
   async reserveActivityChild(...args){return (await this.ready).reserveActivityChild(...args)}
@@ -39,6 +46,16 @@ export class Owners extends DurableObject {
 function definitions(env) {
  const log=env.OWNERS.getByName("trace");
  return {workflows:[{name:"hold",async run(wf){
+  if(wf.runId.startsWith("clock-")){
+   const budget=wf.runId==="clock-early"?60000:wf.runId==="clock-late"?500:0;
+   const deadlineMs=(await wf.now("open"))+budget;
+   const target=[{signal:"release",key:"k"}];
+   const first=await wf.waitForSignal("first",target,{deadlineMs});
+   if(wf.runId==="clock-early")return first;
+   await log.record(wf.runId);
+   return [first,await wf.waitForSignal("next",target)];
+  }
+  if(wf.runId.startsWith("lost-"))return wf.step("send","deliver",wf.runId==="lost-dedup",{retry:{maxAttempts:2}});
   if(wf.runId==="recover")return wf.step("dispatch","dispatch",null,{retry:{maxAttempts:2}});
   if(wf.runId.startsWith("worker-"))return wf.step("launch","launch",wf.runId);
   if(wf.runId==="replay"){
@@ -59,6 +76,11 @@ function definitions(env) {
    const child=await ctx.startChild("same-key",{runId:"worker-"+ctx.attempt,workflow:"hold",input:null});
    if(await log.record("tries")===1)throw new Error("Retry after the worker starts");
    return {attempt:ctx.attempt,id:child.runId,result:await child.result()};
+  },
+  async deliver(deduplicate,ctx){
+   using result=await log.receive(JSON.stringify([ctx.runId,ctx.stepKey]),deduplicate);
+   if(result.attempts===1)throw new Error("Reply lost after the receiver committed");
+   return {attempts:result.attempts,effects:result.effects};
   },
   async launch(id){await log.record("launches");return id}
  }};
@@ -81,7 +103,7 @@ export default {
   if(action==="status")return Response.json({canOwn:await client.canOwnConversation(runId),state:await client.getRun(runId)});
   if(action==="visibility")return Response.json(await env.OWNERS.getByName("check").visibility(runId));
   if(action==="launches")return Response.json(await env.OWNERS.getByName("trace").launches());
-  if(action==="passes")return Response.json(await env.OWNERS.getByName("trace").reached());
+  if(action==="count")return Response.json(await env.OWNERS.getByName("trace").count(runId));
   if(action==="pause"||action==="resume"){
     await (await env.JOBS.get(runId))[action]();
     return Response.json(true);
@@ -138,6 +160,26 @@ export async function testManagedWorkflows(consumer) {
 		throw Error(`Timeout ${id}${JSON.stringify(await request(`status/${id}`))}`);
 	}
 	try {
+		const done = ({ state }) => state.status === "completed";
+		const release = { kind: "signal", signal: "release", key: "k", value: true };
+		await request("start/clock-early");
+		assert.equal(await request("release/clock-early"), "delivered");
+		assert.deepEqual((await until("clock-early", done)).state.value, release);
+		for (const id of ["clock-now", "clock-late"]) {
+			await request(`start/${id}`);
+			await until(id, async () => (await request(`count/${id}`)) > 0);
+			assert.equal(await request(`release/${id}`), "delivered");
+			const result = await until(id, done);
+			assert.deepEqual(result.state.value, [{ kind: "timeout" }, release]);
+			assert.deepEqual((await request(`status/${id}`)).state, result.state);
+		}
+		for (const [id, effects] of [
+			["lost-plain", 2],
+			["lost-dedup", 1],
+		]) {
+			await request(`start/${id}`);
+			assert.deepEqual((await until(id, done)).state.value, { attempts: 2, effects });
+		}
 		assert.equal((await request("start/recover")).created, true);
 		const recovered = await until("recover", (s) => s.state.status === "completed");
 		assert.deepEqual(recovered.state.value, {
@@ -159,11 +201,11 @@ export async function testManagedWorkflows(consumer) {
 		assert.equal((await request("start/turn/parent")).created, false);
 		await request("start/replay");
 		await request("start/early/replay");
-		await until("replay", async () => (await request("passes")) >= 1);
+		await until("replay", async () => (await request("count/passes")) >= 1);
 		await request("pause/replay");
-		const pausedPasses = await request("passes");
+		const pausedPasses = await request("count/passes");
 		await request("resume/replay");
-		await until("replay", async () => (await request("passes")) > pausedPasses);
+		await until("replay", async () => (await request("count/passes")) > pausedPasses);
 		assert.equal((await request("status/early")).state.status, "running");
 		assert.equal((await request("status/replay")).canOwn, true);
 		assert.equal((await request("start/late/replay")).created, true);
@@ -176,7 +218,7 @@ export async function testManagedWorkflows(consumer) {
 		await until("nested", (s) => s.state.status === "cancelled");
 		assert.deepEqual(await request("visibility/nested"), { whileClosing: true, active: false });
 		console.log(
-			"workerd managed workflows passed child retry receipts, durable ownership, duplicate dispatch before and after settlement, drain, pause, replay and cancellation visibility",
+			"workerd managed workflows passed signal deadlines, lost replies with and without receiver deduplication, child retry receipts, durable ownership, duplicate dispatch before and after settlement, drain, pause, replay and cancellation visibility",
 		);
 	} finally {
 		await mf.dispose();

@@ -3,8 +3,8 @@ export default {
 	"Include unused arguments": "تضمين الوسائط غير المستخدمة",
 	"Omit unused arguments": "تجاهل الوسائط غير المستخدمة",
 	"Could not load project prompts.": "تعذر تحميل قوالب المشروع.",
-	"Review local {path} files before the agent can find them. Changes need a fresh review.":
-		"راجع الملفات المحلية في {path} حتى يتمكن الوكيل من العثور عليها. أي تغيير يتطلّب مراجعة جديدة.",
+	"Review {path} files before the agent can find them. Changes need a fresh review.":
+		"راجع ملفات {path} قبل أن يعثر عليها الوكيل. تتطلب التغييرات مراجعة جديدة.",
 	"Enter arguments that produce a non-empty prompt.": "أدخل معاملات تنتج مطالبة غير فارغة.",
 	"Prompt preview": "معاينة المطالبة",
 	"Sent prompt": "المطالبة المرسلة",

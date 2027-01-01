@@ -17,26 +17,15 @@ import type { AgentExtension } from "./agent-extension.js";
 import type { CreateServerOptions } from "../http/http-server.js";
 import type { AppContext, AppExtension, AppExtensions } from "./app-registry.js";
 import { bundleContract, ExtensionBundleService, fileExtension, trackedAgent } from "./extension-bundle.js";
-import {
-	ModuleSource,
-	type PluginPackageReview,
-	ModuleSourceChanged,
-	applyModule,
-	restoreModule,
-	type ModuleSelection,
-} from "@tome/kit/plugins/node";
+import { ModuleSource, ModuleSourceChanged, applyModule, restoreModule } from "@tome/kit/plugins/node";
 import { ModuleStore, pluginImports } from "./module-store.js";
-
-type ModuleEntry = ModuleSelection & {
-	id: string;
-	name: string;
-	source: ModuleSource;
-	authored?: string;
-	package?: { pin: string | null };
-	extensions: readonly AgentExtension[];
-	loaded?: string;
-	service?: ExtensionBundleService;
-};
+import {
+	PackageInstalls,
+	orderedModules,
+	packageRelease,
+	type PackagePlan,
+	type ModuleEntry,
+} from "./package-installs.js";
 
 export class HostModules {
 	readonly files: string[];
@@ -44,13 +33,16 @@ export class HostModules {
 	readonly #items = new Map<string, ModuleEntry>();
 	readonly #store: ModuleStore;
 	readonly #authored: AuthoredPlugins;
-	readonly #pending = new Map<string, PluginPackageReview>();
-	#staging = false;
+	readonly #installs: PackageInstalls;
+	#staging: Promise<PackagePlan> | undefined;
 	#watcher?: ExtensionWatcher;
 	#configured: readonly AgentExtension[] = [];
-	#changing: { previous: ModuleEntry; change: HostModuleChange } | undefined;
-	#workerRejection: string | undefined;
-	#closed = false;
+	readonly #changes = new Map<string, HostModuleChange>();
+	readonly #workerRejections = new Set<string>();
+	readonly #lifetime = new AbortController();
+	get #closed() {
+		return this.#lifetime.signal.aborted;
+	}
 	#updates = Promise.resolve();
 
 	#queue(change: () => Promise<void>) {
@@ -66,6 +58,7 @@ export class HostModules {
 
 	constructor(dataDir: string, options: CreateServerOptions) {
 		this.#store = new ModuleStore(dataDir);
+		this.#installs = new PackageInstalls(this.#store, this.#items);
 		this.#authored = new AuthoredPlugins(dataDir);
 		this.#fixed = (options.extensionFiles ?? []).map((file) => resolveCanonicalPath(file));
 		for (const offered of options.offeredExtensions ?? []) {
@@ -89,67 +82,59 @@ export class HostModules {
 		});
 	}
 
-	#packageOffer({ path, review }: { path: string; review: PluginPackageReview }) {
-		const current = this.#items.get(review.id);
-		if (current && !current.package) throw new Error("Package identity belongs to another host module.");
-		const offer = { name: review.name, source: new ModuleSource(path), package: { pin: review.moduleRevision } };
-		if (current) Object.assign(current, offer);
-		else
-			this.#items.set(review.id, {
-				...offer,
-				id: review.id,
-				extensions: [],
-				...(this.#store.read(review.id) ?? { enabled: false }),
-			});
+	async preparePackage(source: unknown, signal: AbortSignal) {
+		if (this.#closed || this.#staging) throw new HttpError(409, "Another plugin is staging or the host closed.");
+		this.#staging = this.#installs.prepare(source, AbortSignal.any([signal, this.#lifetime.signal]));
+		try {
+			return await this.#staging;
+		} finally {
+			this.#staging = undefined;
+		}
 	}
 
-	#packageChange(id: string) {
-		return (this.#items.get(id) ?? this.#store.read(id))?.history?.at(-1)?.number ?? 0;
+	async applyPackage(context: AppContext, plan: PackagePlan, check: () => void) {
+		if (this.#closed || context.db.isolateWorkspaces || this.#changes.size || this.#staging)
+			throw new HttpError(409, "Live module changes are unavailable on this host.");
+		check();
+		const changes = this.#installs.select(plan);
+		for (const { change } of changes) this.#changes.set(change.id, change);
+		this.#workerRejections.clear();
+		try {
+			await this.#queue(() =>
+				this.#installs.apply(
+					changes,
+					check,
+					(item, previous) => this.#load(item, previous),
+					(items, publish) => this.#replace(context, items, publish),
+				),
+			);
+		} catch (error) {
+			if (error instanceof WorkerModuleError) for (const id of this.#changes.keys()) this.#workerRejections.add(id);
+			throw error;
+		} finally {
+			this.#changes.clear();
+		}
 	}
+
 	async #installPackage(context: AppContext, body: unknown, signal: AbortSignal) {
 		if (this.#closed || context.db.isolateWorkspaces)
 			throw new HttpError(409, "Live module changes are unavailable on this host.");
 		const command = parseSchema(PluginInstallRequest, body);
 		try {
-			if (command.action === "stage") {
-				if (this.#staging) throw new HttpError(409, "Another plugin is staging.");
-				this.#staging = true;
-				try {
-					const review = await this.#store.packages.stage(command.source, { signal });
-					const first = this.#pending.keys().next().value;
-					if (first && this.#pending.size >= 4) {
-						this.#store.packages.discard(first);
-						this.#pending.delete(first);
-					}
-					this.#pending.set(review.stage, review);
-					const lastChange = this.#packageChange(review.id);
-					return { review, code: this.#store.packages.read(review.stage, review.revision), lastChange };
-				} finally {
-					this.#staging = false;
-				}
-			}
-			const { stage } = command;
+			if (command.action === "stage")
+				return this.#installs.review(await this.preparePackage(command.source, signal));
 			if (command.action === "discard") {
-				if (this.#pending.delete(stage)) this.#store.packages.discard(stage);
+				this.#installs.discard(command.stage);
 				return { ok: true };
 			}
-			const review = this.#pending.get(stage);
-			if (!review || review.revision !== command.revision || this.#changing)
-				throw new HttpError(409, "Stage this plugin again and review the current version.");
-			const current = this.#items.get(review.id);
-			if (this.#packageChange(review.id) !== command.lastChange)
-				throw new HttpError(409, "This plugin changed. Stage it again.");
-			if (current?.hash && !current.enabled)
-				throw new HttpError(409, "Enable the installed plugin before updating.");
+			if (this.#changes.size || this.#staging) throw new HttpError(409, "Another plugin is changing.");
 			signal.throwIfAborted();
-			this.#packageOffer(this.#store.packages.accept(stage, command.revision));
-			this.#pending.delete(stage);
-			await this.change(context, {
-				action: current?.hash ? "update" : "install",
-				id: review.id,
-				lastChange: command.lastChange,
-				sourceRevision: review.moduleRevision,
-			});
+			const plan = this.#installs.take(command);
+			try {
+				await this.applyPackage(context, plan, () => signal.throwIfAborted());
+			} finally {
+				plan.discard();
+			}
 			return { ok: true };
 		} catch (error) {
 			if (error instanceof HttpError) throw error;
@@ -176,7 +161,7 @@ export class HostModules {
 		check();
 		if (
 			this.#closed ||
-			this.#changing ||
+			this.#changes.size ||
 			!sourceRevision ||
 			context.db.isolateWorkspaces ||
 			id !== this.draftId(name) ||
@@ -236,18 +221,30 @@ export class HostModules {
 					extensions: [],
 				});
 			});
-			for (const offer of packages) this.#packageOffer(offer);
+			for (const { review, path } of packages) {
+				if (this.#items.has(review.id)) throw new Error("Duplicate host module identity.");
+				this.#items.set(review.id, {
+					id: review.id,
+					name: review.name,
+					source: new ModuleSource(path),
+					package: { pin: review.moduleRevision, release: packageRelease(review) },
+					extensions: [],
+					enabled: false,
+				});
+			}
 			for (const path of this.#authored.list()) {
 				if (!this.#items.has(sha256Hex(path)) && !this.#fixed.includes(path))
 					this.#offer(path, basename(path, ".mjs"));
 			}
 		}
 		const { runtime, options } = context;
-		for (const item of this.#items.values()) {
-			Object.assign(item, restoreModule(this.#store, item.id, item.source));
+		for (const item of this.#items.values()) Object.assign(item, restoreModule(this.#store, item.id, item.source));
+		const order = orderedModules(this.#items, false);
+		for (const item of order) {
 			await this.#load(item);
 			if (item.enabled && item.hash) this.files.push(this.#store.file(item.id, item.hash));
 		}
+		this.#select(orderedModules(this.#items));
 		const configured = (loaded: readonly AgentExtension[]) => {
 			const extensions = [...(options.extensions ?? []), ...loaded];
 			if (extensions.some((ext) => fileExtension(ext).bundle !== undefined))
@@ -300,12 +297,11 @@ export class HostModules {
 	}
 
 	async close() {
-		this.#closed = true;
+		this.#lifetime.abort();
 		this.#watcher?.close();
-		await this.#updates;
-		for (const stage of this.#pending.keys()) this.#store.packages.discard(stage);
-		this.#pending.clear();
-		for (const item of this.#items.values()) await item.service?.close();
+		await Promise.allSettled([this.#updates, this.#staging]);
+		this.#installs.close();
+		for (const item of [...this.#items.values()].reverse()) await item.service?.close();
 	}
 	async list(): Promise<HostModule[]> {
 		return Promise.all(
@@ -327,7 +323,12 @@ export class HostModules {
 					available: !!offer.sourceRevision,
 					installed: !!item.hash,
 					update: item.enabled && !!offer.sourceRevision && item.hash !== offer.sourceRevision,
-					...(item.previous !== undefined && { previous: item.previous }),
+					...(item.previous && {
+						previous: {
+							hash: item.previous.hash,
+							...(item.previous.version !== undefined && { version: item.previous.version }),
+						},
+					}),
 					...(last && { lastChange: last.number }),
 				};
 			}),
@@ -338,7 +339,7 @@ export class HostModules {
 		return Array.from(this.#items.values(), (item): HostModuleStatus => {
 			const last = item.history?.at(-1);
 			const expected = item.enabled ? item.hash : null;
-			const pending = this.#changing?.previous === item ? this.#changing.change : undefined;
+			const pending = this.#changes.get(item.id);
 			const running =
 				item.loaded && item.extensions.every((extension) => active.has(extension)) ? item.loaded : null;
 			const decision: HostModuleStatus["decision"] = pending
@@ -359,7 +360,7 @@ export class HostModules {
 				workers: workers.map((worker): HostModuleStatus["workers"][number] => {
 					if (worker.state !== "reported") return { id: worker.id, state: worker.state };
 					const revision = worker.revisions.find(({ id }) => id === item.id)?.revision ?? null;
-					const rejected = worker.rejected && this.#workerRejection === item.id && decision.state === "rejected";
+					const rejected = worker.rejected && this.#workerRejections.has(item.id) && decision.state === "rejected";
 					if (rejected) return { id: worker.id, state: "rejected", active: revision };
 					if (revision !== expected) return { id: worker.id, state: "pending", active: revision };
 					return revision
@@ -413,7 +414,7 @@ export class HostModules {
 	async change(context: AppContext, change: HostModuleChange, check: () => void = () => {}) {
 		const old = this.#items.get(change.id);
 		if (!old) throw new HttpError(404, "Unknown host module.");
-		if (this.#closed || this.#changing || context.db.isolateWorkspaces)
+		if (this.#closed || this.#changes.size || context.db.isolateWorkspaces)
 			throw new HttpError(409, "Live module changes are unavailable on this host.");
 		if (
 			old.package &&
@@ -421,8 +422,8 @@ export class HostModules {
 			change.sourceRevision !== old.package.pin
 		)
 			throw new HttpError(409, "Review the current package revision.");
-		this.#changing = { previous: old, change };
-		this.#workerRejection = undefined;
+		this.#changes.set(change.id, change);
+		this.#workerRejections.clear();
 		try {
 			await this.#queue(async () => {
 				await applyModule(change, {
@@ -431,12 +432,15 @@ export class HostModules {
 					current: old,
 					check,
 					prepare: (candidate) => {
+						if ((change.action === "update" || change.action === "install") && old.package?.pin)
+							candidate.release = old.package.release;
+						if (candidate.package) orderedModules(new Map(this.#items).set(candidate.id, candidate), false);
 						candidate.extensions = [];
 						delete candidate.service;
 						delete candidate.loaded;
 						return this.#load(candidate, change.action === "update" ? old : undefined);
 					},
-					activate: (candidate, publish) => this.#replace(context, old, candidate, publish),
+					activate: (candidate, publish) => this.#replace(context, [candidate], publish),
 				});
 				if (change.action === "remove" && old.package) {
 					this.#store.packages.forget(old.id);
@@ -446,15 +450,22 @@ export class HostModules {
 		} catch (error) {
 			if (error instanceof HttpError) throw error;
 			if (error instanceof ModuleSourceChanged) throw new HttpError(409, error.message);
-			if (error instanceof WorkerModuleError) this.#workerRejection = change.id;
+			if (error instanceof WorkerModuleError) this.#workerRejections.add(change.id);
 			throw new HttpError(400, error instanceof Error ? error.message : "Module change failed.");
 		} finally {
-			this.#changing = undefined;
+			this.#changes.clear();
 		}
 	}
 
-	async #replace(context: AppContext, old: ModuleEntry, item: ModuleEntry, save: () => void) {
-		const selected = Array.from(this.#items.values(), (entry) => (entry === old ? item : entry));
+	#select(ordered: ModuleEntry[]) {
+		this.#items.clear();
+		for (const item of ordered) this.#items.set(item.id, item);
+	}
+
+	async #replace(context: AppContext, items: ModuleEntry[], save: () => void) {
+		const entries = new Map(this.#items);
+		for (const item of items) entries.set(item.id, item);
+		const selected = orderedModules(entries);
 		const files = [
 			...this.#fixed,
 			...selected.flatMap((entry) => (entry.enabled && entry.hash ? [this.#store.file(entry.id, entry.hash)] : [])),
@@ -463,19 +474,19 @@ export class HostModules {
 		try {
 			const publish = () => {
 				save();
-				this.#items.set(item.id, item);
+				this.#select(selected);
 				this.files.splice(0, this.files.length, ...files);
 			};
-			if (!item.service?.bundle.start && !old.service?.bundle.start) {
+			if (!items.some((item) => item.service?.bundle.start || this.#items.get(item.id)?.service?.bundle.start)) {
 				await context.runtime.changeModules(extensions, files, publish);
 				return;
 			}
 			if (!this.#host) throw new Error("Host is not running.");
 			const apply = context.runtime.prepareModules(extensions, files);
-			await item.service?.start(context);
+			for (const item of items) await item.service?.start(context);
 			await this.#host.mount(this.services(selected), (select) => apply(() => select(publish)));
 		} catch (error) {
-			if (this.#items.get(item.id) !== item) await item.service?.close();
+			for (const item of items.toReversed()) if (this.#items.get(item.id) !== item) await item.service?.close();
 			throw error;
 		}
 	}

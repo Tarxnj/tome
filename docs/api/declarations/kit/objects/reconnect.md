@@ -18,6 +18,8 @@ export declare class ObjectClient {
 	/** Create a lazy view. React, terminal and other observers share a lease while mounted. */
 	view<C extends ObjectContract>(type: C, raw: Static<C["key"]>, options?: {
 		fallback?: () => ObjectView<C>;
+		/** Wait for this connection's first authorized read. Never replay a call on a replacement link. */
+		waitWhileOpening?: boolean;
 	}): ObjectView<C>;
 	field<C extends ObjectContract, N extends MemberName<C, "fields">>(type: C, key: Static<C["key"]>, name: N): ResourceView<MemberValue<C, "fields", N>>;
 	keyed<C extends ObjectContract, N extends MemberName<C, "keyed">>(type: C, key: Static<C["key"]>, name: N, item: MemberInput<C, "keyed", N>): ResourceView<MemberValue<C, "keyed", N>>;
@@ -37,10 +39,10 @@ Private members are omitted. Public and protected declarations retain their Type
 | `connect` | [Source](../../../../../packages/kit/src/objects/reconnect.ts#L51) |
 | `close` | [Source](../../../../../packages/kit/src/objects/reconnect.ts#L60) |
 | `view` | [Source](../../../../../packages/kit/src/objects/reconnect.ts#L102) |
-| `field` | [Source](../../../../../packages/kit/src/objects/reconnect.ts#L124) |
-| `keyed` | [Source](../../../../../packages/kit/src/objects/reconnect.ts#L131) |
-| `query` | [Source](../../../../../packages/kit/src/objects/reconnect.ts#L139) |
-| `on` | [Source](../../../../../packages/kit/src/objects/reconnect.ts#L149) |
+| `field` | [Source](../../../../../packages/kit/src/objects/reconnect.ts#L137) |
+| `keyed` | [Source](../../../../../packages/kit/src/objects/reconnect.ts#L144) |
+| `query` | [Source](../../../../../packages/kit/src/objects/reconnect.ts#L152) |
+| `on` | [Source](../../../../../packages/kit/src/objects/reconnect.ts#L162) |
 
 Referenced declarations: [`MemberInput`](contract.md#symbol-memberinput), [`MemberName`](contract.md#symbol-membername), [`MemberValue`](contract.md#symbol-membervalue), [`ObjectContract`](contract.md#symbol-objectcontract), [`ObjectLink`](host.md#symbol-objectlink), [`ObjectView`](client.md#symbol-objectview), [`OpenConnection`](reconnect.md#symbol-openconnection), [`ResourceView`](../client/resource-view.md#symbol-resourceview).
 

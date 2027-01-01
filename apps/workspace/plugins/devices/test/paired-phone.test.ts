@@ -260,6 +260,55 @@ it("pairs a phone once, keeps its workspace after restart, and disconnects it on
 	}
 });
 
+it("pairs one browser through a private link, replacing previous links and codes", async () => {
+	const dataDir = await mkdtemp(join(tmpdir(), "tome-device-link-"));
+	const origin = "https://work.test";
+	const app = await createTomeServer({ dataDir, port: 0, phone: { origin, port: 0 } });
+	const url = `http://127.0.0.1:${app.phonePort}`;
+	const local = (path: string, method = "POST") =>
+		fetch(`${app.url}/api/devices${path}`, { method, headers: { "x-tome-token": app.token } });
+	const link = async () => {
+		const response = await local("/pair?method=link");
+		expect(response.status).toBe(201);
+		const { link, expiresAt } = await response.json();
+		expect(link).toMatch(/^https:\/\/work\.test\/pair-device#[\w-]{43}$/);
+		expect(Date.parse(expiresAt)).toBeGreaterThan(Date.now() + 9 * 60_000);
+		return new URL(link).hash.slice(1);
+	};
+	const submit = (token: string, from = origin) =>
+		fetch(`${url}/pair`, {
+			method: "POST",
+			body: new URLSearchParams({ token, name: "Tablet" }),
+			headers: { origin: from },
+			redirect: "manual",
+		});
+	try {
+		const first = await link();
+		const next = await link();
+		expect((await submit(first)).status).toBe(401);
+		expect((await submit(next, "https://other.test")).status).toBe(403);
+		expect(await (await local("", "GET")).text()).not.toContain(next);
+		const page = await fetch(`${url}/pair-device`);
+		expect(page.headers.get("cache-control")).toBe("no-store");
+		expect(await page.text()).not.toContain(next);
+		const accepted = await submit(next);
+		expect(accepted.status).toBe(303);
+		expect((await submit(next)).status).toBe(401);
+		const cookie = expectPresent(accepted.headers.get("set-cookie")?.split(";")[0]);
+		expect((await fetch(`${url}/api/device-session`, { headers: { origin, cookie } })).status).toBe(200);
+		expect(
+			(await fetch(`${url}/api/devices/pair?method=link`, { method: "POST", headers: { origin, cookie } })).status,
+		).toBe(403);
+		const old = await link();
+		await local("/pair");
+		expect((await submit(old)).status).toBe(401);
+		expect((await local("/pair?method=none")).status).toBe(400);
+	} finally {
+		await app.close();
+		await rm(dataDir, { force: true, recursive: true });
+	}
+});
+
 it("confirms a device only after the phone returns the cookie, even across a host restart", async () => {
 	const dataDir = await mkdtemp(join(tmpdir(), "tome-phone-confirm-"));
 	const origin = "https://mini.example.test";

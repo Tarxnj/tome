@@ -1,3 +1,4 @@
+import { byText } from "../text-order.ts";
 import { derived, type ReadableState } from "../state/derived.ts";
 
 type ReadState = <T>(source: ReadableState<T>) => T;
@@ -9,8 +10,13 @@ export interface RegistryOptions<T> {
 	readonly adapters?: Readonly<Record<number, (value: unknown) => T>>;
 }
 
+export interface ContributionOrder {
+	/** Lower values come first. Ties follow plugin name, then declaration order. */
+	readonly order?: number;
+}
+
 /** A revision-owned live value. Use defineRegistry to create contributions. */
-export interface RegistryContribution {
+export interface RegistryContribution extends ContributionOrder {
 	readonly registry: string;
 	readonly version: number;
 	readonly id: string;
@@ -20,9 +26,9 @@ export interface RegistryContribution {
 export interface Registry<T> {
 	readonly name: string;
 	readonly version: number;
-	item(id: string, value: T): RegistryContribution;
-	source(id: string, source: ReadableState<T>): RegistryContribution;
-	computed(id: string, compute: (read: ReadState) => T): RegistryContribution;
+	item(id: string, value: T, options?: ContributionOrder): RegistryContribution;
+	source(id: string, source: ReadableState<T>, options?: ContributionOrder): RegistryContribution;
+	computed(id: string, compute: (read: ReadState) => T, options?: ContributionOrder): RegistryContribution;
 	/** Validate or adapt a contribution at the reader boundary. */
 	read(version: number, value: unknown): T;
 }
@@ -97,6 +103,10 @@ function checkName(name: string) {
 	if (typeof name !== "string" || !/^[a-z][a-z0-9._-]{0,127}$/.test(name))
 		throw new TypeError("Invalid registry or contribution name.");
 }
+function checkOrder(order: number | undefined) {
+	if (order !== undefined && !Number.isSafeInteger(order)) throw new TypeError("Invalid contribution order.");
+}
+
 function checkVersion(version: number) {
 	if (!Number.isSafeInteger(version) || version < 1) throw new TypeError("Invalid registry version.");
 }
@@ -115,20 +125,27 @@ export function defineRegistry<T>(name: string, options: RegistryOptions<T>): Re
 			throw new TypeError("Invalid registry adapter.");
 		adapters.set(from, adapt);
 	}
-	function source(id: string, input: ReadableState<T>): RegistryContribution {
+	function source(id: string, input: ReadableState<T>, { order }: ContributionOrder = {}): RegistryContribution {
 		checkName(id);
-		return Object.freeze({ registry: name, version, id, source: derived((read) => parse(read(input))) });
+		checkOrder(order);
+		return Object.freeze({
+			registry: name,
+			version,
+			id,
+			...(order !== undefined && { order }),
+			source: derived((read) => parse(read(input))),
+		});
 	}
 	return Object.freeze({
 		name,
 		version,
-		item(id: string, value: T) {
+		item(id: string, value: T, options?: ContributionOrder) {
 			const checked = parse(value);
-			return source(id, { getSnapshot: () => checked, subscribe: () => () => {} });
+			return source(id, { getSnapshot: () => checked, subscribe: () => () => {} }, options);
 		},
 		source,
-		computed(id: string, compute: (read: ReadState) => T) {
-			return source(id, derived(compute));
+		computed(id: string, compute: (read: ReadState) => T, options?: ContributionOrder) {
+			return source(id, derived(compute), options);
 		},
 		read(from: number, value: unknown): T {
 			if (from === version) return parse(value);
@@ -163,37 +180,40 @@ function registryItem<T>(owner: RegistryOwner, id: string, value: T): RegistryIt
 export class ContributionRegistries {
 	readonly #groups = new Map<string, Map<string, { owner: RegistryOwner; entry: RegistryContribution }>>();
 	constructor(owners: readonly RegistryOwner[] = []) {
-		for (const owner of owners)
-			for (const entry of owner.contributions) {
-				checkName(entry.registry);
-				checkName(entry.id);
-				checkVersion(entry.version);
-				const failure = (reason: "source" | "duplicate") =>
-					new ContributionError({
-						kind: "registration",
-						reason,
-						plugin: owner.plugin,
-						revision: owner.revision,
-						registry: entry.registry,
-						id: entry.id,
-						version: entry.version,
-					});
-				if (typeof entry.source?.getSnapshot !== "function" || typeof entry.source.subscribe !== "function")
+		const ordered = owners.flatMap((owner) => owner.contributions.map((entry) => ({ owner, entry })));
+		const compareOwner = byText("plugin");
+		for (const { entry } of ordered) checkOrder(entry.order);
+		ordered.sort((a, b) => (a.entry.order ?? 0) - (b.entry.order ?? 0) || compareOwner(a.owner, b.owner));
+		for (const { owner, entry } of ordered) {
+			checkName(entry.registry);
+			checkName(entry.id);
+			checkVersion(entry.version);
+			const failure = (reason: "source" | "duplicate") =>
+				new ContributionError({
+					kind: "registration",
+					reason,
+					plugin: owner.plugin,
+					revision: owner.revision,
+					registry: entry.registry,
+					id: entry.id,
+					version: entry.version,
+				});
+			if (typeof entry.source?.getSnapshot !== "function" || typeof entry.source.subscribe !== "function")
+				throw failure("source");
+			if (!owner.retained) {
+				try {
+					entry.source.getSnapshot();
+				} catch {
 					throw failure("source");
-				if (!owner.retained) {
-					try {
-						entry.source.getSnapshot();
-					} catch {
-						throw failure("source");
-					}
 				}
-				const group =
-					this.#groups.get(entry.registry) ??
-					new Map<string, { owner: RegistryOwner; entry: RegistryContribution }>();
-				if (group.has(entry.id)) throw failure("duplicate");
-				group.set(entry.id, { owner, entry });
-				this.#groups.set(entry.registry, group);
 			}
+			const group =
+				this.#groups.get(entry.registry) ??
+				new Map<string, { owner: RegistryOwner; entry: RegistryContribution }>();
+			if (group.has(entry.id)) throw failure("duplicate");
+			group.set(entry.id, { owner, entry });
+			this.#groups.set(entry.registry, group);
+		}
 	}
 	read<T>(registry: Registry<T>, read: ReadState): readonly RegistryItem<T>[] {
 		return Object.freeze(

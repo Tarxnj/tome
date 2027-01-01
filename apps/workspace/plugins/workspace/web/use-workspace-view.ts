@@ -25,20 +25,22 @@ export function useWorkspaceView(
 ) {
 	const shortcuts = useShortcuts();
 	const [preview, setPreview] = useState<PreviewFile | null>(null);
-	const [expanded, setExpanded] = useState(false);
+	const [focus, setFocus] = useState<"chat" | "pane" | null>(null);
 	const [panel, setTab] = useState<WorkspaceTab | null>();
 	const automatic = !settingsOpen && panel === undefined && openingPanel !== null;
-	const tab = settingsOpen ? "settings" : panel === undefined ? openingPanel : panel;
+	const mountedTab = settingsOpen ? "settings" : panel === undefined ? openingPanel : panel;
+	const chatOnly = !settingsOpen && focus === "chat";
+	const tab = chatOnly ? null : mountedTab;
 	useEffect(() => {
-		if (!tab) setExpanded(false);
-	}, [tab]);
+		if (!mountedTab) setFocus(null);
+	}, [mountedTab]);
 	const lastTab = useRef<ComputerTab>("activity");
 	const previewDismissed = useRef(false);
 	const manualRun = useRef<string | null>(null);
 	const lastStart = useRef<{ run: string; call: string } | null>(null);
 	const follow = useCallback(
 		(run: string, call: string, name: string) => {
-			if (!enabled || automatic) return;
+			if (!enabled || automatic || chatOnly) return;
 			const target = tabForTool(name);
 			if (
 				!target ||
@@ -52,7 +54,7 @@ export function useWorkspaceView(
 			setTab((current) => (current && !isComputerTab(current) ? current : target));
 			onOpen?.();
 		},
-		[onOpen, enabled, automatic],
+		[onOpen, enabled, automatic, chatOnly],
 	);
 	useEffect(
 		() =>
@@ -77,6 +79,7 @@ export function useWorkspaceView(
 	}, [streaming?.runId]);
 	const select = useCallback(
 		(next: WorkspaceTab | null) => {
+			setFocus((focus) => (focus === "chat" ? null : focus));
 			if (next === null) setPreview(null);
 			previewDismissed.current = true;
 			manualRun.current = streaming?.runId ?? lastStart.current?.run ?? null;
@@ -112,8 +115,11 @@ export function useWorkspaceView(
 	const computerOpen = Boolean(tab && isComputerTab(tab));
 	return {
 		automatic,
-		expanded,
-		setExpanded,
+		expanded: focus === "pane",
+		setExpanded: (value: boolean) => setFocus(value ? "pane" : null),
+		chatOnly,
+		toggleChat: () => setFocus(chatOnly ? null : "chat"),
+		mountedTab,
 		tab,
 		select,
 		preview,

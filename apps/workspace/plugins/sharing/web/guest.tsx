@@ -1,14 +1,14 @@
-import { createClient } from "@tome/kit/client";
 import { useLabels } from "@/lib/language";
 import { TomeMark } from "@/components/tome-mark";
-import { GuestAgent, SharedMessages } from "./guest-agent";
 import { SharedResource } from "./shared-resource";
 import type { GuestDiscussion } from "@tome/shared";
 import { lazy, Suspense, useCallback, useEffect, useState, useRef } from "react";
-import { Discussion } from "./discussion";
+import { Discussion, SharedMessages } from "./discussion";
 
-const SharingManagementPanel = lazy(() => import("./sharing-management"));
-const guestClient = createClient();
+const GuestAgent = lazy(() => import("./guest-agent"));
+const GuestManagement = lazy(() =>
+	import("./sharing-management").then(({ GuestManagement }) => ({ default: GuestManagement })),
+);
 const team = new URLSearchParams(location.search).get("team") === "1";
 const guestWait = "wait=3";
 const GuestPreview = lazy(() => import("./guest-preview"));
@@ -204,11 +204,7 @@ export function Guest() {
 					{feed.canManage && (
 						<Suspense fallback={null}>
 							<div className="px-4 border-b border-border max-h-[60vh] overflow-y-auto shrink-0">
-								<SharingManagementPanel
-									path={path}
-									request={guestClient.requestJson}
-									refresh={() => refresh.current()}
-								/>
+								<GuestManagement path={path} refresh={() => refresh.current()} />
 							</div>
 						</Suspense>
 					)}
@@ -262,11 +258,19 @@ export function Guest() {
 					)}
 					{feed.canSteer && (
 						<div className={selected === "Agent" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
-							<GuestAgent
-								feed={feed}
-								submit={(request) => send("agent", request)}
-								withdraw={(nonce) => send("agent/withdraw", { nonce })}
-							/>
+							<Suspense
+								fallback={
+									<p role="status" className="p-4 text-sm text-muted-foreground">
+										{t("Loading agent…")}
+									</p>
+								}
+							>
+								<GuestAgent
+									feed={feed}
+									submit={(request) => send("agent", request)}
+									withdraw={(nonce) => send("agent/withdraw", { nonce })}
+								/>
+							</Suspense>
 						</div>
 					)}
 					<div className={selected === "Discussion" ? "flex min-h-0 flex-1 flex-col overflow-auto" : "hidden"}>

@@ -32,6 +32,7 @@ export default {
 	"Includes existing and future discussions in this scope. Private chat history and host controls stay separate.":
 		"이 범위의 현재 및 향후 토론에 적용됩니다. 비공개 채팅 기록과 호스트 제어는 별도입니다.",
 	"New invitation link": "새 초대 링크",
+	"Created in another chat": "다른 채팅에서 생성함",
 	"{used} of {limit} joins": "참여 {used}/{limit}회",
 	Closed: "닫힘",
 	"Close link": "링크 닫기",

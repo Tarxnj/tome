@@ -78,6 +78,8 @@ export default {
 		possibleLoop: "Mögliche Schleife",
 		sameCheckpoint:
 			"Die Schritte {first} bis {last} haben denselben Zwischenstand gespeichert. Die Aufgabe läuft weiter.",
+		inspectSteps: "Gespeicherte Schritte prüfen",
+		earlierSteps: "Frühere Schritte",
 		totalSteps: "Gespeicherte Schritte",
 		created: "Gestartet",
 		lease: "Lease läuft ab",

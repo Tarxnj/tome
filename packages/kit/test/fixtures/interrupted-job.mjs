@@ -16,6 +16,6 @@ const queue = await openJobs(
 );
 await queue.runNext(async (ctx) => {
 	await ctx.report(50);
-	process.send("saved");
+	process.send(await ctx.operationKey("save"));
 	return ctx.receive();
 });

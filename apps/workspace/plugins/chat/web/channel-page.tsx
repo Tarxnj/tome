@@ -37,7 +37,14 @@ import { useReadReceipt } from "./use-read-receipt";
 import { exportTranscript, previousInput, prependHistory, refreshHistory } from "./transcript-history";
 import { availablePanels } from "../../workspace/web/project-view";
 import { useLayout } from "../../workspace/web/layout";
-import { ComputerIcon, SidebarRight01Icon, CommandLineIcon, TimelineIcon } from "@hugeicons/core-free-icons";
+import {
+	ComputerIcon,
+	SidebarRight01Icon,
+	CommandLineIcon,
+	TimelineIcon,
+	ArrowExpandDiagonal02Icon,
+	ArrowShrink02Icon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { NavigationMenu, OpenNavigation, MobileNavigation } from "../../workspace/web/mobile-navigation";
@@ -257,22 +264,31 @@ export function ChannelPage({
 		workspace.select,
 	);
 	const { isolateWorkspaces, id: profileId } = useWorkspaceScope();
-	const attachPassage =
-		!discussion &&
-		!isolateWorkspaces &&
-		!detail?.agent.projectMachine &&
-		detail?.agent.enabledTools.includes("read_document")
-			? answerDraft.add
-			: null;
+	const canAttach = !discussion && !isolateWorkspaces && !detail?.agent.projectMachine;
+	const attachPassage = canAttach && detail?.agent.enabledTools.includes("read_document") ? answerDraft.add : null;
+	const attachBoard = canAttach && detail?.agent.enabledTools.includes("read_board") ? answerDraft.add : null;
 	const activeViews = useMemo(
 		() => ({
 			views: active,
 			select: workspace.select,
 			tab: workspace.tab,
 			files: { root, location, go: browse },
-			documents: notesEnabled ? { id: documentId, choose: setDocumentId, attach: attachPassage } : undefined,
+			documents: notesEnabled
+				? { id: documentId, choose: setDocumentId, attach: attachPassage, attachBoard }
+				: undefined,
 		}),
-		[active, workspace.select, workspace.tab, root, location, browse, notesEnabled, documentId, attachPassage],
+		[
+			active,
+			workspace.select,
+			workspace.tab,
+			root,
+			location,
+			browse,
+			notesEnabled,
+			documentId,
+			attachPassage,
+			attachBoard,
+		],
 	);
 	const { openDocument, preview, showDraft } = workspace;
 	const liveEnabled = !disabled.includes("preview") && !disabled.includes("computer");
@@ -293,9 +309,9 @@ export function ChannelPage({
 		if (draft && !preview) showDraft();
 	}, [draft, showDraft, preview]);
 	useEffect(() => {
-		if (workspace.tab?.startsWith("view:") && !panes.some((pane) => pane.tab === workspace.tab))
+		if (workspace.mountedTab?.startsWith("view:") && !panes.some((pane) => pane.tab === workspace.mountedTab))
 			workspace.select(null);
-	}, [panes, workspace.tab, workspace.select]);
+	}, [panes, workspace.mountedTab, workspace.select]);
 
 	if (!detail) return <PageRequest subject="conversation" query={detailQuery} home={() => onNavigate("/")} />;
 
@@ -406,7 +422,13 @@ export function ChannelPage({
 			if (!prompt || prompt.template?.revision !== original.templateRevision)
 				throw new Error(t("This template changed. Remove it and select the command again."));
 			const mentions = input.mentions ?? [];
-			const preview = renderMessagePrompt(prompt.instructions, replacement, mentions, extras);
+			const preview = renderMessagePrompt(
+				prompt.instructions,
+				replacement,
+				mentions,
+				extras,
+				prompt.template?.arguments,
+			);
 			if (!extras && preview.unused.length)
 				return { template: prompt.instructions, content: replacement, mentions, preview };
 			if (!preview.text.trim()) throw new Error(t("Enter arguments that produce a non-empty prompt."));
@@ -562,6 +584,21 @@ export function ChannelPage({
 										</Button>
 									)}
 									{wide && panelButtons}
+									{workspace.mountedTab && !settingsOpen && (
+										<Button
+											size="icon-sm"
+											className="hidden md:inline-flex"
+											variant="ghost"
+											aria-label={workspace.chatOnly ? t("Restore panels") : t("Expand chat")}
+											title={workspace.chatOnly ? t("Restore panels") : t("Expand chat")}
+											onClick={workspace.toggleChat}
+										>
+											<HugeiconsIcon
+												icon={workspace.chatOnly ? ArrowShrink02Icon : ArrowExpandDiagonal02Icon}
+												size={16}
+											/>
+										</Button>
+									)}
 									<Button
 										size="icon-sm"
 										variant={showSidebar && !workspace.tab ? "secondary" : "ghost"}
@@ -873,8 +910,9 @@ export function ChannelPage({
 						</>
 					}
 					pane={
-						workspace.tab ? (
+						workspace.mountedTab ? (
 							<WorkspacePane
+								hidden={workspace.chatOnly}
 								wide={workspace.expanded}
 								setWide={workspace.setExpanded}
 								automatic={workspace.automatic}
@@ -907,7 +945,7 @@ export function ChannelPage({
 								}
 								channelId={channelId}
 								agent={agent}
-								tab={workspace.tab}
+								tab={workspace.mountedTab}
 								select={workspace.select}
 								preview={preview ?? draft ?? null}
 								busy={channel.busy || streaming.active}
@@ -922,7 +960,7 @@ export function ChannelPage({
 								}}
 								{...(sharing !== undefined && { sharing })}
 								subagents={
-									(subagents.length > 0 || workspace.tab === "subagents") && (
+									(subagents.length > 0 || workspace.mountedTab === "subagents") && (
 										<SubagentThreads
 											queues={queues}
 											runs={subagents}

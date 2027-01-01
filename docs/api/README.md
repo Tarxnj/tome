@@ -26,7 +26,7 @@ Entrypoint tables list importable names. Declaration pages also contain supporti
 
 ## Coverage
 
-316 entrypoints expose 3546 named export bindings. The reference contains 2798 declarations and 3055 class and interface member signatures. [Machine-readable inventory](coverage.json).
+316 entrypoints expose 3607 named export bindings. The reference contains 2839 declarations and 3093 class and interface member signatures. [Machine-readable inventory](coverage.json).
 
 Availability distinguishes JavaScript values from TypeScript types. A class or enum has both forms. Function overloads and inferred return types come from the compiler's declaration output. Class declarations omit private members. TypeBox declarations retain their [dependency license](declarations/dependencies/typebox/LICENSE).
 

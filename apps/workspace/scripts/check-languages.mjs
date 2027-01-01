@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { parseArgs } from "node:util";
 import { createTranslator, inspectTranslations, messageSignature } from "@tome/kit/messages";
 import { parseAst } from "vite";
 import { languagePacks } from "../web/src/languages/catalogs.ts";
@@ -10,9 +11,13 @@ const root = join(import.meta.dirname, "../../..");
 const directory = join(root, folder);
 const git = (...args) =>
 	execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-const [flag, ref, ...extra] = process.argv.slice(2);
-if (flag !== undefined && (flag !== "--base" || !ref || extra.length)) {
-	console.error("Usage: npm run check:languages [-- --base <revision>]");
+const {
+	values: { base: ref, changes: language },
+} = parseArgs({ options: { base: { type: "string" }, changes: { type: "string" } } });
+if (ref === "" || (language !== undefined && !Object.hasOwn(languagePacks, language))) {
+	console.error(
+		`Usage: npm run check:languages [-- --base <revision> --changes <${Object.keys(languagePacks).join("|")}>]`,
+	);
 	process.exit(1);
 }
 function previousRevision() {
@@ -20,9 +25,9 @@ function previousRevision() {
 	try {
 		return git("rev-parse", "--verify", "--end-of-options", `${base}^{commit}`).trim();
 	} catch {
-		if (ref) {
+		if (ref || language) {
 			console.error(
-				`Cannot read translation base ${JSON.stringify(ref)}. Check the revision and available Git history.`,
+				`Cannot read translation base ${JSON.stringify(base)}. Check the revision and available Git history.`,
 			);
 			process.exit(1);
 		}
@@ -61,11 +66,16 @@ function prior(name) {
 	const file = folder + name;
 	return previous.has(file) ? parse(file, git("show", `${revision}:${file}`)) : Object.create(null);
 }
-function labels(tag) {
+function labels(tag, fromGit = false) {
 	const result = Object.create(null);
-	for (const name of readdirSync(join(directory, tag)).sort()) {
-		if (name === "books.ts" || !name.endsWith(".ts")) continue;
-		for (const [key, text] of Object.entries(read(`${tag}/${name}`))) {
+	const prefix = `${folder}${tag}/`;
+	const names = fromGit
+		? [...previous].filter((file) => file.startsWith(prefix)).map((file) => file.slice(prefix.length))
+		: readdirSync(join(directory, tag));
+	for (const name of names.sort()) {
+		if (name === "books.ts" || name.includes("/") || !name.endsWith(".ts")) continue;
+		const path = `${tag}/${name}`;
+		for (const [key, text] of Object.entries(fromGit ? prior(path) : read(path))) {
 			if (Object.hasOwn(result, key)) throw new Error(`${tag}/${name} repeats ${key}`);
 			result[key] = text;
 		}
@@ -73,7 +83,8 @@ function labels(tag) {
 	return result;
 }
 const french = labels("fr");
-const english = Object.fromEntries(Object.keys(french).map((key) => [key, key]));
+const originalLabels = (book) => Object.fromEntries(Object.keys(book).map((key) => [key, key]));
+const english = originalLabels(french);
 const offline = read("offline.ts");
 const offlineBefore = prior("offline.ts");
 for (const key of Object.keys(offline))
@@ -95,10 +106,10 @@ function describe(message) {
 					.join(" · ");
 	return `${text} · parameters ${parameters.join(", ") || "none"}`;
 }
+const entry = (book, key) => describe(Object.hasOwn(book, key) ? book[key] : undefined);
 function changes(tag, key, current, previous) {
-	const entry = (book) => describe(Object.hasOwn(book, key) ? book[key] : undefined);
-	const now = entry(current);
-	const was = previous && entry(previous);
+	const now = entry(current, key);
+	const was = previous && entry(previous, key);
 	return was && was !== now ? `  - ${tag} ${was}\n  + ${tag} ${now}` : `    ${tag} ${now}`;
 }
 let problems = 0;
@@ -106,6 +117,28 @@ let stale = 0;
 function inspect(name, source, translation, reviewed) {
 	const tag = name.split("/")[0];
 	const findings = inspectTranslations(source, translation, reviewed);
+	if (tag === language && reviewed) {
+		const keys = new Set([...Object.keys(reviewed.source), ...Object.keys(source)]);
+		for (const key of keys) {
+			if (
+				entry(source, key) === entry(reviewed.source, key) &&
+				entry(translation, key) === entry(reviewed.translated, key)
+			)
+				continue;
+			const kind = !Object.hasOwn(source, key)
+				? "removed"
+				: !Object.hasOwn(reviewed.source, key)
+					? "added"
+					: "changed";
+			console.log(
+				[
+					printable(`${name}: ${kind} · ${key}`),
+					changes("en", key, source, reviewed.source),
+					changes(tag, key, translation, reviewed.translated),
+				].join("\n"),
+			);
+		}
+	}
 	if (findings.every(({ issue }) => issue === "stale")) {
 		try {
 			createTranslator({ language: "en", messages: source, translations: { [tag]: translation } });
@@ -134,10 +167,20 @@ for (const tag of Object.keys(languagePacks)) {
 		offline[tag] ?? {},
 		revision ? { source: offlineBefore.en ?? {}, translated: offlineBefore[tag] ?? {} } : undefined,
 	);
-	inspect(tag, english, tag === "fr" ? french : labels(path));
+	const oldFrench = tag === language ? labels("fr", true) : undefined;
+	inspect(
+		tag,
+		english,
+		tag === "fr" ? french : labels(path),
+		oldFrench
+			? { source: originalLabels(oldFrench), translated: tag === "fr" ? oldFrench : labels(path, true) }
+			: undefined,
+	);
 	const ours = read(`${path}/books.ts`);
 	const old = prior(`${path}/books.ts`);
-	for (const [id, book] of Object.entries(books)) {
+	const namespaces = new Set([...Object.keys(books), ...(tag === language ? Object.keys(before) : [])]);
+	for (const id of namespaces) {
+		const book = books[id] ?? {};
 		inspect(
 			`${tag}/${id}`,
 			book,

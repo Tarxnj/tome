@@ -7,62 +7,16 @@ import { Verification, useRepository } from "./verification";
 import { ParallelThreads } from "./parallel-threads";
 import { GitBranchIcon, GitCommitIcon, Add01Icon, RefreshIcon, File02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useContext, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { ActiveViews } from "@/extensions/conversation-views";
-import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
+import { useQueryClient, useMutation } from "@tanstack/react-query";
 import { Button, Input, Modal } from "@/components/ui/primitives";
 import { api } from "@/lib/workspace-api";
 import { requestData } from "@/lib/http-client";
-import { GitPatch } from "./git-patch";
+import { ChangedPaths } from "./changed-paths";
 import { ReviewWorkspace } from "./review-workspace";
 import { ReviewFile, reviewEndpoint } from "./review-file";
 type RepositoryMode = "changes" | "worktree" | "commit";
-
-function RecentCommits({ url, head }: { url: string; head: string }) {
-	const t = useLabels();
-
-	const [expanded, expand] = useState(false);
-	const [selected, select] = useState("");
-	const listing = useQuery({
-		queryKey: ["commits", url, head],
-		queryFn: () =>
-			requestData(Type.Array(Type.Object({ hash: Type.String(), subject: Type.String() })), `${url}&history=1`),
-		enabled: expanded,
-	});
-	return (
-		<details className="mt-3 text-sm" onToggle={(e) => expand(e.currentTarget.open)}>
-			<summary className="cursor-pointer py-2 text-muted-foreground">{t("Recent commits")}</summary>
-			{listing.error && <p role="alert">{listing.error.message}</p>}
-			{listing.data?.map((commit) => (
-				<div key={commit.hash}>
-					<button
-						type="button"
-						className="dock-row"
-						aria-expanded={selected === commit.hash}
-						onClick={() => select(selected === commit.hash ? "" : commit.hash)}
-					>
-						<code className="text-xs text-primary">{commit.hash.slice(0, 8)}</code>
-						<span className="truncate">{commit.subject}</span>
-					</button>
-					{expanded && selected === commit.hash && (
-						<Patch path={commit.hash} url={`${url}&commit=${commit.hash}`} />
-					)}
-				</div>
-			))}
-		</details>
-	);
-}
-function Patch({ url, path }: { url: string; path: string }) {
-	const t = useLabels();
-
-	const result = useQuery({
-		queryKey: ["patch", url],
-		queryFn: () => requestData(Type.Object({ patch: Type.String() }), url),
-	});
-	if (result.isError) return <p role="alert">{result.error.message}</p>;
-	if (!result.data) return <p>{t("Reading diff…")}</p>;
-	return <GitPatch patch={result.data.patch} path={path} />;
-}
 
 export function RepositoryActions({
 	docked,
@@ -91,6 +45,7 @@ export function RepositoryActions({
 	const [text, setText] = useState("");
 	const [created, setCreated] = useState<{ id: string; requestId: string }>();
 	const [selection, select] = useState<{ path: string; staged: boolean } | null>(null);
+	const openSaved = useRef<((id: string, thread: string) => void) | null>(null);
 	const repo = query.data;
 	const execute = useMutation({
 		mutationFn: async (action: Static<typeof GitAction>) => {
@@ -237,6 +192,9 @@ export function RepositoryActions({
 						</div>
 						{mode === "changes" && (
 							<ReviewWorkspace
+								tip={repo.head}
+								dirty={repo.files.length > 0}
+								openRef={openSaved}
 								key={url}
 								url={url}
 								refresh={repo.snapshot}
@@ -260,64 +218,69 @@ export function RepositoryActions({
 									<h3 className="mb-1 text-xs text-muted-foreground">
 										{label} · {files.length}
 									</h3>
-									{files.map((file) => (
-										<div className="flex items-center gap-1" key={file.path}>
-											<button
-												type="button"
-												className="dock-row min-w-0 flex-1 disabled:pointer-events-none disabled:opacity-60"
-												disabled={updating}
-												onClick={() => select({ path: file.path, staged: isStaged })}
-											>
-												<span className="font-mono text-primary">
-													{file.conflict ?? (isStaged ? file.index : file.worktree)}
-												</span>
-												<span className="truncate">{file.path}</span>
-											</button>
-											{workspace?.files.root &&
-												!isStaged &&
-												file.worktree !== "D" &&
-												!file.path.includes("\\") && (
-													<Button
-														variant="ghost"
-														size="icon-sm"
-														className="shrink-0 pointer-coarse:size-11"
-														disabled={updating}
-														aria-label={t("Open {file} in Files", { file: file.path })}
-														title={t("Open {file} in Files", { file: file.path })}
-														onClick={() => {
-															show(null);
-															workspace.files.go({
-																folder: file.path.split("/").slice(0, -1).join("/") || ".",
-																file: file.path,
-															});
-															workspace.select("files");
-														}}
-													>
-														<HugeiconsIcon icon={File02Icon} size={16} />
-													</Button>
-												)}
-											<Button
-												className="shrink-0 pointer-coarse:min-h-11"
-												size="sm"
-												variant="ghost"
-												disabled={busy || updating}
-												onClick={() =>
-													execute.mutate({
-														kind: isStaged ? "unstage" : "stage",
-														path: file.path,
-														snapshot,
-													})
-												}
-											>
-												{file.conflict ? t("Stage resolution") : isStaged ? t("Unstage") : t("Stage")}
-											</Button>
-										</div>
-									))}
+									<ChangedPaths files={files} label={label}>
+										{(file) => (
+											<div className="flex items-center gap-1" key={file.path}>
+												<button
+													type="button"
+													className="dock-row min-w-0 flex-1 disabled:pointer-events-none disabled:opacity-60"
+													disabled={updating}
+													onClick={() => select({ path: file.path, staged: isStaged })}
+												>
+													<span className="font-mono text-primary">
+														{file.conflict ?? (isStaged ? file.index : file.worktree)}
+													</span>
+													<span className="truncate">{file.path}</span>
+												</button>
+												{workspace?.files.root &&
+													!isStaged &&
+													file.worktree !== "D" &&
+													!file.path.includes("\\") && (
+														<Button
+															variant="ghost"
+															size="icon-sm"
+															className="shrink-0 pointer-coarse:size-11"
+															disabled={updating}
+															aria-label={t("Open {file} in Files", { file: file.path })}
+															title={t("Open {file} in Files", { file: file.path })}
+															onClick={() => {
+																show(null);
+																workspace.files.go({
+																	folder: file.path.split("/").slice(0, -1).join("/") || ".",
+																	file: file.path,
+																});
+																workspace.select("files");
+															}}
+														>
+															<HugeiconsIcon icon={File02Icon} size={16} />
+														</Button>
+													)}
+												<Button
+													className="shrink-0 pointer-coarse:min-h-11"
+													size="sm"
+													variant="ghost"
+													disabled={busy || updating}
+													onClick={() =>
+														execute.mutate({
+															kind: isStaged ? "unstage" : "stage",
+															path: file.path,
+															snapshot,
+														})
+													}
+												>
+													{file.conflict ? t("Stage resolution") : isStaged ? t("Unstage") : t("Stage")}
+												</Button>
+											</div>
+										)}
+									</ChangedPaths>
 								</section>
 							);
 						})}
 						{selection && (
 							<ReviewFile
+								{...(mode === "changes" && {
+									openReview: (id: string, thread: string) => openSaved.current?.(id, thread),
+								})}
 								endpoint={reviewEndpoint(url)}
 								refreshWorking={refreshWorking}
 								refresh={repo.snapshot}
@@ -330,7 +293,6 @@ export function RepositoryActions({
 								}
 							/>
 						)}
-						{mode === "changes" && repo.head !== "(initial)" && <RecentCommits url={url} head={repo.head} />}
 						{busy && (
 							<p className="text-xs text-muted-foreground">{t("Finish the current work to stage or commit.")}</p>
 						)}

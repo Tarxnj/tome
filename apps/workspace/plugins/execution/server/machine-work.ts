@@ -1,9 +1,11 @@
+import { pairedDevice } from "../../devices/server/owner-schema.js";
 import { projectAccess, projectPaths } from "../../projects/server/inheritance.js";
 import { HttpError } from "@tome/kit/http";
 import type { HostSession } from "../../../src/extensions/app-registry.js";
 import {
 	defaultMachineAccess,
 	MachineAccessSchema,
+	hasMemberRules,
 	type MachineAccess,
 	ProjectAccessSchema,
 	AgentWorkSchema,
@@ -53,27 +55,59 @@ export async function requireWork(db: TomeDb, agentId: string, machine: string) 
 		throw new WorkspaceUnavailable(`This agent does not have access to ${machine}. Check Settings → Devices.`);
 }
 
-export async function machineAccess(db: TomeDb, agentId: string, machine: string, session: HostSession = {}) {
+export function machineMembers(db: TomeDb) {
+	return db.sqlite.all<{ id: string; name: string }>(
+		`
+		SELECT 'owner:'||id AS id,name FROM tome_app_workspace_owners WHERE workspace='shared' AND key_hash IS NOT NULL
+		UNION ALL
+		SELECT 'device:'||id AS id,name FROM tome_app_devices
+		WHERE owner_id IS NULL AND pending_until IS NULL AND expires>?
+		ORDER BY name,id`,
+		Date.now(),
+	);
+}
+
+async function permissions(db: TomeDb, machine: string) {
 	const row = await db.sqlite.get<{ access: string | null }>(
 		"SELECT access FROM tome_app_ssh_work WHERE machine=?",
 		machine,
 	);
-	const rules = row?.access ? readSchema(MachineAccessSchema, JSON.parse(row.access)) : defaultMachineAccess;
+	return row?.access ? readSchema(MachineAccessSchema, JSON.parse(row.access)) : defaultMachineAccess;
+}
+
+export async function checkMembers(
+	db: TomeDb,
+	machine: string,
+	access: MachineAccess | undefined,
+	session: HostSession,
+) {
+	if (session.device !== undefined) {
+		if (hasMemberRules(access) || hasMemberRules(await permissions(db, machine)))
+			throw new HttpError(403, "Manage selected SSH users on the host.");
+		return;
+	}
+	if (!access || !hasMemberRules(access)) return;
+	const current = new Set((await machineMembers(db)).map(({ id }) => id));
+	if (Object.values(access).some((rule) => rule.members?.some((id) => !current.has(id))))
+		throw new HttpError(409, "An SSH user is no longer available. Refresh Devices and check the selected people.");
+}
+
+export async function machineAccess(db: TomeDb, agentId: string, machine: string, session: HostSession = {}) {
+	const rules = await permissions(db, machine);
 	const path = Object.values(rules).some((rule) => rule.projects)
 		? (await projectPaths(db.sqlite, agentId)).get(agentId)
 		: undefined;
 	let administrator = session.device === undefined;
+	let member: string | undefined;
 	if (session.device !== undefined) {
-		const device = await db.sqlite.get<{ administration: number }>(
-			"SELECT administration FROM tome_app_devices WHERE id=? AND expires>? AND pending_until IS NULL",
-			session.device,
-			Date.now(),
-		);
-		if (!device) throw new HttpError(403, "Pair this device again.");
+		const device = await pairedDevice(db.sqlite, session.device);
+		member = device.owner_id ? `owner:${device.owner_id}` : `device:${session.device}`;
 		administrator = session.administration === true && device.administration === 1;
 	}
-	const allows = ({ all, adminsOnly, projects }: MachineAccess[keyof MachineAccess]) =>
-		(!adminsOnly || administrator) && projectAccess(projects, path, all);
+	const allows = ({ all, adminsOnly, projects, members }: MachineAccess[keyof MachineAccess]) =>
+		(member === undefined || members === undefined || members.includes(member)) &&
+		(!adminsOnly || administrator) &&
+		projectAccess(projects, path, all);
 	return {
 		read: allows(rules.read),
 		upload: allows(rules.upload),

@@ -7,8 +7,16 @@ import { socketChannel, socketOptions, type ObjectSocketOptions } from "../objec
 import { connectSocket } from "./index.ts";
 import { memoryState, type ReadableState } from "../state/derived.ts";
 import { notifyObserver } from "../state/observer.ts";
-import { matchLocale } from "./languages.ts";
-export { matchLocale, textDirection, type LocaleMatch, type TextDirection } from "./languages.ts";
+import type { LocaleOptions } from "./languages.ts";
+import {
+	preferredLanguage,
+	preferredColorScheme,
+	watchColorScheme,
+	type ColorScheme,
+	type ColorPreference,
+} from "./preferences.ts";
+export { preferredLanguage, preferredColorScheme, watchColorScheme, type ColorScheme } from "./preferences.ts";
+export { matchLocale, textDirection, type LocaleMatch, type LocaleOptions, type TextDirection } from "./languages.ts";
 
 /** Validate the startup payload of the current page. */
 export function readPageData<S extends TSchema>(
@@ -43,34 +51,6 @@ function objectConnection(
 		);
 }
 
-/** Match language and maximized script. The first supported language is the fallback. */
-export function preferredLanguage<const T extends string>(
-	supported: readonly [T, ...T[]],
-	requested: readonly string[] = navigator.languages,
-): T {
-	return matchLocale(supported, requested).language;
-}
-export type ColorScheme = "light" | "dark";
-type Preference = ColorScheme | "system";
-
-export function preferredColorScheme(mode: Preference): ColorScheme {
-	if (mode !== "system") return mode;
-	return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
-
-/** Apply the initial choice now. The returned cleanup stops device changes after unmount. */
-export function watchColorScheme(mode: Preference, apply: (scheme: ColorScheme) => void) {
-	if (mode !== "system") {
-		apply(mode);
-		return () => {};
-	}
-	const media = window.matchMedia("(prefers-color-scheme: dark)");
-	const update = () => apply(media.matches ? "dark" : "light");
-	update();
-	media.addEventListener("change", update);
-	return () => media.removeEventListener("change", update);
-}
-
 export type WebConnection = "connecting" | "online" | "offline" | "reconnecting" | "closed";
 export interface WebSession<T> {
 	readonly page: T;
@@ -84,11 +64,11 @@ export interface WebSession<T> {
 	applyUpdate(): boolean;
 }
 
-export interface WebApplication<S extends TSchema> extends ObjectSocketOptions {
+export interface WebApplication<S extends TSchema> extends ObjectSocketOptions, LocaleOptions {
 	schema: S;
 	element?: { textContent: string | null } | null;
 	languages: readonly [string, ...string[]];
-	scheme?: Preference;
+	scheme?: ColorPreference;
 	build: string;
 	account(page: Static<S>): string;
 	/** Identify the signed-in account and the serving bundle on every attempt. */
@@ -118,7 +98,8 @@ export function startWebApplication<S extends TSchema>(
 	const { signal } = lifetime;
 	const objects = new ObjectClient();
 	const connection = memoryState<WebConnection>(navigator.onLine === false ? "offline" : "connecting");
-	const language = memoryState(preferredLanguage(app.languages));
+	const deviceLanguage = () => preferredLanguage(app.languages, navigator.languages, app);
+	const language = memoryState(deviceLanguage());
 	const mode = app.scheme ?? "system";
 	const scheme = memoryState(preferredColorScheme(mode));
 	const update = memoryState<string | null>(null);
@@ -200,7 +181,7 @@ export function startWebApplication<S extends TSchema>(
 	};
 	try {
 		unmount = app.mount(session);
-		window.addEventListener("languagechange", () => language.set(preferredLanguage(app.languages)), { signal });
+		window.addEventListener("languagechange", () => language.set(deviceLanguage()), { signal });
 		window.addEventListener("offline", pause, { signal });
 		window.addEventListener("online", resume, { signal });
 		window.addEventListener("pagehide", (event) => (event.persisted ? pause() : close()), { signal });
@@ -208,7 +189,7 @@ export function startWebApplication<S extends TSchema>(
 			"pageshow",
 			(event) => {
 				if (!event.persisted) return;
-				language.set(preferredLanguage(app.languages));
+				language.set(deviceLanguage());
 				scheme.set(preferredColorScheme(mode));
 				if (navigator.onLine !== false) resume();
 			},

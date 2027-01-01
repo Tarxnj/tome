@@ -5,7 +5,7 @@ import { Switch as BaseSwitch } from "@base-ui/react/switch";
 import { Cancel01Icon, ArrowLeft01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { cva, type VariantProps } from "class-variance-authority";
-import type { ComponentPropsWithRef, HTMLAttributes, ReactNode, TextareaHTMLAttributes } from "react";
+import type { ComponentPropsWithRef, HTMLAttributes, ReactNode } from "react";
 import { cn } from "../../lib/class-names";
 
 export const buttonVariants = cva(
@@ -83,7 +83,7 @@ export function Input({ className, ...props }: ComponentPropsWithRef<"input">) {
 	return <input className={cn(fieldClass, "h-9", className)} {...props} />;
 }
 
-export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function Textarea({ className, ...props }: ComponentPropsWithRef<"textarea">) {
 	return <textarea className={cn(fieldClass, "py-2", className)} {...props} />;
 }
 

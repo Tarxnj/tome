@@ -3,7 +3,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { accessLabels, EffectiveAccess } from "./member-access";
 import { InvitationLink, useInvitationLink } from "./invitation-link";
 import { useLabels, useLanguage } from "@/lib/language";
-import { ResponseError } from "@tome/kit/client";
+import { createClient, ResponseError } from "@tome/kit/client";
 import { SharingManagementSchema, type MemberChange, type SharingManagement, type SharingTarget } from "@tome/shared";
 import { Check } from "typebox/value";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -22,6 +22,11 @@ const minor = "rounded-md px-2 py-2 hover:bg-muted text-sm text-foreground disab
 const same = (a: SharingTarget, b: SharingTarget) =>
 	a.scope === b.scope &&
 	(a.scope !== "resource" || (b.scope === "resource" && a.id === b.id && a.extension === b.extension));
+
+export function GuestManagement(props: Pick<Props, "path" | "refresh">) {
+	const [client] = useState(() => createClient());
+	return <SharingManagementPanel {...props} request={client.requestJson} />;
+}
 
 export default function SharingManagementPanel(props: Props) {
 	const t = useLabels();
@@ -251,6 +256,7 @@ function Manager({ path, request, refresh, temporary }: Props) {
 									<p className="my-1">
 										{t("{used} of {limit} joins", { used: String(item.uses), limit: String(item.maxUses) })} ·{" "}
 										{item.revoked ? t("Closed") : new Date(item.expires).toLocaleString(locale)}
+										{item.otherChat && <> · {t("Created in another chat")}</>}
 									</p>
 									<div className="flex flex-wrap gap-1">
 										{!item.revoked && item.uses < item.maxUses && item.expires > Date.now() && (

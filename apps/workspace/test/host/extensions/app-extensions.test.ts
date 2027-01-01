@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { createTestHost as setup } from "../../../src/extensions/testing.js";
 import { definePlugin, type AppExtension } from "../../../src/extensions/v1.js";
+import { agentPorts } from "../../../plugins/execution/server/agent-ports.js";
 import { createTomeServer } from "../../../src/http/http-server.js";
 
 it("switches optional services immediately and respects host requirements", async () => {
@@ -331,6 +332,13 @@ it("rejects two worker launchers before opening the workspace", async () => {
 it("keeps remote Files and Terminal off the host when a machine is missing", async () => {
 	const { host, request, dispose } = await setup({ disabledExtensions: ["machines"] });
 	try {
+		await expect(
+			agentPorts(host.db)(
+				{ channel: "private", conversation: 1, machine: "studio", input: { action: "list" } },
+				new AbortController().signal,
+			),
+		).rejects.toThrow("SSH forwarding is disabled.");
+		expect((await (await request("/api/machines")).json()).forwards).toEqual([]);
 		const project = await host.db.createProject({
 			name: "Studio",
 			projectMachine: "studio",

@@ -2,6 +2,24 @@ import { expect, it } from "vitest";
 import { matchLocale, preferredLanguage, textDirection } from "../src/client/web.ts";
 import { createTranslator } from "../src/client/messages.ts";
 
+it("can choose a language-only catalog across scripts without inheriting the wrong direction or format", () => {
+	const base = { allowBaseLanguage: true };
+	expect(matchLocale(["en", "ar", "fr"], ["ar-Latn", "fr-FR"], base)).toEqual({
+		language: "ar",
+		locale: "ar",
+		direction: "rtl",
+	});
+	expect(matchLocale(["en", "zh"], ["zh-Hant-MO"], base)).toEqual({ language: "zh", locale: "zh", direction: "ltr" });
+	expect(preferredLanguage(["en", "az-Latn"], ["az-Arab"], base)).toBe("en");
+	expect(matchLocale(["en", "zh", "zh-Hant"], ["zh-Hant-MO"], base).language).toBe("zh-Hant");
+	const t = createTranslator(
+		{ language: "en", messages: { yes: "Yes" }, translations: { ar: { yes: "نعم" } }, ...base },
+		"ar-Latn",
+	);
+	expect(t.text("yes")).toBe("نعم");
+	expect(t).toMatchObject({ direction: "rtl", formatLocale: "ar" });
+});
+
 it("matches maximized scripts before falling back to a base language", () => {
 	const supported = ["en", "zh-Hans", "zh-Hant", "sr-Latn", "sr-Cyrl"] as const;
 	expect(preferredLanguage(supported, ["zh-TW"])).toBe("zh-Hant");

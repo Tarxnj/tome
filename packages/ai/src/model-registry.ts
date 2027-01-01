@@ -777,6 +777,11 @@ class Collection implements MutableModels {
 export function createModels(options?: CreateModelsOptions): MutableModels {
 	return new Collection(options);
 }
+/** A refresh can suggest a chat model from the combined catalog or explicitly clear the suggestion. */
+export interface ProviderCatalogUpdate<A extends Api = Api> {
+	readonly models: readonly ProviderModel<A>[];
+	readonly recommendedModel: string | null;
+}
 export interface CreateProviderOptions<A extends Api = Api> {
 	id: string;
 	name?: string;
@@ -784,11 +789,11 @@ export interface CreateProviderOptions<A extends Api = Api> {
 	headers?: ProviderHeaders;
 	auth: ProviderAuth;
 	models: readonly ProviderModel<A>[];
-	/** A suggestion for hosts. Refreshing the catalog never changes this value or selects a model. */
+	/** Default suggestion when a refresh returns a plain list. This never selects a model for the user. */
 	recommendedModel?: string;
 	/** APIs implemented by a shared chat adapter when its initial catalog is empty. Adapter maps use their keys. */
 	chatApis?: readonly A[];
-	fetchModels?: (context: RefreshModelsContext) => Promise<readonly ProviderModel<A>[]>;
+	fetchModels?: (context: RefreshModelsContext) => Promise<readonly ProviderModel<A>[] | ProviderCatalogUpdate<A>>;
 	filterModels?: (models: readonly Model<A>[], credential: Credential | undefined) => readonly Model<A>[];
 	filterAllModels?: (
 		models: readonly ProviderModel<A>[],
@@ -824,7 +829,7 @@ export function createProvider<A extends Api = Api>(input: CreateProviderOptions
 		for (const key in adapters) if (Object.hasOwn(adapters, key) && adapters[key] !== undefined) apis.push(key);
 		return Object.freeze(apis);
 	};
-	const metadata: ProviderMetadata<A> = Object.freeze({
+	const initial: ProviderMetadata<A> = Object.freeze({
 		recommendedModel: input.recommendedModel ?? chatCatalog[0]?.id ?? null,
 		apis: Object.freeze({
 			chat: single
@@ -834,8 +839,8 @@ export function createProvider<A extends Api = Api>(input: CreateProviderOptions
 			classifier: implemented(classifiers),
 		}),
 	});
-	// Reads share a published snapshot; a refresh builds both lists before exposing them.
-	const publishModels = (overlay: readonly ProviderModel<A>[]) => {
+	let metadata = initial;
+	const publishModels = (overlay: readonly ProviderModel<A>[], suggestion?: string | null) => {
 		const models = [...baselineModels];
 		const positions = new Map<string, number>();
 		const key = (model: ProviderModel<A>) => `${getModelType(model)}\0${model.id}`;
@@ -851,7 +856,14 @@ export function createProvider<A extends Api = Api>(input: CreateProviderOptions
 				models.push(model);
 			} else models[index] = model;
 		}
-		chatCatalog = chats(models);
+		const next = chats(models);
+		const recommendedModel =
+			suggestion === null || next.some(({ id }) => id === suggestion)
+				? (suggestion ?? null)
+				: initial.recommendedModel;
+		if (recommendedModel !== metadata.recommendedModel)
+			metadata = Object.freeze({ apis: initial.apis, recommendedModel });
+		chatCatalog = next;
 		catalog = models;
 	};
 	const implementation = (model: Model<Api>) => single ?? adapterFor(byApi, model.api);
@@ -890,10 +902,11 @@ export function createProvider<A extends Api = Api>(input: CreateProviderOptions
 		...(fetch && {
 			refreshModels: async (context) => {
 				if (context.stored) {
-					const restored = context.stored.models.filter(belongs) as ProviderModel<A>[];
+					const { models, recommendedModel } = context.stored;
+					const restored = models.filter(belongs) as ProviderModel<A>[];
 					if (
 						!(await context.publish({
-							update: () => publishModels(restored),
+							update: () => publishModels(restored, recommendedModel),
 						}))
 					)
 						return;
@@ -901,10 +914,11 @@ export function createProvider<A extends Api = Api>(input: CreateProviderOptions
 				if (!context.allowNetwork || context.signal.aborted) return;
 				const result = await fetch(context);
 				if (context.signal.aborted) return;
-				const models = result.filter(belongs);
+				const models = ("models" in result ? result.models : result).filter(belongs);
+				const hint = "models" in result ? { recommendedModel: result.recommendedModel } : {};
 				await context.publish({
-					persist: { models, checkedAt: Date.now() },
-					update: () => publishModels(models),
+					persist: { models, ...hint, checkedAt: Date.now() },
+					update: () => publishModels(models, hint.recommendedModel),
 				});
 			},
 		}),

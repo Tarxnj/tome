@@ -64,6 +64,36 @@ async function setup() {
 		},
 	};
 }
+it("lets the new computer discard saved sign-ins without changing the original backup", async () => {
+	const { start, stop, volume, root } = await setup();
+	const { host, request } = await start("source");
+	const chat = await host.runtime.createChannel({ agentId: DEFAULT_AGENT_ID });
+	const keyFile = join(host.db.dataDir, "master.key");
+	const original = readMasterKey(keyFile);
+	const key = await fetch(`${host.url}/api/ai/api-key`, {
+		method: "POST",
+		headers: { "x-tome-token": host.token, "content-type": "application/json" },
+		body: JSON.stringify({ provider: "anthropic", apiKey: "sk-ant-offline-example" }),
+	});
+	expect(key.status).toBe(200);
+	expect((await request({ action: "enable", directory: volume })).ok).toBe(true);
+	await stop();
+	const args = ["--key-file", keyFile, "--source-stopped"];
+	const target = join(root, "reset");
+	await runCli(["recover", volume, target, ...args, "--reset-sign-ins"]);
+	const { host: reset } = await start("reset");
+	expect(readMasterKey(join(target, "master.key"))).not.toEqual(original);
+	expect(await reset.db.sqlite.all("SELECT provider_id FROM tome_app_credentials")).toEqual([]);
+	expect(await reset.db.getChannel(chat.id)).toBeDefined();
+	await stop();
+	await runCli(["recover", volume, join(root, "retained"), ...args]);
+	const kept = await start("retained");
+	expect(readMasterKey(join(root, "retained", "master.key"))).toEqual(original);
+	expect(await kept.host.db.sqlite.all("SELECT provider_id FROM tome_app_credentials")).toEqual([
+		{ provider_id: "anthropic" },
+	]);
+});
+
 it("does not advertise an unrecoverable external project as a success", async () => {
 	const { start, volume, root } = await setup();
 	const { host, request } = await start("owner");
@@ -535,6 +565,7 @@ it("checks a backup from the CLI without stopping or restoring the live host", a
 		await runCli([...check, "--revision", "1"]);
 		await expect(runCli([...check, join(root, "should-not-exist")])).rejects.toThrow(/--check/);
 		await expect(runCli([...check, "--projects", "map.json"])).rejects.toThrow(/--check/);
+		await expect(runCli([...check, "--reset-sign-ins"])).rejects.toThrow(/--check/);
 		await expect(runCli([...check, "--revision", "2"])).rejects.toThrow();
 	} finally {
 		output.mockRestore();
