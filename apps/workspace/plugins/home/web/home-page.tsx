@@ -64,6 +64,15 @@ export function useHomeSession(profileId: string | undefined) {
 	}, [cache, profileId]);
 	return {
 		...session,
+		hasUnsentDraft() {
+			for (const entry of sessions.values()) {
+				const input = entry.opening.read();
+				const draft = entry.draft.current;
+				if (input.uploading || input.submission || draft?.text || draft?.attachments.length || draft?.skillSlug)
+					return true;
+			}
+			return false;
+		},
 		rememberForSetup() {
 			for (const [id, entry] of sessions) cache.setQueryData<HomeSession>(["setup-draft", id], entry);
 		},

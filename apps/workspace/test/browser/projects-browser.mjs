@@ -26,7 +26,7 @@ import { checkLivePreview } from "../../plugins/preview/test/live-preview.browse
 import { checkLongSidebar } from "../../plugins/workspace/test/palette.browser.mjs";
 import { checkLongConversation, checkMissingFormatter } from "../../plugins/chat/test/long-conversation.browser.mjs";
 import { checkRepository } from "../../plugins/git/test/repository.browser.mjs";
-import { checkHostControls } from "../../plugins/installation/test/background.browser.mjs";
+import { checkHostControls, checkSourceUpdates } from "../../plugins/installation/test/background.browser.mjs";
 
 const assets = join(webDistDir, "assets");
 const files = readdirSync(assets).filter((name) => /\.(js|css|json)$/.test(name));
@@ -56,6 +56,7 @@ export const projectChecks = [
 	checkConversationErrors,
 	checkAppService,
 	checkHostControls,
+	checkSourceUpdates,
 	checkPreviewAccess,
 	checkBrowserRetry,
 	checkRepository,
@@ -349,7 +350,8 @@ async function checkAppService(browser) {
 		await assert.rejects(fixture.host.reloadApp({ ...app, version: "bad value" }), /Invalid plugin version/);
 		assert.equal(await services.getByText("Live reload · revision 3", { exact: true }).isVisible(), true);
 		await services.getByText("Dependencies · chat", { exact: true }).waitFor();
-		await services.getByText("Revision 1 · Restart required", { exact: true }).first().waitFor();
+		await services.getByText("Revision 1 · Changes apply after restart", { exact: true }).first().waitFor();
+		assert.equal(await services.getByText("Dependencies · None declared").count(), 0);
 		await collectPage(page);
 		await page.route("**/api/devices/programs", (route) =>
 			route.fulfill({ json: { tailscale: false, cloudflared: false } }),

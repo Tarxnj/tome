@@ -1,4 +1,27 @@
 export default {
+	"Software update": "소프트웨어 업데이트",
+	"Check for updates": "업데이트 확인",
+	"Update and restart": "업데이트하고 다시 시작",
+	"Cancel update": "업데이트 취소",
+	"Checking for updates…": "업데이트 확인 중…",
+	"Update available": "업데이트 가능",
+	"Updating tome…": "tome 업데이트 중…",
+	"Downloading update…": "업데이트 다운로드 중…",
+	"Building tome and checking startup…": "tome 빌드 및 시작 확인 중…",
+	"Restarting tome…": "tome 다시 시작 중…",
+	"Waiting for active work and approvals to finish…": "진행 중인 작업과 승인 완료 대기 중…",
+	"tome is up to date.": "tome이 최신 버전입니다.",
+	"Could not reach the host. Try again.": "호스트에 연결할 수 없습니다. 다시 시도하세요.",
+	"Could not check GitHub. Check your connection and Git installation.":
+		"GitHub를 확인할 수 없습니다. 네트워크 연결과 Git 설치를 확인하세요.",
+	"The commit changed. Check for updates again.": "커밋이 변경되었습니다. 업데이트를 다시 확인하세요.",
+	"Update failed. Your current version is still active.": "업데이트하지 못했습니다. 현재 버전이 계속 실행됩니다.",
+	"Update installed. Reopen tome to finish.": "업데이트가 설치되었습니다. tome을 다시 열어 완료하세요.",
+	"Keep tome open. The build can take several minutes. Restarting briefly disconnects other devices.":
+		"tome을 열어 두세요. 빌드에 몇 분이 걸릴 수 있습니다. 다시 시작하면 다른 기기의 연결이 잠시 끊깁니다.",
+	"Restart with unsent drafts?": "보내지 않은 초안이 있는데 다시 시작할까요?",
+	"Restarting closes this window. Copy or send your drafts first to keep them.":
+		"다시 시작하면 이 창이 닫힙니다. 초안을 보관하려면 먼저 복사하거나 보내세요.",
 	"Time limit (seconds)": "시간 제한(초)",
 	"Memory limit (MiB)": "메모리 제한(MiB)",
 	"Save limits": "제한 저장",

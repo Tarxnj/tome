@@ -4,6 +4,8 @@ Use Node.js 26.15.1 LTS and npm 12 for development. The [Node version file](../.
 
 To use tome as an app, [install the host and browser workspace](../README.md#install-the-workspace) or [build the native desktop app](../apps/workspace/docs/desktop-and-cli.md#tauri-2-desktop-app). Both use the same local host. The [desktop tour](../apps/workspace/docs/desktop.md) explains which features need a model, a connected service or a second device.
 
+The [managed desktop updater](../apps/workspace/docs/desktop-and-cli.md#restart-update-or-remove) checks the original GitHub repository's `main` branch. Choose **Update and restart** to build a specific commit. Keep Git, npm and the native build tools installed. For a development checkout, pull the changes and repeat the build steps below.
+
 ## Node.js versions
 
 Run `node --version` in the shell that starts tome. Use a stable release that satisfies `>=22.19.0 <26 || >=26.15.1`. CI tests Node 22.19.0, 24 and the [pinned Node 26 release](../.node-version).

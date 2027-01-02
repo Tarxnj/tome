@@ -52,7 +52,7 @@ export function serviceDefinition(platform: "linux" | "darwin", bin: string, por
 <plist version="1.0"><dict>
 <key>Label</key><string>${label}</string>
 <key>ProgramArguments</key><array>${args.map((arg) => `<string>${xml(arg)}</string>`).join("")}</array>
-<key>EnvironmentVariables</key><dict>${vars.map(({ key, value }) => `<key>${key}</key><string>${xml(value)}</string>`).join("")}</dict>
+<key>EnvironmentVariables</key><dict><key>TOME_HOST_LAUNCH</key><string>service</string>${vars.map(({ key, value }) => `<key>${key}</key><string>${xml(value)}</string>`).join("")}</dict>
 <key>RunAtLoad</key><true/>
 <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
 <key>ThrottleInterval</key><integer>5</integer>

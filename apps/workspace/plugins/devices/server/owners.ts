@@ -83,6 +83,11 @@ export class WorkspaceOwners {
 		if (this.#workers.get(id) === worker) this.#workers.delete(id);
 	}
 
+	async idle() {
+		const results = await Promise.all(Array.from(this.#workers.values(), (worker) => worker.idle()));
+		return !this.#closed && results.length === this.#workers.size && results.every(Boolean);
+	}
+
 	async close() {
 		this.#closed = true;
 		await Promise.all(Array.from(this.#workers.keys(), (id) => this.#close(id)));

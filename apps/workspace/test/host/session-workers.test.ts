@@ -26,7 +26,7 @@ import { chatFolder, requireIsolation } from "../../src/workers/workspace-isolat
 import { createTomeServer } from "../../src/http/http-server.js";
 import { openEventsWs } from "./fixtures/test-server.js";
 
-// Delegation and crash recovery can each start two workers in sequence.
+// Budget for both cold starts when a test needs two workers on the same host.
 function workerPoll(starts: 1 | 2 = 1) {
 	return { timeout: starts * 20_000, interval: 100 };
 }
@@ -638,7 +638,7 @@ it("isolates chats, forwards live progress and recovers a safe tool after a work
 	ws.on("message", (raw) => events.push(JSON.parse(raw.toString())));
 	await once(ws, "open");
 	const [first, second] = await Promise.all([send("one"), send("two")]);
-	await Promise.all([complete(first), complete(second)]);
+	await Promise.all([complete(first, 2), complete(second, 2)]);
 	expect(new Set(launches).size).toBe(2);
 	const ids = (await calls()).map((s) => Number(s.split(" ")[1]));
 	expect(ids).not.toContain(process.pid);

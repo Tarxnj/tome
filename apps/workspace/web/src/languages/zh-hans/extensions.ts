@@ -145,7 +145,6 @@ export default {
 	"Loading panel…": "正在加载面板…",
 	"Manage host plugins on the computer running tome. You can change views and panels on this device.":
 		"请在运行 tome 的电脑上管理主机插件。你可以在此设备上更改视图和面板。",
-	"None declared": "未声明",
 	"Off on this host": "此主机上已关闭",
 	"Open panel": "打开面板",
 	Panel: "面板",
@@ -154,7 +153,7 @@ export default {
 	"Private chat folders prevent live changes.": "私密对话文件夹不支持实时更改。",
 	"Remove plugin": "移除插件",
 	"Remove this plugin and its saved data?": "移除此插件及其保存的数据？",
-	"Restart required": "需要重启",
+	"Changes apply after restart": "更改在重启后生效",
 	Restore: "恢复",
 	"Services run with host access. Tool groups describe what each service contributes. Manage tool access in the conversation.":
 		"服务以主机权限运行。工具组显示每项服务提供的功能。请在对话中管理工具访问权限。",

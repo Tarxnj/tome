@@ -153,7 +153,6 @@ export default {
 	"Loading panel…": "جارٍ تحميل اللوحة…",
 	"Manage host plugins on the computer running tome. You can change views and panels on this device.":
 		"أدِر إضافات المضيف من الحاسوب الذي يشغّل tome. يمكنك تغيير الواجهات واللوحات على هذا الجهاز.",
-	"None declared": "لم يُحدّد شيء",
 	"Off on this host": "متوقف على هذا المضيف",
 	"Open panel": "فتح اللوحة",
 	Panel: "لوحة",
@@ -162,7 +161,7 @@ export default {
 	"Private chat folders prevent live changes.": "تمنع مجلدات المحادثة الخاصة التغييرات الفورية.",
 	"Remove plugin": "إزالة الإضافة",
 	"Remove this plugin and its saved data?": "هل تريد إزالة هذه الإضافة وبياناتها المحفوظة؟",
-	"Restart required": "يلزم إعادة التشغيل",
+	"Changes apply after restart": "تسري التغييرات بعد إعادة التشغيل",
 	Restore: "استعادة",
 	"Services run with host access. Tool groups describe what each service contributes. Manage tool access in the conversation.":
 		"تعمل الخدمات بصلاحيات المضيف. توضح مجموعات الأدوات ما تقدمه كل خدمة. أدِر الوصول إلى الأدوات من المحادثة.",

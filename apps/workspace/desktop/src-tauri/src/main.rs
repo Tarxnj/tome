@@ -234,6 +234,7 @@ fn main() {
 
     let host = host::DesktopHost::new(child);
     let on_update = host.clone();
+    let restart = std::sync::Arc::new(std::sync::OnceLock::new());
     let app = builder
         .setup(move |app| {
             let url: Url = format!("http://127.0.0.1:{port}").parse()?;
@@ -279,9 +280,23 @@ fn main() {
         .build(context)
         .expect("failed to build tome desktop app");
 
-    app.run(move |_, event| match event {
-        RunEvent::MainEventsCleared => host.reap(),
-        RunEvent::Exit => host.stop(),
-        _ => (),
+    if !updates_enabled {
+        let watcher = host.clone();
+        let on_exit = restart.clone();
+        let handle = app.handle().clone();
+        std::thread::spawn(move || {
+            if runtime::wait_for_replacement(&watcher, port) {
+                let _ = on_exit.set(());
+                handle.exit(0);
+            }
+        });
+    }
+    app.run(move |_, event| {
+        if let RunEvent::Exit = event {
+            host.stop();
+            if restart.get().is_some() {
+                runtime::relaunch(port);
+            }
+        }
     });
 }

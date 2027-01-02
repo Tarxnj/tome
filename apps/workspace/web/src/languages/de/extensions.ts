@@ -156,7 +156,6 @@ export default {
 	"Loading panel…": "Panel wird geladen…",
 	"Manage host plugins on the computer running tome. You can change views and panels on this device.":
 		"Verwalte Host-Plugins am Computer, auf dem tome läuft. Ansichten und Panels kannst du hier ändern.",
-	"None declared": "Keine angegeben",
 	"Off on this host": "Auf diesem Host aus",
 	"Open panel": "Panel öffnen",
 	Panel: "Panel",
@@ -165,7 +164,7 @@ export default {
 	"Private chat folders prevent live changes.": "Private Chatordner verhindern Live-Änderungen.",
 	"Remove plugin": "Plugin entfernen",
 	"Remove this plugin and its saved data?": "Dieses Plugin und seine gespeicherten Daten entfernen?",
-	"Restart required": "Neustart erforderlich",
+	"Changes apply after restart": "Änderungen werden nach einem Neustart wirksam",
 	Restore: "Wiederherstellen",
 	"Services run with host access. Tool groups describe what each service contributes. Manage tool access in the conversation.":
 		"Dienste laufen mit Hostzugriff. Werkzeuggruppen zeigen, was jeder Dienst bereitstellt. Verwalte den Werkzeugzugriff im Chat.",

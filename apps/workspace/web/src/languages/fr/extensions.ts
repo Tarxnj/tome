@@ -156,7 +156,6 @@ export default {
 	"Loading panel…": "Chargement du panneau…",
 	"Manage host plugins on the computer running tome. You can change views and panels on this device.":
 		"Gérez les extensions de l’hôte sur l’ordinateur qui exécute tome. Vous pouvez changer les vues et les panneaux sur cet appareil.",
-	"None declared": "Aucune déclarée",
 	"Off on this host": "Désactivé sur cet hôte",
 	"Open panel": "Ouvrir le panneau",
 	Panel: "Panneau",
@@ -166,7 +165,7 @@ export default {
 		"Les dossiers de discussion privés empêchent les modifications à chaud.",
 	"Remove plugin": "Supprimer l’extension",
 	"Remove this plugin and its saved data?": "Supprimer cette extension et ses données enregistrées ?",
-	"Restart required": "Redémarrage requis",
+	"Changes apply after restart": "Les modifications s’appliquent au redémarrage",
 	Restore: "Restaurer",
 	"Services run with host access. Tool groups describe what each service contributes. Manage tool access in the conversation.":
 		"Les services ont accès à l’hôte. Les groupes d’outils indiquent ce que chaque service fournit. Gérez les accès aux outils depuis la discussion.",

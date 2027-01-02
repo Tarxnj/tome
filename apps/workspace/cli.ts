@@ -9,7 +9,7 @@ import { homedir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { appRoot, appVersion } from "./src/app-paths.js";
 import { requireSupportedNode } from "./plugins/installation/server/node-version.js";
-import { installedAt, installPaths } from "./plugins/installation/server/install.js";
+import { hasDesktop, installedAt, installPaths } from "./plugins/installation/server/install.js";
 const HELP_TEXT = `Usage: tome [command] [options]
 
 Managed installation (confirm in the host terminal):
@@ -377,8 +377,8 @@ export async function runCli(argv: string[]): Promise<void> {
 	} else if (process.env.TOME_SHARING === "1" || process.env.TOME_REMOTE_TASKS === "1" || tunnel)
 		throw new Error("Set TOME_PHONE_ORIGIN before enabling phone access.");
 	const { createTomeServer } = await import("./src/http/http-server.js");
-	const managed =
-		installedAt(installPaths(), appRoot) && resolve(args.dataDir) === installPaths().data && args.useLock;
+	const paths = installPaths();
+	const managed = installedAt(paths, appRoot) && resolve(args.dataDir) === paths.data && args.useLock;
 	const launch = process.env.TOME_HOST_LAUNCH;
 	delete process.env.TOME_HOST_LAUNCH;
 	const desktopPipe = launch === "desktop" && process.env.TOME_DESKTOP_PIPE === "1";
@@ -409,6 +409,25 @@ export async function runCli(argv: string[]): Promise<void> {
 	} else if (managed && process.stdin.isTTY) {
 		const { installationApp } = await import("./plugins/installation/server/maintenance.js");
 		appExtensions.push(installationApp(shutdown, argv, listenPort));
+	}
+	if (managed && (desktopPipe || (launch === "service" && process.execve)) && hasDesktop(paths, appRoot)) {
+		const { sourceUpdates } = await import("./plugins/installation/server/source-updates.js");
+		appExtensions.push(
+			sourceUpdates(
+				async () => !closing && (await server.readyForRestart()),
+				async () => {
+					if (closing) return;
+					const port = String(listenPort());
+					await shutdown();
+					// The desktop owns the window and will follow the new managed release.
+					if (desktopPipe) process.exit(75);
+					process.execve?.(process.execPath, [process.execPath, paths.bin, "--port", port], {
+						...process.env,
+						TOME_HOST_LAUNCH: "service",
+					});
+				},
+			),
+		);
 	}
 	const server = await createTomeServer({
 		backgroundHost,

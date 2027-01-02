@@ -155,7 +155,6 @@ export default {
 	"Loading panel…": "パネルを読み込み中…",
 	"Manage host plugins on the computer running tome. You can change views and panels on this device.":
 		"ホストのプラグインは tome を実行しているコンピューターで管理します。ビューやパネルはこのデバイスで変更できます。",
-	"None declared": "指定なし",
 	"Off on this host": "このホストではオフ",
 	"Open panel": "パネルを開く",
 	Panel: "パネル",
@@ -164,7 +163,7 @@ export default {
 	"Private chat folders prevent live changes.": "非公開チャットフォルダーではライブ変更はできません。",
 	"Remove plugin": "プラグインを削除",
 	"Remove this plugin and its saved data?": "このプラグインと保存データを削除しますか？",
-	"Restart required": "再起動が必要です",
+	"Changes apply after restart": "変更は再起動後に反映されます",
 	Restore: "復元",
 	"Services run with host access. Tool groups describe what each service contributes. Manage tool access in the conversation.":
 		"サービスはホスト権限で実行されます。ツールグループで各サービスの機能を確認できます。ツールへのアクセスは会話で管理します。",

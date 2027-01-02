@@ -517,6 +517,8 @@ On a paired phone, use [device settings](ui-extensions.md) to change panels. To 
 
 Use [`definePlugin`](../src/extensions/v1.ts) for a versioned plugin. To embed a service directly, pass an object typed as `AppExtension` to `createTomeServer`. Use that form for a custom session launcher. The host starts dependencies first and stops them last. Duplicate names, missing dependencies, cycles and unsupported versions fail startup. Use **Settings → Plugins → Application services** on the host to inspect dependencies, trusted access, the active revision and restart requirements.
 
+**Application services** lists the code running on the host, including built-in features. Revision 1 is the first load. **Changes apply after restart** describes how a future change takes effect. You can keep working when that label appears. A service that can change while the host runs shows **Live reload**. Only services with declared dependencies list them.
+
 This test uses the [host fixture](../src/extensions/testing.ts). It binds a temporary loopback port, creates a separate database and sends an authenticated request without exposing the token.
 
 ```ts

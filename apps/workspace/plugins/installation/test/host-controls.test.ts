@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { createTomeServer } from "../../../src/http/http-server.js";
 import { hostControls } from "../server/background.js";
+import { sourceUpdates } from "../server/source-updates.js";
 
 it("limits desktop shutdown to the local owner and drains before closing", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "tome-host-controls-"));
@@ -15,6 +16,7 @@ it("limits desktop shutdown to the local owner and drains before closing", async
 		phone: { origin: "https://example.test", port: 0 },
 		backgroundHost: "desktop",
 		appExtensions: [
+			sourceUpdates(async () => true, closed),
 			hostControls(
 				"desktop",
 				() => 4188,
@@ -45,7 +47,20 @@ it("limits desktop shutdown to the local owner and drains before closing", async
 		expect(cookie).toBeTruthy();
 		const bootstrap = await fetch(`${phone}/api/bootstrap`, { headers: { cookie } });
 		expect(bootstrap.status).toBe(200);
-		expect(await bootstrap.json()).not.toHaveProperty("backgroundHost");
+		const data = await bootstrap.json();
+		expect(data).not.toHaveProperty("backgroundHost");
+		expect(data).not.toHaveProperty("sourceUpdates");
+		const updates = `${phone}/api/installation/updates`;
+		expect((await fetch(updates, { headers: { cookie } })).status).toBe(403);
+		expect(
+			(
+				await fetch(updates, {
+					method: "POST",
+					headers: { origin, cookie, "content-type": "application/json" },
+					body: JSON.stringify({ action: "check" }),
+				})
+			).status,
+		).toBe(403);
 		const blocked = await fetch(phone + path, {
 			method: "POST",
 			headers: { origin, cookie, "content-type": "application/json" },

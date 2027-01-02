@@ -77,7 +77,8 @@ it("clears the saved draft and closes its browser when the whole project is remo
 	expect((await api(path)).data).toBeNull();
 	await vi.waitFor(() => expect(close).toHaveBeenCalled(), { timeout: 2000 });
 	expect((await api(`${neighbor}?active`)).data).toEqual({ active: true });
-});
+	// Each of the two browsers has its own 30-second startup deadline.
+}, 75_000);
 
 it("stops reporting a live preview after the project's folder changes", async () => {
 	const { db, agent, act, path, entry, api } = await fixture();

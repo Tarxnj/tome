@@ -63,7 +63,9 @@ it("opens once, lists only active sessions and closes cleanly on a direct owner 
 		proof: randomUUID(),
 	} satisfies OwnerRequest["command"];
 	expect(await call({ op: "login", name: "First" })).toMatchObject({ ok: false });
+	expect(await call({ op: "idle" })).toMatchObject({ ok: false });
 	const { value: port } = readSchema(Type.Object({ ok: Type.Literal(true), value: Type.Integer() }), await call(open));
+	expect(await call({ op: "idle" })).toMatchObject({ ok: true, value: true });
 	expect(await call(open)).toMatchObject({ ok: false });
 	const { value: cookie } = readSchema(
 		Type.Object({ ok: Type.Literal(true), value: Type.String() }),

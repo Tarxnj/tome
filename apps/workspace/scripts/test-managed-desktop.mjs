@@ -16,6 +16,7 @@ import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import {
+	checkSourceUpdate,
 	installApp,
 	installPaths,
 	installedAt,
@@ -63,6 +64,7 @@ try {
 	process.env.CARGO_TARGET_DIR ||= join(scratch, "target");
 	git("config", "--global", "core.longpaths", "true");
 	git("clone", "--no-local", "--quiet", "--depth=1", "--", root, checkout);
+	git("-C", checkout, "checkout", "--quiet", "-B", "main");
 	git("-C", checkout, "remote", "set-url", "origin", remote);
 	git("config", "--global", `url.${pathToFileURL(checkout).href}.insteadOf`, remote);
 	await installApp(paths, undefined, checkout, desktop);
@@ -73,6 +75,8 @@ try {
 	db.close();
 	await installApp(paths, first);
 	assert.equal(join(selectedRelease(paths), "apps/workspace"), first);
+	const installed = git("-C", checkout, "rev-parse", "HEAD");
+	assert.deepEqual(await checkSourceUpdate(paths, first), { repository: remote, installed, latest: installed });
 	git(
 		"-C",
 		checkout,
@@ -86,7 +90,19 @@ try {
 		"-m",
 		"Check an update",
 	);
-	await installApp(paths, first);
+	const offer = await checkSourceUpdate(paths, first);
+	assert.deepEqual(offer, { repository: remote, installed, latest: git("-C", checkout, "rev-parse", "HEAD") });
+	let building = false;
+	await installApp(paths, first, checkout, desktop, {
+		...offer,
+		building() {
+			building = true;
+		},
+		async beforeActivate() {
+			assert.equal(building, true);
+			assert.ok(installedAt(paths, first));
+		},
+	});
 	const second = await inspect();
 	assert.notEqual(first, second);
 	const extra = join(first, "unexpected.js");

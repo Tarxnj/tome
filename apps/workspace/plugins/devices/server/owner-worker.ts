@@ -49,6 +49,8 @@ async function handle(command: OwnerRequest["command"]) {
 			return access.signInOwner(command.name);
 		case "sessions":
 			return (await deviceSettings(access.db, access.origin)).devices;
+		case "idle":
+			return (await opening)?.readyForRestart() ?? false;
 		case "revoke":
 			await access.revoke(command.session);
 			return true;

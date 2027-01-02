@@ -11,6 +11,8 @@
 
 @layer components {
   .scroll-feed {
+    /* Keep absolute screen-reader labels inside the scrolling list. */
+    position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-items: start;

@@ -1,4 +1,28 @@
 export default {
+	"Software update": "Softwareupdate",
+	"Check for updates": "Nach Updates suchen",
+	"Update and restart": "Aktualisieren und neu starten",
+	"Cancel update": "Update abbrechen",
+	"Checking for updates…": "Suche nach Updates…",
+	"Update available": "Update verfügbar",
+	"Updating tome…": "tome wird aktualisiert…",
+	"Downloading update…": "Update wird heruntergeladen…",
+	"Building tome and checking startup…": "tome wird kompiliert und der Start geprüft…",
+	"Restarting tome…": "tome wird neu gestartet…",
+	"Waiting for active work and approvals to finish…": "Warte auf den Abschluss laufender Aufgaben und Freigaben…",
+	"tome is up to date.": "tome ist auf dem neuesten Stand.",
+	"Could not reach the host. Try again.": "Host nicht erreichbar. Versuche es erneut.",
+	"Could not check GitHub. Check your connection and Git installation.":
+		"GitHub konnte nicht abgefragt werden. Prüfe deine Verbindung und die Git-Installation.",
+	"The commit changed. Check for updates again.": "Der Commit hat sich geändert. Suche erneut nach Updates.",
+	"Update failed. Your current version is still active.":
+		"Update fehlgeschlagen. Deine aktuelle Version bleibt aktiv.",
+	"Update installed. Reopen tome to finish.": "Update installiert. Öffne tome erneut, um den Vorgang abzuschließen.",
+	"Keep tome open. The build can take several minutes. Restarting briefly disconnects other devices.":
+		"Lass tome geöffnet. Das Kompilieren kann einige Minuten dauern. Beim Neustart wird die Verbindung zu anderen Geräten kurz getrennt.",
+	"Restart with unsent drafts?": "Mit ungesendeten Entwürfen neu starten?",
+	"Restarting closes this window. Copy or send your drafts first to keep them.":
+		"Beim Neustart wird dieses Fenster geschlossen. Kopiere oder sende deine Entwürfe vorher, um sie zu behalten.",
 	"Time limit (seconds)": "Zeitlimit (Sekunden)",
 	"Memory limit (MiB)": "Speicherlimit (MiB)",
 	"Save limits": "Limits speichern",

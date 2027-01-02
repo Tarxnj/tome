@@ -12,7 +12,7 @@ const exec = promisify(execFile);
 
 export async function packageDirectory() {
 	const root = await mkdtemp(join(tmpdir(), "tome-package-"));
-	onTestFinished(() => rm(root, { recursive: true, force: true }));
+	onTestFinished(() => rm(root, { recursive: true, force: true, maxRetries: 3 }));
 	return root;
 }
 

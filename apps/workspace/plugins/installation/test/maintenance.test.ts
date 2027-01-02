@@ -8,7 +8,15 @@ import { tmpdir } from "node:os";
 import * as build from "../server/build.js";
 import { afterEach, it, expect, vi } from "vitest";
 import { DatabaseSync } from "node:sqlite";
-import { rollbackApp, installApp, installPaths, removeInstall, installedAt, gitHubSource } from "../server/install.js";
+import {
+	rollbackApp,
+	installApp,
+	installPaths,
+	removeInstall,
+	installedAt,
+	gitHubSource,
+	checkSourceUpdate,
+} from "../server/install.js";
 import { restartArgs } from "../server/maintenance.js";
 import { selectedRelease } from "../server/platform.ts";
 
@@ -167,7 +175,7 @@ it.skipIf(process.platform === "win32").each(process.platform === "linux" ? ["de
 		vi.stubEnv("TMPDIR", home);
 		const git = (...argv: string[]) => execFileSync("git", argv, { cwd: source });
 		const url = "https://github.com/example/tome.git";
-		git("init", "--quiet");
+		git("init", "--quiet", "--initial-branch=main");
 		git("remote", "add", "origin", url);
 		git("config", "--global", `url.file://${source}.insteadOf`, url);
 		await writeFile(
@@ -255,10 +263,25 @@ chmod +x "$CARGO_TARGET_DIR/launcher/tome-desktop"
 		db.close();
 		expect(() => rollbackApp(paths, app)).toThrow(/No previous/);
 		await installApp(paths, app);
+		const initial = await checkSourceUpdate(paths, app);
+		expect(initial).toEqual({
+			repository: url,
+			installed: initial.latest,
+			latest: git("rev-parse", "HEAD").toString().trim(),
+		});
 		await commit('throw new Error("Startup failed")');
+		const offered = await checkSourceUpdate(paths, app);
+		expect(offered.latest).not.toBe(initial.installed);
 		await expect(installApp(paths, app)).rejects.toThrow();
 		expect(installedAt(paths, app)).toBe(true);
 		await commit('console.log("two")');
+		const beforeActivate = vi.fn(async () => {});
+		const buildAttempt = vi.spyOn(build, "buildWorkspace");
+		await expect(installApp(paths, app, source, desktop, { ...offered, beforeActivate })).rejects.toThrow(/changed/);
+		expect(buildAttempt).not.toHaveBeenCalled();
+		expect(beforeActivate).not.toHaveBeenCalled();
+		buildAttempt.mockRestore();
+		expect(installedAt(paths, app)).toBe(true);
 		const marker = join(paths.data, ".tome-data");
 		const changed = vi
 			.spyOn(build, "buildWorkspace")
@@ -278,7 +301,9 @@ chmod +x "$CARGO_TARGET_DIR/launcher/tome-desktop"
 			expect(installedAt(paths, app)).toBe(true);
 			await rm(fail);
 		}
-		await installApp(paths, app);
+		const next = await checkSourceUpdate(paths, app);
+		await installApp(paths, app, source, desktop, { ...next, beforeActivate });
+		expect(beforeActivate).toHaveBeenCalledOnce();
 		expect(await installedLockfile()).toBe(lockfile);
 		expect(await readFile(paths.bin, "utf8")).toContain("two");
 		expect(await readFile(join(paths.data, "work.txt"), "utf8")).toBe("mine");

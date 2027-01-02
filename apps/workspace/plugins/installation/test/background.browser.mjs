@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { createTestHost, collectPage, reconnectAndReload, webDistDir } from "../../../test/browser/browser-host.mjs";
+import {
+	actAndReload,
+	createTestHost,
+	collectPage,
+	reconnectAndReload,
+	webDistDir,
+} from "../../../test/browser/browser-host.mjs";
 
 export async function checkHostControls(browser) {
 	const fixture = await createTestHost({ webDistDir, backgroundHost: "service" });
@@ -68,6 +74,87 @@ export async function checkHostControls(browser) {
 		await reconnectAndReload(page);
 		await toggle.waitFor();
 		assert.equal(await dialog.count(), 0);
+		await collectPage(page);
+	} finally {
+		await page.close();
+		await fixture.dispose();
+	}
+}
+
+export async function checkSourceUpdates(browser) {
+	const fixture = await createTestHost({ webDistDir });
+	const page = await browser.newPage({ viewport: { width: 1300, height: 830 } });
+	try {
+		await fixture.host.db.updateSettings({ onboardingCompleted: true });
+		const requests = [];
+		const offered = {
+			repository: "https://github.com/example/tome.git",
+			installed: "ab".repeat(20),
+			latest: "cd".repeat(20),
+		};
+		let state = "available";
+		await page.route("**/api/bootstrap", async (route) => {
+			const response = await route.fetch();
+			await route.fulfill({ response, json: { ...(await response.json()), sourceUpdates: true } });
+		});
+		await page.route("**/api/installation/updates", async (route) => {
+			const action = route.request().postDataJSON();
+			if (action?.action === "install") state = "waiting";
+			if (action?.action === "cancel") state = "available";
+			if (action && action.action !== "poll") requests.push(action);
+			await route.fulfill({ json: { state, ...offered } });
+		});
+		const button = (name) => page.getByRole("button", { name, exact: true });
+		await fixture.open(page, "/");
+		const draft = page.getByRole("textbox", { name: "Message", exact: true });
+		await draft.fill("Save this before restarting");
+		await button("Update available").click({ timeout: 5000 });
+		await page.getByText("Software update", { exact: true }).waitFor();
+		assert.deepEqual(requests, []);
+		const install = button("Update and restart");
+		await install.click();
+		const warning = page.getByRole("dialog", { name: "Restart with unsent drafts?" });
+		await warning.getByRole("button", { name: "Cancel" }).click({ timeout: 3000 });
+		assert.deepEqual(requests, []);
+		await page.goBack();
+		await draft.waitFor();
+		assert.equal(await draft.inputValue(), "Save this before restarting");
+		await draft.fill("");
+		await button("Update available").click();
+		const recheck = async () => {
+			const checked = page.waitForResponse(
+				(response) =>
+					response.url().endsWith("/api/installation/updates") &&
+					response.request().postDataJSON()?.action === "check",
+			);
+			await button("Check for updates").click();
+			assert.ok((await checked).ok());
+		};
+		await recheck();
+		await install.click();
+		await page.getByText(/Waiting for active work/).waitFor();
+		assert.equal(await install.count(), 0);
+		await button("Cancel update").click();
+		await install.waitFor();
+		await install.click();
+		state = "building";
+		await page.getByText(/Building tome/).waitFor({ timeout: 4500 });
+		assert.deepEqual(requests, [
+			{ action: "check" },
+			{ action: "install", commit: offered.latest },
+			{ action: "cancel" },
+			{ action: "install", commit: offered.latest },
+		]);
+		state = "restarting";
+		await page.getByText("Restarting tome…", { exact: true }).waitFor({ timeout: 4500 });
+		// A fast host can send its new revision before the reconnect event.
+		await actAndReload(page, async () => {
+			offered.installed = offered.latest;
+			state = "current";
+		});
+		await page.getByText("tome is up to date.", { exact: true }).waitFor();
+		await recheck();
+		assert.deepEqual(requests.at(-1), { action: "check" });
 		await collectPage(page);
 	} finally {
 		await page.close();

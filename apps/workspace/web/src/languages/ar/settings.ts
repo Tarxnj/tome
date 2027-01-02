@@ -1,4 +1,27 @@
 export default {
+	"Software update": "تحديث البرنامج",
+	"Check for updates": "التحقق من التحديثات",
+	"Update and restart": "تحديث وإعادة تشغيل",
+	"Cancel update": "إلغاء التحديث",
+	"Checking for updates…": "جارٍ التحقق من التحديثات…",
+	"Update available": "يتوفر تحديث",
+	"Updating tome…": "جارٍ تحديث tome…",
+	"Downloading update…": "جارٍ تنزيل التحديث…",
+	"Building tome and checking startup…": "جارٍ بناء tome والتحقق من بدء التشغيل…",
+	"Restarting tome…": "جارٍ إعادة تشغيل tome…",
+	"Waiting for active work and approvals to finish…": "بانتظار انتهاء العمل الجاري والموافقات المعلقة…",
+	"tome is up to date.": "لديك أحدث إصدار من tome.",
+	"Could not reach the host. Try again.": "تعذّر الاتصال بالمضيف. حاول مجددًا.",
+	"Could not check GitHub. Check your connection and Git installation.":
+		"تعذّر التحقق من GitHub. تحقّق من الاتصال وتثبيت Git.",
+	"The commit changed. Check for updates again.": "تغيّر الإصدار في المستودع. تحقّق من التحديثات مجددًا.",
+	"Update failed. Your current version is still active.": "فشل التحديث. لا يزال إصدارك الحالي قيد التشغيل.",
+	"Update installed. Reopen tome to finish.": "ثُبّت التحديث. أعِد فتح tome للإنهاء.",
+	"Keep tome open. The build can take several minutes. Restarting briefly disconnects other devices.":
+		"أبقِ tome مفتوحًا. قد يستغرق البناء عدة دقائق. تؤدي إعادة التشغيل إلى قطع اتصال الأجهزة الأخرى لفترة وجيزة.",
+	"Restart with unsent drafts?": "هل تريد إعادة التشغيل مع وجود مسودات لم ترسلها؟",
+	"Restarting closes this window. Copy or send your drafts first to keep them.":
+		"ستُغلق هذه النافذة عند إعادة التشغيل. انسخ مسوداتك أو أرسلها أولًا للاحتفاظ بها.",
 	"Time limit (seconds)": "المهلة الزمنية (بالثواني)",
 	"Memory limit (MiB)": "حد الذاكرة (MiB)",
 	"Save limits": "حفظ الحدود",

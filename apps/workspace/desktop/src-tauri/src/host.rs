@@ -68,9 +68,27 @@ impl DesktopHost {
         Self(std::sync::Arc::new(std::sync::Mutex::new(child)))
     }
 
-    pub fn reap(&self) {
-        if let Ok(mut child) = self.0.try_lock() {
-            reap_finished(&mut child);
+    // A minimized or idle window may receive no events for the entire update.
+    pub fn wait_for_update(&self) -> bool {
+        loop {
+            {
+                let mut child = self.0.lock().unwrap_or_else(|e| e.into_inner());
+                let Some(host) = child.as_mut() else {
+                    return false;
+                };
+                match host.0.try_wait() {
+                    Ok(None) => (),
+                    Ok(Some(status)) => {
+                        child.take();
+                        return status.code() == Some(75);
+                    }
+                    Err(error) => {
+                        eprintln!("Could not check the tome host: {error}");
+                        return false;
+                    }
+                }
+            }
+            thread::sleep(Duration::from_millis(250));
         }
     }
 
@@ -78,10 +96,6 @@ impl DesktopHost {
         let child = self.0.lock().unwrap_or_else(|e| e.into_inner()).take();
         drop(child);
     }
-}
-
-pub fn reap_finished(child: &mut Option<ForegroundHost>) {
-    drop(child.take_if(|host| matches!(host.0.try_wait(), Ok(Some(_)))));
 }
 
 impl Drop for ForegroundHost {
@@ -228,6 +242,21 @@ fn abandoning_startup_reaps_the_foreground_host() {
 
 #[cfg(all(test, unix))]
 #[test]
+fn only_a_completed_install_requests_a_new_desktop() {
+    for code in [0, 1, 75] {
+        let mut child = std::process::Command::new("sh")
+            .args(["-c", &format!("exit {code}")])
+            .spawn()
+            .unwrap();
+        child.wait().unwrap();
+        let host = DesktopHost::new(Some(ForegroundHost(child)));
+        assert_eq!(host.wait_for_update(), code == 75);
+        assert!(!host.wait_for_update());
+    }
+}
+
+#[cfg(all(test, unix))]
+#[test]
 fn a_finished_host_is_reaped_while_the_desktop_stays_open() {
     use rustix::process::{test_kill_process, Pid};
     use std::process::{Command, Stdio};
@@ -238,13 +267,11 @@ fn a_finished_host_is_reaped_while_the_desktop_stays_open() {
         .spawn()
         .unwrap();
     let pid = Pid::from_child(&child);
-    let mut host = Some(ForegroundHost(child));
-    reap_finished(&mut host);
-    drop(host.as_mut().unwrap().0.stdin.take());
-    let deadline = Instant::now() + Duration::from_secs(3);
-    while host.is_some() && Instant::now() < deadline {
-        thread::sleep(Duration::from_millis(20));
-        reap_finished(&mut host);
-    }
+    let host = DesktopHost::new(Some(ForegroundHost(child)));
+    let (tx, rx) = std::sync::mpsc::channel();
+    let watcher = host.clone();
+    thread::spawn(move || tx.send(watcher.wait_for_update()).unwrap());
+    drop(host.0.lock().unwrap().as_mut().unwrap().0.stdin.take());
+    assert!(!rx.recv_timeout(Duration::from_secs(3)).unwrap());
     assert_eq!(test_kill_process(pid), Err(rustix::io::Errno::SRCH));
 }

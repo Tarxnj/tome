@@ -8,6 +8,7 @@ import { type ReactNode, useId, useState } from "react";
 import { ScriptLimits } from "../../../plugins/coding/web/script-limits";
 import { PermissionRules } from "../../../plugins/approvals/web/permission-rules";
 import { BackgroundSettings } from "../../../plugins/installation/web/background-settings";
+import { SourceUpdateSettings } from "../../../plugins/installation/web/source-updates";
 import { type ModelChoice, ModelPicker } from "../../../plugins/providers/web/model-picker";
 import { DiagnosticsSettings } from "../../../plugins/workspace/web/diagnostics-settings";
 import { FolderInput } from "../../../plugins/workspace/web/folder-input";
@@ -177,6 +178,7 @@ export function SessionDefaults({ data, navigate }: { data: BootstrapData; navig
 	return (
 		<>
 			<h1>{t("Workspace defaults")}</h1>
+			{!paired && data.sourceUpdates && <SourceUpdateSettings />}
 			<PageSection
 				title={t("Model and reasoning")}
 				description={t("Used when a profile, project or chat has no model of its own.")}

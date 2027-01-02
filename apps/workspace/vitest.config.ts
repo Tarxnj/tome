@@ -51,8 +51,8 @@ export default defineConfig({
 			"plugins/*/test/**/*.test.ts",
 			...(process.env.TOME_TEST_COVERAGE ? ["test/browser/browser-coverage.test.mjs"] : []),
 		],
-		// Session tests also launch real Node workers on the Windows runner.
-		...(process.env.CI && process.platform === "win32" && { maxWorkers: 2 }),
+		// Each of these runners also starts separate browser and agent processes.
+		...(process.env.CI && ["darwin", "win32"].includes(process.platform) && { maxWorkers: 2 }),
 		// Match the host fixture's readiness budget for polls that depend on a process, database or browser.
 		expect: { poll: { timeout: 8_000 } },
 		testTimeout: 30_000,

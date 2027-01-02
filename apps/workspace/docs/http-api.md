@@ -1087,6 +1087,20 @@ See the [limits and agent tools](spec.md#drawing-boards), [host implementation](
 
 ## Installation
 
+When `GET /api/bootstrap` includes `sourceUpdates: true`, the local owner can use [desktop source updates](desktop-and-cli.md#restart-update-or-remove). This capability is separate from terminal maintenance. On a host offering updates, paired devices get 403 on both routes below.
+
+| Request                                                   | Behavior                                                                                                                   |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/installation/updates`                           | Read the current status without contacting GitHub.                                                                         |
+| `POST /api/installation/updates` with `{"action":"poll"}` | Read status and start a check if due. The host shares the result across windows for six hours.                             |
+| `POST` with `{"action":"check"}`                          | Check the original repository's `refs/heads/main` now.                                                                     |
+| `POST` with `{"action":"install","commit":"<latest>"}`    | Approve the exact 40-character commit from an available update. The host verifies the downloaded revision before building. |
+| `POST` with `{"action":"cancel"}`                         | Stop a pending installation before activation, clean up and return to the offer.                                           |
+
+All requests return the [update status](../plugins/installation/contract.ts). HTTP 202 means that work is still running. HTTP 409 indicates a competing operation, stale selection or invalid transition. The client cannot provide a source URL or local path.
+
+Checks go from `idle` through `checking` to `current` or `available`. These last two states include `repository`, `installed` and `latest`. Installation keeps those fields while `fetching`, `building`, `waiting` for idle agents or `restarting`. A restart can close the connection before the last response. Reconnect and check the installed revision. The `failed` state reports a `reason` of `check`, `changed`, `install` or `restart` and may include a local build log path. A restart failure means the new build has already been selected.
+
 On a managed Linux desktop, local bootstrap includes `backgroundHost` with the value `desktop` or `service`. Only the local owner can send `POST /api/installation/background` with one field, `action`. Use `enable` from the desktop to start the login service, `disable` from the service to stop it and cancel automatic startup, or `stop` from either to stop without changing the preference. A 202 response acknowledges the request before shutdown. If `restarting` is true, wait for reconnection and check bootstrap again. A paired device gets 403. A conflicting change gets 409.
 
 When the host advertises `managedInstallation` in bootstrap, `POST /api/installation` accepts an `action` of `restart`, `update`, `rollback`, `remove`, `backup` or `erase`. Only the interactive local host can approve in the terminal. A competing request receives 409. Cancellation returns 200 and approval returns 202 before shutdown. The response includes `restarting: true` for a restart, update or rollback. It acknowledges the request before the result is known. Wait for the event socket to reconnect before reloading the page. Check the host terminal for the final result. No caller can specify a filesystem path or update URL.

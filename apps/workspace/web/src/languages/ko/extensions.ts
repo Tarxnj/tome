@@ -154,7 +154,6 @@ export default {
 	"Loading panel…": "패널 불러오는 중…",
 	"Manage host plugins on the computer running tome. You can change views and panels on this device.":
 		"tome이 실행되는 컴퓨터에서 호스트 플러그인을 관리하세요. 보기와 패널은 이 기기에서 변경할 수 있습니다.",
-	"None declared": "선언 없음",
 	"Off on this host": "이 호스트에서 꺼짐",
 	"Open panel": "패널 열기",
 	Panel: "패널",
@@ -163,7 +162,7 @@ export default {
 	"Private chat folders prevent live changes.": "비공개 채팅 폴더에서는 실시간 변경이 불가능합니다.",
 	"Remove plugin": "플러그인 삭제",
 	"Remove this plugin and its saved data?": "이 플러그인과 저장된 데이터를 삭제할까요?",
-	"Restart required": "다시 시작 필요",
+	"Changes apply after restart": "다시 시작하면 변경 사항이 적용됩니다",
 	Restore: "복원",
 	"Services run with host access. Tool groups describe what each service contributes. Manage tool access in the conversation.":
 		"서비스는 호스트 권한으로 실행됩니다. 도구 그룹에서 각 서비스의 기능을 확인할 수 있습니다. 도구 접근 권한은 대화에서 관리하세요.",

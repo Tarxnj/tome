@@ -196,7 +196,7 @@ function StandardSettingsMenu({ data, tab, navigate }: SettingsMenuProps) {
 						"general",
 						"Workspace defaults",
 						SlidersHorizontalIcon,
-						"agent model thinking effort directory folder background host compaction session " +
+						"agent model thinking effort directory folder background host compaction session software update github " +
 							(model.model?.label ?? model.modelId ?? ""),
 					)}
 					{scope.enabled && agent && (

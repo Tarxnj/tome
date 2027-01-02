@@ -125,6 +125,7 @@ export type DiscussionSummary = Static<typeof DiscussionSummarySchema>;
 export const BootstrapDataSchema = Type.Object({
 	managedPolicy: Type.Optional(ManagedPolicyInfoSchema),
 	managedInstallation: Type.Optional(Type.Boolean()),
+	sourceUpdates: Type.Optional(Type.Boolean()),
 	administration: Type.Optional(Type.Boolean()),
 	backgroundHost: Type.Optional(Type.Enum(["desktop", "service"])),
 	disabledApps: Type.Optional(Type.Immutable(Type.Array(Type.String()))),

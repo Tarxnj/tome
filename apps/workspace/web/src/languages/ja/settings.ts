@@ -1,4 +1,28 @@
 export default {
+	"Software update": "ソフトウェアアップデート",
+	"Check for updates": "アップデートを確認",
+	"Update and restart": "更新して再起動",
+	"Cancel update": "更新をキャンセル",
+	"Checking for updates…": "アップデートを確認中…",
+	"Update available": "アップデートがあります",
+	"Updating tome…": "tome を更新中…",
+	"Downloading update…": "アップデートをダウンロード中…",
+	"Building tome and checking startup…": "tome をビルドし、起動を確認中…",
+	"Restarting tome…": "tome を再起動中…",
+	"Waiting for active work and approvals to finish…": "実行中の作業と承認の完了を待っています…",
+	"tome is up to date.": "tome は最新です。",
+	"Could not reach the host. Try again.": "ホストに接続できません。もう一度お試しください。",
+	"Could not check GitHub. Check your connection and Git installation.":
+		"GitHub に接続できません。ネットワーク接続と Git のインストールを確認してください。",
+	"The commit changed. Check for updates again.": "コミットが変更されました。もう一度アップデートを確認してください。",
+	"Update failed. Your current version is still active.":
+		"更新に失敗しました。現在のバージョンを引き続き使用できます。",
+	"Update installed. Reopen tome to finish.": "更新をインストールしました。tome を開き直して完了してください。",
+	"Keep tome open. The build can take several minutes. Restarting briefly disconnects other devices.":
+		"tome を開いたままにしてください。ビルドには数分かかることがあります。再起動中はほかのデバイスが一時的に切断されます。",
+	"Restart with unsent drafts?": "未送信の下書きを残したまま再起動しますか？",
+	"Restarting closes this window. Copy or send your drafts first to keep them.":
+		"再起動するとこのウィンドウが閉じます。下書きを残すには、先にコピーまたは送信してください。",
 	"Time limit (seconds)": "制限時間（秒）",
 	"Memory limit (MiB)": "メモリ上限（MiB）",
 	"Save limits": "制限を保存",

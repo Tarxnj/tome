@@ -120,7 +120,7 @@ it("restores the previous selection on the first cold open after the publishing 
 	expect(new RevisionStore(data).read(original.id)).toEqual(before);
 	for (const { id, revision } of pins)
 		expect(existsSync(join(data, "modules", "packages", "accepted", id, revision))).toBe(false);
-}, 30000);
+});
 
 it("checks Git pins across diamond dependencies and bounds the entire graph", async () => {
 	const data = await packageDirectory();

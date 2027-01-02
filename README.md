@@ -47,6 +47,8 @@ On Windows, use [the PowerShell installer](apps/workspace/docs/desktop-and-cli.m
 | Windows      | Open **tome** from Start or run `%LOCALAPPDATA%\tome\bin\tome-desktop.cmd`.                                                                                               |
 | Browser only | Choose [`--web` or `-Web`](apps/workspace/docs/desktop-and-cli.md#install-from-github) to skip the native build. Run `tome --open` from your installed command directory. |
 
+The managed desktop checks GitHub for new commits on `main`. When **Update available** appears above Settings, review the changes and choose **Update and restart** on the host computer. You can also check from **Settings → Workspace defaults → Software update**.
+
 [Update or uninstall](apps/workspace/docs/desktop-and-cli.md#restart-update-or-remove) · [Back up your data](apps/workspace/docs/desktop-and-cli.md#data-and-backup) · [Use the CLI](apps/workspace/docs/desktop-and-cli.md#use-the-terminal)
 
 ## Start a conversation

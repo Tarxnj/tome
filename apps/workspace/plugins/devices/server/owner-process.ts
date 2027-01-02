@@ -29,6 +29,7 @@ export type OwnerRequest = {
 		| { op: "open"; options: OwnerOptions; account: OwnerAccount; origin: string; proof: string }
 		| { op: "login"; name: string }
 		| { op: "sessions" }
+		| { op: "idle" }
 		| { op: "revoke"; session: string }
 		| { op: "close" };
 };
@@ -144,6 +145,10 @@ export class OwnerProcess {
 	}
 	async sessions() {
 		return readSchema(Type.Array(PairedDeviceSchema), await this.#call({ op: "sessions" }));
+	}
+	async idle() {
+		await this.ready;
+		return readSchema(Type.Boolean(), await this.#call({ op: "idle" }));
 	}
 	async revoke(session: string) {
 		await this.#call({ op: "revoke", session });

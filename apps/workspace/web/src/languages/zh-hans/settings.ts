@@ -1,4 +1,27 @@
 export default {
+	"Software update": "软件更新",
+	"Check for updates": "检查更新",
+	"Update and restart": "更新并重启",
+	"Cancel update": "取消更新",
+	"Checking for updates…": "正在检查更新…",
+	"Update available": "有可用更新",
+	"Updating tome…": "正在更新 tome…",
+	"Downloading update…": "正在下载更新…",
+	"Building tome and checking startup…": "正在构建 tome 并检查启动情况…",
+	"Restarting tome…": "正在重启 tome…",
+	"Waiting for active work and approvals to finish…": "正在等待当前工作和审批完成…",
+	"tome is up to date.": "tome 已是最新版本。",
+	"Could not reach the host. Try again.": "无法连接到主机，请重试。",
+	"Could not check GitHub. Check your connection and Git installation.":
+		"无法查询 GitHub。请检查网络连接和 Git 安装情况。",
+	"The commit changed. Check for updates again.": "提交已变更，请重新检查更新。",
+	"Update failed. Your current version is still active.": "更新失败，当前版本仍在运行。",
+	"Update installed. Reopen tome to finish.": "更新已安装。请重新打开 tome 完成更新。",
+	"Keep tome open. The build can take several minutes. Restarting briefly disconnects other devices.":
+		"请保持 tome 打开。构建可能需要几分钟。重启时，其他设备会短暂断开连接。",
+	"Restart with unsent drafts?": "有未发送的草稿，仍要重启吗？",
+	"Restarting closes this window. Copy or send your drafts first to keep them.":
+		"重启会关闭此窗口。请先复制或发送草稿，以免丢失。",
 	"Time limit (seconds)": "时间限制（秒）",
 	"Memory limit (MiB)": "内存限制（MiB）",
 	"Save limits": "保存限制",

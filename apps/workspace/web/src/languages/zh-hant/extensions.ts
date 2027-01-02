@@ -145,7 +145,6 @@ export default {
 	"Loading panel…": "正在載入面板…",
 	"Manage host plugins on the computer running tome. You can change views and panels on this device.":
 		"請在執行 tome 的電腦上管理主機外掛。你可以在此裝置上更改檢視和麵板。",
-	"None declared": "未宣告",
 	"Off on this host": "此主機上已關閉",
 	"Open panel": "打開面板",
 	Panel: "面板",
@@ -154,7 +153,7 @@ export default {
 	"Private chat folders prevent live changes.": "私密對話資料夾不支援即時更改。",
 	"Remove plugin": "移除外掛",
 	"Remove this plugin and its saved data?": "移除此外掛及其儲存的資料？",
-	"Restart required": "需要重啟",
+	"Changes apply after restart": "變更會在重新啟動後生效",
 	Restore: "恢復",
 	"Services run with host access. Tool groups describe what each service contributes. Manage tool access in the conversation.":
 		"服務以主機許可權執行。工具組顯示每項服務提供的功能。請在對話中管理工具訪問許可權。",

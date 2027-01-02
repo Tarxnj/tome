@@ -1,4 +1,5 @@
 import { useShortcuts } from "@/lib/use-shortcuts";
+import { useUpdateNotice } from "../../installation/web/source-updates";
 import { WorkspaceOutlet } from "@/extensions/workspace-parts";
 import { useLabels } from "@/lib/language";
 import { isModalOpen, useDismissOnEscape, useViewport } from "@/lib/use-viewport";
@@ -68,6 +69,7 @@ export function Desktop({
 }) {
 	const t = useLabels();
 	const shortcuts = useShortcuts();
+	const update = useUpdateNotice();
 
 	const { pinned, more, disabled, administration } = useLayout();
 	const selection = useWorkspaceScope();
@@ -387,6 +389,16 @@ export function Desktop({
 								onDeleteChannel={onDeleteChannel}
 							/>
 						</div>
+						{update && (
+							<button
+								type="button"
+								className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-start text-sm hover:bg-sidebar-accent"
+								onClick={() => route("/settings/general")}
+							>
+								<span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />
+								{update}
+							</button>
+						)}
 						<footer className="mt-2 flex flex-wrap items-center gap-1 border-t border-sidebar-border/65 pt-2">
 							<Button
 								title={t("Settings")}

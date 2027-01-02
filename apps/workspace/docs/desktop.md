@@ -87,6 +87,7 @@ In **AI Providers** or during setup, use **Find a provider** to search by servic
 | --------------------------------------------- | ----------------------------------------------------------------------- |
 | Your name or chat spacing                     | **Preferences**                                                         |
 | Default model, reasoning level or folder      | **Workspace defaults**                                                  |
+| Check for a new managed desktop build         | **Workspace defaults → Software update** on the host                    |
 | Questions before actions and standing rules   | **Permissions**                                                         |
 | Instructions or tools for the current profile | **Agent settings** or **Agent tools**                                   |
 | Settings for a folder                         | **Projects**, then the project name                                     |
@@ -213,7 +214,7 @@ Choose **Projects → New project → Choose folder** and open the folder you wa
 
 Quitting the desktop app stops the foreground host it launched. A host you started in a terminal or as a service keeps running. With the managed Linux installation, open **Settings → Workspace defaults** and enable **Keep running in background**. Confirm **Start background host** and wait for the window to reconnect. **Stop host** stops work now and keeps your login preference. Turn the switch off to stop automatic startup too. See [background controls and terminal commands](desktop-and-cli.md#run-the-host-in-the-background). A sleeping or powered-off computer cannot execute work. Read [what resumes after an interruption](desktop-and-cli.md#resume-work-after-a-power-outage) before relying on unattended work.
 
-[Update, roll back or remove the managed desktop and host together](desktop-and-cli.md#restart-update-or-remove). For a local desktop build, rebuild the executable when you update the checkout. [Signed desktop updates](desktop-and-cli.md#signed-desktop-updates) require a distribution configured with a release feed and verification key.
+The managed desktop checks GitHub automatically. Select **Update available** above Settings to review the commit. Choose **Update and restart** when you are ready. To check manually or install the first update on an older build, see [Update, roll back or remove](desktop-and-cli.md#restart-update-or-remove). For a local desktop build, rebuild the executable when you update the checkout. [Signed desktop updates](desktop-and-cli.md#signed-desktop-updates) require a distribution configured with a release feed and verification key.
 
 ## Back up your work
 

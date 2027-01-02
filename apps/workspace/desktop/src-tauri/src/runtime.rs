@@ -6,6 +6,128 @@ use crate::host::ForegroundHost;
 
 const ENTRY: &str = "apps/workspace/bin/tome.mjs";
 
+fn managed(release: &Path) -> bool {
+    release
+        .file_name()
+        .and_then(|name| name.to_str()?.strip_prefix("release-"))
+        .is_some_and(|suffix| {
+            !suffix.is_empty() && suffix.bytes().all(|c| c.is_ascii_alphanumeric())
+        })
+        && std::fs::read(release.join(".tome-install")).is_ok_and(|bytes| bytes == b"managed")
+}
+
+// current_exe() names the previous build, including inside a managed macOS bundle.
+fn managed_release(exe: &Path) -> Option<&Path> {
+    exe.ancestors().skip(1).take(4).find(|dir| managed(dir))
+}
+
+fn replacement(exe: &Path) -> Option<Command> {
+    let release = managed_release(exe)?;
+    let old = release.file_name()?.to_str()?;
+    let root = release.parent()?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let pointer: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(root.join("current.json")).ok()?).ok()?;
+        let current = root
+            .join(pointer["release"].as_str()?)
+            .canonicalize()
+            .ok()?;
+        if pointer["format"] != 1
+            || pointer["previous"] != old
+            || current == release
+            || current.parent() != Some(root)
+            || !managed(&current)
+        {
+            return None;
+        }
+        let mut cmd = Command::new(std::env::var_os("TOME_NODE")?);
+        cmd.arg(root.join("bin/tome.mjs"))
+            .arg("--desktop-window")
+            .creation_flags(0x08000000);
+        Some(cmd)
+    }
+    #[cfg(unix)]
+    {
+        let current = root.join("current").canonicalize().ok()?;
+        if current == release
+            || current.parent() != Some(root)
+            || !managed(&current)
+            || std::fs::read_to_string(current.join(".tome-previous")).ok()? != old
+        {
+            return None;
+        }
+        Some(Command::new(current.join("tome-desktop")))
+    }
+}
+
+fn updated_launcher() -> Option<Command> {
+    replacement(&std::env::current_exe().ok()?.canonicalize().ok()?)
+}
+
+#[cfg(unix)]
+fn service_marker(root: &Path, port: u16) -> Option<String> {
+    let path = root.join("data/server.lock");
+    let info = std::fs::symlink_metadata(&path).ok()?;
+    if !info.is_file() || info.len() > 1024 {
+        return None;
+    }
+    let marker: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    if marker["port"] != port {
+        return None;
+    }
+    Some(marker["startedAt"].as_str()?.to_owned())
+}
+
+pub fn wait_for_replacement(host: &crate::host::DesktopHost, port: u16) -> bool {
+    if host.wait_for_update() {
+        return updated_launcher().is_some();
+    }
+    // A background host can keep its PID across exec. Its new lock and health
+    // response identify the handoff even when the WebView is suspended.
+    #[cfg(unix)]
+    {
+        use std::time::Duration;
+        let Ok(exe) = std::env::current_exe().and_then(|path| path.canonicalize()) else {
+            return false;
+        };
+        let Some(release) = managed_release(&exe) else {
+            return false;
+        };
+        let Some(root) = release.parent() else {
+            return false;
+        };
+        let Some(original) = service_marker(root, port) else {
+            return false;
+        };
+        let current = root.join("current");
+        loop {
+            std::thread::sleep(Duration::from_secs(1));
+            if std::fs::read_link(&current).is_ok_and(|next| next != release)
+                && replacement(&exe).is_some()
+                && service_marker(root, port).is_some_and(|active| active != original)
+                && crate::host::wait_for_host(port, Duration::from_secs(12))
+            {
+                return true;
+            }
+        }
+    }
+    #[cfg(windows)]
+    {
+        let _ = port;
+        false
+    }
+}
+
+pub fn relaunch(port: u16) {
+    if let Some(mut command) = updated_launcher() {
+        if let Err(error) = command.env("TOME_PORT", port.to_string()).spawn() {
+            eprintln!("Update installed. Reopen tome to continue: {error}");
+        }
+    }
+}
+
 pub struct Runtime {
     node: PathBuf,
     entry: PathBuf,
@@ -108,6 +230,55 @@ impl Runtime {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[cfg(unix)]
+    #[test]
+    fn follows_only_the_release_that_replaced_this_desktop() {
+        let root = std::env::temp_dir().join(format!("tome-relaunch-{}", std::process::id()));
+        let old = root.join("release-abc123");
+        let new = root.join("release-abc456");
+        let exe = old.join("desktop-bin");
+        fs::create_dir_all(&old).unwrap();
+        fs::create_dir(&new).unwrap();
+        fs::write(old.join(".tome-install"), "managed").unwrap();
+        std::os::unix::fs::symlink(&new, root.join("current")).unwrap();
+        assert!(replacement(&exe).is_none());
+        fs::write(new.join(".tome-previous"), "release-unrelated").unwrap();
+        assert!(replacement(&exe).is_none());
+        fs::write(new.join(".tome-previous"), "release-abc123").unwrap();
+        assert!(replacement(&exe).is_none());
+        fs::write(new.join(".tome-install"), "managed").unwrap();
+        assert_eq!(
+            replacement(&exe).unwrap().get_program(),
+            new.canonicalize().unwrap().join("tome-desktop")
+        );
+        assert!(replacement(&old.join("tome.app/Contents/MacOS/tome")).is_some());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn detects_an_exec_on_the_same_port_even_with_the_same_pid() {
+        let root = std::env::temp_dir().join(format!("tome-exec-{}", std::process::id()));
+        fs::create_dir_all(root.join("data")).unwrap();
+        let file = root.join("data/server.lock");
+        let write = |stamp: &str| {
+            fs::write(
+                &file,
+                serde_json::json!({"port":4188, "pid": 45, "startedAt":stamp}).to_string(),
+            )
+            .unwrap()
+        };
+        assert_eq!(service_marker(&root, 4188), None);
+        write("first");
+        let first = service_marker(&root, 4188).unwrap();
+        assert_eq!(service_marker(&root, 4189), None);
+        fs::write(&file, "invalid").unwrap();
+        assert_eq!(service_marker(&root, 4188), None);
+        write("second");
+        assert_ne!(service_marker(&root, 4188).unwrap(), first);
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn packaged_host_requires_a_complete_matching_installation() {

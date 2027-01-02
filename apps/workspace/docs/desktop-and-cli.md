@@ -61,17 +61,30 @@ A paired phone chooses folders on the host. A guest invitation does not grant ac
 
 ### Restart, update or remove
 
-Before updating, finish active work. Turn off **Keep running in background** on a managed Linux desktop if enabled and close the window. [Keep a pre-update copy](#roll-back-a-managed-update) in case the new host migrates the database.
+Before updating, [keep a pre-update copy](#roll-back-a-managed-update) in case the new host migrates the database. Save terminal work and copy unsent drafts. A restart closes the desktop window and briefly disconnects phones and other clients.
+
+**Update from the desktop**
+
+1. On the computer that runs tome, select **Update available** above Settings or open **Settings → Workspace defaults → Software update**. The managed desktop checks the original GitHub repository’s `main` branch when you open it and about every six hours while active. Choose **Check for updates** to refresh sooner.
+2. Follow the link between the installed and offered commits to review the changes. Checking alone never installs anything. Select **Update and restart** to download and build that commit. If this window has unsent message drafts, tome asks before continuing. Cancel to copy or send them first.
+3. Keep tome open. It waits for busy agents and pending approvals before building and checks again before switching. You can choose **Cancel update** while waiting, downloading or building. A cancelled or failed build leaves the running version in place. If the branch changes before download, check again and review the new commit.
+4. The desktop reopens and uses the same data directory. On Linux you can leave **Keep running in background** enabled. Reconnect interrupted terminals after the update. The computer still needs the [build prerequisites](#install-from-github).
+
+This control is for a desktop installed from GitHub with the managed installer. It stays off paired devices. For a development checkout, update and rebuild the source. A distribution with a signed feed uses [signed desktop updates](#signed-desktop-updates).
+
+**Use the terminal or upgrade an older installation**
+
+Finish active work. If the background service is enabled, disable it and close the desktop window. Run `tome update` in a system terminal, then type `UPDATE tome` at the confirmation prompt. On Linux and macOS you can use `~/.local/bin/tome update` to select the managed copy. Reopen tome and turn background startup back on if needed.
 
 Let active Code Mode scripts finish before you update or roll back. If the JavaScript engine changes, tome stops an interrupted script before it can issue more calls. Check the actions that already ran before starting a new script.
 
-Run `tome update` in a terminal using your installation's command directory. Updates build the host, interface and any installed desktop window together. Reopen **tome** afterward and turn background startup back on if needed. To switch between web-only and desktop installs, run `tome uninstall` to keep the data, then reinstall with the desired command.
+Updates build the host, interface and any installed desktop window together. To switch between web-only and desktop installs, run `tome uninstall` to keep the data, then reinstall with the desired command.
 
 In a managed session started in an interactive terminal, open **Settings → Data & Backup → Manage installation** on the host. Choose an action, then select **Review in terminal**. Check the operation and data path in the original terminal. Type the displayed phrase within 60 seconds to confirm or press Enter alone to cancel. Approval closes the host and disconnects other devices. To check the running host, run `tome status`. Run `tome restart` in a second terminal to request a restart. Both commands accept `--port <number>`. Confirm the restart in the original host terminal.
 
 Restarting reuses the active port, data directory, extension list and worker options. Even if the original launch used `--port 0`, the browser reconnects to the same address. The Settings tab reloads without opening another window. Live terminal sessions disconnect. Saved conversations and eligible unfinished tasks resume according to their recovery policies. A restart does not start a background service or power on a stopped computer.
 
-The installer checks the new CLI with `--help` before switching releases. If you cancel during source preparation or a build, let it stop its subprocesses and remove the unfinished release. The previous release stays selected. An update through Settings tries to restart that version if the checkout or build fails. Check the terminal for the result. A standalone `tome update` leaves the host stopped.
+The installer checks the new CLI with `--help` before switching releases. If you cancel during source preparation or a build, let it stop its subprocesses and remove the unfinished release. The previous release stays selected. **Review in terminal** tries to restart that version if the checkout or build fails. Check the terminal for the result. A standalone `tome update` leaves the host stopped.
 
 | Action                      | Terminal command          | Result                                                                                                                                             |
 | --------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -86,7 +99,7 @@ When the key is in the system keychain, unlock that store before choosing backup
 
 The managed Linux launcher keeps its WebKit cookies, site data and cache in `data/desktop-webview`. Removing only the app preserves this folder. Saving the installation moves it with your other private data. Erasing the installation deletes it. Workspace copies omit it.
 
-These commands leave external projects, custom data directories, previous saved folders, other browsers and remote accounts alone. Earlier launchers and standalone builds may keep a separate WebKit profile under `$XDG_DATA_HOME/run.tome.desktop` (normally `~/.local/share/run.tome.desktop`). The managed launcher leaves that profile and any unsent drafts there untouched. Disconnect remote services separately if needed. The in-app controls stay hidden on paired devices, source builds and hosts without an interactive terminal.
+These commands leave external projects, custom data directories, previous saved folders, other browsers and remote accounts alone. Earlier launchers and standalone builds may keep a separate WebKit profile under `$XDG_DATA_HOME/run.tome.desktop` (normally `~/.local/share/run.tome.desktop`). The managed launcher leaves that profile and any unsent drafts there untouched. Disconnect remote services separately if needed. **Manage installation** stays hidden on paired devices, development checkouts and hosts without an interactive terminal.
 
 ### Roll back a managed update
 
@@ -371,7 +384,7 @@ tome background disable
 
 On Linux, use `tome background stop` to stop the service until the next login and `tome background start` to resume immediately. These commands keep the startup preference.
 
-The `tome background disable` command stops and removes the service. It keeps your data. Disable the service before a launcher update or uninstall. Re-enable it after updating. The desktop can attach to the service and close independently.
+The `tome background disable` command stops and removes the service. It keeps your data. Disable the service before a standalone terminal update or uninstall. Re-enable it after updating. **Update and restart** in the managed desktop handles a running background service for you. The desktop can attach to the service and close independently.
 
 Linux uses a systemd user unit named `run.tome.host.service`. macOS uses the `run.tome.host` login agent. Login services need a user session. For unattended Linux startup, configure lingering for the service account or use the [dedicated host guide](hosting.md). Windows requires a separately managed host.
 

@@ -220,6 +220,8 @@ Check tone, meaning, wrapping, dates, plurals and reading direction on screen. [
 
 ## Phone and desktop
 
+The [source update tests](../plugins/installation/test/source-updates.test.ts) cover check frequency, stale commits, interrupted builds and waiting for work to finish. The [host controls tests](../plugins/installation/test/host-controls.test.ts) check paired-device restrictions. The [browser tests](../plugins/installation/test/background.browser.mjs) exercise the update notice, unsent draft warning, manual recheck, cancellation and a host that returns before the reconnect event.
+
 On Linux, macOS or Windows install the [desktop prerequisites](desktop-and-cli.md#install-from-github), then run `npm run test:desktop:install`. This exercises the last **committed** revision from a local clone. It builds the desktop in a temporary home, starts the web host, fetches its UI, updates from a second local commit, refuses a changed build and an incompatible schema, rolls back and removes both builds. It checks that application data survives the removal. Allow space for two builds and a Cargo target directory. Set `TMPDIR` (`TEMP` on Windows) to a directory on disk if temporary storage is limited. Use `npm run test:desktop:install -- --web` to repeat the lifecycle without the native launcher. This test does not open a native window.
 
 On Linux, install the [native prerequisites](desktop-and-cli.md#prerequisites-linux), Cargo and the Tauri 2 CLI. From the repository root, run the following commands for an isolated updater test.

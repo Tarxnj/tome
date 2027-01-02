@@ -1,4 +1,5 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import { promisify } from "node:util";
 import {
 	existsSync,
 	lstatSync,
@@ -85,7 +86,7 @@ function releaseFor(app: string) {
 	return resolve(app, "../..");
 }
 
-function hasDesktop(paths: InstallPaths, app: string) {
+export function hasDesktop(paths: InstallPaths, app: string) {
 	return existsSync(join(releaseFor(app), paths.platform === "win32" ? "desktop-bin.exe" : "desktop-bin"));
 }
 
@@ -190,20 +191,55 @@ export function rollbackApp(paths: InstallPaths, app: string) {
 function git(cwd: string, ...args: string[]) {
 	return execFileSync("git", args, {
 		cwd,
+		windowsHide: true,
 		encoding: "utf8",
 		env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
 	}).trim();
 }
+
+export class SourceChanged extends Error {}
+
+export async function checkSourceUpdate(paths: InstallPaths, app: string, signal?: AbortSignal) {
+	if (!installedAt(paths, app)) throw new Error("Start the current managed version before updating.");
+	const source = releaseFor(app);
+	const repository = gitHubSource(git(source, "config", "--get", "remote.origin.url"));
+	const installed = git(source, "rev-parse", "HEAD");
+	const { stdout } = await promisify(execFile)(
+		"git",
+		["ls-remote", "--exit-code", "--refs", "--", repository, "refs/heads/main"],
+		{
+			cwd: source,
+			windowsHide: true,
+			env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+			timeout: 15_000,
+			maxBuffer: 4096,
+			signal,
+		},
+	);
+	const latest = /^([0-9a-f]{40})\trefs\/heads\/main$/.exec(stdout.trim())?.[1];
+	if (!latest || !/^[0-9a-f]{40}$/.test(installed)) throw new Error("Unable to identify the main branch.");
+	return { repository, installed, latest };
+}
+
+export type SourceUpdate = Awaited<ReturnType<typeof checkSourceUpdate>> & {
+	signal?: AbortSignal;
+	building?(): void;
+	beforeActivate(): Promise<void>;
+};
+
 export async function installApp(
 	paths: InstallPaths,
 	app?: string,
 	checkout = process.cwd(),
 	desktop = !!app && hasDesktop(paths, app),
+	update?: SourceUpdate,
 ) {
 	requireSupportedNode();
 	const start = performance.now();
 	const source = app ? releaseFor(app) : checkout;
 	const repo = gitHubSource(git(source, "config", "--get", "remote.origin.url"));
+	if (update && (!app || update.repository !== repo || update.installed !== git(source, "rev-parse", "HEAD")))
+		throw new SourceChanged("The installation changed. Check for updates again.");
 	if (app && !installedAt(paths, app)) throw new Error("Start the current managed version before updating.");
 	if (paths.platform !== "linux" && paths.platform !== "darwin" && paths.platform !== "win32")
 		throw new Error("Managed installation supports Linux, macOS and Windows.");
@@ -228,19 +264,25 @@ export async function installApp(
 	const release = mkdtempSync(join(paths.root, "release-"));
 	let linked = false;
 	try {
-		await cloneWorkspace(release, app ? repo : source);
+		await cloneWorkspace(release, app ? repo : source, update);
 		if (!app) git(release, "remote", "set-url", "origin", repo);
 		const version = git(release, "rev-parse", "HEAD");
+		if (update && version !== update.latest)
+			throw new SourceChanged("The main branch changed. Check for updates again.");
 		if (app && version === git(source, "rev-parse", "HEAD")) {
 			console.log("tome is up to date.");
 			return;
 		}
-		await buildWorkspace({ release, entry, desktop });
+		update?.building?.();
+		await buildWorkspace({ release, entry, desktop, ...(update?.signal && { signal: update.signal }) });
 		checkData(paths, !app);
 		if (desktop) writeDesktopLaunchers(paths, release);
 		writeFileSync(join(release, ".tome-install"), "managed", { flag: "wx" });
 		recordRelease(release, version);
 		if (app) {
+			await update?.beforeActivate();
+			update?.signal?.throwIfAborted();
+			checkData(paths);
 			if (!installedAt(paths, app)) throw new Error("The installation changed while preparing this update.");
 			if (!existsSync(join(source, ".tome-manifest.json"))) recordRelease(source, git(source, "rev-parse", "HEAD"));
 			else verifyRelease(source);

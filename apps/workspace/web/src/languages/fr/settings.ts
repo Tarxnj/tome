@@ -1,4 +1,28 @@
 export default {
+	"Software update": "Mise à jour du logiciel",
+	"Check for updates": "Rechercher des mises à jour",
+	"Update and restart": "Mettre à jour et redémarrer",
+	"Cancel update": "Annuler la mise à jour",
+	"Checking for updates…": "Recherche de mises à jour…",
+	"Update available": "Mise à jour disponible",
+	"Updating tome…": "Mise à jour de tome…",
+	"Downloading update…": "Téléchargement de la mise à jour…",
+	"Building tome and checking startup…": "Compilation de tome et vérification du démarrage…",
+	"Restarting tome…": "Redémarrage de tome…",
+	"Waiting for active work and approvals to finish…": "En attente de la fin des tâches et des approbations en cours…",
+	"tome is up to date.": "tome est à jour.",
+	"Could not reach the host. Try again.": "Impossible de joindre l’hôte. Réessayez.",
+	"Could not check GitHub. Check your connection and Git installation.":
+		"Impossible de consulter GitHub. Vérifiez votre connexion et l’installation de Git.",
+	"The commit changed. Check for updates again.": "Le commit a changé. Relancez la recherche de mises à jour.",
+	"Update failed. Your current version is still active.":
+		"La mise à jour a échoué. Votre version actuelle reste active.",
+	"Update installed. Reopen tome to finish.": "Mise à jour installée. Rouvrez tome pour terminer.",
+	"Keep tome open. The build can take several minutes. Restarting briefly disconnects other devices.":
+		"Gardez tome ouvert. La compilation peut prendre plusieurs minutes. Le redémarrage déconnecte brièvement les autres appareils.",
+	"Restart with unsent drafts?": "Redémarrer avec des brouillons non envoyés ?",
+	"Restarting closes this window. Copy or send your drafts first to keep them.":
+		"Le redémarrage ferme cette fenêtre. Pour conserver vos brouillons, copiez-les ou envoyez-les avant de redémarrer.",
 	"Time limit (seconds)": "Durée maximale (secondes)",
 	"Memory limit (MiB)": "Mémoire maximale (Mio)",
 	"Save limits": "Enregistrer les limites",

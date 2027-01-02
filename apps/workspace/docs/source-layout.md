@@ -266,7 +266,9 @@ The phone listener authenticates paired devices in [phone-access.ts](../plugins/
 
 ## Installation and machine controls
 
-The [installation plugin](../plugins/installation) keeps the [standalone installer](../plugins/installation/server/install.ts), [terminal confirmation](../plugins/installation/server/maintenance.ts), [settings control](../plugins/installation/web/installation-settings.tsx) and [lifecycle tests](../plugins/installation/test/maintenance.test.ts) together. The CLI registers it only for an interactive managed host. The [remote machine controls](../plugins/execution/web/port-forwards.tsx) use the [execution contract](../plugins/execution/contract.ts). Settings composes these controls without owning the listeners.
+The [installation plugin](../plugins/installation) shares one [installer](../plugins/installation/server/install.ts) between the terminal and desktop. Interactive managed hosts use [terminal confirmation](../plugins/installation/server/maintenance.ts) and the [maintenance panel](../plugins/installation/web/installation-settings.tsx). Managed desktops and compatible login services use the [update controller](../plugins/installation/server/source-updates.ts) and [software update panel](../plugins/installation/web/source-updates.tsx). The [native launcher](../desktop/src-tauri/src/main.rs) reopens the selected desktop after the old host shuts down. See the [lifecycle tests](../plugins/installation/test/maintenance.test.ts) and [update tests](../plugins/installation/test/source-updates.test.ts).
+
+The [remote machine controls](../plugins/execution/web/port-forwards.tsx) use the [execution contract](../plugins/execution/contract.ts). Settings composes these controls without owning the listeners.
 
 ## Linked computers
 

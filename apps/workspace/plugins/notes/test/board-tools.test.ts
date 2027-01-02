@@ -123,7 +123,7 @@ it("keeps large diagrams readable in versioned pages and reports any omitted mar
 	}));
 	await json(await owner({ tab, version, token, batch: { id: randomUUID(), changes } }));
 	const run = (input: { start?: number; version?: number }) =>
-		toolTurn(host, chat.id, "read_board", { id: document, ...input });
+		toolTurn(host, chat.id, "read_board", { id: document, ...input }, 20_000);
 	const first = await run({});
 	expect(first.isError, first.text).toBe(false);
 	const page = JSON.parse(first.text);
@@ -136,7 +136,7 @@ it("keeps large diagrams readable in versioned pages and reports any omitted mar
 	expect(JSON.parse(second.text).items[0].id).toBe(changes.at(page.nextStart)?.id);
 	const other = await host.live.runtime.createChannel({ agentId: "agent-tome", approvalMode: "auto_approve" });
 	expect((await toolTurn(host, other.id, "read_board", { id: document })).isError).toBe(true);
-}, 15000);
+}, 45_000);
 
 it("creates an editable board in a private group and preserves ids in its result", async () => {
 	const { host, chat, notes } = await open();

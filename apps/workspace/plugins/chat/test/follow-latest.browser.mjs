@@ -26,6 +26,13 @@ export async function checkFollowLatest({ page, server, faux }) {
 	const input = page.getByLabel("Message", { exact: true });
 	const jump = page.getByRole("button", { name: "Jump to latest" });
 	const list = page.getByRole("region", { name: "Conversation history" });
+	const checkScrollBoundary = async () => {
+		const scroll = await page.locator("[data-chat-column]").evaluate((column) => {
+			column.scrollTop = column.scrollHeight;
+			return column.scrollTop;
+		});
+		assert.equal(scroll, 0, "Scrolling past the last message must not move the whole chat into blank space.");
+	};
 	const end = () =>
 		page.waitForFunction(
 			() => {
@@ -66,6 +73,7 @@ export async function checkFollowLatest({ page, server, faux }) {
 		await visitPage(page, url);
 		await input.waitFor();
 		await end();
+		await checkScrollBoundary();
 		// Clearing and replacing a draft can resize the message box twice before the next paint.
 		await list.evaluate((el) => {
 			el.style.minHeight = `${el.clientHeight + 44}px`;
@@ -192,7 +200,13 @@ export async function checkFollowLatest({ page, server, faux }) {
 		await page.getByText(`Checked ${width}.`, { exact: false }).last().waitFor();
 		await end();
 		await page.getByRole("button", { name: "Computer", exact: true }).click();
-		if (width === 1360) await page.getByRole("button", { name: "Expand workspace" }).click();
+		if (width === 1360) {
+			const expand = page.getByRole("button", { name: "Expand workspace" });
+			await expand.waitFor();
+			await end();
+			await checkScrollBoundary();
+			await expand.click();
+		}
 		await list.waitFor({ state: "hidden" });
 		const hiddenReply = `Your trip to Lisbon for ${width} is confirmed.`;
 		faux.setResponses([fauxAssistantMessage(hiddenReply)]);

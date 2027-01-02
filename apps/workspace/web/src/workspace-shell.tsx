@@ -58,6 +58,7 @@ import { ManagePlugins } from "./extensions/workspace-layers";
 import { workspaceControl } from "./extensions/workspace-context";
 import { guideChatStarted, SessionGuide } from "../../plugins/home/web/session-guide";
 import { HomePage, useHomeSession } from "../../plugins/home/web/home-page";
+import { HasUnsentDraft } from "../../plugins/installation/web/source-updates";
 
 const CommandPalette = workspaceControl(
 	"CommandPalette",
@@ -589,13 +590,15 @@ function WorkspaceRouter() {
 												action={<Button onClick={closeSettings}>{t("Close settings")}</Button>}
 											>
 												<Suspense fallback={loadingPage}>
-													<SettingsPage
-														data={data}
-														navigate={navigate}
-														tab={settingsTab}
-														onClose={closeSettings}
-														onOverview={route.overview}
-													/>
+													<HasUnsentDraft value={home.hasUnsentDraft}>
+														<SettingsPage
+															data={data}
+															navigate={navigate}
+															tab={settingsTab}
+															onClose={closeSettings}
+															onOverview={route.overview}
+														/>
+													</HasUnsentDraft>
 												</Suspense>
 											</WorkspaceErrorBoundary>
 										)}

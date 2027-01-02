@@ -5,6 +5,28 @@ export const HostActionSchema = Type.Object(
 );
 export type HostAction = Static<typeof HostActionSchema>["action"];
 
+const revision = Type.String({ pattern: "^[0-9a-f]{40}$" });
+export const SourceUpdateActionSchema = Type.Union([
+	Type.Object({ action: Type.Enum(["poll", "check", "cancel"]) }, { additionalProperties: false }),
+	Type.Object({ action: Type.Literal("install"), commit: revision }, { additionalProperties: false }),
+]);
+export type SourceUpdateAction = Static<typeof SourceUpdateActionSchema>;
+export const SourceUpdateStatusSchema = Type.Union([
+	Type.Object({ state: Type.Enum(["idle", "checking"]) }),
+	Type.Object({
+		state: Type.Literal("failed"),
+		reason: Type.Enum(["check", "install", "changed", "restart"]),
+		log: Type.Optional(Type.String()),
+	}),
+	Type.Object({
+		state: Type.Enum(["current", "available", "fetching", "building", "waiting", "restarting"]),
+		repository: Type.String({ pattern: "^https://github\\.com/[\\w-]+/[\\w.-]+$" }),
+		installed: revision,
+		latest: revision,
+	}),
+]);
+export type SourceUpdateStatus = Static<typeof SourceUpdateStatusSchema>;
+
 export const MaintenanceSchema = Type.Object(
 	{ action: Type.Enum(["restart", "update", "rollback", "remove", "backup", "erase"]) },
 	{ additionalProperties: false },

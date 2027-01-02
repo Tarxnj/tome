@@ -287,7 +287,8 @@ describe("Work on this device", () => {
 		});
 		faux.setResponses([fauxAssistantMessage(drafts, { stopReason: "toolUse" }), fauxAssistantMessage("Checked.")]);
 		await live.runtime.sendMessage(chat.id, { content: "Queue my plugins." });
-		await expect.poll(() => live.runtime.isChannelRunning(chat.id)).toBe(false);
+		// This turn includes a durable write for each of the 32 changes.
+		await expect.poll(() => live.runtime.isChannelRunning(chat.id), { timeout: 20_000 }).toBe(false);
 		const changes = async () => readSchema(DeviceWorkStatusSchema, await (await call(url)).json()).changes;
 		const full = await changes();
 		expect(full).toHaveLength(32);

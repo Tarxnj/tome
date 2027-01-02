@@ -123,6 +123,7 @@ export interface TomeServerInstance {
 	readonly mcp: McpManager;
 	readonly a2a: A2aManager;
 	readonly runtime: WorkspaceRuntime;
+	readyForRestart(): Promise<boolean>;
 	reloadUiExtensions(extensions: readonly UiExtension[]): void;
 	reloadApp(
 		extension: AppExtension | readonly AppExtension[],
@@ -634,6 +635,8 @@ async function startWorkspace(options: CreateServerOptions, owner?: OwnerMount):
 					providerCatalog: liveAuth.providerCatalog,
 					disabledApps: options.disabledApps ?? [],
 					...(!device && options.backgroundHost ? { backgroundHost: options.backgroundHost } : {}),
+					...(!device &&
+						options.appExtensions?.some((app) => app.name === "source-updates") && { sourceUpdates: true }),
 					...(!device && options.appExtensions?.some((app) => app.name === "installation")
 						? { managedInstallation: true }
 						: {}),
@@ -961,6 +964,11 @@ async function startWorkspace(options: CreateServerOptions, owner?: OwnerMount):
 			url: new URL(`http://${hostname}:${boundPort}`).origin,
 			token: requestAuth.token,
 			...services,
+			async readyForRestart() {
+				if (closing || (owners && !(await owners.idle()))) return false;
+				const { busy, waiting } = await liveRuntime.getBusySets();
+				return !closing && !busy.size && !waiting.size && liveRuntime.readyForPluginChange;
+			},
 			reloadApp: (extension, options) => apps.reload(extension, options),
 			reloadUiExtensions(extensions) {
 				liveRuntime.reloadUiExtensions(extensions);

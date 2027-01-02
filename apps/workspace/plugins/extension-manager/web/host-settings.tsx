@@ -127,7 +127,7 @@ export function HostSettings({ navigate }: { navigate: Navigate }) {
 								<span>
 									{service.reload === "live"
 										? t("Live reload · revision {revision}", { revision: service.revision })
-										: `${t("Revision {revision}", { revision: service.revision })} · ${t("Restart required")}`}
+										: `${t("Revision {revision}", { revision: service.revision })} · ${t("Changes apply after restart")}`}
 								</span>
 							</div>
 							<p className="mt-1 text-muted-foreground">
@@ -135,9 +135,11 @@ export function HostSettings({ navigate }: { navigate: Navigate }) {
 								{service.version && ` · ${t("Version {version}", { version: service.version })}`} {t("· API v")}
 								{service.apiVersion} · {service.access.join(" · ")}
 							</p>
-							<p>
-								{t("Dependencies ·")} {service.requires.join(", ") || t("None declared")}
-							</p>
+							{service.requires.length > 0 && (
+								<p>
+									{t("Dependencies ·")} {service.requires.join(", ")}
+								</p>
+							)}
 						</div>
 					))}
 				</details>
