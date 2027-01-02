@@ -248,11 +248,15 @@ export async function checkMessageQueue(browser) {
 						await page.getByRole("button", { name: "Send message", exact: true }).click();
 						await waiting.getByText(text, { exact: true }).waitFor();
 					}
-					assert.ok(
-						await waiting.evaluate(
-							(el) => el.scrollHeight > el.clientHeight && el.scrollHeight - el.scrollTop - el.clientHeight <= 1,
-						),
-						"Keep the latest waiting message visible",
+					// The row can exist before ResizeObserver aligns the queue.
+					await page.waitForFunction(
+						function latestWaitingMessageVisible(queue) {
+							return (
+								queue.scrollHeight > queue.clientHeight &&
+								queue.scrollHeight - queue.scrollTop - queue.clientHeight <= 1
+							);
+						},
+						await waiting.elementHandle(),
 					);
 					for (const text of extra) {
 						await waiting.getByText(text, { exact: true }).click();
