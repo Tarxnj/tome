@@ -94,6 +94,15 @@ const migrations = [
 		await tx.exec("DROP TABLE IF EXISTS tome_app_agent_memory");
 		await tx.run("INSERT INTO tome_app_migrations VALUES(43,'retire-agent-memory',?)", new Date().toISOString());
 	},
+	async (tx: SqliteExecutor) => {
+		await tx.exec(`CREATE TABLE IF NOT EXISTS tome_app_preferences (
+			owner TEXT REFERENCES tome_app_workspace_owners(id) ON DELETE CASCADE,
+			revision INTEGER NOT NULL, settings TEXT NOT NULL CHECK(json_valid(settings)),
+			photo BLOB, photo_type TEXT, photo_id TEXT, photo_hash TEXT
+		);
+		CREATE UNIQUE INDEX IF NOT EXISTS tome_app_preferences_owner ON tome_app_preferences(coalesce(owner,''));`);
+		await tx.run("INSERT INTO tome_app_migrations VALUES(44,'interface-preferences',?)", new Date().toISOString());
+	},
 ];
 
 async function initializeInstructionFiles(tx: SqliteExecutor) {

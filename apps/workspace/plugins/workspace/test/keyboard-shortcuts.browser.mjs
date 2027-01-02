@@ -377,12 +377,14 @@ export async function checkShortcutPreferences({ page, server, browser }) {
 		await page.keyboard.press("Control+Shift+k");
 		await page.getByRole("dialog", { name: "Command palette" }).waitFor();
 		await page.keyboard.press("Escape");
+		await visitPage(page, `${server.url}/settings/appearance`);
+		await page.getByRole("switch", { name: "Sync across my devices", checked: true }).click();
+		await page.getByRole("switch", { name: "Sync across my devices", checked: false }).waitFor();
 		await page.evaluate(() => {
 			localStorage.setItem("tome.shortcuts.v1.palette", "{");
 			localStorage.setItem("tome.shortcuts.v1.newChat", JSON.stringify("Mod+L"));
 		});
-		await visitPage(page);
-		await page.getByRole("heading", { name: "Keyboard shortcuts", exact: true }).waitFor();
+		await settings(page, server);
 		await page.keyboard.press("Control+k");
 		await page.getByRole("dialog", { name: "Command palette" }).waitFor();
 		await page.keyboard.press("Escape");
@@ -395,10 +397,26 @@ export async function checkShortcutPreferences({ page, server, browser }) {
 	try {
 		const fresh = await isolated.newPage();
 		await settings(fresh, server);
+		await button(fresh, `Reset ${labels.palette} shortcut`).waitFor();
+		await fresh.keyboard.press("Control+Shift+k");
+		await closePalette(fresh);
+		await assign(fresh, "palette", "Alt+b");
+		await page.keyboard.press("Control+k");
+		await closePalette(page);
+		await visitPage(page, `${server.url}/settings/appearance`);
+		await page.getByRole("switch", { name: "Sync across my devices", checked: false }).click();
+		await page.getByRole("switch", { name: "Sync across my devices", checked: true }).waitFor();
+		await settings(page, server);
+		await button(page, `Reset ${labels.palette} shortcut`).waitFor();
+		await page.keyboard.press("Alt+b");
+		await closePalette(page);
+		await button(fresh, "Restore default shortcuts").click();
+		await button(fresh, "Restore shortcuts").click();
+		await button(page, `Reset ${labels.palette} shortcut`).waitFor({ state: "hidden" });
 		assert.equal(
-			await button(fresh, "Restore default shortcuts").isDisabled(),
+			await button(page, "Restore default shortcuts").isDisabled(),
 			true,
-			"another device context has its own defaults",
+			"restoring defaults also clears shortcuts on synchronized devices",
 		);
 		await collectPage(fresh);
 	} finally {
@@ -408,6 +426,7 @@ export async function checkShortcutPreferences({ page, server, browser }) {
 	const denied = await browser.newContext();
 	try {
 		await denied.addInitScript(() => {
+			localStorage.setItem("tome.syncPreferences", "off");
 			const original = Storage.prototype.setItem;
 			Storage.prototype.setItem = function (key, value) {
 				if (key.startsWith("tome.shortcuts.")) throw new DOMException("Denied", "SecurityError");

@@ -236,13 +236,18 @@ it("retires saved preferences on upgrade without changing the profile or its cha
 	await first.live.db.sqlite.exec(`
 		CREATE TABLE IF NOT EXISTS tome_app_agent_memory (agent TEXT PRIMARY KEY, text TEXT NOT NULL, revision TEXT NOT NULL);
 		INSERT INTO tome_app_agent_memory VALUES ('agent-tome', 'Use hexadecimal', 'old');
-		DELETE FROM tome_app_migrations WHERE id = 43;
+		DROP TABLE tome_app_preferences;
+		DELETE FROM tome_app_migrations WHERE id >= 43;
 	`);
 	await stop();
 	const host = await start();
 	expect(
 		await host.live.db.sqlite.get("SELECT 1 FROM sqlite_schema WHERE name='tome_app_agent_memory'"),
 	).toBeUndefined();
+	expect(
+		await host.live.db.sqlite.get("SELECT id FROM tome_app_migrations WHERE name='interface-preferences'"),
+	).toEqual({ id: 44 });
+	expect((await host.call("/api/preferences")).status).toBe(200);
 	expect(await host.live.db.getAgent(agentId)).toMatchObject({ id: agentId });
 	expect(await host.live.runtime.listChannels()).toContainEqual(expect.objectContaining({ id: chat.id }));
 	expect((await currentCapabilities(host, chat.id)).prompt).not.toMatch(/Use hexadecimal|\/memory\b/);

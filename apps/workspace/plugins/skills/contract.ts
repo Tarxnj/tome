@@ -1,7 +1,7 @@
 import { Type, type Static } from "typebox";
 
 export function commandText(text: string) {
-	const match = /^\/([a-z0-9-]+)(?:\s+([\s\S]*))?$/i.exec(text.trimEnd());
+	const match = /^\/([\p{L}\p{Nd}-]+)(?:\s+([\s\S]*))?$/u.exec(text.trimEnd());
 	return match?.[1] ? { slug: match[1].toLowerCase(), args: match[2] ?? "" } : undefined;
 }
 
@@ -13,7 +13,7 @@ export const SkillSchema = Type.Object({
 	template: Type.Optional(
 		Type.Object({
 			revision: Type.String({ pattern: "^[0-9a-f]{64}$" }),
-			arguments: Type.Optional(Type.Literal("positional")),
+			arguments: Type.Optional(Type.Enum(["positional", "skill"])),
 		}),
 	),
 	discoverable: Type.Boolean(),
@@ -53,9 +53,11 @@ export const UpdateSkillSchema = Type.Object({
 
 export type UpdateSkillInput = Static<typeof UpdateSkillSchema>;
 
+export const skillName = /^[\p{Ll}\p{Lo}\p{Nd}]+(?:-[\p{Ll}\p{Lo}\p{Nd}]+)*$/u;
+
 export const ProjectSkillChoice = Type.Object(
 	{
-		slug: CreateSkillSchema.properties.slug,
+		slug: Type.String({ minLength: 1, maxLength: 64, pattern: skillName.source }),
 		revision: Type.String({ pattern: "^[0-9a-f]{64}$" }),
 		enabled: Type.Boolean(),
 	},
@@ -63,6 +65,8 @@ export const ProjectSkillChoice = Type.Object(
 );
 export const ProjectSkillSchema = Type.Object({
 	...ProjectSkillChoice.properties,
+	frontmatter: Type.String(),
+	manual: Type.Optional(Type.Boolean()),
 	summary: Type.String(),
 	instructions: Type.String(),
 });

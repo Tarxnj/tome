@@ -19,7 +19,14 @@ import { runningInstallation, unavailableTools } from "./installation.js";
 import { type Manage, Inspection } from "./management-tools.js";
 import { textPage } from "../../../src/extensions/tool-pages.js";
 import type { featureControl } from "./optional-apps.js";
-import { applyChange, type PendingChange, prepareChange, discardChange, samePlugin } from "./plugin-change.js";
+import {
+	applyChange,
+	type PendingChange,
+	prepareChange,
+	discardChange,
+	samePlugin,
+	pluginProblem,
+} from "./plugin-change.js";
 
 type Grant = DeviceSession & {
 	lifetime: AbortController;
@@ -52,12 +59,22 @@ function progress(grant?: Grant) {
 	};
 }
 
+function reply(value: object, isError = false) {
+	return { text: JSON.stringify(value), isError };
+}
+
+async function resultOf(change: PendingChange | Pick<PendingChange, "summary">) {
+	if ("completion" in change) await change.completion;
+	return reply(change.summary, change.summary.state === "failed" || change.summary.state === "cancelled");
+}
+
 // Only the device permission survives restart. Changes in flight belong to the exact grant that queued them.
 export class DeviceWork {
 	readonly #grants = new Map<string, Grant>();
 	#config?: Configuration;
 	#timer: NodeJS.Timeout | undefined;
 	#working: Promise<void> | undefined;
+	#publishing = Promise.resolve();
 	#closed = false;
 	#stopObserving?: () => void;
 
@@ -95,6 +112,7 @@ export class DeviceWork {
 		this.#grants.clear();
 		clearTimeout(this.#timer);
 		await this.#working;
+		await this.#publishing;
 	}
 
 	async #private(channel: string) {
@@ -209,19 +227,21 @@ export class DeviceWork {
 		const current = await this.#authorized(channel, conversation);
 		if (!current) throw denied();
 		const { grant, chat, agent } = current;
+		const lifetime = signal ? AbortSignal.any([signal, grant.lifetime.signal]) : grant.lifetime.signal;
 		const { context, apps, modules, features, hiddenTools } = this.#host;
 		const { db, runtime, options } = context;
 		if ((await runtime.currentRunId(channel)) !== run) throw denied();
 		this.#check(grant);
 		if ("archive" in operation)
-			return JSON.stringify(
+			return reply(
 				await manageArchive(context, chat, parseSchema(ArchiveAction, operation.archive), () => this.#check(grant)),
 			);
 		if ("inspect" in operation) {
 			const { plugin, start } = parseSchema(Inspection, operation.inspect);
 			if (plugin) {
-				const { source, revision } = modules.installedDraft(plugin);
-				return JSON.stringify({ revision, ...textPage(source, start ?? 0) });
+				const { source, ...info } = await modules.inspectDraft(plugin, runtime, lifetime);
+				this.#check(grant);
+				return reply({ ...info, ...textPage(source, start ?? 0) });
 			}
 			if (start !== undefined) throw new Error("Choose an installed chat-created plugin before reading its code.");
 			const [installation, settings, tools, items] = await Promise.all([
@@ -231,10 +251,14 @@ export class DeviceWork {
 				modules.list(),
 			]);
 			this.#check(grant);
-			return JSON.stringify({
+			return reply({
 				installation,
 				projectId: chat.projectId,
-				workspaces: runtime.views.workspaces?.map(({ source: _, ...view }) => view) ?? [],
+				workspaces:
+					runtime.views.workspaces?.map(({ source: _, ...view }) => ({
+						...view,
+						workspaceCheck: modules.workspaceReports.read(runtime.views, view.name),
+					})) ?? [],
 				settings: {
 					backgroundHost: options.backgroundHost ?? "unavailable",
 					model: chat.modelId ?? agent.modelId,
@@ -260,24 +284,19 @@ export class DeviceWork {
 		}
 		const key = JSON.stringify([run, call]);
 		const known = grant.changes.get(key);
-		if (known) return JSON.stringify(known.summary);
-		const proposed = await prepareChange(
-			randomUUID(),
-			parseSchema(PluginRequestSchema, operation.request),
-			modules,
-			features,
-			{
-				db,
-				workspace: agent.workspaceDir,
-				signal: signal ? AbortSignal.any([signal, grant.lifetime.signal]) : grant.lifetime.signal,
-			},
-		);
+		if (known) return resultOf(known);
+		const request = parseSchema(PluginRequestSchema, operation.request);
+		const proposed = await prepareChange(randomUUID(), request, modules, features, {
+			db,
+			workspace: agent.workspaceDir,
+			signal: lifetime,
+		});
 		try {
 			signal?.throwIfAborted();
 			this.#check(grant);
 			const concurrent = grant.changes.get(key);
-			if (concurrent) return JSON.stringify(concurrent.summary);
-			if ("state" in proposed) return JSON.stringify(proposed);
+			if (concurrent) return resultOf(concurrent);
+			if ("state" in proposed) return reply(proposed);
 			for (const current of grant.changes.values()) {
 				if ("target" in current && samePlugin(current.target, proposed.target))
 					throw new Error("A change is already pending for this plugin.");
@@ -290,9 +309,13 @@ export class DeviceWork {
 				grant.changes.delete(done[0]);
 			}
 			grant.changes.set(key, proposed);
+			if (proposed.summary.moduleId && !request.whenIdle) {
+				this.#apply(grant, key, proposed, { run, signal });
+				return resultOf(proposed);
+			}
 			this.#changed(channel);
 			this.#schedule();
-			return JSON.stringify(proposed.summary);
+			return reply(proposed.summary);
 		} finally {
 			if (!("state" in proposed) && grant.changes.get(key) !== proposed) discardChange(proposed);
 		}
@@ -323,7 +346,7 @@ export class DeviceWork {
 		const pending = this.#next();
 		if (!pending) return;
 		const { grant, key, change } = pending;
-		const { context, modules, switchFeature } = this.#host;
+		const { context } = this.#host;
 		if (!context.runtime.readyForPluginChange) return;
 		const { busy, waiting } = await context.runtime.getBusySets();
 		if (busy.size || waiting.size) return;
@@ -334,22 +357,46 @@ export class DeviceWork {
 			grant.changes.get(key) !== change
 		)
 			return;
+		await this.#apply(grant, key, change);
+	}
+
+	#apply(grant: Grant, key: string, change: PendingChange, live?: { run: string; signal: AbortSignal | undefined }) {
 		const summary = change.summary;
 		change.summary = { ...summary, state: "applying" };
+		const publish = async () => {
+			try {
+				const check = () => {
+					live?.signal?.throwIfAborted();
+					this.#check(grant);
+				};
+				check();
+				const { context, modules, switchFeature } = this.#host;
+				if (
+					live &&
+					(!(await this.allowed(grant.channel)) ||
+						(await context.runtime.currentRunId(grant.channel)) !== live.run)
+				)
+					throw denied();
+				await applyChange(change, context, modules, switchFeature, check);
+				change.summary = { ...summary, state: "applied" };
+			} catch (error) {
+				const changed = error instanceof HttpError && error.status === 409;
+				change.summary = {
+					...summary,
+					state: "failed",
+					reason: changed ? "changed" : "rejected",
+					...(summary.moduleId && {
+						detail: changed ? "The selected revision changed. Inspect it before retrying." : pluginProblem(error),
+					}),
+				};
+			} finally {
+				grant.changes.set(key, { summary: change.summary });
+				discardChange(change);
+				this.#changed(grant.channel);
+			}
+		};
+		change.completion = this.#publishing = this.#publishing.then(publish);
 		this.#changed(grant.channel);
-		try {
-			await applyChange(change, context, modules, switchFeature, () => this.#check(grant));
-			change.summary = { ...summary, state: "applied" };
-		} catch (error) {
-			change.summary = {
-				...summary,
-				state: "failed",
-				reason: error instanceof HttpError && error.status === 409 ? "changed" : "rejected",
-			};
-		} finally {
-			grant.changes.set(key, { summary: change.summary });
-			discardChange(change);
-		}
-		this.#changed(grant.channel);
+		return change.completion;
 	}
 }

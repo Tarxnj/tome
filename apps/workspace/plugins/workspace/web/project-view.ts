@@ -1,9 +1,8 @@
-import { LayoutPreferencesSchema, trySchema } from "@tome/shared";
+import { ProjectDisplaySchema, openingPanels, trySchema } from "@tome/shared";
 import { useMemo, useSyncExternalStore } from "react";
 import { type Static, Type } from "typebox";
-import { readPreference } from "@/lib/device-preferences";
+import { readPreference, persistPreference, projectViewPrefix as prefix } from "@/lib/device-preferences";
 
-const openingPanels = ["preview", "files", "activity", "notes"] as const;
 export type OpeningPanel = (typeof openingPanels)[number];
 
 export function availablePanels(disabled: readonly string[]) {
@@ -17,14 +16,11 @@ export function availablePanels(disabled: readonly string[]) {
 const preference = Type.Object(
 	{
 		workspace: Type.Optional(Type.String({ maxLength: 128 })),
-		layout: Type.Optional(Type.String({ minLength: 1, maxLength: 48 })),
-		adjustments: Type.Optional(Type.Partial(LayoutPreferencesSchema.properties.current)),
-		panel: Type.Optional(Type.Enum(openingPanels)),
+		...ProjectDisplaySchema.properties,
 	},
 	{ additionalProperties: false },
 );
 export type ProjectView = Static<typeof preference>;
-const prefix = "tome.project.view.";
 const changes = new EventTarget();
 
 function parse(raw: string | null): ProjectView {
@@ -52,8 +48,7 @@ function subscribe(notify: () => void) {
 
 function writeProjectView(id: string, view: ProjectView) {
 	const key = prefix + id;
-	if (Object.keys(view).length) localStorage.setItem(key, JSON.stringify(view));
-	else localStorage.removeItem(key);
+	persistPreference(key, Object.keys(view).length ? JSON.stringify(view) : null, "required");
 	changes.dispatchEvent(new Event("change"));
 }
 
@@ -61,7 +56,7 @@ export type ProjectViewEdit = "reset" | ((current: ProjectView) => void);
 
 export function updateProjectView(id: string, edit: ProjectViewEdit) {
 	if (edit === "reset") return writeProjectView(id, {});
-	const current = parse(localStorage.getItem(prefix + id));
+	const current = parse(readPreference(prefix + id));
 	edit(current);
 	writeProjectView(id, current);
 }

@@ -6,6 +6,7 @@ import { languagePacks, interfaceLanguages } from "@/languages/catalogs";
 import type { Label } from "@/languages/labels";
 import {
 	isCompositionKey,
+	activityLevels,
 	motions,
 	chatFonts,
 	bubbleStyles,
@@ -24,8 +25,8 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { defaultPalette, gradientColors, themeChanges } from "./theme-colors";
 import { playChime } from "./reply-effect";
 import { WorkspaceBackdrop } from "./workspace-backdrop";
-import { activityLevels, defaultChatScene, useTheme } from "./theme";
-import { Button } from "@/components/ui/primitives";
+import { defaultChatScene, useTheme } from "./theme";
+import { Button, Switch } from "@/components/ui/primitives";
 import { TomeMark } from "@/components/tome-mark";
 import { ThemePicker } from "./theme-picker";
 
@@ -143,6 +144,7 @@ export function AppearanceSettings() {
 		theme,
 		setTheme,
 		themeSyncFailed,
+		sync,
 		setWallpaper,
 		textSize,
 		setTextSize,
@@ -194,10 +196,36 @@ export function AppearanceSettings() {
 		<div className="max-w-2xl space-y-6">
 			<div>
 				<h1 className="text-2xl font-semibold tracking-tight">{t("Appearance")}</h1>
-				<p className="mt-1 text-sm text-muted-foreground">
-					{t("Choose a theme for this device. The same theme appears in chats, panels and settings.")}
-				</p>
 			</div>
+			<section className="space-y-2 border-b border-border pb-5">
+				<div className="flex items-center justify-between gap-4">
+					<label htmlFor="sync-preferences" className="text-sm font-semibold">
+						{t("Sync across my devices")}
+					</label>
+					<Switch
+						id="sync-preferences"
+						ariaLabel={t("Sync across my devices")}
+						checked={sync.enabled}
+						disabled={sync.busy}
+						onCheckedChange={(value) => void sync.toggle(value)}
+					/>
+				</div>
+				<p className="text-sm text-muted-foreground">
+					{sync.legacy
+						? t("Turn on sync to share this photo with your paired devices.")
+						: t(
+								"Sync appearance, language, layouts and shortcuts. Each device keeps its own open chat and drafts.",
+							)}
+				</p>
+				{sync.failed && (
+					<p role="alert" className="text-sm text-destructive">
+						{t("Couldn’t sync preferences.")}{" "}
+						<button type="button" onClick={sync.retry} className="underline">
+							{t("Try again")}
+						</button>
+					</p>
+				)}
+			</section>
 			<WorkspaceChoice
 				field="language"
 				label={t("Interface language")}

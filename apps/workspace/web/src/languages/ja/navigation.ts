@@ -1,4 +1,6 @@
 export default {
+	"Save the navigation, widget order, panel position and size.":
+		"ナビゲーション、ウィジェットの順序、パネルの位置とサイズを保存します。",
 	"{count} of {total}": "{total} 件中 {count} 件",
 	"Actions for {name}": "{name} の操作",
 	"All projects": "すべてのプロジェクト",
@@ -159,8 +161,6 @@ export default {
 	Run: "実行",
 	"Save file": "ファイルを保存",
 	"Save layout": "レイアウトを保存",
-	"Save the navigation, widget order, panel position and size on this device.":
-		"ナビゲーション、ウィジェットの順序、パネルの位置とサイズをこのデバイスに保存します。",
 	"Save up to 1,000 step timings across all profiles for 24 hours on this host. Excludes messages and tool inputs. Turn off to erase timings.":
 		"全プロフィールで最大 1,000 ステップの計測データをこのホストに 24 時間保存します。メッセージとツールの入力は含みません。オフにするとデータを削除します。",
 	"Saved layouts": "保存済みレイアウト",

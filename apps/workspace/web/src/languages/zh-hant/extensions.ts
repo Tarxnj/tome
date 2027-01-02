@@ -1,4 +1,17 @@
 export default {
+	"Export one extension whose name exactly matches the requested plugin name.":
+		"請僅匯出一個名稱與所要求的外掛程式完全相同的擴充功能。",
+	"Increment the plugin version when changing a versioned bundle.": "變更有版本號的套件時，請提高外掛程式的版本號。",
+	"Remove imports from the browser code and use the workspace API.":
+		"請移除瀏覽器程式碼中的匯入陳述式，並使用工作區 API。",
+	"Export a default function from the workspace module.": "請從工作區模組預設匯出一個函式。",
+	"The embedded workspace is invalid JavaScript. Use workspace.source for TSX or compile it before embedding.":
+		"內嵌工作區的 JavaScript 無效。請將 TSX 放在 workspace.source 中，或先編譯再嵌入。",
+	"Use apiVersion 1, a new version and matching plugin and agent names for a service.":
+		"服務應使用 apiVersion 1 和新版本，外掛程式與代理程式的名稱須一致。",
+	"Choose unique plugin, tool and control identifiers.": "請為外掛程式、工具和控制項選擇唯一的識別碼。",
+	"Check the default export, plugin contributions and startup hooks. Inspect the current selection before retrying.":
+		"請檢查預設匯出、外掛程式提供的功能和啟動掛鉤。重試前請檢查目前的選擇。",
 	"Running versions": "執行中的版本",
 	"Selected revision": "所選修訂版",
 	Host: "主機",

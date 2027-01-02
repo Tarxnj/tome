@@ -383,7 +383,7 @@ export function ShortcutList() {
 		<div className="min-w-0 space-y-5">
 			<div className="flex flex-wrap items-start gap-3">
 				<p className="min-w-0 basis-40 flex-1 text-sm text-muted-foreground">
-					{t("Shortcuts apply on this device. Changes take effect when you save.")}
+					{t("Changes take effect when you save.")}
 				</p>
 				<Button
 					type="button"
@@ -414,7 +414,7 @@ export function ShortcutList() {
 			</div>
 			{editing.kind === "reset" && (
 				<div className="space-y-3 rounded-lg border border-border p-3">
-					<p className="text-sm">{t("Restore all default shortcuts on this device?")}</p>
+					<p className="text-sm">{t("Restore all default shortcuts?")}</p>
 					<div className="flex flex-wrap gap-2">
 						<Button
 							type="button"

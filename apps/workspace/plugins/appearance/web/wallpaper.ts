@@ -1,12 +1,9 @@
-import { wallpaperTypes } from "@tome/shared";
-import { useEffect, useState } from "react";
-
-export const wallpapers = [...wallpaperTypes, "Photo"] as const;
+import { photoTypes, maxPhotoBytes } from "@tome/shared";
+import { useEffect } from "react";
 
 const photoKey = "/wallpaper";
-const imageTypes = ["image/jpeg", "image/webp", "image/png"];
 
-async function storedPhoto(file?: File | null): Promise<Blob | null> {
+export async function storedPhoto(file?: Blob | null): Promise<Blob | null> {
 	if (!window.isSecureContext) throw new Error("Photo storage requires a secure context");
 	const name = "tome-appearance";
 	const previous = typeof caches !== "undefined" && (await caches.has(name)) ? await caches.open(name) : null;
@@ -45,32 +42,14 @@ async function storedPhoto(file?: File | null): Promise<Blob | null> {
 		value.bytes instanceof ArrayBuffer &&
 		"type" in value &&
 		typeof value.type === "string" &&
-		imageTypes.includes(value.type)
+		photoTypes.some((type) => type === value.type)
 	) {
 		return new Blob([value.bytes], { type: value.type });
 	}
 	return null;
 }
 
-export function useWallpaperPhoto() {
-	const [photo, setPhoto] = useState<Blob | null>();
-
-	useEffect(() => {
-		let cancelled = false;
-		async function read() {
-			try {
-				const saved = await storedPhoto();
-				if (!cancelled) setPhoto(saved);
-			} catch {
-				if (!cancelled) setPhoto(null);
-			}
-		}
-		void read();
-		return () => {
-			cancelled = true;
-		};
-	}, []);
-
+export function useWallpaper(photo: Blob | null | undefined) {
 	useEffect(() => {
 		if (!photo) return;
 		const url = URL.createObjectURL(photo);
@@ -83,29 +62,20 @@ export function useWallpaperPhoto() {
 			URL.revokeObjectURL(url);
 		};
 	}, [photo]);
-
-	async function savePhoto(file: File | null) {
-		if (file) {
-			if (!imageTypes.includes(file.type) || file.size > 12 * 1024 * 1024) {
-				throw new Error("Choose a JPG, PNG or WebP up to 12 MiB.");
-			}
-			const preview = new Image();
-			preview.src = URL.createObjectURL(file);
-			try {
-				await preview.decode();
-			} catch {
-				throw new Error("Choose a valid JPG, PNG or WebP.");
-			} finally {
-				URL.revokeObjectURL(preview.src);
-			}
+}
+export async function validatePhoto(file: File | null) {
+	if (file) {
+		if (!photoTypes.some((type) => type === file.type) || file.size > maxPhotoBytes) {
+			throw new Error("Choose a JPG, PNG or WebP up to 12 MiB.");
 		}
+		const preview = new Image();
+		preview.src = URL.createObjectURL(file);
 		try {
-			await storedPhoto(file);
-			setPhoto(file);
+			await preview.decode();
 		} catch {
-			throw new Error("This browser couldn’t save the change. Check site storage and use localhost or HTTPS.");
+			throw new Error("Choose a valid JPG, PNG or WebP.");
+		} finally {
+			URL.revokeObjectURL(preview.src);
 		}
 	}
-
-	return { photo, savePhoto };
 }

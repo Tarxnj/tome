@@ -1,4 +1,6 @@
 export default {
+	"Changes take effect when you save.": "更改将在保存后生效。",
+	"Restore all default shortcuts?": "恢复所有默认快捷键？",
 	"Shortcuts changed during review. Import the file again.": "审核期间快捷键已更改。请重新导入文件。",
 	"Use physical keys": "使用物理按键",
 	"Invalid shortcut": "无效快捷键",
@@ -20,7 +22,6 @@ export default {
 	"Send follow-up": "发送后续消息",
 	"Send with {shortcut}.": "按 {shortcut} 发送。",
 	"Queue a follow-up with {shortcut}.": "按 {shortcut} 将后续消息加入队列。",
-	"Shortcuts apply on this device. Changes take effect when you save.": "快捷键适用于此设备。保存后更改生效。",
 	"Change {action} shortcut": "更改 {action} 的快捷键",
 	Add: "添加",
 	"Add {action} shortcut": "为“{action}”添加快捷键",
@@ -41,7 +42,6 @@ export default {
 	"Not assigned": "未分配",
 	"Built in": "内置",
 	"Restore default shortcuts": "恢复默认快捷键",
-	"Restore all default shortcuts on this device?": "恢复此设备上的所有默认快捷键？",
 	"Restore shortcuts": "恢复快捷键",
 	"Choose a shortcut with Ctrl, Cmd or Alt.": "选择含有 Ctrl、Cmd 或 Alt 的快捷键。",
 	"This key is reserved for text editing, your browser or system.": "此键为文本编辑、浏览器或系统保留。",

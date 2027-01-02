@@ -1,4 +1,6 @@
 export default {
+	"Save the navigation, widget order, panel position and size.":
+		"Guarda la navegación, el orden de los widgets y la posición y el tamaño del panel.",
 	"{count} of {total}": "{count} de {total}",
 	"Actions for {name}": "Acciones de {name}",
 	"All projects": "Todos los proyectos",
@@ -159,8 +161,6 @@ export default {
 	Run: "Ejecutar",
 	"Save file": "Guardar archivo",
 	"Save layout": "Guardar diseño",
-	"Save the navigation, widget order, panel position and size on this device.":
-		"Guarda la navegación, el orden de los widgets, la posición y el tamaño del panel en este dispositivo.",
 	"Save up to 1,000 step timings across all profiles for 24 hours on this host. Excludes messages and tool inputs. Turn off to erase timings.":
 		"Guarda hasta 1000 tiempos de pasos de todos los perfiles durante 24 horas en este anfitrión. Se excluyen mensajes y entradas de herramientas. Al desactivar se borran los tiempos.",
 	"Saved layouts": "Diseños guardados",

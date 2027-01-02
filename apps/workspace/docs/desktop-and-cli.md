@@ -197,7 +197,7 @@ Use `plugin:<name>` for [declared host plugin settings](app-extensions.md#declar
 
 Replace files atomically. The host checks for updates every second. In **Settings → Preferences** or **Keyboard shortcuts**, choose **Reload managed settings** to check immediately. A malformed replacement keeps the last valid settings and displays a warning. A missing or invalid file at startup stops the host. To remove locks, supply a valid document with an empty `scopes` object.
 
-The host sends the workspace rules from its last accepted policy to each local session worker and forwards updates to running workers. Shortcut bindings stay on the host. Private workspace folders need no access to the policy or shortcut files.
+The host sends the workspace rules from its last accepted policy to each local session worker and forwards updates to running workers. The host supplies managed shortcuts to the interface. Session workers do not need those bindings. Private workspace folders need no access to the policy or shortcut files.
 
 ## Use the terminal
 
@@ -421,20 +421,30 @@ Save this as `~/.config/systemd/user/tome.service`. If pairing a phone, put `TOM
 
 ## Customize the desktop theme
 
-Open **Settings → Appearance** or type `/theme` in a conversation. Under **Built-in themes**, choose **Black** for the default static background or **Nocturne** for a moving 3D surface. Picking either theme selects Dark mode on this device. You can adjust the mode, accent colors and text separately. **System** follows changes to your device’s light or dark setting. If the host cannot save your mode, it still changes locally. Select the mode again when the host is available.
+Open **Settings → Appearance** or type `/theme` in a conversation. Under **Built-in themes**, choose **Black** for the default static background or **Nocturne** for a moving 3D surface. Picking either theme selects Dark mode. You can adjust the mode, accent colors and text separately. **System** follows changes to your device’s light or dark setting. If the host cannot save your mode, it still changes locally. Select the mode again when the host is available.
 
 **Background motion** controls Nocturne. **Drift** moves the folds and reflections. **Glow** moves the light over still folds. **Still** freezes the scene. Reduced motion on your device overrides both animations. The app pauses drawing while the page is hidden.
 
 Home blends custom gradients and photos with the selected mode to keep labels readable. **Workspace visibility** and **Workspace blur** change the background behind conversations, files, panels and settings. The app keeps text sharp. At zero visibility, the background appears only on Home. If an installed workspace module supplies a backdrop, that backdrop takes priority.
 
+### Sync across devices
+
+Use **Settings → Appearance → Sync across my devices** to share appearance, language, chat activity, reply sounds, keyboard shortcuts, named layouts and project display settings with your paired devices. The computer running tome stores these settings for your account. A connected phone picks up applied changes without a reload. After a disconnect it checks again on reconnect.
+
+- **Upgrading with a personal photo** — On the desktop that already has the picture, turn on sync once. This moves the active photo to the host. Sync starts on for other installations. Only upload a picture you want available on your own paired devices.
+- **Separate choices** — Turn off sync on your phone before making changes there. It keeps the current look. Turn sync back on to adopt the shared settings. Changes made while sync was off stay local.
+- **What stays private** — Guests cannot fetch your wallpaper or preferences. Each device keeps its open chat, open panels, unsent drafts, installed local modules and access decisions. Switching projects on the desktop leaves the phone where it was.
+
+If saving fails, check your connection and select **Try again**. Device accessibility settings and managed host policies still apply.
+
 ### Make your own appearance
 
 1. Under **Theme colors**, set **Light accent** and **Dark accent**. Enter a name and press Enter.
 2. For a color blend, choose **Gradient** under **Custom background**. Adjust **Sky color** and **Horizon color**. For an image, choose **Upload photo**. Use a JPG, PNG or WebP up to 12 MiB.
-3. Set the font, message bubbles and text size. The standard reading width is 48 rem. **Wide** allows up to 60 rem. Both fit the available space on a phone. [Chat activity](chat.md#choose-how-much-activity-to-show) controls which tools and reasoning summaries open automatically on this device.
-4. Select **Export theme** to save `tome-theme.json`. Use **Import theme** on another device to apply it there.
+3. Set the font, message bubbles and text size. The standard reading width is 48 rem. **Wide** allows up to 60 rem. Both fit the available space on a phone. [Chat activity](chat.md#choose-how-much-activity-to-show) controls which tools and reasoning summaries open automatically.
+4. Select **Export theme** to save `tome-theme.json`. Use **Import theme** to apply a file independently of sync. A theme file excludes the photo.
 
-Photos stay in this browser profile and require site storage on localhost or HTTPS. The photo survives a reload. Closing a private browsing session can clear the photo. Choosing a different theme keeps the photo available. **Remove photo** deletes the local copy. You can also [describe a design in chat](ui-extensions.md#customize-by-chat) and preview it before saving.
+When sync is on, the host stores the image. **Remove photo** clears it for your synced devices. A device with sync off uses browser storage on localhost or HTTPS. Removing a local photo affects that browser only. Closing a private browsing session can clear a local photo. Choosing a different background keeps your photo available. You can also [describe a design in chat](ui-extensions.md#customize-by-chat) and preview it privately before saving.
 
 A theme file must fit in 4 KiB. It needs a name and six-digit hex colors for `light` and `dark`. The export includes display preferences only. The export uses `Plain` in place of a private photo. Save [navigation and widget layouts](ui-extensions.md#arrange-the-workspace) separately.
 
@@ -454,7 +464,7 @@ A theme file must fit in 4 KiB. It needs a name and six-digit hex colors for `li
 | `textSize`       | `Regular`, `Medium`, `Large`                                                                                                           |
 | `readingWidth`   | `Standard`, `Wide`                                                                                                                     |
 
-These preferences are saved in this browser or desktop window. You can use large text on your phone and keep regular text on your computer. The host supplies an initial theme for devices without a saved choice. **Reset appearance** selects **Black**, clears the active wallpaper and restores the default reading and motion preferences. It turns off the chime. Your saved photo remains available until you remove it.
+To use large text on your phone and regular text on your computer, disable [sync](#sync-across-devices) on the phone. The host supplies an initial theme for devices without a saved choice. **Reset appearance** selects **Black**, clears the active wallpaper and restores the default reading and motion preferences. It turns off the chime. Your saved photo remains available until you remove it.
 
 For a shared theme, save a regular file named `appearance.css` in the host data directory and reload the desktop window or served web app. The app loads the stylesheet after its built-in styles. Keep the file at or below 128 KiB. Larger files are ignored. This example changes the primary color.
 

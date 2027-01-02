@@ -1,4 +1,10 @@
 export default {
+	"Sync across my devices": "在我的设备间同步",
+	"Sync appearance, language, layouts and shortcuts. Each device keeps its own open chat and drafts.":
+		"同步外观、语言、布局和快捷键。每台设备保留各自打开的聊天和草稿。",
+	"Turn on sync to share this photo with your paired devices.": "开启同步即可与已配对的设备共享这张照片。",
+	"Couldn’t sync preferences.": "无法同步偏好设置。",
+	"Photos are saved on your host and visible only to your devices.": "照片保存在主机上，仅在你的设备上可见。",
 	"Software update": "软件更新",
 	"Check for updates": "检查更新",
 	"Update and restart": "更新并重启",
@@ -74,8 +80,6 @@ export default {
 	Chime: "铃声",
 	"Choose a small JSON theme with a name, hex colors and supported display settings.":
 		"选择一个较小的 JSON 主题文件，包含名称、十六进制颜色和支持的显示设置。",
-	"Choose a theme for this device. The same theme appears in chats, panels and settings.":
-		"为此设备选择主题。对话、面板和设置将使用同一主题。",
 	Classic: "经典",
 	"Clear search": "清空搜索",
 	"Close settings": "关闭设置",

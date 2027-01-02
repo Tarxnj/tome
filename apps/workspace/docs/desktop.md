@@ -46,7 +46,7 @@ In text fields, the terminal and the embedded browser, a plain letter or digit s
 
 Use **×** to remove one of several shortcuts. **Disable** turns off the action’s shortcuts. **Reset** restores the default for one action. To undo all personal changes, choose **Restore default shortcuts** and confirm. The sidebar shows the first active shortcut on hover or keyboard focus. A count such as +2 means there are two more choices.
 
-Changes apply immediately in this browser or desktop app. Open tabs on the same origin pick them up. Your paired phone keeps its own choices. If the browser cannot save a preference, the change lasts for the current page.
+Shortcut edits apply immediately. Open tabs receive them, as do [synced devices](desktop-and-cli.md#sync-across-devices). Turn off sync on a device to keep different shortcuts there. Host policy still takes priority.
 
 With the default keys, press **?** outside a text field for the list. Press **Alt+N** for a new chat. If you filtered the sidebar to a project, the shortcut starts there. Clear the filter to start outside that project.
 
@@ -111,13 +111,13 @@ Open **Settings → Appearance → Interface language** and choose English, Arab
 
 Arabic places navigation on the right. The message field follows the direction of the text you type. Code, terminal output and addresses keep their left-to-right order. When using the device language, dates and numbers follow its region.
 
-The choice stays in this browser or desktop profile. Open tabs in the same profile update together. You can switch while a terminal, preview or approval is open. The provider list and its sign-in instructions follow the selected language. A provider’s own login window uses that service’s settings. Chat messages, code, file names, saved tool identifiers, raw error details and exported event data keep their original text. Ask for replies in your preferred language in the conversation or agent instructions.
+The choice applies to open tabs and [synced devices](desktop-and-cli.md#sync-across-devices). With **Use device language**, each browser chooses its own language. You can switch while a terminal, preview or approval is open. The provider list and its sign-in instructions follow the selected language. A provider’s own login window uses that service’s settings. Chat messages, code, file names, saved tool identifiers, raw error details and exported event data keep their original text. Ask for replies in your preferred language in the conversation or agent instructions.
 
 If a language fails to load, tome keeps the interface in English. Save any unsent changes before choosing **Reload tome** to retry. You can select **English** to stay in English.
 
 ## Choose a theme
 
-Open **Settings → Appearance**, or type `/theme` in a conversation. **Black** keeps the background still. **Nocturne** adds silver folds that move behind the workspace. Select **Still** to freeze the scene. [Adjust motion, contrast and text](desktop-and-cli.md#customize-the-desktop-theme) on each device. Use [Chat activity](chat.md#choose-how-much-activity-to-show) to fold routine work or open tool details by default.
+Open **Settings → Appearance**, or type `/theme` in a conversation. **Black** keeps the background still. **Nocturne** adds silver folds that move behind the workspace. Select **Still** to freeze the scene. [Adjust motion, contrast and text](desktop-and-cli.md#customize-the-desktop-theme) or [keep a separate phone setup](desktop-and-cli.md#sync-across-devices). Use [Chat activity](chat.md#choose-how-much-activity-to-show) to fold routine work or open tool details by default.
 
 ## Set up a project workspace
 

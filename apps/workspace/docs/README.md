@@ -16,7 +16,7 @@ If no provider is connected, choose **Connect AI** on Home. On first use you can
 
 Try “Make a simple monthly budget as a single HTML page. Show the first draft before adding totals.” Open **Preview** to inspect the saved draft. Ask for a change in the same chat. If a step needs permission, check the requested action and the project folder before accepting.
 
-Try `/help` in the message input. Type `/theme` to [choose Black or Nocturne](desktop-and-cli.md#customize-the-desktop-theme) and adjust motion, colors and typography on this device. Type [@ to pick a file or insert a name](chat.md#add-a-file-by-name) or ask “Explain @src/index.ts#L5-L20.” To change what this agent can do, type `/tools`. Read files, Write files, Edit files and Run commands appear first. Open another group or search for a tool. Saving applies the changes to all chats with that agent.
+Try `/help` in the message input. Type `/theme` to [choose Black or Nocturne](desktop-and-cli.md#customize-the-desktop-theme) and adjust motion, colors and typography on [synced devices](desktop-and-cli.md#sync-across-devices). Type [@ to pick a file or insert a name](chat.md#add-a-file-by-name) or ask “Explain @src/index.ts#L5-L20.” To change what this agent can do, type `/tools`. Read files, Write files, Edit files and Run commands appear first. Open another group or search for a tool. Saving applies the changes to all chats with that agent.
 
 To recover your chats on another computer, [set up automatic backups](recovery.md) on the host. Save the original key separately before you need it.
 

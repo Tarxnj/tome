@@ -95,7 +95,7 @@ async function checkDeviceSettings(page, host, model, width) {
 
 async function checkProjectRecovery(page, host, model) {
 	await checkHomeProgress(page, host, model);
-	await checkSkillUpdates(page, host);
+	await checkSkillUpdates(page, host, model);
 	await checkPausedProject(page, host);
 	await checkProjectOptions(page, host);
 	await checkForwardedApp(page, host);

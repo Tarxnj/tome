@@ -1,4 +1,5 @@
 export default {
+	"Save the navigation, widget order, panel position and size.": "保存导航、组件顺序、面板位置和大小。",
 	"{count} of {total}": "{count}/{total}",
 	"Actions for {name}": "{name} 的操作",
 	"All projects": "所有项目",
@@ -156,8 +157,6 @@ export default {
 	Run: "运行",
 	"Save file": "保存文件",
 	"Save layout": "保存布局",
-	"Save the navigation, widget order, panel position and size on this device.":
-		"在此设备上保存导航、微件顺序、面板位置和大小。",
 	"Save up to 1,000 step timings across all profiles for 24 hours on this host. Excludes messages and tool inputs. Turn off to erase timings.":
 		"在此主机上为所有配置档共保存最多 1,000 条步骤计时记录，保留 24 小时。不包含消息和工具输入。关闭后删除计时记录。",
 	"Saved layouts": "已保存的布局",

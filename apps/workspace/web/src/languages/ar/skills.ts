@@ -1,4 +1,5 @@
 export default {
+	"Manual only": "يدوي فقط",
 	"Unused arguments": "الوسائط غير المستخدمة",
 	"Include unused arguments": "تضمين الوسائط غير المستخدمة",
 	"Omit unused arguments": "تجاهل الوسائط غير المستخدمة",

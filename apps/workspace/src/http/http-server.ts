@@ -103,7 +103,7 @@ export interface CreateServerOptions {
 	dataDir?: string;
 	/** Absolute shared administrator policy file, read-only to the host. */
 	policyFile?: string;
-	/** Absolute installation shortcut JSON file. Personal bindings remain device-local. */
+	/** Absolute installation shortcut JSON file. Personal bindings follow the owner’s sync preference. */
 	shortcutsFile?: string;
 	webDistDir?: string | null;
 	useLock?: boolean;

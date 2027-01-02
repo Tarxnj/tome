@@ -1,4 +1,5 @@
 export default {
+	"Save the navigation, widget order, panel position and size.": "儲存導覽、元件順序、面板位置和大小。",
 	"{count} of {total}": "{count}/{total}",
 	"Actions for {name}": "{name} 的操作",
 	"All projects": "所有專案",
@@ -156,8 +157,6 @@ export default {
 	Run: "執行",
 	"Save file": "儲存檔案",
 	"Save layout": "儲存佈局",
-	"Save the navigation, widget order, panel position and size on this device.":
-		"在此裝置上儲存導覽、小工具順序、面板位置和大小。",
 	"Save up to 1,000 step timings across all profiles for 24 hours on this host. Excludes messages and tool inputs. Turn off to erase timings.":
 		"在此主機上為所有設定檔共儲存最多 1,000 條步驟計時記錄，保留 24 小時。不包含訊息和工具輸入。關閉後刪除計時記錄。",
 	"Saved layouts": "已儲存的佈局",

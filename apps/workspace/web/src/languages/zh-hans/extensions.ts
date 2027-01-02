@@ -1,4 +1,16 @@
 export default {
+	"Export one extension whose name exactly matches the requested plugin name.":
+		"请仅导出一个名称与所请求插件完全一致的扩展。",
+	"Increment the plugin version when changing a versioned bundle.": "更改带版本号的包时，请提高插件版本号。",
+	"Remove imports from the browser code and use the workspace API.": "移除浏览器代码中的导入语句，使用工作区 API。",
+	"Export a default function from the workspace module.": "请从工作区模块默认导出一个函数。",
+	"The embedded workspace is invalid JavaScript. Use workspace.source for TSX or compile it before embedding.":
+		"内嵌工作区的 JavaScript 无效。请将 TSX 放在 workspace.source 中或先编译再嵌入。",
+	"Use apiVersion 1, a new version and matching plugin and agent names for a service.":
+		"服务应使用 apiVersion 1 和新版本，插件与智能体的名称须一致。",
+	"Choose unique plugin, tool and control identifiers.": "请为插件、工具和控件选择唯一标识符。",
+	"Check the default export, plugin contributions and startup hooks. Inspect the current selection before retrying.":
+		"检查默认导出、插件提供的功能和启动钩子。重试前请检查当前选择。",
 	"Running versions": "运行中的版本",
 	"Selected revision": "已选修订版",
 	Host: "主机",

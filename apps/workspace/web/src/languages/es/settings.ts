@@ -1,4 +1,12 @@
 export default {
+	"Sync across my devices": "Sincronizar entre mis dispositivos",
+	"Sync appearance, language, layouts and shortcuts. Each device keeps its own open chat and drafts.":
+		"Sincroniza la apariencia, el idioma, los diseños y los atajos. Cada dispositivo conserva su chat abierto y sus borradores.",
+	"Turn on sync to share this photo with your paired devices.":
+		"Activa la sincronización para compartir esta foto con tus dispositivos vinculados.",
+	"Couldn’t sync preferences.": "No se pudieron sincronizar las preferencias.",
+	"Photos are saved on your host and visible only to your devices.":
+		"Las fotos se guardan en el equipo anfitrión y solo son visibles en tus dispositivos.",
 	"Software update": "Actualización de software",
 	"Check for updates": "Buscar actualizaciones",
 	"Update and restart": "Actualizar y reiniciar",
@@ -75,8 +83,6 @@ export default {
 	Chime: "Campanilla",
 	"Choose a small JSON theme with a name, hex colors and supported display settings.":
 		"Elige un archivo JSON pequeño con el nombre del tema, colores hexadecimales y ajustes de pantalla compatibles.",
-	"Choose a theme for this device. The same theme appears in chats, panels and settings.":
-		"Elige un tema para este dispositivo. Se usará en los chats, paneles y ajustes.",
 	Classic: "Clásico",
 	"Clear search": "Borrar búsqueda",
 	"Close settings": "Cerrar ajustes",

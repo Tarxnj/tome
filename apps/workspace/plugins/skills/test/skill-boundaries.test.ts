@@ -147,7 +147,7 @@ it("keeps valid command files when nearby headers are ambiguous, unsupported or 
 		budget: "---\nname: budget\ndescription: Expenses\ncategory: finance\n---\nReview",
 		repeat: "---\nname: repeat\nname: repeat\ndescription: test\n---\ninvalid",
 		other: "missing",
-		bad: "---\nname: bad\ndescription: test\ndisable-model-invocation: true\n---\ninvalid",
+		bad: "---\nname: bad\ndescription: test\ndisable-model-invocation: sometimes\n---\ninvalid",
 	})) {
 		const folder = join(skills, slug);
 		await fs.mkdir(folder, { recursive: true });

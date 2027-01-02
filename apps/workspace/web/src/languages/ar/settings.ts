@@ -1,4 +1,11 @@
 export default {
+	"Sync across my devices": "المزامنة بين أجهزتي",
+	"Sync appearance, language, layouts and shortcuts. Each device keeps its own open chat and drafts.":
+		"زامن المظهر واللغة والتخطيطات والاختصارات. يحتفظ كل جهاز بالمحادثة المفتوحة والمسودات الخاصة به.",
+	"Turn on sync to share this photo with your paired devices.": "فعّل المزامنة لمشاركة هذه الصورة مع أجهزتك المقترنة.",
+	"Couldn’t sync preferences.": "تعذرت مزامنة التفضيلات.",
+	"Photos are saved on your host and visible only to your devices.":
+		"تُحفظ الصور على الجهاز المضيف ولا تظهر إلا على أجهزتك.",
 	"Software update": "تحديث البرنامج",
 	"Check for updates": "التحقق من التحديثات",
 	"Update and restart": "تحديث وإعادة تشغيل",
@@ -74,8 +81,6 @@ export default {
 	Chime: "جرس",
 	"Choose a small JSON theme with a name, hex colors and supported display settings.":
 		"اختر ملف سمة JSON صغيرًا يتضمن اسمًا وألوانًا بالنظام الست عشري وإعدادات عرض متوافقة.",
-	"Choose a theme for this device. The same theme appears in chats, panels and settings.":
-		"اختر سمة لهذا الجهاز. تسري السمة نفسها على المحادثات واللوحات والإعدادات.",
 	Classic: "كلاسيكي",
 	"Clear search": "مسح البحث",
 	"Close settings": "إغلاق الإعدادات",

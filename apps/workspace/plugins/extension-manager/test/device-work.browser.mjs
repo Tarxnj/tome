@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { fauxAssistantMessage, fauxToolCall } from "@tome/ai";
+import { contentText, fauxAssistantMessage, fauxToolCall } from "@tome/ai";
 import { clickToReload, expectActionFailure, visitPage } from "../../../test/browser/browser-host.mjs";
 
 export async function checkProjectContribution({ page, server }) {
@@ -16,7 +16,7 @@ export async function checkProjectContribution({ page, server }) {
 				workspace: {
 					apiVersion: 1,
 					projectId: project.id,
-					source: `localStorage.setItem("studio-loaded", "yes"); export default () => (${body});`,
+					source: `localStorage.setItem("studio-loaded", "yes"); export default ({React}) => (${body});`,
 				},
 			},
 		]);
@@ -28,11 +28,30 @@ export async function checkProjectContribution({ page, server }) {
 	await heading.waitFor();
 	assert.equal(await opened(), "yes");
 	await input.fill("Draft during a failed update");
+	const failure = (phase) =>
+		page.waitForResponse(
+			(response) => {
+				const req = response.request();
+				if (!req.url().endsWith("/api/host-modules/workspace") || !response.ok()) return false;
+				const report = req.postDataJSON();
+				return report.name === "studio" && report.state === "failed" && report.phase === phase;
+			},
+			{ timeout: 10000 },
+		);
+	const invalid = failure("contract");
 	publish('{ AbovePrompt: "invalid component" }');
 	await page.getByRole("alert").filter({ hasText: "Could not load controls from studio" }).waitFor();
 	assert.equal(await input.inputValue(), "Draft during a failed update");
+	await invalid;
+	const broken = failure("render");
 	publish('{ TitleBar() { throw new Error("Heading failed") } }');
 	await page.getByRole("alert").filter({ hasText: "Heading failed" }).waitFor();
+	assert.ok(!(await broken).request().postData().includes("Heading failed"));
+	publish('{ AbovePrompt: () => React.createElement("strong", null, "Studio repaired") }');
+	await page.getByText("Studio repaired", { exact: true }).waitFor();
+	assert.equal(await input.inputValue(), "Draft during a failed update");
+	publish('{ TitleBar() { throw new Error("Another failure") } }');
+	await page.getByRole("alert").filter({ hasText: "Another failure" }).waitFor();
 	await clickToReload(page, page.getByRole("button", { name: "Use standard workspace" }));
 	await input.waitFor();
 	await visitPage(page, `${server.url}/settings/extensions`);
@@ -61,6 +80,78 @@ export async function checkLiveWorkspace(page, host) {
 	host.runtime.reloadExtensions([]);
 	await text("Revised status").waitFor({ state: "detached" });
 	assert.equal(await draft.inputValue(), pending);
+}
+
+export async function checkLivePluginRepair({ page, server, faux }) {
+	const chat = await server.runtime.createChannel({ agentId: "agent-tome", approvalMode: "auto_approve" });
+	const access = await page.request.post(`${server.url}/api/channels/${chat.id}/device-work`, {
+		headers: { "x-tome-token": server.token },
+		data: { action: "grant" },
+	});
+	assert.ok(access.ok());
+	await visitPage(page, `${server.url}/channel/${chat.id}`);
+	const input = page.getByLabel("Message", { exact: true });
+	await input.fill("Keep this unsent message");
+	const reports = [];
+	page.on("request", (req) => {
+		if (req.url().endsWith("/api/host-modules/workspace")) reports.push(req.postDataJSON());
+	});
+	const invoke = (id, name, args) =>
+		fauxAssistantMessage([fauxToolCall(name, args, { id })], { stopReason: "toolUse" });
+	const results = [];
+	function capture(context) {
+		const last = context.messages.findLast(
+			(m) => m.role === "toolResult" && ["manage_plugin", "inspect_tome"].includes(m.toolName),
+		);
+		const value = contentText(last?.content ?? []);
+		results.push(value);
+		return value.startsWith("{") ? JSON.parse(value) : {};
+	}
+	let moduleId;
+	faux.setResponses([
+		invoke("draft", "manage_plugin", {
+			action: "create",
+			plugin: "day-label",
+			workspace: {
+				source: 'export default () => ({ AbovePrompt(){throw new TypeError("do not report the draft")}})',
+			},
+		}),
+		(context) => {
+			moduleId = capture(context).moduleId;
+			return invoke("read", "inspect_tome", { plugin: moduleId });
+		},
+		(context) => {
+			capture(context);
+			return invoke("fix", "manage_plugin", {
+				action: "update",
+				plugin: moduleId,
+				workspace: {
+					source: "export default ({React}) => ({ AbovePrompt:()=> <b>Day label restored</b> })",
+				},
+			});
+		},
+		(context) => {
+			capture(context);
+			return invoke("verify", "inspect_tome", { plugin: moduleId });
+		},
+		(context) => {
+			capture(context);
+			return fauxAssistantMessage("Repair finished.");
+		},
+	]);
+	await server.runtime.sendMessage(chat.id, { content: "Make a day label and fix any rendering errors." });
+	await page.getByText("Repair finished.", { exact: true }).waitFor();
+	assert.equal(results.length, 4);
+	const [created, broken, repaired, checked] = results.map((text) => JSON.parse(text));
+	assert.equal(created.state, "applied");
+	assert.equal(broken.workspaceCheck?.phase, "render", JSON.stringify(reports));
+	assert.equal(broken.workspaceCheck.kind, "TypeError");
+	assert.doesNotMatch(JSON.stringify(reports), /do not report|Keep this unsent/);
+	assert.equal(repaired.state, "applied");
+	assert.notEqual(repaired.revision, created.revision);
+	assert.equal(checked.workspaceCheck?.state, "loaded");
+	await page.getByText("Day label restored", { exact: true }).waitFor();
+	assert.equal(await input.inputValue(), "Keep this unsent message");
 }
 
 export async function checkDeviceWork({ page, server, faux }) {
@@ -113,7 +204,17 @@ export default {
 				{ stopReason: "toolUse" },
 			);
 		},
-		fauxAssistantMessage("I queued your morning brief panel."),
+		fauxAssistantMessage(
+			[
+				fauxToolCall(
+					"manage_plugin",
+					{ action: "create", plugin: "afternoon", source: 'export default {name:"another"}' },
+					{ id: "bad-name" },
+				),
+			],
+			{ stopReason: "toolUse" },
+		),
+		fauxAssistantMessage("I added your morning brief panel."),
 	]);
 	const input = page.getByLabel("Message", { exact: true });
 	try {
@@ -140,7 +241,7 @@ export default {
 	} finally {
 		resume.resolve();
 	}
-	await page.getByText("I queued your morning brief panel.", { exact: true }).waitFor();
+	await page.getByText("I added your morning brief panel.", { exact: true }).waitFor();
 	const agenda = page.getByText("Your morning agenda", { exact: true });
 	await agenda.waitFor();
 	assert.equal(await input.inputValue(), "Keep this draft during the update");
@@ -148,6 +249,9 @@ export default {
 	await dialog.getByText("Applied", { exact: true }).waitFor();
 	assert.equal(await dialog.getByText("Cancelled", { exact: true }).count(), 1);
 	assert.equal(await dialog.getByText("Install morning-brief").count(), 1);
+	await dialog
+		.getByText("Export one extension whose name exactly matches the requested plugin name.", { exact: true })
+		.waitFor();
 	await button("Revoke access").click();
 	await button("Allow access").waitFor();
 	await page.keyboard.press("Escape");

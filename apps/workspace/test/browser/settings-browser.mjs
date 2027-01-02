@@ -51,6 +51,7 @@ import { checkReasoningSummary } from "../../plugins/chat/test/reasoning-summary
 import { checkThreads } from "../../plugins/subagents/test/threads.browser.mjs";
 import { checkCustomization } from "../../plugins/appearance/test/customization.browser.mjs";
 import { checkProjectAppearance } from "../../plugins/appearance/test/project-appearance.browser.mjs";
+import { checkPreferenceRejoin, checkPreferenceUpgrade } from "../../plugins/appearance/test/appearance.browser.mjs";
 import { checkLanguage } from "../../plugins/appearance/test/language.browser.mjs";
 import { checkThemes } from "../../plugins/appearance/test/themes.browser.mjs";
 import { checkSettingsNavigation } from "../../plugins/workspace/test/settings-navigation.browser.mjs";
@@ -92,8 +93,12 @@ import { checkMcpSignIn } from "../../plugins/connections/test/mcp-sign-in.brows
 import { chromiumOptions, collectPage, visitPage, createTomeServer, webDistDir } from "./browser-host.mjs";
 
 import { checkChatInstall, checkPackageInstall } from "../../plugins/extension-manager/test/packages.browser.mjs";
-import { checkProjectContribution } from "../../plugins/extension-manager/test/device-work.browser.mjs";
+import {
+	checkProjectContribution,
+	checkLivePluginRepair,
+} from "../../plugins/extension-manager/test/device-work.browser.mjs";
 export const settingsChecks = [
+	checkLivePluginRepair,
 	checkProjectContribution,
 	checkChatInstall,
 	checkPackageInstall,
@@ -103,6 +108,8 @@ export const settingsChecks = [
 	checkFollowSteps,
 	checkLayoutPresets,
 	checkProjectAppearance,
+	checkPreferenceUpgrade,
+	checkPreferenceRejoin,
 	checkProjectSetup,
 	checkProjectWorkspaces,
 	checkWorkspaceControls,
@@ -148,6 +155,8 @@ export const settingsChecks = [
 	checkPreferences,
 	checkShellPermissions,
 	checkAppearance,
+	checkCustomization,
+	checkThemes,
 	checkWidgets,
 	checkWidgetDrafts,
 	checkWidgetDraftReview,
@@ -235,8 +244,6 @@ async function checkAppearance({ page, server, dataDir, faux }) {
 	await checkWallpaper(page, server);
 	await checkLayout(page, server);
 	await checkThreads(page, server);
-	await checkCustomization(page, server, faux);
-	await checkThemes({ page, server, faux });
 	faux.setResponses([fauxAssistantMessage("Review complete.")]);
 	await checkPreview(page, server, chat);
 	await checkReasoningSummary(page, server);

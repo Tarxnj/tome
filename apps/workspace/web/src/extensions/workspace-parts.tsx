@@ -95,11 +95,11 @@ export const places = {
 	Queue: true,
 } satisfies Record<Place, true>;
 
-type Mounted = { key: string; part: WorkspacePart; failed: () => void };
+type Mounted = { key: string; part: WorkspacePart; failed: (error: unknown) => void };
 export const Additions = createContext<ReadonlyMap<Place, Mounted[]> | null>(null);
 export function indexParts(
 	sources: { name: string; parts: readonly (WorkspacePart | null)[] }[],
-	fail: (part: WorkspacePart) => void,
+	fail: (part: WorkspacePart, error: unknown) => void,
 ) {
 	const slots = new Map<Place, Mounted[]>();
 	for (const { name, parts } of sources) {
@@ -107,7 +107,7 @@ export function indexParts(
 			// Keep the original index when a sibling fails so React never reuses its boundary.
 			if (!part) continue;
 			const entries = slots.get(part.slot) ?? [];
-			entries.push({ key: `${name}.${index}`, part, failed: () => fail(part) });
+			entries.push({ key: `${name}.${index}`, part, failed: (error) => fail(part, error) });
 			slots.set(part.slot, entries);
 		}
 	}
@@ -116,13 +116,13 @@ export function indexParts(
 	return slots;
 }
 
-class PartBoundary extends Component<{ children: ReactNode; failed: () => void }> {
+class PartBoundary extends Component<{ children: ReactNode; failed: (error: unknown) => void }> {
 	override state = { failed: false };
 	static getDerivedStateFromError() {
 		return { failed: true };
 	}
-	override componentDidCatch() {
-		this.props.failed();
+	override componentDidCatch(error: unknown) {
+		this.props.failed(error);
 	}
 	override render() {
 		return this.state.failed ? null : this.props.children;

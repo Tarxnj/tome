@@ -1,4 +1,6 @@
 export default {
+	"Changes take effect when you save.": "儲存後套用變更。",
+	"Restore all default shortcuts?": "還原所有預設快速鍵？",
 	"Shortcuts changed during review. Import the file again.": "檢查期間快速鍵已變更。請重新匯入檔案。",
 	"Use physical keys": "使用實體按鍵",
 	"Invalid shortcut": "無效的快捷鍵",
@@ -20,7 +22,6 @@ export default {
 	"Send follow-up": "傳送後續訊息",
 	"Send with {shortcut}.": "按 {shortcut} 傳送。",
 	"Queue a follow-up with {shortcut}.": "按 {shortcut} 將後續訊息加入佇列。",
-	"Shortcuts apply on this device. Changes take effect when you save.": "快捷鍵適用於此裝置。儲存後更改生效。",
 	"Change {action} shortcut": "更改 {action} 的快捷鍵",
 	Add: "新增",
 	"Add {action} shortcut": "為“{action}”新增快捷鍵",
@@ -41,7 +42,6 @@ export default {
 	"Not assigned": "未分配",
 	"Built in": "內建",
 	"Restore default shortcuts": "恢復預設快捷鍵",
-	"Restore all default shortcuts on this device?": "恢復此裝置上的所有預設快捷鍵？",
 	"Restore shortcuts": "恢復快捷鍵",
 	"Choose a shortcut with Ctrl, Cmd or Alt.": "選擇含有 Ctrl、Cmd 或 Alt 的快捷鍵。",
 	"This key is reserved for text editing, your browser or system.": "此鍵為文本編輯、瀏覽器或系統保留。",

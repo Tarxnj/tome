@@ -17,6 +17,7 @@ const stream = { channelId: Type.String(), runId: Type.String() };
 
 export const ServerEventSchema = Type.Union([
 	Type.Object({ type: Type.Literal("settings.updated") }),
+	Type.Object({ type: Type.Literal("preferences.updated") }),
 	Type.Object({ type: Type.Literal("agents.updated") }),
 	Type.Object({ type: Type.Literal("tools.updated") }),
 	Type.Object({ type: Type.Literal("services.updated") }),

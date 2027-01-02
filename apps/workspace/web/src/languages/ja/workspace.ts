@@ -1,4 +1,6 @@
 export default {
+	"Choose how each project opens. Phones start in chat.":
+		"プロジェクトの起動時の表示を選択します。スマートフォンではチャットから始まります。",
 	"Review setup": "設定を確認",
 	"File tool settings": "ファイルツールの設定",
 	"Give me a three-item travel checklist here in chat without creating files.":
@@ -53,8 +55,6 @@ export default {
 	"Keep current assignments": "現在の割り当てを維持",
 	"{name} (installed)": "{name}（インストール済み）",
 	"Project workspace": "プロジェクトのワークスペース",
-	"Choose how each project opens on this device. Phones start in chat.":
-		"このデバイスでプロジェクトごとの開き方を選びます。スマートフォンではチャットが開きます。",
 	"Device default": "デバイスの既定値",
 	"Saved layout": "保存済みレイアウト",
 	"Open beside chat": "チャットの横に開く",

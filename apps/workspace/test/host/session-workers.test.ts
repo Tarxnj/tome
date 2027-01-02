@@ -280,6 +280,37 @@ it("checks device work on the host while a worker requests a tool change", async
 	await app.complete(chat.id);
 	expect(app.outputs.get("host report")).toContain("appRoot");
 	expect(app.outputs.get("host report")).not.toContain(host.token);
+	app.tools.set("make clock", [
+		"manage_plugin",
+		{
+			action: "create",
+			plugin: "session-clock",
+			source: `export default {name:"session-clock", tools:[{
+				name:"clock_tick",description:"Read the clock",parameters:{type:"object",properties:{}},replay:"safe",
+				async execute() { return {output:[{type:"text",text:"Clock reports 10:14"}]}; }
+			}]}`,
+		},
+	]);
+	await host.runtime.sendMessage(chat.id, { content: "make clock" });
+	await app.complete(chat.id);
+	expect(app.outputs.get("make clock")).toContain("applied");
+	expect(host.runtime.extensionNames).toContain("session-clock");
+	const records = readSchema(
+		Type.Array(HostModuleStatusSchema),
+		await (await fetch(`${host.url}/api/host-modules/status`, { headers })).json(),
+	);
+	const clock = expectPresent(records.find((record) => record.selected !== null));
+	expect(clock.selected).toBe(clock.active);
+	expect(clock.workers).toContainEqual(expect.objectContaining({ state: "running", active: clock.selected }));
+	app.tools.set("before permission", ["clock_tick", {}]);
+	await host.runtime.sendMessage(chat.id, { content: "before permission" });
+	await app.complete(chat.id);
+	expect(app.outputs.get("before permission")).not.toContain("Clock reports 10:14");
+	await host.db.updateAgent(agentId, { enabledTools: ["report_worker", "bash", "clock_tick"] });
+	app.tools.set("after permission", ["clock_tick", {}]);
+	await host.runtime.sendMessage(chat.id, { content: "after permission" });
+	await app.complete(chat.id);
+	expect(app.outputs.get("after permission")).toContain("Clock reports 10:14");
 	app.tools.set("turn off preview", ["manage_plugin", { action: "disable", plugin: "preview" }]);
 	await host.runtime.sendMessage(chat.id, { content: "turn off preview" });
 	await app.complete(chat.id);

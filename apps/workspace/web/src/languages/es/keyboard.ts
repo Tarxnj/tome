@@ -1,4 +1,6 @@
 export default {
+	"Changes take effect when you save.": "Los cambios se aplican al guardar.",
+	"Restore all default shortcuts?": "¿Restaurar todos los atajos predeterminados?",
 	"Shortcuts changed during review. Import the file again.":
 		"Los atajos cambiaron durante la revisión. Vuelve a importar el archivo.",
 	"Use physical keys": "Usar teclas físicas",
@@ -21,8 +23,6 @@ export default {
 	"Send follow-up": "Enviar mensaje de seguimiento",
 	"Send with {shortcut}.": "Envía con {shortcut}.",
 	"Queue a follow-up with {shortcut}.": "Pon el siguiente mensaje en cola con {shortcut}.",
-	"Shortcuts apply on this device. Changes take effect when you save.":
-		"Los atajos se aplican en este dispositivo. Los cambios se activan al guardar.",
 	"Change {action} shortcut": "Cambiar el atajo de {action}",
 	Add: "Añadir",
 	"Add {action} shortcut": "Añadir atajo para {action}",
@@ -43,7 +43,6 @@ export default {
 	"Not assigned": "Sin asignar",
 	"Built in": "Integrado",
 	"Restore default shortcuts": "Restaurar atajos predeterminados",
-	"Restore all default shortcuts on this device?": "¿Restaurar todos los atajos predeterminados en este dispositivo?",
 	"Restore shortcuts": "Restaurar atajos",
 	"Choose a shortcut with Ctrl, Cmd or Alt.": "Elige un atajo con Ctrl, Cmd o Alt.",
 	"This key is reserved for text editing, your browser or system.":

@@ -1,7 +1,10 @@
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fauxAssistantMessage } from "@tome/ai";
 import assert from "node:assert/strict";
 import { visitPage, expectActionFailure } from "../../../test/browser/browser-host.mjs";
 
-export async function checkSkillUpdates(page, host) {
+export async function checkSkillUpdates(page, host, model) {
 	const button = (name) => page.getByRole("button", { name, exact: true });
 	const path = `${host.url}/api/skills`;
 	const slug = "edit-draft";
@@ -34,6 +37,12 @@ export async function checkSkillUpdates(page, host) {
 	await page.getByText("Published to peers").waitFor();
 	await button("Edit Revised title").click();
 	assert.ok(await share.isChecked());
+	const [download] = await Promise.all([page.waitForEvent("download"), button("Download SKILL.md").click()]);
+	assert.equal(download.suggestedFilename(), "SKILL.md");
+	const markdown = await readFile(await download.path(), "utf8");
+	assert.match(markdown, /^---\nname: "edit-draft"\n/);
+	assert.ok(markdown.includes("Review for typos"));
+	assert.ok(!markdown.includes("shareWithPeers"));
 	await page.getByLabel("Short summary").fill("Check capitalization");
 	assert.ok((await revise({ shareWithPeers: false, instructions: "Only check titles" })).ok);
 	await page.getByText("Published to peers").waitFor({ state: "hidden" });
@@ -66,6 +75,37 @@ export async function checkSkillUpdates(page, host) {
 	}
 	await button(`Delete ${title}`).click();
 	await edit.waitFor({ state: "hidden" });
+	const project = await host.db.createProject({ name: "Portable skills", projectMachine: "" });
+	const directory = join(project.workspaceDir, ".agents", "skills", slug);
+	await mkdir(directory, { recursive: true });
+	await writeFile(join(directory, "SKILL.md"), markdown);
+	await visitPage(page);
 	await page.getByText("Project skills", { exact: true }).click();
+	await page.getByLabel("Project for skills").selectOption(project.id);
 	await button("Refresh").click();
+	await page.getByText("Manual only", { exact: true }).click();
+	await page.getByText(`.agents/skills/${slug}/SKILL.md`, { exact: true }).waitFor();
+	assert.equal(
+		(await page.locator("details[open] pre").filter({ hasText: "Review for typos" }).innerText()).trim(),
+		markdown.trim(),
+	);
+	await button("Enable this version").click();
+	await page.getByText("Enabled", { exact: false }).first().waitFor();
+	const chat = await host.runtime.createChannel({ agentId: project.id, approvalMode: "auto_approve" });
+	await visitPage(page, `${host.url}/channel/${chat.id}`);
+	const input = page.getByLabel("Message", { exact: true });
+	await input.fill(`/${slug}`);
+	await page.getByRole("option", { name: new RegExp(slug) }).click();
+	await input.fill("First draft");
+	let received = "";
+	model.setResponses([
+		(context) => {
+			received = JSON.stringify(context.messages);
+			return fauxAssistantMessage("Draft reviewed.");
+		},
+	]);
+	await button("Send message").click();
+	await page.getByText("Draft reviewed.", { exact: true }).waitFor();
+	assert.match(received, /Review for typos/);
+	assert.match(received, /First draft/);
 }

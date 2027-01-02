@@ -1,4 +1,12 @@
 export default {
+	"Sync across my devices": "自分のデバイス間で同期",
+	"Sync appearance, language, layouts and shortcuts. Each device keeps its own open chat and drafts.":
+		"外観、言語、レイアウト、ショートカットを同期します。開いているチャットと下書きは各デバイスに保持されます。",
+	"Turn on sync to share this photo with your paired devices.":
+		"同期をオンにすると、この写真をペアリング済みのデバイスと共有できます。",
+	"Couldn’t sync preferences.": "設定を同期できませんでした。",
+	"Photos are saved on your host and visible only to your devices.":
+		"写真はホストに保存され、自分のデバイスでのみ表示されます。",
 	"Software update": "ソフトウェアアップデート",
 	"Check for updates": "アップデートを確認",
 	"Update and restart": "更新して再起動",
@@ -75,8 +83,6 @@ export default {
 	Chime: "チャイム",
 	"Choose a small JSON theme with a name, hex colors and supported display settings.":
 		"テーマ名、16 進カラー、対応する表示設定を含む小さな JSON ファイルを選んでください。",
-	"Choose a theme for this device. The same theme appears in chats, panels and settings.":
-		"このデバイスのテーマを選択します。チャット、パネル、設定に同じテーマが適用されます。",
 	Classic: "クラシック",
 	"Clear search": "検索をクリア",
 	"Close settings": "設定を閉じる",

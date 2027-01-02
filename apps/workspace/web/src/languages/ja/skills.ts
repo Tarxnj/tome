@@ -1,4 +1,5 @@
 export default {
+	"Manual only": "手動のみ",
 	"Unused arguments": "未使用の引数",
 	"Include unused arguments": "未使用の引数を含める",
 	"Omit unused arguments": "未使用の引数を省く",

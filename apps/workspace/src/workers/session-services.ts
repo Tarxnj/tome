@@ -41,7 +41,7 @@ export type HostCall =
 	| BrowserCall;
 
 type HostResults = {
-	management: string;
+	management: Awaited<ReturnType<Management["invoke"]>>;
 	canManage: boolean;
 	preview: string;
 	settlePreview: Awaited<ReturnType<PreviewHost["settleWrite"]>>;

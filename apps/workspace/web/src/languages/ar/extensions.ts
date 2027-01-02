@@ -1,4 +1,17 @@
 export default {
+	"Export one extension whose name exactly matches the requested plugin name.":
+		"صدّر إضافة واحدة يطابق اسمها اسم الإضافة المطلوب تمامًا.",
+	"Increment the plugin version when changing a versioned bundle.": "زد رقم إصدار الإضافة عند تغيير حزمة لها إصدار.",
+	"Remove imports from the browser code and use the workspace API.":
+		"أزل عبارات الاستيراد من كود المتصفح واستخدم واجهة برمجة مساحة العمل.",
+	"Export a default function from the workspace module.": "صدّر دالة افتراضية من وحدة مساحة العمل.",
+	"The embedded workspace is invalid JavaScript. Use workspace.source for TSX or compile it before embedding.":
+		"شفرة JavaScript لمساحة العمل المضمنة غير صالحة. استخدم workspace.source لشفرة TSX أو صرّفها قبل التضمين.",
+	"Use apiVersion 1, a new version and matching plugin and agent names for a service.":
+		"استخدم للخدمة apiVersion 1 وإصدارًا جديدًا واسمًا موحدًا للإضافة والوكيل.",
+	"Choose unique plugin, tool and control identifiers.": "اختر معرّفات فريدة للإضافات والأدوات وعناصر التحكم.",
+	"Check the default export, plugin contributions and startup hooks. Inspect the current selection before retrying.":
+		"تحقق من التصدير الافتراضي ومساهمات الإضافة وخطافات بدء التشغيل. راجع التحديد الحالي قبل إعادة المحاولة.",
 	"Running versions": "الإصدارات قيد التشغيل",
 	"Selected revision": "المراجعة المحددة",
 	Host: "المضيف",

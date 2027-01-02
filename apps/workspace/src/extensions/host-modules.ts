@@ -1,5 +1,6 @@
 import { WorkerModuleError } from "@tome/kit/workers";
 import { AuthoredPlugins, buildDraft } from "../../plugins/extension-manager/server/plugin-drafts.js";
+import { WorkspaceReports } from "../../plugins/extension-manager/server/workspace-reports.js";
 import {
 	type HostModule,
 	type HostModuleStatus,
@@ -28,6 +29,7 @@ import {
 } from "./package-installs.js";
 
 export class HostModules {
+	readonly workspaceReports = new WorkspaceReports();
 	readonly files: string[];
 	readonly #fixed: string[];
 	readonly #items = new Map<string, ModuleEntry>();
@@ -147,12 +149,23 @@ export class HostModules {
 		return sha256Hex(this.#authored.path(name));
 	}
 
-	installedDraft(id: string) {
+	async inspectDraft(id: string, runtime: AppContext["runtime"], signal: AbortSignal) {
 		const item = this.#items.get(id);
 		if (!item?.authored || !item.hash) throw new Error("Only installed chat-created plugins can be read here.");
-		const source = readFileSync(this.#store.file(id, item.hash), "utf8");
-		if (sha256Hex(source) !== item.hash) throw new Error("The installed plugin changed on disk.");
-		return { source, revision: item.hash };
+		const { hash: revision, authored: name, enabled } = item;
+		const views = runtime.views;
+		const workspaceCheck = enabled ? await this.workspaceReports.inspect(views, name, signal) : undefined;
+		signal.throwIfAborted();
+		const active = this.#items.get(id);
+		if (
+			active?.hash !== revision ||
+			active.enabled !== enabled ||
+			(workspaceCheck && runtime.views.revision !== views.revision)
+		)
+			throw new Error("The plugin changed during inspection. Check its current revision again.");
+		const source = readFileSync(this.#store.file(id, revision), "utf8");
+		if (sha256Hex(source) !== revision) throw new Error("The installed plugin changed on disk.");
+		return { source, revision, enabled, workspaceCheck };
 	}
 
 	async applyDraft(context: AppContext, command: HostModuleChange, name: string, source: string, check: () => void) {
@@ -380,6 +393,10 @@ export class HostModules {
 		start: (context) => ({
 			handle: async (request) => {
 				const { url, device, req, res, method } = request;
+				if (url.pathname === "/api/host-modules/workspace" && method === "POST") {
+					await this.workspaceReports.receive(request, context.runtime);
+					return true;
+				}
 				if (url.pathname === "/api/plugin-packages" && method === "POST") {
 					if (device !== undefined) throw new HttpError(403, "Install packages on the host.");
 					const abort = new AbortController();

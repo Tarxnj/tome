@@ -434,7 +434,12 @@ describe("Chat-created modules", () => {
 		await expect.poll(latest).toMatchObject({ action: "install", state: "applied" });
 		const modules = "/api/host-modules";
 		const [{ id, revision, lastChange }] = await (await call(modules)).json();
-		const update = { action: "update", plugin: id, source: 'export default {name:"clock", documentation:"Updated"}' };
+		const update = {
+			action: "update",
+			plugin: id,
+			whenIdle: true,
+			source: 'export default {name:"clock", documentation:"Updated"}',
+		};
 		const finish = Promise.withResolvers<void>();
 		faux.setResponses([
 			fauxAssistantMessage([fauxToolCall("manage_plugin", update)], { stopReason: "toolUse" }),

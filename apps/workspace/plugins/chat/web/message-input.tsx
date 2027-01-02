@@ -270,7 +270,7 @@ export function MessageInput({
 
 	const commandMode = !literal && text.startsWith("/");
 	const slashQuery = useMemo(() => {
-		if (showSkillsMenu || !commandMode || !/^\/[a-z0-9-]*$/i.test(text)) return null;
+		if (showSkillsMenu || !commandMode || !/^\/[\p{L}\p{Nd}-]*$/u.test(text)) return null;
 		return text.slice(1).toLowerCase();
 	}, [text, commandMode, showSkillsMenu]);
 

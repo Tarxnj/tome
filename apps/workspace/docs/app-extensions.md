@@ -27,7 +27,7 @@ Each conversation uses one [profile](desktop.md#switch-profiles) and, optionally
 2. Select **This computer** below the message box. Under **Work on this device**, choose **Allow access**.
 3. Ask “Which version of tome is running? Is Preview enabled?” Compare the answer with **Settings → Plugins**.
 4. Ask “Create a plugin called morning-brief with a panel that says Today’s priorities. Include a short guide.”
-5. Open **This computer** to follow the change. You can **Cancel change** while it waits for agents and session workers to finish.
+5. Open **This computer** to follow the change. Plugins written in chat can take effect in the same turn. For a queued change you can choose **Cancel change** while it waits.
 6. When the status is **Applied**, open **Panels → Morning brief**. Ask for an edit in the same chat. The original grant covers the update.
 7. Choose **This computer → Revoke access** when you finish. Installed plugins stay active.
 
@@ -58,16 +58,36 @@ export default {
 
 This same permission enables [private chat archive actions](model-context.md) within the current profile and project. Removing an archived chat needs a separate decision.
 
-Use `inspect_tome` to check the installation, active services, available tools and plugin revisions. The result includes `projectId` (`null` in a personal chat) and `workspaces`, the name, API version and optional project ID of each active host workspace contribution. A device can still hide its own controls. If `preview_app` is missing, check `unavailable` for a disabled service or a profile or project that excludes Bash. For a plugin created in chat, pass its module ID as `plugin` to read the installed JavaScript. If the reply includes `nextStart`, pass it as `start` for the next part. Use [local guides](model-context.md#ask-tome-to-look-up-a-guide) for instructions.
+Use `inspect_tome` to check the installation, active services, available tools and plugin revisions. The result includes `projectId` (`null` in a personal chat) and `workspaces`, the name, API version and optional project ID of each active host workspace contribution. A device can still hide its own controls. If `preview_app` is missing, check `unavailable` for a disabled service or a profile or project that excludes Bash. For a plugin created in chat, pass its module ID as `plugin` to read the installed JavaScript and check the current revision. If the reply includes `nextStart`, pass it as `start` for the next part. Use [local guides](model-context.md#ask-tome-to-look-up-a-guide) for instructions.
 
-| Request to `manage_plugin`                      | What happens                                                                                                  |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `validate` with a name and `source`             | Compiles a draft and checks for a default export without installing or running the plugin.                    |
-| `create` with a name and `source`               | Builds the draft and queues its installation.                                                                 |
-| `install` with a package                        | Asks before downloading. Queues the pinned version and any required plugins together.                         |
-| `install` or `update` with an offered module ID | Queues the selected revision. For an enabled chat-created plugin, `update` also accepts replacement `source`. |
-| `enable` or `disable`                           | Switches an optional built-in by name or an installed module by ID.                                           |
-| `rollback` or `remove` with a module ID         | Restores the previous installed revision or removes the installation. The local offer remains available.      |
+| Request to `manage_plugin`                         | What happens                                                                                                                                                         |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `validate` with a name and `source` or `workspace` | Builds the draft and checks for a default export without installing or running it.                                                                                   |
+| `create` with a name and `source` or `workspace`   | Builds and applies the draft, then returns its state and `moduleId`.                                                                                                 |
+| `install` with a package                           | Asks before downloading. Queues the pinned version and any required plugins together.                                                                                |
+| `install` or `update` with a module ID             | Queues an offered file. To revise an enabled chat-created plugin immediately, send `update` with its `moduleId` as `plugin` and replacement `source` or `workspace`. |
+| `enable` or `disable`                              | Switches an optional built-in by name or an installed module by ID.                                                                                                  |
+| `rollback` or `remove` with a module ID            | Restores the previous installed revision or removes the installation. The local offer remains available.                                                             |
+
+### Check a live control
+
+For an interface-only plugin, use `workspace` instead of a complete host module. The source is a self-contained TSX module. Use the supplied React instance and omit imports. Set `workspace.projectId` to limit the control to one project.
+
+```json
+{
+	"action": "create",
+	"plugin": "draft-count",
+	"workspace": {
+		"source": "export default ({React}) => ({ AbovePrompt: ({draft}) => <small>{draft.length} characters</small> })"
+	}
+}
+```
+
+1. Check the result of `manage_plugin`. On a failed build or activation, correct the reported problem. If another revision has taken over, inspect it before editing again.
+2. After `applied`, call `inspect_tome` with the returned `moduleId` as `plugin`. The desktop reports `workspaceCheck.state` for the current interface revision. A `loaded` result confirms loading. It cannot verify how the control looks or whether every interaction works.
+3. For `failed`, use the phase, error type and available source position to correct the draft with `update`. A rendering failure can happen after the host accepted the plugin. For `pending`, open the matching project on the desktop and check again. A phone does not send these reports.
+
+Use `whenIdle: true` to defer a chat-created change. A queued change waits for agents and workers to finish. Git and npm packages, local offers and built-in switches still follow their existing queue and approval rules.
 
 For an npm package, set `plugin` to `{"kind":"npm","name":"reading-list","version":"1.0.0"}`. For Git, use `{"kind":"git","repository":"https://github.com/owner/repository","commit":"<40-character hash>"}`. You can also use the absolute path of a Git repository in this chat’s workspace. Add `"plugin":"daily"` inside that object to select a collection member.
 

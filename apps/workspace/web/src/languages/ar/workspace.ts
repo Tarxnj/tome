@@ -1,4 +1,5 @@
 export default {
+	"Choose how each project opens. Phones start in chat.": "اختر طريقة فتح كل مشروع. تبدأ الهواتف بالمحادثة.",
 	"Review setup": "مراجعة الإعدادات",
 	"File tool settings": "إعدادات أدوات الملفات",
 	"Give me a three-item travel checklist here in chat without creating files.":
@@ -52,8 +53,6 @@ export default {
 	"Keep current assignments": "الاحتفاظ بالتعيينات الحالية",
 	"{name} (installed)": "{name} (مثبّت)",
 	"Project workspace": "مساحة عمل المشروع",
-	"Choose how each project opens on this device. Phones start in chat.":
-		"اختر كيفية فتح كل مشروع على هذا الجهاز. تبدأ الهواتف بالمحادثة.",
 	"Device default": "الإعداد الافتراضي للجهاز",
 	"Saved layout": "التخطيط المحفوظ",
 	"Open beside chat": "فتح بجانب المحادثة",

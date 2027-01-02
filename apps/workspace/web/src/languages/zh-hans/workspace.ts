@@ -1,4 +1,5 @@
 export default {
+	"Choose how each project opens. Phones start in chat.": "选择各个项目的打开方式。手机默认打开聊天。",
 	"Review setup": "检查设置",
 	"File tool settings": "文件工具设置",
 	"Give me a three-item travel checklist here in chat without creating files.":
@@ -50,8 +51,6 @@ export default {
 	"Keep current assignments": "保留当前分配",
 	"{name} (installed)": "{name}（已安装）",
 	"Project workspace": "项目工作区",
-	"Choose how each project opens on this device. Phones start in chat.":
-		"选择每个项目在此设备上的打开方式。手机默认打开对话。",
 	"Device default": "设备默认值",
 	"Saved layout": "已保存的布局",
 	"Open beside chat": "在对话旁边打开",

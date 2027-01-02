@@ -1,4 +1,5 @@
 import { useShortcuts } from "@/lib/use-shortcuts";
+import { reportControlCrash } from "./extensions/workspace-feedback";
 import { isPairedDevice } from "./lib/session-token";
 import { useLabels } from "@/lib/language";
 import { ResponseError } from "@tome/kit/client";
@@ -98,6 +99,7 @@ function RouteContent({ path, render }: { path: string | null; render: (path: st
 }
 
 type BoundaryProps = {
+	revision?: string | undefined;
 	children: ReactNode;
 	path?: string | null;
 	recover?: (() => void) | undefined;
@@ -146,12 +148,15 @@ function WorkspaceFailure({
 	);
 }
 
-type BoundaryState = { path: BoundaryProps["path"]; error: string };
+type BoundaryState = { path: BoundaryProps["path"]; revision: BoundaryProps["revision"]; error: string };
 class WorkspaceErrorBoundary extends Component<BoundaryProps, BoundaryState> {
-	override state = { path: this.props.path, error: "" };
+	override state = { path: this.props.path, revision: this.props.revision, error: "" };
 
-	static getDerivedStateFromProps({ path }: BoundaryProps, state: BoundaryState) {
-		return path === state.path ? null : { path, error: "" };
+	static getDerivedStateFromProps({ path, revision }: BoundaryProps, state: BoundaryState) {
+		return path === state.path && revision === state.revision ? null : { path, revision, error: "" };
+	}
+	override componentDidCatch(error: unknown) {
+		reportControlCrash(this.props.revision, error);
 	}
 
 	static getDerivedStateFromError(error: unknown) {
@@ -290,7 +295,7 @@ function WorkspaceRouter() {
 	const projectId = projectForPage(bootstrapQuery.data, page, channelId, home.projectId);
 	const view = useProjectView(projectId);
 	const manager = pathname === "/settings/extensions";
-	const { toggle } = useUiExtensions();
+	const { toggle, workspaceRevision } = useUiExtensions();
 	const workspacePlugins = useWorkspacePlugins(projectId, manager);
 	const workspaceId = useMemo(() => (manager ? "" : currentWorkspace(view.workspace)), [manager, view.workspace]);
 	const [chatError, setChatError] = useState("");
@@ -530,7 +535,7 @@ function WorkspaceRouter() {
 			disabled={disabledApps}
 			pages={pages}
 		>
-			<WorkspaceErrorBoundary path={pathname} recover={reset}>
+			<WorkspaceErrorBoundary path={pathname} revision={workspaceRevision} recover={reset}>
 				<Suspense fallback={loadingPage}>
 					<ChatWorkspace
 						manager={manager}
@@ -574,6 +579,7 @@ function WorkspaceRouter() {
 										)}
 										<Activity mode={settingsTab ? "hidden" : "visible"}>
 											<WorkspaceErrorBoundary
+												revision={workspaceRevision}
 												path={page}
 												recover={reset}
 												action={page !== "/" && backToHome}
@@ -585,6 +591,7 @@ function WorkspaceRouter() {
 										</Activity>
 										{settingsTab && (
 											<WorkspaceErrorBoundary
+												revision={workspaceRevision}
 												path={pathname}
 												recover={reset}
 												action={<Button onClick={closeSettings}>{t("Close settings")}</Button>}

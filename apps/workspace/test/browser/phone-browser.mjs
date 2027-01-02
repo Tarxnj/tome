@@ -1,5 +1,13 @@
+import {
+	checkPreferenceRejoin,
+	checkPreferenceUpgrade,
+	checkSyncedAppearance,
+} from "../../plugins/appearance/test/appearance.browser.mjs";
 import { checkMediaPreview } from "../../plugins/attachments/test/media.browser.mjs";
-import { checkLiveWorkspace } from "../../plugins/extension-manager/test/device-work.browser.mjs";
+import {
+	checkLivePluginRepair,
+	checkLiveWorkspace,
+} from "../../plugins/extension-manager/test/device-work.browser.mjs";
 import { checkOfflinePhone } from "../../plugins/devices/test/offline.browser.mjs";
 import { runSettingsCheck } from "./settings-browser.mjs";
 import { checkWidgetCollaboration } from "../../plugins/attachments/test/widget-drafts.browser.mjs";
@@ -142,6 +150,9 @@ try {
 			});
 	await runSettingsCheck(checkMediaPreview, browser, devices[profile]);
 	if (useWebKit) {
+		await runSettingsCheck(checkPreferenceRejoin, browser);
+		await runSettingsCheck(checkPreferenceUpgrade, browser);
+		await runSettingsCheck(checkLivePluginRepair, browser);
 		await runSettingsCheck(checkCommands, browser);
 		await runSettingsCheck(checkWidgets, browser);
 		await checkSettingsNavigation(browser);
@@ -314,6 +325,7 @@ try {
 	assert.equal(await page.getByLabel("Default workspace directory").inputValue(), selected);
 	assert.notEqual((await host.db.getSettings()).defaultWorkspaceDir, selected);
 	await chooseSection("Appearance");
+	await checkSyncedAppearance(desktop, page, host.url);
 	await page.getByRole("button", { name: "Gradient", exact: true }).click();
 	await page.getByRole("button", { name: "Drift", exact: true }).click();
 	await tabMotion();

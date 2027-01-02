@@ -194,7 +194,13 @@ export async function checkProjectWorkspaces({ page, server, browser, faux }) {
 		await clickToReload(other, reload);
 		await other.getByLabel("Message", { exact: true }).waitFor();
 		assert.equal(await other.getByPlaceholder("Write a draft…").count(), 0);
-		assert.equal(await other.locator("[data-workspace-pane]").count(), 0);
+		await other.getByRole("button", { name: "Close preview", exact: true }).waitFor();
+		assert.equal(
+			await other.locator("[data-workspace-pane]").count(),
+			1,
+			"The opening panel syncs without the installed workspace",
+		);
+		assert.equal(await other.getByLabel("Message", { exact: true }).inputValue(), "");
 		await collectPage(other);
 	} finally {
 		await other.close();
@@ -284,6 +290,9 @@ export async function checkProjectSetup({ page, server }) {
 	await field("Open beside chat").selectOption("files");
 	await warning.waitFor();
 	assert.equal(await field("Open beside chat").inputValue(), "");
+	const saved = await page.request.get(`${server.url}/api/preferences`, { headers: { "x-tome-token": server.token } });
+	assert.ok(saved.ok());
+	assert.equal((await saved.json()).preferences.projects?.[project.id], undefined);
 	await field("Open beside chat").selectOption("files");
 	await warning.waitFor({ state: "hidden" });
 	await visit("/settings/extensions");
@@ -337,6 +346,14 @@ export async function checkProjectSetup({ page, server }) {
 	await visit("/settings/extensions");
 	await button("Remove Review (installed)").click();
 	assert.equal(await field("Chat workspace").count(), 0);
+	// A connected host restores the last committed panel. Without sync, corrupt settings fall back to a closed pane.
+	await page.evaluate((key) => localStorage.setItem(key, "{malformed"), store);
+	await open();
+	await page.locator(".workspace-tabs").getByRole("button", { name: "Files", pressed: true, exact: true }).waitFor();
+	await visit("/settings/appearance");
+	const sync = (checked) => page.getByRole("switch", { name: "Sync across my devices", checked });
+	await sync(true).click();
+	await sync(false).waitFor();
 	await page.evaluate((key) => localStorage.setItem(key, "{malformed"), store);
 	await open();
 	await input.waitFor();

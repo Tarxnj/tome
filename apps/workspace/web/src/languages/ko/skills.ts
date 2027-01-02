@@ -1,4 +1,5 @@
 export default {
+	"Manual only": "수동 전용",
 	"Unused arguments": "사용하지 않은 인수",
 	"Include unused arguments": "사용하지 않은 인수 포함",
 	"Omit unused arguments": "사용하지 않은 인수 제외",

@@ -2,7 +2,7 @@
 
 Open [plugins](../plugins) and pick the feature you want to change. The application lives under `apps/workspace/`. The reusable runtime and libraries live in [packages](../../../packages). Run the commands below at the repository root.
 
-For **Work on this device**, start with the [work location menu](../plugins/devices/web/work-location.tsx) and [access controls](../plugins/devices/web/device-work.tsx). The [host](../plugins/extension-manager/server/device-work.ts) checks [local session grants](../plugins/execution/server/device-access.ts) and queues [plugin changes](../plugins/extension-manager/server/plugin-change.ts) through the same module and service controls as Settings.
+For **Work on this device**, start with the [work location menu](../plugins/devices/web/work-location.tsx) and [access controls](../plugins/devices/web/device-work.tsx). The [host](../plugins/extension-manager/server/device-work.ts) checks [local session grants](../plugins/execution/server/device-access.ts) and applies or queues [plugin changes](../plugins/extension-manager/server/plugin-change.ts) through the same module and service controls as Settings.
 
 For a change to an installed extension, start with the [extension manager](../plugins/extension-manager). For the rules that start and stop plugins, read the [workspace registry](../src/extensions/app-registry.ts) and the [plugin host](../../../packages/kit/src/host/index.ts). For work delegated to another agent, open [subagents](../plugins/subagents). Saved identifiers can differ from source folder names. Renaming a file must preserve existing conversation and extension records.
 

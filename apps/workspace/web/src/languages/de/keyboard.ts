@@ -1,4 +1,6 @@
 export default {
+	"Changes take effect when you save.": "Änderungen werden beim Speichern wirksam.",
+	"Restore all default shortcuts?": "Alle Tastenkürzel zurücksetzen?",
 	"Shortcuts changed during review. Import the file again.":
 		"Die Tastenkürzel haben sich während der Prüfung geändert. Importiere die Datei erneut.",
 	"Use physical keys": "Physische Tasten verwenden",
@@ -21,8 +23,6 @@ export default {
 	"Send follow-up": "Folgenachricht senden",
 	"Send with {shortcut}.": "Mit {shortcut} senden.",
 	"Queue a follow-up with {shortcut}.": "Mit {shortcut} eine Folgenachricht einreihen.",
-	"Shortcuts apply on this device. Changes take effect when you save.":
-		"Tastenkürzel gelten auf diesem Gerät. Änderungen werden beim Speichern wirksam.",
 	"Change {action} shortcut": "Tastenkürzel für {action} ändern",
 	Add: "Hinzufügen",
 	"Add {action} shortcut": "Tastenkürzel für {action} hinzufügen",
@@ -43,7 +43,6 @@ export default {
 	"Not assigned": "Nicht zugewiesen",
 	"Built in": "Integriert",
 	"Restore default shortcuts": "Standardkürzel wiederherstellen",
-	"Restore all default shortcuts on this device?": "Alle Tastenkürzel auf diesem Gerät zurücksetzen?",
 	"Restore shortcuts": "Tastenkürzel wiederherstellen",
 	"Choose a shortcut with Ctrl, Cmd or Alt.": "Wähle ein Kürzel mit Strg, Cmd oder Alt.",
 	"This key is reserved for text editing, your browser or system.":

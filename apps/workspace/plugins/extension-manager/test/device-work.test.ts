@@ -244,7 +244,7 @@ describe("Work on this device", () => {
 		);
 	});
 
-	it("returns one queued change for overlapping deliveries of the same management call", async () => {
+	it("returns one live result for overlapping deliveries of the same management call", async () => {
 		const duplicate = wrapTool("manage_plugin", (tool) => ({
 			...tool,
 			async execute(...args) {
@@ -264,7 +264,7 @@ describe("Work on this device", () => {
 		});
 		expect(result.isError, result.text).toBe(false);
 		const change = JSON.parse(result.text);
-		expect(change.state).toBe("queued");
+		expect(change.state).toBe("applied");
 		await expect
 			.poll(async () => (await (await host.call(url)).json()).changes)
 			.toMatchObject([{ id: change.id, state: "applied" }]);
@@ -281,7 +281,7 @@ describe("Work on this device", () => {
 			const plugin = `draft-${index}`;
 			return fauxToolCall(
 				"manage_plugin",
-				{ action: "create", plugin, source: `export default {name:"${plugin}"}` },
+				{ action: "create", plugin, whenIdle: true, source: `export default {name:"${plugin}"}` },
 				{ id: plugin },
 			);
 		});
@@ -427,14 +427,15 @@ describe("Work on this device", () => {
 		    };`;
 		const manage = async (args: Record<string, string>) => {
 			const result = await toolTurn(host, chat.id, "manage_plugin", args);
-			expect(result.isError, result.text).toBe(false);
-			return JSON.parse(result.text);
+			const status = JSON.parse(result.text);
+			expect(result.isError, result.text).toBe(status.state === "failed");
+			return status;
 		};
 		const settle = async (
 			{ id, state, revision }: { id: string; state: string; revision: string },
 			expected = "applied",
 		) => {
-			expect(state).toBe("queued");
+			expect(state).toBe(expected);
 			expect(revision).toMatch(/^[a-f0-9]{64}$/);
 			await vi.waitFor(
 				async () => expect((await (await call(url)).json()).changes[0]).toMatchObject({ state: expected, id }),
@@ -462,7 +463,7 @@ describe("Work on this device", () => {
 		const plugin = item.id;
 		const report = JSON.parse((await toolTurn(host, chat.id, "inspect_tome", {})).text);
 		expect(report.extensions).toContain("daily");
-		expect(report.workspaces).toEqual([{ name: "daily", apiVersion: 1 }]);
+		expect(report.workspaces).toEqual([{ name: "daily", apiVersion: 1, workspaceCheck: { state: "pending" } }]);
 		expect(report.modules[0].revision).toBe(proposal.revision);
 		const second = await manage({ plugin, action: "update", source: source("2") });
 		await settle(second);
@@ -493,7 +494,7 @@ describe("Work on this device", () => {
 		expect((await (await reopened.call(url)).json()).granted).toBe(true);
 		for (const action of ["disable", "enable", "remove"]) {
 			const result = await toolTurn(reopened, chat.id, "manage_plugin", { plugin, action });
-			expect(JSON.parse(result.text)).toMatchObject({ action, state: "queued" });
+			expect(JSON.parse(result.text)).toMatchObject({ action, state: "applied" });
 			await vi.waitFor(
 				async () =>
 					expect((await (await reopened.call(url)).json()).changes[0]).toMatchObject({ action, state: "applied" }),
@@ -510,6 +511,7 @@ describe("Work on this device", () => {
 		const replacement = await toolTurn(reopened, chat.id, "manage_plugin", {
 			action: "create",
 			plugin: "daily",
+			whenIdle: true,
 			source: source("4"),
 		});
 		expect(JSON.parse(replacement.text)).toMatchObject({ state: "queued" });
@@ -528,6 +530,7 @@ describe("Work on this device", () => {
 		const queued = await toolTurn(host, chat.id, "manage_plugin", {
 			action: "create",
 			plugin: "unapplied",
+			whenIdle: true,
 			source: 'export default {name:"unapplied"}',
 		});
 		expect(JSON.parse(queued.text)).toMatchObject({ state: "queued" });
@@ -597,9 +600,10 @@ describe("Work on this device", () => {
 			const change = await toolTurn(host, origin.id, "manage_plugin", {
 				action: "create",
 				plugin: "desk",
+				whenIdle: state === "queued",
 				source: 'export default {name:"desk"}',
 			});
-			expect(JSON.parse(change.text)).toMatchObject({ state: "queued" });
+			expect(JSON.parse(change.text)).toMatchObject({ state });
 			await expect.poll(async () => (await (await call(endpoint(origin.id))).json()).changes[0].state).toBe(state);
 			const invitation = await call(link, post({ name: "Guest", role: "viewer" }));
 			expect(invitation.status).toBe(201);
@@ -626,7 +630,7 @@ describe("Work on this device", () => {
 		},
 	);
 
-	it("can retry the first install with corrected code after loading fails", async () => {
+	it("keeps the failed install in device history after a successful retry in a later turn", async () => {
 		const host = await start();
 		const { live, call } = host;
 		const chat = await live.runtime.createChannel({ agentId, approvalMode: "auto_approve" });
@@ -641,13 +645,15 @@ describe("Work on this device", () => {
 				plugin: "paper",
 				source: `export default {name:"${name}"}`,
 			});
-			expect(proposal.isError, proposal.text).toBe(false);
-			const { id } = JSON.parse(proposal.text);
-			await vi.waitFor(
-				async () => expect((await (await call(url)).json()).changes[0]).toMatchObject({ id, state }),
-				{ timeout: 4500 },
-			);
+			expect(proposal.isError, proposal.text).toBe(state === "failed");
+			const result = JSON.parse(proposal.text);
+			expect(result.state).toBe(state);
+			expect((await (await call(url)).json()).changes[0]).toEqual(result);
 		}
+		expect((await (await call(url)).json()).changes).toMatchObject([
+			{ state: "applied" },
+			{ state: "failed", reason: "rejected" },
+		]);
 	});
 
 	it("cannot use device work to override a profile without local commands", async () => {

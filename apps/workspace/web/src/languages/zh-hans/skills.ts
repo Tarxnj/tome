@@ -1,4 +1,5 @@
 export default {
+	"Manual only": "仅手动",
 	"Unused arguments": "未使用的参数",
 	"Include unused arguments": "包含未使用的参数",
 	"Omit unused arguments": "忽略未使用的参数",

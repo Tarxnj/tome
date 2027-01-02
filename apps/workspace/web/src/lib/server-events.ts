@@ -373,6 +373,9 @@ export function startEventSocket(queryClient: QueryClient, onReconnecting: (pend
 			case "ui.updated":
 				refreshSnapshot(["extension-views"]);
 				break;
+			case "preferences.updated":
+				refreshSnapshot(["interface-preferences"]);
+				break;
 			case "agents.updated":
 			case "settings.updated":
 				if (event.type === "agents.updated") {
@@ -396,7 +399,10 @@ export function startEventSocket(queryClient: QueryClient, onReconnecting: (pend
 				break;
 			case "skills.updated":
 			case "tools.updated": {
-				if (event.type === "skills.updated") refreshSnapshot(["project-skills"]);
+				if (event.type === "skills.updated") {
+					refreshSnapshot(["project-skills"]);
+					refreshSnapshot(["prompt-templates"]);
+				}
 				if (event.type === "tools.updated") {
 					refreshSnapshot(["context-suggestions"]);
 					void queryClient.invalidateQueries({ queryKey: ["agent"] });
@@ -452,6 +458,7 @@ export function startEventSocket(queryClient: QueryClient, onReconnecting: (pend
 				if (reason === "initial") {
 					for (const key of [
 						"extension-views",
+						"interface-preferences",
 						"bootstrap",
 						"channel",
 						"live-preview",

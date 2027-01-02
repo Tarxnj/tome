@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { observeShortcutEvents, shortcutEvents } from "./shortcut-events";
 import { useManagedPolicy } from "./use-managed-policy";
-import { readPreference, persistPreference } from "./device-preferences";
+import { readPreference, persistPreference, shortcutPrefix as prefix } from "./device-preferences";
 import {
 	resolveShortcuts,
 	previewShortcutImport,
@@ -17,7 +17,6 @@ import {
 	shortcutDefinition,
 } from "@tome/shared";
 
-const prefix = "tome.shortcuts.v1.";
 const listeners = new Set<() => void>();
 let stopEvents: (() => void) | undefined;
 

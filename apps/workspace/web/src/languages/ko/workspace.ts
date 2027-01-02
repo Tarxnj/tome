@@ -1,4 +1,6 @@
 export default {
+	"Choose how each project opens. Phones start in chat.":
+		"프로젝트별로 여는 방식을 선택하세요. 휴대폰에서는 채팅이 먼저 열립니다.",
 	"Review setup": "설정 확인",
 	"File tool settings": "파일 도구 설정",
 	"Give me a three-item travel checklist here in chat without creating files.":
@@ -52,8 +54,6 @@ export default {
 	"Keep current assignments": "현재 할당 유지",
 	"{name} (installed)": "{name}(설치됨)",
 	"Project workspace": "프로젝트 작업 공간",
-	"Choose how each project opens on this device. Phones start in chat.":
-		"이 기기에서 각 프로젝트를 여는 방식을 선택하세요. 휴대폰은 채팅에서 시작합니다.",
 	"Device default": "기기 기본값",
 	"Saved layout": "저장된 레이아웃",
 	"Open beside chat": "채팅 옆에서 열기",

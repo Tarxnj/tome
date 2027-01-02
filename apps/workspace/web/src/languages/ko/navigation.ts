@@ -1,4 +1,6 @@
 export default {
+	"Save the navigation, widget order, panel position and size.":
+		"탐색 메뉴, 위젯 순서, 패널 위치 및 크기를 저장합니다.",
 	"{count} of {total}": "{total}개 중 {count}개",
 	"Actions for {name}": "{name} 작업",
 	"All projects": "모든 프로젝트",
@@ -159,8 +161,6 @@ export default {
 	Run: "실행",
 	"Save file": "파일 저장",
 	"Save layout": "레이아웃 저장",
-	"Save the navigation, widget order, panel position and size on this device.":
-		"탐색 메뉴, 위젯 순서, 패널 위치와 크기를 이 기기에 저장합니다.",
 	"Save up to 1,000 step timings across all profiles for 24 hours on this host. Excludes messages and tool inputs. Turn off to erase timings.":
 		"모든 프로필의 단계별 시간 측정값을 이 호스트에 최대 1,000개까지 24시간 보관합니다. 메시지와 도구 입력은 제외됩니다. 끄면 측정값이 삭제됩니다.",
 	"Saved layouts": "저장된 레이아웃",

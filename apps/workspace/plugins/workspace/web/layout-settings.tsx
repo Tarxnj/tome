@@ -137,7 +137,7 @@ export function LayoutSettings() {
 			<section className="space-y-3">
 				<h2 className="text-sm font-semibold">{t("Saved layouts")}</h2>
 				<p className="text-sm text-muted-foreground">
-					{t("Save the navigation, widget order, panel position and size on this device.")}
+					{t("Save the navigation, widget order, panel position and size.")}
 				</p>
 				<form
 					className="flex gap-2"

@@ -1,6 +1,7 @@
 import { MessageRegistry, type TranslationContribution } from "@tome/kit/messages";
 import type { WorkspaceView } from "@tome/shared";
-import { useWorkspacePlugins } from "../../../plugins/extension-manager/web/ui-extensions";
+import { useUiExtensions, useWorkspacePlugins } from "../../../plugins/extension-manager/web/ui-extensions";
+import { ControlDefinitionError, controlFailure, sendControlCheck, type ControlCheck } from "./workspace-feedback";
 import { MessageScope, useLabels } from "@/lib/language";
 import { useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
 import { useInstalledAdditions, type WorkspaceAddition } from "./workspace-additions";
@@ -8,7 +9,7 @@ import { Selection, type Workspace, type WorkspaceInfo } from "./workspace-conte
 import { workspaceFileName } from "./workspace-files";
 import { Additions, indexParts, type WorkspacePart } from "./workspace-parts";
 
-type Load = (source: string, signal: AbortSignal) => Promise<Partial<Workspace>>;
+type Load = (source: string, signal: AbortSignal, hostName?: string) => Promise<Partial<Workspace>>;
 type Layer = WorkspaceAddition | WorkspaceView;
 type Ready = {
 	views?: Partial<Workspace>;
@@ -28,7 +29,7 @@ async function additions(item: Layer, load: Load, signal: AbortSignal): Promise<
 		translations,
 		parts = [],
 		...views
-	} = await load(item.source, signal);
+	} = await load(item.source, signal, "apiVersion" in item ? item.name : undefined);
 	const replaces = "apiVersion" in item && Object.keys(views).length !== 0;
 	if (
 		!replaces &&
@@ -39,7 +40,7 @@ async function additions(item: Layer, load: Load, signal: AbortSignal): Promise<
 		!translations?.length &&
 		!parts.length
 	)
-		throw new Error("No additional controls.");
+		throw new ControlDefinitionError("No additional controls.");
 	return {
 		...(replaces && { views }),
 		commands,
@@ -50,8 +51,8 @@ async function additions(item: Layer, load: Load, signal: AbortSignal): Promise<
 	};
 }
 
-type Receipt = { item: Layer; result?: Ready | null };
-function receive(previous: Map<Layer, Ready | null>, { item, result }: Receipt) {
+type Receipt = { item: Layer; result?: Ready | ControlCheck };
+function receive(previous: Map<Layer, Ready | ControlCheck>, { item, result }: Receipt) {
 	const next = new Map(previous);
 	if (result === undefined) next.delete(item);
 	else next.set(item, result);
@@ -59,13 +60,37 @@ function receive(previous: Map<Layer, Ready | null>, { item, result }: Receipt) 
 }
 
 // Each import settles independently. Switching scope retires its receipt before another file can publish.
-function LoadControls({ item, load, publish }: { item: Layer; load: Load; publish: (update: Receipt) => void }) {
+const success = { state: "loaded" } as const;
+function LoadControls({
+	item,
+	load,
+	publish,
+	revision,
+	check,
+}: {
+	item: Layer;
+	load: Load;
+	publish: (update: Receipt) => void;
+	revision: string | undefined;
+	check: ControlCheck | undefined;
+}) {
+	useEffect(() => {
+		if (!check || !revision || !("apiVersion" in item)) return;
+		const report = () => sendControlCheck(revision, item.name, check);
+		// Give a rendering boundary a chance to report a broken control before announcing success.
+		const timer = setTimeout(report, check.state === "loaded" ? 60 : 0);
+		window.addEventListener("tome:reconnected", report);
+		return () => {
+			clearTimeout(timer);
+			window.removeEventListener("tome:reconnected", report);
+		};
+	}, [revision, item, check]);
 	useEffect(() => {
 		const controller = new AbortController();
-		function settle(result: Ready | null) {
+		function settle(result: Ready | ControlCheck) {
 			if (!controller.signal.aborted) publish({ item, result });
 		}
-		void additions(item, load, controller.signal).then(settle, () => settle(null));
+		void additions(item, load, controller.signal).then(settle, (error) => settle(controlFailure("load", error)));
 		return () => {
 			controller.abort();
 			publish({ item });
@@ -81,6 +106,7 @@ function layerName(item: Layer) {
 type Props = { manager: boolean; info: WorkspaceInfo; base: Workspace; load: Load; children: ReactNode };
 export function WorkspaceLayers({ manager, info, base, load, children }: Props) {
 	const installed = useInstalledAdditions();
+	const { workspaceRevision } = useUiExtensions();
 	const workspaces = useWorkspacePlugins(info.projectId, manager);
 	const items = useMemo(() => {
 		if (manager) return [];
@@ -91,11 +117,12 @@ export function WorkspaceLayers({ manager, info, base, load, children }: Props) 
 		return items;
 	}, [installed, workspaces, manager, info.projectId]);
 	const [loaded, publish] = useReducer(receive, new Map());
-	const [errors, setErrors] = useState(new Set<WorkspacePart>());
-	const { slots, value, failures, active, registry } = useMemo(() => {
-		const active = new Set<WorkspacePart>();
-		function fail(part: WorkspacePart) {
-			setErrors((prior) => (prior.has(part) ? prior : new Set(prior).add(part)));
+	const [errors, setErrors] = useState(new Map<WorkspacePart, ControlCheck>());
+	const { slots, value, failures, active, registry, checks } = useMemo(() => {
+		const active = new Map<WorkspacePart, ControlCheck>();
+		const checks = new Map<string, ControlCheck>();
+		function fail(part: WorkspacePart, error: unknown) {
+			setErrors((prior) => (prior.has(part) ? prior : new Map(prior).set(part, controlFailure("render", error))));
 		}
 		const sources: { name: string; parts: (WorkspacePart | null)[] }[] = [];
 		const commands = [...(base.commands ?? [])];
@@ -103,13 +130,12 @@ export function WorkspaceLayers({ manager, info, base, load, children }: Props) 
 		const inputHandlers = [...(base.inputHandlers ?? [])];
 		const registry = new MessageRegistry();
 		const contributions: { name: string; contribution: TranslationContribution }[] = [];
-		const failures: string[] = [];
 		function registerMessages(name: string, source: Pick<Workspace, "messages" | "translations">) {
 			for (const definition of source.messages ?? []) {
 				try {
 					registry.register(definition);
-				} catch {
-					failures.push(name);
+				} catch (error) {
+					checks.set(name, controlFailure("messages", error));
 				}
 			}
 			for (const contribution of source.translations ?? []) contributions.push({ name, contribution });
@@ -117,19 +143,21 @@ export function WorkspaceLayers({ manager, info, base, load, children }: Props) 
 		registerMessages(workspaceFileName(info.workspaceId), base);
 		function register(name: string, parts: WorkspacePart[]) {
 			const visible = parts.map((part) => {
-				if (!errors.has(part)) return part;
-				active.add(part);
+				const issue = errors.get(part);
+				if (!issue) return part;
+				active.set(part, issue);
+				checks.set(name, issue);
 				return null;
 			});
-			if (visible.includes(null)) failures.push(name);
 			sources.push({ name, parts: visible });
 		}
 		if (base.parts) register(workspaceFileName(info.workspaceId), base.parts);
 		for (const item of items) {
 			const name = layerName(item);
 			const ready = loaded.get(item);
-			if (ready === null) failures.push(name);
+			if (ready && "state" in ready) checks.set(name, ready);
 			else if (ready) {
+				checks.set(name, success);
 				if (ready.views && !info.workspaceId) Object.assign(replacements, ready.views);
 				register(name, ready.parts);
 				registerMessages(name, ready);
@@ -140,8 +168,8 @@ export function WorkspaceLayers({ manager, info, base, load, children }: Props) 
 		for (const { name, contribution } of contributions) {
 			try {
 				registry.addTranslations(contribution);
-			} catch {
-				failures.push(name);
+			} catch (error) {
+				checks.set(name, controlFailure("translations", error));
 			}
 		}
 		return {
@@ -153,7 +181,8 @@ export function WorkspaceLayers({ manager, info, base, load, children }: Props) 
 				...(commands.length > 0 && { commands }),
 				...(inputHandlers.length > 0 && { inputHandlers }),
 			},
-			failures,
+			checks,
+			failures: Array.from(checks).flatMap(([name, check]) => (check.state === "failed" ? [name] : [])),
 			active,
 		};
 	}, [base, errors, info.workspaceId, items, loaded]);
@@ -164,7 +193,14 @@ export function WorkspaceLayers({ manager, info, base, load, children }: Props) 
 			<Selection.Provider value={value}>
 				<Additions.Provider value={slots}>
 					{items.map((item) => (
-						<LoadControls key={layerName(item)} item={item} load={load} publish={publish} />
+						<LoadControls
+							key={layerName(item)}
+							item={item}
+							load={load}
+							publish={publish}
+							revision={workspaceRevision}
+							check={checks.get(layerName(item))}
+						/>
 					))}
 					{children}
 					{failures.length > 0 && <ControlWarning key={failures.join("/")} names={failures} />}

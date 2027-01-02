@@ -138,9 +138,7 @@ export function ProjectWorkspaceSettings() {
 	return (
 		<fieldset className="min-w-0 space-y-2 @container">
 			<legend className="text-sm font-semibold">{t("Project workspace")}</legend>
-			<p className="text-sm text-muted-foreground">
-				{t("Choose how each project opens on this device. Phones start in chat.")}
-			</p>
+			<p className="text-sm text-muted-foreground">{t("Choose how each project opens. Phones start in chat.")}</p>
 			<div className="divide-y divide-border rounded-2xl border border-border bg-card px-4">
 				<label className={row}>
 					{t("Project")}

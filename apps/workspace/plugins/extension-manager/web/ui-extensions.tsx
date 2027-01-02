@@ -146,6 +146,7 @@ function useRegistry() {
 		entries,
 		panels,
 		workspaces,
+		workspaceRevision: host.data?.revision,
 		toolViews: device.available ? host.data?.tools : undefined,
 		disabled: device.disabled,
 		install,

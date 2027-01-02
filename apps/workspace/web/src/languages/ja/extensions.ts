@@ -1,4 +1,20 @@
 export default {
+	"Export one extension whose name exactly matches the requested plugin name.":
+		"指定したプラグイン名と完全に一致する拡張機能を 1 つだけエクスポートしてください。",
+	"Increment the plugin version when changing a versioned bundle.":
+		"バージョン付きバンドルを変更する場合は、プラグインのバージョンを上げてください。",
+	"Remove imports from the browser code and use the workspace API.":
+		"ブラウザーのコードからインポートを削除し、ワークスペース API を使ってください。",
+	"Export a default function from the workspace module.":
+		"ワークスペースモジュールから関数をデフォルトエクスポートしてください。",
+	"The embedded workspace is invalid JavaScript. Use workspace.source for TSX or compile it before embedding.":
+		"埋め込みワークスペースの JavaScript が無効です。TSX は workspace.source に指定するか、埋め込み前にコンパイルしてください。",
+	"Use apiVersion 1, a new version and matching plugin and agent names for a service.":
+		"サービスには apiVersion 1 と新しいバージョンを指定し、プラグインとエージェントの名前を一致させてください。",
+	"Choose unique plugin, tool and control identifiers.":
+		"プラグイン、ツール、コントロールに一意の識別子を指定してください。",
+	"Check the default export, plugin contributions and startup hooks. Inspect the current selection before retrying.":
+		"デフォルトエクスポート、プラグインが提供する機能、起動フックを確認してください。再試行前に現在の選択内容を確認してください。",
 	"Running versions": "実行中のバージョン",
 	"Selected revision": "選択したリビジョン",
 	Host: "ホスト",

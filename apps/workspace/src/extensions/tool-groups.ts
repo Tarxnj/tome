@@ -133,7 +133,7 @@ export function builtinExtensions(host: ExtensionHost, disabled: ReadonlySet<Bui
 					defineTool({
 						name: "propose_appearance",
 						description:
-							"Offer requested display preferences for this device. Use six-digit hex colors for a custom palette. Use dark mode with Plain for Black or Nocturne for animated silver folds. Use Gradient with sky and horizon for custom colors. Still stops motion. The user can apply or preview the settings in chat.",
+							"Offer requested display preferences. Applied preferences can sync to the owner’s paired devices. Use six-digit hex colors for a custom palette. Use dark mode with Plain for Black or Nocturne for animated silver folds. Use Gradient with sky and horizon for custom colors. Still stops motion. The user can apply or preview the settings in chat.",
 						parameters: AppearanceProposalSchema,
 						execute: async (args) => ({
 							details: { appearance: readSchema(AppearanceProposalSchema, args) },

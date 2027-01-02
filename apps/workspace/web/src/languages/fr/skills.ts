@@ -1,4 +1,5 @@
 export default {
+	"Manual only": "Manuel uniquement",
 	"Unused arguments": "Arguments inutilisés",
 	"Include unused arguments": "Inclure les arguments inutilisés",
 	"Omit unused arguments": "Omettre les arguments inutilisés",

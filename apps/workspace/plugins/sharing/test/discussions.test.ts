@@ -85,12 +85,15 @@ it("keeps guest access scoped to authorized discussions through retries, role ch
 
 		for (const path of [
 			"/api/bootstrap",
+			"/api/preferences",
+			"/api/preferences/photo?id=private",
 			"/api/devices",
 			`/api/channels/${chat.id}/sharing`,
 			`/api/channels/${other.id}`,
 		]) {
 			expect((await remote(path, { headers })).ok).toBe(false);
 		}
+		expect((await remote("/api/host-modules/workspace", { method: "POST", headers, body: "{}" })).status).toBe(401);
 		const read = (tag?: string) => remote(root, { headers: tag ? { ...headers, "if-none-match": tag } : headers });
 		const post = (body = "Can you check?", site = origin) =>
 			remote(`${root}/messages`, {

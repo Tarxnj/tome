@@ -1,4 +1,6 @@
 export default {
+	"Changes take effect when you save.": "تسري التغييرات عند الحفظ.",
+	"Restore all default shortcuts?": "هل تريد استعادة جميع الاختصارات الافتراضية؟",
 	"Shortcuts changed during review. Import the file again.": "تغيّرت الاختصارات أثناء المراجعة. استورد الملف مرة أخرى.",
 	"Use physical keys": "استخدام مواضع المفاتيح",
 	"Invalid shortcut": "اختصار غير صالح",
@@ -20,8 +22,6 @@ export default {
 	"Send follow-up": "إرسال رسالة متابعة",
 	"Send with {shortcut}.": "أرسل باستخدام {shortcut}.",
 	"Queue a follow-up with {shortcut}.": "أضف رسالة متابعة إلى قائمة الانتظار باستخدام {shortcut}.",
-	"Shortcuts apply on this device. Changes take effect when you save.":
-		"تُطبّق الاختصارات على هذا الجهاز. تسري التغييرات عند الحفظ.",
 	"Change {action} shortcut": "تغيير اختصار {action}",
 	Add: "إضافة",
 	"Add {action} shortcut": "إضافة اختصار إلى «{action}»",
@@ -42,7 +42,6 @@ export default {
 	"Not assigned": "غير معيّن",
 	"Built in": "مدمج",
 	"Restore default shortcuts": "استعادة الاختصارات الافتراضية",
-	"Restore all default shortcuts on this device?": "هل تريد استعادة كل الاختصارات الافتراضية على هذا الجهاز؟",
 	"Restore shortcuts": "استعادة الاختصارات",
 	"Choose a shortcut with Ctrl, Cmd or Alt.": "اختر اختصارًا يتضمن Ctrl أو Cmd أو Alt.",
 	"This key is reserved for text editing, your browser or system.":

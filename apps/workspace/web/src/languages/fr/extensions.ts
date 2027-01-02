@@ -1,4 +1,20 @@
 export default {
+	"Export one extension whose name exactly matches the requested plugin name.":
+		"Exportez une seule extension portant exactement le nom du plugin demandé.",
+	"Increment the plugin version when changing a versioned bundle.":
+		"Incrémentez la version du plugin quand vous modifiez un paquet versionné.",
+	"Remove imports from the browser code and use the workspace API.":
+		"Retirez les imports du code du navigateur et utilisez l’API de l’espace de travail.",
+	"Export a default function from the workspace module.":
+		"Exportez une fonction par défaut depuis le module de l’espace de travail.",
+	"The embedded workspace is invalid JavaScript. Use workspace.source for TSX or compile it before embedding.":
+		"Le JavaScript de l’espace de travail intégré est invalide. Utilisez workspace.source pour le TSX ou compilez-le avant de l’intégrer.",
+	"Use apiVersion 1, a new version and matching plugin and agent names for a service.":
+		"Pour le service, utilisez apiVersion 1, une nouvelle version et le même nom pour le plugin et l’agent.",
+	"Choose unique plugin, tool and control identifiers.":
+		"Choisissez des identifiants uniques pour les plugins, les outils et les commandes.",
+	"Check the default export, plugin contributions and startup hooks. Inspect the current selection before retrying.":
+		"Vérifiez l’export par défaut, les contributions du plugin et les hooks de démarrage. Examinez la sélection actuelle avant de réessayer.",
 	"Running versions": "Versions en cours d’exécution",
 	"Selected revision": "Révision sélectionnée",
 	Host: "Hôte",

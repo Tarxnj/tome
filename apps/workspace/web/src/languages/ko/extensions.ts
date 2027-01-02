@@ -1,4 +1,18 @@
 export default {
+	"Export one extension whose name exactly matches the requested plugin name.":
+		"요청한 플러그인 이름과 정확히 일치하는 확장 하나만 내보내세요.",
+	"Increment the plugin version when changing a versioned bundle.":
+		"버전이 지정된 번들을 변경할 때 플러그인 버전을 올리세요.",
+	"Remove imports from the browser code and use the workspace API.":
+		"브라우저 코드에서 가져오기 구문을 제거하고 작업 공간 API를 사용하세요.",
+	"Export a default function from the workspace module.": "작업 공간 모듈에서 기본 함수를 내보내세요.",
+	"The embedded workspace is invalid JavaScript. Use workspace.source for TSX or compile it before embedding.":
+		"포함된 작업 공간의 JavaScript가 잘못되었습니다. TSX는 workspace.source를 사용하거나 포함하기 전에 컴파일하세요.",
+	"Use apiVersion 1, a new version and matching plugin and agent names for a service.":
+		"서비스에 apiVersion 1과 새 버전을 지정하고 플러그인과 에이전트 이름을 일치시키세요.",
+	"Choose unique plugin, tool and control identifiers.": "플러그인, 도구 및 컨트롤에 고유한 식별자를 지정하세요.",
+	"Check the default export, plugin contributions and startup hooks. Inspect the current selection before retrying.":
+		"기본 내보내기, 플러그인 기여 항목과 시작 훅을 확인하세요. 다시 시도하기 전에 현재 선택을 확인하세요.",
 	"Running versions": "실행 중인 버전",
 	"Selected revision": "선택한 리비전",
 	Host: "호스트",

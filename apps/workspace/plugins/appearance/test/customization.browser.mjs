@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { fauxAssistantMessage, fauxToolCall } from "@tome/ai";
 import { collectPage, visitPage } from "../../../test/browser/browser-host.mjs";
 
-export async function checkCustomization(page, server, faux) {
+export async function checkCustomization({ page, server, faux }) {
 	const context = await page
 		.context()
 		.browser()

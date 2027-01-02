@@ -10,7 +10,7 @@ const scenes = ["Plain", "Nocturne"] as const;
 export function ThemePicker() {
 	const t = useLabels();
 
-	const { wallpaper, setWallpaper, setDeviceTheme, photo, savePhoto } = useTheme();
+	const { wallpaper, setWallpaper, setDeviceTheme, photo, savePhoto, sync } = useTheme();
 	const input = useRef<HTMLInputElement>(null);
 	const [error, setError] = useState("");
 	const [saving, setSaving] = useState(false);
@@ -24,6 +24,7 @@ export function ThemePicker() {
 		setError("");
 		try {
 			await savePhoto(file);
+			if (sync.enabled) return;
 			if (file) setWallpaper("Photo");
 			else if (wallpaper === "Photo") setWallpaper("Plain");
 		} catch (cause) {
@@ -111,7 +112,11 @@ export function ThemePicker() {
 				}}
 			/>
 			<div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-				<span>{t("Photos stay on this device. Choose Still or use reduced motion to pause the animation.")}</span>
+				<span>
+					{sync.enabled
+						? t("Photos are saved on your host and visible only to your devices.")
+						: t("Photos stay on this device. Choose Still or use reduced motion to pause the animation.")}
+				</span>
 				{photo && (
 					<>
 						<button

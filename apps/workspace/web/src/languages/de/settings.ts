@@ -1,4 +1,12 @@
 export default {
+	"Sync across my devices": "Auf meinen Geräten synchronisieren",
+	"Sync appearance, language, layouts and shortcuts. Each device keeps its own open chat and drafts.":
+		"Design, Sprache, Layouts und Tastenkürzel synchronisieren. Der geöffnete Chat und Entwürfe bleiben auf dem jeweiligen Gerät.",
+	"Turn on sync to share this photo with your paired devices.":
+		"Aktiviere die Synchronisierung, um dieses Foto mit deinen gekoppelten Geräten zu teilen.",
+	"Couldn’t sync preferences.": "Einstellungen konnten nicht synchronisiert werden.",
+	"Photos are saved on your host and visible only to your devices.":
+		"Fotos werden auf deinem Host gespeichert und sind nur auf deinen Geräten sichtbar.",
 	"Software update": "Softwareupdate",
 	"Check for updates": "Nach Updates suchen",
 	"Update and restart": "Aktualisieren und neu starten",
@@ -76,8 +84,6 @@ export default {
 	Chime: "Glockenton",
 	"Choose a small JSON theme with a name, hex colors and supported display settings.":
 		"Wähle eine kleine JSON-Datei mit Designnamen, Hex-Farben und unterstützten Anzeigeoptionen.",
-	"Choose a theme for this device. The same theme appears in chats, panels and settings.":
-		"Wähle ein Design für dieses Gerät. Es gilt für Chats, Seitenleisten und Einstellungen.",
 	Classic: "Klassisch",
 	"Clear search": "Suche löschen",
 	"Close settings": "Einstellungen schließen",

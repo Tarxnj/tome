@@ -3,7 +3,7 @@ import path from "node:path";
 import type { ExecutionEnv } from "@tome/environments";
 import { BACKGROUND_CONTEXT } from "@tome/kit/context";
 import { HttpError } from "@tome/kit/http";
-import type { Agent } from "@tome/shared";
+import { skillName, type Agent } from "@tome/shared";
 import type { TomeDb } from "../../../src/storage/database.js";
 import { assertWithinWorkspace, sha256Hex } from "../../../src/security.js";
 import { permitsWorkspaceRead, readWorkspaceText } from "../../coding/server/read-text.js";
@@ -11,7 +11,7 @@ import { assignedMachines } from "../../execution/server/machine-work.js";
 import { isRemote, onMachine, remotePath, remotePaths } from "../../execution/server/remote-workspace.js";
 
 type Folder = "skills" | "prompts";
-const commandName = /^[a-z0-9][a-z0-9-]{1,39}$/;
+const promptName = /^[a-z0-9][a-z0-9-]{1,39}$/;
 
 async function entries(db: TomeDb, agent: Agent, root: string, folder: Folder, env?: ExecutionEnv) {
 	const skills = folder === "skills";
@@ -63,6 +63,7 @@ export async function projectCommands(
 	if (!(await authorized())) return;
 	const { join } = env ? remotePaths(env.cwd) : path;
 	const skills = folder === "skills";
+	const valid = (name: string) => (skills ? [...name].length <= 64 && skillName.test(name) : promptName.test(name));
 	const root = join(agent.workspaceDir, skills ? ".agents" : ".tome", folder);
 	return {
 		async list() {
@@ -71,15 +72,15 @@ export async function projectCommands(
 			if (!(await authorized())) return [];
 			return names
 				.filter((name) => skills || name.endsWith(".md"))
-				.filter((name) => commandName.test(skills ? name : name.slice(0, -3)))
+				.filter((name) => valid(skills ? name : name.slice(0, -3)))
 				.sort((a, b) => a.localeCompare(b))
 				.slice(0, skills ? 64 : 32)
 				.map((name) => (skills ? name : name.slice(0, -3)));
 		},
 		async read(slug: string) {
-			if (!commandName.test(slug) || !(await authorized())) return;
+			if (!valid(slug) || !(await authorized())) return;
 			const file = skills ? join(root, slug, "SKILL.md") : join(root, `${slug}.md`);
-			const raw = await readWorkspaceText(db, agent, channel, file, skills ? 65_536 : 16_384, env);
+			const raw = await readWorkspaceText(db, agent, channel, file, skills ? 262_144 : 16_384, env);
 			if (!raw || !(await authorized())) return;
 			const revision = sha256Hex(JSON.stringify(machine ? [machine, registration, file, raw] : [file, raw]));
 			return { raw, revision };
@@ -88,16 +89,3 @@ export async function projectCommands(
 }
 
 export type ProjectCommands = NonNullable<Awaited<ReturnType<typeof projectCommands>>>;
-
-export function commandFields(header: string, folder: Folder) {
-	const fields = new Map<string, string>();
-	for (const line of header.split("\n")) {
-		if (!line.trim() || line.trimStart().startsWith("#")) continue;
-		const field = /^([a-zA-Z0-9_-]+):[ \t]*(.*)$/.exec(line);
-		if (!field?.[1] || field[2] === undefined || fields.has(field[1])) return;
-		if (folder === "prompts" && field[1] !== "title" && field[1] !== "description" && field[1] !== "arguments")
-			return;
-		fields.set(field[1], field[2].trim().replace(/^(["'])(.*)\1$/, "$2"));
-	}
-	return fields;
-}

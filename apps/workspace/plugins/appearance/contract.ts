@@ -1,20 +1,29 @@
+import { AgentIdSchema } from "../agents/contract.js";
 import { type Static, Type } from "typebox";
-import { THEME_PREFERENCES } from "../workspace/contract.js";
+import { THEME_PREFERENCES, maxShortcutBindings } from "../workspace/contract.js";
 
 const keys = Type.Array(Type.String({ minLength: 1, maxLength: 100 }), { uniqueItems: true });
-const layout = Type.Object({
-	pinned: keys,
-	splitPercent: Type.Optional(Type.Integer({ minimum: 25, maximum: 75 })),
-	panelSide: Type.Optional(Type.Enum(["left", "right", "top", "bottom"])),
-	heightPercent: Type.Optional(Type.Integer({ minimum: 25, maximum: 65 })),
-	widgets: keys,
-	width: Type.Integer({ minimum: 340, maximum: 720 }),
-});
+const layout = Type.Object(
+	{
+		pinned: keys,
+		splitPercent: Type.Optional(Type.Integer({ minimum: 25, maximum: 75 })),
+		panelSide: Type.Optional(Type.Enum(["left", "right", "top", "bottom"])),
+		heightPercent: Type.Optional(Type.Integer({ minimum: 25, maximum: 65 })),
+		widgets: keys,
+		width: Type.Integer({ minimum: 340, maximum: 720 }),
+	},
+	{ additionalProperties: false },
+);
 export type WorkspaceLayout = Static<typeof layout>;
-export const LayoutPreferencesSchema = Type.Object({
-	current: layout,
-	saved: Type.Array(Type.Object({ name: Type.String({ minLength: 1, maxLength: 48 }), layout })),
-});
+export const LayoutPreferencesSchema = Type.Object(
+	{
+		current: layout,
+		saved: Type.Array(
+			Type.Object({ name: Type.String({ minLength: 1, maxLength: 48 }), layout }, { additionalProperties: false }),
+		),
+	},
+	{ additionalProperties: false },
+);
 
 const hex = Type.String({ pattern: "^#[0-9a-fA-F]{6}$" });
 const paletteFields = {
@@ -73,3 +82,65 @@ export const AppearanceProposalSchema = Type.Object(
 	{ additionalProperties: false, minProperties: 1 },
 );
 export type AppearanceProposal = Static<typeof AppearanceProposalSchema>;
+
+export const activityLevels = ["Standard", "Compact", "Summaries", "Expanded"] as const;
+export const openingPanels = ["preview", "files", "activity", "notes"] as const;
+export const photoTypes = ["image/jpeg", "image/png", "image/webp"] as const;
+export const maxPhotoBytes = 12 * 1024 * 1024;
+export const wallpapers = [...wallpaperTypes, "Photo"] as const;
+export const ProjectDisplaySchema = Type.Object(
+	{
+		layout: Type.Optional(Type.String({ minLength: 1, maxLength: 48 })),
+		adjustments: Type.Optional(Type.Partial(layout)),
+		panel: Type.Optional(Type.Enum(openingPanels)),
+	},
+	{ additionalProperties: false },
+);
+const binding = Type.String({ minLength: 1, maxLength: 64 });
+const shortcutId = Type.String({ pattern: "^[a-zA-Z][a-zA-Z0-9]{0,63}$" });
+const preferences = {
+	...appearanceFields,
+	theme: Type.Optional(Type.Union([Type.Enum(THEME_PREFERENCES), Type.Null()])),
+	wallpaper: Type.Optional(Type.Enum(wallpapers)),
+	chatActivity: Type.Optional(Type.Enum(activityLevels)),
+	palette: Type.Optional(Type.Union([ThemePaletteSchema, Type.Null()])),
+	language: Type.Optional(Type.Enum(["system", "en", "ar", "de", "es", "fr", "ja", "ko", "zh-Hans", "zh-Hant"])),
+	layout: Type.Optional(LayoutPreferencesSchema),
+	shortcuts: Type.Optional(
+		Type.Record(
+			shortcutId,
+			Type.Union([Type.Null(), binding, Type.Array(binding, { minItems: 1, maxItems: maxShortcutBindings })]),
+			{ additionalProperties: false },
+		),
+	),
+	projects: Type.Optional(Type.Record(AgentIdSchema, ProjectDisplaySchema, { additionalProperties: false })),
+};
+export const InterfacePreferencesSchema = Type.Object(preferences, { additionalProperties: false });
+export type InterfacePreferences = Static<typeof InterfacePreferencesSchema>;
+export const PreferenceChangeSchema = Type.Object(
+	{
+		initialize: Type.Optional(Type.Boolean()),
+		changes: Type.Object(
+			{
+				...preferences,
+				projects: Type.Optional(
+					Type.Record(AgentIdSchema, Type.Union([ProjectDisplaySchema, Type.Null()]), {
+						additionalProperties: false,
+					}),
+				),
+			},
+			{ additionalProperties: false },
+		),
+	},
+	{ additionalProperties: false },
+);
+export type PreferenceChanges = Static<typeof PreferenceChangeSchema>["changes"];
+export const PreferenceSnapshotSchema = Type.Object(
+	{
+		revision: Type.Integer({ minimum: 0 }),
+		preferences: InterfacePreferencesSchema,
+		photoId: Type.Union([Type.String(), Type.Null()]),
+	},
+	{ additionalProperties: false },
+);
+export type PreferenceSnapshot = Static<typeof PreferenceSnapshotSchema>;

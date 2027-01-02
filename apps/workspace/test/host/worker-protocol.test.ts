@@ -28,7 +28,7 @@ function workerPair(policy?: SessionHost["policy"]) {
 	const renew = vi.fn(async () => {});
 	const management = {
 		allowed: vi.fn(async () => true),
-		invoke: vi.fn<NonNullable<SessionHost["management"]>["invoke"]>(async () => "Queued"),
+		invoke: vi.fn<NonNullable<SessionHost["management"]>["invoke"]>(async () => ({ text: "Queued", isError: false })),
 	};
 	const sessionKey = Buffer.alloc(32, 7);
 	const launch = localSessionLauncher(sessionKey);
@@ -186,18 +186,22 @@ it("only forwards device work and permission checks for the worker's own convers
 		expect(management.allowed).not.toHaveBeenCalled();
 		expect(management.invoke).not.toHaveBeenCalled();
 		await expect(allowed(51)).resolves.toBe(true);
-		await expect(manage(51)).resolves.toBe("Queued");
+		await expect(manage(51)).resolves.toEqual({ text: "Queued", isError: false });
 		expect(management.allowed).toHaveBeenCalledWith(channel, 51);
 		expect(management.invoke).toHaveBeenCalledWith(
 			expect.objectContaining({ conversation: 51, channel }),
 			expect.any(AbortSignal),
 		);
 
+		management.invoke.mockResolvedValueOnce({ text: "Build failed", isError: true });
+		await expect(manage(51)).resolves.toEqual({ text: "Build failed", isError: true });
 		const active = Promise.withResolvers<AbortSignal>();
 		management.invoke.mockImplementationOnce(async (_request, signal) => {
 			if (!signal) throw new Error("Missing worker cancellation");
 			active.resolve(signal);
-			return new Promise((resolve) => signal.addEventListener("abort", () => resolve("Cancelled"), { once: true }));
+			return new Promise((resolve) =>
+				signal.addEventListener("abort", () => resolve({ text: "Cancelled", isError: true }), { once: true }),
+			);
 		});
 		const controller = new AbortController();
 		const pending = manage(51, controller.signal);

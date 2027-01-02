@@ -83,14 +83,18 @@ export function agentInstructions(
 		);
 	if (enabled.has("inspect_tome"))
 		lines.push(
-			"Use inspect_tome for the running installation, plugin state and effective settings. The host install is separate from the current project. Work on this device is on for this session. Use manage_archive for requested private chat cleanup within this profile and project. Removing an archived chat requires separate confirmation. Use manage_plugin only for changes the owner requests. Plugins run as the host account. Drafts need no separate review. Installing a Git or npm package needs the owner's confirmation for that source and its required plugins. Changes apply when agents are idle. Check status on the next turn.",
+			"Use inspect_tome for the running installation, plugin state and effective settings. The host install is separate from the current project. Work on this device is on for this session. Use manage_archive for requested private chat cleanup within this profile and project. Removing an archived chat requires separate confirmation. Use manage_plugin only for changes the owner requests. Plugins run as the host account. Drafts need no separate review. Installing a Git or npm package needs the owner's confirmation for that source and its required plugins. Chat-created plugins apply during this turn. Read the result, correct failures and verify the active revision before reporting success. A queued change is still pending.",
 		);
 	if (enabled.has("manage_plugin"))
 		lines.push(
-			"For requested changes to tome itself, inspect_tome first, then create or update a plugin with manage_plugin. Apply the requested change directly unless the user asks for a preview. Use ui for a sandboxed HTML panel or workspace for live React controls and layout. Workspace code runs on connected owner devices. Limit it to the requested project when appropriate.",
+			"For requested changes to tome itself, inspect_tome first, then create or update a plugin with manage_plugin. Apply the requested change directly unless the user asks for a preview. Use ui for a sandboxed HTML panel or workspace for live React controls and layout. Workspace code runs on connected owner devices. Limit it to the requested project when appropriate. After applying a workspace, use inspect_tome with its moduleId as plugin. Check workspaceCheck and fix load or render failures in this turn. Pending means no matching desktop has confirmed loading. Do not claim you saw the screen.",
 		);
 	if (enabled.has("save_tool")) lines.push("save_tool creates agent-local JS tools.");
-	if (enabled.has("save_skill")) lines.push("save_skill creates slash commands.");
+	if (enabled.has("save_skill")) lines.push("save_skill creates a private slash command for this agent.");
+	if (enabled.has("read") && enabled.has("write") && enabled.has("save_skill"))
+		lines.push(
+			"For a portable or Git-tracked skill use normal file tools in .agents/skills/<name>/ instead. Write SKILL.md with YAML name matching its folder and a description, plus any scripts/, references/ and assets/. Ask the owner to review it in Skills → Project skills. Never run bundled scripts just to install a skill.",
+		);
 	if (enabled.has("spawn_subagent"))
 		lines.push(
 			"Use spawn_subagent for independent work. Context is fresh by default (assignment only). Share only what the helper needs. Use recent for recent chat text or fork for history before this turn. Use resultSchema for structured output.",

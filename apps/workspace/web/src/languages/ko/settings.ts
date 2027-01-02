@@ -1,4 +1,12 @@
 export default {
+	"Sync across my devices": "내 기기 간 동기화",
+	"Sync appearance, language, layouts and shortcuts. Each device keeps its own open chat and drafts.":
+		"화면 설정, 언어, 레이아웃, 단축키를 동기화합니다. 열린 채팅과 초안은 기기별로 유지됩니다.",
+	"Turn on sync to share this photo with your paired devices.":
+		"동기화를 켜면 페어링된 내 기기와 이 사진을 공유합니다.",
+	"Couldn’t sync preferences.": "환경설정을 동기화하지 못했습니다.",
+	"Photos are saved on your host and visible only to your devices.":
+		"사진은 호스트에 저장되며 내 기기에서만 볼 수 있습니다.",
 	"Software update": "소프트웨어 업데이트",
 	"Check for updates": "업데이트 확인",
 	"Update and restart": "업데이트하고 다시 시작",
@@ -75,8 +83,6 @@ export default {
 	Chime: "차임",
 	"Choose a small JSON theme with a name, hex colors and supported display settings.":
 		"이름, 16진수 색상, 지원되는 화면 설정이 담긴 작은 JSON 테마 파일을 선택하세요.",
-	"Choose a theme for this device. The same theme appears in chats, panels and settings.":
-		"이 기기에서 사용할 테마를 선택하세요. 채팅, 패널, 설정에 같은 테마가 적용됩니다.",
 	Classic: "클래식",
 	"Clear search": "검색 지우기",
 	"Close settings": "설정 닫기",

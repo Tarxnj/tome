@@ -1,3 +1,4 @@
+import { interfacePreferences } from "../../appearance/server/preferences.js";
 import { sessionGuide } from "../../home/server/guide-progress.js";
 import { canAdministerWorkspace } from "../../../src/extensions/app-registry.js";
 import { PolicyLocked } from "@tome/kit/policy";
@@ -28,6 +29,10 @@ export const workspaceApp: AppExtension = {
 			async handle(request) {
 				const { req, res, url, method } = request;
 				const path = url.pathname;
+				if (path === "/api/preferences" || path === "/api/preferences/photo") {
+					if (await interfacePreferences(db, request)) events.emit({ type: "preferences.updated" });
+					return true;
+				}
 				if (path === "/api/session-guide") {
 					await sessionGuide(db, request);
 					return true;

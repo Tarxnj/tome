@@ -12,7 +12,7 @@ If the browser blocks storage, tome keeps appearance and sidebar changes in the 
 
 In a private chat on the host, select **This computer → Work on this device → Allow access**. This lets the chat run code with your permissions. Grant it only to a chat you trust. Ask “Add a word count above the message box. Update it as I type.” The chat can [create a plugin](app-extensions.md#manage-plugins-in-a-chat) and apply it without a preview or file import. Ask for a preview first if you want one.
 
-Check **This computer** for the change. **Waiting for agents to finish** means the host has queued it. After **Applied**, open pages load the new controls on the desktop and paired devices. Ask the same chat to revise the plugin or restore its previous version. Revoking the grant stops future edits and leaves installed plugins active.
+The agent can [build and check a live control](app-extensions.md#check-a-live-control) in one turn. Check **This computer** for the change. **Waiting for agents to finish** means the host has queued it. After **Applied**, open pages load the new controls on the desktop and paired devices. The desktop can report a load or render problem so the same chat can fix the plugin or restore its previous version. Revoking the grant stops future edits and leaves installed plugins active.
 
 For example, the following host plugin adds a counter on Home and in chat. Its `workspace.source` is a self-contained JavaScript module. It receives the [workspace API](#install-a-workspace-module) and exports a default factory.
 
@@ -57,7 +57,7 @@ A website might need Preview beside the conversation. A writing project might op
 4. If another interface is installed, set **Workspace** to its name. **Standard** always uses the built-in interface. **Device default** follows the selection in **Settings → Plugins**.
 5. Switch to another project or a personal chat, then come back. On desktop, opening a project conversation applies its starting panel. Closing it keeps it closed in that conversation until you reopen the chat. At phone width, the starting panel steps aside for chat. Widen the window to bring it back. You can still open a panel yourself at any width. **Use device defaults** clears all three project choices.
 
-Assignments follow the project ID on this device, even when more than one profile uses that project. Changing one leaves personal chats, other projects, guests and other devices alone. A project choice does not start a process, install an extension, change the model or grant access to files. The panel is independent of the program it displays.
+Project layouts, adjustments and the opening panel follow the project ID across [synced devices](desktop-and-cli.md#sync-across-devices). The choice of a local workspace module stays on its device. Changes leave personal chats, other projects and guests alone. A project choice does not start a process, install an extension, change the model or grant access to files. The panel is independent of the program it displays.
 
 ## Install a workspace module
 
@@ -264,7 +264,7 @@ export default function writing({ React, ui }) {
 | `PhoneNavigation`                  | The mobile menu supplies `items` with IDs, labels, active flags and click handlers, plus `close()`.                                                                                                                                              |
 | `FilePreview`                      | The Files viewer receives `channelId`, `path`, preview `content` and `truncated`.                                                                                                                                                                |
 
-Text fields are `userName` and `defaultWorkspaceDir`. The `conversationView` and `askFirst` switches use booleans. The appearance fields `language`, `wallpaper`, `mode`, `font`, `bubbles`, `textSize`, `readingWidth`, `chatActivity`, `motion` and `sound` supply `choices`. The `chatActivity` choice is local to the device. Its values are `Standard`, `Compact`, `Summaries` and `Expanded`. A palette or appearance proposal cannot change it. The built-in wallpaper control covers Black (`Plain`) and Nocturne. Photo uploads stay separate. The `chatVisibility` and `chatBlur` sliders supply `min`, `max` and `disabled`. Pass an integer within those bounds. A custom field saves through the usual handler, so a workspace-wide setting still applies across projects.
+Text fields are `userName` and `defaultWorkspaceDir`. The `conversationView` and `askFirst` switches use booleans. The appearance fields `language`, `wallpaper`, `mode`, `font`, `bubbles`, `textSize`, `readingWidth`, `chatActivity`, `motion` and `sound` supply `choices`. The `chatActivity` choice follows the user’s [sync preference](desktop-and-cli.md#sync-across-devices). Its values are `Standard`, `Compact`, `Summaries` and `Expanded`. A palette or appearance proposal cannot change it. The built-in wallpaper control covers Black (`Plain`) and Nocturne. Photo uploads stay separate. The `chatVisibility` and `chatBlur` sliders supply `min`, `max` and `disabled`. Pass an integer within those bounds. A custom field saves through the usual handler, so a workspace-wide setting still applies across projects.
 
 Call the factory's `useWorkspaceInfo()` hook inside your component to read `workspaceId`, `profileId`, `projectId` and `channelId`. Standard has an empty workspace ID. A personal chat has a null project ID and Home has a null channel ID. Module code can run anywhere the module is selected. Project assignment controls presentation only. It never limits the privileges of trusted JavaScript.
 
@@ -301,7 +301,7 @@ A [workspace](../web/src/extensions/workspace-context.ts) can return these optio
 
 Commands use up to 48 lowercase letters, digits and hyphens, starting with a letter. Use a distinct slug for each. Built-in actions and saved skills take precedence. For duplicate local slugs the primary workspace wins, followed by enabled controls in filename order. Selecting a local command sends no chat message. Trusted code can still make its own network requests.
 
-In a component, call the factory’s `useDeviceTheme()` hook to get `resolvedTheme` and `applyTheme`. Pass a [theme object](desktop-and-cli.md#customize-the-desktop-theme) to `applyTheme` to save a theme on the current device. Call the returned function to restore the previous settings. To share just the colors or motion, distribute a JSON theme.
+In a component, call the factory’s `useDeviceTheme()` hook to get `resolvedTheme` and `applyTheme`. Pass a [theme object](desktop-and-cli.md#customize-the-desktop-theme) to `applyTheme` to save a theme. It follows the device’s [sync setting](desktop-and-cli.md#sync-across-devices). Call the returned function to restore the previous settings. To share just the colors or motion, distribute a JSON theme.
 
 ### React to a reply
 
@@ -390,8 +390,8 @@ To try the built-in 3D scene, ask “Use Nocturne with gentle drift.” An appea
 
 Ask “Give the sky a deep teal color and the horizon a soft mint glow. Move Files first.” An agent with the `propose_appearance` tool can offer a settings card. Its swatch shows the proposed wallpaper without changing your current one.
 
-- Choose **Apply** to save the settings immediately on this device.
-- To try them first, choose **Preview changes**. Check the sample conversation and navigation order, then choose **Keep changes** to save. **Cancel** or Escape leaves the device as it was.
+- Choose **Apply** to save the settings immediately. [Synced devices](desktop-and-cli.md#sync-across-devices) follow the change.
+- To try them first, choose **Preview changes**. Check the sample conversation and navigation order, then choose **Keep changes** to save. Other devices do not see the preview. **Cancel** or Escape leaves your settings as they were.
 - Choose **Undo** on the same card before leaving the chat or reloading. After a reload, change the settings manually or load a saved layout.
 
 Undo also restores pins when the project uses a saved layout. Other project choices, such as its opening panel, stay as you last set them. Changing the pinned order or number afterward removes Undo for that proposal.
@@ -521,7 +521,7 @@ Send one to 64 changes as a JSON string of at most 4,096 characters. Use `["set"
 
 On a phone, **Open navigation** reveals the thread list and the first three pinned items. Pending approvals can take a slot. **More** opens the remaining destinations. **Settings** stays at the bottom of the drawer. A document fills the chat area. Swipe right from the left edge to return.
 
-Layouts belong to this browser profile. Installing, hiding and removing views use separate per-extension records so two open tabs can install different panels together. Themes, wallpaper, installed files and panel data are independent of the named layout. Disabling a panel hides its navigation entry. Custom panels run inside the built-in navigation. An installed workspace can replace the shell. Changing native menus requires rebuilding the desktop app.
+Named layouts are part of [interface sync](desktop-and-cli.md#sync-across-devices). Installing, hiding and removing views use separate per-extension records so two open tabs can install different panels together. Themes, wallpaper, installed files and panel data are independent of the named layout. Disabling a panel hides its navigation entry. Custom panels run inside the built-in navigation. An installed workspace can replace the shell. Changing native menus requires rebuilding the desktop app.
 
 ## Install a file on this device
 

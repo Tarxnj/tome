@@ -2,6 +2,7 @@ import { defineMessages, MessageRegistry } from "@tome/kit/messages";
 import { useLanguage, useMessage, useMessages } from "@/lib/language";
 import { WorkspaceOutlet, places, controls } from "./workspace-parts";
 import { WorkspaceLayers } from "./workspace-layers";
+import { ControlDefinitionError, trackControls } from "./workspace-feedback";
 import { assignWorkspace, unlinkProjectViews } from "../../../plugins/workspace/web/project-view";
 import { indexWorkspaces, installedName, moduleName, installedPrefix, layoutPrefix as prefix } from "./workspace-files";
 import { useQuery, queryOptions } from "@tanstack/react-query";
@@ -178,20 +179,22 @@ function isWorkspaceExtension(value: unknown): value is WorkspaceExtension {
 	});
 }
 
-async function loadModule(source: string | null, signal?: AbortSignal): Promise<WorkspaceExtension> {
+async function loadModule(source: string | null, signal?: AbortSignal, hostName?: string): Promise<WorkspaceExtension> {
 	if (!source) throw new Error("Workspace unavailable.");
 	const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+	if (hostName && signal) trackControls(url, hostName, signal);
 	const revoke = () => URL.revokeObjectURL(url);
 	signal?.addEventListener("abort", revoke, { once: true });
 	try {
 		const module: { default?: unknown; apiVersion?: unknown } = await import(/* @vite-ignore */ url);
 		signal?.throwIfAborted();
 		if (module.apiVersion !== undefined && module.apiVersion !== workspaceApi.version)
-			throw new Error("Unsupported workspace API version.");
-		if (typeof module.default !== "function") throw new Error("Export a default function from the workspace module.");
+			throw new ControlDefinitionError("Unsupported workspace API version.");
+		if (typeof module.default !== "function")
+			throw new ControlDefinitionError("Export a default function from the workspace module.");
 		const parts: unknown = module.default({ ...workspaceApi, ui: { ...workspaceApi.ui } });
 		if (!isWorkspaceExtension(parts))
-			throw new Error("Expected valid workspace controls, messages, input handlers or commands.");
+			throw new ControlDefinitionError("Expected valid workspace controls, messages, input handlers or commands.");
 		return parts;
 	} finally {
 		signal?.removeEventListener("abort", revoke);

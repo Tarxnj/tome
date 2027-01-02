@@ -125,7 +125,12 @@ it("pairs a phone once, keeps its workspace after restart, and disconnects it on
 		expect((await fetch(`${phone()}/api/session`, { headers: { cookie } })).status).toBe(403);
 		for (const path of ["/api/devices/programs", "/api/host-modules", `/api/host-modules/${"a".repeat(64)}/history`])
 			expect((await fetch(phone() + path, { headers: { cookie } })).status).toBe(403);
-		for (const path of ["/api/devices/pair", "/api/devices/tunnel", "/api/host-modules"])
+		for (const path of [
+			"/api/devices/pair",
+			"/api/devices/tunnel",
+			"/api/host-modules",
+			"/api/host-modules/workspace",
+		])
 			expect((await fetch(phone() + path, { method: "POST", headers: { origin, cookie } })).status).toBe(403);
 		expect((await fetch(`${phone()}/api/bootstrap`, { headers: { cookie } })).status).toBe(200);
 		expect((await fetch(`${app.url}/api/bootstrap`, { headers: { cookie } })).status).toBe(401);

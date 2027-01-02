@@ -50,11 +50,12 @@ async function manager(offeredExtensions: string[] = []) {
 	}
 	async function apply(request: PluginRequest, state: "applied" | "failed" = "applied") {
 		const reply = await send(request);
-		expect(reply.isError, reply.text).toBe(false);
-		const queued = readSchema(PluginProgressSchema, JSON.parse(reply.text));
-		expect(queued.state).toBe("queued");
-		await expect.poll(async () => (await changes())[0]).toMatchObject({ id: queued.id, state });
-		return queued;
+		const change = readSchema(PluginProgressSchema, JSON.parse(reply.text));
+		const expected = change.moduleId ? state : "queued";
+		expect(change.state).toBe(expected);
+		expect(reply.isError).toBe(expected === "failed");
+		await expect.poll(async () => (await changes())[0]).toMatchObject({ id: change.id, state });
+		return change;
 	}
 	return { changes, modules, reject, apply, runtime: host.live.runtime };
 }

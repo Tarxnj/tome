@@ -171,6 +171,8 @@ Type part of the name and select a match with **Enter** or a tap. When its name 
 
 You can also ask “Save a `/weekly-review` skill that asks me for the three open decisions.” The agent calls `save_skill` under the chat’s approval policy. Its saved skill appears in that agent's tome after approval. Selecting the skill adds its instructions to the next message. A skill can direct the agent to call an enabled tool. [Saved tool example](#create-a-tool-from-chat)
 
+To put a saved skill in Git, open **Skills → Edit → Download SKILL.md**. Move the download to `.agents/skills/<name>/SKILL.md` in your project. Use the `name` inside the file for the folder. The download uses the form’s current instructions and short summary, falling back to the title. It collapses repeated hyphens in the slug and removes a trailing hyphen. It leaves private sharing rules behind. With discovery off, the exported skill requires manual selection in tome. Exporting does not change the saved command. A saved command with the same name still wins.
+
 ### Choose who can use a skill
 
 In **Skills**, open a command with **Edit**. Both options start off. Leave them off for a command you select yourself. The command remains available in its assigned workspaces.
@@ -227,22 +229,34 @@ Templates are owner commands. The host checks workspace read access when listing
 
 ## Project skills
 
-A project can carry its own instructions in a file. The owner reviews that file before tome lists its name and summary for the agent. For example, create `.agents/skills/budget-check/SKILL.md` in the project folder on this computer or a configured SSH machine.
+A project skill is an ordinary folder on this computer or a configured SSH machine. You can ask the agent to write one with the usual file tools, or bring one in with the project. For example, create `.agents/skills/budget-check/SKILL.md`.
 
 ```text
 ---
 name: budget-check
 description: Review a travel budget before sharing it.
 ---
-Group expenses by date. Flag duplicate charges and total each category.
+Group expenses by date. Read references/categories.md for the category list.
+Flag duplicate charges and total each category.
+```
+Commit the folder with the project. A skill can include these files.
+
+```text
+.agents/skills/budget-check/
+  SKILL.md
+  references/categories.md
+  scripts/total.mjs
+  assets/report.html
 ```
 
-1. Open **Skills → Project skills**. Choose the project and check the folder or SSH name. Choose **Refresh** after editing a file.
-2. Expand the skill and read the full instructions. Choose **Enable this version** only if you trust them.
-3. In an owner chat for that project, ask “Check my travel budget for duplicate charges.” The model can request the instructions with `load_skill`. It still needs permission for every tool in the instructions.
-4. Choose **Disable** to revoke that version. tome checks the exact path and file contents at discovery and load. A changed file needs fresh review. Restoring the exact reviewed version restores its eligibility unless you disabled it.
+Paths in the instructions start at the skill folder. The agent reads supporting files as needed. Enabling the skill does not execute scripts or approve their contents. Review those files separately before running them. A tool list in the header grants no access.
 
-Use a folder name of 2–40 lowercase letters, digits or hyphens starting with a letter or digit. Match it in `name`. Use simple single-line fields, a description of at most 240 characters and instructions of at most 16,000 characters. The whole UTF-8 file must fit in 64 KiB. Set `disable-model-invocation: true` to exclude a file. A saved command with the same name takes precedence.
+1. Open **Skills → Project skills**. Choose the project and check the folder or SSH name. Choose **Refresh** after editing a file.
+2. Expand the skill and read its YAML header and instructions. Choose **Enable this version** only if you trust them.
+3. Type `/budget-check` and add your request, or ask the agent to check the budget. The model sees the enabled name and description and can request the instructions with `load_skill`. To keep a skill available only through `/`, add `disable-model-invocation: true` to the header before review. A selected skill keeps `$1` and `{{name}}` literal and appends your message below the instructions.
+4. Choose **Disable** to revoke that version. tome checks the path and contents of `SKILL.md` at discovery and load. Edits need a fresh review. Restoring the exact reviewed version restores its eligibility unless disabled. The review covers `SKILL.md` only.
+
+The YAML `name` must match the folder. Use 1–64 lowercase or uncased letters, decimal digits and single hyphens between words. A `description` can span lines and must contain 1–1,024 characters. Use `compatibility` for required software or services (1–500 characters). The agent sees these requirements when the skill loads. License, metadata and tool hints stay visible in the review. The UTF-8 file can be up to 256 KiB. When names collide, a saved command takes priority, followed by a project prompt, then a file skill.
 
 The review list checks the first 64 matching directories in name order. It skips symbolic links and isolated workspaces. For SSH projects, set a workspace folder and allow both **Read** for the person reviewing the file and work on the machine for the project. Switching machines, changing folders or replacing a saved SSH connection requires a fresh review. Check that file reads are allowed without prompting and that `read` and `load_skill` are enabled for the conversation. Only eligible owner chats can load the reviewed instructions. They are never published in the agent card.
 

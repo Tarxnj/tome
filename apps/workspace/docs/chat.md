@@ -1,6 +1,6 @@
 # Chat controls
 
-This guide uses the default [keyboard shortcuts](desktop.md#keyboard-shortcuts). You can change or disable shortcuts on each device.
+This guide uses the default [keyboard shortcuts](desktop.md#keyboard-shortcuts). You can change or disable shortcuts and [sync them across your devices](desktop-and-cli.md#sync-across-devices).
 
 Open a conversation or start from Home. Pick a model in the message input. Open **Thinking level** beside the model name to choose how much effort to spend. The current level appears beside the model. Open the menu to compare the available levels. The menu appears only for models with supported levels. Changing it in a conversation saves the choice for the next request. Search by model name, ID or provider to see matches across connected accounts. Check the provider beside each result. Use the arrow keys to move between results and press Enter to pick a model. With a single search result, Enter selects it directly. With several results, Enter in the search field focuses the first one. Escape closes the picker without changing the model.
 
@@ -117,7 +117,7 @@ A draft can change, fail or be declined. Check **Changes** for saved edits. Prov
 
 ## Choose how much activity to show
 
-In **Settings → Appearance → Chat activity**, choose a starting view for this device.
+In **Settings → Appearance → Chat activity**, choose a starting view.
 
 | View      | What opens in chat                                                                                                                        |
 | --------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
@@ -128,7 +128,7 @@ In **Settings → Appearance → Chat activity**, choose a starting view for thi
 
 **Worked for** shows the number of calls, including nested calls, and the elapsed time from the first grouped request to the saved answer, including waits. Click it to change just that group. Failed calls, pending approvals, shared files and appearance proposals stay visible.
 
-This setting changes what you see. It leaves the model, reasoning effort, saved history and other devices alone. **Reset appearance** restores Standard.
+This setting changes what you see on [synced devices](desktop-and-cli.md#sync-across-devices). It leaves the model, reasoning effort and saved history alone. **Reset appearance** restores Standard.
 
 ## Use the workspace
 

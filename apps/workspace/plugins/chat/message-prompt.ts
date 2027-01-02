@@ -8,8 +8,9 @@ export function renderMessagePrompt(
 	text: string,
 	mentions: readonly ContextMention[] = [],
 	extras?: SendMessageInput["templateExtras"],
-	syntax?: "positional",
+	syntax?: "positional" | "skill",
 ) {
+	if (syntax === "skill") return { text: text ? `${template}\n\n${text}` : template, unused: [] };
 	const selections = mentions.map((ref) => ({ start: ref.start, text: mentionLabel(ref) }));
 	const input = mentions.length ? text.trim() : text;
 	if (input.includes("@")) {

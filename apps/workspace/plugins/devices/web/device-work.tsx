@@ -3,7 +3,7 @@ import { DeviceWorkStatusSchema, type DeviceWorkDecision } from "@tome/shared";
 import { useId } from "react";
 import { Button } from "@/components/ui/primitives";
 import { requestData } from "@/lib/http-client";
-import { useLabels } from "@/lib/language";
+import { useLanguage } from "@/lib/language";
 
 const endpoint = (channel: string) => `/api/channels/${encodeURIComponent(channel)}/device-work`;
 const key = (channel?: string) => ["device-work", channel] as const;
@@ -44,7 +44,7 @@ export function DeviceWorkAccess({
 	access: ReturnType<typeof useDeviceWork>;
 	busy: boolean;
 }) {
-	const t = useLabels();
+	const { t, catalogueText } = useLanguage();
 	const cache = useQueryClient();
 	const description = useId();
 	const update = useMutation({
@@ -128,7 +128,9 @@ export function DeviceWorkAccess({
 								change.state === "failed" ? "text-xs text-destructive" : "text-xs text-muted-foreground"
 							}
 						>
-							{t(progress[change.state === "failed" ? change.reason : change.state])}
+							{change.state === "failed" && change.reason === "rejected" && change.detail
+								? catalogueText(change.detail)
+								: t(progress[change.state === "failed" ? change.reason : change.state])}
 						</p>
 					</div>
 					{change.state === "queued" && (

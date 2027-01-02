@@ -1,3 +1,4 @@
+import { downloadBlob } from "@/lib/downloads";
 import { useLabels } from "@/lib/language";
 import { ProjectSkills } from "./project-skills";
 import type { Agent, Skill } from "@tome/shared";
@@ -17,6 +18,21 @@ import {
 	Textarea,
 } from "@/components/ui/primitives";
 import { api } from "@/lib/workspace-api";
+
+function exportSkill(skill: Pick<Skill, "slug" | "title" | "summary" | "discoverable" | "instructions">) {
+	const name = skill.slug.replace(/-+/g, "-").replace(/-$/, "");
+	const markdown = [
+		"---",
+		`name: ${JSON.stringify(name)}`,
+		`description: ${JSON.stringify(skill.summary || skill.title)}`,
+		...(skill.discoverable ? [] : ["disable-model-invocation: true"]),
+		"---",
+		"",
+		skill.instructions,
+		"",
+	].join("\n");
+	downloadBlob(new Blob([markdown], { type: "text/markdown;charset=utf-8" }), "SKILL.md");
+}
 
 export function SkillsPage({ agents, skills, disabled }: { agents: Agent[]; skills: Skill[]; disabled: boolean }) {
 	const t = useLabels();
@@ -288,7 +304,26 @@ export function SkillsPage({ agents, skills, disabled }: { agents: Agent[]; skil
 								{error}
 							</p>
 						)}
-						<div className="flex justify-end gap-2">
+						<div className="flex flex-wrap justify-end gap-2">
+							{editing && (
+								<Button
+									type="button"
+									variant="ghost"
+									className="me-auto"
+									disabled={!instructions.trim() || !title.trim()}
+									onClick={() =>
+										exportSkill({
+											slug: editing.slug,
+											title: title.trim(),
+											summary: summary.trim(),
+											instructions: instructions.trim(),
+											discoverable,
+										})
+									}
+								>
+									{t("Download {file}", { file: "SKILL.md" })}
+								</Button>
+							)}
 							<Button onClick={() => setOpen(false)} variant="outline">
 								{t("Cancel")}
 							</Button>

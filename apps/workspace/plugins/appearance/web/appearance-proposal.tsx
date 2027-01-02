@@ -105,7 +105,11 @@ function Proposal({ changes }: { changes: AppearanceProposal }) {
 				)}
 				<div className="min-w-32 flex-1">
 					<div className="text-sm font-medium" aria-live="polite">
-						{applied ? t("Active on this device") : t("This device only")}
+						{applied
+							? t("Active on this device")
+							: theme.sync.enabled
+								? t("Sync across my devices")
+								: t("This device only")}
 					</div>
 					<p className="mt-1 text-xs text-muted-foreground">{summary}</p>
 				</div>

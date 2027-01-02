@@ -1,4 +1,6 @@
 export default {
+	"Changes take effect when you save.": "저장하면 변경 사항이 적용됩니다.",
+	"Restore all default shortcuts?": "모든 단축키를 기본값으로 복원할까요?",
 	"Shortcuts changed during review. Import the file again.":
 		"검토 중에 단축키가 변경되었습니다. 파일을 다시 가져오세요.",
 	"Use physical keys": "물리 키 사용",
@@ -21,8 +23,6 @@ export default {
 	"Send follow-up": "후속 메시지 보내기",
 	"Send with {shortcut}.": "{shortcut}로 보내기.",
 	"Queue a follow-up with {shortcut}.": "{shortcut}로 후속 메시지를 대기열에 추가하세요.",
-	"Shortcuts apply on this device. Changes take effect when you save.":
-		"단축키는 이 기기에 적용됩니다. 저장하면 변경 사항이 반영됩니다.",
 	"Change {action} shortcut": "{action} 단축키 변경",
 	Add: "추가",
 	"Add {action} shortcut": "{action} 단축키 추가",
@@ -43,7 +43,6 @@ export default {
 	"Not assigned": "지정 안 됨",
 	"Built in": "기본 제공",
 	"Restore default shortcuts": "기본 단축키 복원",
-	"Restore all default shortcuts on this device?": "이 기기의 모든 기본 단축키를 복원할까요?",
 	"Restore shortcuts": "단축키 복원",
 	"Choose a shortcut with Ctrl, Cmd or Alt.": "Ctrl, Cmd 또는 Alt가 포함된 단축키를 선택하세요.",
 	"This key is reserved for text editing, your browser or system.":

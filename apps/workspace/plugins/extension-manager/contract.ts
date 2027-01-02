@@ -66,6 +66,25 @@ const WorkspaceView = Type.Object(
 );
 export type WorkspaceView = Static<typeof WorkspaceView>;
 
+// Only structural diagnostics cross the page boundary. Never accept exception text, stacks or page content.
+const report = { name: id, revision: ModuleRevision };
+const coordinate = Type.Optional(Type.Integer({ minimum: 1, maximum: 1_000_000 }));
+export const WorkspaceReportSchema = Type.Union([
+	Type.Object({ ...report, state: Type.Literal("loaded") }, { additionalProperties: false }),
+	Type.Object(
+		{
+			...report,
+			state: Type.Literal("failed"),
+			phase: Type.Enum(["load", "contract", "messages", "translations", "render"]),
+			kind: Type.Enum(["Error", "SyntaxError", "ReferenceError", "RangeError", "TypeError"]),
+			line: coordinate,
+			column: coordinate,
+		},
+		{ additionalProperties: false },
+	),
+]);
+export type WorkspaceReport = Static<typeof WorkspaceReportSchema>;
+
 export function readWorkspaceViews(input: unknown) {
 	const views = readSchema(Type.Array(WorkspaceView), input);
 	if (new Set(views.map((view) => view.name)).size !== views.length) throw new Error("Duplicate workspace plugin.");
@@ -206,6 +225,16 @@ export const PluginRequestSchema = Type.Object(
 		action: Type.Enum(["validate", "create", "install", "update", "enable", "disable", "rollback", "remove"]),
 		plugin: Type.Union([Type.String({ minLength: 1, maxLength: 128 }), PluginPackageSource]),
 		source: Type.Optional(Type.String({ minLength: 1, maxLength: 65536 })),
+		workspace: Type.Optional(
+			Type.Object(
+				{
+					source: Type.String({ minLength: 1, maxLength: 65536 }),
+					projectId: WorkspaceView.properties.projectId,
+				},
+				{ additionalProperties: false },
+			),
+		),
+		whenIdle: Type.Optional(Type.Boolean()),
 	},
 	{ additionalProperties: false },
 );
@@ -220,13 +249,19 @@ export type DeviceWorkDecision = Static<typeof DeviceWorkDecisionSchema>;
 const change = {
 	id: Type.String(),
 	plugin: Type.String(),
+	moduleId: Type.Optional(ModuleRevision),
 	required: Type.Optional(Type.Array(Type.Object({ name: Type.String(), version: Type.String() }))),
 	action: ModuleAction,
 	revision: Type.Optional(ModuleRevision),
 };
 export const PluginProgressSchema = Type.Union([
 	Type.Object({ ...change, state: Type.Enum(["queued", "applying", "applied", "cancelled"]) }),
-	Type.Object({ ...change, state: Type.Literal("failed"), reason: Type.Enum(["changed", "rejected"]) }),
+	Type.Object({
+		...change,
+		state: Type.Literal("failed"),
+		reason: Type.Enum(["changed", "rejected"]),
+		detail: Type.Optional(Type.String()),
+	}),
 ]);
 export type PluginProgress = Static<typeof PluginProgressSchema>;
 export const DeviceWorkStatusSchema = Type.Object({

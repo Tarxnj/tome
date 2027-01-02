@@ -80,11 +80,16 @@ export function ProjectSkills({ agents }: { agents: Agent[] }) {
 			{skills.data?.map((skill) => (
 				<details key={project.id + skill.revision} className="border-t border-border py-3">
 					<summary className="cursor-pointer break-words">
-						<b>{skill.slug}</b> · {skill.enabled ? t("Enabled") : t("Review")}
+						<b>/{skill.slug}</b> · {skill.enabled ? t("Enabled") : t("Review")}
 						<span className="mt-1 block text-muted-foreground">{skill.summary}</span>
+						{skill.manual && <span className="mt-1 block text-xs text-muted-foreground">{t("Manual only")}</span>}
 					</summary>
+					<p dir="ltr" className="mt-2 font-mono text-xs break-all text-muted-foreground">
+						.agents/skills/{skill.slug}/SKILL.md
+					</p>
 					<pre className="my-3 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted p-3 text-xs">
-						{skill.instructions}
+						<span dir="ltr" className="text-muted-foreground">{`---\n${skill.frontmatter}\n---\n`}</span>
+						<span dir="auto">{skill.instructions}</span>
 					</pre>
 					<Button size="sm" disabled={change.isPending} onClick={() => change.mutate(skill)}>
 						{skill.enabled ? t("Disable") : t("Enable this version")}

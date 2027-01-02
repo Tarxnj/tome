@@ -1,4 +1,12 @@
 export default {
+	"Sync across my devices": "Synchroniser sur mes appareils",
+	"Sync appearance, language, layouts and shortcuts. Each device keeps its own open chat and drafts.":
+		"Synchronisez l’apparence, la langue, les dispositions et les raccourcis. Chaque appareil garde sa discussion ouverte et ses brouillons.",
+	"Turn on sync to share this photo with your paired devices.":
+		"Activez la synchronisation pour partager cette photo avec vos appareils associés.",
+	"Couldn’t sync preferences.": "Impossible de synchroniser les préférences.",
+	"Photos are saved on your host and visible only to your devices.":
+		"Les photos sont enregistrées sur l’hôte et visibles uniquement sur vos appareils.",
 	"Software update": "Mise à jour du logiciel",
 	"Check for updates": "Rechercher des mises à jour",
 	"Update and restart": "Mettre à jour et redémarrer",
@@ -76,8 +84,6 @@ export default {
 	Chime: "Carillon",
 	"Choose a small JSON theme with a name, hex colors and supported display settings.":
 		"Choisissez un petit fichier JSON avec un nom, des couleurs hexadécimales et des réglages d’affichage compatibles.",
-	"Choose a theme for this device. The same theme appears in chats, panels and settings.":
-		"Le thème choisi sur cet appareil s’applique aux discussions, aux panneaux et aux réglages.",
 	Classic: "Classiques",
 	"Clear search": "Effacer la recherche",
 	"Close settings": "Fermer les réglages",

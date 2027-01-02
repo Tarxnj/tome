@@ -1,4 +1,5 @@
 export default {
+	"Save the navigation, widget order, panel position and size.": "احفظ التنقل وترتيب الأدوات وموضع اللوحة وحجمها.",
 	"{count} of {total}": "{count} من {total}",
 	"Actions for {name}": "إجراءات {name}",
 	"All projects": "كل المشاريع",
@@ -158,8 +159,6 @@ export default {
 	Run: "تشغيل",
 	"Save file": "حفظ الملف",
 	"Save layout": "حفظ التخطيط",
-	"Save the navigation, widget order, panel position and size on this device.":
-		"احفظ التنقل وترتيب الأدوات وموضع اللوحة وحجمها على هذا الجهاز.",
 	"Save up to 1,000 step timings across all profiles for 24 hours on this host. Excludes messages and tool inputs. Turn off to erase timings.":
 		"يحفظ على هذا المضيف حتى 1,000 توقيت للخطوات عبر جميع الملفات الشخصية لمدة 24 ساعة. لا يشمل الرسائل ومدخلات الأدوات. يؤدي إيقافه إلى محو التوقيتات.",
 	"Saved layouts": "التخطيطات المحفوظة",

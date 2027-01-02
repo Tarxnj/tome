@@ -1,9 +1,11 @@
 import { useManagedPolicy } from "@/lib/use-managed-policy";
 import { useMutation } from "@tanstack/react-query";
 import { watchColorScheme, preferredColorScheme } from "@tome/kit/web";
-import { readPreference, writePreference } from "@/lib/device-preferences";
+import { readPreference, writePreference, onPreferenceEdit } from "@/lib/device-preferences";
 import {
 	type AppearanceProposal,
+	activityLevels,
+	wallpapers,
 	chatFonts,
 	bubbleStyles,
 	motions,
@@ -17,55 +19,70 @@ import {
 	readSchema,
 	type ThemePreference,
 } from "@tome/shared";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
+import {
+	createContext,
+	type ReactNode,
+	useCallback,
+	useContext,
+	useEffect,
+	useMemo,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import { readableAccent, themeChanges } from "./theme-colors";
-import { useWallpaperPhoto, wallpapers } from "./wallpaper";
+import { usePreferenceSync } from "./preference-sync";
+import { isPairedDevice } from "@/lib/session-token";
+
+function useStored(key: string) {
+	const subscribe = useCallback(
+		(listener: () => void) => {
+			const refresh = (changed: string | null) => {
+				if (changed === null || changed === key) listener();
+			};
+			const stop = onPreferenceEdit(refresh);
+			const received = (event: StorageEvent) => refresh(event.key);
+			window.addEventListener("storage", received);
+			return () => {
+				stop();
+				window.removeEventListener("storage", received);
+			};
+		},
+		[key],
+	);
+	return useSyncExternalStore(subscribe, () => readPreference(key));
+}
 
 function useDeviceChoice<T extends string>(key: string, choices: readonly [T, ...T[]], preview?: T) {
-	const [value, setValue] = useState<T>(() => {
-		const stored = readPreference(`tome.${key}`);
-		return choices.find((choice) => choice === stored) ?? choices[0];
-	});
+	const storageKey = `tome.${key}`;
+	const stored = useStored(storageKey);
+	const value = choices.find((choice) => choice === stored) ?? choices[0];
 	useEffect(() => {
 		document.documentElement.dataset[key] = preview ?? value;
 	}, [key, preview, value]);
-	useEffect(() => {
-		writePreference(`tome.${key}`, value);
-	}, [key, value]);
-	return [value, setValue] as const;
+	return [value, (next: T) => writePreference(storageKey, next)] as const;
 }
-
-export const activityLevels = ["Standard", "Compact", "Summaries", "Expanded"] as const;
 
 export const defaultChatScene = { chatVisibility: 65, chatBlur: 1 };
 function useSceneLevel(key: keyof typeof defaultChatScene, max: number) {
 	const storageKey = `tome.${key}`;
-	const [value, setValue] = useState(() => {
-		const saved = readPreference(storageKey);
-		const level = Number(saved);
-		if (saved && Number.isInteger(level) && level >= 0 && level <= max) return level;
-
-		return defaultChatScene[key];
-	});
-	useEffect(() => {
-		writePreference(storageKey, String(value));
-	}, [storageKey, value]);
-	return [value, setValue] as const;
+	const saved = useStored(storageKey);
+	const level = Number(saved);
+	const value = saved && Number.isInteger(level) && level >= 0 && level <= max ? level : defaultChatScene[key];
+	return [value, (next: number) => writePreference(storageKey, String(next))] as const;
 }
 
 const paletteKey = "tome.palette";
-function readPalette() {
-	try {
-		return readSchema(ThemePaletteSchema, JSON.parse(readPreference(paletteKey) ?? "null"));
-	} catch {
-		return null;
-	}
-}
-function useAppearance(preview?: AppearanceProposal) {
-	const [palette, setPalette] = useState<ThemePalette | null>(readPalette);
+function useAppearance(hostTheme: ThemePreference | undefined, preview?: AppearanceProposal) {
+	const savedPalette = useStored(paletteKey);
+	const palette = useMemo(() => {
+		try {
+			return readSchema(ThemePaletteSchema, JSON.parse(savedPalette ?? "null"));
+		} catch {
+			return null;
+		}
+	}, [savedPalette]);
 	function installPalette(value: ThemePalette | null) {
 		writePreference(paletteKey, value ? JSON.stringify(value) : null);
-		setPalette(value);
 	}
 	useEffect(() => {
 		const root = document.documentElement.style;
@@ -92,7 +109,7 @@ function useAppearance(preview?: AppearanceProposal) {
 	const [selection, setWallpaper] = useDeviceChoice("wallpaper", wallpapers, preview?.wallpaper);
 	const [chatVisibility, setChatVisibility] = useSceneLevel("chatVisibility", 100);
 	const [chatBlur, setChatBlur] = useSceneLevel("chatBlur", 16);
-	const { photo, savePhoto } = useWallpaperPhoto();
+	const { photo, savePhoto, sync } = usePreferenceSync(hostTheme);
 	const wallpaper = selection === "Photo" && !photo ? "Plain" : selection;
 	return {
 		motion,
@@ -113,6 +130,7 @@ function useAppearance(preview?: AppearanceProposal) {
 		setChatBlur,
 		photo,
 		savePhoto,
+		sync,
 		palette,
 		installPalette,
 		textSize,
@@ -149,12 +167,11 @@ export function ThemeProvider({
 	const { policy, settings } = useManagedPolicy();
 	const lockedTheme = policy?.workspace.theme?.locked ? settings?.theme : undefined;
 	const [preview, setPreview] = useState<AppearanceProposal>();
-	const appearance = useAppearance(preview);
+	const appearance = useAppearance(settings?.theme, preview);
 	const [hostTheme, syncInitialTheme] = useState<ThemePreference>("dark");
-	const [deviceTheme, setDeviceThemeState] = useState<ThemePreference | null>(() => {
-		const stored = readPreference(STORAGE_KEY);
-		return stored === "light" || stored === "dark" || stored === "system" ? stored : null;
-	});
+	const stored = useStored(STORAGE_KEY);
+	const deviceTheme: ThemePreference | null =
+		stored === "light" || stored === "dark" || stored === "system" ? stored : null;
 
 	const theme = lockedTheme ?? deviceTheme ?? hostTheme;
 	const effectiveTheme = lockedTheme ?? preview?.theme ?? theme;
@@ -181,7 +198,6 @@ export function ThemeProvider({
 	const setDeviceTheme = useCallback(
 		(next: ThemePreference | null) => {
 			if (lockedTheme !== undefined) return;
-			setDeviceThemeState(next);
 			writePreference(STORAGE_KEY, next);
 		},
 		[lockedTheme],
@@ -190,9 +206,9 @@ export function ThemeProvider({
 		(next: ThemePreference) => {
 			if (lockedTheme !== undefined) return;
 			setDeviceTheme(next);
-			persist(next);
+			if (appearance.sync.enabled && !isPairedDevice()) persist(next);
 		},
-		[persist, setDeviceTheme, lockedTheme],
+		[persist, setDeviceTheme, lockedTheme, appearance.sync.enabled],
 	);
 
 	const applyAppearance = (change: AppearanceProposal) => {
@@ -229,7 +245,7 @@ export function ThemeProvider({
 		setDeviceTheme,
 		theme,
 		resolvedTheme,
-		themeSyncFailed: isError && variables === theme,
+		themeSyncFailed: appearance.sync.enabled && isError && variables === theme,
 		setTheme,
 		syncInitialTheme,
 		...appearance,
