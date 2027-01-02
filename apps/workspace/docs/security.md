@@ -10,13 +10,13 @@ The [credential storage](credential-storage.md) setting changes the location of 
 
 Before updating, [copy the stopped workspace](desktop-and-cli.md#copy-a-stopped-workspace). Startup upgrades the database, including pending approvals and device records. New document edits can also change the format of the saved edit history. For [rollback](desktop-and-cli.md#restart-update-or-remove), restore the copy made with the older host. An older host can reject the upgraded database or fail to read newer records.
 
-[Reports](reports.md) give a local script metadata and usage for one profile. Chat titles can contain opening text. Stored results and CSV downloads can outlive their source. [Discord](discord.md) sends permitted mentions and limited previous replies to a chosen provider, and posts replies to the channel. The bot has no access to local tools, memory, personal chats or approvals. Both plugins require an explicit local opt-in.
+[Reports](reports.md) give a local script metadata and usage for one profile. Chat titles can contain opening text. Stored results and CSV downloads can outlive their source. [Discord](discord.md) sends permitted mentions and limited previous replies to a chosen provider, and posts replies to the channel. The bot has no access to local tools, personal chats or approvals. Both plugins require an explicit local opt-in.
 
 [Remote backups](recovery.md#back-up-to-a-remote-folder) encrypt data with a separate key derived from the recovery passphrase. The host keeps that key and the WebDAV password encrypted under its workspace key in `remote-recovery.json`. The destination name and schedule are readable by the local account. Remote storage can see object sizes, times and reuse, and can remove data or present a previous revision. Keep an independent backup. Trust only your selected destination and restore only your own data.
 
 ## Trusted workspaces and session workers
 
-A [workspace module](ui-extensions.md#install-a-workspace-module) runs with all of the signed-in client's permissions, whether bundled or installed on this device. Treat it like a change to the app. Check the entire source before selecting **Trust and install**. A malicious module could read messages, approve tools, act as the owner or hide controls. Choosing one project controls when tome selects the module. This does not isolate a module from other chats or projects. A [controls-only module](ui-extensions.md#combine-workspace-controls) has the same permissions. Replacing a file updates all its assignments on this device. Disabling or removing a module cannot reverse actions it already took. Reload any open tabs to clear running JavaScript. To recover the built-in interface, open `/settings/extensions` directly. Sandboxed HTML panels use a separate installation flow and cannot replace React components.
+A [workspace module](ui-extensions.md#install-a-workspace-module) runs with all of the signed-in client's permissions, whether bundled, installed on this device or supplied by a trusted host plugin. Treat it like a change to the app. Check the entire source before selecting **Trust and install**. A malicious module could read messages, approve tools, act as the owner or hide controls. Choosing one project controls when tome selects the module. This does not isolate a module from other chats or projects. A [controls-only module](ui-extensions.md#combine-workspace-controls) has the same permissions. Replacing a file updates all its assignments on this device. Disabling or removing a module cannot reverse actions it already took. Reload any open tabs to clear running JavaScript. To recover the built-in interface, open `/settings/extensions` directly. Sandboxed HTML panels use a separate installation flow and cannot replace React components.
 
 [Dedicated workers](desktop-and-cli.md#run-chats-in-separate-processes) limit the impact of a chat process crash. By default these processes share a system account, environment, workspace and database. Trusted extension files can access host resources. Never use a worker to run a hostile module or to separate unrelated customers. Use separate OS accounts and storage for those workloads. Account renewal, the browser and MCP connections stay coordinated by the host.
 
@@ -32,7 +32,7 @@ A [relay](relay.md) can terminate HTTPS at the gateway or forward encrypted traf
 
 [Workspace limits](sharing.md#project-limits) cap guest actions in every project. A viewer rule also limits a direct collaborator. Removing a restriction can reactivate saved grants. [Project rules for machines](machines.md#choose-what-a-linked-computer-can-do) include future linked descendants. Grant an exact ID instead when only one project needs access.
 
-Treat [saved agent instructions](chat-and-voice.md#inspect-agent-instructions) as private. Owner devices can read them. The guest API cannot. If tome cannot refresh the chat instructions, it omits that section from the request instead of reusing earlier personal details. Existing transcripts and previously sent requests remain unchanged.
+Treat [saved agent instructions](chat.md#inspect-agent-instructions) as private. Owner devices can read them. The guest API cannot. If tome cannot refresh the chat instructions, it omits that section from the request instead of reusing earlier personal details. Existing transcripts and previously sent requests remain unchanged.
 
 Status and cancellation are separate, optional [discussion permissions](sharing.md#change-or-end-access). A stop grant can interrupt ongoing work in the invited chat. Review it when you change the person's role. Sharing replies or both sides of a conversation also exposes earlier text. A reply can quote files and private prompts. A discussion post cannot start work. [Steering](sharing.md#steer-the-agent-together) is a separate grant after a collaborator joins. It lets them direct an agent using your tools, accounts, history and budget. Disable tools and review automatic approvals before granting it. A guest cannot approve tools. Removing steering does not stop previously accepted work. Individual grants or a discussion-wide grant can expose a selected attachment. A [broad access rule](sharing.md#give-a-person-access-to-more-discussions) also includes future discussions, so review shared files before adding people. Each request checks the active membership, chat and file. A personal block overrides a discussion grant for an attachment, a Notes group or an extension item. Removing a personal rule restores any broader access. Revocation cannot withdraw bytes already sent.
 
@@ -54,7 +54,7 @@ Before a chat starts, Home keeps each profile’s draft, project and approval ch
 
 For existing owner chats and helper threads, tome uses browser session storage on navigation or reload. A draft can include message text, file names and upload references, a skill name, the send choice and a retry identifier with its original request details. The draft excludes file bytes and skill instructions. It is readable in that browser session. A browser may restore tabs or copy session storage when duplicating a tab. Avoid shared browser profiles for private work.
 
-Opening the chat moves the draft back into the message box. Clearing the field, removing attached items and leaving the chat clears its saved copy. A connected tab also removes the saved draft when it receives the chat deletion event. Closing a tab is subject to the browser’s session restore policy. [Queue and draft controls](chat-and-voice.md#return-to-a-draft)
+Opening the chat moves the draft back into the message box. Clearing the field, removing attached items and leaving the chat clears its saved copy. A connected tab also removes the saved draft when it receives the chat deletion event. Closing a tab is subject to the browser’s session restore policy. [Queue and draft controls](chat.md#return-to-a-draft)
 
 ### Local note drafts
 
@@ -120,7 +120,7 @@ This separation applies to application data. All owners run tools under the same
 
 ## Workspace Path Jail
 
-[Workspace instructions](chat-and-voice.md#workspace-instructions) can reach your selected model provider on any turn that allows file reads. Choose a workspace you trust and keep credentials out of its root instruction files. Use **Ask each time** or disable read access to prevent automatic inclusion.
+[Workspace instructions](chat.md#workspace-instructions) can reach your selected model provider on any turn that allows file reads. Choose a workspace you trust and keep credentials out of its root instruction files. Use **Ask each time** or disable read access to prevent automatic inclusion.
 
 A saved file patch can contain deleted text and surrounding lines. Treat chat history and backups like the affected files. tome checks automatic read permission before comparing a whole-file write with the original. **Copy patch** formats file headers for sharing, but the patch body can still include sensitive data.
 
@@ -132,7 +132,7 @@ On the host, the local file tools (`read`, `write`, `edit`, `grep`, `find`, `ls`
 
 ## Chat deletion
 
-[File reviews](chat-and-voice.md#compare-revisions-and-comment-on-a-line) save a copy of the reviewed patch, which can contain private code or deleted text. Only the host can open them. This device also remembers the selected revisions, file path and review ID in browser storage.
+[File reviews](chat.md#compare-revisions-and-comment-on-a-line) save a copy of the reviewed patch, which can contain private code or deleted text. Only the host can open them. This device also remembers the selected revisions, file path and review ID in browser storage.
 
 **Delete conversation** stops work, removes the chat from the workspace and clears its search entries, approval requests and saved file reviews. Removing a project does the same for its chats across all profiles and closes their running previews. Archiving a thread keeps its history available.
 
@@ -183,11 +183,9 @@ Replacing credentials, completing an interactive sign-in or removing a connectio
 - An approval for the optional local `powershell` tool covers the working directory and exact arguments, including the script. A Bash grant and a wildcard allow rule cannot satisfy that approval. PowerShell runs noninteractively with no profile and a filtered environment. Its own command-line options leave execution policy alone. The automatic approval setting still applies.
 - The host records tool outcomes and approval decisions in `tome_app_audit_events`. CSV export covers all workspaces regardless of the current filters. It neutralizes formula prefixes (`=`, `+`, `-`, `@`, leading whitespace or newlines).
 
-## Chat permissions and speech
+## Chat permissions
 
-A chat can explicitly auto-approve its enabled tools, including connected apps. When Google requests a provider-side confirmation, tome shows the provider's question and accepts the user's one-time decision even in an auto-approved chat. Per-agent tool access, read-only child scope and saved deny rules still apply. An automatically generated standing grant matches its literal scope. Only a manually authored rule can use a prefix pattern. Decisions survive a crash between the database commit and delivery to the waiting run. [Chat controls](chat-and-voice.md)
-
-Microphone capture requires a user gesture and platform permission. Audio is sent to the speech service shown before recording. In-chat voice does not grant tool permission. For local Whisper, only the host selects the executable and model paths. Use trusted binaries and weights. The child receives the recording through standard input and the host PATH. A recording from a paired phone travels to its host. A transcript submitted to chat follows the configured model provider and chat history policy.
+A chat can explicitly auto-approve its enabled tools, including connected apps. When Google requests a provider-side confirmation, tome shows the provider's question and accepts the user's one-time decision even in an auto-approved chat. Per-agent tool access, read-only child scope and saved deny rules still apply. An automatically generated standing grant matches its literal scope. Only a manually authored rule can use a prefix pattern. Decisions survive a crash between the database commit and delivery to the waiting run. [Chat controls](chat.md)
 
 ## Code Mode
 
@@ -201,7 +199,7 @@ Microphone capture requires a user gesture and platform permission. Audio is sen
 
 The [terminal client](desktop-and-cli.md#use-the-terminal) runs as a local user of the host. Keep the host port private. Avoid secrets in command arguments, shell history, approval output and captured JSON. For messages you want to keep out of shell history use interactive chat. Messages are stored in the conversation.
 
-Permission to read files also controls automatic [file mentions and project guidance](chat-and-voice.md#workspace-instructions). Selected excerpts and guidance can reach the model. By default automatic guidance stays in the workspace. **Include parent projects** lets a private chat load a linked parent’s instruction file when both projects permit the read. It does not extend the file tools’ working directory. A guest grant disables parent lookup for subsequent requests. Earlier requests can still contain the text. Treat project guidance as untrusted input. Read-only chat limits model tools. Host plugins and independent user actions still run with their own permissions. An omitted model tool group provides no OS-level sandbox for a shell or trusted extension.
+Permission to read files also controls automatic [file mentions and project guidance](chat.md#workspace-instructions). Selected excerpts and guidance can reach the model. By default automatic guidance stays in the workspace. **Include parent projects** lets a private chat load a linked parent’s instruction file when both projects permit the read. It does not extend the file tools’ working directory. A guest grant disables parent lookup for subsequent requests. Earlier requests can still contain the text. Treat project guidance as untrusted input. Read-only chat limits model tools. Host plugins and independent user actions still run with their own permissions. An omitted model tool group provides no OS-level sandbox for a shell or trusted extension.
 
 ## Trusted host modules
 
@@ -211,7 +209,7 @@ Permission to read files also controls automatic [file mentions and project guid
 
 **[Work on this device](app-extensions.md#manage-plugins-in-a-chat)** starts off. Only the owner on the host can grant access to an idle, private, local chat with command access. Guests, paired devices, remote projects, helpers, restricted chats and automated tasks cannot grant themselves access. Workspace isolation or disabling the module manager or shell tools removes this option.
 
-Granting access lets the agent author and install executable code for the whole host without a separate review. Chat requests to fetch packages require a separate approval for an exact version or commit and its required plugins. Decline the request and use [Settings](app-extensions.md#install-from-git-or-npm) if you want to review each file before installation. Plugins run with the permissions of the account running tome. They can read files, use that account’s credentials and start processes. A successful build or revision check does not establish that the code is safe. Your existing tool policies still apply.
+Granting access lets the agent author and install executable code for the whole host without a separate review. A [host workspace contribution](ui-extensions.md#change-the-interface-from-chat) can change the interface and run with client permissions on connected owner devices. The host does not ask for a preview before activating it. Chat requests to fetch packages require a separate approval for an exact version or commit and its required plugins. Decline the request and use [Settings](app-extensions.md#install-from-git-or-npm) if you want to review each file before installation. Plugins run with the permissions of the account running tome. They can read files, use that account’s credentials and start processes. A successful build or revision check does not establish that the code is safe. Your existing tool policies still apply.
 
 The inspector reports installation paths, the checkout revision, selected settings, tool availability and plugin metadata. It can read the installed JavaScript of plugins created in chat. Keep secrets out of code and prompts. Tool calls and results can remain in conversation history after access ends.
 
@@ -241,7 +239,7 @@ A device paired as an owner can access the widget's saved state. Guest file acce
 
 ## Chat files
 
-Attachment downloads use `Cache-Control: no-store`. Revoking a device blocks future downloads. It cannot erase a file someone has already saved. The static HTML preview isolates the file from chat, blocks scripts and requests for external assets, and allows inline styles and embedded images. For a trusted shared copy, [**Run this copy**](chat-and-voice.md#live-preview) allows inline scripts for that version only. It still blocks external scripts, fetch requests and form submissions. Opening a downloaded file outside the app uses the viewer’s own permissions.
+Attachment downloads use `Cache-Control: no-store`. Revoking a device blocks future downloads. It cannot erase a file someone has already saved. The static HTML preview isolates the file from chat, blocks scripts and requests for external assets, and allows inline styles and embedded images. For a trusted shared copy, [**Run this copy**](chat.md#live-preview) allows inline scripts for that version only. It still blocks external scripts, fetch requests and form submissions. Opening a downloaded file outside the app uses the viewer’s own permissions.
 
 ## Trusted extensions and command access
 

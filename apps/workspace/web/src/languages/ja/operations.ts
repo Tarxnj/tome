@@ -115,8 +115,6 @@ export default {
 	"Loading agent…": "エージェントを読み込み中…",
 	"Loading conversation…": "会話を読み込み中…",
 	"manage a helper": "ヘルパーを管理",
-	"Microphone audio goes to {service}. tome keeps the transcript in this chat when you send it.":
-		"マイクの音声は {service} に送信されます。送信した文字起こしはこのチャットに保存されます。",
 	"New chat in {name}": "{name} で新しいチャット",
 	"New chat with {name}": "{name} と新しいチャット",
 	'No models match "{query}"': "「{query}」に一致するモデルはありません",

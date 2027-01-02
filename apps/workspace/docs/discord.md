@@ -21,7 +21,7 @@ Test in a private channel with a short mention such as “@Lumen Can you suggest
 
 Everyone who can read the Discord channel can see replies. The allowlist controls who can ask. Discord channel permissions control who can read. A permitted message goes to the selected model with up to six previously delivered exchanges for the same sender, conversation location, provider and model. A thread has its own history. Switching models does not pass old exchanges to the new model.
 
-The agent runs without workspace tools, personal memory, private chats or project files. It receives text, with no file uploads or attachments. It sends one text reply of up to 2,000 characters and suppresses pings and link embeds. The host retains encrypted question and answer text for the newest 100 eligible events per linked channel, including threads. IDs, timestamps, routing settings and delivery states are stored locally with the database.
+The agent runs without workspace tools, private chats or project files. It receives text, with no file uploads or attachments. It sends one text reply of up to 2,000 characters and suppresses pings and link embeds. The host retains encrypted question and answer text for the newest 100 eligible events per linked channel, including threads. IDs, timestamps, routing settings and delivery states are stored locally with the database.
 
 ## Manage access and delivery
 

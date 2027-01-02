@@ -21,7 +21,7 @@ describe("Work on this device", () => {
 	const { start, stop, currentCapabilities, directory } = useChatHost();
 
 	it("only exposes the running install and live controls to the granted private chat", async () => {
-		const host = await start({ disabledApps: ["voice"], backgroundHost: "service" });
+		const host = await start({ disabledApps: ["notes"], backgroundHost: "service" });
 		const { live, call } = host;
 		await live.db.updateAgent(agentId, { instructions: "do-not-print-in-status", toolPolicy: "auto_approve" });
 		const chat = await live.runtime.createChannel({ agentId });
@@ -34,6 +34,8 @@ describe("Work on this device", () => {
 		const active = await currentCapabilities(host, chat.id);
 		expect(active.tools).toEqual(expect.arrayContaining(["inspect_tome", "manage_plugin"]));
 		expect(active.prompt).toContain("manage_plugin");
+		expect(active.prompt).toContain("Apply the requested change directly");
+		expect(active.prompt).toContain("workspace for live React controls");
 		expect(active.prompt).toContain("Work on this device is on");
 		expect((await currentCapabilities(host, other.id)).tools).not.toContain("manage_plugin");
 		const managed = vi.spyOn(installation, "installedAt").mockReturnValue(true);
@@ -43,6 +45,8 @@ describe("Work on this device", () => {
 		expect(report.text).not.toContain(live.token);
 		expect(report.text).not.toContain("do-not-print-in-status");
 		const info = JSON.parse(report.text);
+		expect(info.projectId).toBeNull();
+		expect(info.workspaces).toEqual([]);
 		expect(info.installation.kind).toBe("managed");
 		expect(existsSync(join(info.installation.appRoot, "package.json"))).toBe(true);
 		expect(existsSync(join(info.installation.sourceRoot, "apps/workspace/src/app-paths.ts"))).toBe(true);
@@ -60,9 +64,9 @@ describe("Work on this device", () => {
 		}
 		expect(info.settings.backgroundHost).toBe("service");
 		expect(info.settings.model).toBe("studio");
-		expect(info.settings.disabledServices).toContain("voice");
+		expect(info.settings.disabledServices).toContain("notes");
 		expect(info.services).toContainEqual(expect.objectContaining({ name: "modules" }));
-		expect(info.builtins).not.toContainEqual(expect.objectContaining({ name: "voice" }));
+		expect(info.builtins).not.toContainEqual(expect.objectContaining({ name: "notes" }));
 		expect(info.tools).toContain("inspect_tome");
 		expect((await call(url, post({ action: "revoke" }))).ok).toBe(true);
 		expect((await currentCapabilities(host, chat.id)).tools).not.toContain("manage_plugin");
@@ -405,12 +409,17 @@ describe("Work on this device", () => {
 		const chat = await live.runtime.createChannel({ agentId, approvalMode: "auto_approve" });
 		const url = endpoint(chat.id);
 		const marker = join(directory(), "loaded");
-		const source = (version: string, fail = false) => `
+		const source = (
+			version: string,
+			fail = false,
+			workspace = `export default () => ({Home: () => "${version}"})`,
+		) => `
 		    import {writeFileSync} from "node:fs";
 		    const version:string = ${JSON.stringify(version)};
 		    writeFileSync(${JSON.stringify(marker)},version);
 		    export default {
 		      name:"daily",apiVersion:1,version,
+		      agent:{name:"daily",workspace:{apiVersion:1,source:${JSON.stringify(workspace)}}},
 		      start(){ ${fail ? 'throw new Error("bad start");' : ""}
 		        return {handle({res}) {res.end(version);return true;}};
 		      }
@@ -432,6 +441,10 @@ describe("Work on this device", () => {
 			);
 		};
 		const route = "/api/extensions/daily";
+		const views = async () => (await (await call("/api/extension-views")).json()).workspaces;
+		const version = (n: number) => [
+			{ name: "daily", apiVersion: 1, source: `export default () => ({Home: () => "${n}"})` },
+		];
 		await call(url, grant);
 		expect(await manage({ plugin: "daily", action: "validate", source: source("1") })).toMatchObject({
 			state: "validated",
@@ -442,16 +455,27 @@ describe("Work on this device", () => {
 		await settle(proposal);
 		expect(existsSync(marker)).toBe(true);
 		expect(await (await call(route)).text()).toBe("1");
+		expect(await views()).toEqual(version(1));
 		const [item] = await (await call("/api/host-modules")).json();
 		expect(item).toMatchObject({ enabled: true, version: "1" });
 		const plugin = item.id;
 		const report = JSON.parse((await toolTurn(host, chat.id, "inspect_tome", {})).text);
 		expect(report.extensions).toContain("daily");
+		expect(report.workspaces).toEqual([{ name: "daily", apiVersion: 1 }]);
 		expect(report.modules[0].revision).toBe(proposal.revision);
 		const second = await manage({ plugin, action: "update", source: source("2") });
 		await settle(second);
 		expect(await (await call(route)).text()).toBe("2");
+		expect(await views()).toEqual(version(2));
 		await settle(await manage({ plugin, action: "update", source: source("3", true) }), "failed");
+		for (const invalid of [
+			"export default (",
+			"export const label = 1",
+			"import './missing.js'; export default () => ({})",
+		]) {
+			await settle(await manage({ plugin, action: "update", source: source("4", false, invalid) }), "failed");
+			expect(await views()).toEqual(version(2));
+		}
 		expect(await (await call(route)).text()).toBe("2");
 		const read = await toolTurn(host, chat.id, "inspect_tome", { plugin });
 		expect(read.isError, read.text).toBe(false);
@@ -460,9 +484,11 @@ describe("Work on this device", () => {
 		expect(installed.revision).toBe(second.revision);
 		await manage({ plugin, action: "rollback" });
 		await vi.waitFor(async () => expect(await (await call(route)).text()).toBe("1"), { timeout: 4000 });
+		expect(await views()).toEqual(version(1));
 		await stop();
 		const reopened = await start();
 		expect(await (await reopened.call(route)).text()).toBe("1");
+		expect((await (await reopened.call("/api/extension-views")).json()).workspaces).toEqual(version(1));
 		expect((await (await reopened.call(url)).json()).granted).toBe(true);
 		for (const action of ["disable", "enable", "remove"]) {
 			const result = await toolTurn(reopened, chat.id, "manage_plugin", { plugin, action });
@@ -473,6 +499,9 @@ describe("Work on this device", () => {
 				{ timeout: 4000 },
 			);
 			expect((await reopened.call(route)).status).toBe(action === "enable" ? 200 : 404);
+			expect((await (await reopened.call("/api/extension-views")).json()).workspaces).toEqual(
+				action === "enable" ? version(1) : undefined,
+			);
 		}
 		const [removed] = await (await reopened.call("/api/host-modules")).json();
 		expect(removed).toMatchObject({ installed: false, enabled: false });
@@ -634,16 +663,19 @@ describe("Work on this device", () => {
 	});
 
 	it("requires both the profile and project to allow commands and removes the grant with its chat", async () => {
+		const host = await start();
 		const {
 			live: { db, runtime },
 			call,
-		} = await start();
+		} = host;
 		const writer = await db.createProject({ name: "Writer", projectMachine: "", enabledTools: ["read", "bash"] });
 		const reader = await db.createProfile({ name: "Reader", enabledTools: ["read"] });
 		const restricted = await runtime.createChannel({ agentId: writer.id, profileId: reader.id });
 		const local = await runtime.createChannel({ agentId: writer.id, profileId: agentId });
 		expect((await call(endpoint(restricted.id), grant)).status).toBe(403);
 		expect((await call(endpoint(local.id), grant)).status).toBe(200);
+		const info = await toolTurn(host, local.id, "inspect_tome", {});
+		expect(JSON.parse(info.text).projectId).toBe(writer.id);
 		await db.updateAgent(writer.id, { enabledTools: ["read"] });
 		expect((await (await call(endpoint(local.id))).json()).granted).toBe(false);
 		await db.updateAgent(writer.id, { enabledTools: ["read", "bash"] });

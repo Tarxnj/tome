@@ -57,9 +57,7 @@ export default {
 	"1 token": "1 トークン",
 	"Add a resource or prompt from an app": "アプリからリソースまたはプロンプトを追加",
 	"Add to draft": "下書きに追加",
-	"Agent activity": "エージェントの動作",
 	"Agent instructions": "エージェントへの指示",
-	"All active agents,": "すべての稼働中のエージェント、",
 	"All saved chats on this host": "このホストに保存したすべてのチャット",
 	"All subagent threads": "すべてのサブエージェントのスレッド",
 	App: "アプリ",
@@ -130,7 +128,6 @@ export default {
 	"Each share is estimated from the size of the content. Providers report totals only.":
 		"各項目の割合は内容のサイズから推定しています。プロバイダーが返すのは合計のみです。",
 	"Edit and fork": "編集して分岐",
-	"Edit saved preferences": "保存済みの設定を編集",
 	"Edited message": "編集済みメッセージ",
 	"Enabled tools (": "有効なツール (",
 	"End of conversation": "チャットの末尾",

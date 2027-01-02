@@ -1,14 +1,14 @@
 {
 	"schemaVersion": 1,
 	"packages": 17,
-	"entrypoints": 316,
-	"moduleEntrypoints": 309,
+	"entrypoints": 314,
+	"moduleEntrypoints": 307,
 	"metadataEntrypoints": 7,
-	"exportBindings": 3607,
-	"runtimeBindings": 1718,
-	"typeBindings": 2061,
-	"declarations": 2839,
-	"memberSignatures": 3093,
+	"exportBindings": 3602,
+	"runtimeBindings": 1715,
+	"typeBindings": 2059,
+	"declarations": 2834,
+	"memberSignatures": 3088,
 	"entrypointInventory": [
 		{
 			"entrypoint": "@tome/telemetry",
@@ -2585,16 +2585,6 @@
 			"metadata": false,
 			"exports": [
 				"typesafeSystemOneApi"
-			]
-		},
-		{
-			"entrypoint": "@tome/ai/audio",
-			"reference": "ai/audio.md",
-			"source": "packages/ai/src/audio.ts",
-			"metadata": false,
-			"exports": [
-				"AudioTranscriber",
-				"createHttpTranscriber"
 			]
 		},
 		{
@@ -5754,17 +5744,6 @@
 				"BrowserSqliteOptions",
 				"openIndexedDbSqlite",
 				"openOpfsSqlite"
-			]
-		},
-		{
-			"entrypoint": "@tome/browser/voice",
-			"reference": "browser/voice.md",
-			"source": "packages/browser/src/voice.ts",
-			"metadata": false,
-			"exports": [
-				"VoiceCall",
-				"hasBrowserRecognition",
-				"openVoiceCall"
 			]
 		},
 		{
@@ -18514,22 +18493,6 @@
 			"type": false,
 			"declaration": "packages/ai/src/api/typesafe/system-one.lazy.ts#typesafeSystemOneApi",
 			"reference": "declarations/ai/api/typesafe/system-one.lazy.md#symbol-typesafesystemoneapi"
-		},
-		{
-			"entrypoint": "@tome/ai/audio",
-			"name": "AudioTranscriber",
-			"runtime": false,
-			"type": true,
-			"declaration": "packages/ai/src/audio.ts#AudioTranscriber",
-			"reference": "declarations/ai/audio.md#symbol-audiotranscriber"
-		},
-		{
-			"entrypoint": "@tome/ai/audio",
-			"name": "createHttpTranscriber",
-			"runtime": true,
-			"type": false,
-			"declaration": "packages/ai/src/audio.ts#createHttpTranscriber",
-			"reference": "declarations/ai/audio.md#symbol-createhttptranscriber"
 		},
 		{
 			"entrypoint": "@tome/ai/bedrock-provider",
@@ -32882,30 +32845,6 @@
 			"type": false,
 			"declaration": "packages/browser/src/opfs.ts#openOpfsSqlite",
 			"reference": "declarations/browser/opfs.md#symbol-openopfssqlite"
-		},
-		{
-			"entrypoint": "@tome/browser/voice",
-			"name": "VoiceCall",
-			"runtime": false,
-			"type": true,
-			"declaration": "packages/browser/src/voice.ts#VoiceCall",
-			"reference": "declarations/browser/voice.md#symbol-voicecall"
-		},
-		{
-			"entrypoint": "@tome/browser/voice",
-			"name": "hasBrowserRecognition",
-			"runtime": true,
-			"type": false,
-			"declaration": "packages/browser/src/voice.ts#hasBrowserRecognition",
-			"reference": "declarations/browser/voice.md#symbol-hasbrowserrecognition"
-		},
-		{
-			"entrypoint": "@tome/browser/voice",
-			"name": "openVoiceCall",
-			"runtime": true,
-			"type": false,
-			"declaration": "packages/browser/src/voice.ts#openVoiceCall",
-			"reference": "declarations/browser/voice.md#symbol-openvoicecall"
 		},
 		{
 			"entrypoint": "@tome/mcp",
@@ -53433,22 +53372,6 @@
 			"signatureSha256": "56e972a3949d56b3b331f52e582a5bef8b1787a74538d30ddd3db6767270b929"
 		},
 		{
-			"key": "packages/ai/src/audio.ts#AudioTranscriber",
-			"name": "AudioTranscriber",
-			"kind": "type",
-			"reference": "declarations/ai/audio.md#symbol-audiotranscriber",
-			"members": [],
-			"signatureSha256": "f3505c826ea91004f1825b4f22c0b53c604154686d1dbe20603a1d51fd2636a2"
-		},
-		{
-			"key": "packages/ai/src/audio.ts#createHttpTranscriber",
-			"name": "createHttpTranscriber",
-			"kind": "function",
-			"reference": "declarations/ai/audio.md#symbol-createhttptranscriber",
-			"members": [],
-			"signatureSha256": "2bc8d5ee18068a17f5ff7e5449d66e225353abf2e91ce91df1d95dcab1252bf6"
-		},
-		{
 			"key": "packages/ai/src/bedrock-provider.ts#bedrockProviderModule",
 			"name": "bedrockProviderModule",
 			"kind": "value",
@@ -64485,51 +64408,6 @@
 			"reference": "declarations/browser/opfs.md#symbol-openopfssqlite",
 			"members": [],
 			"signatureSha256": "5a605c1bab68701c5c67bdec4a1c736da31740b8c8415aa9b0572fd46e6fac77"
-		},
-		{
-			"key": "packages/browser/src/voice.ts#VoiceCall",
-			"name": "VoiceCall",
-			"kind": "interface",
-			"reference": "declarations/browser/voice.md#symbol-voicecall",
-			"members": [
-				{
-					"name": "setMuted",
-					"kind": "MethodSignature"
-				},
-				{
-					"name": "finishUtterance",
-					"kind": "MethodSignature"
-				},
-				{
-					"name": "speak",
-					"kind": "MethodSignature"
-				},
-				{
-					"name": "interrupt",
-					"kind": "MethodSignature"
-				},
-				{
-					"name": "close",
-					"kind": "MethodSignature"
-				}
-			],
-			"signatureSha256": "3ee7cf4ffe0c4b59615bac3c37fe0c048fcdf432ddca378a2cee235596b84cb2"
-		},
-		{
-			"key": "packages/browser/src/voice.ts#hasBrowserRecognition",
-			"name": "hasBrowserRecognition",
-			"kind": "function",
-			"reference": "declarations/browser/voice.md#symbol-hasbrowserrecognition",
-			"members": [],
-			"signatureSha256": "4285e49627b5d82e76efae4f3ce84a03619f891d869ad3a3be1e67d5b218c2ef"
-		},
-		{
-			"key": "packages/browser/src/voice.ts#openVoiceCall",
-			"name": "openVoiceCall",
-			"kind": "function",
-			"reference": "declarations/browser/voice.md#symbol-openvoicecall",
-			"members": [],
-			"signatureSha256": "f55b521e820fd486cb57a2692e443fa49b115faaca532f05240d5d82dad1f895"
 		},
 		{
 			"key": "packages/mcp/src/mcp-extension.ts#CreateMcpExtensionOptions",

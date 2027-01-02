@@ -48,10 +48,17 @@ export async function checkMessageQueue(browser) {
 				fauxAssistantMessage("The revised list is ready."),
 			]);
 			await page.setViewportSize({ width: helper ? 390 : 1280, height: 820 });
-			const helpers = page.getByRole("group", { name: "Agent activity" });
+			const helpers = page.getByRole("button", { name: /^Subagents \d+$/ });
+			const pendingCount = (count) => helpers.getByText(`${count} pending`, { exact: true });
+			const openHelper = async () => {
+				await helpers.click();
+				const panel = page.getByRole("region", { name: "Subagent threads" });
+				await panel.getByText("Researcher", { exact: true }).waitFor();
+				await panel.getByRole("button", { name: "Open thread" }).click();
+			};
 			const back = page.getByRole("button", { name: "Back to parent conversation" });
 			if (helper) {
-				await helpers.getByRole("button", { name: /Researcher/ }).click();
+				await openHelper();
 				await back.waitFor();
 			} else await fixture.open(page, `/channel/${chat.id}`);
 			const field = page.getByLabel("Message", { exact: true });
@@ -272,7 +279,7 @@ export async function checkMessageQueue(browser) {
 						});
 						await uploading;
 						await back.click();
-						await helpers.getByRole("button", { name: /Researcher/ }).click();
+						await openHelper();
 						await back.waitFor();
 						assert.ok(
 							await page.getByRole("button", { name: "Attach files", exact: true }).isDisabled(),
@@ -285,7 +292,6 @@ export async function checkMessageQueue(browser) {
 					const pending = Promise.withResolvers();
 					await failSend({ accepted: false, delay: pending.promise });
 					const failed = page.waitForResponse(path);
-					const reopen = helpers.getByRole("button", { name: /Researcher.*2 pending/ });
 					try {
 						await attach(page, "plan.txt");
 						const posted = page.waitForRequest(path);
@@ -294,13 +300,13 @@ export async function checkMessageQueue(browser) {
 						await field.fill("Add the map.");
 						await attach(page, "map.txt");
 						await back.click();
-						await reopen.waitFor();
+						await pendingCount(2).waitFor();
 					} finally {
 						pending.resolve();
 					}
 					await (await failed).finished();
 					assert.equal(await field.inputValue(), "", "Keep the failed message out of the parent.");
-					await reopen.click();
+					await openHelper();
 					await back.waitFor();
 					assert.equal(await field.inputValue(), "Check this plan.\n\nAdd the map.");
 					await page.getByRole("button", { name: "Remove plan.txt" }).click();
@@ -323,8 +329,8 @@ export async function checkMessageQueue(browser) {
 						await send(sent);
 						await waiting.getByText(sent, { exact: true }).waitFor();
 						await back.click();
-						const row = helpers.getByRole("button", { name: /Researcher.*3 pending/ });
-						await row.click();
+						await pendingCount(3).waitFor();
+						await openHelper();
 						await back.waitFor();
 						await waiting.getByText(sent, { exact: true }).click();
 						assert.equal(await field.inputValue(), "", "A confirmed submission is not a new draft.");
@@ -353,21 +359,21 @@ export async function checkMessageQueue(browser) {
 						await waiting.getByRole("button", { name: "Edit", exact: true }).click();
 						await requested;
 						await back.click();
-						await helpers.getByRole("button", { name: /Researcher.*3 pending/ }).waitFor();
+						await pendingCount(3).waitFor();
 					} finally {
 						releaseEdit.resolve();
 					}
 					assert.ok((await handled).ok());
-					await helpers.getByRole("button", { name: /Researcher.*2 pending/ }).click();
+					await openHelper();
 					await back.waitFor();
 					assert.equal(await field.inputValue(), delayed, "A late edit returns to the helper that sent it.");
 					// Switching in the same window must not leave the parent on its cached, empty queue.
 					const draft = "Review the last change before publishing.";
 					await field.fill(draft);
 					await back.click();
-					await helpers.getByRole("button", { name: /Researcher.*2 pending/ }).waitFor();
+					await pendingCount(2).waitFor();
 					assert.equal(await field.inputValue(), "", "The parent never receives a helper draft.");
-					await helpers.getByRole("button", { name: /Researcher.*2 pending/ }).click();
+					await openHelper();
 					await back.waitFor();
 					await waiting.getByText(update, { exact: true }).waitFor();
 					assert.equal(await field.inputValue(), draft, "Restore a helper draft when its conversation reopens.");
@@ -376,8 +382,8 @@ export async function checkMessageQueue(browser) {
 					assert.equal(await field.inputValue(), draft, "Keep this tab's draft on refresh.");
 					await field.fill("");
 					await observer
-						.getByRole("group", { name: "Agent activity" })
-						.getByRole("button", { name: /Researcher.*2 pending.*Working/ })
+						.getByRole("button", { name: /^Subagents \d+$/ })
+						.getByText("2 pending", { exact: true })
 						.waitFor();
 				}
 				await visitPage(page);

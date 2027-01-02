@@ -40,27 +40,7 @@ const cleanup = () => (closing ??= closeTest());
 process.once("SIGINT", () => void cleanup().finally(() => process.exit(130)));
 process.once("SIGTERM", () => void cleanup().finally(() => process.exit(143)));
 try {
-	// A tone followed by silence exercises actual microphone capture and utterance detection.
-	const rate = 16000;
-	const audio = Buffer.alloc(44 + rate * 6);
-	audio.write("RIFF");
-	audio.writeUInt32LE(audio.length - 8, 4);
-	audio.write("WAVEfmt ", 8);
-	audio.writeUInt32LE(16, 16);
-	audio.writeUInt16LE(1, 20);
-	audio.writeUInt16LE(1, 22);
-	audio.writeUInt32LE(rate, 24);
-	audio.writeUInt32LE(rate * 2, 28);
-	audio.writeUInt16LE(2, 32);
-	audio.writeUInt16LE(16, 34);
-	audio.write("data", 36);
-	audio.writeUInt32LE(audio.length - 44, 40);
-	for (let i = rate / 2; i < rate * 1.5; i++)
-		audio.writeInt16LE(Math.round(10000 * Math.sin((2 * Math.PI * 330 * i) / rate)), 44 + i * 2);
-	const wav = join(dir, "microphone.wav");
-	await writeFile(wav, audio);
 	await writeFile(join(dir, "appearance.css"), ":root { --workspace-accent: #265995; }");
-	let transcriptions = 0;
 	const offered = join(dir, "word-count.ts");
 	await copyFile(new URL("../../examples/word-count.mjs", import.meta.url), offered);
 	server = await createTomeServer({
@@ -69,15 +49,6 @@ try {
 		dataDir: dir,
 		useLock: false,
 		webDistDir,
-		voice: {
-			label: "Fixture speech",
-			async transcribe(sample) {
-				assert.equal(sample.type, "audio/wav");
-				assert.ok(sample.size > 10000);
-				transcriptions++;
-				return "Read my project label.";
-			},
-		},
 	});
 	const faux = fauxProvider({
 		provider: "browser-fixture",
@@ -94,21 +65,14 @@ try {
 	faux.setResponses([
 		fauxAssistantMessage([fauxToolCall("codemode", { code: "return 6 * 7" }, { id: "calculate" })]),
 		fauxAssistantMessage("The answer is 42."),
-		fauxAssistantMessage([fauxText("Your project label is Studio.")]),
 	]);
 	browser = await chromium.launch({
 		...chromiumOptions,
 		headless: true,
 		handleSIGINT: false,
 		handleSIGTERM: false,
-		args: [
-			"--use-fake-device-for-media-stream",
-			"--use-fake-ui-for-media-stream",
-			`--use-file-for-fake-audio-capture=${wav}%noloop`,
-			"--autoplay-policy=no-user-gesture-required",
-		],
 	});
-	const context = await browser.newContext({ permissions: ["microphone"], viewport: { width: 1360, height: 870 } });
+	const context = await browser.newContext({ viewport: { width: 1360, height: 870 } });
 	context.setDefaultTimeout(15000);
 	const page = await context.newPage();
 	const errors = [];
@@ -127,7 +91,7 @@ try {
 	await page.getByLabel("Message", { exact: true }).waitFor();
 	assert.equal(await page.locator('[data-intro="box"]').getByRole("button", { name: "tome", exact: true }).count(), 0);
 	assert.equal(await page.getByRole("button", { name: "Choose agent" }).count(), 0);
-	console.log("Checking live approvals, tools and voice");
+	console.log("Checking live approvals and tools");
 	// Deliver the first chat response after the live approval it predates.
 	const held = Promise.withResolvers();
 	const release = Promise.withResolvers();
@@ -224,39 +188,6 @@ try {
 	const updatedAgent = await server.db.getAgent("agent-tome");
 	assert.equal(updatedAgent.enabledTools.includes("edit"), !originallyEnabled);
 	assert.equal(updatedAgent.enabledTools.includes("codemode"), false);
-	await page.getByRole("button", { name: "Voice input" }).click();
-	await page.getByRole("button", { name: "Start voice call" }).click();
-	await page.getByText("Your project label is Studio.", { exact: true }).first().waitFor();
-	await page.getByRole("button", { name: "Mute", exact: true }).click();
-	await page.getByText("Microphone muted.").waitFor();
-	await page.getByRole("button", { name: "Unmute", exact: true }).click();
-	await page.getByRole("button", { name: "End call" }).click();
-	await visitPage(page);
-	await page.getByText("Read my project label.", { exact: true }).first().waitFor();
-	assert.equal(transcriptions, 1);
-	const voice = page.getByRole("button", { name: "Voice input", exact: true });
-	const dictate = page.getByRole("button", { name: "Dictate a draft" });
-	await voice.click();
-	await dictate.click();
-	await page.waitForFunction(() =>
-		document.querySelector('textarea[aria-label="Message"]')?.value.includes("Read my project label."),
-	);
-	assert.equal(transcriptions, 2);
-	await draftInput.fill("");
-	await page.evaluate(() => {
-		Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
-			configurable: true,
-			value: async () => {
-				throw new DOMException("Denied", "NotAllowedError");
-			},
-		});
-	});
-	await voice.click();
-	await dictate.click();
-	await page.getByText(/Allow microphone access/).waitFor();
-	await page.evaluate(() => Reflect.deleteProperty(navigator.mediaDevices, "getUserMedia"));
-	await page.keyboard.press("Escape");
-	assert.equal(await draftInput.inputValue(), "");
 
 	faux.setResponses([
 		fauxAssistantMessage([
@@ -364,7 +295,7 @@ try {
 	await checkRemoteTask(page, server, join(dir, "receiver"), chat.id);
 	await page.setViewportSize({ width: 390, height: 844 });
 	await go(`/channel/${chat.id}`);
-	await page.getByText("Your project label is Studio.", { exact: true }).first().waitFor();
+	await page.getByText("I counted three words.", { exact: true }).first().waitFor();
 	assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true);
 	const draft = page.locator('[data-slot="message-input"] textarea');
 	await draft.fill("Is this still the same chat?");
@@ -421,7 +352,7 @@ try {
 	assert.deepEqual(errors, []);
 	await collectPage(page);
 	console.log(
-		"Browser passed project creation, module updates, skills, host restart with an unsent draft, workspace options, resuming recent chats, default Code Mode, script approval, tool opt-out, chat approvals, thinking levels, microphone capture, saved voice turns, tool search, computer auto-open and dismissal, the shared tool dialog, an agent-authored tool, tool preparation, execution and live output, highlighted replies and files, tool-aware suggestions, and mobile layout.",
+		"Browser passed project creation, module updates, skills, host restart with an unsent draft, workspace options, resuming recent chats, default Code Mode, script approval, tool opt-out, chat approvals, thinking levels, tool search, computer auto-open and dismissal, the shared tool dialog, an agent-authored tool, tool preparation, execution and live output, highlighted replies and files, tool-aware suggestions, and mobile layout.",
 	);
 } finally {
 	await cleanup();

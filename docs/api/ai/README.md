@@ -77,7 +77,6 @@ Model providers, streaming, authentication, images, and classifiers.
 | `@tome/ai/api/tome/messages.lazy` | 1 | [Reference](api/tome/messages.lazy.md) |
 | `@tome/ai/api/typesafe/system-one` | 1 | [Reference](api/typesafe/system-one.md) |
 | `@tome/ai/api/typesafe/system-one.lazy` | 1 | [Reference](api/typesafe/system-one.lazy.md) |
-| `@tome/ai/audio` | 2 | [Reference](audio.md) |
 | `@tome/ai/bedrock-provider` | 1 | [Reference](bedrock-provider.md) |
 | `@tome/ai/compat` | 379 | [Reference](compat.md) |
 | `@tome/ai/lazy-bedrock-provider` | 1 | [Reference](lazy-bedrock-provider.md) |
@@ -232,11 +231,6 @@ The manifest defines the following export rules. Wildcard rules expand to the en
 		"source": "./src/public-types.ts",
 		"types": "./dist/public-types.d.ts",
 		"import": "./dist/public-types.js"
-	},
-	"./audio": {
-		"source": "./src/audio.ts",
-		"types": "./dist/audio.d.ts",
-		"import": "./dist/audio.js"
 	},
 	"./models": {
 		"source": "./src/model-registry.ts",

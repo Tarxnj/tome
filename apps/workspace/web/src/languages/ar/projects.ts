@@ -30,9 +30,6 @@ export default {
 	"Choose New project and select a folder on the host or a connected machine.":
 		"اختر «مشروع جديد» ثم حدّد مجلدًا على المضيف أو حاسوب متصل.",
 	"Choose project": "اختيار مشروع",
-	"Clear and save to forget these preferences for future requests. Existing chats and backups keep their history.":
-		"امسح النص واحفظه لنسيان هذه التفضيلات في الطلبات القادمة. تحتفظ المحادثات والنسخ الاحتياطية الحالية بسجلها.",
-	"Clear text": "مسح النص",
 	"Closing the desktop app stops this host. Turn this on to start at login.":
 		"يؤدي إغلاق تطبيق سطح المكتب إلى إيقاف المضيف. فعّل هذا الخيار لتشغيله عند تسجيل الدخول.",
 	"Color, title and summary": "اللون والعنوان والملخص",
@@ -40,7 +37,6 @@ export default {
 		"تعمل الأوامر بالحساب البعيد. تبقى أدوات الملفات والطرفيات المحلية معطّلة.",
 	Coral: "مرجاني",
 	"Could not create the project.": "تعذّر إنشاء المشروع.",
-	"Could not save memory.": "تعذّر حفظ الذاكرة.",
 	"Create profile": "إنشاء ملف شخصي",
 	"Create project": "إنشاء مشروع",
 	"Creating…": "جارٍ الإنشاء…",
@@ -81,7 +77,6 @@ export default {
 	"Leave this computer awake and online. The phone can disconnect while tome works.":
 		"أبقِ هذا الحاسوب نشطًا ومتصلًا بالإنترنت. يمكنك فصل الهاتف أثناء عمل tome.",
 	"Let this agent start subagents for parallel work.": "السماح لهذا الوكيل ببدء وكلاء فرعيين للعمل بالتوازي.",
-	"Loading memory…": "جارٍ تحميل الذاكرة…",
 	Machine: "الحاسوب",
 	"Manage installation": "إدارة التثبيت",
 	"Restart tome": "إعادة تشغيل tome",
@@ -99,9 +94,6 @@ export default {
 	"Permanently delete managed chats, credentials, files, local snapshots and desktop site data. External projects, saved folders and other browsers stay in place.":
 		"يحذف نهائيًا المحادثات وبيانات الاعتماد والملفات واللقطات المحلية المُدارة وبيانات الموقع في تطبيق سطح المكتب. تبقى المشاريع الخارجية والمجلدات المحفوظة والمتصفحات الأخرى كما هي.",
 	"Manage tools": "إدارة الأدوات",
-	Memory: "الذاكرة",
-	"Memory changed on another device. Copy your draft, then reopen Memory.":
-		"تغيّرت الذاكرة على جهاز آخر. انسخ مسودتك ثم أعد فتح الذاكرة.",
 	Mint: "نعناعي",
 	"Model and workspace": "النموذج ومساحة العمل",
 	Name: "الاسم",
@@ -137,18 +129,14 @@ export default {
 		"شغّل أدوات مساحة العمل تلقائيًا. قد تظل التطبيقات المتصلة تطلب الموافقة.",
 	"Running in the background. Starts at login and stays on when you close the window.":
 		"يعمل في الخلفية. يبدأ عند تسجيل الدخول ويستمر عند إغلاق النافذة.",
-	"Save memory": "حفظ الذاكرة",
-	"Save preferences for this agent’s personal chats. tome includes them in requests to your model. Leave out passwords and private keys.":
-		"احفظ تفضيلات المحادثات الشخصية لهذا الوكيل. يرسلها tome ضمن الطلبات إلى نموذجك. لا تدرج كلمات المرور أو المفاتيح الخاصة.",
-	"Saved preferences": "التفضيلات المحفوظة",
 	"Send a task to another project with its own tools and working folder.":
 		"أرسل مهمة إلى مشروع آخر له أدواته ومجلد عمله الخاص.",
 	"Set the instructions, model, files and tools for this agent.": "حدّد تعليمات هذا الوكيل ونموذجه وملفاته وأدواته.",
 	Slate: "رمادي أردوازي",
 	"Start background host": "تشغيل المضيف في الخلفية",
 	"Start with a folder": "البدء بمجلد",
-	"Start with separate chats, memory and instructions. Choose a model, color and tools next.":
-		"ابدأ بمحادثات وذاكرة وتعليمات مستقلة. ثم اختر النموذج واللون والأدوات.",
+	"Start with separate chats and instructions. Choose a model, color and tools next.":
+		"ابدأ بمحادثات وتعليمات مستقلة. ثم اختر النموذج واللون والأدوات.",
 	"Starting background host": "جارٍ تشغيل المضيف في الخلفية",
 	Status: "الحالة",
 	"Still offline. Close and reopen tome to reconnect.": "لا يزال الاتصال مقطوعًا. أغلق tome وأعد فتحه لإعادة الاتصال.",
@@ -195,7 +183,6 @@ export default {
 	Use: "استخدام",
 	"Use {name} instructions": "استخدام تعليمات {name}",
 	"Use {name} model": "استخدام نموذج {name}",
-	"Use Canadian spelling and show prices in CAD.": "استخدم التهجئة الكندية واعرض الأسعار بالدولار الكندي.",
 	"Use default folder": "استخدام المجلد الافتراضي",
 	"Use settings from": "استخدام الإعدادات من",
 	"Use workspace setting": "استخدام إعداد مساحة العمل",

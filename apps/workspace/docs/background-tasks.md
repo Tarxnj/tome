@@ -13,7 +13,7 @@ When you move a chat to another computer, queued tasks stay on the original host
 
 If the computer sleeps through three intervals, the host runs one catch-up task and schedules the next future interval from the original start. “Every 24 hours” is elapsed time. The local start hour can shift when daylight saving time changes. An earlier start time runs as soon as the chat is available. No model is called while waiting for a future task. Actual runs can incur provider charges.
 
-Use a dedicated chat with the fewest tools the task needs. Check its [approval policy](chat-and-voice.md#choose-who-approves-actions) before scheduling. A request for approval waits in the regular conversation while other chats continue. Dismissing the schedule dialog does not cancel work. Deleting a chat removes its inbox and pending deliveries. An external action that already reached another service cannot be recalled.
+Use a dedicated chat with the fewest tools the task needs. Check its [approval policy](chat.md#choose-who-approves-actions) before scheduling. A request for approval waits in the regular conversation while other chats continue. Dismissing the schedule dialog does not cancel work. Deleting a chat removes its inbox and pending deliveries. An external action that already reached another service cannot be recalled.
 
 ## Use the terminal
 

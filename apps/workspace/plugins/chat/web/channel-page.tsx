@@ -30,7 +30,6 @@ import { groupMessages, MessageQueue, SendingMessage } from "./message-queue";
 import { renderMessagePrompt } from "../message-prompt";
 import { editMentions } from "./mention-ranges";
 import type { MessagePayload } from "./opening-input";
-import { AgentBar } from "../../subagents/web/agent-bar";
 import { mergeLiveReply, unreadReplyAt } from "./live-reply";
 import { useReplySteps } from "./reply-steps";
 import { useReadReceipt } from "./use-read-receipt";
@@ -55,7 +54,7 @@ import { useConversationDraft } from "./conversation-draft";
 import { AnswerDraft, useAnswerDraft } from "./answer-draft";
 import { useCompaction } from "./compaction";
 
-import { SubagentThreads } from "../../subagents/web/threads";
+import { SubagentsButton, SubagentThreads } from "../../subagents/web/threads";
 import { RepositoryMenu } from "../../git/web/repository-menu";
 import { ThreadSidebar } from "../../workspace/web/thread-sidebar";
 import { OpenDocument, WidgetToolsEnabled } from "../../attachments/web/document-preview";
@@ -457,7 +456,7 @@ export function ChannelPage({
 		void refresh();
 	};
 
-	const spokenReply =
+	const finishedReply =
 		!channel.busy && !streaming.active && reply?.status === "done" && reply.message.content.trim()
 			? reply.message
 			: undefined;
@@ -470,7 +469,7 @@ export function ChannelPage({
 			? {
 					channelId,
 					saved: sharedDraft.current,
-					...(spokenReply?.content !== undefined && { answer: spokenReply?.content }),
+					...(finishedReply?.content !== undefined && { answer: finishedReply?.content }),
 					manage: () => setAccessOpen(true),
 					accessOpen,
 					addToChat: (body: string) => {
@@ -717,13 +716,11 @@ export function ChannelPage({
 										)}
 										{!wide && panelButtons}
 										{subagents.length > 0 && (
-											<AgentBar
+											<SubagentsButton
 												queues={queues}
-												key={channelId}
 												runs={subagents}
 												expanded={workspace.tab === "subagents"}
 												toggle={() => workspace.select(workspace.tab === "subagents" ? null : "subagents")}
-												open={(id) => onNavigate(channelPath(id))}
 											/>
 										)}
 									</div>
@@ -856,9 +853,6 @@ export function ChannelPage({
 															]
 														: []),
 												]}
-												{...(spokenReply && {
-													voiceReply: { id: spokenReply.id, text: spokenReply.content },
-												})}
 												approvalMode={channel.approvalMode}
 												defaultPolicy={agent.toolPolicy}
 												onApprovalModeChange={(approvalMode) => updateSettings({ approvalMode })}

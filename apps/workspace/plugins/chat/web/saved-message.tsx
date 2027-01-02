@@ -14,7 +14,6 @@ import {
 	PencilEdit01Icon,
 	RefreshIcon,
 	MessageSquareQuoteIcon,
-	File02Icon,
 	SparklesIcon,
 	TimelineIcon,
 } from "@hugeicons/core-free-icons";
@@ -137,31 +136,9 @@ export const SavedMessage = memo(function SavedMessage({
 				)}
 				{msg.attachments && msg.attachments.length > 0 && (
 					<div className="flex max-w-full flex-wrap justify-end gap-2">
-						{msg.attachments.map((att) =>
-							att.modality === "image" ? (
-								<a className="max-w-full" href={att.url} key={att.id} rel="noreferrer" target="_blank">
-									<img
-										alt={att.filename}
-										className="max-h-48 max-w-full rounded-xl border border-border object-cover"
-										src={att.url}
-									/>
-								</a>
-							) : (
-								<span key={att.id} className="inline-flex min-w-0 max-w-full items-center">
-									<a
-										className="inline-flex min-w-0 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs text-foreground hover:border-ring/50"
-										download={att.filename}
-										href={att.url}
-									>
-										<HugeiconsIcon className="shrink-0" icon={File02Icon} size={14} />
-										<span className="truncate" title={att.filename}>
-											{att.filename}
-										</span>
-									</a>
-									<DocumentPreview file={att} />
-								</span>
-							),
-						)}
+						{msg.attachments.map((att) => (
+							<DocumentPreview key={att.id} file={att} display="upload" />
+						))}
 					</div>
 				)}
 				{msg.mentions?.length ? (

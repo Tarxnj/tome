@@ -16,13 +16,18 @@ export async function fetchDownload(path: string, signal?: AbortSignal) {
 	return res;
 }
 
-export async function downloadAuthenticatedFile(path: string, fallbackFilename: string): Promise<void> {
+export async function fetchFile(path: string, fallbackFilename: string) {
 	const res = await fetchDownload(path);
 	const disposition = res.headers.get("content-disposition") ?? "";
 	const match = disposition.match(/filename="([^"]+)"/);
 	const extended = disposition.match(/filename\*=UTF-8''([^;]+)/i);
 	const filename = extended?.[1] ? decodeURIComponent(extended[1]) : match?.[1] || fallbackFilename;
-	downloadBlob(await res.blob(), filename);
+	return { blob: await res.blob(), filename };
+}
+
+export async function downloadAuthenticatedFile(path: string, fallbackFilename: string) {
+	const { blob, filename } = await fetchFile(path, fallbackFilename);
+	downloadBlob(blob, filename);
 }
 
 export function downloadBlob(blob: Blob, filename: string) {
@@ -30,6 +35,8 @@ export function downloadBlob(blob: Blob, filename: string) {
 	const a = document.createElement("a");
 	a.href = url;
 	a.download = filename;
+	a.target = "_blank";
+	a.rel = "noopener noreferrer";
 	document.body.appendChild(a);
 	a.click();
 	a.remove();

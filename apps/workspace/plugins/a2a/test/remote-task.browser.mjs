@@ -25,7 +25,10 @@ export async function checkRemoteTask(page, sender, dataDir, chatId) {
 		await click("Copy chat");
 		await dialog.getByLabel("Source chat").selectOption(chatId);
 		await dialog.getByLabel("Chat text to copy").waitFor();
-		assert.match(await dialog.getByLabel("Chat text to copy").textContent(), /Your project label is Studio/);
+		assert.match(
+			await dialog.getByLabel("Chat text to copy").textContent(),
+			/Save a word counter[\s\S]*I counted three words/,
+		);
 		assert.equal(await dialog.getByRole("button", { name: "Send reviewed text" }).isDisabled(), true);
 		await dialog.getByLabel("Receiving agent").selectOption({ label: "Research" });
 		await click("Send reviewed text");

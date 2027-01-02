@@ -103,13 +103,3 @@ it("does not let an invalid success reply stand in for saved data", async () => 
 	await expect(api.getAgent("a")).rejects.toThrow("Invalid response from tome");
 	await expect(api.deleteAgent("a")).resolves.toEqual({ ok: true });
 });
-
-it("validates the service and playback flag on a paired device", async () => {
-	const send = browser(true);
-	send
-		.mockResolvedValueOnce(Response.json({ service: null, hostPlayback: "false" }))
-		.mockResolvedValueOnce(Response.json({ service: null, hostPlayback: false }));
-	const { api } = await import("../../web/src/lib/workspace-api.js");
-	await expect(api.voice()).rejects.toThrow("Invalid response from tome");
-	await expect(api.voice()).resolves.toEqual({ service: null, hostPlayback: false });
-});

@@ -1,7 +1,14 @@
 import { isPluginName } from "@tome/kit/plugins";
 import type { Provider } from "@tome/ai";
 import type { Extension, ToolRegistration } from "@tome/agent";
-import { readToolViews, readUiExtensions, type ToolView, type UiExtension } from "@tome/shared";
+import {
+	readToolViews,
+	readUiExtensions,
+	readWorkspaceViews,
+	type ToolView,
+	type UiExtension,
+	type WorkspaceView,
+} from "@tome/shared";
 import type { ApprovalPolicy } from "../../plugins/approvals/server/approval-extension.js";
 import type { AppContext, AppHandlers } from "./app-registry.js";
 import { sha256Hex } from "../security.js";
@@ -56,6 +63,8 @@ export type AgentExtension = Extension & {
 	readonly approvalPolicy?: ApprovalPolicy;
 	readonly contextSource?: ContextSource;
 	readonly ui?: UiExtension;
+	/** Trusted browser module from this host plugin. HTML panels run separately in a sandbox. */
+	readonly workspace?: Omit<WorkspaceView, "name">;
 	readonly toolView?: ToolView;
 };
 
@@ -113,6 +122,7 @@ export function extensionContextSource({ name, tools, contextSource: source }: A
 export function extensionViews(extensions: readonly AgentExtension[], standalone: readonly UiExtension[]) {
 	const panels = [...standalone];
 	const tools: ToolView[] = [];
+	const workspaces: WorkspaceView[] = [];
 	for (const extension of extensions) {
 		const { name, ui, toolView, tools: owned, documentation } = extension;
 		extensionContextSource(extension);
@@ -125,6 +135,7 @@ export function extensionViews(extensions: readonly AgentExtension[], standalone
 		)
 			throw new Error("Plugin guides require a short identifier and up to 65,536 characters of Markdown.");
 		if (ui !== undefined) panels.push(ui);
+		if (extension.workspace !== undefined) workspaces.push({ ...extension.workspace, name });
 		if (toolView === undefined) continue;
 		if (!owned?.some((tool) => tool.name === toolView?.tool)) {
 			throw new Error("An extension can only display its own tool.");
@@ -132,6 +143,11 @@ export function extensionViews(extensions: readonly AgentExtension[], standalone
 		tools.push(toolView);
 	}
 	const bundles = extensions.flatMap(({ name, bundle }) => (bundle ? [{ name, version: bundle.version }] : []));
-	const snapshot = { ui: readUiExtensions(panels), tools: readToolViews(tools), bundles };
+	const snapshot = {
+		ui: readUiExtensions(panels),
+		tools: readToolViews(tools),
+		bundles,
+		...(workspaces.length > 0 && { workspaces: readWorkspaceViews(workspaces) }),
+	};
 	return { ...snapshot, revision: sha256Hex(JSON.stringify(snapshot)) };
 }

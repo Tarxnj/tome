@@ -6,6 +6,7 @@ import {
 	entryId,
 	extractAssistantText,
 	type Conversation,
+	type EntryId,
 	type ToolPark,
 	type ToolExecutionApi,
 } from "@tome/agent";
@@ -23,7 +24,7 @@ import { sha256Hex } from "../../../src/security.js";
 import { onMachine } from "../../execution/server/remote-workspace.js";
 import { helperWasStopped } from "./subagent-store.js";
 import { expectReply, prepareReview } from "./replies.js";
-import { checkMachine, namedSubagents, namedTeam, previousTurn } from "./messages.js";
+import { checkMachine, namedSubagents, namedTeam } from "./messages.js";
 type SubagentHost = Pick<ExtensionHost, "runtime" | "db" | "events" | "availableTools"> & {
 	auth: AuthManager;
 	bind(
@@ -263,19 +264,35 @@ export class SubagentRuns {
 		const limit = input.allowedTools ?? parentState.allowedTools;
 		let task = input.task;
 		if (input.context === "recent") {
-			const recent = (await buildTranscript(this.host.db, parent, input.parentChannelId)).messages
-				.filter((m) => m.content && ["user", "assistant"].includes(m.role))
+			const { messages } = await buildTranscript(this.host.db, parent, input.parentChannelId);
+			const recent = messages
+				.slice(messages.findLastIndex((message) => message.isCompaction) + 1)
+				.filter(
+					(message) =>
+						message.content && !message.errorMessage && (message.role === "user" || message.role === "assistant"),
+				)
 				.slice(-12)
-				.map((m) => `${m.role}: ${m.content}`)
+				.map((message) => `${message.role}: ${message.content}`)
 				.join("\n")
-				.slice(-12000);
-			task = `Recent conversation for context:\n${recent}\n\nAssignment:\n${task}`;
+				.slice(-12000)
+				.toWellFormed();
+			if (recent) task = `Recent chat text (background only):\n${JSON.stringify(recent)}\n\nAssignment:\n${task}`;
 		}
 		if (assignedDocument) {
 			const reader = assignedDocument.kind === "board" ? "read_board" : "read_document";
 			if (!restrictTools(available, limit).includes(reader))
 				throw new Error(`Include ${reader} to use the assigned page.`);
 			task += `\nUse ${reader} for the assigned page (${assignedDocument.id}). Only that document is shared with this helper.`;
+		}
+		let forkAt: EntryId | undefined;
+		if (input.context === "fork") {
+			const run = await this.host.runtime().store.getActiveRun(parent.id);
+			if (run?.runId !== api.runId) throw new Error("The parent turn is no longer running.");
+			if (run.firstEntryId !== undefined && run.firstEntryId > 1) {
+				const before = entryId(run.firstEntryId - 1);
+				const page = await api.entries({ order: "descending", maxEntryId: before }, 1);
+				forkAt = page.items[0]?.id;
+			}
 		}
 		const required = input.workspace === "isolated";
 		const local =
@@ -294,7 +311,6 @@ export class SubagentRuns {
 				tree.branch +
 				" in a separate worktree at committed HEAD. Keep your changes there and report what remains to integrate.";
 		}
-		const forkAt = input.context === "fork" ? await previousTurn(api) : undefined;
 		const handle = await parent.spawnSubagent({
 			...(forkAt !== undefined && { forkAt }),
 			id,

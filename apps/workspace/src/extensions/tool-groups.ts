@@ -133,11 +133,16 @@ export function builtinExtensions(host: ExtensionHost, disabled: ReadonlySet<Bui
 					defineTool({
 						name: "propose_appearance",
 						description:
-							"Preview only requested appearance changes. Choose a custom palette with six-digit hex colors. For the built-in themes use dark mode with Plain for Black or Nocturne for animated silver folds. Use Gradient with sky and horizon for custom colors. Still stops motion. The user decides whether to apply it. For a custom scene offer a standalone .mjs workspace module exporting a factory. Its Backdrop receives surface, busy and replyId. The owner installs reviewed code through Settings → Plugins → Chat workspace.",
+							"Offer requested display preferences for this device. Use six-digit hex colors for a custom palette. Use dark mode with Plain for Black or Nocturne for animated silver folds. Use Gradient with sky and horizon for custom colors. Still stops motion. The user can apply or preview the settings in chat.",
 						parameters: AppearanceProposalSchema,
 						execute: async (args) => ({
 							details: { appearance: readSchema(AppearanceProposalSchema, args) },
-							output: [{ type: "text", text: "Preview ready in chat. The user decides whether to apply it." }],
+							output: [
+								{
+									type: "text",
+									text: "Settings ready in chat. The user can apply them directly or preview first.",
+								},
+							],
 						}),
 					}),
 				],

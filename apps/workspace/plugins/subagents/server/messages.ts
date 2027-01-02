@@ -3,15 +3,7 @@ import { carryReport } from "./handoff.js";
 import { expectReply, prepareReview } from "./replies.js";
 import { onMachine } from "../../execution/server/remote-workspace.js";
 import { answer, assignment, resultSchema, repair, reviewOf } from "./results.js";
-import {
-	AssistantEntry,
-	type Cursor,
-	type Conversation,
-	type ToolExecutionApi,
-	conversationId,
-	defineState,
-	defineTool,
-} from "@tome/agent";
+import { type Conversation, conversationId, defineState, defineTool } from "@tome/agent";
 import { Type } from "typebox";
 import { restrictTools, AgentContextState } from "../../../src/agent-context.js";
 
@@ -218,23 +210,4 @@ export function subagentControl(host: ExtensionHost) {
 			return reply(args.resultSchema !== undefined ? JSON.stringify(answer(result.summary, args)) : result.summary);
 		},
 	});
-}
-
-export async function previousTurn(api: ToolExecutionApi) {
-	let cursor: Cursor | undefined;
-	do {
-		const page = await api.entries({ order: "descending" }, 64, cursor);
-		for (const entry of page.items) {
-			if (!AssistantEntry.is(entry)) continue;
-			const message = entry.model?.[0];
-			if (
-				message?.role === "assistant" &&
-				(message.stopReason === "stop" || message.stopReason === "length") &&
-				!message.content.some((block) => block.type === "toolCall")
-			)
-				return entry.id;
-		}
-		cursor = page.next;
-	} while (cursor !== undefined);
-	return undefined;
 }

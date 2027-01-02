@@ -1,4 +1,3 @@
-import { checkVoiceControls } from "../../plugins/voice/test/controls.browser.mjs";
 import { checkHomeProgress } from "../../plugins/home/test/progress.browser.mjs";
 import { checkForwardedApp } from "../../plugins/preview/test/remote-preview.browser.mjs";
 import { checkSkillUpdates } from "../../plugins/skills/test/skills.browser.mjs";
@@ -101,7 +100,6 @@ async function checkProjectRecovery(page, host, model) {
 	await checkProjectOptions(page, host);
 	await checkForwardedApp(page, host);
 	await checkSocketRecovery(page, host);
-	await checkVoiceControls(page, host, model);
 }
 
 if (import.meta.main) for (const item of navigationChecks) await checkNavigation(item);

@@ -226,9 +226,9 @@ With the launcher installed, replace `npm exec --no -- tome` with `tome`. A comm
 
 In `chat`, type `/help` for the command list. Use `/agents` to list profiles and projects, `/tools` and `/skills` to see available actions, and `/status` to inspect the current conversation. `/fork` switches to a new branch and `/quit` leaves the chat.
 
-Use `/compact` to summarize older messages. You can include a focus, such as `/compact Keep the release date and open issues.` Both `/compact` and `tome compact ID` wait up to 300 seconds by default. Set `--timeout` in seconds to change the wait. The one-shot command exits with code 1 if compaction fails or is cancelled. Exit code 3 means the client stopped waiting. The summary can still finish on the host. Check `/status` or follow [compaction progress](chat-and-voice.md#compact-a-conversation) in the chat on desktop or phone.
+Use `/compact` to summarize older messages. You can include a focus, such as `/compact Keep the release date and open issues.` Both `/compact` and `tome compact ID` wait up to 300 seconds by default. Set `--timeout` in seconds to change the wait. The one-shot command exits with code 1 if compaction fails or is cancelled. Exit code 3 means the client stopped waiting. The summary can still finish on the host. Check `/status` or follow [compaction progress](chat.md#compact-a-conversation) in the chat on desktop or phone.
 
-Other slash names invoke saved skills, for example `/outline release notes`. The one-shot `run` command takes literal message text. UI controls such as `/model` are in the [web message input](chat-and-voice.md#commands-in-chat).
+Other slash names invoke saved skills, for example `/outline release notes`. The one-shot `run` command takes literal message text. UI controls such as `/model` are in the [web message input](chat.md#commands-in-chat).
 
 For `run` or `chat`, choose a new chat with `--agent ID` or resume with `--chat ID`. Add `--skill slug` to apply a saved skill to the first request. Use `--read-only` when starting a chat to limit the model to the agent’s available inspection tools. That restriction follows a fork. A read-only chat still saves messages and can send permitted file contents to the model. For a plan, simply describe what you want the agent to investigate.
 
@@ -238,7 +238,7 @@ Use [`tome inbox`](background-tasks.md#use-the-terminal) for scheduled requests,
 
 ## Choose built-in extensions
 
-Omit whole services with `--without-apps voice,execution`. Use `--without-apps notes` to turn off notes, documents and boards for everyone while preserving saved data. Use `--without documents` to keep the editor available to people and disable the agent tools. For example, omitting voice removes the speech controls and routes. `--offer-extension /absolute/path/tool.mjs` makes a reviewed file available in **Settings → Plugins**. For TypeScript, pass the `.ts`, `.mts` or `.tsx` entry directly. tome builds it on review. Repeat the option for each offer. Use a [versioned bundle](app-extensions.md#publish-a-versioned-bundle) to update a service and its tools together. Use `--without-apps modules` to skip all offers and their installed copies at startup. Configured `--extension` files still load. [Service names, examples and trust boundaries](app-extensions.md#select-features-at-startup)
+Omit whole services with `--without-apps preview,execution`. Use `--without-apps notes` to turn off notes, documents and boards for everyone while preserving saved data. Use `--without documents` to keep the editor available to people and disable the agent tools. `--offer-extension /absolute/path/tool.mjs` makes a reviewed file available in **Settings → Plugins**. For TypeScript, pass the `.ts`, `.mts` or `.tsx` entry directly. tome builds it on review. Repeat the option for each offer. Use a [versioned bundle](app-extensions.md#publish-a-versioned-bundle) to update a service and its tools together. Use `--without-apps modules` to skip all offers and their installed copies at startup. Configured `--extension` files still load. [Service names, examples and trust boundaries](app-extensions.md#select-features-at-startup)
 
 To keep shell and browser tools out of this host’s model registry, start it with `--without shell,browser`. The same selection in a program is `createTomeServer({ disabledExtensions: ["shell", "browser"] })`. The host registers groups when their prerequisites are present. Named terminals and remote commands require separate permission on the agent. The agent’s own permissions still decide which tools it receives.
 
@@ -379,8 +379,6 @@ The service saves the Node executable, PATH, the SQLite sync setting, selected p
 
 For [managed settings](#manage-several-installations), set `TOME_POLICY_FILE` and `TOME_SHORTCUTS_FILE` as needed before running `tome background enable`. Enabling background startup in Settings saves the active paths, including any command-line overrides.
 
-For [local voice input and playback](chat-and-voice.md#speak-replies-locally), the login service saves `TOME_WHISPER_MODEL`, `TOME_WHISPER_CLI` and `TOME_ESPEAK_CLI` and leaves out the transcription endpoint URL and key.
-
 The login service also saves `TOME_OUTBOX_FILE` for [delivery](background-tasks.md#optional-delivery-to-another-service), `TOME_BACKUP_DIR` for [daily backups](hosting.md), and `TOME_MACHINE_GATEWAY` for [machine enrollment](machines.md). Use a separate private backup directory that is available at login.
 
 ## Resume work after a power outage
@@ -408,10 +406,6 @@ WantedBy=default.target
 
 Save this as `~/.config/systemd/user/tome.service`. If pairing a phone, put `TOME_PHONE_ORIGIN=https://agent.example.com` in `~/.config/tome/host.env`, using your own private address. Close any tome process that owns the workspace, run `systemctl --user daemon-reload` and `systemctl --user enable --now tome.service`, then reopen the desktop window. It connects to the running host. To start before login on a system that allows user lingering, enable it with `loginctl enable-linger "$USER"`. Use one server process per data directory.
 
-## Desktop microphone
-
-On Linux the native window enables WebKit media capture and asks for permission for microphone requests from the local tome page. Cancel leaves the microphone closed. The speech model still needs a host configuration when browser recognition is unavailable. Set the [local model path](chat-and-voice.md#use-local-transcription) on the process starting the server. If the desktop attaches to an existing server, its launch environment determines the available transcriber. Use keyboard dictation when the platform lacks a microphone or speech service.
-
 ## Customize the desktop theme
 
 Open **Settings → Appearance** or type `/theme` in a conversation. Under **Built-in themes**, choose **Black** for the default static background or **Nocturne** for a moving 3D surface. Picking either theme selects Dark mode on this device. You can adjust the mode, accent colors and text separately. **System** follows changes to your device’s light or dark setting. If the host cannot save your mode, it still changes locally. Select the mode again when the host is available.
@@ -424,7 +418,7 @@ Home blends custom gradients and photos with the selected mode to keep labels re
 
 1. Under **Theme colors**, set **Light accent** and **Dark accent**. Enter a name and press Enter.
 2. For a color blend, choose **Gradient** under **Custom background**. Adjust **Sky color** and **Horizon color**. For an image, choose **Upload photo**. Use a JPG, PNG or WebP up to 12 MiB.
-3. Set the font, message bubbles and text size. The standard reading width is 48 rem. **Wide** allows up to 60 rem. Both fit the available space on a phone. [Chat activity](chat-and-voice.md#choose-how-much-activity-to-show) controls which tools and reasoning summaries open automatically on this device.
+3. Set the font, message bubbles and text size. The standard reading width is 48 rem. **Wide** allows up to 60 rem. Both fit the available space on a phone. [Chat activity](chat.md#choose-how-much-activity-to-show) controls which tools and reasoning summaries open automatically on this device.
 4. Select **Export theme** to save `tome-theme.json`. Use **Import theme** on another device to apply it there.
 
 Photos stay in this browser profile and require site storage on localhost or HTTPS. The photo survives a reload. Closing a private browsing session can clear the photo. Choosing a different theme keeps the photo available. **Remove photo** deletes the local copy. You can also [describe a design in chat](ui-extensions.md#customize-by-chat) and preview it before saving.
@@ -553,7 +547,7 @@ The native window checks at startup and every six hours. It downloads a newer re
 
 ## Customize your desktop workspace
 
-Resize or collapse the thread list on the left. Select **Thread sidebar** on the right to [work in a repository](chat-and-voice.md#work-with-a-local-repository). Use the [appearance controls](#customize-the-desktop-theme) for styling. Under **Agent settings**, edit the agent's instructions, workspace, tools and delegation settings. Use the message input to choose the model, thinking level and approvals for a conversation.
+Resize or collapse the thread list on the left. Select **Thread sidebar** on the right to [work in a repository](chat.md#work-with-a-local-repository). Use the [appearance controls](#customize-the-desktop-theme) for styling. Under **Agent settings**, edit the agent's instructions, workspace, tools and delegation settings. Use the message input to choose the model, thinking level and approvals for a conversation.
 
 The desktop window uses the same local server and chat interface as the browser. Skills, sandboxed tools created in chat, connected MCP apps and A2A peers work in both. To add trusted Node tools, hooks or background jobs, [configure a module](#load-a-trusted-module) or start a host with `createTomeServer({ extensions })` and open the desktop app on its port. Call `server.runtime.reloadExtensions()` with the new extension list to update it. [Host extension example](connections-and-skills.md#extend-an-agent-in-node)
 

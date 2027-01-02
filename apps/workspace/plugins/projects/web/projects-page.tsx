@@ -34,7 +34,7 @@ export default function ProjectsPage(props: ProjectPage) {
 					{t("This project may have been removed.")}
 				</PageShell>
 			);
-		const chats = selected.chats.filter((chat) => chat.agentId === project.id && !chat.parentChannelId);
+		const chats = selected.tree.roots.filter((chat) => chat.agentId === project.id && !chat.parentChannelId);
 		return (
 			<PageShell
 				title={project.name}

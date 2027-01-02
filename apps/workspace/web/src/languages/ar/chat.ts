@@ -55,9 +55,7 @@ export default {
 	"1 token": "رمز واحد",
 	"Add a resource or prompt from an app": "إضافة مورد أو تعليمات من تطبيق",
 	"Add to draft": "إضافة إلى المسودة",
-	"Agent activity": "نشاط الوكيل",
 	"Agent instructions": "تعليمات الوكيل",
-	"All active agents,": "كل الوكلاء النشطين،",
 	"All saved chats on this host": "كل المحادثات المحفوظة على هذا المضيف",
 	"All subagent threads": "كل محادثات الوكلاء الفرعيين",
 	App: "تطبيق",
@@ -128,7 +126,6 @@ export default {
 	"Each share is estimated from the size of the content. Providers report totals only.":
 		"تُقدّر حصة كل جزء حسب حجم محتواه. لا يقدّم المزوّدون سوى الإجماليات.",
 	"Edit and fork": "تعديل وإنشاء فرع",
-	"Edit saved preferences": "تعديل التفضيلات المحفوظة",
 	"Edited message": "رسالة معدّلة",
 	"Enabled tools (": "الأدوات المفعّلة (",
 	"End of conversation": "نهاية المحادثة",

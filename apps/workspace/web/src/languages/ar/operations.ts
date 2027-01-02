@@ -115,8 +115,6 @@ export default {
 	"Loading agent…": "جارٍ تحميل الوكيل…",
 	"Loading conversation…": "جارٍ تحميل المحادثة…",
 	"manage a helper": "إدارة مساعد",
-	"Microphone audio goes to {service}. tome keeps the transcript in this chat when you send it.":
-		"يُرسل صوت الميكروفون إلى {service}. يحتفظ tome بالنص في المحادثة عند إرساله.",
 	"New chat in {name}": "محادثة جديدة في {name}",
 	"New chat with {name}": "محادثة جديدة مع {name}",
 	'No models match "{query}"': "لا توجد نماذج تطابق «{query}»",

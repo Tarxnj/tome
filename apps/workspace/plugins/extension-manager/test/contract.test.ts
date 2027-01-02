@@ -44,3 +44,20 @@ it("requires an active revision for a running worker and excludes one for retire
 	])
 		expect(() => readSchema(HostModuleStatusSchema, { ...report, workers: [worker] })).toThrow();
 });
+
+it("accepts one versioned workspace module per plugin and keeps file imports separate", () => {
+	const view = { name: "notice", apiVersion: 1, source: "export default () => ({ AbovePrompt: () => null })" };
+	const snapshot = { revision: "a".repeat(64), bundles: [], ui: [], tools: [], workspaces: [view] };
+	expect(readExtensionViews(snapshot)).toEqual(snapshot);
+	for (const workspaces of [
+		[view, view],
+		[{ ...view, source: " " }],
+		[{ ...view, apiVersion: 2 }],
+		[{ ...view, name: "not valid" }],
+		[{ ...view, projectId: "" }],
+		[{ ...view, source: "a".repeat(262145) }],
+	])
+		expect(() => readExtensionViews({ ...snapshot, workspaces })).toThrow();
+	const header = { id: "note", name: "Note", views: ["widget"], workspace: view };
+	expect(() => parseUiExtensionFile(`<!-- tome ${JSON.stringify(header)} -->Hello`)).toThrow();
+});

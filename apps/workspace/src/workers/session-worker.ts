@@ -77,7 +77,6 @@ async function start({ settings, id, sources, sessionKey }: Extract<SessionComma
 		events,
 		mcp,
 		...(settings.git !== undefined && { git: settings.git }),
-		...(settings.memory !== undefined && { memory: settings.memory }),
 		...(settings.management && {
 			management: {
 				invoke: (args, signal) => call({ method: "management", call: args }, signal),

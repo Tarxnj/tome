@@ -157,8 +157,16 @@ export function WorkspacePane({
 			if (event.target instanceof Element && event.target.closest("canvas, .xterm")) return;
 			dismiss.current();
 		}
+		function dismissOutsideMenu(event: Event) {
+			const menu = overflow.current;
+			if (menu?.open && !event.composedPath().includes(menu)) menu.open = false;
+		}
+		document.addEventListener("pointerdown", dismissOutsideMenu, true);
+		document.addEventListener("focusin", dismissOutsideMenu, true);
 		window.addEventListener("keydown", dismissOnEscape);
 		return () => {
+			document.removeEventListener("pointerdown", dismissOutsideMenu, true);
+			document.removeEventListener("focusin", dismissOutsideMenu, true);
 			window.removeEventListener("keydown", dismissOnEscape);
 			queueMicrotask(() => {
 				if (document.activeElement !== document.body) return;
@@ -283,7 +291,11 @@ export function WorkspacePane({
 		.sort((a, b) => order(a.id) - order(b.id));
 	const extra = visible.filter(({ id }) => !priority.includes(id) && id !== tab);
 	function choose(id: WorkspaceTab) {
-		if (overflow.current) overflow.current.open = false;
+		const menu = overflow.current;
+		if (menu?.open) {
+			if (menu.contains(document.activeElement)) menu.querySelector("summary")?.focus({ preventScroll: true });
+			menu.open = false;
+		}
 		setSplit(mapPanels(second, (current) => (current === id ? tab : current)));
 		select(id);
 	}
@@ -389,13 +401,7 @@ export function WorkspacePane({
 						})}
 					</div>
 					{(extra.length > 0 || (!phone && !wide)) && (
-						<details
-							ref={overflow}
-							className="relative shrink-0"
-							onBlur={(e) => {
-								if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false;
-							}}
-						>
+						<details ref={overflow} className="relative shrink-0">
 							<summary
 								aria-label={t("More panels")}
 								title={t("More panels")}
@@ -425,13 +431,7 @@ export function WorkspacePane({
 									/>
 								)}
 								{extra.map(({ id, label, icon }) => (
-									<button
-										key={id}
-										className="dock-row"
-										type="button"
-										onPointerDown={(e) => e.preventDefault()}
-										onClick={() => choose(id)}
-									>
+									<button key={id} className="dock-row" type="button" onClick={() => choose(id)}>
 										{icon && <HugeiconsIcon icon={icon} size={15} />}
 										<span className="truncate">{label}</span>
 									</button>

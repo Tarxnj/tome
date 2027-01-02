@@ -82,15 +82,6 @@ export function hasInstructionParent(
 	return folder.startsWith(root.endsWith(separator) ? root : root + separator);
 }
 
-export const AgentMemorySchema = Type.Object(
-	{
-		text: Type.String({ maxLength: 2048 }),
-		revision: Type.Union([Type.Null(), Type.String({ minLength: 1, maxLength: 64 })]),
-	},
-	{ additionalProperties: false },
-);
-export type AgentMemory = Static<typeof AgentMemorySchema>;
-
 export const ToolChangesSchema = Type.Record(Type.String(), Type.Boolean(), { minProperties: 1 });
 export type ToolChanges = Static<typeof ToolChangesSchema>;
 

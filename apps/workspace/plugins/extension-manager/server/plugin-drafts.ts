@@ -11,14 +11,17 @@ export function checkDraftName(name: string) {
 }
 
 // Build a single file in memory. A proposal must never resolve or read arbitrary host files.
-export async function buildDraft(source: string) {
+export async function buildDraft(source: string, platform: "node" | "browser" = "node") {
 	const { build } = await import("esbuild");
+	const browser = platform === "browser";
 	const result = await build({
-		stdin: { contents: source, loader: "ts", sourcefile: "plugin.ts" },
+		stdin: browser
+			? { contents: source, loader: "js", sourcefile: "workspace.mjs" }
+			: { contents: source, loader: "ts", sourcefile: "plugin.ts" },
 		write: false,
 		bundle: true,
-		platform: "node",
-		target: "node22",
+		platform,
+		target: browser ? "esnext" : "node22",
 		format: "esm",
 		logLevel: "silent",
 		tsconfigRaw: {},
@@ -27,18 +30,19 @@ export async function buildDraft(source: string) {
 			{
 				name: "single-file",
 				setup(builder) {
-					builder.onResolve({ filter: /.*/ }, ({ path }) =>
-						isBuiltin(path)
+					builder.onResolve({ filter: /.*/ }, ({ path }) => {
+						if (browser) return { errors: [{ text: "Use the workspace API instead of imports." }] };
+						return isBuiltin(path)
 							? { path, external: true }
-							: { errors: [{ text: "Use only built-in Node modules in a plugin draft." }] },
-					);
+							: { errors: [{ text: "Use only built-in Node modules in a plugin draft." }] };
+					});
 				},
 			},
 		],
 	});
 	const output = result.outputFiles[0];
 	if (!output || !Object.values(result.metafile.outputs).some(({ exports }) => exports.includes("default")))
-		throw new Error("Export a default plugin object.");
+		throw new Error(browser ? "Export a default workspace function." : "Export a default plugin object.");
 	if (output.contents.length > 512 * 1024) throw new Error("The compiled plugin exceeds the 512 KiB limit.");
 	return output.text;
 }

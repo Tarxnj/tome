@@ -3,7 +3,7 @@ import { PluginPackageSource, PluginPackageTarget, PluginPackageReview } from "@
 import { readSchema } from "@tome/kit/schema";
 import { ModuleAction, ModuleRevision, ModuleRequest, ModuleFailure } from "@tome/kit/protocol";
 
-const html = Type.String({ trim: true, minLength: 1, maxLength: 262144 });
+const sourceText = Type.String({ trim: true, minLength: 1, maxLength: 262144 });
 const label = Type.String({ trim: true, minLength: 1, maxLength: 64 });
 const id = Type.String({ pattern: "^[a-z][a-z0-9-]{0,63}$" });
 
@@ -11,8 +11,8 @@ const ToolViewDefinition = Type.Object({
 	id,
 	name: label,
 	tool: Type.String({ minLength: 1 }),
-	card: Type.Optional(html),
-	pane: Type.Optional(html),
+	card: Type.Optional(sourceText),
+	pane: Type.Optional(sourceText),
 });
 export type ToolView = Static<typeof ToolViewDefinition>;
 
@@ -41,7 +41,7 @@ const Definition = Type.Object({
 	id,
 	name: label,
 	views: Type.Array(View, { minItems: 1, maxItems: 3, uniqueItems: true }),
-	html,
+	html: sourceText,
 });
 export type UiExtension = Omit<Static<typeof Definition>, "views"> & { readonly views: readonly UiView[] };
 
@@ -55,23 +55,47 @@ export function readUiExtensions(input: unknown): UiExtension[] {
 	return entries;
 }
 
+const WorkspaceView = Type.Object(
+	{
+		name: id,
+		apiVersion: Type.Literal(1),
+		source: sourceText,
+		projectId: Type.Optional(Type.String({ trim: true, minLength: 1, maxLength: 128 })),
+	},
+	{ additionalProperties: false },
+);
+export type WorkspaceView = Static<typeof WorkspaceView>;
+
+export function readWorkspaceViews(input: unknown) {
+	const views = readSchema(Type.Array(WorkspaceView), input);
+	if (new Set(views.map((view) => view.name)).size !== views.length) throw new Error("Duplicate workspace plugin.");
+	return views;
+}
+
 const ViewSnapshot = Type.Object({
 	revision: Type.String({ pattern: "^[a-f0-9]{64}$" }),
 	bundles: Type.Array(Type.Object({ name: id, version: label })),
 	ui: Type.Unknown(),
 	tools: Type.Unknown(),
+	workspaces: Type.Optional(Type.Unknown()),
 });
 
 export function readExtensionViews(input: unknown) {
-	const snapshot = readSchema(ViewSnapshot, input);
-	return { ...snapshot, ui: readUiExtensions(snapshot.ui), tools: readToolViews(snapshot.tools) };
+	const { workspaces, ...snapshot } = readSchema(ViewSnapshot, input);
+	return {
+		...snapshot,
+		ui: readUiExtensions(snapshot.ui),
+		tools: readToolViews(snapshot.tools),
+		...(workspaces !== undefined && { workspaces: readWorkspaceViews(workspaces) }),
+	};
 }
 
 export function parseUiExtensionFile(source: string): UiExtension {
 	const header = /^\s*<!--\s*tome\s+(\{[^\n]*\})\s*-->/.exec(source);
 	if (!header?.[1]) throw new Error("Choose an HTML file with a valid extension header.");
 	const manifest: unknown = JSON.parse(header[1]);
-	if (!manifest || typeof manifest !== "object") throw new Error("Invalid extension header.");
+	if (!manifest || typeof manifest !== "object" || "workspace" in manifest)
+		throw new Error("Invalid extension header.");
 	return readSchema(Definition, { ...manifest, html: source.slice(header[0].length) });
 }
 

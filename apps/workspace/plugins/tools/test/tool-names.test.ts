@@ -55,6 +55,14 @@ it("names external, saved and unfamiliar tools even when the name is inherited",
 	expect(approvalPhrase("read", "*", {})).toBe("read a file");
 	expect(approvalPhrase("codemode", "*", { text: "long source" })).toBe("run Code Mode");
 });
+it("distinguishes plugin changes without filling the row with a module id", () => {
+	const plugin = "cafe1234".repeat(8);
+	for (const action of ["update", "rollback", "disable"]) {
+		expect(toolDetailSummary("manage_plugin", { action, plugin })).toBe(`${action} cafe1234`);
+	}
+	expect(toolDetailSummary("manage_plugin", { action: "create", plugin: "draft-count" })).toBe("create draft-count");
+	expect(toolDetailSummary("manage_plugin", { plugin })).toBe("cafe1234");
+});
 it("shows the relevant file, domain or operation with bounded values and no internal fields", () => {
 	for (const name of [
 		"file_path",

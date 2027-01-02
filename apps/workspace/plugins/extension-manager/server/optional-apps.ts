@@ -15,7 +15,6 @@ const choices = {
 	notes: "Notes",
 	preview: "Live preview",
 	skills: "Skills",
-	voice: "Voice",
 };
 const Change = Type.Object({ name: Type.String(), enabled: Type.Boolean() }, { additionalProperties: false });
 

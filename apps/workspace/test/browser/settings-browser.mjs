@@ -92,7 +92,9 @@ import { checkMcpSignIn } from "../../plugins/connections/test/mcp-sign-in.brows
 import { chromiumOptions, collectPage, visitPage, createTomeServer, webDistDir } from "./browser-host.mjs";
 
 import { checkChatInstall, checkPackageInstall } from "../../plugins/extension-manager/test/packages.browser.mjs";
+import { checkProjectContribution } from "../../plugins/extension-manager/test/device-work.browser.mjs";
 export const settingsChecks = [
+	checkProjectContribution,
 	checkChatInstall,
 	checkPackageInstall,
 	checkCompaction,

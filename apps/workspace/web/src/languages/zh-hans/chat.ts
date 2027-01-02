@@ -54,9 +54,7 @@ export default {
 	"1 token": "1 个词元",
 	"Add a resource or prompt from an app": "从应用添加资源或提示词",
 	"Add to draft": "添加到草稿",
-	"Agent activity": "智能体活动",
 	"Agent instructions": "智能体指令",
-	"All active agents,": "所有活跃智能体，",
 	"All saved chats on this host": "此主机保存的所有对话",
 	"All subagent threads": "所有子智能体会话",
 	App: "应用",
@@ -125,7 +123,6 @@ export default {
 	"Each share is estimated from the size of the content. Providers report totals only.":
 		"各部分占比按内容大小估算。提供商仅报告总量。",
 	"Edit and fork": "编辑并创建分支",
-	"Edit saved preferences": "编辑已保存的偏好",
 	"Edited message": "已编辑的消息",
 	"Enabled tools (": "已启用工具 (",
 	"End of conversation": "对话末尾",

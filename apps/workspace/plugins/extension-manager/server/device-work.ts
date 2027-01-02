@@ -233,6 +233,8 @@ export class DeviceWork {
 			this.#check(grant);
 			return JSON.stringify({
 				installation,
+				projectId: chat.projectId,
+				workspaces: runtime.views.workspaces?.map(({ source: _, ...view }) => view) ?? [],
 				settings: {
 					backgroundHost: options.backgroundHost ?? "unavailable",
 					model: chat.modelId ?? agent.modelId,

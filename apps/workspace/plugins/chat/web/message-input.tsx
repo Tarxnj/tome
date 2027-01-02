@@ -10,7 +10,6 @@ import { appendInput, includeFiles, restoreDraft, type AppendDraft, type Message
 import { type openingInput, useMessageFields, useDraftChange, type MessagePayload } from "./opening-input";
 import type { QueuedInput } from "./message-queue";
 import type { Navigate } from "../../../web/src/lib/workspace-routes";
-import { AgentMemoryDialog } from "../../agents/web/agent-memory";
 import { useWorkspaceScope } from "../../agents/web/workspace-scope";
 import { useWorkspace, type PromptProps } from "@/extensions/workspace-context";
 import { useDeviceTheme } from "../../appearance/web/theme";
@@ -62,7 +61,6 @@ import { CommandMenu } from "./command-menu";
 import { ChatApprovals } from "../../approvals/web/chat-approvals";
 import { type ChatCommand, suggestions } from "./chat-commands";
 import { Button, Modal } from "@/components/ui/primitives";
-import { VoiceControls } from "../../voice/web/voice-controls";
 import { type ModelChoice, ModelPicker } from "../../providers/web/model-picker";
 
 import { useDraftFiles } from "./use-draft-files";
@@ -98,7 +96,6 @@ export function MessageInput({
 	sendPaused = false,
 	disabled = false,
 	channelId = null,
-	voiceReply,
 	onSend,
 	onStop,
 	waiting,
@@ -132,7 +129,6 @@ export function MessageInput({
 	sendPaused?: boolean;
 	disabled?: boolean;
 	channelId?: string | null;
-	voiceReply?: { id: string; text: string };
 	onSend: (payload: MessagePayload) => Promise<void> | void;
 	onStop?: () => void;
 	waiting?: QueuedInput[] | undefined;
@@ -280,7 +276,7 @@ export function MessageInput({
 
 	const picker = useRef<HTMLButtonElement>(null);
 	const { send: startChat } = useMessageRequest();
-	const [dialog, setDialog] = useState<"memory" | "help" | "permissions" | "tools" | null>(null);
+	const [dialog, setDialog] = useState<"help" | "permissions" | "tools" | null>(null);
 	const { AbovePrompt, commands: localCommands, inputHandlers } = useWorkspace();
 	const { applyTheme } = useDeviceTheme();
 	function mayLeaveChat() {
@@ -337,9 +333,6 @@ export function MessageInput({
 			run: () => (picker.current ? picker.current.click() : manageProviders()),
 		},
 		...(permissions ? [permissions] : []),
-		...(selection.enabled && !selection.isolateWorkspaces && selection.id === agentId && !readOnly
-			? [{ slug: "memory", title: t("Edit saved preferences"), run: () => setDialog("memory") }]
-			: []),
 		...(!off.includes("tools")
 			? [{ slug: "tools", title: t("Manage agent tools"), run: () => setDialog("tools") }]
 			: []),
@@ -714,7 +707,6 @@ export function MessageInput({
 					<strong>{t("Read-only chat")}</strong>
 				</div>
 			)}
-			{dialog === "memory" && <AgentMemoryDialog key={agentId} agentId={agentId} close={() => setDialog(null)} />}
 			{dialog === "tools" && (
 				<Suspense
 					fallback={
@@ -941,24 +933,6 @@ export function MessageInput({
 				</div>
 
 				<div className="col-start-2 row-start-1 flex shrink-0 items-center justify-end gap-1.5 @max-[20rem]:gap-0.5">
-					{!off.includes("voice") && (
-						<VoiceControls
-							canCall={Boolean(channelId) && !sendPaused}
-							{...(voiceReply !== undefined && { reply: voiceReply })}
-							onDictate={(said) => {
-								setText((previous) => [previous, said].filter(Boolean).join(" "));
-								textareaRef.current?.focus();
-							}}
-							onTurn={async (said) => {
-								await onSend({
-									content: said,
-									attachmentIds: [],
-									skillSlug: null,
-									delivery: deliveryMode,
-								});
-							}}
-						/>
-					)}
 					{busy && (
 						<button
 							className={cn(

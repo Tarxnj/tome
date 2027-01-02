@@ -10,7 +10,8 @@ export async function checkThreads(page, server) {
 	});
 	const parent = await server.runtime.createChannel({ agentId });
 	await visitPage(page, `${server.url}/channel/${parent.id}`);
-	const show = () => page.getByRole("button", { name: /^Subagents \d+$/ }).click({ timeout: 6500 });
+	const shortcut = page.getByRole("button", { name: /^Subagents \d+$/ });
+	const show = () => shortcut.click({ timeout: 6500 });
 	await page.getByRole("button", { name: "Conversation details" }).waitFor();
 	assert.equal(await page.getByRole("button", { name: /^Subagents \d+$/ }).count(), 0);
 	await page.getByRole("button", { name: "Conversation details" }).click();
@@ -35,9 +36,14 @@ export async function checkThreads(page, server) {
 		await server.db.updateSubagent(row.id, { status });
 	}
 	await visitPage(page, `${server.url}/channel/${parent.id}`);
-	const bar = page.getByRole("group", { name: "Agent activity" });
-	const pending = bar.getByRole("button", { name: /Check waiting_approval.*Needs you/ });
-	await pending.click();
+	const group = page.getByRole("region", { name: "Subagent threads" });
+	const open = group.getByRole("button", { name: "Open thread" });
+	await shortcut.waitFor();
+	assert.equal(await page.getByText("Check waiting_approval", { exact: true }).count(), 0);
+	await shortcut.getByText("Needs you").waitFor();
+	await show();
+	await group.getByText("Check waiting_approval", { exact: true }).waitFor();
+	await open.first().click();
 	const back = page.getByRole("button", { name: "Back to parent conversation" });
 	await back.waitFor();
 	const initial = page.viewportSize();
@@ -48,13 +54,11 @@ export async function checkThreads(page, server) {
 	await back.click();
 	await page.setViewportSize(initial);
 	await page.waitForURL(`**/channel/${parent.id}`);
-	await pending.waitFor();
+	await shortcut.waitFor();
 	await insertMention(page, "Check waiting_approval", "subagent");
-	assert.equal(await bar.getByText("Check completed").count(), 0);
+	assert.equal(await page.getByText("Check completed", { exact: true }).count(), 0);
 	await show();
-	const group = page.getByRole("region", { name: "Subagent threads" });
 	await group.getByText("Check failed", { exact: true }).waitFor();
-	const open = group.getByRole("button", { name: "Open thread" });
 	assert.equal(await open.count(), 2);
 	await group.getByText("2 threads · 1 completed · 1 cancelled").click();
 	await group.getByText("Check completed").waitFor();
@@ -84,14 +88,15 @@ export async function checkThreads(page, server) {
 	for (const width of [1280, 390]) {
 		await page.setViewportSize({ width, height: 820 });
 		await visitPage(page, `${server.url}/channel/${parent.id}`);
-		await bar.getByRole("button", { name: "All active agents" }).waitFor();
-		assert.equal(await bar.getByRole("button", { name: "All active agents" }).count(), 1);
-		assert.equal(await page.getByRole("button", { name: /^Subagents \d+$/ }).count(), 1);
+		await shortcut.waitFor();
+		assert.equal(await shortcut.count(), 1);
+		assert.equal(await page.getByText(/^Research \d+$/).count(), 0);
+		assert.equal(await page.getByRole("button", { name: /Research \d+/ }).count(), 0);
 		assert.equal(
 			await page.getByRole("complementary", { name: "Threads" }).getByText("Research 14", { exact: true }).count(),
 			0,
 		);
-		await bar.getByRole("button", { name: "All active agents" }).click();
+		await show();
 		const active = group.getByRole("searchbox", { name: "Filter active threads" });
 		await active.waitFor();
 		assert.ok(

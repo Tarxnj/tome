@@ -30,9 +30,6 @@ export default {
 	"Choose New project and select a folder on the host or a connected machine.":
 		"選擇“新建專案”，然後選擇主機或已連線電腦上的資料夾。",
 	"Choose project": "選擇專案",
-	"Clear and save to forget these preferences for future requests. Existing chats and backups keep their history.":
-		"清空並儲存後，今後的請求將不再使用這些偏好。現有對話和備份會保留歷史記錄。",
-	"Clear text": "清空文本",
 	"Closing the desktop app stops this host. Turn this on to start at login.":
 		"關閉桌面應用會停止此主機。開啟此項可在登入時啟動。",
 	"Color, title and summary": "顏色、標題和摘要",
@@ -40,7 +37,6 @@ export default {
 		"命令在遠端賬戶下執行。檔案工具和本地終端保持停用。",
 	Coral: "珊瑚色",
 	"Could not create the project.": "無法建立專案。",
-	"Could not save memory.": "無法儲存記憶。",
 	"Create profile": "建立設定檔",
 	"Create project": "建立專案",
 	"Creating…": "正在建立…",
@@ -81,7 +77,6 @@ export default {
 	"Leave this computer awake and online. The phone can disconnect while tome works.":
 		"請保持此電腦喚醒並聯網。tome 工作期間，手機可以斷開連線。",
 	"Let this agent start subagents for parallel work.": "允許此智慧代理啟動子智慧代理並行工作。",
-	"Loading memory…": "正在載入記憶…",
 	Machine: "計算機",
 	"Manage installation": "管理安裝",
 	"Restart tome": "重啟 tome",
@@ -99,9 +94,6 @@ export default {
 	"Permanently delete managed chats, credentials, files, local snapshots and desktop site data. External projects, saved folders and other browsers stay in place.":
 		"永久刪除託管的對話、憑據、檔案、本地快照和桌面應用的網站資料。外部專案、已儲存的資料夾和其他瀏覽器不受影響。",
 	"Manage tools": "管理工具",
-	Memory: "記憶",
-	"Memory changed on another device. Copy your draft, then reopen Memory.":
-		"記憶已在其他裝置上更改。請複製草稿，再重新開啟記憶。",
 	Mint: "薄荷綠",
 	"Model and workspace": "模型和工作區",
 	Name: "名稱",
@@ -136,18 +128,14 @@ export default {
 	"Run workspace tools automatically. Connected apps can still ask.": "自動執行工作區工具。關聯的應用仍可請求確認。",
 	"Running in the background. Starts at login and stays on when you close the window.":
 		"正在後臺執行。登入時啟動，關閉視窗後仍會繼續執行。",
-	"Save memory": "儲存記憶",
-	"Save preferences for this agent’s personal chats. tome includes them in requests to your model. Leave out passwords and private keys.":
-		"為此智慧代理的個人對話儲存偏好。tome 會在向模型傳送請求時附帶這些內容。請勿填寫密碼和私鑰。",
-	"Saved preferences": "已儲存的偏好",
 	"Send a task to another project with its own tools and working folder.":
 		"將任務傳送到擁有獨立工具和工作資料夾的另一個專案。",
 	"Set the instructions, model, files and tools for this agent.": "為此智慧代理設定指令、模型、檔案和工具。",
 	Slate: "巖灰",
 	"Start background host": "啟動後臺主機",
 	"Start with a folder": "從資料夾開始",
-	"Start with separate chats, memory and instructions. Choose a model, color and tools next.":
-		"從獨立的對話、記憶和指令開始。接下來選擇模型、顏色和工具。",
+	"Start with separate chats and instructions. Choose a model, color and tools next.":
+		"從獨立的對話和指令開始。接下來選擇模型、顏色和工具。",
 	"Starting background host": "正在啟動後臺主機",
 	Status: "狀態",
 	"Still offline. Close and reopen tome to reconnect.": "仍處於離線狀態。請關閉並重新開啟 tome 以恢復連線。",
@@ -194,7 +182,6 @@ export default {
 	Use: "使用",
 	"Use {name} instructions": "使用 {name} 的指令",
 	"Use {name} model": "使用 {name} 的模型",
-	"Use Canadian spelling and show prices in CAD.": "使用加拿大拼寫，價格以加元顯示。",
 	"Use default folder": "使用預設資料夾",
 	"Use settings from": "使用以下來源的設定",
 	"Use workspace setting": "使用工作區設定",

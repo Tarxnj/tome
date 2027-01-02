@@ -53,11 +53,6 @@ export async function checkCommands({ page, server, faux }) {
 	await enter("/new unexpected");
 	await page.getByText("This command takes no arguments.", { exact: true }).waitFor();
 	assert.ok(page.url().endsWith(chat.id));
-	await enter("/memory");
-	const memory = page.getByRole("dialog", { name: "Memory", exact: true });
-	await memory.getByLabel("Saved preferences").waitFor();
-	await page.keyboard.press("Escape");
-	await memory.waitFor({ state: "hidden" });
 	await enter("/tools");
 	const tools = page.getByRole("dialog", { name: "Tool access" });
 	await tools.waitFor();

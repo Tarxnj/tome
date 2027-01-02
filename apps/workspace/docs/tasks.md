@@ -4,9 +4,9 @@ Try “Build a trail guide. Draft a page, ask a helper to check the distances an
 
 ## Follow the agents
 
-**Subagents** above the message box opens the thread list. Select an active name to open its work directly. **+N** opens the rest. Pending decisions come first. Failures stay in the panel. Completed and cancelled assignments move into history. Use **Back to parent conversation** to return.
+**Subagents** above the message box opens the thread list. Choose **Open thread** on an assignment to read its messages. Pending decisions come first. Failures stay in the panel. Completed and cancelled assignments move into history. Use **Back to parent conversation** to return.
 
-**Preview** follows supported saved drafts. Choose **Live draft** above the message box to return to the latest version, or **Preview** on an attachment to inspect that saved copy. **Changes** shows successful writes and edits from this turn. In a local Git project it also shows the latest recognized check for this checkout. For ordinary commands, open **Activity** or expand the tool in chat. **More panels** holds the remaining views. On a phone, close the panel to return to chat. [Workspace controls](chat-and-voice.md#use-the-workspace)
+**Preview** follows supported saved drafts. Choose **Live draft** above the message box to return to the latest version, or **Preview** on an attachment to inspect that saved copy. **Changes** shows successful writes and edits from this turn. In a local Git project it also shows the latest recognized check for this checkout. For ordinary commands, open **Activity** or expand the tool in chat. **More panels** holds the remaining views. On a phone, close the panel to return to chat. [Workspace controls](chat.md#use-the-workspace)
 
 ## Assign a live document
 

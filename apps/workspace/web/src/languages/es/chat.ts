@@ -57,9 +57,7 @@ export default {
 	"1 token": "1 token",
 	"Add a resource or prompt from an app": "Añadir recurso o prompt de una app",
 	"Add to draft": "Añadir al borrador",
-	"Agent activity": "Actividad del agente",
 	"Agent instructions": "Instrucciones del agente",
-	"All active agents,": "Todos los agentes activos,",
 	"All saved chats on this host": "Todos los chats guardados en este host",
 	"All subagent threads": "Todos los hilos de subagentes",
 	App: "App",
@@ -130,7 +128,6 @@ export default {
 	"Each share is estimated from the size of the content. Providers report totals only.":
 		"Las proporciones se estiman según el tamaño del contenido. Los proveedores solo indican los totales.",
 	"Edit and fork": "Editar y crear rama",
-	"Edit saved preferences": "Editar preferencias guardadas",
 	"Edited message": "Mensaje editado",
 	"Enabled tools (": "Herramientas activas (",
 	"End of conversation": "Fin del chat",

@@ -30,9 +30,6 @@ export default {
 	"Choose New project and select a folder on the host or a connected machine.":
 		"새 프로젝트를 선택하고 호스트 또는 연결된 컴퓨터에서 폴더를 선택하세요.",
 	"Choose project": "프로젝트 선택",
-	"Clear and save to forget these preferences for future requests. Existing chats and backups keep their history.":
-		"이후 요청에서 이 기본 설정을 지우려면 내용을 삭제하고 저장하세요. 기존 채팅과 백업의 기록은 유지됩니다.",
-	"Clear text": "텍스트 지우기",
 	"Closing the desktop app stops this host. Turn this on to start at login.":
 		"데스크톱 앱을 닫으면 이 호스트가 중지됩니다. 로그인할 때 시작하려면 이 옵션을 켜세요.",
 	"Color, title and summary": "색상, 제목, 요약",
@@ -40,7 +37,6 @@ export default {
 		"원격 계정에서 명령이 실행됩니다. 파일 도구와 로컬 터미널은 꺼진 상태로 유지됩니다.",
 	Coral: "산호색",
 	"Could not create the project.": "프로젝트를 만들지 못했습니다.",
-	"Could not save memory.": "메모리를 저장하지 못했습니다.",
 	"Create profile": "프로필 만들기",
 	"Create project": "프로젝트 만들기",
 	"Creating…": "만드는 중…",
@@ -82,7 +78,6 @@ export default {
 		"컴퓨터의 절전 모드를 끄고 온라인 상태로 두세요. tome이 작업하는 동안 휴대폰 연결을 끊어도 됩니다.",
 	"Let this agent start subagents for parallel work.":
 		"이 에이전트가 병렬 작업을 위해 하위 에이전트를 시작할 수 있게 합니다.",
-	"Loading memory…": "메모리 불러오는 중…",
 	Machine: "컴퓨터",
 	"Manage installation": "설치 관리",
 	"Restart tome": "tome 다시 시작",
@@ -100,9 +95,6 @@ export default {
 	"Permanently delete managed chats, credentials, files, local snapshots and desktop site data. External projects, saved folders and other browsers stay in place.":
 		"관리 중인 채팅, 인증 정보, 파일, 로컬 스냅샷, 데스크톱 앱의 사이트 데이터를 영구 삭제합니다. 외부 프로젝트, 저장한 폴더, 다른 브라우저는 그대로 유지됩니다.",
 	"Manage tools": "도구 관리",
-	Memory: "메모리",
-	"Memory changed on another device. Copy your draft, then reopen Memory.":
-		"다른 기기에서 메모리가 변경되었습니다. 초안을 복사한 다음 메모리를 다시 여세요.",
 	Mint: "민트",
 	"Model and workspace": "모델 및 작업 공간",
 	Name: "이름",
@@ -138,18 +130,14 @@ export default {
 		"작업 공간 도구를 자동으로 실행합니다. 연결된 앱은 여전히 승인을 요청할 수 있습니다.",
 	"Running in the background. Starts at login and stays on when you close the window.":
 		"백그라운드에서 실행 중입니다. 로그인 시 시작하며 창을 닫아도 계속 실행됩니다.",
-	"Save memory": "메모리 저장",
-	"Save preferences for this agent’s personal chats. tome includes them in requests to your model. Leave out passwords and private keys.":
-		"이 에이전트의 개인 채팅 환경설정을 저장합니다. tome이 모델 요청에 포함하므로 비밀번호와 개인 키는 제외하세요.",
-	"Saved preferences": "저장된 환경설정",
 	"Send a task to another project with its own tools and working folder.":
 		"자체 도구와 작업 폴더가 있는 다른 프로젝트로 작업을 보냅니다.",
 	"Set the instructions, model, files and tools for this agent.": "이 에이전트의 지침, 모델, 파일, 도구를 설정합니다.",
 	Slate: "슬레이트",
 	"Start background host": "백그라운드 호스트 시작",
 	"Start with a folder": "폴더로 시작",
-	"Start with separate chats, memory and instructions. Choose a model, color and tools next.":
-		"별도의 채팅, 메모리, 지침으로 시작하세요. 다음 단계에서 모델, 색상, 도구를 선택합니다.",
+	"Start with separate chats and instructions. Choose a model, color and tools next.":
+		"별도의 채팅과 지침으로 시작하세요. 다음 단계에서 모델, 색상, 도구를 선택합니다.",
 	"Starting background host": "백그라운드 호스트 시작 중",
 	Status: "상태",
 	"Still offline. Close and reopen tome to reconnect.": "아직 오프라인입니다. tome을 닫았다가 다시 열어 연결하세요.",
@@ -196,7 +184,6 @@ export default {
 	Use: "사용",
 	"Use {name} instructions": "{name} 지침 사용",
 	"Use {name} model": "{name} 모델 사용",
-	"Use Canadian spelling and show prices in CAD.": "캐나다식 철자를 사용하고 가격은 캐나다 달러로 표시하세요.",
 	"Use default folder": "기본 폴더 사용",
 	"Use settings from": "설정 가져올 대상",
 	"Use workspace setting": "작업 공간 설정 사용",

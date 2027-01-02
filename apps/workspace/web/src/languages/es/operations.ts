@@ -115,8 +115,6 @@ export default {
 	"Loading agent…": "Cargando agente…",
 	"Loading conversation…": "Cargando conversación…",
 	"manage a helper": "gestionar un ayudante",
-	"Microphone audio goes to {service}. tome keeps the transcript in this chat when you send it.":
-		"El audio del micrófono se envía a {service}. Al enviarlo, tome guarda la transcripción en este chat.",
 	"New chat in {name}": "Nuevo chat en {name}",
 	"New chat with {name}": "Nuevo chat con {name}",
 	'No models match "{query}"': "Ningún modelo coincide con «{query}»",

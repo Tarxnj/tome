@@ -30,9 +30,6 @@ export default {
 	"Choose New project and select a folder on the host or a connected machine.":
 		"Choisissez Nouveau projet, puis un dossier sur l’hôte ou sur une machine connectée.",
 	"Choose project": "Choisir un projet",
-	"Clear and save to forget these preferences for future requests. Existing chats and backups keep their history.":
-		"Effacez le texte et enregistrez pour oublier ces préférences à l’avenir. Les discussions et les sauvegardes existantes gardent leur historique.",
-	"Clear text": "Effacer le texte",
 	"Closing the desktop app stops this host. Turn this on to start at login.":
 		"Fermer l’application arrête cet hôte. Activez cette option pour le démarrer à la connexion.",
 	"Color, title and summary": "Couleur, titre et résumé",
@@ -40,7 +37,6 @@ export default {
 		"Les commandes utilisent le compte distant. Les outils de fichiers et les terminaux locaux restent désactivés.",
 	Coral: "Corail",
 	"Could not create the project.": "Impossible de créer le projet.",
-	"Could not save memory.": "Impossible d’enregistrer la mémoire.",
 	"Create profile": "Créer le profil",
 	"Create project": "Créer le projet",
 	"Creating…": "Création…",
@@ -84,7 +80,6 @@ export default {
 		"Gardez cet ordinateur éveillé et en ligne. Le téléphone peut se déconnecter pendant que tome travaille.",
 	"Let this agent start subagents for parallel work.":
 		"Laisser l’agent lancer des sous-agents pour travailler en parallèle.",
-	"Loading memory…": "Chargement de la mémoire…",
 	Machine: "Machine",
 	"Manage installation": "Gérer l’installation",
 	"Restart tome": "Redémarrer tome",
@@ -103,9 +98,6 @@ export default {
 	"Permanently delete managed chats, credentials, files, local snapshots and desktop site data. External projects, saved folders and other browsers stay in place.":
 		"Effacer définitivement les conversations, identifiants, fichiers, instantanés locaux et données de navigation de l’application de bureau. Les projets externes, les dossiers sauvegardés et les autres navigateurs restent intacts.",
 	"Manage tools": "Gérer les outils",
-	Memory: "Mémoire",
-	"Memory changed on another device. Copy your draft, then reopen Memory.":
-		"La mémoire a changé sur un autre appareil. Copiez votre brouillon et rouvrez la mémoire.",
 	Mint: "Menthe",
 	"Model and workspace": "Modèle et espace de travail",
 	Name: "Nom",
@@ -142,10 +134,6 @@ export default {
 		"Exécuter automatiquement les outils de l’espace. Les applications connectées peuvent demander confirmation.",
 	"Running in the background. Starts at login and stays on when you close the window.":
 		"L’hôte fonctionne en arrière-plan. Il démarre à la connexion et continue quand vous fermez la fenêtre.",
-	"Save memory": "Enregistrer la mémoire",
-	"Save preferences for this agent’s personal chats. tome includes them in requests to your model. Leave out passwords and private keys.":
-		"Définissez des préférences pour les discussions personnelles de cet agent. tome les enverra à votre modèle. N’y incluez ni mots de passe ni clés privées.",
-	"Saved preferences": "Préférences enregistrées",
 	"Send a task to another project with its own tools and working folder.":
 		"Confier une tâche à un autre projet avec ses propres outils et son dossier de travail.",
 	"Set the instructions, model, files and tools for this agent.":
@@ -153,8 +141,8 @@ export default {
 	Slate: "Ardoise",
 	"Start background host": "Démarrer l’hôte en arrière-plan",
 	"Start with a folder": "Commencez par un dossier",
-	"Start with separate chats, memory and instructions. Choose a model, color and tools next.":
-		"Chaque profil a ses discussions, sa mémoire et ses consignes. Vous choisirez ensuite un modèle, une couleur et des outils.",
+	"Start with separate chats and instructions. Choose a model, color and tools next.":
+		"Chaque profil a ses discussions et ses consignes. Vous choisirez ensuite un modèle, une couleur et des outils.",
 	"Starting background host": "Démarrage de l’hôte en arrière-plan",
 	Status: "État",
 	"Still offline. Close and reopen tome to reconnect.":
@@ -203,8 +191,6 @@ export default {
 	Use: "Utiliser",
 	"Use {name} instructions": "Utiliser les consignes de {name}",
 	"Use {name} model": "Utiliser le modèle de {name}",
-	"Use Canadian spelling and show prices in CAD.":
-		"Utilise l’orthographe canadienne et affiche les prix en dollars canadiens.",
 	"Use default folder": "Utiliser le dossier par défaut",
 	"Use settings from": "Utiliser les réglages de",
 	"Use workspace setting": "Selon l’espace",

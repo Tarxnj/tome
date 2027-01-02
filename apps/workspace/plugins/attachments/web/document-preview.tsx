@@ -1,5 +1,10 @@
+import { ArrowRight01Icon, File02Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { formatBytes } from "@/lib/display-format";
+import { fetchDownload } from "@/lib/downloads";
+import { FileDownload } from "./file-download";
 import { useLabels } from "@/lib/language";
-import { parseUiExtensionFile, canPreviewText } from "@tome/shared";
+import { parseUiExtensionFile, canPreviewText, inlineImage, playbackType, type AttachmentSummary } from "@tome/shared";
 import { useQuery } from "@tanstack/react-query";
 import { createContext, lazy, memo, Suspense, useContext, useEffect, useState } from "react";
 import { useUiExtensions } from "../../extension-manager/web/ui-extensions";
@@ -9,26 +14,91 @@ import { Button, Modal } from "@/components/ui/primitives";
 const WidgetPreview = lazy(() => import("./widget-preview"));
 const Markdown = lazy(() => import("../../chat/web/message-markdown"));
 const FilePreview = lazy(() => import("./file-preview"));
-export type PreviewFile = { id: string; filename: string };
+export type PreviewFile = { id: string; filename: string; mimeType?: string };
 export const WidgetToolsEnabled = createContext(false);
 export const OpenDocument = createContext<((file: PreviewFile) => void) | null>(null);
 
-export function DocumentPreview({ file }: { file: PreviewFile }) {
-	const t = useLabels();
+type Attachment = Pick<AttachmentSummary, "id" | "filename" | "sizeBytes" | "mimeType">;
 
+function filePath(file: PreviewFile) {
+	return `/api/attachments/${encodeURIComponent(file.id)}`;
+}
+
+type PreviewProps = { file: Attachment; display?: "upload" | "artifact" };
+export function DocumentPreview({ file, display }: PreviewProps) {
+	const t = useLabels();
 	const openPane = useContext(OpenDocument);
 	const [open, setOpen] = useState(false);
-	if (!canPreviewText(file.filename) && !/\.pdf$/i.test(file.filename)) return null;
+	const label = t("Preview {file}", { file: file.filename });
+	const show = () => (openPane ? openPane(file) : setOpen(true));
+	const upload = display === "upload";
+	const image = inlineImage(file.mimeType);
+	if (
+		!display &&
+		!image &&
+		!playbackType(file.filename, file.mimeType) &&
+		!canPreviewText(file.filename) &&
+		!/\.pdf$/i.test(file.filename)
+	)
+		return null;
 	return (
 		<>
-			<Button
-				size="sm"
-				variant="ghost"
-				onClick={() => (openPane ? openPane(file) : setOpen(true))}
-				aria-label={t("Preview {file}", { file: file.filename })}
-			>
-				{t("Preview")}
-			</Button>
+			{display ? (
+				<button
+					type="button"
+					aria-label={label}
+					onClick={show}
+					className={
+						upload && image
+							? "min-w-0 max-w-full cursor-zoom-in"
+							: "flex max-w-full min-w-0 items-center rounded-xl border border-border bg-card text-start hover:border-ring/50 " +
+								(upload ? "gap-1.5 px-2.5 py-1.5 text-xs" : "w-full gap-3 p-3 sm:max-w-sm")
+					}
+				>
+					{image ? (
+						<img
+							alt={file.filename}
+							src={filePath(file)}
+							loading="lazy"
+							className={
+								upload
+									? "max-h-48 max-w-full rounded-xl border border-border object-contain"
+									: "size-11 shrink-0 rounded-lg border border-border object-cover"
+							}
+						/>
+					) : (
+						<span
+							className={
+								upload
+									? "shrink-0"
+									: "grid size-10 shrink-0 place-items-center rounded-lg bg-secondary text-muted-foreground"
+							}
+						>
+							<HugeiconsIcon icon={File02Icon} size={upload ? 14 : 18} />
+						</span>
+					)}
+					{!(upload && image) && (
+						<span className="min-w-0 flex-1">
+							<span
+								title={file.filename}
+								className={upload ? "block truncate" : "block truncate text-sm font-medium"}
+							>
+								{file.filename}
+							</span>
+							{!upload && (
+								<span className="block text-xs text-muted-foreground">{formatBytes(file.sizeBytes)}</span>
+							)}
+						</span>
+					)}
+					{!upload && (
+						<HugeiconsIcon className="shrink-0 text-muted-foreground" icon={ArrowRight01Icon} size={16} />
+					)}
+				</button>
+			) : (
+				<Button size="sm" variant="ghost" onClick={show} aria-label={label}>
+					{t("Preview")}
+				</Button>
+			)}
 			{open && <DocumentContent key={file.id} file={file} onOpenChange={setOpen} />}
 		</>
 	);
@@ -175,18 +245,79 @@ export function DocumentContent({
 	onOpenChange?: (open: boolean) => void;
 }) {
 	const [file, select] = useState(original);
-	const content = <FileContent key={file.id} file={file} select={select} />;
-	if (onOpenChange)
-		return (
-			<Modal open title={file.filename} onOpenChange={onOpenChange}>
-				{content}
-			</Modal>
-		);
-	return (
+	const type = playbackType(file.filename, file.mimeType);
+	const path = filePath(file);
+	const media = useQuery({
+		queryKey: ["attachment-media", file.id],
+		queryFn: async ({ signal }) => {
+			const blob = await (await fetchDownload(path, signal)).blob();
+			return blob.slice(0, blob.size, type);
+		},
+		enabled: !!type,
+		gcTime: 0,
+		staleTime: Infinity,
+		retry: false,
+	});
+	const content = (
 		<>
-			<h2 className="mb-4 shrink-0 truncate text-sm font-semibold">{file.filename}</h2>
-			{content}
+			<div className="mb-3 flex min-w-0 shrink-0 items-center gap-3">
+				{!onOpenChange && (
+					<h2 title={file.filename} className="min-w-0 flex-1 truncate text-sm font-semibold">
+						{file.filename}
+					</h2>
+				)}
+				<FileDownload
+					key={file.id}
+					url={path}
+					filename={file.filename}
+					inList
+					{...(media.data && { loaded: media.data })}
+				/>
+			</div>
+			{type ? (
+				<MediaPlayer key={file.id} filename={file.filename} source={media.data} failed={media.isError} />
+			) : file.mimeType && inlineImage(file.mimeType) ? (
+				<img
+					src={path}
+					alt={file.filename}
+					className="mx-auto max-h-[65dvh] max-w-full rounded-xl object-contain"
+				/>
+			) : (
+				<FileContent key={file.id} file={file} select={select} />
+			)}
 		</>
+	);
+	return onOpenChange ? (
+		<Modal open title={file.filename} onOpenChange={onOpenChange}>
+			{content}
+		</Modal>
+	) : (
+		content
+	);
+}
+
+function MediaPlayer({ filename, source, failed }: { filename: string; source: Blob | undefined; failed: boolean }) {
+	const t = useLabels();
+	const [url, setUrl] = useState("");
+	const [unsupported, setUnsupported] = useState(false);
+	useEffect(() => {
+		if (!source) return;
+		const object = URL.createObjectURL(source);
+		setUrl(object);
+		return () => URL.revokeObjectURL(object);
+	}, [source]);
+	if (failed || unsupported)
+		return (
+			<p role="status">
+				{t("Could not preview file.")} {t("Download the file to open it on your device.")}
+			</p>
+		);
+	if (!url) return <p role="status">{t("Loading file…")}</p>;
+	const player = { src: url, "aria-label": filename, controls: true, onError: () => setUnsupported(true) };
+	return source?.type.startsWith("video/") ? (
+		<video {...player} playsInline className="mx-auto max-h-[65dvh] w-full rounded-xl bg-black object-contain" />
+	) : (
+		<audio {...player} className="w-full" />
 	);
 }
 
@@ -194,17 +325,19 @@ function FileContent({ file, select }: { file: PreviewFile; select: (file: Previ
 	const t = useLabels();
 
 	const pdf = /\.pdf$/i.test(file.filename);
+	const text = canPreviewText(file.filename);
 	const markdown = /\.md$/i.test(file.filename);
 	const html = /\.html?$/i.test(file.filename);
 	const [source, setSource] = useState(false);
 	const [running, setRunning] = useState(false);
 	const preview = useQuery({
 		queryKey: ["document-preview", file.id],
-		enabled: !pdf,
+		enabled: text,
 		queryFn: () => api.previewDocument(file.id),
 		retry: false,
 	});
 	if (pdf) return <PdfPreview key={file.id} file={file} />;
+	if (!text) return <p role="status">{t("Download the file to open it on your device.")}</p>;
 	if (preview.isPending) return <p role="status">{t("Reading document…")}</p>;
 	if (preview.error) return <p role="alert">{preview.error.message}</p>;
 	const content = (

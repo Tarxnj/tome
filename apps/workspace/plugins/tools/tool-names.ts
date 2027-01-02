@@ -166,7 +166,10 @@ export function toolDetailSummary(name: string, args: Record<string, unknown>): 
 		return [args.action, typeof args.id === "string" ? args.id : ""].join(" ").trim();
 	if (name === "manage_plugin") {
 		const plugin = args.plugin;
-		if (typeof plugin === "string") return plugin;
+		if (typeof plugin === "string") {
+			const target = /^[a-f0-9]{64}$/.test(plugin) ? plugin.slice(0, 8) : plugin;
+			return typeof args.action === "string" ? `${args.action} ${target}` : target;
+		}
 		if (plugin && typeof plugin === "object") {
 			if (
 				"name" in plugin &&

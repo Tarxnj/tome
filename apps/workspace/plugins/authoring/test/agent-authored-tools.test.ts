@@ -88,7 +88,7 @@ it("prepares a device-only appearance preview without changing access or host se
 	});
 	const calls = (await idle(ch.id)).flatMap((m) => m.toolCalls ?? []);
 	expect(offered).toBe(true);
-	expect(prompt).toContain("Only the user can apply appearance changes");
+	expect(prompt).toContain("The user can apply them directly. Preview is optional.");
 	expect(calls.find((t) => t.id === "preview")).toMatchObject({ status: "done", details: { appearance: changes } });
 	expect(calls.find((t) => t.id === "extra")?.isError).toBe(true);
 	expect((await host.db.getSettings()).theme).toEqual(initial.theme);

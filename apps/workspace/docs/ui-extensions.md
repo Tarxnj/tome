@@ -2,11 +2,40 @@
 
 **Settings → Plugins** has two scopes. [Host plugins](app-extensions.md#turn-host-features-on-or-off) affect everyone using the host. **This device** controls the workspace, conversation views and installed panels in the current browser or desktop profile. These display changes take effect immediately.
 
-[Ask tome in chat](#ask-for-a-new-view) for a widget or panel. Review it in the file preview and install it on this device. If you already have a trusted tome HTML file, open **Settings → Plugins → Install from file**. The [counter example](#install-a-file-on-this-device) runs locally without credentials. Use **Load workspace module** to change a layout or [combine controls from several trusted files](#combine-workspace-controls).
+You can [ask tome to change its own interface](#change-the-interface-from-chat) across connected devices. For a widget or panel on just one device, [ask for a file](#ask-for-a-new-view) and install it from the file preview. If you already have a trusted tome HTML file, open **Settings → Plugins → Install from file**. The [counter example](#install-a-file-on-this-device) runs locally without credentials. Use **Load workspace module** to change a layout or [combine controls from several trusted files](#combine-workspace-controls).
 
 The switch for an installed view hides it without deleting its saved state. **Remove plugin** deletes a local installation and its state. If this device blocks deletion of the saved data, allow browser storage and try again. Installing a new file under a previously removed ID starts with empty state.
 
 If the browser blocks storage, tome keeps appearance and sidebar changes in the current tab. Reloading can discard those changes. If tome cannot read which views you disabled, it leaves installed views inactive. Allow site storage and reload **Plugins** before you change a view.
+
+## Change the interface from chat
+
+In a private chat on the host, select **This computer → Work on this device → Allow access**. This lets the chat run code with your permissions. Grant it only to a chat you trust. Ask “Add a word count above the message box. Update it as I type.” The chat can [create a plugin](app-extensions.md#manage-plugins-in-a-chat) and apply it without a preview or file import. Ask for a preview first if you want one.
+
+Check **This computer** for the change. **Waiting for agents to finish** means the host has queued it. After **Applied**, open pages load the new controls on the desktop and paired devices. Ask the same chat to revise the plugin or restore its previous version. Revoking the grant stops future edits and leaves installed plugins active.
+
+For example, the following host plugin adds a counter on Home and in chat. Its `workspace.source` is a self-contained JavaScript module. It receives the [workspace API](#install-a-workspace-module) and exports a default factory.
+
+```js
+export default {
+	name: "draft-count",
+	workspace: {
+		apiVersion: 1,
+		source: `export default ({ React }) => ({
+			AbovePrompt({ draft }) {
+				const words = draft.trim().split(/\\s+/).filter(Boolean).length;
+				return React.createElement("small", null, words === 1 ? "1 word" : words + " words");
+			}
+		})`,
+	},
+};
+```
+
+Set `workspace.projectId` to a project’s ID to activate the module only in that project. This controls when the module loads. It grants no isolation. [Trusted modules](security.md#trusted-workspaces-and-session-workers) run with the signed-in browser’s permissions. Use a [sandboxed panel](#offer-a-panel-from-a-host) for isolated content.
+
+The standard workspace accepts direct replacements such as `TitleBar` or `Navigation`. If two plugins replace the same component directly, the last one in the host snapshot wins. A workspace you select on the device takes priority over all direct replacements. Use [parts](#combine-workspace-controls) or `AbovePrompt` to combine contributions across plugins and workspaces.
+
+To hide one plugin’s controls on this device, open **Settings → Plugins → This device** and switch off its **Chat workspace** entry. Its tools, service and panels remain available. If a replacement breaks navigation, open `/settings/extensions` directly. This page skips all workspace modules. **Use standard workspace** on an error screen also turns off active host workspace modules on this device.
 
 ## Choose a chat workspace
 
@@ -359,11 +388,11 @@ The frame receives `theme`, `accent` and `view` (`card` or `session`). It has no
 
 To try the built-in 3D scene, ask “Use Nocturne with gentle drift.” An appearance proposal can set `theme` to `dark`, `wallpaper` to `Nocturne` and `motion` to `Drift`. To restore Black, use `wallpaper: "Plain"`. [Check the theme fields](desktop-and-cli.md#customize-the-desktop-theme).
 
-Ask “Give the sky a deep teal color and the horizon a soft mint glow. Move Files first.” An agent with the `propose_appearance` tool can offer a preview card. Its swatch shows the proposed wallpaper without changing your current one.
+Ask “Give the sky a deep teal color and the horizon a soft mint glow. Move Files first.” An agent with the `propose_appearance` tool can offer a settings card. Its swatch shows the proposed wallpaper without changing your current one.
 
-1. Choose **Preview changes**. Try the sample conversation and check the navigation order.
-2. Choose **Cancel** or press Escape to leave the device as it was. **Keep changes** saves the proposal on this device.
-3. Choose **Undo** on the same card before leaving the chat or reloading. After a reload, change the settings manually or load a saved layout.
+- Choose **Apply** to save the settings immediately on this device.
+- To try them first, choose **Preview changes**. Check the sample conversation and navigation order, then choose **Keep changes** to save. **Cancel** or Escape leaves the device as it was.
+- Choose **Undo** on the same card before leaving the chat or reloading. After a reload, change the settings manually or load a saved layout.
 
 Undo also restores pins when the project uses a saved layout. Other project choices, such as its opening panel, stay as you last set them. Changing the pinned order or number afterward removes Undo for that proposal.
 
@@ -379,7 +408,7 @@ A widget runs in an isolated frame with its own saved state. It cannot grant the
 
 Use a UTF-8 HTML file with a [view header](#install-a-file-on-this-device) on the first line. Include `"widget"` in `views`. Keep the whole file within 256 KiB. Ask the agent to share the file with `send_file`. To add a version, send another file with the same widget ID in the same chat. Changing the ID starts a separate collection.
 
-Open [the widget preview](chat-and-voice.md#use-a-widget-from-chat) to run it on demand. This option applies to eligible files the agent shares after the widget history migration. An uploaded file or a plain HTML document opens in the static viewer. If you install a copy on Home, that copy stores its data separately on the current device.
+Open [the widget preview](chat.md#use-a-widget-from-chat) to run it on demand. This option applies to eligible files the agent shares after the widget history migration. An uploaded file or a plain HTML document opens in the static viewer. If you install a copy on Home, that copy stores its data separately on the current device.
 
 The widget can call `await window.tome.save(value)`. Wait for `true` before you confirm the save. A conflict returns `false`. Stop editing until the user reloads the current value. Each chat widget can save up to 1 MiB of UTF-8 JSON. The workspace retains the last 32 revisions per file. A copy installed on this device uses a separate limit of 16,384 UTF-16 units. Put independent inputs in separate object fields so that two windows can save their edits together. A list is a single field. After a merge, choose **Reload** to see the other window’s changes. Each new file starts with empty state unless the owner copies earlier data. Check the shape of saved values before using them.
 
@@ -454,7 +483,7 @@ Only one download can be pending. Dismissing it silences download requests until
 
 ### Register an action for the agent
 
-A running widget can offer a named operation. The handler stays in the isolated frame. The [owner chooses which widget to enable](chat-and-voice.md#use-a-widget-from-chat) and reviews each request outside it.
+A running widget can offer a named operation. The handler stays in the isolated frame. The [owner chooses which widget to enable](chat.md#use-a-widget-from-chat) and reviews each request outside it.
 
 ```js
 const remove = tome.registerAction?.("set_seats", { input: "number", output: "boolean" }, async (seats) => {

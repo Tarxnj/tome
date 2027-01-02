@@ -39,6 +39,24 @@ export const inlineImageFormats: Readonly<Record<string, string>> = Object.freez
 
 const modelTypes = new Set(Object.values(modelImages));
 const inlineTypes = new Set(Object.values(inlineImageFormats));
+const playbackTypes: Readonly<Record<string, string>> = {
+	".mp4": "video/mp4",
+	".m4v": "video/mp4",
+	".webm": "video/webm",
+	".mov": "video/quicktime",
+	".mp3": "audio/mpeg",
+	".m4a": "audio/mp4",
+	".wav": "audio/wav",
+	".ogg": "audio/ogg",
+};
+
+const playbackMimes = new Set(Object.values(playbackTypes));
+
+export function playbackType(filename: string, mimeType?: string) {
+	if (mimeType && playbackMimes.has(mimeType)) return mimeType;
+	return playbackTypes[filename.slice(filename.lastIndexOf(".")).toLowerCase()];
+}
+
 export function inlineImage(mimeType: string) {
 	return inlineTypes.has(mimeType.toLowerCase());
 }

@@ -202,7 +202,7 @@ function StandardSettingsMenu({ data, tab, navigate }: SettingsMenuProps) {
 					{scope.enabled && agent && (
 						<>
 							{matches(
-								`Agent settings instructions memory profile ${t("Agent settings")} ${t("Instructions")} ${t("Memory")} ${t("Profile")} ${agent.name}`,
+								`Agent settings instructions profile ${t("Agent settings")} ${t("Instructions")} ${t("Profile")} ${agent.name}`,
 							) && (
 								<SettingsRow
 									label={t("Agent settings")}

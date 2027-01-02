@@ -10,7 +10,7 @@ import {
 	toolDetailSummary,
 	type TranscriptToolCall,
 } from "@tome/shared";
-import { ArrowRight01Icon, Download01Icon, File02Icon } from "@hugeicons/core-free-icons";
+import { ArrowRight01Icon, File02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { memo, lazy, Suspense, useContext, useMemo, useState } from "react";
 import { ActiveViews } from "@/extensions/conversation-views";
@@ -156,7 +156,6 @@ function DefaultToolRow({ tool, steps = [], defaultOpen, expand = "auto" }: RowP
 		documentResult(tool) && tool.status === "done" && !tool.isError
 			? trySchema(DocumentLinkSchema, tool.details?.document).data
 			: undefined;
-	const downloadUrl = sharedAttachment ? `/api/attachments/${encodeURIComponent(sharedAttachment.id)}` : undefined;
 
 	const scriptView = script !== undefined && expanded && (
 		<div className="max-h-48 overflow-auto rounded-md bg-secondary/50 p-2 max-sm:[&_pre]:min-w-0 max-sm:[&_pre]:whitespace-pre-wrap max-sm:[&_pre]:[overflow-wrap:anywhere]">
@@ -394,33 +393,7 @@ function DefaultToolRow({ tool, steps = [], defaultOpen, expand = "auto" }: RowP
 					<AppearanceProposalCard value={tool.details?.appearance} />
 				</Suspense>
 			)}
-			{sharedAttachment && (
-				<>
-					<a
-						className="flex max-w-sm items-center gap-3 rounded-xl border border-border bg-card p-3 hover:border-ring/50 transition-colors"
-						download={sharedAttachment.filename}
-						href={downloadUrl}
-					>
-						{sharedAttachment.modality === "image" ? (
-							<img
-								alt={sharedAttachment.filename}
-								className="size-11 rounded-lg object-cover border border-border"
-								src={downloadUrl}
-							/>
-						) : (
-							<div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-secondary text-muted-foreground">
-								<HugeiconsIcon icon={File02Icon} size={18} />
-							</div>
-						)}
-						<div className="min-w-0 flex-1">
-							<div className="truncate text-sm font-medium text-foreground">{sharedAttachment.filename}</div>
-							<div className="text-xs text-muted-foreground">{formatBytes(sharedAttachment.sizeBytes)}</div>
-						</div>
-						<HugeiconsIcon className="shrink-0 text-muted-foreground" icon={Download01Icon} size={16} />
-					</a>
-					<DocumentPreview file={sharedAttachment} />
-				</>
-			)}
+			{sharedAttachment && <DocumentPreview file={sharedAttachment} display="artifact" />}
 		</div>
 	);
 }

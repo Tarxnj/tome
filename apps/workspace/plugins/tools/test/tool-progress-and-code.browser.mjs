@@ -362,12 +362,20 @@ export async function checkToolProgressAndCode({ page, server, faux }) {
 	await server.runtime.sendMessage(chat.id, { content: "Share the outline source file." });
 	await page.getByText("The source file is attached.", { exact: true }).first().waitFor();
 	await visitPage(page);
-	const download = page.getByRole("link", { name: /outline\.ts/ });
-	await download.waitFor();
-	assert.equal(await download.getAttribute("download"), "outline.ts");
-	const response = await page.request.get(new URL(await download.getAttribute("href"), server.url).href);
-	assert.ok(response.ok());
-	assert.equal(await response.text(), revised);
+	const saveCopy = async (filename, expected) => {
+		const panel = page.getByRole("complementary", { name: "Document preview" });
+		const [download, response] = await Promise.all([
+			page.waitForEvent("download"),
+			page.waitForResponse((response) => /\/api\/attachments\/[^/]+$/.test(response.url())),
+			panel.getByRole("button", { name: `Download ${filename}`, exact: true }).click(),
+		]);
+		assert.equal(download.suggestedFilename(), filename);
+		assert.equal(await readFile(await download.path(), "utf8"), expected);
+		assert.match(response.headers()["content-disposition"], /attachment/);
+	};
+	await page.getByRole("button", { name: "Preview outline.ts" }).click();
+	await saveCopy("outline.ts", revised);
+	await page.getByRole("button", { name: "Close preview" }).click();
 	const content = "<main><h1>Project summary</h1><details><summary>Budget</summary>$42</details></main>";
 	const path = "summary.html";
 	faux.setResponses([
@@ -382,10 +390,7 @@ export async function checkToolProgressAndCode({ page, server, faux }) {
 	const frame = page.frameLocator('iframe[title="Preview summary.html"]');
 	await frame.getByText("Budget").click();
 	await frame.getByText("$42").waitFor();
-	const report = page.getByRole("link", { name: /summary\.html/ });
-	const file = await page.request.get(new URL(await report.getAttribute("href"), server.url).href);
-	assert.equal(await file.text(), content);
-	assert.match(file.headers()["content-disposition"], /attachment/);
+	await saveCopy(path, content);
 	await page.keyboard.press("Escape");
 	await checkCommandResults({ page, server, faux });
 	await checkFileDrafts(page, server, agent);
@@ -395,7 +400,7 @@ export async function checkToolProgressAndCode({ page, server, faux }) {
 	await visitPage(page, `${server.url}/channel/${limited.id}`);
 	await page.getByRole("button", { name: "Help me plan my priorities for today" }).waitFor();
 	assert.equal(await page.getByRole("button", { name: /summarize this folder|summarize a web page/i }).count(), 0);
-	assert.equal(await page.getByRole("group", { name: "Agent activity" }).count(), 0);
+	assert.equal(await page.getByRole("button", { name: /^Subagents \d+$/ }).count(), 0);
 	await page.getByRole("button", { name: "Conversation details" }).click();
 	assert.equal(await page.getByRole("button", { name: "Show subagents" }).count(), 0);
 }

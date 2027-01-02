@@ -1,5 +1,5 @@
 import { WorkerModuleError } from "@tome/kit/workers";
-import { AuthoredPlugins } from "../../plugins/extension-manager/server/plugin-drafts.js";
+import { AuthoredPlugins, buildDraft } from "../../plugins/extension-manager/server/plugin-drafts.js";
 import {
 	type HostModule,
 	type HostModuleStatus,
@@ -184,6 +184,10 @@ export class HostModules {
 		const first = extensions[0];
 		if (item.authored && (extensions.length !== 1 || first?.name !== item.authored))
 			throw new Error("The plugin must export one extension matching its proposed name.");
+		// Keep the active revision if the browser module cannot even be imported.
+		for (const extension of extensions) {
+			if (extension.workspace) await buildDraft(extension.workspace.source, "browser");
+		}
 		const old = previous?.service;
 		if (old && (!bundled || first?.name !== old.name))
 			throw new Error("Remove the installed bundle before changing its identity.");

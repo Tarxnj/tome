@@ -87,6 +87,14 @@ function useRegistry() {
 		return [...items(host.data?.ui ?? [], "host"), ...items(device.installed, "device")];
 	}, [host.data, device]);
 	const panels = useMemo(() => entries.filter((e) => e.enabled && e.views.includes("panel")), [entries]);
+	const workspaces = useMemo(
+		() =>
+			(host.data?.workspaces ?? []).map((view) => {
+				const key = `workspace/${view.name}`;
+				return { key, view, enabled: device.available && !device.disabled.includes(key) };
+			}),
+		[host.data?.workspaces, device],
+	);
 
 	useEffect(() => {
 		function refresh(event: StorageEvent) {
@@ -137,6 +145,7 @@ function useRegistry() {
 	return {
 		entries,
 		panels,
+		workspaces,
 		toolViews: device.available ? host.data?.tools : undefined,
 		disabled: device.disabled,
 		install,
@@ -158,4 +167,16 @@ export function useUiExtensions() {
 	const registry = useContext(Extensions);
 	if (!registry) throw new Error("Missing UI extension provider");
 	return registry;
+}
+
+// The plugin manager must remain accessible even if a workspace replacement fails.
+export function useWorkspacePlugins(projectId: string | null, manager: boolean) {
+	const { workspaces } = useUiExtensions();
+	return useMemo(
+		() =>
+			manager
+				? []
+				: workspaces.filter(({ enabled, view }) => enabled && (!view.projectId || view.projectId === projectId)),
+		[manager, projectId, workspaces],
+	);
 }

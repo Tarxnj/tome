@@ -48,7 +48,11 @@ import { ThemeProvider, useTheme } from "../../plugins/appearance/web/theme";
 import { startEventSocket } from "./lib/server-events";
 
 import { LayoutProvider } from "../../plugins/workspace/web/layout";
-import { UiExtensionsProvider } from "../../plugins/extension-manager/web/ui-extensions";
+import {
+	UiExtensionsProvider,
+	useUiExtensions,
+	useWorkspacePlugins,
+} from "../../plugins/extension-manager/web/ui-extensions";
 import { ExtensionPanel } from "../../plugins/extension-manager/web/extension-panel";
 import { ManagePlugins } from "./extensions/workspace-layers";
 import { workspaceControl } from "./extensions/workspace-context";
@@ -285,6 +289,8 @@ function WorkspaceRouter() {
 	const projectId = projectForPage(bootstrapQuery.data, page, channelId, home.projectId);
 	const view = useProjectView(projectId);
 	const manager = pathname === "/settings/extensions";
+	const { toggle } = useUiExtensions();
+	const workspacePlugins = useWorkspacePlugins(projectId, manager);
 	const workspaceId = useMemo(() => (manager ? "" : currentWorkspace(view.workspace)), [manager, view.workspace]);
 	const [chatError, setChatError] = useState("");
 	useEffect(() => {
@@ -505,13 +511,15 @@ function WorkspaceRouter() {
 	};
 
 	function recover() {
+		for (const plugin of workspacePlugins) toggle(plugin, false);
+		if (!workspaceId) return;
 		if (projectId && view.workspace)
 			updateProjectView(projectId, (latest) => {
 				if (latest.workspace === view.workspace) latest.workspace = "";
 			});
 		else resetWorkspace();
 	}
-	const reset = workspaceId ? recover : undefined;
+	const reset = workspaceId || workspacePlugins.length ? recover : undefined;
 
 	return (
 		<LayoutProvider

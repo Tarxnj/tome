@@ -54,9 +54,7 @@ export default {
 	"1 token": "1 個詞元",
 	"Add a resource or prompt from an app": "從應用新增資源或提示詞",
 	"Add to draft": "新增到草稿",
-	"Agent activity": "智慧代理活動",
 	"Agent instructions": "智慧代理指令",
-	"All active agents,": "所有活躍智慧代理，",
 	"All saved chats on this host": "此主機儲存的所有對話",
 	"All subagent threads": "所有子智慧代理會話",
 	App: "應用",
@@ -125,7 +123,6 @@ export default {
 	"Each share is estimated from the size of the content. Providers report totals only.":
 		"各部分佔比按內容大小估算。提供商僅報告總量。",
 	"Edit and fork": "編輯並建立分支",
-	"Edit saved preferences": "編輯已儲存的偏好",
 	"Edited message": "已編輯的訊息",
 	"Enabled tools (": "已啟用工具 (",
 	"End of conversation": "對話末尾",

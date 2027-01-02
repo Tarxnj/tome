@@ -115,10 +115,6 @@ The memory, SQLite and PostgreSQL stores admit a message and its conversation-st
 
 If a draft requests [workflow notification](runtime-contract.md#settlement-notifications), the runtime attempts delivery after settlement. The saved submission records the outcome even if delivery fails. For a pending notification in its buffer, the runtime retries only the value it first saved for that run, signal and key.
 
-## Speech input and playback
-
-A browser recognition failure such as a permission or network error stops automatic restart and reports the cause. The browser call accepts a transcriber or uses the browser's own speech recognition service. It delivers a completed utterance to the application's callback. The host decides how to submit the text. Muting stops new input. Closing the call releases its media resources and cancels outstanding transcription. A task already accepted by the conversation has its own lifetime. The HTTP transcriber takes a recording, an optional language, and a cancellation signal. Credentials belong on the server. [Voice integration](building-an-agent.md#accept-spoken-requests) · [Browser voice tests](../packages/browser/test/voice-call.test.ts)
-
 ## Checkpoint tasks
 
 `defineCheckpointTask()` produces one workflow and a set of activities. Register both on each host. When a task resumes it uses the journaled phase result and saved wait. External actions with no recorded outcome may repeat. The [two-process example](../examples/checkpoint-task.ts) verifies that a completed preparation phase runs once across a restart.

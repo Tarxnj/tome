@@ -56,9 +56,7 @@ export default {
 	"1 token": "토큰 1개",
 	"Add a resource or prompt from an app": "앱에서 리소스 또는 프롬프트 추가",
 	"Add to draft": "초안에 추가",
-	"Agent activity": "에이전트 활동",
 	"Agent instructions": "에이전트 지침",
-	"All active agents,": "활성 에이전트 전체,",
 	"All saved chats on this host": "이 호스트에 저장된 모든 채팅",
 	"All subagent threads": "모든 하위 에이전트 스레드",
 	App: "앱",
@@ -129,7 +127,6 @@ export default {
 	"Each share is estimated from the size of the content. Providers report totals only.":
 		"각 비중은 콘텐츠 크기로 추정합니다. 공급자는 합계만 제공합니다.",
 	"Edit and fork": "편집 후 분기",
-	"Edit saved preferences": "저장된 환경설정 편집",
 	"Edited message": "수정된 메시지",
 	"Enabled tools (": "활성 도구(",
 	"End of conversation": "채팅 끝",

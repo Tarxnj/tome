@@ -1,3 +1,5 @@
+import { checkMediaPreview } from "../../plugins/attachments/test/media.browser.mjs";
+import { checkLiveWorkspace } from "../../plugins/extension-manager/test/device-work.browser.mjs";
 import { checkOfflinePhone } from "../../plugins/devices/test/offline.browser.mjs";
 import { runSettingsCheck } from "./settings-browser.mjs";
 import { checkWidgetCollaboration } from "../../plugins/attachments/test/widget-drafts.browser.mjs";
@@ -17,7 +19,7 @@ import { checkBoards } from "../../plugins/notes/test/boards.browser.mjs";
 import { checkDocuments } from "../../plugins/notes/test/documents.browser.mjs";
 import { checkTeamInvitations } from "../../plugins/sharing/test/management.browser.mjs";
 import { checkSharing } from "../../plugins/sharing/test/sharing.browser.mjs";
-import { checkSettingsNavigation } from "../../plugins/workspace/test/settings-navigation.browser.mjs";
+import { checkPanelMenu, checkSettingsNavigation } from "../../plugins/workspace/test/settings-navigation.browser.mjs";
 import assert from "node:assert/strict";
 import { createECDH, randomBytes } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -138,6 +140,7 @@ try {
 				...chromiumOptions,
 				args: ["--ignore-certificate-errors"],
 			});
+	await runSettingsCheck(checkMediaPreview, browser, devices[profile]);
 	if (useWebKit) {
 		await runSettingsCheck(checkCommands, browser);
 		await runSettingsCheck(checkWidgets, browser);
@@ -552,6 +555,7 @@ try {
 	const draftWithQuote = page.getByLabel("Message", { exact: true });
 	await draftWithQuote.waitFor();
 	assert.ok((await draftWithQuote.inputValue()).trim().endsWith("> notes.txt\n> Saved on phone"));
+	await checkLiveWorkspace(page, host);
 	await draftWithQuote.fill("");
 	await showMenu();
 	await mobile.getByRole("button", { name: "Files" }).tap();
@@ -576,6 +580,7 @@ try {
 	await showMenu();
 	await mobile.getByRole("button", { name: "Activity", exact: true }).click();
 	await view.getByRole("button", { name: "Activity", exact: true, pressed: true }).waitFor();
+	await checkPanelMenu(page, (item) => item.tap());
 	await showMenu();
 	await mobile.getByRole("button", { name: "Chat", exact: true }).click();
 	await view.waitFor({ state: "detached" });

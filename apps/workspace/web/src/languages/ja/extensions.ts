@@ -90,8 +90,8 @@ export default {
 	"Waiting for agents to finish": "エージェントの終了を待機中",
 	"Applying…": "適用中…",
 	"Wait for this chat to finish to grant access.": "このチャットの処理が終わってからアクセスを許可してください。",
-	"This chat can inspect tome and install or change plugins without a code review. Plugins run with your permissions for everyone on this computer.":
-		"このチャットはコードレビューなしで tome の調査やプラグインのインストール、変更ができます。プラグインはこのコンピューター上の全ユーザーに対してあなたの権限で動作します。",
+	"This chat can inspect tome and change plugins without a code review. Plugins run with your permissions and can change the interface on all connected devices.":
+		"このチャットは tome を調べ、コードレビューなしでプラグインを変更できます。プラグインはあなたの権限で実行され、接続中の全デバイスの画面を変更できます。",
 	"Sharing this chat or revoking access cancels queued changes. Installed plugins stay active.":
 		"チャットを共有するかアクセスを取り消すと、待機中の変更はキャンセルされます。インストール済みのプラグインは有効なままです。",
 	"Access survives restarts. Sharing this chat ends access.":

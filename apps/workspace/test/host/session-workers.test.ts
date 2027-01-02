@@ -66,6 +66,7 @@ async function fixture(isolateWorkspaces = false, standardLauncher = false, pair
 	const usesEndpointKey: boolean[] = [];
 	const outputs = new Map<string, string>();
 	const prompts = new Map<string, string>();
+	const assignments: string[] = [];
 	const tools = new Map<string, [string, Record<string, unknown>]>([
 		["unsafe", ["record_once", { label: "unsafe" }]],
 		["browser", ["computer_read", {}]],
@@ -86,6 +87,7 @@ async function fixture(isolateWorkspaces = false, standardLauncher = false, pair
 		const label = typeof input === "string" ? input : input[0].text;
 		prompts.set(label, JSON.stringify(messages.filter((m: { role: string }) => m.role === "system")));
 		const done = history.at(-1).role === "tool" || label.includes("leaf task");
+		if (label.includes("leaf task")) assignments.push(JSON.stringify(history));
 		if (done) outputs.set(label, JSON.stringify(history.at(-1).content));
 		const [name, args] = tools.get(label) ?? ["report_worker", { label }];
 		const delta = done
@@ -204,6 +206,7 @@ async function fixture(isolateWorkspaces = false, standardLauncher = false, pair
 		tools,
 		outputs,
 		prompts,
+		assignments,
 		paths,
 		outputLimits,
 		usesEndpointKey,
@@ -242,6 +245,25 @@ it("switches an idle launcher without disturbing a running worker", async () => 
 	await complete(id);
 	expect(launches).toEqual([]);
 }, 45_000);
+
+it("forks only history before the delegating turn across independent session workers", async () => {
+	const app = await fixture(false, true);
+	await app.host.db.updateAgent(app.agentId, { enabledTools: ["spawn_subagent", "report_worker"] });
+	const earlier = "Prior project detail 6221";
+	const current = "New request for parent only 9427";
+	const parent = await app.send(earlier);
+	await app.complete(parent);
+	app.tools.set(current, [
+		"spawn_subagent",
+		{ role: "Reader", task: "leaf task 8532", context: "fork", tools: [], readOnly: true, wait: true },
+	]);
+	await app.host.runtime.sendMessage(parent, { content: current });
+	await app.complete(parent, 2);
+	expect(app.assignments).toHaveLength(1);
+	expect(app.assignments[0]).toContain("leaf task 8532");
+	expect(app.assignments[0]).toContain(earlier);
+	expect(app.assignments[0]).not.toContain(current);
+}, 65_000);
 
 it("checks device work on the host while a worker requests a tool change", async () => {
 	const app = await fixture(false, true);
@@ -414,7 +436,9 @@ it.runIf(process.platform === "linux" && existsSync("/usr/bin/bwrap"))(
 		await expect
 			.poll(() => ask("refresh", "report_worker", { label: "inspect" }), { timeout: 5000 })
 			.toContain("new helper");
-		expect(await ask("share", "send_file", { path: "note.txt" })).toContain("Shared file");
+		const shared = await ask("share", "send_file", { path: "note.txt" });
+		expect(shared).toContain("Shared file");
+		expect(shared).not.toContain("/api/attachments/");
 		const [file] = await app.host.db.listChatFiles("note.txt");
 		expect(file?.channelId).toBe(two);
 		const download = await fetch(app.host.url + expectPresent(file).url, {

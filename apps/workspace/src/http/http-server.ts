@@ -42,7 +42,6 @@ import {
 	parseSchema,
 	readJsonBody,
 } from "@tome/kit/http";
-import type { AudioTranscriber } from "@tome/ai/audio";
 import type { AgentExtension } from "../extensions/agent-extension.js";
 import { HostModules } from "../extensions/host-modules.js";
 import { existsSync, writeFileSync } from "node:fs";
@@ -92,7 +91,6 @@ export interface CreateServerOptions {
 	temporaryPhoneEmail?: string;
 	maxSubagentDepth?: number;
 	disabledExtensions?: BootstrapData["disabledExtensions"];
-	voice?: { label: string; transcribe: AudioTranscriber };
 	extensions?: readonly AgentExtension[];
 	extensionFiles?: readonly string[];
 	offeredExtensions?: readonly string[];
@@ -311,7 +309,6 @@ async function startWorkspace(options: CreateServerOptions, owner?: OwnerMount):
 			a2a,
 			events,
 			...(options.maxSubagentDepth !== undefined && { maxSubagentDepth: options.maxSubagentDepth }),
-			memory: apps.usesBuiltin("agents") && !isolate,
 			git: apps.usesBuiltin("git") && apps.usesBuiltin("projects"),
 			...(apps.usesBuiltin("computer") && apps.usesBuiltin("preview") && { preview: previews }),
 			...(sessionWorkers && {

@@ -91,8 +91,8 @@ export default {
 	"Waiting for agents to finish": "Warte auf Abschluss der Agenten",
 	"Applying…": "Wird angewendet…",
 	"Wait for this chat to finish to grant access.": "Warte mit der Freigabe, bis dieser Chat fertig ist.",
-	"This chat can inspect tome and install or change plugins without a code review. Plugins run with your permissions for everyone on this computer.":
-		"Dieser Chat kann tome untersuchen und Plugins ohne Codeprüfung installieren oder ändern. Plugins laufen für alle an diesem Computer mit deinen Rechten.",
+	"This chat can inspect tome and change plugins without a code review. Plugins run with your permissions and can change the interface on all connected devices.":
+		"Dieser Chat kann tome prüfen und Plugins ohne Codeprüfung ändern. Plugins laufen mit deinen Rechten und können die Oberfläche auf allen verbundenen Geräten ändern.",
 	"Sharing this chat or revoking access cancels queued changes. Installed plugins stay active.":
 		"Wenn du den Chat teilst oder den Zugriff entziehst, verfallen ausstehende Änderungen. Installierte Plugins bleiben aktiv.",
 	"Access survives restarts. Sharing this chat ends access.":

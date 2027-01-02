@@ -86,7 +86,7 @@ export function DeviceWorkAccess({
 			<div id={description} className="space-y-1.5 text-[13px] leading-5 text-muted-foreground">
 				<p>
 					{t(
-						"This chat can inspect tome and install or change plugins without a code review. Plugins run with your permissions for everyone on this computer.",
+						"This chat can inspect tome and change plugins without a code review. Plugins run with your permissions and can change the interface on all connected devices.",
 					)}
 				</p>
 				<p>{t("tome asks before downloading a plugin from Git or npm.")}</p>

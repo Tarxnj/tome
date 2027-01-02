@@ -287,51 +287,6 @@ try {
 
 Treat each progress frame as the latest output. Some tools only return a result. Use the saved conversation for the final result and reload its view after a disconnect. Keep command arguments and output within the user's access boundary.
 
-## Accept spoken requests
-
-Applications can import `AudioTranscriber` and `createHttpTranscriber` from `@tome/ai/audio`. The adapter sends one recorded utterance as multipart audio to the endpoint you choose. It accepts a language hint and an abort signal. A service that heard silence may return an empty transcript. Call the agent only for nonempty text.
-
-```ts
-import { createHttpTranscriber } from "@tome/ai/audio";
-
-const transcribe = createHttpTranscriber({
-	url: "http://127.0.0.1:8080/v1/audio/transcriptions",
-	model: "local",
-});
-
-async function voiceTurn(audio: Blob, signal: AbortSignal) {
-	const text = await transcribe(audio, { signal });
-	if (text) await conversation.prompt(text);
-}
-```
-
-A host captures microphone audio, shows who receives it and owns playback. Transcribed requests use the same conversation, tool access and approval hooks as typed requests. A host can implement `AudioTranscriber` with an on-device recognizer.
-
-For a browser call, use `openVoiceCall` from `@tome/browser/voice`. The browser captures each utterance and submits the text to your callback. Give the browser a transcriber that calls your own server so account credentials stay on the host.
-
-```ts
-import { openVoiceCall } from "@tome/browser/voice";
-
-const call = await openVoiceCall({
-	transcribe: uploadToYourServer,
-	onText: async (text) => {
-		await conversation.submit({ type: "input", content: text, whenBusy: "followUp" });
-	},
-	onError: showVoiceError,
-});
-
-// In the UI's reply, mute and hang-up handlers:
-call.speak("The draft is ready.");
-call.setMuted(true);
-call.close();
-```
-
-Omit `transcribe` to use speech recognition supplied by a supported browser. `hasBrowserRecognition()` reports whether that API is present. Permission and network failures stop automatic recognition retries. Surface the error and let the user retry or use keyboard dictation. Closing the call releases the microphone and cancels pending transcription. Work the conversation has already accepted continues.
-
-Call `speak(text)` when a final reply arrives. By default, playback uses the device speech synthesizer. On hosts without a usable voice, pass `playReply(text, signal)` to `openVoiceCall`. Resolve the promise after the last sample and stop any fetch or player when the signal aborts. Starting another reply, calling `interrupt()` or closing the call cancels the old player. Capture pauses while a reply plays and respects an explicit mute when playback ends.
-
-Use `onPlaybackError` to offer a text reply when playback fails. The call stays open. A disconnected microphone or failed capture processor releases the stream and calls `onError`. Let the user start a new call after restoring the device.
-
 ## Call a tool while an app connects
 
 A namespace groups related tools. If the app connects asynchronously, register the group before starting a turn. Once connected, replace the extension in the same registry with the actual tools.

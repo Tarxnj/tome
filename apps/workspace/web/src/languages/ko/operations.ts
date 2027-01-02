@@ -115,8 +115,6 @@ export default {
 	"Loading agent…": "에이전트 불러오는 중…",
 	"Loading conversation…": "대화 불러오는 중…",
 	"manage a helper": "도우미 관리",
-	"Microphone audio goes to {service}. tome keeps the transcript in this chat when you send it.":
-		"마이크 오디오는 {service}에 전송됩니다. 보내면 tome이 이 채팅에 전사된 텍스트를 보관합니다.",
 	"New chat in {name}": "{name}에서 새 채팅",
 	"New chat with {name}": "{name}와 새 채팅",
 	'No models match "{query}"': "‘{query}’에 맞는 모델이 없습니다",

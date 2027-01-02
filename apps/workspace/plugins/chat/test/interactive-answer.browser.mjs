@@ -176,6 +176,11 @@ export async function checkInteractiveAnswer(browser) {
 			'<bar label="Monthly costs" value="n*10000000" format="USD"/></row></panel>',
 			"```",
 			"",
+			"```tome-ui",
+			'<panel title="Free fall"><diagram label="Starting point"><dot x="160" y="20" r="5"/></diagram>',
+			'<plot label="Distance fallen" x="s" axis="Seconds" min="0" max="4" value="5*s**2"/></panel>',
+			"```",
+			"",
 			"```typescript",
 			"const angle = 45;",
 			"```",
@@ -201,6 +206,11 @@ export async function checkInteractiveAnswer(browser) {
 		assert.match(await revenue.getAttribute("aria-valuetext"), /Price 1\.00001,/);
 		const bounds = await revenue.boundingBox();
 		assert.ok(bounds && bounds.width >= 100, "a graph in a row must remain usable on a narrow phone");
+		const fixed = page.getByRole("group", { name: "Free fall", exact: true });
+		await fixed.getByRole("figure", { name: "Starting point" }).waitFor();
+		await fixed.getByRole("figure", { name: "Distance fallen" }).getByText("Seconds").waitFor();
+		assert.equal(await fixed.locator("input, button").count(), 0);
+		assert.equal(await fixed.evaluate((element) => element.scrollWidth > element.clientWidth), false);
 		const code = page.locator('[data-message] [data-streamdown="code-block"]').filter({ hasText: "const angle" });
 		await code.locator("code span[style]").first().waitFor();
 		await page.evaluate(() => {

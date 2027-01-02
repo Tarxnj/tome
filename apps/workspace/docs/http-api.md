@@ -31,7 +31,7 @@ Health and bootstrap report `ready` if any workspace has a working session. Othe
 
 [Host inbox API](background-tasks.md#connect-a-trusted-source) covers event IDs, scheduling, status, cancellation, retries and optional delivery at `/api/channels/CHAT/inbox`.
 
-Send JSON with `Content-Type: application/json`. Speech transcription takes audio bytes and speech playback takes plain text. Backup files, attachments and screenshots return binary data. Invalid input normally returns 400, missing resources 404 and missing credentials 401. For precise request and return types, use the [web client](../web/src/lib/workspace-api.ts), [shared schemas](../src/contracts/index.ts), [HTTP handlers](../src/http/http-server.ts) and [computer routes](../plugins/computer/server/requests.ts).
+Send JSON with `Content-Type: application/json`. Backup files, attachments and screenshots return binary data. Invalid input normally returns 400, missing resources 404 and missing credentials 401. For precise request and return types, use the [web client](../web/src/lib/workspace-api.ts), [shared schemas](../src/contracts/index.ts), [HTTP handlers](../src/http/http-server.ts) and [computer routes](../plugins/computer/server/requests.ts).
 
 ## Guided session
 
@@ -407,12 +407,6 @@ A missing local session returns HTTP 404 before upgrade. For an authorized clien
 
 Add `stream=bytes` to enable a byte cursor. Before the first binary packet the server sends a `scrollback` message with the shell `id`, first byte `offset`, current output `end`, count of `skipped` bytes and terminal size (`cols` and `rows`). It sends any retained bytes, then `ready`. Count received binary bytes from `offset` and reconnect with `stream=bytes&instance=<id>&offset=<next-byte>`. Keep the same UTF-8 decoder across an uninterrupted replay. Reset it if the ID changes or the offset differs. A slow reader can receive close code 1013 and resume. The shell retains up to 128 KiB. When a cursor falls behind, the server resumes at the next retained character boundary.
 
-## Agent memory
-
-`GET /api/agents/:id/memory` returns `{"text":"","revision":null}` when no preferences are saved. Send `PUT` to the same URL with the new `text` (up to 2,048 characters) and the `revision` that the edit started from. Keep that revision with the draft across reconnects. A successful save returns trimmed text and its opaque revision. A stale revision returns 409. Read the current value before retrying. To clear saved preferences, send empty text with the current revision.
-
-Memory is available to the owner for each profile. Projects, hidden or missing agents and isolated workspaces return 404. [How preferences are used](spec.md#agent-memory)
-
 ## Local repository and file edits
 
 Append `?history=1` to the Git status URL for up to 20 recent commit IDs and subjects. Append `?commit=<hash>` to inspect one of those patches. This single-commit view accepts only revisions from that list. For other revisions use [file reviews](#file-reviews).
@@ -440,7 +434,7 @@ While a merge awaits a commit, `merging` is true. An unresolved file carries Git
 
 Repository actions are unavailable for remote, paused, hidden or private per-chat projects. The file editor rejects stale content, linked paths and Git metadata. A host write replaces the file in its own directory.
 
-Set `instructionFiles` on `PATCH /api/agents/:id` to `"off"`, `"root"`, `"workspace"` (default) or `"parents"`. This setting controls [automatic file guidance](chat-and-voice.md#workspace-instructions) independently of saved instruction text. Setting `"parents"` without a containing linked local project, or in isolated mode, returns 400. Off and root-only settings on the selected profile limit the project setting. An omitted field leaves the existing choice intact.
+Set `instructionFiles` on `PATCH /api/agents/:id` to `"off"`, `"root"`, `"workspace"` (default) or `"parents"`. This setting controls [automatic file guidance](chat.md#workspace-instructions) independently of saved instruction text. Setting `"parents"` without a containing linked local project, or in isolated mode, returns 400. Off and root-only settings on the selected profile limit the project setting. An omitted field leaves the existing choice intact.
 
 Use `PATCH /api/agents/:id` with `{"resumeDefaults":"model"}` or `{"resumeDefaults":"instructions"}` to follow the parent again on a linked project. Only parent projects can supply project instructions. A profile contributes its instructions at chat time. The other field and tool restrictions stay unchanged.
 
@@ -474,7 +468,7 @@ Posts accept 1–8,000 characters after trimming. The viewer supports comments i
 
 ## Host interface extensions
 
-`GET /api/optional-apps` lists configurable built-ins on the host. Each item has a `name`, `title`, `active` (running) and `enabled` (saved). Send `POST /api/optional-apps` with `{"name":"voice","enabled":false}` to apply the choice and return the list. After success both fields match. Invalid or fixed choices return 400. Paired devices receive 403. A conflict with active work or another tool update returns 409. [Switching host features](app-extensions.md#turn-host-features-on-or-off)
+`GET /api/optional-apps` lists configurable built-ins on the host. Each item has a `name`, `title`, `active` (running) and `enabled` (saved). Send `POST /api/optional-apps` with `{"name":"notes","enabled":false}` to apply the choice and return the list. After success both fields match. Invalid or fixed choices return 400. Paired devices receive 403. A conflict with active work or another tool update returns 409. [Switching host features](app-extensions.md#turn-host-features-on-or-off)
 
 `GET /api/app-services` lists service names, source, declared dependencies, access, reload policy, API version and revision for the host owner. A service created with `definePlugin` also reports its author-supplied `version`. The API version identifies the contract and `revision` counts activations in this process. On `services.updated`, refresh this list and the optional services. The event contains no plugin details. Reload is an embedded [Node API](app-extensions.md#version-and-test-a-host-service).
 
@@ -577,7 +571,9 @@ A concurrent change, a channel already claimed by another bot, or an unavailable
 
 ## Extension views
 
-Authenticated `GET /api/extension-views` returns one snapshot of `ui`, `tools`, `bundles` and `revision`. Each active bundle has a `name` and `version`. The revision is the SHA-256 of the serialized snapshot contents. Use it for equality checks. Refresh after `ui.updated`, `tools.updated` and reconnection. Apply the complete response together.
+Authenticated `GET /api/extension-views` returns one snapshot of `ui`, `tools`, `bundles`, optional `workspaces` and `revision`. Each active bundle has a `name` and `version`. The revision is the SHA-256 of the serialized snapshot contents. Use it for equality checks. Refresh after `ui.updated`, `tools.updated` and reconnection. Apply the complete response together.
+
+`workspaces` contains one entry per contributing host plugin. Fields are `name` (the plugin ID), `apiVersion: 1`, `source` (a JavaScript module up to 262,144 characters) and optional `projectId`. The field is absent when there are no contributions. Load these [trusted modules](ui-extensions.md#change-the-interface-from-chat) only when enabled on this device and in scope for the active project. A downloaded file or sandboxed `ui` definition cannot register a workspace module through this endpoint.
 
 Routes declared through `http.routes` and WebSockets declared through `http.sockets` use `/api/plugins/<name>` plus the declared path. A socket upgrade checks the owner session before the plugin can approve the connection. Replacing the service disconnects its sockets. The root path `/` maps to the exact plugin prefix. Every request requires a local owner session. Caller credentials and guest links cannot turn one of these routes into an external webhook. See [trusted service routes](app-extensions.md#use-declarative-service-routes).
 
@@ -719,7 +715,7 @@ The `theme` setting on `/api/settings` selects the initial color mode (`dark`, `
 
 The folder picker accepts `root=home` (default) or `root=workspaces` and an optional slash-separated relative `path`. It returns `directory` and the immediate visible child folder names in `folders`. Local owners and paired owners can browse. Guest links and hosts using private chat folders cannot. Selecting a folder changes the form only. Save the setting or create a project to apply it.
 
-## Models and speech
+## Models
 
 The model catalog and connection routes use the authenticated workspace owner's settings. Paired owner sessions can change these settings. A guest invitation grants no access to these routes.
 
@@ -753,13 +749,6 @@ For a connection with `promptCache`, send `provider`, `retention` (`none`, `shor
 | `/api/ai/oauth/start`                   | POST         |
 | `/api/ai/prompt-cache`                  | POST         |
 | `/api/models/catalogue`                 | GET          |
-| `/api/voice`                            | GET          |
-| `/api/voice/transcribe`                 | POST         |
-| `/api/voice/speak`                      | POST         |
-
-The authenticated `GET /api/voice` returns `{ service: string | null, hostPlayback?: true }`. The label identifies the active host transcriber. A null service leaves input to the browser. `POST /api/voice/transcribe` accepts a nonempty audio body up to 8 MiB and returns `{ text: string }`. The local executable path accepts WAV. The HTTP adapter can also receive WebM, Ogg, MP4 or MPEG audio. An unconfigured service returns 409. An unsupported content type returns 415. A transcriber error or a 60-second timeout after upload returns 502. On timeout or disconnect, the host stops waiting and signals cancellation. A service that ignores cancellation can keep running. [Configuration and recording test](chat-and-voice.md#use-local-transcription)
-
-When `hostPlayback` is true, send up to 3,000 characters and at most 12,000 bytes of UTF-8 text with `Content-Type: text/plain` to `POST /api/voice/speak`. The host returns non-cacheable `audio/wav`. An unconfigured host returns 409, a busy speaker returns 429 and a failed synthesizer returns 502. The authenticated endpoint handles one request at a time.
 
 Send `{ "provider": "<id>" }` to `POST /api/ai/oauth/start` for browser sign-in or `POST /api/ai/api-key/start` for a plugin with `interactiveKey: true`. Both return a session. An unknown provider or unsupported sign-in method returns `400`. Use the same `/api/ai/oauth/:id` routes to read, answer or cancel it. Built-in keys still use `POST /api/ai/api-key`.
 
@@ -780,7 +769,6 @@ An empty answer is accepted only for a text question with `promptOptional: true`
 | `/api/attachments/:id/preview`                | GET                |
 | `/api/agents`                                 | GET, POST          |
 | `/api/agents/:id`                             | GET, PATCH, DELETE |
-| `/api/agents/:id/memory`                      | GET, PUT           |
 | `/api/agents/:id/tools`                       | PATCH              |
 | `/api/agents/:id/tools/:name`                 | DELETE             |
 | `/api/channels`                               | GET, POST          |
@@ -799,7 +787,7 @@ An empty answer is accepted only for a text question with `promptOptional: true`
 
 The `GET /api/channels/:id` response includes conversation `usage`. Add `inputTokens`, `cacheReadTokens` and `cacheWriteTokens` to get all prompt tokens. The first field counts only uncached input. Each assistant message with usage reports `input`, `cacheRead`, `cacheWrite` and `output`. Both levels include `totalTokens` and `cost`. A provider may omit a cache breakdown or have no price in the model registry.
 
-`GET /api/channels/:id/instructions` returns [RecordedInstructions](../plugins/chat/contract.ts) for the host owner and paired owner devices. Select a saved request with `?request=<id>`. Use `?before=<next>` to page through up to 50 requests at a time. Both accept positive safe integers. The default selects the newest attempt on the page. Unknown, expired or cross-chat IDs return 404. `prompt` is the active system text and `toolMenu` the tool section. The response also lists the sections, masked declarations as JSON strings, nested flags and extension contributions. Bytes and token estimates describe the original text before masking. The host reconstructs the current prompt from context when no records are available, with `request: null`. This endpoint sends `Cache-Control: no-store`. Guest access to the discussion or transcript does not grant access. See [Agent instructions](chat-and-voice.md#inspect-agent-instructions) before copying a response.
+`GET /api/channels/:id/instructions` returns [RecordedInstructions](../plugins/chat/contract.ts) for the host owner and paired owner devices. Select a saved request with `?request=<id>`. Use `?before=<next>` to page through up to 50 requests at a time. Both accept positive safe integers. The default selects the newest attempt on the page. Unknown, expired or cross-chat IDs return 404. `prompt` is the active system text and `toolMenu` the tool section. The response also lists the sections, masked declarations as JSON strings, nested flags and extension contributions. Bytes and token estimates describe the original text before masking. The host reconstructs the current prompt from context when no records are available, with `request: null`. This endpoint sends `Cache-Control: no-store`. Guest access to the discussion or transcript does not grant access. See [Agent instructions](chat.md#inspect-agent-instructions) before copying a response.
 
 `GET /api/channels/:id/usage` returns [UsageReport](../plugins/chat/contract.ts). The `context` object contains estimated tokens used, the model window, background and blocking thresholds, and estimated parts. The thresholds apply the conversation's saved compaction settings and selected model's overrides. Unknown limits and unavailable thresholds are null. Disabled compaction makes both thresholds null; a zero background budget makes `background` null. The `workspace` array aggregates saved replies by UTC day, project, model, machine and scope (`chat`, `helper` or `other`). Each row includes tokens, estimated USD cost and the number of replies with unavailable prices. The response excludes prompt bodies.
 
@@ -959,7 +947,7 @@ Match tool frames by `channelId`, `runId` and call ID within the current turn. K
 
 A WebSocket client can pass `tome-token.<token>` as its subprotocol. Choose the page origin for web requests. The [security model](security.md) documents host and origin checks.
 
-`createTomeServer({ appExtensions, disabledApps, extensions, offeredExtensions, disabledExtensions, extensionFiles, watchExtensions, sessionWorkers, isolateWorkspaces, voice, maxSubagentDepth, dataDir, port })` returns the server and its runtime, computer and connection managers. `runtime.reloadExtensions(fullHostSet)` updates trusted host extensions. Runtime application code and public interfaces are exported from the [server entry point](../src/index.ts). [Host extension example](connections-and-skills.md#extend-an-agent-in-node)
+`createTomeServer({ appExtensions, disabledApps, extensions, offeredExtensions, disabledExtensions, extensionFiles, watchExtensions, sessionWorkers, isolateWorkspaces, maxSubagentDepth, dataDir, port })` returns the server and its runtime, computer and connection managers. `runtime.reloadExtensions(fullHostSet)` updates trusted host extensions. Runtime application code and public interfaces are exported from the [server entry point](../src/index.ts). [Host extension example](connections-and-skills.md#extend-an-agent-in-node)
 
 To add an MCP connection, send `POST /api/apps` with a name and one endpoint.
 

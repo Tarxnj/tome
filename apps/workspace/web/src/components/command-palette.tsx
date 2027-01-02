@@ -3,6 +3,7 @@ import { isCompositionKey, shortcutDefinition } from "@tome/shared";
 import { useLanguage } from "@/lib/language";
 import { type Navigate, channelPath, channelIdFromPath, channelSettingsPath } from "../lib/workspace-routes";
 import { useLayout } from "../../../plugins/workspace/web/layout";
+import { helperParent } from "../../../plugins/subagents/web/thread-activity";
 import { foldSearchText, type Agent, type ChannelSummary, type GlobalSearchResult } from "@tome/shared";
 import { Dialog } from "@base-ui/react/dialog";
 import {
@@ -247,6 +248,7 @@ export function CommandPalette({
 		const maxChats = 20;
 		const untitled = t("Untitled chat");
 		for (const ch of channels) {
+			if (!q && helperParent(ch)) continue;
 			const title = chatTitle(ch, untitled);
 			const lower = foldSearchText(title);
 			const same = lower === q;

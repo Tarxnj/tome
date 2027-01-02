@@ -1,6 +1,67 @@
 import { strict as assert } from "node:assert";
 import { fauxAssistantMessage, fauxToolCall } from "@tome/ai";
-import { expectActionFailure, visitPage } from "../../../test/browser/browser-host.mjs";
+import { clickToReload, expectActionFailure, visitPage } from "../../../test/browser/browser-host.mjs";
+
+export async function checkProjectContribution({ page, server }) {
+	const project = await server.db.createProject({ name: "Studio", projectMachine: "" });
+	const chat = await server.runtime.createChannel({ agentId: project.id, opening: "Test the heading" });
+	const url = `${server.url}/channel/${chat.id}`;
+	const input = page.getByLabel("Message", { exact: true });
+	const heading = page.getByText("Studio only", { exact: true });
+	const opened = () => page.evaluate(() => localStorage.getItem("studio-loaded"));
+	const publish = (body) =>
+		server.runtime.reloadExtensions([
+			{
+				name: "studio",
+				workspace: {
+					apiVersion: 1,
+					projectId: project.id,
+					source: `localStorage.setItem("studio-loaded", "yes"); export default () => (${body});`,
+				},
+			},
+		]);
+	publish('{ AbovePrompt: () => "Studio only" }');
+	await visitPage(page, `${server.url}/`);
+	await input.waitFor();
+	assert.equal(await opened(), null);
+	await visitPage(page, url);
+	await heading.waitFor();
+	assert.equal(await opened(), "yes");
+	await input.fill("Draft during a failed update");
+	publish('{ AbovePrompt: "invalid component" }');
+	await page.getByRole("alert").filter({ hasText: "Could not load controls from studio" }).waitFor();
+	assert.equal(await input.inputValue(), "Draft during a failed update");
+	publish('{ TitleBar() { throw new Error("Heading failed") } }');
+	await page.getByRole("alert").filter({ hasText: "Heading failed" }).waitFor();
+	await clickToReload(page, page.getByRole("button", { name: "Use standard workspace" }));
+	await input.waitFor();
+	await visitPage(page, `${server.url}/settings/extensions`);
+	const toggle = page.getByRole("switch", { name: "Enable studio", exact: true });
+	assert.equal(await toggle.isChecked(), false);
+}
+
+export async function checkLiveWorkspace(page, host) {
+	const draft = page.getByLabel("Message", { exact: true });
+	const pending = await draft.inputValue();
+	const text = (label) => page.getByText(label, { exact: true });
+	const status = (label) => ({
+		name: "status-strip",
+		workspace: {
+			apiVersion: 1,
+			source: `export default ({ React }) => ({
+			  TitleBar: ({children}) => React.createElement("div", null, children, React.createElement("small", null, "${label}"))
+			})`,
+		},
+	});
+	host.runtime.reloadExtensions([status("First status")]);
+	await text("First status").waitFor();
+	host.runtime.reloadExtensions([status("Revised status")]);
+	await text("Revised status").waitFor();
+	assert.equal(await text("First status").count(), 0);
+	host.runtime.reloadExtensions([]);
+	await text("Revised status").waitFor({ state: "detached" });
+	assert.equal(await draft.inputValue(), pending);
+}
 
 export async function checkDeviceWork({ page, server, faux }) {
 	const author = await server.db.createProfile({ name: "Panel author", enabledTools: ["read", "bash"] });
@@ -10,6 +71,10 @@ export async function checkDeviceWork({ page, server, faux }) {
 export default {
   name: "morning-brief",
   documentation: "A short summary to start your day.",
+  workspace: {
+    apiVersion: 1,
+    source: 'export default ({React}) => ({AbovePrompt: () => React.createElement("strong", null, "Your morning agenda")})'
+  },
   ui: {
     id: "morning-brief", name: label,
     views: ["panel"],
@@ -53,7 +118,7 @@ export default {
 	const input = page.getByLabel("Message", { exact: true });
 	try {
 		await failCheck();
-		await input.fill("Disable Preview and create a morning brief panel.");
+		await input.fill("Disable Preview and add a morning brief panel with my agenda above the message box.");
 		await input.press("Enter");
 		await location.click();
 		await error.waitFor();
@@ -71,10 +136,14 @@ export default {
 		assert.equal(await cancel.count(), 0);
 		assert.equal(await dialog.getByRole("alert").count(), 0);
 		await page.keyboard.press("Escape");
+		await input.fill("Keep this draft during the update");
 	} finally {
 		resume.resolve();
 	}
 	await page.getByText("I queued your morning brief panel.", { exact: true }).waitFor();
+	const agenda = page.getByText("Your morning agenda", { exact: true });
+	await agenda.waitFor();
+	assert.equal(await input.inputValue(), "Keep this draft during the update");
 	await location.click();
 	await dialog.getByText("Applied", { exact: true }).waitFor();
 	assert.equal(await dialog.getByText("Cancelled", { exact: true }).count(), 1);
@@ -82,6 +151,17 @@ export default {
 	await button("Revoke access").click();
 	await button("Allow access").waitFor();
 	await page.keyboard.press("Escape");
+	await visitPage(page, `${server.url}/settings/extensions`);
+	assert.equal(await agenda.count(), 0);
+	const toggle = page.getByRole("switch", { name: "Enable morning-brief", exact: true });
+	await toggle.uncheck();
+	await visitPage(page, url);
+	await input.waitFor();
+	assert.equal(await agenda.count(), 0);
 	await visitPage(page, `${server.url}/panels/host/morning-brief`);
 	await page.frameLocator('iframe[title="Morning brief panel"]').getByText("Today’s priorities").waitFor();
+	await visitPage(page, `${server.url}/settings/extensions`);
+	await toggle.check();
+	await visitPage(page, url);
+	await agenda.waitFor();
 }

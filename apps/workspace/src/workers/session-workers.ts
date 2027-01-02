@@ -32,7 +32,6 @@ type WorkerSettings = {
 	contract?: string;
 	maxSubagentDepth: number;
 	git?: boolean;
-	memory?: boolean;
 	management?: boolean;
 	preview: boolean;
 	disabledExtensions: readonly Builtin[];

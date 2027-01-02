@@ -18,6 +18,25 @@ const example = `<panel title="Delivery estimate">
 </panel>`;
 
 describe("interactive answers", () => {
+	it("scopes a plot axis to its chart without turning it into a slider or a submitted answer", () => {
+		const plot = '<plot label="Distance" x="t" axis="Time" min="0" max="5" value="5*t**2"/>';
+		const before = '<panel title="Fall"><diagram label="Start"><dot x="100" y="25" r="4"/></diagram>';
+		const panel = parseAnswer(`${before}${plot}</panel>`);
+		expect(panel?.controls.size).toBe(0);
+		expect(parseAnswer(before + plot.slice(0, -1), true)?.children).toHaveLength(1);
+		expect(parseAnswer(before + plot, true)?.children).toHaveLength(2);
+		const chart = panel?.children.at(-1);
+		if (chart?.kind !== "plot") throw new Error("Missing chart");
+		expect(chart.x).toMatchObject({ label: "Time", min: 0, max: 5 });
+		expect(chart.value(new Map([["t", 3]]))).toBe(45);
+		expect(parseAnswer(`${before}${plot}<stat label="Out of scope" value="t"/></panel>`)).toBeUndefined();
+	});
+	it("allows an exact input to change a plot with its own fixed horizontal axis", () => {
+		const panel = parseAnswer(
+			'<panel title="Plan"><number id="rate" label="Rate" value="5"/><plot label="Cost" min="0" max="12" x="m" value="m*rate"/></panel>',
+		);
+		expect([...(panel?.controls.keys() ?? [])]).toEqual(["rate"]);
+	});
 	it("keeps controls usable at each stream cut and computes only from the selected values", () => {
 		const ready = example.indexOf("<choice");
 		for (let i = 0; i <= example.length; i++) {
@@ -101,6 +120,11 @@ describe("interactive answers", () => {
 		'<stat value="window.location" label="Name"/>',
 		'<stat value="missing" label="Name"/>',
 		'<plot x="no" value="0" label="Chart"/>',
+		'<plot x="a" min="10" max="10" value="a" label="Chart"/>',
+		'<plot x="a" min="-1e308" max="1e308" value="a" label="Chart"/>',
+		'<plot x="bad name" min="0" max="1" value="0" label="Chart"/>',
+		'<plot x="a" min="0" max="1" value="b" label="Chart"/>',
+		'<range id="t" label="Time"/><plot x="t" min="1" max="5" value="t" label="Chart"/>',
 		'<toggle label="Bad" id="__proto__"/>',
 		'<choice id="c" label="A" options="a:1|b:1"/>',
 		'<range id="r" label="X" min="1" max="1"/>',

@@ -17,7 +17,6 @@ export function AnswerPlot({
 
 	const id = useId();
 	const { x, label, format } = plot;
-	const current = values.get(x.id) ?? x.value;
 	const sample = new Map(values);
 	const span = x.max - x.min;
 	const steps = 80;
@@ -25,9 +24,10 @@ export function AnswerPlot({
 		sample.set(x.id, x.min + span * (index / steps));
 		return plot.value(sample);
 	});
-	const value = plot.value(values);
-	const min = Math.min(...curve, value);
-	const max = Math.max(...curve, value);
+	const selected =
+		x.kind === "range" ? { at: values.get(x.id) ?? x.value, value: plot.value(values), step: x.step } : undefined;
+	const min = Math.min(...curve, selected?.value ?? Infinity);
+	const max = Math.max(...curve, selected?.value ?? -Infinity);
 	if (!Number.isFinite(max - min))
 		return (
 			<span className="answer-note">
@@ -38,17 +38,16 @@ export function AnswerPlot({
 		<span title={display(locale, value, mode)}>{display(locale, value, mode, true)}</span>
 	);
 	const height = (v: number) => (max === min ? 68 : 128 - 120 * ((v - min) / (max - min)));
-	const left = 480 * ((current - x.min) / span);
-	const top = height(value);
+	const marker = selected && { ...selected, left: 480 * ((selected.at - x.min) / span), top: height(selected.value) };
 	const path = curve.map((v, i) => `${i ? "L" : "M"}${(480 * i) / steps} ${height(v).toFixed(2)}`).join(" ");
 	return (
 		<figure className="answer-plot" aria-label={label}>
 			<figcaption>
 				<span>{label}</span>
-				<strong>{display(locale, value, format)}</strong>
+				{marker && <strong>{display(locale, marker.value, format)}</strong>}
 			</figcaption>
 			<div className="answer-graph">
-				<div aria-hidden="true" className="answer-scale">
+				<div aria-hidden={!!marker} className="answer-scale">
 					{min === max ? (
 						tick(min)
 					) : (
@@ -83,29 +82,35 @@ export function AnswerPlot({
 							strokeWidth="2.25"
 							strokeLinejoin="round"
 						/>
-						<path
-							d={`M${left} ${top} V136`}
-							stroke="currentColor"
-							strokeDasharray="3 3"
-							strokeOpacity=".8"
-							vectorEffect="non-scaling-stroke"
-						/>
+						{marker && (
+							<path
+								d={`M${marker.left} ${marker.top} V136`}
+								stroke="currentColor"
+								strokeDasharray="3 3"
+								strokeOpacity=".8"
+								vectorEffect="non-scaling-stroke"
+							/>
+						)}
 					</svg>
-					<span aria-hidden="true" style={{ left: `${left / 4.8}%`, top: `${top / 1.36}%` }} />
-					<input
-						type="range"
-						min={x.min}
-						max={x.max}
-						value={current}
-						step={x.step}
-						aria-label={label}
-						aria-valuetext={`${x.label} ${display(locale, current, "input")}, ${display(locale, value, format)}`}
-						aria-description={t("From {min} to {max}.", {
-							min: display(locale, min, format),
-							max: display(locale, max, format),
-						})}
-						onChange={(event) => set(x.id, event.currentTarget.valueAsNumber)}
-					/>
+					{marker && (
+						<>
+							<span aria-hidden="true" style={{ left: `${marker.left / 4.8}%`, top: `${marker.top / 1.36}%` }} />
+							<input
+								type="range"
+								min={x.min}
+								max={x.max}
+								value={marker.at}
+								step={marker.step}
+								aria-label={label}
+								aria-valuetext={`${x.label} ${display(locale, marker.at, "input")}, ${display(locale, marker.value, format)}`}
+								aria-description={t("From {min} to {max}.", {
+									min: display(locale, min, format),
+									max: display(locale, max, format),
+								})}
+								onChange={(event) => set(x.id, event.currentTarget.valueAsNumber)}
+							/>
+						</>
+					)}
 				</div>
 				<div className="answer-axis">
 					{tick(x.min, "input")}

@@ -30,9 +30,6 @@ export default {
 	"Choose New project and select a folder on the host or a connected machine.":
 		"「新規プロジェクト」を選び、ホストまたは接続先のマシンのフォルダーを選択します。",
 	"Choose project": "プロジェクトを選択",
-	"Clear and save to forget these preferences for future requests. Existing chats and backups keep their history.":
-		"今後のリクエストでこの設定を使用しない場合は、消去して保存します。既存のチャットとバックアップには履歴が残ります。",
-	"Clear text": "テキストを消去",
 	"Closing the desktop app stops this host. Turn this on to start at login.":
 		"デスクトップアプリを閉じるとホストが停止します。ログイン時に起動するにはオンにしてください。",
 	"Color, title and summary": "色、タイトル、概要",
@@ -40,7 +37,6 @@ export default {
 		"コマンドはリモートアカウントで実行されます。ファイルツールとローカルターミナルは無効のままです。",
 	Coral: "コーラル",
 	"Could not create the project.": "プロジェクトを作成できませんでした。",
-	"Could not save memory.": "メモリを保存できませんでした。",
 	"Create profile": "プロフィールを作成",
 	"Create project": "プロジェクトを作成",
 	"Creating…": "作成中…",
@@ -83,7 +79,6 @@ export default {
 		"このコンピューターをスリープさせずオンラインにしてください。tome が作業中でもスマートフォンは切断できます。",
 	"Let this agent start subagents for parallel work.":
 		"このエージェントが並列作業用のサブエージェントを起動できるようにします。",
-	"Loading memory…": "メモリを読み込み中…",
 	Machine: "マシン",
 	"Manage installation": "インストールを管理",
 	"Restart tome": "tome を再起動",
@@ -102,9 +97,6 @@ export default {
 	"Permanently delete managed chats, credentials, files, local snapshots and desktop site data. External projects, saved folders and other browsers stay in place.":
 		"管理対象のチャット、認証情報、ファイル、ローカルスナップショット、デスクトップアプリのサイトデータを完全に削除します。外部プロジェクト、保存済みフォルダ、他のブラウザには影響しません。",
 	"Manage tools": "ツールを管理",
-	Memory: "メモリ",
-	"Memory changed on another device. Copy your draft, then reopen Memory.":
-		"他のデバイスでメモリが変更されました。下書きをコピーしてからメモリを開き直してください。",
 	Mint: "ミント",
 	"Model and workspace": "モデルとワークスペース",
 	Name: "名前",
@@ -140,10 +132,6 @@ export default {
 		"ワークスペースのツールを自動実行します。接続済みアプリは引き続き確認を求める場合があります。",
 	"Running in the background. Starts at login and stays on when you close the window.":
 		"バックグラウンドで実行中です。ログイン時に起動し、ウィンドウを閉じても動作します。",
-	"Save memory": "メモリを保存",
-	"Save preferences for this agent’s personal chats. tome includes them in requests to your model. Leave out passwords and private keys.":
-		"このエージェントの個人チャット用の設定を保存します。tome はモデルへのリクエストに含めます。パスワードや秘密鍵は入力しないでください。",
-	"Saved preferences": "保存した設定",
 	"Send a task to another project with its own tools and working folder.":
 		"専用のツールと作業フォルダを持つ別のプロジェクトにタスクを送ります。",
 	"Set the instructions, model, files and tools for this agent.":
@@ -151,8 +139,8 @@ export default {
 	Slate: "スレート",
 	"Start background host": "バックグラウンドホストを起動",
 	"Start with a folder": "フォルダから開始",
-	"Start with separate chats, memory and instructions. Choose a model, color and tools next.":
-		"チャット、メモリ、指示を別々に管理できます。次にモデル、色、ツールを選びます。",
+	"Start with separate chats and instructions. Choose a model, color and tools next.":
+		"チャット、指示を別々に管理できます。次にモデル、色、ツールを選びます。",
 	"Starting background host": "バックグラウンドホストを起動中",
 	Status: "状態",
 	"Still offline. Close and reopen tome to reconnect.":
@@ -200,7 +188,6 @@ export default {
 	Use: "使用",
 	"Use {name} instructions": "{name} の指示を使用",
 	"Use {name} model": "{name} のモデルを使用",
-	"Use Canadian spelling and show prices in CAD.": "カナダ式のつづりを使い、価格はカナダドルで表示してください。",
 	"Use default folder": "既定フォルダを使用",
 	"Use settings from": "設定の継承元",
 	"Use workspace setting": "ワークスペースの設定を使用",

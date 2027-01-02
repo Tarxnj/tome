@@ -3,14 +3,7 @@ import { safeDecodeParam, HttpError, sendJson, readJsonBody, parseSchema } from 
 import { DEFAULT_AGENT_ID } from "../../../src/storage/database.js";
 import { assertSafeWorkspaceDir } from "../../../src/security.js";
 import { removeWithTerminals } from "../../execution/server/terminals.js";
-import { readMemory, saveMemory } from "./memory.js";
-import {
-	hasInstructionParent,
-	CreateProfileSchema,
-	AgentMemorySchema,
-	ToolChangesSchema,
-	UpdateAgentSchema,
-} from "@tome/shared";
+import { hasInstructionParent, CreateProfileSchema, ToolChangesSchema, UpdateAgentSchema } from "@tome/shared";
 export const agentsApp: AppExtension = {
 	name: "agents",
 	start({ db, runtime, computer, events }) {
@@ -28,19 +21,6 @@ export const agentsApp: AppExtension = {
 					const profile = await db.createProfile(input);
 					events.emit({ type: "agents.updated" });
 					sendJson(res, 201, profile);
-					return true;
-				}
-				const memory = path.match(/^\/api\/agents\/([^/]+)\/memory$/);
-				if (memory && (method === "GET" || method === "PUT")) {
-					const id = safeDecodeParam(memory[1]);
-					const agent = await db.getAgent(id);
-					if (agent?.kind !== "profile" || agent.hidden || db.isolateWorkspaces)
-						throw new HttpError(404, "This agent has no shared memory.");
-					const result =
-						method === "GET"
-							? await readMemory(db.sqlite, id)
-							: await saveMemory(db.sqlite, id, parseSchema(AgentMemorySchema, await readJsonBody(req, 16384)));
-					sendJson(res, 200, result);
 					return true;
 				}
 				const toolAccess = path.match(/^\/api\/agents\/([^/]+)\/tools$/);

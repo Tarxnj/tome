@@ -38,7 +38,7 @@ export function NewProfile({ close, navigate }: { close: () => void; navigate: (
 				}}
 			>
 				<p className="text-sm text-muted-foreground">
-					{t("Start with separate chats, memory and instructions. Choose a model, color and tools next.")}
+					{t("Start with separate chats and instructions. Choose a model, color and tools next.")}
 				</p>
 				<label htmlFor="profile-name" className="block text-sm">
 					{t("Profile name")}

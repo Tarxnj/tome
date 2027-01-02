@@ -36,7 +36,7 @@ async function fixture() {
 	return { paths, app, home };
 }
 it("restarts on the bound port without extra tabs or dropping worker and extension options", () => {
-	const flags = ["--session-workers", "--extension", "/tmp/test module.mjs", "--without-apps", "voice"];
+	const flags = ["--session-workers", "--extension", "/tmp/test module.mjs", "--without-apps", "notes"];
 	const args = restartArgs(["--port", "0", "--open", ...flags], 4256);
 	expect(args).toEqual([...flags, "--port", "4256"]);
 	expect(restartArgs(args, 4256)).toEqual(args);

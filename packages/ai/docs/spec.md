@@ -415,8 +415,6 @@ Anthropic and Bedrock share session-level strict-tool fallback state. Later requ
 
 ## Module entry points
 
-`createHttpTranscriber()` from `@tome/ai/audio` accepts a multipart transcription endpoint. Cancelling a recording stops the response read and discards any late response. HTTP failures release unread bodies.
-
 The package root exposes isolated model collections, public types, authentication contracts, transcript helpers, validation, event streams, diagnostics, and the scripted provider. `@tome/ai/models` exposes model operations. `@tome/ai/providers/*` exposes individual provider factories. `@tome/ai/api/*` exposes transport adapters.
 
 `@tome/ai/oauth` exports types for OAuth integrations. Use `models.login()` to run a registered provider's login flow. `@tome/ai/bedrock-provider` exposes the Bedrock provider. `@tome/ai/compat` exposes the optional process-wide API registry. `@tome/ai/utils/*` exposes individual utilities. Prefer an isolated collection when separate consumers must not share registrations.

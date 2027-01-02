@@ -88,8 +88,8 @@ export default {
 	"Waiting for agents to finish": "بانتظار انتهاء الوكلاء",
 	"Applying…": "جارٍ التطبيق…",
 	"Wait for this chat to finish to grant access.": "انتظر انتهاء المحادثة لمنح حق الوصول.",
-	"This chat can inspect tome and install or change plugins without a code review. Plugins run with your permissions for everyone on this computer.":
-		"يمكن لهذه المحادثة فحص tome وتثبيت الإضافات أو تغييرها دون مراجعة الكود. تعمل الإضافات بصلاحياتك لجميع مستخدمي هذا الحاسوب.",
+	"This chat can inspect tome and change plugins without a code review. Plugins run with your permissions and can change the interface on all connected devices.":
+		"يمكن لهذه المحادثة فحص tome وتغيير الإضافات دون مراجعة الشيفرة. تعمل الإضافات بصلاحياتك ويمكنها تغيير الواجهة على جميع الأجهزة المتصلة.",
 	"Sharing this chat or revoking access cancels queued changes. Installed plugins stay active.":
 		"تؤدي مشاركة هذه المحادثة أو إلغاء الوصول إلى إلغاء التغييرات المنتظرة. تبقى الإضافات المثبّتة نشطة.",
 	"Access survives restarts. Sharing this chat ends access.":

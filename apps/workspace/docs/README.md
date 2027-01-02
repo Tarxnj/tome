@@ -8,7 +8,7 @@ On the host, [save a report across conversations](reports.md) or [answer mention
 
 On the host, choose **Automations** from the sidebar or **⋯ → Scheduled work** in a chat to [run a task later or repeat it](background-tasks.md). Leave the host running to work while the window is closed.
 
-[First request](#try-a-first-request) · [Queue or steer](chat-and-voice.md#queue-or-steer) · [Agent instructions](chat-and-voice.md#inspect-agent-instructions) · [Live preview](chat-and-voice.md#live-preview) · [Link computers](machines.md) · [Share a discussion](sharing.md)
+[First request](#try-a-first-request) · [Queue or steer](chat.md#queue-or-steer) · [Agent instructions](chat.md#inspect-agent-instructions) · [Live preview](chat.md#live-preview) · [Link computers](machines.md) · [Share a discussion](sharing.md)
 
 ## Try a first request
 
@@ -16,7 +16,7 @@ If no provider is connected, choose **Connect AI** on Home. On first use you can
 
 Try “Make a simple monthly budget as a single HTML page. Show the first draft before adding totals.” Open **Preview** to inspect the saved draft. Ask for a change in the same chat. If a step needs permission, check the requested action and the project folder before accepting.
 
-Try `/help` in the message input. Type `/theme` to [choose Black or Nocturne](desktop-and-cli.md#customize-the-desktop-theme) and adjust motion, colors and typography on this device. Type [@ to pick a file or insert a name](chat-and-voice.md#add-a-file-by-name) or ask “Explain @src/index.ts#L5-L20.” To change what this agent can do, type `/tools`. Read files, Write files, Edit files and Run commands appear first. Open another group or search for a tool. Saving applies the changes to all chats with that agent.
+Try `/help` in the message input. Type `/theme` to [choose Black or Nocturne](desktop-and-cli.md#customize-the-desktop-theme) and adjust motion, colors and typography on this device. Type [@ to pick a file or insert a name](chat.md#add-a-file-by-name) or ask “Explain @src/index.ts#L5-L20.” To change what this agent can do, type `/tools`. Read files, Write files, Edit files and Run commands appear first. Open another group or search for a tool. Saving applies the changes to all chats with that agent.
 
 To recover your chats on another computer, [set up automatic backups](recovery.md) on the host. Save the original key separately before you need it.
 
@@ -28,11 +28,11 @@ The sidebar groups active and pinned chats first, then shared discussions, proje
 
 In [Subagents](subagents-and-a2a.md#follow-a-delegation), follow an assignment and [check the results](tasks.md). [Link your computers](machines.md) to see a remote conversation, send work or transfer a Git project from the machine map.
 
-Open the [thread sidebar](chat-and-voice.md#work-with-a-local-repository) for local files, the terminal, Git and token use.
+Open the [thread sidebar](chat.md#work-with-a-local-repository) for local files, the terminal, Git and token use.
 
 To change the chat interface, [install a reviewed React module](ui-extensions.md#install-a-workspace-module) on this device. If you run extensions that can block other chats, the host also supports [dedicated session workers](desktop-and-cli.md#run-chats-in-separate-processes). To keep two chats from editing the same files, choose [private chat folders on Linux](desktop-and-cli.md#give-each-chat-its-own-files).
 
-Try [choosing a workspace per project](ui-extensions.md#choose-a-workspace-per-project), [changing the layout by chat](ui-extensions.md#customize-by-chat), [dictation or voice calls](chat-and-voice.md#speak-to-an-agent), [connect an app](connections-and-skills.md#connect-an-app) or [adjust chat appearance](desktop-and-cli.md#customize-the-desktop-theme). The agent can add tools to its own toolbox when you enable that capability. Choose a wallpaper in **Settings → Appearance** or [install a panel and Home widget](ui-extensions.md) in **Settings → Plugins**. The [counter example](ui-extensions.md#install-a-file-on-this-device) works without a model connection. [Pin a panel, rearrange Home and save a layout](ui-extensions.md#arrange-the-workspace).
+Try [choosing a workspace per project](ui-extensions.md#choose-a-workspace-per-project), [changing the layout by chat](ui-extensions.md#customize-by-chat), [connect an app](connections-and-skills.md#connect-an-app) or [adjust chat appearance](desktop-and-cli.md#customize-the-desktop-theme). The agent can add tools to its own toolbox when you enable that capability. Choose a wallpaper in **Settings → Appearance** or [install a panel and Home widget](ui-extensions.md) in **Settings → Plugins**. The [counter example](ui-extensions.md#install-a-file-on-this-device) works without a model connection. [Pin a panel, rearrange Home and save a layout](ui-extensions.md#arrange-the-workspace).
 
 [Move a panel group](ui-extensions.md#move-a-panel-or-group), [edit a shared page](sharing.md#edit-a-document-together), [save short notes](sharing.md#share-notes) or [enroll a host from Devices](relay.md).
 
@@ -48,7 +48,7 @@ In **Open navigation → Projects → New project**, choose a folder and check t
 
 Select [Settings → Devices → Connect Tailscale](phone.md#set-up-the-host) for a phone you own. A paired device acts as you. For feedback from a person, use [private invitations](sharing.md#enable-invitations) or [a temporary link](sharing.md#invite-a-guest-without-a-vpn), open a chat you started and choose **Share**. A collaborator can post a suggestion. You can also [grant steering](sharing.md#steer-the-agent-together) or let them [try one running app](sharing.md#share-a-running-app). For work on a second computer, use [Send task](subagents-and-a2a.md#send-a-task-from-the-app). To keep working while your devices are asleep, [run a dedicated host](hosting.md).
 
-**Preview** follows new drafts automatically when the desktop panel is free. On a phone tap **Live draft** above the message box. **Chat files → Artifacts** lists files shared by tome. **Uploads** lists your own. To try a multi-file site, [run a project](chat-and-voice.md#run-a-project) in Preview. **Preview** opens a document alongside your conversation. **Changes** shows file edits and checks for the reviewed revision. Open **Activity** for ordinary commands. **Activity**, **Files**, **Screen** and **Terminal** show work on this agent's computer. Drag the divider to resize the workspace, or focus it and use the arrow keys. On a phone, close the pane or swipe from its left edge.
+**Preview** follows new drafts automatically when the desktop panel is free. On a phone tap **Live draft** above the message box. **Chat files → Artifacts** lists files shared by tome. **Uploads** lists your own. To try a multi-file site, [run a project](chat.md#run-a-project) in Preview. **Preview** opens a document alongside your conversation. **Changes** shows file edits and checks for the reviewed revision. Open **Activity** for ordinary commands. **Activity**, **Files**, **Screen** and **Terminal** show work on this agent's computer. Drag the divider to resize the workspace, or focus it and use the arrow keys. On a phone, close the pane or swipe from its left edge.
 
 ## What can my agent do?
 
@@ -63,11 +63,11 @@ Ask **What can you do in this chat?** The system prompt lists the tool names tom
 | Look up a setting or API                                                           | [Ask for a guide](model-context.md#ask-tome-to-look-up-a-guide).                                                                                                                                                                                                                  |
 | Make an illustration or sort a request                                             | [Connect a specialist model](providers-and-auth.md#generate-images-and-classify-information).                                                                                                                                                                                     |
 | Write with another person or the agent                                             | [Edit a document together](sharing.md#edit-a-document-together) in Notes.                                                                                                                                                                                                         |
-| Create and revise documents                                                        | Use an available program or connector to create a file. [Follow drafts](chat-and-voice.md#live-preview), request changes and download the result. [Document creation and uploads](chat-and-voice.md#create-and-share-documents)                                                   |
+| Create and revise documents                                                        | Use an available program or connector to create a file. [Follow drafts](chat.md#live-preview), request changes and download the result. [Document creation and uploads](chat.md#create-and-share-documents)                                                                       |
 | Make a reusable tool                                                               | Enable **Save a tool** and describe a calculation or text operation. The agent can test, save and use it in the same chat.                                                                                                                                                        |
 | Delegate a task to another machine                                                 | Connect an A2A agent running there. Remote delegation appears in the prompt when the agent has the tool and the workspace has an enabled peer. The receiving agent uses its own workspace and tool permissions. [Remote tasks](subagents-and-a2a.md#connecting-remote-a2a-agents) |
-| Talk, change models or adjust approvals                                            | Use the chat controls. You start microphone capture, pick the model and set the approval policy. The policy decides whether an offered action can proceed.                                                                                                                        |
-| Find an attachment or request changes                                              | Open **Chat files** on desktop or **Files** on mobile to search across chats. [Find a file](chat-and-voice.md#find-a-file)                                                                                                                                                        |
+| Talk, change models or adjust approvals                                            | Use the chat controls. You pick the model and set the approval policy. The policy decides whether an offered action can proceed.                                                                                                                                                  |
+| Find an attachment or request changes                                              | Open **Chat files** on desktop or **Files** on mobile to search across chats. [Find a file](chat.md#find-a-file)                                                                                                                                                                  |
 | Use a phone when my desktop is closed                                              | Keep the host running and pair an iPhone or Android phone in **Settings → Devices**. [Protected HTTPS and phone setup](phone.md)                                                                                                                                                  |
 
 Put instructions you want to reuse in agent settings, in the project's `AGENTS.md` or in a skill. Use the chat transcript and **Activity** to check what the agent actually did.
@@ -95,7 +95,7 @@ If the agent delegates, the **parent task** coordinates the review. A **child ta
 
 For a release check, follow [local verification](local-verification.md). It separates tests on a temporary workspace from phone and account checks.
 
-- Open a first chat, pick a model, adjust effort or record voice input. [Chat and voice](chat-and-voice.md) · [Provider setup](providers-and-auth.md)
+- Open a first chat, pick a model or adjust effort. [Chat](chat.md) · [Provider setup](providers-and-auth.md)
 - Delegate a task, follow its thread, or connect another agent. [Subagents and A2A](subagents-and-a2a.md)
 - Add a tool, connect an app or create a reusable skill. [Connections, skills and tools](connections-and-skills.md)
 - Back up a workspace, inspect the HTTP API or understand what data the host stores. [Desktop and CLI](desktop-and-cli.md) · [HTTP API](http-api.md) · [Security](security.md)

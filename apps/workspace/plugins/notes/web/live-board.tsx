@@ -14,6 +14,7 @@ import { mentionName, type BoardItem, type NoteChange, type NoteGroup } from "@t
 import { Button, Modal } from "@/components/ui/primitives";
 import type { DocumentSelection } from "@/extensions/conversation-views";
 import { useLabels } from "@/lib/language";
+import { downloadBlob } from "@/lib/downloads";
 import { boardSvg } from "../board-svg";
 import { drawingFrame, padded } from "../board-geometry";
 import { AgentAccess, DocumentActions, type DocumentMenu } from "./document-actions";
@@ -27,12 +28,7 @@ import "./board.css";
 
 function download(items: BoardItem[], title: string) {
 	const svg = boardSvg(items, padded(drawingFrame(items), 32), 1600);
-	const link = document.createElement("a");
-	const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
-	link.href = url;
-	link.download = `${title}.svg`;
-	link.click();
-	setTimeout(() => URL.revokeObjectURL(url), 10000);
+	downloadBlob(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }), `${title}.svg`);
 }
 
 interface BoardProps {

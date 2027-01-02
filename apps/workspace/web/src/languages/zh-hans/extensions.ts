@@ -85,8 +85,8 @@ export default {
 	"Waiting for agents to finish": "正在等待智能体完成",
 	"Applying…": "正在应用…",
 	"Wait for this chat to finish to grant access.": "请等待此对话完成后再授予访问权限。",
-	"This chat can inspect tome and install or change plugins without a code review. Plugins run with your permissions for everyone on this computer.":
-		"此对话可以检查 tome，无需代码审查即可安装或更改插件。此电脑上的所有用户运行插件时都会使用你的权限。",
+	"This chat can inspect tome and change plugins without a code review. Plugins run with your permissions and can change the interface on all connected devices.":
+		"此聊天可以检查 tome，无需代码审查即可更改插件。插件以你的权限运行，可更改所有已连接设备的界面。",
 	"Sharing this chat or revoking access cancels queued changes. Installed plugins stay active.":
 		"共享此对话或撤销访问权限会取消排队中的更改。已安装的插件仍然有效。",
 	"Access survives restarts. Sharing this chat ends access.": "重启后仍保留权限。共享此对话后访问权限将终止。",

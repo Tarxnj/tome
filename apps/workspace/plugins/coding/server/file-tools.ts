@@ -1,4 +1,4 @@
-import { inlineImageFormats } from "@tome/shared";
+import { inlineImageFormats, playbackType } from "@tome/shared";
 import { isRemote, remotePath } from "../../execution/server/remote-workspace.js";
 import { readStableFile } from "@tome/kit/files";
 import { saveAttachment, sharedFile } from "../../attachments/server/save-attachment.js";
@@ -19,8 +19,8 @@ import { assertWithinWorkspace } from "../../../src/security.js";
 
 function guessMimeFromExt(filePath: string): string {
 	const ext = extname(filePath).toLowerCase();
-	const raster = inlineImageFormats[ext];
-	if (raster) return raster;
+	const media = inlineImageFormats[ext] ?? playbackType(ext);
+	if (media) return media;
 	switch (ext) {
 		case ".svg":
 			return "image/svg+xml";
@@ -67,7 +67,7 @@ export function fileTools({ db, resolveToolContext: context }: ExtensionHost) {
 	const sendFileTool = defineTool({
 		name: "send_file",
 		description:
-			'Share a workspace file as a downloadable chat card. For an installable widget or panel, share self-contained HTML starting with <!-- tome {"id":"my-view","name":"My view","views":["widget","panel"]} -->. Views have window.tome.view, .theme, .state and .save(json). For local data let the user choose a file with <input type="file">, read slices as needed and keep the contents out of saved or shared state. Chat widgets can suggest text with window.tome.offerDraft?.(text) or a download with window.tome.offerDownload?.(name, blob). The user decides.',
+			'Share a workspace file as a chat card. The user can preview supported files and save a copy. For an installable widget or panel, share self-contained HTML starting with <!-- tome {"id":"my-view","name":"My view","views":["widget","panel"]} -->. Views have window.tome.view, .theme, .state and .save(json). For local data let the user choose a file with <input type="file">, read slices as needed and keep the contents out of saved or shared state. Chat widgets can suggest text with window.tome.offerDraft?.(text) or a download with window.tome.offerDownload?.(name, blob). The user decides.',
 		parameters: Type.Object({
 			path: Type.String({ description: "Path to the file inside this agent's workspace" }),
 			label: Type.Optional(Type.String({ description: "Optional display filename" })),
@@ -84,7 +84,7 @@ export function fileTools({ db, resolveToolContext: context }: ExtensionHost) {
 				data,
 			);
 			return {
-				output: [{ type: "text", text: `Shared file "${attachment.filename}" (${attachment.url})` }],
+				output: [{ type: "text", text: `Shared file "${attachment.filename}" as a card in this chat.` }],
 				details: { attachment: sharedFile(attachment) },
 			};
 		},

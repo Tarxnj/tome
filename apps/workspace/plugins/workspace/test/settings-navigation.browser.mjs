@@ -8,6 +8,30 @@ import {
 	selectPanel,
 } from "../../../test/browser/browser-host.mjs";
 
+export async function checkPanelMenu(page, press) {
+	const tabs = page.locator(".workspace-tabs");
+	const more = tabs.getByLabel("More panels");
+	const menu = tabs.locator("details[open]");
+	await press(more);
+	await more.focus();
+	const steps = menu.getByRole("button", { name: "Steps", exact: true });
+	await steps.evaluate((row) => {
+		row.addEventListener("pointerdown", () => document.activeElement?.blur(), { once: true });
+	});
+	await press(steps);
+	await tabs.getByRole("button", { name: "Steps", pressed: true }).waitFor();
+	await menu.waitFor({ state: "hidden" });
+	await press(more);
+	await menu.waitFor();
+	await page.keyboard.press("Escape");
+	await menu.waitFor({ state: "hidden" });
+	assert.ok(await more.evaluate((el) => el === document.activeElement));
+	await press(more);
+	await menu.waitFor();
+	await press(tabs.getByRole("button", { name: "Steps", pressed: true }));
+	await menu.waitFor({ state: "hidden" });
+}
+
 export async function checkSettingsNavigation(browser) {
 	const fixture = await createTestHost({ webDistDir });
 	const { host } = fixture;
@@ -48,6 +72,7 @@ export async function checkSettingsNavigation(browser) {
 		await page.keyboard.press("Escape");
 		await sharing.waitFor({ state: "hidden" });
 		await button("Computer").click();
+		await checkPanelMenu(page, (item) => item.click());
 		await selectPanel(page, "Files");
 		const files = page.locator(".workspace-tabs").getByRole("button", { name: "Files", pressed: true, exact: true });
 		await files.waitFor();

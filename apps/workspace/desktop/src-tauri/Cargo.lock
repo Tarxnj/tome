@@ -308,21 +308,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tome-desktop"
-version = "0.0.1"
-dependencies = [
- "gtk",
- "rustix",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-updater",
- "webkit2gtk",
-]
-
-[[package]]
 name = "concurrent-queue"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3573,6 +3558,19 @@ dependencies = [
  "futures-sink",
  "pin-project-lite",
  "tokio",
+]
+
+[[package]]
+name = "tome-desktop"
+version = "0.0.1"
+dependencies = [
+ "rustix",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-updater",
 ]
 
 [[package]]

@@ -4,18 +4,18 @@ Open **Settings → Plugins** to manage the workspace. Use `defineExtension` for
 
 Each conversation uses one [profile](desktop.md#switch-profiles) and, optionally, a project. The host runs the agent and stores its conversations. An extension contributes a feature to the host, the agent or one device. Start with the narrowest option that does the job.
 
-| I want to…                                                     | Where to start                                                                      |
-| -------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Give the agent a repeatable procedure                          | Save a [skill](connections-and-skills.md) and type its slash command                |
-| Transform JSON without access to the computer                  | Ask the agent to [create a tool](connections-and-skills.md#create-a-tool-from-chat) |
-| Connect a service                                              | Search **Apps** for an MCP server and enable the tools you want                     |
-| Change my layout or navigation                                 | Choose a [device workspace](ui-extensions.md#install-a-workspace-module)            |
-| Require a one-time decision or block a tool                    | Install an [approval policy](#add-an-approval-policy) on the host                   |
-| Ask tome to create or change a plugin                          | [Manage plugins in a chat](#manage-plugins-in-a-chat)                               |
-| Supply a model or a sign-in option                             | [Add a model provider](#add-a-model-provider) to the plugin’s agent contribution    |
-| Install a plugin with dependencies                             | [Review a Git or npm package](#install-from-git-or-npm)                             |
-| Run trusted JavaScript on the host                             | Offer a standalone module in **Settings → Plugins**                                 |
-| Serve a new API, start a service or replace a built-in feature | Register an `AppExtension` when starting the server                                 |
+| I want to…                                                     | Where to start                                                                                                                                       |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Give the agent a repeatable procedure                          | Save a [skill](connections-and-skills.md) and type its slash command                                                                                 |
+| Transform JSON without access to the computer                  | Ask the agent to [create a tool](connections-and-skills.md#create-a-tool-from-chat)                                                                  |
+| Connect a service                                              | Search **Apps** for an MCP server and enable the tools you want                                                                                      |
+| Change my layout or navigation                                 | Ask for a [live change](ui-extensions.md#change-the-interface-from-chat) or choose a [device workspace](ui-extensions.md#install-a-workspace-module) |
+| Require a one-time decision or block a tool                    | Install an [approval policy](#add-an-approval-policy) on the host                                                                                    |
+| Ask tome to create or change a plugin                          | [Manage plugins in a chat](#manage-plugins-in-a-chat)                                                                                                |
+| Supply a model or a sign-in option                             | [Add a model provider](#add-a-model-provider) to the plugin’s agent contribution                                                                     |
+| Install a plugin with dependencies                             | [Review a Git or npm package](#install-from-git-or-npm)                                                                                              |
+| Run trusted JavaScript on the host                             | Offer a standalone module in **Settings → Plugins**                                                                                                  |
+| Serve a new API, start a service or replace a built-in feature | Register an `AppExtension` when starting the server                                                                                                  |
 
 [Scheduled work](background-tasks.md) is the bundled `inbox` app service. It uses chat submission, storage and approvals. Run with `--without-apps inbox` to omit its worker, API and chat command.
 
@@ -37,6 +37,8 @@ The same chat keeps access after a host restart. Pending changes do not survive 
 
 If an update fails, check **Settings → Plugins → Trusted host plugins → Update history**. Ask tome to restore the previous version if needed.
 
+To extend the interface directly, ask “Add a word count above my message box.” A [workspace contribution](ui-extensions.md#change-the-interface-from-chat) joins the same plugin update as the host service and tools. Open pages pick it up automatically. You can still request a preview. A plugin can include a sandboxed `ui` panel and a trusted `workspace` module together. Use the top-level fields on an agent extension or place them under `agent` in a versioned service.
+
 ### Write a plugin in chat
 
 Use a single TypeScript file with a default export. Match the name in the request. Use up to 64 lowercase letters, digits and hyphens, starting with a letter. Only built-in Node modules are allowed as static imports. A [versioned bundle](#publish-a-versioned-bundle) needs a new version for each update.
@@ -56,7 +58,7 @@ export default {
 
 This same permission enables [private chat archive actions](model-context.md) within the current profile and project. Removing an archived chat needs a separate decision.
 
-Use `inspect_tome` to check the installation, active services, available tools and plugin revisions. If `preview_app` is missing, check `unavailable` for a disabled service or a profile or project that excludes Bash. For a plugin created in chat, pass its module ID as `plugin` to read the installed JavaScript. If the reply includes `nextStart`, pass it as `start` for the next part. Use [local guides](model-context.md#ask-tome-to-look-up-a-guide) for instructions.
+Use `inspect_tome` to check the installation, active services, available tools and plugin revisions. The result includes `projectId` (`null` in a personal chat) and `workspaces`, the name, API version and optional project ID of each active host workspace contribution. A device can still hide its own controls. If `preview_app` is missing, check `unavailable` for a disabled service or a profile or project that excludes Bash. For a plugin created in chat, pass its module ID as `plugin` to read the installed JavaScript. If the reply includes `nextStart`, pass it as `start` for the next part. Use [local guides](model-context.md#ask-tome-to-look-up-a-guide) for instructions.
 
 | Request to `manage_plugin`                      | What happens                                                                                                  |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -200,7 +202,7 @@ Save the example as `palette.mts` and [offer the versioned plugin](#publish-a-ve
 Both callbacks receive `channelId`, `profileId`, `agentId` and an abort signal. Check any additional grants in both callbacks. Keep them read-only and safe to repeat. The host allows five seconds for discovery and a separate five seconds for all selected sources at send. It can call `list` more than once to verify access and identity. If a selected source times out during lookup, reading or the final check, the host rejects the send with HTTP 504. Stop work when the signal fires.
 
 - Return up to 32 entries from `list`. Each needs a unique stable `id` and a `revision` of up to 128 characters each, a `name` of up to 512 characters and an `includesImage` boolean. Use public IDs and labels. A device can see up to 128 choices across all plugins. It filters the names locally.
-- Change `revision` whenever the text, image or identity changes. In `read`, look up the selected ID again. Return the current entry with nonempty `text`, or `undefined` when unavailable. For an image, set `includesImage` to `true` in both responses and include `image: { mimeType, data }` in the read result. Supply the original PNG, JPEG, GIF or WebP bytes as a `Uint8Array` within 64 megapixels. See [limits in chat](chat-and-voice.md#add-a-file-by-name).
+- Change `revision` whenever the text, image or identity changes. In `read`, look up the selected ID again. Return the current entry with nonempty `text`, or `undefined` when unavailable. For an image, set `includesImage` to `true` in both responses and include `image: { mimeType, data }` in the read result. Supply the original PNG, JPEG, GIF or WebP bytes as a `Uint8Array` within 64 megapixels. See [limits in chat](chat.md#add-a-file-by-name).
 - An [approval policy](#add-an-approval-policy) sees the tool name and `{ context: "list" }` or `{ context: "read", id }`. A denial or a request for confirmation hides that choice. A changed grant, item or loaded source invalidates a pending selection. After restarting the host or replacing the plugin, select the item again.
 
 ## Give your extension a guide
@@ -239,27 +241,26 @@ The approval service handles HTTP requests. Disabling its routes leaves the poli
 ## Select features at startup
 
 ```sh
-npm exec --no -- tome --without-apps voice,execution --without shell,browser
+npm exec --no -- tome --without-apps notes,execution --without shell,browser
 ```
 
 `--without-apps` omits application features. `--without` removes [tool groups](desktop-and-cli.md#choose-built-in-extensions) from the model registry. Both preserve saved choices. Omit the flags and restart to restore the features. Disabling model tools alone leaves the owner's controls available.
 
 The standard host starts 19 services. In Settings you can [switch five of those on or off](#turn-host-features-on-or-off) and opt into two more. For a single agent, use **/tools** to change its tool access without changing the whole host.
 
-| App                                                     | What it owns                                                                                             | Tool groups omitted with it                  |
-| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| `saved-reports`, `discord`                              | [Reports across chats](reports.md) and [Discord mentions](discord.md), both off by default               |
-| `inbox`                                                 | Scheduled requests, recurring work and optional delivery                                                 | None                                         |
-| `notes`                                                 | Shared notes and permission to read or edit them                                                         | None                                         |
-| `git`                                                   | Local status, review, staging, commits and linked worktrees                                              | None                                         |
-| `preview`                                               | [Live local drafts and apps](chat-and-voice.md#live-preview) in the workspace pane. Requires `computer`. | `preview_app` also requires `shell`          |
-| `voice`                                                 | Voice input and playback                                                                                 | None                                         |
-| `execution`, `projects`                                 | Terminal and machine controls, project creation                                                          | `execution` omits `terminals` and `machines` |
-| `computer`                                              | Computer routes and terminal socket access                                                               | `browser`                                    |
-| `connections`                                           | MCP and A2A management                                                                                   | `connections`                                |
-| `skills`, `tools`                                       | Reusable instructions and agent-created tools                                                            | Matching group                               |
-| `backups`, `attachments`, `modules`                     | Data transfer, files and trusted module management                                                       | None                                         |
-| `workspace`, `chat`, `providers`, `agents`, `approvals` | Settings, conversations, model setup, permissions and decisions                                          | None                                         |
+| App                                                     | What it owns                                                                                   | Tool groups omitted with it                  |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `saved-reports`, `discord`                              | [Reports across chats](reports.md) and [Discord mentions](discord.md), both off by default     |
+| `inbox`                                                 | Scheduled requests, recurring work and optional delivery                                       | None                                         |
+| `notes`                                                 | Shared notes and permission to read or edit them                                               | None                                         |
+| `git`                                                   | Local status, review, staging, commits and linked worktrees                                    | None                                         |
+| `preview`                                               | [Live local drafts and apps](chat.md#live-preview) in the workspace pane. Requires `computer`. | `preview_app` also requires `shell`          |
+| `execution`, `projects`                                 | Terminal and machine controls, project creation                                                | `execution` omits `terminals` and `machines` |
+| `computer`                                              | Computer routes and terminal socket access                                                     | `browser`                                    |
+| `connections`                                           | MCP and A2A management                                                                         | `connections`                                |
+| `skills`, `tools`                                       | Reusable instructions and agent-created tools                                                  | Matching group                               |
+| `backups`, `attachments`, `modules`                     | Data transfer, files and trusted module management                                             | None                                         |
+| `workspace`, `chat`, `providers`, `agents`, `approvals` | Settings, conversations, model setup, permissions and decisions                                | None                                         |
 
 The last row supports the standard client. Keep these services enabled for normal use. An embedded host that replaces one must implement the routes its client calls. Disabling the module manager alone leaves configured code active. Authentication, account storage, approval enforcement, event delivery, device access and durable work stay with the host.
 
@@ -502,13 +503,13 @@ The host accepts only declared fields of enabled plugins. Restart the host to ch
 
 ## Turn host features on or off
 
-On the computer running tome, open **Settings → Plugins → Host plugins**. Choose Git controls, Notes, Live preview, Skills, Voice, [Reports](reports.md) or [Discord](discord.md). Reports and Discord start off. Choose **Open reports** or **Open Discord** after enabling the plugin. A successful switch changes the running host and saves the choice for future starts. Your chats and files stay in place.
+On the computer running tome, open **Settings → Plugins → Host plugins**. Choose Git controls, Notes, Live preview, Skills, [Reports](reports.md) or [Discord](discord.md). Reports and Discord start off. Choose **Open reports** or **Open Discord** after enabling the plugin. A successful switch changes the running host and saves the choice for future starts. Your chats and files stay in place.
 
 Git controls, Notes, Live preview and Skills change the tools available to agents. Finish active tasks and resolve pending decisions first. If a session worker is still running, give it time to exit and try again. A rejected switch leaves the previous choice in effect.
 
 Default-on features use a `disabled-app-<name>` marker in the data directory. The two opt-in plugins use `enabled-app-saved-reports` and `enabled-app-discord`. If you require one from another service, enable it first. A dependency cannot opt the owner in.
 
-The host hides switches for command-line exclusions, replacements and dependencies of enabled services. A successful [reload](#reload-a-service) updates the switches. For example, if the last service that requires Voice drops that dependency, you can turn Voice off. **Application services** describes the running host. To limit what an agent can run, use **/tools**. Turning off Git controls, for example, leaves shell permissions unchanged.
+The host hides switches for command-line exclusions, replacements and dependencies of enabled services. A successful [reload](#reload-a-service) updates the switches. For example, if the last service that requires Notes drops that dependency, you can turn Notes off. **Application services** describes the running host. To limit what an agent can run, use **/tools**. Turning off Git controls, for example, leaves shell permissions unchanged.
 
 On a paired phone, use [device settings](ui-extensions.md) to change panels. To update trusted tools without a restart, see [updating a running host](#updating-a-running-host).
 
@@ -594,7 +595,7 @@ Private folders require the standard launcher. A replacement cannot opt out of t
 
 Use **Agent settings** for defaults and **Projects** for conversations that share a folder. Type `/agent` or `/projects` from chat. Select an existing project to return to its conversations or start another. On a phone, the connected host runs the tools even when the screen is closed.
 
-In **Projects → New project**, choose a folder or enter its full path. tome suggests the folder name until you edit it. Open **Advanced** to choose a different base if more than one is available. The project starts with the base’s model, reasoning level, eligible tools and delegation choices. It can inherit project instructions. A profile keeps its own instructions and memory. Local actions follow **Settings → Permissions → Ask before acting**. Each chat keeps its own messages. App grants and saved tools stay with their original owners. Private chat folders disable shared projects.
+In **Projects → New project**, choose a folder or enter its full path. tome suggests the folder name until you edit it. Open **Advanced** to choose a different base if more than one is available. The project starts with the base’s model, reasoning level, eligible tools and delegation choices. It can inherit project instructions. A profile keeps its own instructions. Local actions follow **Settings → Permissions → Ask before acting**. Each chat keeps its own messages. App grants and saved tools stay with their original owners. Private chat folders disable shared projects.
 
 Leave **Follow model and tool restrictions** selected to link the project to its base. The link also follows instructions when the base is a project. Clear the checkbox to keep a one-time copy of the starting settings. On the project page, expand **Project defaults** to inspect or restore inherited values. In **Project settings**, edit the project name and instructions. **Profile details** and **Delegation and sharing** hold the less common options. You can use another project as the base. The nearest local change to instructions or model settings wins. New chats use the resolved model. An existing chat keeps its selected model. A parent can restrict its descendants’ tools. Enabling another tool on the parent does not add it to an existing project. The folder, machine, approval mode and external access stay local to each project. Keep the parent while linked projects use it.
 

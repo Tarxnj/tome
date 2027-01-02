@@ -70,18 +70,16 @@ The workspace handles roles, sharing, identity and display. The framework handle
 
 The [chat route](../plugins/chat/server/routes.ts) passes each message to the [runtime](../src/workspace-runtime.ts). [Message submission](../plugins/chat/server/submit-message.ts) checks the channel, sender and request ID. [Channel streams](../plugins/chat/server/channel-streams.ts) carry updates to the client and drain on shutdown. The interface stops showing live progress when it receives `stream.end`. The engine can still be saving the final run status. After a restart the app loads the saved [conversation entries](../../../packages/agent/src/store/sqlite/conversation-schema.ts).
 
-| At this point             | What happens                                                                                                                                                                                           |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Before a turn             | The message input handles local commands. The host resolves the agent, permitted project guidance, attachments and tools. [Model context](model-context.md)                                            |
-| While work runs           | A worker reads committed work. The interface listens for progress and reloads the saved transcript after reconnecting. An interrupted external action may need reconciliation.                         |
-| When a tool needs consent | The worker stores the pending decision. A configured notification can lead a paired device back to the conversation.                                                                                   |
-| When a file changes       | Local file tools and supported shell output can update a draft. A project preview uses a separate browser profile. A shared file gets an attachment in chat. [Preview](chat-and-voice.md#live-preview) |
-| When work is delegated    | A supervised child writes to its own conversation. The next model request can include a finished background result. [Subagents](subagents-and-a2a.md)                                                  |
-| After a restart           | The host reloads enabled extensions and saved tools. Workers reclaim pending work from storage. Backup copies live separately from the working database.                                               |
+| At this point             | What happens                                                                                                                                                                                 |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Before a turn             | The message input handles local commands. The host resolves the agent, permitted project guidance, attachments and tools. [Model context](model-context.md)                                  |
+| While work runs           | A worker reads committed work. The interface listens for progress and reloads the saved transcript after reconnecting. An interrupted external action may need reconciliation.               |
+| When a tool needs consent | The worker stores the pending decision. A configured notification can lead a paired device back to the conversation.                                                                         |
+| When a file changes       | Local file tools and supported shell output can update a draft. A project preview uses a separate browser profile. A shared file gets an attachment in chat. [Preview](chat.md#live-preview) |
+| When work is delegated    | A supervised child writes to its own conversation. The next model request can include a finished background result. [Subagents](subagents-and-a2a.md)                                        |
+| After a restart           | The host reloads enabled extensions and saved tools. Workers reclaim pending work from storage. Backup copies live separately from the working database.                                     |
 
 [Code Mode](connections-and-skills.md#code-mode) lets one script combine several tool results. When a nested call needs approval, its child task owns the wait. tome stores the decision against that task so the worker resumes the correct call. The parent script receives the result. Saved tools have a separate sandbox with JSON input and output.
-
-The browser library owns capture and playback. The host can run a local Whisper process per clip, use the AI SDK HTTP transcriber or accept an injected adapter. Browser recognition is available when the host has no transcriber. End-of-call and task cancellation are independent actions.
 
 tome queries the public MCP Registry only on an explicit search. The search returns service descriptions and addresses. The user reviews the URL, selects workspaces and signs in separately. GitHub and compatible remote services use the HTTP MCP client with either remote OAuth or bearer tokens. On startup, the host reconnects enabled apps in the background. Work that needs a pending tool waits for its app. Gmail, Calendar and Drive share Google sign-in and use the same client for Google's stateless requests. When Google requests confirmation, the server saves its request state with the pending tool call. The chat shows Google's message. The host can restart before the user approves or declines. [Connect an app](connections-and-skills.md#connect-an-app)
 
@@ -146,7 +144,7 @@ The host pings each event connection every 25 seconds. If the client has not rep
 
 A local tab loads the session from the same origin’s app page again because the host issues a fresh session on startup. The development server uses its session route. Paired devices keep their own cookie. Once connected, the client refreshes cached queries without reloading the page. It uses the active run ID to discard late updates from another run before notifying the computer panel or showing an error.
 
-On `compaction.updated`, the client refreshes the channel to show [context compaction](chat-and-voice.md#compact-a-conversation). Cancelling a manual summary targets `compaction.runId`. The message stream has its own run ID.
+On `compaction.updated`, the client refreshes the channel to show [context compaction](chat.md#compact-a-conversation). Cancelling a manual summary targets `compaction.runId`. The message stream has its own run ID.
 
 The desktop and optional phone listeners serve the same three WebSocket paths. The desktop checks the local session. The phone listener checks the configured origin and a revocable device cookie.
 

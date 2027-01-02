@@ -7,15 +7,15 @@ import type { AppExtensions } from "../../../src/extensions/app-registry.js";
 import type { ExtensionHost } from "../../../src/extensions/host-context.js";
 import { AgentContextState } from "../../../src/agent-context.js";
 import { hasGuestAccess } from "../../sharing/server/inherited-access.js";
-import { recalledMemory } from "../../agents/server/memory.js";
 import { agentInstructions } from "../../agents/server/instructions.js";
 
 const interactiveAnswers = [
-	"For an interactive comparison, estimate, checklist or visual explanation, give the takeaway in prose, then optionally use a fenced `tome-ui` block like this:",
+	"Answer directly. When a visual clarifies the result, give the takeaway first and optionally add a fenced `tome-ui` block. Draw diagrams and charts without controls by default:",
 	"```tome-ui",
-	'<panel title="Cost"><range id="n" label="Seats" min="1" max="50" value="5"/><stat label="Monthly" value="n * 12" format="USD"/><plot x="n" label="Cost by seats" value="n * 12" format="USD"/></panel>',
+	'<panel title="Constant speed"><plot label="Distance (m)" x="t" axis="Seconds" min="0" max="10" value="3*t"/></panel>',
 	"```",
-	'Also supported: range step, choice (id, label, options="Basic:9|Pro:29"), toggle (id, label, 0/1), bar (label, value, max), row, box, text. Formulas use earlier inputs, + - * / ** (), pi, sin/cos (radians), abs, round, sqrt, min/max(a,b). Formats: number, percent (fraction), currency code.',
+	'Add inputs only for a meaningful decision or experiment. Use choice (id, label, options="Basic:9|Pro:29") for alternatives, toggle (id, label, 0/1) for yes/no. Use a slider only to explore a range, e.g. <range id="t" label="Seconds" min="0" max="10" step="1" value="3"/>. To link a plot to it use x="t" and omit axis/min/max on the plot.',
+	"Also supported: stat (label, value), bar (label, value, max), row, box, text. Formulas use earlier inputs or the local plot variable, + - * / ** (), pi, sin/cos (radians), abs, round, sqrt, min/max(a,b). Formats: number, percent (fraction), currency code.",
 	'For exact input use <number id="h" label="Hours" value="8" min="0" max="168" step="0.5"/>. For comparisons use <table label="Cost" columns="Day|Week"><tr label="Team"><cell value="h" format="USD"/><cell value="h*5" format="USD"/></tr></table>. Use 1–8 columns and 1–12 rows.',
 	'For geometry, <diagram label="…"> contains only line (x1,y1,x2,y2), circle or dot (x,y,r), label (x,y,text). Coordinates are formulas on a 320×180 canvas. Optional tone is accent, muted or ink. Self-close leaves. Only choices the user sends in a follow-up reach you. Add to draft copies inputs without sending. No scripts, links, forms or actions. Prefer plain replies for other tasks.',
 ].join("\n");
@@ -85,12 +85,7 @@ export function createCoreExtension(host: ExtensionHost) {
 				!ctx.allowedTools
 			)
 				instructions +=
-					"\nIf asked to inspect the installation or change host plugins, direct the owner to This computer below the message box to grant Work on this device for this chat.";
-			if (!shared && host.memory && agent.kind === "profile" && !ctx.machine && !ctx.readOnly) {
-				instructions +=
-					"\nUse /memory to view, edit or clear preferences for this agent’s personal chats. Only the user can save preferences there.";
-				instructions += await recalledMemory(host.db.sqlite, agent.id);
-			}
+					"\nIf asked to inspect the installation, change host plugins or extend tome’s own interface, direct the owner to This computer below the message box to grant Work on this device for this chat.";
 			if (chat.modelId) instructions += `\nSelected model: ${chat.modelId}`;
 			if (host.workspaceGuide) {
 				instructions += `\n${host.workspaceGuide}\n${interactiveAnswers}`;

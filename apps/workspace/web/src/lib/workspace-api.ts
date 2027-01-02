@@ -74,21 +74,6 @@ export const api = {
 	terminals: (agentId: string, channelId: string) =>
 		requestData(Type.Array(Type.String()), `/api/terminals?${new URLSearchParams({ agentId, channelId })}`),
 
-	voice: () =>
-		requestData(
-			Type.Object({
-				service: Type.Union([Type.String(), Type.Null()]),
-				hostPlayback: Type.Optional(Type.Boolean()),
-			}),
-			"/api/voice",
-		),
-	transcribe: (audio: Blob, signal: AbortSignal) =>
-		requestData(Type.Object({ text: Type.String() }), "/api/voice/transcribe", {
-			method: "POST",
-			headers: { "content-type": audio.type },
-			body: audio,
-			signal,
-		}),
 	bootstrap: () => requestData(BootstrapDataSchema, "/api/bootstrap"),
 	updateSettings: (patch: UpdateSettingsInput) => patchJson(UserSettingsSchema, "/api/settings", patch),
 	promptTemplates: (agentId: string, channelId: string | null, profileId: string) =>

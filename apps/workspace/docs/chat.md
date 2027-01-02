@@ -1,4 +1,4 @@
-# Chat controls and voice
+# Chat controls
 
 This guide uses the default [keyboard shortcuts](desktop.md#keyboard-shortcuts). You can change or disable shortcuts on each device.
 
@@ -53,6 +53,16 @@ A slow reply can take more than five minutes to start or pause that long between
 Check **Changes** and any completed actions first. **Draft a follow-up** adds a continuation request to the message box. Review it, choose another model if needed, then send it. tome never resends a timed-out request just because you open the chat. Expand **Technical details** for the exact error. Older chats can show a five-minute limit from an earlier run.
 
 ## Interactive answers
+
+A diagram or chart can explain a result without any controls. For example, ask “Plot the distance traveled in ten seconds at three meters per second.” A reply can include a chart like this one.
+
+```tome-ui
+<panel title="Constant speed">
+	<plot label="Distance (m)" x="t" axis="Seconds" min="0" max="10" value="3*t"/>
+</panel>
+```
+
+The plot uses `t` only while drawing that curve. `axis` labels the horizontal axis. Define `min` and `max` on the plot for a fixed interval. To make the chart follow a slider instead, pass the slider’s ID as `x` and omit `axis`, `min` and `max` on the plot.
 
 Try “Show how my monthly budget changes with the number of seats at $12 a seat. Give me a slider and a graph.” If the model includes a panel, drag the slider or tap the graph to pick a value. With a keyboard, focus either control and use the arrow keys. The total and chart update immediately. A panel also works on a phone.
 
@@ -122,7 +132,7 @@ This setting changes what you see. It leaves the model, reasoning effort, saved 
 
 ## Use the workspace
 
-**Subagents** shows who is working. Select a name to see the assignment. On desktop, the workspace puts **Preview**, **Changes**, **Files**, **Terminal** and **Subagents** first when available. On a phone, the header shows the current panel. Open **More panels** to switch views. [Follow a task from assignment to verification](tasks.md)
+Open **Subagents** to see who is working. Choose **Open thread** to read a helper’s messages. On desktop, the workspace puts **Preview**, **Changes**, **Files**, **Terminal** and **Subagents** first when available. On a phone, the header shows the current panel. Open **More panels** to switch views. [Follow a task from assignment to verification](tasks.md)
 
 Choose **Computer** for live activity, workspace files, browser control and a terminal. **Preview** opens when you select a supported attachment.
 
@@ -207,7 +217,6 @@ Send or remove pending attachments and selected skills before using a command th
 | `/theme`                       | Open [Appearance](desktop-and-cli.md#customize-the-desktop-theme) on this device.                                                  |
 | `/help`, `/new`                | List commands or start a chat in this workspace. The new chat stays read-only if this one is read-only.                            |
 | `/agent`, `/projects`          | Open agent settings or conversations grouped by project.                                                                           |
-| `/memory`                      | [View, change or clear preferences](desktop.md#save-personal-preferences) for this agent’s personal chats.                         |
 | `/model`, `/permissions`       | Choose the model and effort, or open chat approvals.                                                                               |
 | `/context`                     | [Choose a resource or prompt](connections-and-skills.md#add-from-an-app) from a connected app in a private chat.                   |
 | `/schedule`                    | [Schedule or cancel work](background-tasks.md) in an owner chat on the host.                                                       |
@@ -255,7 +264,7 @@ To address a helper, open its thread from [Subagents](subagents-and-a2a.md#follo
 
 ### Find your recent work
 
-The **In progress** list on Home puts pending approvals first, including decisions for subagents. Other subagent activity stays in **Subagents** inside the parent chat. With the sidebar closed, **Recent chats** shows up to three main conversations with messages and no work in progress. Use the sidebar to find older threads. On desktop, hover or focus a message to reveal its actions. On a phone, tap **⋯** below your own message to edit or fork it, or below a reply to quote, regenerate or fork it. **Quote reply** appends the answer to your current draft without sending. An interactive panel becomes a short placeholder. **Copy reply** puts the original text on the clipboard. The pencil under your message lets you edit it and send it as a new branch. Hover or focus a button to identify it. The original conversation stays available.
+The **In progress** list on Home shows the parent chat once, even if several helpers are active. Pending approvals put the parent first. Open **Subagents** inside the chat for individual assignments. With the sidebar closed, **Recent chats** shows up to three main conversations with messages and no work in progress. Use the sidebar to find older threads. On desktop, hover or focus a message to reveal its actions. On a phone, tap **⋯** below your own message to edit or fork it, or below a reply to quote, regenerate or fork it. **Quote reply** appends the answer to your current draft without sending. An interactive panel becomes a short placeholder. **Copy reply** puts the original text on the clipboard. The pencil under your message lets you edit it and send it as a new branch. Hover or focus a button to identify it. The original conversation stays available.
 
 Open **⋯** beside **Computer** for **Conversation details**. Check total, input and output tokens and estimated cost when available. Input includes **Uncached**, **Cache read** and **Cache write**. **Last request** shows the percentage of the most recent reply’s input that the provider read from cache, when input counts are available. Totals cover the whole conversation. **Usage by response** lists replies loaded on this device. For a partial history, use the timestamps to find a reply or choose **Show earlier messages** in chat to load more. See [Control prompt cost](providers-and-auth.md#control-prompt-cost). A run with several model calls can have several entries. These totals describe past usage. They do not measure remaining room in the model’s context window.
 
@@ -283,7 +292,7 @@ While **Compacting context…** appears below the message box, you can draft you
 
 ### Inspect agent instructions
 
-Open **⋯ → Conversation details → Agent instructions** in a chat or a subagent thread. The panel loads on demand. You can select text or choose **Copy instructions**. Review it before sharing. It can contain personal preferences, project guidance and local paths. Only the host owner and paired owner devices can open this panel.
+Open **⋯ → Conversation details → Agent instructions** in a chat or a subagent thread. The panel loads on demand. You can select text or choose **Copy instructions**. Review it before sharing. It can contain your instructions, project guidance and local paths. Only the host owner and paired owner devices can open this panel.
 
 Use **Saved model request** to compare requests before and after changing your settings or compacting a chat. Choose **Earlier requests** to go back 50 at a time. The host records up to 256 recent attempts per chat. It keeps up to 16 MiB of distinct instruction records and always retains the latest one when a write succeeds. Deleting the chat removes these records.
 
@@ -485,71 +494,6 @@ Choose up to six nonempty files at a time. Each upload is limited to 20 MiB. A t
 
 Chat includes up to 12,000 characters per text attachment. PNG, JPEG, GIF and WebP images can accompany the text. The browser can display AVIF and BMP images inline. The model receives only their file details. Other binary attachments supply metadata. For documents without a local reader, include the relevant text or page images.
 
-## Speak to an agent
-
-1. Open the microphone button in the message input. It shows which speech service will receive the audio.
-2. Choose **Dictate a draft** to edit the words before sending. Choose **Start voice call** in an existing conversation to send each spoken request when you pause.
-3. For host transcription, **Finish dictation** or **Send now** ends the current utterance early. You can also pause briefly. Keep speaking while a task runs. **Queue** places the next request after it. **Steer now** delivers it at the next supported interruption point.
-4. Use **Mute**, **Interrupt reply**, or **End call** in the call controls. Ending the call releases the microphone. The chat retains its transcript, accepted tasks and pending approvals. Use the chat's stop control to cancel a task.
-
-Replies use the browser or operating system's speech synthesis when available. Spoken and typed messages use the same tools, approvals and model settings. tome holds input audio in memory for transcription. The speech service controls its own retention.
-
-### Speak replies locally
-
-If this device lacks a usable voice, install [eSpeak NG](https://github.com/espeak-ng/espeak-ng) on the host. Set `TOME_ESPEAK_CLI` to its executable name or absolute path when starting the app. Combine it with local transcription for a two-way conversation.
-
-```sh
-TOME_ESPEAK_CLI=espeak-ng TOME_WHISPER_MODEL=/path/to/ggml-tiny.en.bin npm start
-```
-
-In a voice call, tome reads up to the first 3,000 characters of a reply. Some characters, including many emoji, count twice. If a character would cross the limit, playback ends before it. The full text stays in chat.
-
-With host speech enabled, the device plays the WAV audio and the microphone waits until playback ends. Interrupting a reply cancels playback. If you unplug the microphone, reconnect it and start a new call. See [local verification](local-verification.md) for a repeatable two-turn test.
-
-### Use local transcription
-
-A trusted local voice adapter can also be a `.cjs` file. tome runs it with the current Node executable and passes the same arguments and standard input as the native tool.
-
-For a small English model, install [whisper.cpp](https://github.com/ggml-org/whisper.cpp) on the tome host and obtain its `ggml-tiny.en.bin` weights. Set the model path when starting the built app. Set `TOME_WHISPER_CLI` to the executable path if `whisper-cli` is outside the host's PATH.
-
-```sh
-TOME_WHISPER_MODEL=/path/to/ggml-tiny.en.bin npm start
-```
-
-Open **Voice input**. Check for **Whisper on your host**, choose **Dictate a draft**, say a short sentence and pause. Check that the draft matches your words before sending. In an existing chat, **Start voice call** submits each complete utterance automatically. A call uses turn-by-turn transcription and optional speech playback. It does not dial phone numbers.
-
-The local process reads one WAV clip through standard input and exits. It accepts one clip at a time and reloads the model for each clip. The model and executable stay on your host. The app never switches from a failed local model to a cloud service automatically. Your chat model and connected tools can still be remote.
-
-To check both paths with a recorded sample, build the app, install Chromium, then supply a short WAV with one spoken phrase and a trailing second of silence. Give the test a word from the phrase. It uses a temporary workspace and a scripted assistant.
-
-```sh
-TOME_WHISPER_MODEL=/path/to/ggml-tiny.en.bin \
-  node apps/workspace/plugins/voice/test/local-voice.browser.mjs /path/to/speech.wav forward
-```
-
-### Keep the model loaded
-
-For frequent speech, a compatible server can keep the model in memory. Unset `TOME_WHISPER_MODEL` first. Run these commands in two shells.
-
-```sh
-whisper-server -m /path/to/ggml-tiny.en.bin --host 127.0.0.1 --port 8080 --inference-path /v1/audio/transcriptions
-```
-
-```sh
-TOME_TRANSCRIPTION_URL=http://127.0.0.1:8080/v1/audio/transcriptions \
-TOME_TRANSCRIPTION_MODEL=local npm start
-```
-
-The same settings work with a hosted multipart transcription endpoint. Supply its credential using `TOME_TRANSCRIPTION_KEY` on the server. Model sign-ins and microphone credentials have separate scopes. For an embedded recognizer, supply `voice: { label, transcribe }` to `createTomeServer`.
-
-### Troubleshoot the microphone
-
-Without a host recognizer, a browser that offers speech recognition can use its own speech service. Availability depends on the browser, OS, language and microphone permission. Its service may send audio to a provider. A loopback transcription endpoint keeps voice input on the host. Use HTTPS or localhost for microphone capture. If the browser refuses permission, check the site and operating system settings. If recognition reports a network error, retry after reconnecting, choose a local model or dictate into the message box with your device keyboard. If the desktop webview lacks capture or playback, try the local URL in a current browser.
-
-### Reuse voice in another tome app
-
-Use `openVoiceCall()` from `@tome/browser/voice` to handle utterances, mute, reply playback and hang-up. Pass the transcript to your own conversation or job. On the server, `createHttpTranscriber()` from `@tome/ai/audio` accepts a recording and returns text. tome uses both public entry points.
-
 ## Watch an agent use its computer
 
 On desktop, visual computer tools open **Screen** when they start. Successful commands fold into the transcript. Expand a row to inspect its output or open **Activity** to see the history. A pending approval leaves the pane closed. Close the pane or choose a tab to keep that choice for the current run.
@@ -564,4 +508,8 @@ Open **Terminal** to run commands on the host. Connected owner devices see the s
 
 ## Read an attachment beside chat
 
-Choose **Preview** on a supported file. Markdown opens in **Read** mode. **Source** shows the original Markdown. Source files use syntax highlighting where available. Text previews accept up to 256 KiB. Use the divider to resize the panel, or press Escape to dismiss it. On a phone use **Close** or swipe right from the left edge.
+Select an attachment or a shared file card to open **Preview** in the current chat. The message and any unsent draft stay in place. Choose **Close preview** to return. In **Files**, choose **Preview** on a supported file or **Download** to save a copy.
+
+For MP4, M4V, MOV, WebM, MP3, M4A, WAV and Ogg files, tome loads the file and uses your browser’s player. Playback depends on the codecs your device supports. On a phone, **Download** can open the system share sheet. If **Save file** appears, tap it to continue. Cancel the sheet to stay in Preview. For an unsupported file, use **Download** and open the copy in another app.
+
+Markdown opens in **Read** mode. **Source** shows the original Markdown. Source files use syntax highlighting where available. Text previews accept up to 256 KiB. Use the divider to resize the panel, or press Escape to dismiss it. On a phone use **Close** or swipe right from the left edge.

@@ -85,8 +85,8 @@ export default {
 	"Waiting for agents to finish": "正在等待智慧代理完成",
 	"Applying…": "正在應用…",
 	"Wait for this chat to finish to grant access.": "請等待此對話完成後再授予訪問許可權。",
-	"This chat can inspect tome and install or change plugins without a code review. Plugins run with your permissions for everyone on this computer.":
-		"此對話可以檢查 tome，無需程式碼審查即可安裝或更改外掛。此電腦上的所有使用者執行外掛時都會使用你的許可權。",
+	"This chat can inspect tome and change plugins without a code review. Plugins run with your permissions and can change the interface on all connected devices.":
+		"此對話可以檢查 tome，無須審查程式碼即可變更外掛程式。外掛程式以你的權限執行，可變更所有已連線裝置的介面。",
 	"Sharing this chat or revoking access cancels queued changes. Installed plugins stay active.":
 		"共享此對話或撤銷訪問許可權會取消排隊中的更改。已安裝的外掛仍然有效。",
 	"Access survives restarts. Sharing this chat ends access.": "重啟後仍保留許可權。共享此對話後訪問許可權將終止。",

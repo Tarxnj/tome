@@ -199,7 +199,7 @@ export function writeMacApp(paths: InstallPaths, release: string) {
 	copyFileSync(process.execPath, join(app, "Resources/node-runtime"));
 	writeFileSync(
 		join(app, "Info.plist"),
-		`<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>run.tome.desktop</string><key>CFBundleName</key><string>tome</string><key>CFBundleExecutable</key><string>tome</string><key>CFBundlePackageType</key><string>APPL</string><key>NSMicrophoneUsageDescription</key><string>Use the microphone when you start dictation or a voice call in tome.</string></dict></plist>\n`,
+		`<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>run.tome.desktop</string><key>CFBundleName</key><string>tome</string><key>CFBundleExecutable</key><string>tome</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>\n`,
 		{ flag: "wx" },
 	);
 	const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;

@@ -31,9 +31,6 @@ export default {
 	"Choose New project and select a folder on the host or a connected machine.":
 		"Elige Nuevo proyecto y selecciona una carpeta en el anfitrión o en un equipo conectado.",
 	"Choose project": "Elegir proyecto",
-	"Clear and save to forget these preferences for future requests. Existing chats and backups keep their history.":
-		"Borra el texto y guarda para olvidar estas preferencias en próximas solicitudes. Los chats y las copias de seguridad actuales conservan su historial.",
-	"Clear text": "Borrar texto",
 	"Closing the desktop app stops this host. Turn this on to start at login.":
 		"Al cerrar la aplicación de escritorio se detiene el anfitrión. Activa esta opción para arrancar al iniciar sesión.",
 	"Color, title and summary": "Color, título y resumen",
@@ -41,7 +38,6 @@ export default {
 		"Los comandos se ejecutan con la cuenta remota. Las herramientas de archivos y los terminales locales siguen desactivados.",
 	Coral: "Coral",
 	"Could not create the project.": "No se pudo crear el proyecto.",
-	"Could not save memory.": "No se pudo guardar la memoria.",
 	"Create profile": "Crear perfil",
 	"Create project": "Crear proyecto",
 	"Creating…": "Creando…",
@@ -85,7 +81,6 @@ export default {
 		"Mantén el equipo activo y en línea. El teléfono puede desconectarse mientras tome trabaja.",
 	"Let this agent start subagents for parallel work.":
 		"Permite que este agente inicie subagentes para trabajar en paralelo.",
-	"Loading memory…": "Cargando memoria…",
 	Machine: "Equipo",
 	"Manage installation": "Gestionar instalación",
 	"Restart tome": "Reiniciar tome",
@@ -104,9 +99,6 @@ export default {
 	"Permanently delete managed chats, credentials, files, local snapshots and desktop site data. External projects, saved folders and other browsers stay in place.":
 		"Borra para siempre los chats, credenciales, archivos e instantáneas locales gestionados y los datos del sitio de la aplicación de escritorio. Los proyectos externos, las carpetas guardadas y otros navegadores se conservan.",
 	"Manage tools": "Gestionar herramientas",
-	Memory: "Memoria",
-	"Memory changed on another device. Copy your draft, then reopen Memory.":
-		"La memoria cambió en otro dispositivo. Copia el borrador y vuelve a abrir Memoria.",
 	Mint: "Menta",
 	"Model and workspace": "Modelo y espacio de trabajo",
 	Name: "Nombre",
@@ -143,10 +135,6 @@ export default {
 		"Ejecuta automáticamente las herramientas del espacio de trabajo. Las aplicaciones conectadas aún pueden pedir permiso.",
 	"Running in the background. Starts at login and stays on when you close the window.":
 		"Se ejecuta en segundo plano. Se inicia al iniciar sesión y sigue activo al cerrar la ventana.",
-	"Save memory": "Guardar memoria",
-	"Save preferences for this agent’s personal chats. tome includes them in requests to your model. Leave out passwords and private keys.":
-		"Guarda preferencias para los chats personales de este agente. tome las incluye en las solicitudes al modelo. Omite las contraseñas y claves privadas.",
-	"Saved preferences": "Preferencias guardadas",
 	"Send a task to another project with its own tools and working folder.":
 		"Envía una tarea a otro proyecto con sus propias herramientas y carpeta de trabajo.",
 	"Set the instructions, model, files and tools for this agent.":
@@ -154,8 +142,8 @@ export default {
 	Slate: "Pizarra",
 	"Start background host": "Iniciar el anfitrión en segundo plano",
 	"Start with a folder": "Empezar con una carpeta",
-	"Start with separate chats, memory and instructions. Choose a model, color and tools next.":
-		"Empieza con chats, memoria e instrucciones independientes. Elige después modelo, color y herramientas.",
+	"Start with separate chats and instructions. Choose a model, color and tools next.":
+		"Empieza con chats e instrucciones independientes. Elige después modelo, color y herramientas.",
 	"Starting background host": "Iniciando el anfitrión en segundo plano",
 	Status: "Estado",
 	"Still offline. Close and reopen tome to reconnect.":
@@ -203,7 +191,6 @@ export default {
 	Use: "Usar",
 	"Use {name} instructions": "Usar instrucciones de {name}",
 	"Use {name} model": "Usar modelo de {name}",
-	"Use Canadian spelling and show prices in CAD.": "Usa la ortografía canadiense y muestra los precios en CAD.",
 	"Use default folder": "Usar la carpeta predeterminada",
 	"Use settings from": "Usar ajustes de",
 	"Use workspace setting": "Usar el ajuste del espacio de trabajo",

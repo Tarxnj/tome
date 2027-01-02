@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { loadExtensionModule } from "@tome/agent/hot-reload/node";
 import { fauxAssistantMessage, fauxToolCall } from "@tome/ai";
+import { checkLiveWorkspace } from "./device-work.browser.mjs";
 
 export async function checkLocalWorkspace({ page, server, faux }) {
 	const settings = `${server.url}/settings/extensions`;
@@ -176,6 +177,7 @@ export async function checkHostViews({ page, server, faux }) {
 	await page.locator('iframe[title="Word counts session"]').waitFor({ state: "detached", timeout: 5000 });
 	await option(/Updated outline/).waitFor({ state: "hidden", timeout: 5000 });
 	assert.equal(await input.inputValue(), "Count @outline");
+	await checkLiveWorkspace(page, server);
 	await input.fill("");
 	await page.getByText("Counted five words.", { exact: true }).first().waitFor();
 	await server.db.updateAgent(agentId, { enabledTools: ["read"] });
@@ -880,7 +882,7 @@ export async function checkMinimalHost(page, dataDir, faux) {
 		port: 0,
 		dataDir,
 		webDistDir,
-		disabledApps: ["skills", "connections", "computer", "voice", "execution", "projects", "attachments", "tools"],
+		disabledApps: ["skills", "connections", "computer", "execution", "projects", "attachments", "tools"],
 	});
 	try {
 		server.auth.models.setProvider(faux.provider);

@@ -1,4 +1,6 @@
 import { MessageRegistry, type TranslationContribution } from "@tome/kit/messages";
+import type { WorkspaceView } from "@tome/shared";
+import { useWorkspacePlugins } from "../../../plugins/extension-manager/web/ui-extensions";
 import { MessageScope, useLabels } from "@/lib/language";
 import { useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
 import { useInstalledAdditions, type WorkspaceAddition } from "./workspace-additions";
@@ -7,7 +9,9 @@ import { workspaceFileName } from "./workspace-files";
 import { Additions, indexParts, type WorkspacePart } from "./workspace-parts";
 
 type Load = (source: string, signal: AbortSignal) => Promise<Partial<Workspace>>;
+type Layer = WorkspaceAddition | WorkspaceView;
 type Ready = {
+	views?: Partial<Workspace>;
 	parts: WorkspacePart[];
 	commands: Workspace["commands"];
 	inputHandlers: Workspace["inputHandlers"];
@@ -15,11 +19,29 @@ type Ready = {
 	translations: Workspace["translations"];
 };
 
-async function additions(item: WorkspaceAddition, load: Load, signal: AbortSignal): Promise<Ready> {
-	const { AbovePrompt, commands, inputHandlers, messages, translations, parts = [] } = await load(item.source, signal);
-	if (!AbovePrompt && !commands && !inputHandlers && !messages?.length && !translations?.length && !parts.length)
+async function additions(item: Layer, load: Load, signal: AbortSignal): Promise<Ready> {
+	const {
+		AbovePrompt,
+		commands,
+		inputHandlers,
+		messages,
+		translations,
+		parts = [],
+		...views
+	} = await load(item.source, signal);
+	const replaces = "apiVersion" in item && Object.keys(views).length !== 0;
+	if (
+		!replaces &&
+		!AbovePrompt &&
+		!commands &&
+		!inputHandlers &&
+		!messages?.length &&
+		!translations?.length &&
+		!parts.length
+	)
 		throw new Error("No additional controls.");
 	return {
+		...(replaces && { views }),
 		commands,
 		inputHandlers,
 		messages,
@@ -28,8 +50,8 @@ async function additions(item: WorkspaceAddition, load: Load, signal: AbortSigna
 	};
 }
 
-type Receipt = { item: WorkspaceAddition; result?: Ready | null };
-function receive(previous: Map<WorkspaceAddition, Ready | null>, { item, result }: Receipt) {
+type Receipt = { item: Layer; result?: Ready | null };
+function receive(previous: Map<Layer, Ready | null>, { item, result }: Receipt) {
 	const next = new Map(previous);
 	if (result === undefined) next.delete(item);
 	else next.set(item, result);
@@ -37,15 +59,7 @@ function receive(previous: Map<WorkspaceAddition, Ready | null>, { item, result 
 }
 
 // Each import settles independently. Switching scope retires its receipt before another file can publish.
-function LoadControls({
-	item,
-	load,
-	publish,
-}: {
-	item: WorkspaceAddition;
-	load: Load;
-	publish: (update: Receipt) => void;
-}) {
+function LoadControls({ item, load, publish }: { item: Layer; load: Load; publish: (update: Receipt) => void }) {
 	useEffect(() => {
 		const controller = new AbortController();
 		function settle(result: Ready | null) {
@@ -60,18 +74,22 @@ function LoadControls({
 	return null;
 }
 
+function layerName(item: Layer) {
+	return "apiVersion" in item ? item.name : `${item.name}.mjs`;
+}
+
 type Props = { manager: boolean; info: WorkspaceInfo; base: Workspace; load: Load; children: ReactNode };
 export function WorkspaceLayers({ manager, info, base, load, children }: Props) {
 	const installed = useInstalledAdditions();
-	const items = useMemo(
-		() =>
-			manager
-				? []
-				: installed.filter(
-						(item) => item.enabled && (item.projectId === null || item.projectId === info.projectId),
-					),
-		[installed, manager, info.projectId],
-	);
+	const workspaces = useWorkspacePlugins(info.projectId, manager);
+	const items = useMemo(() => {
+		if (manager) return [];
+		const items: Layer[] = installed.filter(
+			(item) => item.enabled && (item.projectId === null || item.projectId === info.projectId),
+		);
+		for (const { view } of workspaces) items.push(view);
+		return items;
+	}, [installed, workspaces, manager, info.projectId]);
 	const [loaded, publish] = useReducer(receive, new Map());
 	const [errors, setErrors] = useState(new Set<WorkspacePart>());
 	const { slots, value, failures, active, registry } = useMemo(() => {
@@ -81,6 +99,7 @@ export function WorkspaceLayers({ manager, info, base, load, children }: Props) 
 		}
 		const sources: { name: string; parts: (WorkspacePart | null)[] }[] = [];
 		const commands = [...(base.commands ?? [])];
+		const replacements: Partial<Workspace> = {};
 		const inputHandlers = [...(base.inputHandlers ?? [])];
 		const registry = new MessageRegistry();
 		const contributions: { name: string; contribution: TranslationContribution }[] = [];
@@ -107,10 +126,11 @@ export function WorkspaceLayers({ manager, info, base, load, children }: Props) 
 		}
 		if (base.parts) register(workspaceFileName(info.workspaceId), base.parts);
 		for (const item of items) {
-			const name = `${item.name}.mjs`;
+			const name = layerName(item);
 			const ready = loaded.get(item);
 			if (ready === null) failures.push(name);
 			else if (ready) {
+				if (ready.views && !info.workspaceId) Object.assign(replacements, ready.views);
 				register(name, ready.parts);
 				registerMessages(name, ready);
 				if (ready.commands) commands.push(...ready.commands);
@@ -127,10 +147,12 @@ export function WorkspaceLayers({ manager, info, base, load, children }: Props) 
 		return {
 			registry,
 			slots: indexParts(sources, fail),
-			value:
-				commands.length || inputHandlers.length
-					? { ...base, ...(commands.length && { commands }), ...(inputHandlers.length && { inputHandlers }) }
-					: base,
+			value: {
+				...base,
+				...replacements,
+				...(commands.length > 0 && { commands }),
+				...(inputHandlers.length > 0 && { inputHandlers }),
+			},
 			failures,
 			active,
 		};
@@ -142,7 +164,7 @@ export function WorkspaceLayers({ manager, info, base, load, children }: Props) 
 			<Selection.Provider value={value}>
 				<Additions.Provider value={slots}>
 					{items.map((item) => (
-						<LoadControls key={item.name} item={item} load={load} publish={publish} />
+						<LoadControls key={layerName(item)} item={item} load={load} publish={publish} />
 					))}
 					{children}
 					{failures.length > 0 && <ControlWarning key={failures.join("/")} names={failures} />}

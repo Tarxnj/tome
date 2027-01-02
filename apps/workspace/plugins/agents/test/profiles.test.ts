@@ -33,7 +33,7 @@ it("rejects mismatched profiles and paused assignments even when the caller omit
 	await expect(runtime.createChannel({ agentId: profile.id })).resolves.toMatchObject({ agentId: profile.id });
 });
 
-it("starts with one profile and keeps identity, grants and memory separate from project folders", async () => {
+it("starts with one profile and keeps identity and grants separate from project folders", async () => {
 	const host = await start();
 	const { db, runtime } = host.live;
 	expect((await db.listAgents()).map((a) => a.kind)).toEqual(["profile"]);
@@ -93,18 +93,12 @@ it("starts with one profile and keeps identity, grants and memory separate from 
 		instructions: "Only review final drafts.",
 		enabledTools: ["read", "write"],
 	});
-	const memory = await host.call(`/api/agents/${profile.id}/memory`, {
-		method: "PUT",
-		body: JSON.stringify({ text: "My private preference", revision: null }),
-	});
-	expect(memory.status).toBe(200);
 	const personal = await runtime.createChannel({ agentId: profile.id });
 	const privatePrompt = (await currentCapabilities(host, personal.id)).prompt;
-	expect(privatePrompt).toContain("My private preference");
 	expect(privatePrompt).toContain("Assess the published evidence.");
 	expect(
 		(await currentCapabilities(host, (await runtime.createChannel({ agentId: "agent-tome" })).id)).prompt,
-	).not.toContain("My private preference");
+	).not.toContain("Assess the published evidence.");
 	const request = (profileId: string) =>
 		host.call("/api/channels", { method: "POST", body: JSON.stringify({ profileId, projectId: project.id }) });
 	expect((await request(project.id)).status).toBe(400);
@@ -116,7 +110,6 @@ it("starts with one profile and keeps identity, grants and memory separate from 
 	expect(prompt).toContain("You are Researcher");
 	expect(prompt).toContain("Use primary sources.");
 	expect(prompt).toContain("Only review final drafts.");
-	expect(prompt).not.toContain("My private preference");
 	const resolved = expectPresent(await db.getAgent(project.id, channel.id));
 	expect(resolved.workspaceDir).toBe(project.workspaceDir);
 	expect(resolved.enabledTools).toEqual(["read"]);
@@ -235,4 +228,25 @@ it("returns the same cleared model settings on edit and after reopening a profil
 	const stored = await (await reopen(url)).json();
 	expect(stored).toMatchObject({ provider: null, modelId: null });
 	expect(cleared).toEqual(stored);
+});
+it("retires saved preferences on upgrade without changing the profile or its chats", async () => {
+	const first = await start();
+	const agentId = "agent-tome";
+	const chat = await first.live.runtime.createChannel({ agentId, opening: "Keep this thread" });
+	await first.live.db.sqlite.exec(`
+		CREATE TABLE IF NOT EXISTS tome_app_agent_memory (agent TEXT PRIMARY KEY, text TEXT NOT NULL, revision TEXT NOT NULL);
+		INSERT INTO tome_app_agent_memory VALUES ('agent-tome', 'Use hexadecimal', 'old');
+		DELETE FROM tome_app_migrations WHERE id = 43;
+	`);
+	await stop();
+	const host = await start();
+	expect(
+		await host.live.db.sqlite.get("SELECT 1 FROM sqlite_schema WHERE name='tome_app_agent_memory'"),
+	).toBeUndefined();
+	expect(await host.live.db.getAgent(agentId)).toMatchObject({ id: agentId });
+	expect(await host.live.runtime.listChannels()).toContainEqual(expect.objectContaining({ id: chat.id }));
+	expect((await currentCapabilities(host, chat.id)).prompt).not.toMatch(/Use hexadecimal|\/memory\b/);
+	for (const method of ["GET", "PUT"]) {
+		expect((await host.call(`/api/agents/${agentId}/memory`, { method })).status).toBe(404);
+	}
 });

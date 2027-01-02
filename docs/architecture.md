@@ -4,8 +4,6 @@ The [source guide](layout.md) explains agent turns and compaction. The [guide in
 
 tome separates deterministic agent orchestration from I/O, persistence, and live streaming. You can run an agent locally in one Node process without an external orchestration service, persist runs locally with `@tome/engine-sqlite`, or connect the same workflows and activities to an external durable execution engine.
 
-Speech is an optional input path. `@tome/browser/voice` captures utterances and plays replies. `@tome/ai/audio` connects the host to a transcription service. The application submits recognized text to the same runtime as keyboard input. [Voice integration](building-an-agent.md#accept-spoken-requests)
-
 ## Custom background work
 
 Use [checkpoint tasks](durable-workflows.md) to name the phases and the data saved between them. The compiler generates workflow and activity definitions for the selected engine. Use the lower-level workflow API when you need to control replay yourself.
@@ -79,7 +77,7 @@ The agent can start compaction before a model call when a configured threshold i
 
 The [application host](../packages/kit/docs/live-application.md) can run without an agent or a model. Each plugin can publish routes, object services, or entries in a typed catalog. Consumers read a committed selection. A host authenticates each connection before the service resolves a key or authorizes a method.
 
-A client can subscribe to a live object through an in-process connection, a WebSocket, or a worker channel. An HTTP route can expose the object's JSON view and JSON methods. A method with a byte input or result needs an object link that preserves typed arrays. The workspace uses live objects for worker diagnostics and [chat widgets](../apps/workspace/docs/chat-and-voice.md#use-a-widget-from-chat). The application owns the data and policy.
+A client can subscribe to a live object through an in-process connection, a WebSocket, or a worker channel. An HTTP route can expose the object's JSON view and JSON methods. A method with a byte input or result needs an object link that preserves typed arrays. The workspace uses live objects for worker diagnostics and [chat widgets](../apps/workspace/docs/chat.md#use-a-widget-from-chat). The application owns the data and policy.
 
 The host can run [application jobs](../packages/kit/src/jobs/index.ts) on SQLite. A job publishes its result with the related rows. A separate [engine factory](engines.md) supplies execution and storage for durable agent workflows. You can change that factory without changing the UI or plugin API.
 

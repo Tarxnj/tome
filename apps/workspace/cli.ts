@@ -22,10 +22,10 @@ Managed installation (confirm in the host terminal):
   tome uninstall [--backup | --erase]    Keep data by default, save it separately, or delete it.
 
 Start server (default):
-  tome [--port <n>] [--data-dir <dir>] [--open] [--no-lock] [--dev] [--extension <path>]... [--watch-extensions] [--session-workers] [--isolate-workspaces] [--without shell,browser] [--without-apps voice,computer] [--offer-extension <file>]
+  tome [--port <n>] [--data-dir <dir>] [--open] [--no-lock] [--dev] [--extension <path>]... [--watch-extensions] [--session-workers] [--isolate-workspaces] [--without shell,browser] [--without-apps notes,computer] [--offer-extension <file>]
 
   --offer-extension <file>   Offer a trusted .mjs, .ts, .mts or .tsx in Settings. TypeScript builds on review.
-  --without-apps <names>         Omit named app services, for example voice,computer.
+  --without-apps <names>         Omit named app services, for example notes,computer.
   --isolate-workspaces  Give each chat its own files and terminal (Linux, Bubblewrap).
                         Stays enabled for this data directory on restart.
 

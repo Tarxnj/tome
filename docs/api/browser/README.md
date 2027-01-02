@@ -4,7 +4,7 @@
 
 Version: `0.0.1`. [Package manifest](../../../packages/browser/package.json).
 
-Browser microphone calls and worker-owned SQLite agents on OPFS or IndexedDB.
+Worker-owned SQLite agents in the browser on OPFS or IndexedDB.
 
 ## Entrypoints
 
@@ -12,7 +12,6 @@ Browser microphone calls and worker-owned SQLite agents on OPFS or IndexedDB.
 | --- | --- | --- |
 | `@tome/browser` | 7 | [Reference](index.md) |
 | `@tome/browser/sqlite` | 4 | [Reference](sqlite.md) |
-| `@tome/browser/voice` | 3 | [Reference](voice.md) |
 
 ## Export conditions
 
@@ -29,10 +28,6 @@ The manifest defines the following export rules. Wildcard rules expand to the en
 		"source": "./src/sqlite.ts",
 		"types": "./dist/sqlite.d.ts",
 		"import": "./dist/sqlite.js"
-	},
-	"./voice": {
-		"types": "./dist/voice.d.ts",
-		"import": "./dist/voice.js"
 	}
 }
 ```

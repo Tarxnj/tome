@@ -9,8 +9,8 @@ import { createTomeServer } from "../../../src/http/http-server.js";
 
 it("switches optional services immediately and respects host requirements", async () => {
 	const { host, request, dispose } = await setup({
-		appExtensions: [{ name: "recorder", requires: ["voice"] }],
-		disabledApps: ["git"],
+		appExtensions: [{ name: "recorder", requires: ["git"] }],
+		disabledApps: ["projects"],
 	});
 	const change = (name: string, enabled: boolean) => ({ method: "POST", body: JSON.stringify({ name, enabled }) });
 	const path = "/api/optional-apps";
@@ -19,14 +19,14 @@ it("switches optional services immediately and respects host requirements", asyn
 		expect(
 			(await request(path, { method: "POST", body: JSON.stringify({ name: "notes", enabled: "no" }) })).status,
 		).toBe(400);
-		for (const name of ["chat", "voice", "git", "approvals", "recorder"]) {
+		for (const name of ["chat", "projects", "git", "approvals", "recorder"]) {
 			expect((await request(path, change(name, false))).status).toBe(400);
 		}
 		expect(await (await request(path, change("notes", false))).json()).toContainEqual(
 			expect.objectContaining({ name: "notes", active: false, enabled: false }),
 		);
 		expect((await (await request("/api/bootstrap")).json()).disabledApps).toEqual([
-			"git",
+			"projects",
 			"saved-reports",
 			"discord",
 			"notes",
@@ -85,7 +85,7 @@ it("keeps routes and tools on the previous revision if a host switch cannot be s
 		if (!agent) throw new Error("Expected default agent.");
 		expect(await host.runtime.availableTools(agent, false, true)).toContain("preview_app");
 		await rm(marker);
-		for (const name of ["skills", "git", "voice"]) {
+		for (const name of ["skills", "git", "notes"]) {
 			for (const enabled of [false, false, true]) {
 				expect((await change(name, enabled)).status).toBe(200);
 				const data = await (await request("/api/bootstrap")).json();
@@ -117,12 +117,12 @@ it("starts selected apps, protects contributed routes and disposes each once", a
 	};
 	const { host, request, dispose } = await setup({
 		appExtensions: [demo],
-		disabledApps: ["voice", "backups"],
+		disabledApps: ["skills", "backups"],
 	});
 	try {
 		expect((await fetch(`${host.url}/api/sample`)).status).toBe(401);
 		expect(await (await request("/api/sample")).text()).toBe("active");
-		for (const path of ["voice", "backups"]) expect((await request(`/api/${path}`)).status).toBe(404);
+		for (const path of ["skills", "backups"]) expect((await request(`/api/${path}`)).status).toBe(404);
 		expect((await request("/api/bootstrap")).status).toBe(200);
 		await host.close();
 	} finally {
@@ -299,10 +299,10 @@ it("replaces a bundled service without starting its original routes", async () =
 	const { request, dispose } = await setup({
 		appExtensions: [
 			{
-				name: "voice",
+				name: "skills",
 				start: () => ({
 					handle: ({ url, res }) => {
-						if (url.pathname !== "/api/voice") return false;
+						if (url.pathname !== "/api/skills") return false;
 						res.end("replacement");
 						return true;
 					},
@@ -311,8 +311,8 @@ it("replaces a bundled service without starting its original routes", async () =
 		],
 	});
 	try {
-		expect(await (await request("/api/voice")).text()).toBe("replacement");
-		expect((await request("/api/voice/transcribe")).status).toBe(404);
+		expect(await (await request("/api/skills")).text()).toBe("replacement");
+		expect((await request("/api/skills/templates/agent-tome")).status).toBe(404);
 	} finally {
 		await dispose();
 	}
@@ -467,12 +467,12 @@ it("replaces only compatible services, drains in-flight requests and keeps worki
 });
 it("ignores the requirements of disabled services and leaves optional dependencies configurable", async () => {
 	const { request, dispose } = await setup({
-		appExtensions: [{ name: "recorder", requires: ["voice", "saved-reports"] }],
+		appExtensions: [{ name: "recorder", requires: ["skills", "saved-reports"] }],
 		disabledApps: ["recorder"],
 	});
 	try {
 		const apps = await (await request("/api/optional-apps")).json();
-		expect(apps).toContainEqual(expect.objectContaining({ name: "voice", active: true }));
+		expect(apps).toContainEqual(expect.objectContaining({ name: "skills", active: true }));
 		expect(apps).toContainEqual(expect.objectContaining({ name: "saved-reports", active: false }));
 		expect(await (await request("/api/app-services")).json()).not.toContainEqual(
 			expect.objectContaining({ name: "recorder" }),
@@ -582,24 +582,24 @@ it("updates the optional switches when a live service changes its dependencies",
 			start: () => ({}),
 		});
 	const { host, request, dispose } = await setup({
-		appExtensions: [recorder("1", ["voice"])],
+		appExtensions: [recorder("1", ["skills"])],
 		disabledApps: ["git"],
 	});
 	const path = "/api/optional-apps";
 	const switches = async () => ((await (await request(path)).json()) as { name: string }[]).map((app) => app.name);
 	const disable = (name: string) => request(path, { method: "POST", body: JSON.stringify({ name, enabled: false }) });
 	try {
-		expect(await switches()).not.toContain("voice");
+		expect(await switches()).not.toContain("skills");
 		await expect(host.reloadApp(recorder("2", ["missing"]))).rejects.toThrow(/requires/);
-		expect(await switches()).not.toContain("voice");
+		expect(await switches()).not.toContain("skills");
 		await host.reloadApp(recorder("3", ["notes"]));
 		const refreshed = await switches();
-		expect(refreshed).toContain("voice");
+		expect(refreshed).toContain("skills");
 		expect(refreshed).not.toContain("git");
 		expect(refreshed).not.toContain("notes");
 		expect((await disable("notes")).status).toBe(400);
-		expect((await disable("voice")).status).toBe(200);
-		await expect(host.reloadApp(recorder("4", ["voice"]))).rejects.toThrow(/requires/);
+		expect((await disable("skills")).status).toBe(200);
+		await expect(host.reloadApp(recorder("4", ["skills"]))).rejects.toThrow(/requires/);
 		expect(await switches()).not.toContain("notes");
 		const dataDir = host.db.dataDir;
 		await host.close();
@@ -607,16 +607,16 @@ it("updates the optional switches when a live service changes its dependencies",
 			port: 0,
 			webDistDir: null,
 			dataDir,
-			appExtensions: [recorder("5", ["voice"])],
+			appExtensions: [recorder("5", ["skills"])],
 		});
 		try {
 			await next.reloadApp(recorder("6", []));
 			const result = await fetch(next.url + path, {
 				method: "POST",
 				headers: { "x-tome-token": next.token },
-				body: JSON.stringify({ name: "voice", enabled: false }),
+				body: JSON.stringify({ name: "skills", enabled: false }),
 			});
-			expect(await result.json()).toContainEqual(expect.objectContaining({ name: "voice", active: false }));
+			expect(await result.json()).toContainEqual(expect.objectContaining({ name: "skills", active: false }));
 		} finally {
 			await next.close();
 		}

@@ -64,13 +64,12 @@ export async function checkLongConversation(browser) {
 		await fixture.open(page, `/channel/${chat.id}`);
 		const item = (n) => page.getByText(`Item ${n}.`, { exact: true });
 		await item(7).waitFor();
-		const attachment = page.getByRole("link", { name: filename });
+		const attachment = page.getByRole("button", { name: `Preview ${filename}` });
 		await attachment.waitFor();
 		const bounds = await attachment.boundingBox();
 		const image = await page.getByRole("img", { name: "wide.png" }).boundingBox();
 		assert.ok(image.x >= 0 && image.x + image.width <= page.viewportSize().width, "Image must fit the phone");
-		assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= page.viewportSize().width, "File link must fit the phone");
-		await page.getByRole("button", { name: `Preview ${filename}` }).waitFor();
+		assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= page.viewportSize().width, "File card must fit the phone");
 		assert.equal(
 			await page.evaluate(() =>
 				performance.getEntriesByType("resource").some((entry) => entry.name.includes("/assets/message-markdown-")),

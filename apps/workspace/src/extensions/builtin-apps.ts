@@ -8,7 +8,6 @@ import { projectsApp } from "../../plugins/projects/server/create-project.js";
 import { executionApp } from "../../plugins/execution/server/routes.js";
 import { workspaceApp } from "../../plugins/workspace/server/routes.js";
 import { backupsApp } from "../../plugins/backups/server/routes.js";
-import { voiceApp } from "../../plugins/voice/server/routes.js";
 import { providersApp } from "../../plugins/providers/server/routes.js";
 import { toolsApp } from "../../plugins/tools/server/routes.js";
 import { agentsApp } from "../../plugins/agents/server/routes.js";
@@ -27,7 +26,6 @@ export const builtinApps: readonly AppExtension[] = [
 	reportsApp,
 	discordApp,
 	backupsApp,
-	voiceApp,
 	providersApp,
 	toolsApp,
 	agentsApp,

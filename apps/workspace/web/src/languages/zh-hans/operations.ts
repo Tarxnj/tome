@@ -115,8 +115,6 @@ export default {
 	"Loading agent…": "正在加载智能体…",
 	"Loading conversation…": "正在加载对话…",
 	"manage a helper": "管理助手",
-	"Microphone audio goes to {service}. tome keeps the transcript in this chat when you send it.":
-		"麦克风音频会发送给 {service}。你发送消息后，tome 会将转写文本保存在此对话中。",
 	"New chat in {name}": "在 {name} 中新建对话",
 	"New chat with {name}": "与 {name} 新建对话",
 	'No models match "{query}"': "没有匹配“{query}”的模型",

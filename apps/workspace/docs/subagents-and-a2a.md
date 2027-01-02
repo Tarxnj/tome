@@ -2,7 +2,7 @@
 
 A subagent takes an assignment in a new conversation. You can also delegate to another project on this host or contact an external agent through A2A.
 
-The sidebar keeps one row for the parent chat. A working subagent puts that row under **Working**. A pending approval puts it under **Needs you**. The helper stays there until you answer or cancel its last request. If you remove a connected app, the helper can continue without that app. Open **Subagents** above the message box to see the assignments and history.
+The sidebar, Home and recent chats show one row for the parent chat. A working subagent puts the parent under **Working**. A pending approval puts it under **Needs you** until you answer or cancel the last request. Open **Subagents** above the message box to see assignments, pending messages and history. You can still find a helper by searching for its title or inspecting **Activity → Work in progress**. If you remove a connected app, the helper can continue without that app.
 
 ## Work across computers
 
@@ -20,9 +20,9 @@ For example, keep editing a feature on the laptop and ask Studio to test the las
 
 ## Follow a delegation
 
-Select a name above the message box to go straight to its thread. **Subagents** opens the full list on desktop or phone. Use **+N** when more assignments are active than fit. The desktop can split this panel beside files or a terminal.
+Choose **Subagents** above the message box, or open **More panels → Subagents**. The button shows a count and flags decisions or failed work. Open the panel to see names and assignments. The desktop can split this panel beside files or a terminal.
 
-The list shows each helper’s **Queued** and **Steering** messages, including instructions from another helper. Select a row to read it. To [send a follow-up or a correction](chat-and-voice.md#queue-or-steer) to a particular helper, choose **Open thread** and type there. If the helper had finished, its row shows the new work and any approval it needs. The next reply replaces its previous summary. Open [Steps](chat-and-voice.md#review-steps-for-a-reply) in the helper’s thread to inspect earlier work. In that thread, select your waiting message to **Edit** or **Cancel** it. Instructions from another agent are read-only here. If the work stops, check **Not sent** before starting another task.
+The list shows each helper’s **Queued** and **Steering** messages, including instructions from another helper. Select a row to read it. To [send a follow-up or a correction](chat.md#queue-or-steer) to a particular helper, choose **Open thread** and type there. If the helper had finished, its row shows the new work and any approval it needs. The next reply replaces its previous summary. Open [Steps](chat.md#review-steps-for-a-reply) in the helper’s thread to inspect earlier work. In that thread, select your waiting message to **Edit** or **Cancel** it. Instructions from another agent are read-only here. If the work stops, check **Not sent** before starting another task.
 
 If the button is missing, open **tome → Agent settings** or **Project settings**. Turn on **Allow subagent spawning** and check that **Tool access** includes `spawn_subagent`. A conversation with previous assignments keeps its panel even if you disable spawning.
 
@@ -68,7 +68,15 @@ To request a specific model, pass `modelId` when starting a helper or configurin
 
 ### Choose what to share
 
-Use `context: "fresh"` for a task that stands alone. Choose `"recent"` for recent text. Choose `"fork"` to start from the previous completed assistant turn. The current request and the tool call that launched the helper stay out. The new thread follows the framework's fork rules. With no previous answer, it starts fresh. Forking can send earlier private messages to the helper’s selected model.
+Choose how much of the parent conversation a new helper receives. This choice affects the first assignment. Follow-ups use the existing thread.
+
+| `context`           | What the helper receives                                                                                                                                                                                                                             |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `"fresh"` (default) | The assignment with no parent messages. Give the helper the goal, relevant paths and expected result.                                                                                                                                                |
+| `"recent"`          | The assignment and up to 12 recent user and assistant texts since the last compaction, including the current request when available. The excerpt keeps the last 12,000 UTF-16 units and excludes tool output.                                        |
+| `"fork"`            | A branch of the parent history up to the start of the current turn. It includes the previous compaction summary and applicable tool results. The current request and the call to start the helper stay out. With no earlier history it starts fresh. |
+
+Both context options that include parent messages can send private information to the helper’s selected model. Keep the default when the assignment stands alone.
 
 A sibling with `message_subagent` can send a message to another named helper in this chat. It normally continues without waiting. Use `wait: true` to await a reply from an idle sibling. To wait for current work without sending another assignment, call `{"action":"wait","name":"editor"}`. Both the parent and a sibling can wait this way, including while the editor is blocked on approval. A blocking call returns the result of the work it waited for, even if the helper has taken another assignment by the time the caller resumes. Use an asynchronous send for a message that should steer ongoing work.
 

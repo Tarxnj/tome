@@ -112,7 +112,11 @@ export function StartConversation({
 }: HomeProps & { activeAgentId: string }) {
 	const t = useLabels();
 
-	const { chats: channels, projects: available, profiles } = useWorkspaceScope();
+	const {
+		tree: { roots: channels },
+		projects: available,
+		profiles,
+	} = useWorkspaceScope();
 	const personal = agents.find((a) => a.id === id);
 	const { MessageInput } = useWorkspace();
 	const { disabled } = useLayout();

@@ -8,7 +8,6 @@ import { initializeChatViewers, initializeSharingManagement } from "../../plugin
 import { channelSearchText } from "../../plugins/workspace/server/search.js";
 import { pairingSchema } from "@tome/kit/auth/node";
 import { initializeHelperApprovals } from "../../plugins/subagents/server/subagent-store.js";
-import { initializeMemory } from "../../plugins/agents/server/memory.js";
 import { initializeActionGrants, initializeResourcePolicy } from "../../plugins/sharing/server/resource-policy.js";
 import { initializeParticipants } from "../../plugins/sharing/server/participants.js";
 import { initializeAccessScopes, initializeInheritedAccess } from "../../plugins/sharing/server/inherited-access.js";
@@ -60,7 +59,9 @@ const migrations = [
 	initializeWork,
 	initializeResourceBlocks,
 	initializeResourcePolicy,
-	initializeMemory,
+	async (tx: SqliteExecutor) => {
+		await tx.run("INSERT INTO tome_app_migrations VALUES(14,'agent-memory',?)", new Date().toISOString());
+	},
 	initializeActionGrants,
 	initializeTemporaryMembers,
 	initializeMachineAccess,
@@ -89,6 +90,10 @@ const migrations = [
 	initializeOwnerSessions,
 	initializeGuideProgress,
 	initializeBoards,
+	async (tx: SqliteExecutor) => {
+		await tx.exec("DROP TABLE IF EXISTS tome_app_agent_memory");
+		await tx.run("INSERT INTO tome_app_migrations VALUES(43,'retire-agent-memory',?)", new Date().toISOString());
+	},
 ];
 
 async function initializeInstructionFiles(tx: SqliteExecutor) {

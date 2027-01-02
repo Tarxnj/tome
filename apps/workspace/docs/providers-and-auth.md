@@ -108,7 +108,7 @@ If tome cannot open a saved custom provider key on refresh, it drops that endpoi
 
 ## Generate images and classify information
 
-Keep your chat model selected. It can ask a different model to create an image or answer a set of classification questions. The second provider receives the tool input and any image references. A request can incur a separate charge. Check [approval settings](chat-and-voice.md#choose-who-approves-actions) before using sensitive data.
+Keep your chat model selected. It can ask a different model to create an image or answer a set of classification questions. The second provider receives the tool input and any image references. A request can incur a separate charge. Check [approval settings](chat.md#choose-who-approves-actions) before using sensitive data.
 
 1. In **Settings → AI Providers**, connect an account that offers image generation or classification. The provider list shows available model types. An account with only specialist models will not appear in the chat picker. If you connect one during setup, choose a chat model too.
 2. Check **Specialist models** in **Tool access**. Check the profile and project too if a tool is missing.
@@ -122,9 +122,9 @@ The result identifies the provider and model. When cost data is available, you c
 
 Open **⋯ → Conversation details** after a reply. Input includes new input, cache reads and cache writes. Providers that omit cache counters can report all prompt tokens as input. A zero in a cache field means no tokens were reported in that category. When a price is available, the estimate includes the cache rates. Check the provider's usage page for actual charges.
 
-Use [Context and spending](chat-and-voice.md#continue-a-conversation) to see what takes up space before trimming instructions or disconnecting a tool. tome estimates section sizes locally. A request can reuse cached content at a different rate, so a section’s share of tokens cannot establish its dollar cost. The spending charts use the saved usage record for each reply. Check your provider’s invoice for other activity, such as summary requests.
+Use [Context and spending](chat.md#continue-a-conversation) to see what takes up space before trimming instructions or disconnecting a tool. tome estimates section sizes locally. A request can reuse cached content at a different rate, so a section’s share of tokens cannot establish its dollar cost. The spending charts use the saved usage record for each reply. Check your provider’s invoice for other activity, such as summary requests.
 
-To inspect the text and tool names behind those estimates, open [Agent instructions](chat-and-voice.md#inspect-agent-instructions). Viewing the saved context does not call the model.
+To inspect the text and tool names behind those estimates, open [Agent instructions](chat.md#inspect-agent-instructions). Viewing the saved context does not call the model.
 
 The first request includes the agent instructions, enabled tool definitions and your message. An agent with many connected apps can send much more than the text you typed. Use **Tool access** to keep only the tools this agent needs. That changes all its conversations. A separate chat-only agent can have no tools. Code Mode stays on for the default agent and looks up script signatures when needed. It can still call the same permitted tools.
 
@@ -135,10 +135,6 @@ If one of the models available to your account declares a cache lifetime, open *
 tome skips a refresh if the entry has expired, an extension changed the outgoing request body or the request used custom credentials, environment variables or headers. A subagent worker stops refreshing when its reply finishes. A new request, compaction, a changed account, a settings change or an idle worker yielding to another chat can also end the refresh cycle.
 
 Reopen provider settings to see refresh counts and estimated costs separately from chat usage. Changing accounts clears the refresh settings and totals. A late result after a settings change can be missing from these estimates. Check your provider’s usage page for actual charges, including requests for automatic compaction.
-
-## Speech input
-
-Voice input is separate from model sign-in. For a local executable set `TOME_WHISPER_MODEL` and optionally `TOME_WHISPER_CLI`. For an HTTP endpoint configure `TOME_TRANSCRIPTION_URL`, `TOME_TRANSCRIPTION_MODEL` and the service key if required. Keep keys on the host. [Test voice and dictation](chat-and-voice.md#speak-to-an-agent)
 
 ## Encryption at Rest
 

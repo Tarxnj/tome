@@ -33,7 +33,7 @@ Verify the two owners independently. Create a chat and file on each host. Restar
 
 ## Start on Linux
 
-1. On a dedicated VM, install a [supported Node.js version](../../../docs/install.md#nodejs-versions), the build dependencies and the [app](../README.md). Use a read-only deployment copy under `/opt/tome` after building. Check `/usr/bin/node --version` before enabling the service. This path can differ from your shell. For Node 26, require 26.15.1 or later. Install the optional computer and voice dependencies only if you use them.
+1. On a dedicated VM, install a [supported Node.js version](../../../docs/install.md#nodejs-versions), the build dependencies and the [app](../README.md). Use a read-only deployment copy under `/opt/tome` after building. Check `/usr/bin/node --version` before enabling the service. This path can differ from your shell. For Node 26, require 26.15.1 or later. Install the optional browser dependencies only if you use them.
 2. Copy [host.env.example](../deploy/host.env.example) to `/etc/tome/host.env` with owner-only permissions. Set the exact HTTPS origin without a path. Keep both optional flags at zero to start. Never put credentials in project files.
 3. Install [tome.service](../deploy/tome.service) under `/etc/systemd/system/`. Keep the data directory at `/var/lib/tome` across upgrades. This service starts a separate workspace. For an existing desktop, prefer [user startup](desktop-and-cli.md#resume-work-after-a-power-outage).
 4. Copy the [proxy example](../deploy/Caddyfile) to your dedicated Caddy configuration. Replace `assistant.example.org` with your hostname. Protect it with a private network or access gateway that passes WebSockets. Point the proxy only to the phone listener on `127.0.0.1:4189`. Avoid public access to either application port.
@@ -82,7 +82,7 @@ Use a long random token for the trusted peer. A gateway must preserve the bearer
 
 Check `systemctl status tome` and `journalctl -u tome` on this machine. Back up the state directory, master key and workspaces together while the service is stopped. Restore into an isolated machine with sharing and remote tasks disabled. Verify saved chats, remove obsolete devices and invitations, then check scheduled work and model access before bringing the restored machine online. Avoid two active copies of scheduled work.
 
-Test browser control, file access and local speech under the service account. A background service has its own home and temporary directory. It does not share your desktop login or its microphone session. For more on signing in over cellular data, see the [phone guide](phone.md#access-over-cellular-data).
+Test browser control and file access under the service account. A background service has its own home and temporary directory. It does not share your desktop login. For more on signing in over cellular data, see the [phone guide](phone.md#access-over-cellular-data).
 
 ## Automatic recovery backups
 

@@ -292,6 +292,8 @@ export function Guest() {
 										className="block truncate py-1 underline"
 										href={`${path}/files/${file.id}`}
 										download={file.filename}
+										target="_blank"
+										rel="noopener noreferrer"
 									>
 										{t("Download {file}", { file: file.filename })}
 									</a>

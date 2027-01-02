@@ -20,14 +20,7 @@ import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import { fauxProvider, fauxAssistantMessage } from "@tome/ai";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
-import {
-	createTestHost,
-	collectPage,
-	expectActionFailure,
-	visitPage,
-	webDistDir,
-	chromiumOptions,
-} from "./browser-host.mjs";
+import { createTestHost, collectPage, visitPage, webDistDir, chromiumOptions } from "./browser-host.mjs";
 import { checkBrowserRetry } from "../../plugins/computer/test/computer.browser.mjs";
 import { checkLivePreview } from "../../plugins/preview/test/live-preview.browser.mjs";
 import { checkLongSidebar } from "../../plugins/workspace/test/palette.browser.mjs";
@@ -60,7 +53,6 @@ export const projectChecks = [
 	checkWorkspaceScope,
 	checkProfiles,
 	checkHomeDrafts,
-	checkMemoryReconnect,
 	checkConversationErrors,
 	checkAppService,
 	checkHostControls,
@@ -185,56 +177,6 @@ async function checkStartPage(browser) {
 		await fixture.dispose();
 	}
 }
-async function checkMemoryReconnect(browser) {
-	const fixture = await createTestHost({ webDistDir });
-	const page = await browser.newPage();
-	page.setDefaultTimeout(6000);
-	try {
-		let events;
-		await page.routeWebSocket("**/ws/events?sequence=1*", (socket) => {
-			events = socket;
-			socket.connectToServer();
-		});
-		await fixture.host.db.updateSettings({ onboardingCompleted: true });
-		await fixture.open(page);
-		const openMemory = async () => {
-			await page.getByRole("button", { name: "tome menu" }).click();
-			await page.getByRole("menuitem", { name: "Memory", exact: true }).click();
-		};
-		await openMemory();
-		const preferences = page.getByRole("textbox", { name: "Saved preferences" });
-		await preferences.fill("My local draft.");
-		const path = "/api/agents/agent-tome/memory";
-		const write = await fixture.request(path, {
-			method: "PUT",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ text: "From another device.", revision: null }),
-		});
-		assert.equal(write.status, 200);
-		await events.close();
-		await page.getByText(/Memory changed on another device/).waitFor();
-		assert.equal(await preferences.inputValue(), "My local draft.");
-		assert.ok(await page.getByRole("button", { name: "Save memory" }).isDisabled());
-		await page.getByRole("button", { name: "Cancel", exact: true }).click();
-		await openMemory();
-		await preferences.waitFor();
-		assert.equal(await preferences.inputValue(), "From another device.");
-		await preferences.fill("Current device edit.");
-		const save = page.getByRole("button", { name: "Save memory" });
-		await expectActionFailure(page, save, `**${path}`, "Cannot save preferences.");
-		assert.equal(await preferences.inputValue(), "Current device edit.");
-		await save.click();
-		await preferences.waitFor({ state: "hidden" });
-		await openMemory();
-		await preferences.waitFor();
-		assert.equal(await preferences.inputValue(), "Current device edit.");
-		await collectPage(page);
-	} finally {
-		await page.close();
-		await fixture.dispose();
-	}
-}
-
 async function checkWorkspaceScope(browser) {
 	const fixture = await createTestHost({ webDistDir });
 	const page = await browser.newPage();
@@ -278,12 +220,6 @@ async function checkWorkspaceScope(browser) {
 		await fixture.open(page, "/");
 		const message = page.getByLabel("Message", { exact: true });
 		await message.waitFor();
-		const preferences = page.getByRole("textbox", { name: "Saved preferences" });
-		await message.fill("/memory");
-		await message.press("Enter");
-		await preferences.fill("Use short paragraphs.");
-		await page.getByRole("button", { name: "Save memory" }).click();
-		await preferences.waitFor({ state: "hidden" });
 		assert.equal(await page.locator(".horizon").count(), 0);
 		const sidebar = page.locator('[data-surface="sidebar"]');
 		await sidebar.getByText("Release notes", { exact: true }).waitFor();
@@ -300,13 +236,6 @@ async function checkWorkspaceScope(browser) {
 		await page.setViewportSize({ width: 390, height: 844 });
 		await visitPage(page, fixture.host.url);
 		await menu.waitFor();
-		await menu.click();
-		await page.getByRole("menuitem", { name: "Memory", exact: true }).click();
-		await preferences.waitFor();
-		assert.equal(await preferences.inputValue(), "Use short paragraphs.");
-		await page.getByRole("button", { name: "Clear text" }).click();
-		await page.getByRole("button", { name: "Save memory" }).click();
-		await preferences.waitFor({ state: "hidden" });
 		await db.updateAgent("agent-tome", { paused: true });
 		await visitPage(page);
 		await menu.waitFor();
@@ -397,16 +326,16 @@ async function checkAppService(browser) {
 		await fixture.host.reloadApp(app);
 		await fixture.open(page, "/settings/extensions");
 		await page.getByRole("heading", { name: "Host plugins", exact: true }).waitFor();
-		const voice = page.getByRole("switch", { name: "Enable host plugin Voice", exact: true });
+		const notes = page.getByRole("switch", { name: "Enable host plugin Notes", exact: true });
 		const disabled = page
-			.getByRole("group", { name: "Voice", exact: true })
+			.getByRole("group", { name: "Notes", exact: true })
 			.getByText("Off on this host", { exact: true });
-		await voice.click({ timeout: 6000 });
+		await notes.click({ timeout: 6000 });
 		await disabled.waitFor({ timeout: 3000 });
 		await visitPage(page);
 		await disabled.waitFor({ timeout: 3000 });
-		assert.equal(await voice.isChecked(), false);
-		await voice.click();
+		assert.equal(await notes.isChecked(), false);
+		await notes.click();
 		await disabled.waitFor({ state: "detached" });
 		const refreshed = page.waitForResponse((response) => response.url().endsWith("/api/app-services"), {
 			timeout: 6000,

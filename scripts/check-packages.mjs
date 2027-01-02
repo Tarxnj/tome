@@ -24,7 +24,7 @@ const allowed = new Map([
 	["@tome/engine-sqlite", ["@tome/core", "@tome/kit"]],
 	["@tome/engine-postgres", ["@tome/agent", "@tome/ai", "@tome/core", "@tome/kit"]],
 	["@tome/engine-cloudflare", ["@tome/core", "@tome/kit"]],
-	["@tome/browser", ["@tome/agent", "@tome/engine-sqlite", "@tome/ai", "@tome/kit"]],
+	["@tome/browser", ["@tome/agent", "@tome/engine-sqlite", "@tome/kit"]],
 	["@tome/mcp", ["@tome/agent", "@tome/ai", "@tome/kit"]],
 	["@tome/tools", ["@tome/agent", "@tome/ai", "@tome/codemode", "@tome/environments", "@tome/images", "@tome/kit"]],
 	["@tome/evals", ["@tome/agent", "@tome/ai", "@tome/kit"]],

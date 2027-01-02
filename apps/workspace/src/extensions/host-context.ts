@@ -17,7 +17,6 @@ export type ExtensionHost = {
 	readonly manage?: Manage;
 	readonly workspaceGuide?: string;
 	readonly git?: boolean;
-	readonly memory?: boolean;
 	readonly preview?: PreviewTarget;
 	readonly requestPort?: RequestPort;
 	readonly requestWidget?: RequestWidget;

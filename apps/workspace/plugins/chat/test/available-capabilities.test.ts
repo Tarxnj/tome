@@ -1,8 +1,29 @@
 import { describe, expect, it } from "vitest";
 import { useChatHost } from "../../../test/support/chat-host.js";
+import { parseAnswer } from "../web/answers/panel.js";
 
 describe("available capabilities", () => {
 	const { start, currentCapabilities } = useChatHost();
+	it("shows the agent a renderable chart without leading every answer toward an input", async () => {
+		const host = await start();
+		const chat = await host.live.runtime.createChannel({ agentId: "agent-tome" });
+		const { prompt } = await currentCapabilities(host, chat.id);
+		const example = prompt.match(/```tome-ui\n([\s\S]*?)\n```/)?.[1];
+		const panel = parseAnswer(example ?? "");
+		expect(panel?.children.some((item) => item.kind === "plot")).toBe(true);
+		expect(panel?.controls.size).toBe(0);
+	});
+	it("describes the context boundary only while delegation is available", async () => {
+		const host = await start();
+		const agentId = "agent-tome";
+		await host.live.db.updateAgent(agentId, { enabledTools: ["spawn_subagent"] });
+		const chat = await host.live.runtime.createChannel({ agentId });
+		const { prompt } = await currentCapabilities(host, chat.id);
+		expect(prompt).toContain("fresh by default");
+		expect(prompt).toContain("before this turn");
+		await host.live.db.updateAgent(agentId, { enabledTools: ["read"] });
+		expect((await currentCapabilities(host, chat.id)).prompt).not.toContain("spawn_subagent");
+	});
 	it("withdraws private history and app setup while a guest can see the conversation", async () => {
 		const host = await start({
 			phone: { origin: "https://owner.example.test", port: 0, sharing: true },
@@ -70,7 +91,6 @@ describe("available capabilities", () => {
 		const { prompt } = await currentCapabilities(host, chat.id);
 		expect(prompt.includes("/tools")).toBe(disabled !== "tools");
 		expect(prompt.includes("/agent settings")).toBe(disabled !== "agents");
-		expect(prompt.includes("/memory")).toBe(disabled !== "agents");
 	});
 	it("keeps owner controls out of remote requests and delegated work", async () => {
 		const host = await start({ backgroundHost: "desktop" });
@@ -107,6 +127,7 @@ describe("available capabilities", () => {
 		const chat = await host.live.runtime.createChannel({ agentId });
 		const sharing = await currentCapabilities(host, chat.id);
 		expect(sharing.prompt).toContain("send_file");
+		expect(sharing.prompt).toContain("file card");
 		expect(sharing.prompt).toContain("Run this copy");
 		expect(sharing.prompt).toContain("public URLs");
 		expect(sharing.prompt).toContain("local tests");
@@ -123,7 +144,7 @@ describe("available capabilities", () => {
 		expect(local.prompt).not.toContain("shell command");
 	});
 	it.each([
-		{ disabled: "voice", hasPages: true },
+		{ disabled: "notes", hasPages: true },
 		{ disabled: "preview", hasPages: false },
 		{ disabled: "computer", hasPages: false },
 	])("matches live draft guidance to installed views without $disabled", async ({ disabled, hasPages }) => {

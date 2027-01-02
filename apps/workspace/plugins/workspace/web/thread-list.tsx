@@ -57,7 +57,8 @@ export function ThreadList({
 	const { t } = language;
 
 	const [menu] = useState(() => Menu.createHandle<string>());
-	const { id: personalId, tree, chats: channels, enabled, isolateWorkspaces } = useWorkspaceScope();
+	const { id: personalId, tree, enabled, isolateWorkspaces } = useWorkspaceScope();
+	const channels = tree.roots;
 	const [target, setTarget] = useState<{ id: string; action: "menu" | "delete" }>();
 	const actionMenu = drawer || window.matchMedia("(any-pointer: coarse), (hover: none)").matches;
 	const selected =
@@ -73,9 +74,8 @@ export function ThreadList({
 		const done: ChannelSummary[] = [];
 		for (const channel of channels) {
 			if (project && project.id !== channel.agentId) continue;
-			if (tree.children.has(channel.id)) continue;
-			if (channel.waitingApproval || tree.waiting.has(channel.id)) waiting.push(channel);
-			else if (channel.busy || tree.working.has(channel.id)) working.push(channel);
+			if (channel.waitingApproval) waiting.push(channel);
+			else if (channel.busy) working.push(channel);
 			else if (channel.archived) done.push(channel);
 			else if (channel.pinned) pinned.push(channel);
 			else if (discussions && Object.hasOwn(discussions, channel.id)) shared.push(channel);
@@ -94,10 +94,10 @@ export function ThreadList({
 			},
 			{ label: "Archived", items: done },
 		] as const;
-	}, [channels, discussions, project, tree, personalId]);
+	}, [channels, discussions, project, personalId]);
 
 	function actions(ch: ChannelSummary) {
-		const busy = ch.busy || tree.working.has(ch.id) || ch.waitingApproval || tree.waiting.has(ch.id);
+		const busy = ch.busy || ch.waitingApproval;
 		const pinned = ch.pinned ? t("Unpin conversation") : t("Pin conversation");
 		const archive = ch.archived ? t("Restore thread") : t("Archive thread");
 		function item(label: string, icon: IconSvgElement, run: () => void, danger = false) {
@@ -152,8 +152,8 @@ export function ThreadList({
 
 	const renderChannelRow = (ch: ChannelSummary, focus?: Ref<HTMLButtonElement>) => {
 		const isCurrent = pathname.startsWith("/channel/") && tree.selected === ch.id;
-		const waiting = ch.waitingApproval || tree.waiting.has(ch.id);
-		const working = ch.busy || tree.working.has(ch.id);
+		const waiting = ch.waitingApproval;
+		const working = ch.busy;
 		const title = chatTitle(ch, t("Untitled chat"));
 		const folder = ch.agentId === personalId ? undefined : ch.agentName;
 

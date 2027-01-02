@@ -29,11 +29,6 @@
 			"types": "./dist/public-types.d.ts",
 			"import": "./dist/public-types.js"
 		},
-		"./audio": {
-			"source": "./src/audio.ts",
-			"types": "./dist/audio.d.ts",
-			"import": "./dist/audio.js"
-		},
 		"./models": {
 			"source": "./src/model-registry.ts",
 			"types": "./dist/model-registry.d.ts",

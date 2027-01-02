@@ -78,7 +78,7 @@ export function delegationTools({
 		name: "spawn_subagent",
 		replay: "safe",
 		description:
-			"Spawn a focused subagent in a separate child conversation to research, audit, or execute a subtask cleanly without cluttering the main context.",
+			"Start a helper in a separate thread. State its task and expected result. Use the least parent context needed.",
 		parameters: Type.Object({
 			name: Type.Optional(subagentName),
 			workspace: Type.Optional(
@@ -98,7 +98,8 @@ export function delegationTools({
 			),
 			context: Type.Optional(
 				Type.Enum(["fresh", "recent", "fork"], {
-					description: "Fork inherits completed turns before this request.",
+					description:
+						"fresh (default) sends the assignment alone. recent adds up to 12 visible user and assistant texts since compaction, including the current request (12,000 characters). fork uses the parent conversation just before this run, including any compaction and earlier tool results. Both can share private information with the helper model.",
 				}),
 			),
 			machine: Type.Optional(

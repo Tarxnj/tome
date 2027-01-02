@@ -13,7 +13,7 @@ import { isPairedDevice } from "@/lib/session-token";
 export function ExtensionSettings({ navigate }: { navigate: (to: string) => void }) {
 	const t = useLabels();
 
-	const { entries, install, error, hostError, toggle } = useUiExtensions();
+	const { entries, install, error, hostError, toggle, workspaces } = useUiExtensions();
 	const views = useConversationViews();
 	const file = useRef<HTMLInputElement>(null);
 	return (
@@ -31,6 +31,19 @@ export function ExtensionSettings({ navigate }: { navigate: (to: string) => void
 			<HostSettings navigate={navigate} />
 			<h2 className="font-semibold">{t("This device")}</h2>
 			<WorkspacePicker />
+			{workspaces.map((item) => (
+				<div className="flex items-center justify-between gap-3" key={item.key}>
+					<div className="min-w-0">
+						<h3 className="break-words text-sm font-medium">{item.view.name}</h3>
+						<p className="text-xs text-muted-foreground">{t("Chat workspace")}</p>
+					</div>
+					<Switch
+						ariaLabel={t("Enable {name}", { name: item.view.name })}
+						checked={item.enabled}
+						onCheckedChange={(value) => toggle(item, value)}
+					/>
+				</div>
+			))}
 			<div className="flex flex-wrap items-center gap-3">
 				<input
 					ref={file}

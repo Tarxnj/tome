@@ -140,7 +140,6 @@ export class WorkspaceRuntime {
 	readonly diagnostics: LocalDiagnostics | undefined;
 	readonly #workspaceGuide: string | undefined;
 	#tools: WorkspaceTools;
-	readonly #memory: boolean;
 	constructor(options: {
 		workspaceGuide?: string;
 		db: TomeDb;
@@ -154,7 +153,6 @@ export class WorkspaceRuntime {
 		requestPort?: RequestPort;
 		requestWidget?: RequestWidget;
 		git?: boolean;
-		memory?: boolean;
 		disabledExtensions?: readonly Builtin[];
 		session?: SessionBinding;
 		management?: Management;
@@ -196,7 +194,6 @@ export class WorkspaceRuntime {
 			(id, run) => this.#cancelFinishedApprovals(id, run),
 		);
 		const git = options.git ?? true;
-		this.#memory = options.memory ?? false;
 		this.#subagents = new SubagentRuns({
 			git,
 			db: this.#db,
@@ -479,7 +476,6 @@ export class WorkspaceRuntime {
 						...(contract && { contract }),
 						maxSubagentDepth: this.#maxSubagentDepth,
 						git: this.#tools.git,
-						memory: this.#memory,
 						management: !!this.#management,
 						preview: !!this.#tools.preview,
 						disabledExtensions: [...this.#tools.disabled],
@@ -653,7 +649,6 @@ export class WorkspaceRuntime {
 				db: this.#db,
 				events: this.#events,
 				git,
-				memory: this.#memory,
 				...(preview && { preview: { events: this.#events, open: preview.open } }),
 				requestPort: this.#requestPort,
 				requestWidget: this.#requestWidget,

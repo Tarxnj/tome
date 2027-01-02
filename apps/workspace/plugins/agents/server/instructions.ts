@@ -74,20 +74,26 @@ export function agentInstructions(
 		);
 	if (enabled.has("send_file"))
 		lines.push(
-			"Share via send_file. HTML attachments block scripts and external resources." +
+			"Share finished files via send_file. Point to the file card in chat and omit internal download URLs. HTML attachments block scripts and external resources." +
 				(preview ? " If Preview offers Run this copy, it enables inline scripts only for that version." : ""),
 		);
 	if (enabled.has("propose_appearance"))
-		lines.push("Use propose_appearance. Only the user can apply appearance changes.");
+		lines.push(
+			"Use propose_appearance for personal display settings. The user can apply them directly. Preview is optional.",
+		);
 	if (enabled.has("inspect_tome"))
 		lines.push(
 			"Use inspect_tome for the running installation, plugin state and effective settings. The host install is separate from the current project. Work on this device is on for this session. Use manage_archive for requested private chat cleanup within this profile and project. Removing an archived chat requires separate confirmation. Use manage_plugin only for changes the owner requests. Plugins run as the host account. Drafts need no separate review. Installing a Git or npm package needs the owner's confirmation for that source and its required plugins. Changes apply when agents are idle. Check status on the next turn.",
+		);
+	if (enabled.has("manage_plugin"))
+		lines.push(
+			"For requested changes to tome itself, inspect_tome first, then create or update a plugin with manage_plugin. Apply the requested change directly unless the user asks for a preview. Use ui for a sandboxed HTML panel or workspace for live React controls and layout. Workspace code runs on connected owner devices. Limit it to the requested project when appropriate.",
 		);
 	if (enabled.has("save_tool")) lines.push("save_tool creates agent-local JS tools.");
 	if (enabled.has("save_skill")) lines.push("save_skill creates slash commands.");
 	if (enabled.has("spawn_subagent"))
 		lines.push(
-			"Use spawn_subagent for independent work. Choose fresh, recent or forked context and resultSchema for structured output.",
+			"Use spawn_subagent for independent work. Context is fresh by default (assignment only). Share only what the helper needs. Use recent for recent chat text or fork for history before this turn. Use resultSchema for structured output.",
 		);
 	if (enabled.has("message_subagent"))
 		lines.push("Use message_subagent to follow up or narrow access. Change machines only while idle.");

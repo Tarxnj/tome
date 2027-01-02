@@ -89,8 +89,8 @@ export default {
 	"Waiting for agents to finish": "에이전트 완료 대기 중",
 	"Applying…": "적용 중…",
 	"Wait for this chat to finish to grant access.": "이 채팅이 완료된 후 접근을 허용하세요.",
-	"This chat can inspect tome and install or change plugins without a code review. Plugins run with your permissions for everyone on this computer.":
-		"이 채팅은 tome을 검사하고 코드 검토 없이 플러그인을 설치하거나 변경할 수 있습니다. 플러그인은 이 컴퓨터를 사용하는 모든 사람에게 내 권한으로 실행됩니다.",
+	"This chat can inspect tome and change plugins without a code review. Plugins run with your permissions and can change the interface on all connected devices.":
+		"이 채팅은 tome을 살펴보고 코드 검토 없이 플러그인을 변경할 수 있습니다. 플러그인은 내 권한으로 실행되며 연결된 모든 기기의 인터페이스를 변경할 수 있습니다.",
 	"Sharing this chat or revoking access cancels queued changes. Installed plugins stay active.":
 		"이 채팅을 공유하거나 접근을 철회하면 대기 중인 변경 사항이 취소됩니다. 설치된 플러그인은 계속 활성화됩니다.",
 	"Access survives restarts. Sharing this chat ends access.":

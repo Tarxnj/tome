@@ -5,6 +5,7 @@ import { type Diagram, readShape } from "./graph.js";
 type Label = { label: string };
 type Input = Label & { id: string; value: number };
 type Range = Input & { kind: "range"; min: number; max: number; step: number };
+type Axis = Label & { kind: "axis"; id: string; min: number; max: number };
 type Control =
 	| Range
 	| (Input & { kind: "number"; min: number; max: number; step: number | "any" })
@@ -14,7 +15,7 @@ type Calculation = Label & { value: Expression; format: string };
 type Cell = Omit<Calculation, "label">;
 type TableRow = Label & { cells: Cell[] };
 type Comparison = Label & { kind: "table"; rowlabel: string; columns: string[]; rows: TableRow[] };
-export type Plot = Calculation & { kind: "plot"; x: Range };
+export type Plot = Calculation & { kind: "plot"; x: Range | Axis };
 export type Item =
 	| Control
 	| Diagram
@@ -83,9 +84,13 @@ function attributes(source: string) {
 	return { take, done };
 }
 
-function input(kind: string, label: string, take: ReturnType<typeof attributes>["take"]): Control {
-	const id = take("id");
+function identifier(id: string) {
 	if (!/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(id)) throw new Error("Invalid input name");
+	return id;
+}
+
+function input(kind: string, label: string, take: ReturnType<typeof attributes>["take"]): Control {
+	const id = identifier(take("id"));
 	if (kind === "choice") {
 		const options = take("options")
 			.split("|")
@@ -149,8 +154,8 @@ function input(kind: string, label: string, take: ReturnType<typeof attributes>[
 	return { kind, id, label, value, min, max, step };
 }
 
-function calculation(take: ReturnType<typeof attributes>["take"], controls: Map<string, Control>): Cell {
-	const value = compileExpression(take("value"), controls);
+function calculation(take: ReturnType<typeof attributes>["take"], names: { has(name: string): boolean }): Cell {
+	const value = compileExpression(take("value"), names);
 	const format = take("format", "number");
 	if (!/^(?:number|percent|[A-Z]{3})$/.test(format)) throw new Error("Unknown number format");
 	return { value, format };
@@ -158,13 +163,21 @@ function calculation(take: ReturnType<typeof attributes>["take"], controls: Map<
 
 function leaf(kind: string, take: ReturnType<typeof attributes>["take"], controls: Map<string, Control>): Item {
 	const label = take("label");
-	if (kind === "stat" || kind === "plot" || kind === "bar") {
-		const { value, format } = calculation(take, controls);
-		if (kind === "plot") {
-			const x = controls.get(take("x"));
-			if (x?.kind !== "range") throw new Error("Plot needs a range");
-			return { kind, label, value, format, x };
+	if (kind === "plot") {
+		const id = identifier(take("x"));
+		const control = controls.get(id);
+		if (control) {
+			if (control.kind !== "range") throw new Error("Only a range can control the horizontal axis");
+			return { kind, label, x: control, ...calculation(take, controls) };
 		}
+		const min = numeric(take("min"));
+		const max = numeric(take("max"));
+		if (min >= max || !Number.isFinite(max - min)) throw new Error("Invalid plot bounds");
+		const x: Axis = { kind: "axis", id, label: take("axis", id), min, max };
+		return { kind, label, x, ...calculation(take, new Set([...controls.keys(), id])) };
+	}
+	if (kind === "stat" || kind === "bar") {
+		const { value, format } = calculation(take, controls);
 		if (kind === "stat") return { kind, label, value, format };
 		const max = numeric(take("max", "100"));
 		if (max <= 0) throw new Error("Invalid bar maximum");

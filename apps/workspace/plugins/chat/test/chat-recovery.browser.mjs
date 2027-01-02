@@ -283,9 +283,12 @@ export async function checkChatActions(page, server, model) {
 				document.documentElement.style.fontSize = "200%";
 				await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
 			});
-			const mic = await button("Voice input").boundingBox();
 			const steer = await button("Steer now").boundingBox();
-			assert.ok(mic.x + mic.width <= steer.x || mic.y + mic.height <= steer.y, "Keep Voice clear of Steer");
+			const send = await button("Send message").boundingBox();
+			assert.ok(
+				steer.x >= 0 && steer.x + steer.width <= send.x && send.x + send.width <= 320,
+				"Keep Steer and Send reachable",
+			);
 			assert.ok(await input.evaluate((field) => field.clientHeight >= field.scrollHeight), "Reflow the draft");
 			await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
 			await page.setViewportSize(viewport);

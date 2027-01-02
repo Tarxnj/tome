@@ -22,7 +22,7 @@ it.skipIf(process.platform === "win32")(
 			vi.stubEnv("TOME_PHONE_PORT", "0");
 			const host = join(dir, "host");
 			const launch = () =>
-				runCli(["--port", "0", "--data-dir", host, "--session-workers", "--without-apps", "voice"]);
+				runCli(["--port", "0", "--data-dir", host, "--session-workers", "--without-apps", "notes"]);
 			await expect(launch()).rejects.toThrow(/ENOENT/);
 			await expect(launch()).rejects.toThrow(/ENOENT/);
 			vi.stubEnv("PATH", dir);

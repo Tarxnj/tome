@@ -77,13 +77,14 @@ export function bundleContract(extensions: readonly AgentExtension[]) {
 			approvalPolicy: extension.approvalPolicy,
 			contextSource: extensionContextSource(extension)?.tool,
 			ui: extension.ui,
+			workspace: extension.workspace,
 			toolView: extension.toolView,
 		});
 	}
 	// JSON normally drops callbacks, which could hide a missing worker policy.
 	return entries.some(
-		({ version, providers, contextSource }) =>
-			version !== undefined || providers?.length || contextSource !== undefined,
+		({ version, providers, contextSource, workspace }) =>
+			version !== undefined || providers?.length || contextSource !== undefined || workspace !== undefined,
 	)
 		? sha256Hex(
 				JSON.stringify(entries, (_key, value: unknown) => (typeof value === "function" ? "[callback]" : value)),

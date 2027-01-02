@@ -26,7 +26,13 @@ export function SharedResource({
 		);
 	if (resource.kind === "download")
 		return (
-			<a href={url} download className="block truncate border-b border-border px-4 py-2 text-sm underline">
+			<a
+				href={url}
+				download
+				target="_blank"
+				rel="noopener noreferrer"
+				className="block truncate border-b border-border px-4 py-2 text-sm underline"
+			>
 				{t("Download {file}", { file: resource.title })}
 			</a>
 		);

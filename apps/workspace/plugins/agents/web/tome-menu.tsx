@@ -1,9 +1,8 @@
 import { workspaceControl } from "@/extensions/workspace-context";
 import { useLabels } from "@/lib/language";
-import { AgentMemoryDialog } from "./agent-memory";
 import { Menu } from "@base-ui/react/menu";
 import { useState } from "react";
-import { Add01Icon, ArrowDown01Icon, Settings01Icon, Bookmark02Icon } from "@hugeicons/core-free-icons";
+import { Add01Icon, ArrowDown01Icon, Settings01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useWorkspaceScope } from "./workspace-scope";
 
@@ -18,8 +17,7 @@ function StandardTomeMenu({ navigate }: TomeMenuProps) {
 	const t = useLabels();
 
 	const [creating, create] = useState(false);
-	const { id, profiles, enabled, isolateWorkspaces } = useWorkspaceScope();
-	const [memory, showMemory] = useState(false);
+	const { id, profiles, enabled } = useWorkspaceScope();
 	const active = profiles.find((profile) => profile.id === id);
 	if (!enabled) return <span className="px-1.5 font-medium">tome</span>;
 	return (
@@ -55,12 +53,6 @@ function StandardTomeMenu({ navigate }: TomeMenuProps) {
 								<HugeiconsIcon icon={Add01Icon} size={16} />
 								{t("New profile")}
 							</Menu.Item>
-							{!isolateWorkspaces && (
-								<Menu.Item className={row} onClick={() => showMemory(true)}>
-									<HugeiconsIcon icon={Bookmark02Icon} size={16} />
-									{t("Memory")}
-								</Menu.Item>
-							)}
 							<Menu.Item className={row} onClick={() => navigate("/agent")}>
 								<HugeiconsIcon icon={Settings01Icon} size={16} />
 								{t("Agent settings")}
@@ -70,7 +62,6 @@ function StandardTomeMenu({ navigate }: TomeMenuProps) {
 				</Menu.Portal>
 			</Menu.Root>
 			{creating && <NewProfile close={() => create(false)} navigate={navigate} />}
-			{memory && <AgentMemoryDialog key={id} agentId={id} close={() => showMemory(false)} />}
 		</>
 	);
 }

@@ -10,7 +10,7 @@ If Chromium exits with `Socket path too long`, check `TMPDIR`. On Unix the test 
 
 [Agent settings](../plugins/agents/test/agent-settings.browser.mjs) checks that blank names and folders block a save, only the chosen color is marked as selected, and a pending save keeps newer edits. A project rename must preserve access changes saved from another session.
 
-[Profile tests](../plugins/agents/test/profiles.browser.mjs) verify search isolation across profiles, preserve unsaved edits through a failed save and reopen a chat from search. [Approval and voice tests](../test/browser/chat-browser.mjs) exercise keyboard shortcuts while typing, retry a failed decision and verify dictation, mute and denied access with a simulated microphone.
+[Profile tests](../plugins/agents/test/profiles.browser.mjs) verify search isolation across profiles, preserve unsaved edits through a failed save and reopen a chat from search. [Chat tests](../test/browser/chat-browser.mjs) exercise keyboard shortcuts while typing and retry a failed approval decision.
 
 [Sign-in tests](../plugins/connections/test/connection-routes.test.ts) use simulated discovery responses. They check the selected resource, allowed endpoints and client registration before authorization. [Local grant tests](../plugins/connections/test/mcp-oauth.test.ts) use a temporary loopback server for token refresh and revocation. Live account checks are separate.
 
@@ -60,7 +60,7 @@ The [reply test](../plugins/chat/test/reply-stream.browser.mjs) sends an entire 
 
 The [summary test](../plugins/chat/test/reasoning-summary.browser.mjs) checks formatting during a reply and after a reload. The [tool browser scenario](../plugins/tools/test/tool-progress-and-code.browser.mjs) checks that file drafts appear before a write or replacement reaches disk. It checks syntax colors as long HTML drafts advance into embedded styles and scripts, and follows extension progress across a browser reload. The [event tests](../test/browser/live-events.test.ts) exercise late frames, two concurrent calls, bounded proposals and terminal results. [Workspace view tests](../test/browser/session-panes.test.ts) check saved and live results across turn boundaries.
 
-The [usage test](../plugins/chat/test/usage-report.test.ts) checks the context breakdown, helper spending, fork accounting and the saved prompt. The [Code Mode checks](../plugins/coding/test/project-tools.test.ts) compare the tool list with the provider request. The [personal context test](../plugins/agents/test/agent-memory-and-identity.test.ts) simulates a failed guest lookup. A [paired phone](../plugins/devices/test/paired-phone.test.ts) loses access to instructions on sign-out, and a [guest](../plugins/sharing/test/discussions.test.ts) cannot read them.
+The [usage test](../plugins/chat/test/usage-report.test.ts) checks the context breakdown, helper spending, fork accounting and the saved prompt. The [Code Mode checks](../plugins/coding/test/project-tools.test.ts) compare the tool list with the provider request. The [personal context test](../plugins/agents/test/agent-identity.test.ts) simulates a failed guest lookup. A [paired phone](../plugins/devices/test/paired-phone.test.ts) loses access to instructions on sign-out, and a [guest](../plugins/sharing/test/discussions.test.ts) cannot read them.
 
 The [copy test](../plugins/a2a/test/thread-copy.test.ts) checks review, concurrent retries and continuation on a second host. The [remote task browser test](../plugins/a2a/test/remote-task.browser.mjs) follows a tool through a decision on another local server.
 
@@ -121,7 +121,7 @@ The [chat tests](../test/host/runtime-and-approvals.test.ts) interrupt a stop, a
 
 The [database tests](../test/host/database-initialization.test.ts) check the default sync mode, saved approval settings and rollback when a shared commit fails. The [recovery tests](../test/host/power-recovery.test.ts) kill and restart a host under both `NORMAL` and `FULL`. They cover safe and unsafe tools, saved results and pending decisions inside and outside a script. They leave the operating system running, so they cannot establish what survives a power cut.
 
-The [project checks](../test/browser/projects-browser.mjs) edit Memory from two clients and reconnect the first one. Its draft must survive, Save must stay disabled and reopening Memory must show the other client’s change.
+The [project checks](../test/browser/projects-browser.mjs) verify profile selection, draft retention and the project picker. The [profile upgrade test](../plugins/agents/test/profiles.test.ts) checks that older databases keep profiles and conversations when the host removes the retired preferences table.
 
 [Shortcut checks](../plugins/workspace/test/keyboard-shortcuts.browser.mjs) record replacement keys, reopen them in another tab, try conflicting bindings and send corrections and follow-ups during a task. [Storage tests](../plugins/workspace/test/shortcut-storage.test.ts) cover unavailable browser storage. Other checks exercise [waiting tasks](../plugins/workspace/test/pending-work.browser.mjs), [Git comparisons and review comments](../plugins/git/test/reviews.browser.mjs) and [custom model settings](../plugins/providers/test/endpoint-models.browser.mjs).
 
@@ -139,7 +139,7 @@ The [standalone tunnel test](../../../packages/tunnel/test/tunnel-lifecycle.test
 
 The [phone controls check](../plugins/devices/test/connection-controls.browser.mjs) exercises setup, HTTPS approval, pairing and disconnect with simulated connection states. The [Linux approval tests](../plugins/devices/test/tailscale-operator.test.ts) use a substitute for the system prompt. The [host checks](../plugins/devices/test/tailscale.test.ts) use a disposable Tailscale command. None requires changing the operator on your computer.
 
-Before relying on remote access, verify the protected address from a second network. Test pairing, disconnect and reconnect, notification delivery, a real microphone and revocation on the intended devices. Test OAuth consent and refresh with an actual provider account.
+Before relying on remote access, verify the protected address from a second network. Test pairing, disconnect and reconnect, notification delivery and revocation on the intended devices. Test OAuth consent and refresh with an actual provider account.
 
 Run the [extension benchmark](../../../docs/install.md#measure-workspace-extensions) for startup, load, update and unload timings with up to 50 extensions.
 
@@ -254,22 +254,11 @@ cargo test --locked --manifest-path apps/workspace/desktop/src-tauri/Cargo.toml
 
 The desktop command requires the [desktop build prerequisites](desktop-and-cli.md). Run it separately from JavaScript coverage.
 
-## Two-turn voice test
-
-Set up [Whisper and eSpeak NG](chat-and-voice.md#speak-replies-locally). Use a PCM WAV recording of two short phrases that share a word, with at least four seconds of silence between them and a second at the end. Replace `forward` with that word.
-
-```sh
-TOME_WHISPER_MODEL=/path/to/ggml-tiny.en.bin \
-TOME_ESPEAK_CLI=espeak-ng \
-node apps/workspace/plugins/voice/test/local-voice.browser.mjs /path/to/two-phrases.wav forward --two-turns
-```
-
-The test sends the recording through a browser microphone fixture. It checks the draft, automatic submission, both replies and browser playback completion. It cannot tell whether the speakers are audible. The model and executables are supplied by the host operator.
+The [panel checks](../plugins/workspace/test/settings-navigation.browser.mjs) open the overflow menu and switch tabs while focus changes. The [attachment check](../plugins/attachments/test/media.browser.mjs) exercises an unreadable video, cancels a simulated share sheet and checks that the chat route and draft survive. To check playback on a phone, share a short MP4 in chat, tap the card, play and seek, then close Preview. Check that the original draft is still there.
 
 ## On real devices and accounts
 
 - Pair an iPhone in Safari and an Android phone in Chrome through the intended [private HTTPS address](phone.md). Install the Home Screen app, switch between Wi-Fi and cellular, lock the phone and check notification delivery and the link back to the right chat. Revoke the device and check that the old session closes.
-- Check the real microphone and speaker on each device. Try dictation, two conversational turns, mute, interruption, a headset disconnect and permission denial. Confirm that the agent does not transcribe its own replies.
 - Sign in to each provider or app you will offer. Confirm the consent screen, account and scopes. Restart the host, check refresh after expiry, revoke access at the provider and reconnect. Use a test account for writes. Browser fixtures cannot confirm a provider's current callback policy or account permissions.
 - In a disposable workspace, interrupt a long task and restart the host with the same data directory. Check the last saved progress and pending approvals. Verify the outcome of an interrupted external write at its destination before retrying. See [recovery behavior](desktop-and-cli.md).
 
@@ -279,13 +268,13 @@ Configure a [machine and folder](app-extensions.md#run-a-command-on-another-mach
 
 ## Delegation and sharing checks
 
-Run `npm test -w @tome/workspace -- plugins/chat/test/archive plugins/subagents/test plugins/execution/test/remote-workspace.test.ts plugins/sharing/test plugins/backups/test/workspace-archive.test.ts`. These use temporary files, an assigned test folder, simulated model replies and a local guest session. They exercise a move during approval, duplicate uploads, background delivery, JSON correction, individual downloads, revocation and daily snapshots. Run `npm run test:app:browser` for panel placement, keyboard resizing, draft retention across screen sizes and guest download controls. Use a second physical device to check real microphones, notification delivery and network reconnection.
+Run `npm test -w @tome/workspace -- plugins/chat/test/archive plugins/subagents/test plugins/execution/test/remote-workspace.test.ts plugins/sharing/test plugins/backups/test/workspace-archive.test.ts`. These use temporary files, an assigned test folder, simulated model replies and a local guest session. They exercise a move during approval, duplicate uploads, background delivery, JSON correction, individual downloads, revocation and daily snapshots. Run `npm run test:app:browser` for panel placement, keyboard resizing, draft retention across screen sizes and guest download controls. Use a second physical device to check notification delivery and network reconnection.
 
 ## Local checks and live checks
 
 The phone suite uses a Pixel 7 browser profile in Chromium and an iPhone 15 browser profile in WebKit. It taps the pairing form, exercises approvals and downloads, switches panels through **More panels**, rotates the viewport and revokes the session over a local TLS relay. Both browser suites also check long skill names, command help, keyboard scrolling and panel navigation at 320 pixels wide.
 
-Validate push delivery, real microphone permissions, background suspension and Wi-Fi to cellular handoff on physical devices. Check account renewal with a test account and an actual provider.
+Validate push delivery, background suspension and Wi-Fi to cellular handoff on physical devices. Check account renewal with a test account and an actual provider.
 
 The [installer interruption test](../plugins/installation/test/build-interrupt.test.ts) starts a temporary installer on Unix. A simulated build helper ignores the first shutdown signal. The test checks that it cannot finish writing after cancellation.
 
@@ -327,7 +316,7 @@ Use two independent browser profiles on disposable workspaces. In one, [invite a
 
 [Review a project skill](connections-and-skills.md#project-skills). Enable it, edit the file and confirm that the next refresh requires review again. Remove read access and check that the instructions are unavailable. For an SSH project, try the same name in a second project with the same folder path. The second file needs its own review. Remove the agent’s work permission on the first machine and confirm that its project commands disappear.
 
-Open the [machine map](machines.md) and stop a linked test host. Confirm that it is no longer eligible for **Auto**. Restart it and check that the same test conversation reappears. A browser profile can exercise mobile layout and pairing. Verify actual microphone, notifications, cellular access, account renewal and recovery on separate hardware before relying on them.
+Open the [machine map](machines.md) and stop a linked test host. Confirm that it is no longer eligible for **Auto**. Restart it and check that the same test conversation reappears. A browser profile can exercise mobile layout and pairing. Verify notifications, cellular access, account renewal and recovery on separate hardware before relying on them.
 
 ## Failure and recovery checks
 

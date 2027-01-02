@@ -1,6 +1,7 @@
 import { ManagedSetting } from "../../workspace/web/managed-settings";
 import { WorkspaceSetting, WorkspaceChoice } from "@/extensions/workspace-context";
 import { useLanguage, useLabels } from "@/lib/language";
+import { downloadBlob } from "@/lib/downloads";
 import { languagePacks, interfaceLanguages } from "@/languages/catalogs";
 import type { Label } from "@/languages/labels";
 import {
@@ -186,10 +187,7 @@ export function AppearanceSettings() {
 			chatBlur,
 			wallpaper: wallpaper === "Photo" ? "Plain" : wallpaper,
 		};
-		const link = document.createElement("a");
-		link.href = `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(file, null, 2))}`;
-		link.download = "tome-theme.json";
-		link.click();
+		downloadBlob(new Blob([JSON.stringify(file, null, 2)], { type: "application/json" }), "tome-theme.json");
 	}
 
 	return (

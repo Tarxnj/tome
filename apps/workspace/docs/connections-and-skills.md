@@ -109,7 +109,7 @@ The `app_access` tool lists the HTTP apps assigned to the chat, whether each is 
 
 ### Keep tools current
 
-On startup, tome reconnects enabled apps in the background. A slow service can delay a chat that needs it. Other chats can open immediately. **Reconnect** refreshes the tools manually. When you disconnect an app, its tools disappear immediately. Reconnecting waits for the previous program to stop. Closing the host also waits for any disconnection already in progress. Servers can also announce changes while you work. When a server drops a session, tome tries to open a new one and reload its tools. If a write was interrupted, check the service before asking the agent to repeat it. [Chat permissions](chat-and-voice.md#choose-who-approves-actions)
+On startup, tome reconnects enabled apps in the background. A slow service can delay a chat that needs it. Other chats can open immediately. **Reconnect** refreshes the tools manually. When you disconnect an app, its tools disappear immediately. Reconnecting waits for the previous program to stop. Closing the host also waits for any disconnection already in progress. Servers can also announce changes while you work. When a server drops a session, tome tries to open a new one and reload its tools. If a write was interrupted, check the service before asking the agent to repeat it. [Chat permissions](chat.md#choose-who-approves-actions)
 
 For example, ask “Summarize my latest pilot thread and draft a reply in Gmail.” With mailbox write access, a successful draft call creates a draft in your mailbox. Ask to send when it is ready. If Google requests confirmation, tome shows Google's preview and waits for **Allow once** or **Decline**. The decision survives a host restart. Your Workspace administrator and the account's granted scopes determine which actions Google permits. [Google Workspace confirmations](https://developers.google.com/workspace/guides/mcp-elicitation)
 
@@ -135,7 +135,7 @@ Open **Tools → Created by this agent → View definition** to inspect the sour
 
 In a new local personal chat, the agent can read, write and edit files, run a shell command, look up local tome help, [search chat history](model-context.md#history-search), start a subagent and run Code Mode directly. It can use scripts for tools such as file search, browser control and connected apps. The list depends on permissions and where the chat runs. Turn Code Mode off to offer enabled tools directly.
 
-Open **Conversation details → [Agent instructions](chat-and-voice.md#inspect-agent-instructions)** after a reply to see the tool names offered on that request. Use **Tool access** in settings to change what the agent can use.
+Open **Conversation details → [Agent instructions](chat.md#inspect-agent-instructions)** after a reply to see the tool names offered on that request. Use **Tool access** in settings to change what the agent can use.
 
 A script can use `await api({ query: "search", limit: 3 })` to discover up to three matching tools, then `await describeTool("grep")` to check arguments. For example, `await tools.grep({ pattern: "1.2", literal: true, glob: "*.md", contextLines: 1 })` finds the text “1.2” in Markdown files and shows a line on either side of each match.
 
@@ -165,7 +165,7 @@ A trusted Node host can supply its own `createCodemodeExtension` in `extensions`
 
 Choose **Skills → New skill**. Enter `release-check` under **Slash command slug**. Add a title and instructions, then choose **Save skill**. If `/release-check` already exists, the form keeps your draft. Choose a different name or use **Edit** on the saved skill.
 
-On Home or in chat, type `/` to see the skills available in the current workspace. Start a conversation for [chat commands](chat-and-voice.md#commands-in-chat) that need existing messages, such as `/compact`.
+On Home or in chat, type `/` to see the skills available in the current workspace. Start a conversation for [chat commands](chat.md#commands-in-chat) that need existing messages, such as `/compact`.
 
 Type part of the name and select a match with **Enter** or a tap. When its name appears above the message, add any details and send. Typing `/release-check for the web app` invokes the saved skill with “for the web app” as its message. Press Escape before sending if you mean the literal text. For app actions and search, the [default shortcut](desktop.md#keyboard-shortcuts) is **Ctrl+K** or **Cmd+K**. Choose the model in the message input and use `/compact` for an early summary.
 
@@ -253,7 +253,7 @@ In a chat, type `/` in the message box on desktop or phone, then select a comman
 - `/fork` starts an independent thread from the current state. Use the branch icon beside a message to start at that point.
 - `/compact` requests a summary early. You can add instructions, such as `/compact Keep the release checklist.` Long conversations also compact automatically when enough history is available.
 - `/export` downloads the saved conversation as Markdown in chronological order. tome fetches older pages without scrolling the chat. If a page fails to load, retry the command. No partial file is saved.
-- `/stop` interrupts a run. Check [waiting messages](chat-and-voice.md#queue-or-steer) before resending anything.
+- `/stop` interrupts a run. Check [waiting messages](chat.md#queue-or-steer) before resending anything.
 
 You can also use the controls around the message box.
 
@@ -296,7 +296,7 @@ After editing a trusted extension, supply the full set of host extensions again.
 server.runtime.reloadExtensions([updatedProjectExtension]);
 ```
 
-To remove the host extensions, pass an empty array. Add speech input through the host's `voice` option. The standalone tome registry also supports install, uninstall and reload for extensions that contribute tools, hooks, wrappers and background work. [Node host](../src/http/http-server.ts)
+To remove the host extensions, pass an empty array. The standalone tome registry also supports install, uninstall and reload for extensions that contribute tools, hooks, wrappers and background work. [Node host](../src/http/http-server.ts)
 
 ## Store integration data
 

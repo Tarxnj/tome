@@ -119,7 +119,7 @@ To end steering, clear the checkbox. Changing the direct invitation role to **Vi
 
 If the guest loses the screen, choose **Reconnect preview**. A failed insertion keeps unsent text in the box. Check the app before trying again.
 
-Open a local HTML page or development project in [Live Preview](chat-and-voice.md#live-preview). While it runs, choose **Share**, select a person who joined this chat and set **Live preview** to **Watch** or **Interact**. Guests see a **Preview** tab when access is available. A viewer can watch. A collaborator with **Interact** can click, scroll and type. On a phone, swipe vertically to scroll. To type, tap a field and insert text using the box below the app.
+Open a local HTML page or development project in [Live Preview](chat.md#live-preview). While it runs, choose **Share**, select a person who joined this chat and set **Live preview** to **Watch** or **Interact**. Guests see a **Preview** tab when access is available. A viewer can watch. A collaborator with **Interact** can click, scroll and type. On a phone, swipe vertically to scroll. To type, tap a field and insert text using the box below the app.
 
 Everyone sees one shared screen. Actions can change the app and affect other viewers. Keep private data off that screen. Set the permission to **Private** to remove access. A posting restriction temporarily reduces interaction to watching. Changing the person’s direct invitation role to **Viewer** sets **Live preview** to **Watch** if they could interact. A history restriction pauses the preview.
 
@@ -170,7 +170,7 @@ Each invitation starts without task or chat history access. Open **Share** and s
 
 If another tab changes a guest’s role, task access or chat history first, tome rejects your edit and refreshes the settings. Review all three before trying again.
 
-Guests cannot open the [agent instructions panel](chat-and-voice.md#inspect-agent-instructions), even with steering or history access. While guest access is active, tome leaves the owner label and saved personal preferences out of new instructions. This does not clear earlier messages or hide information the agent can read from a project.
+Guests cannot open the [agent instructions panel](chat.md#inspect-agent-instructions), even with steering or history access. While guest access is active, tome leaves the owner label out of new instructions. This does not clear earlier messages or hide information the agent can read from a project.
 
 History includes up to 50 earlier and future messages. A guest can read up to 16,000 characters per message. Replies can quote private details. Review earlier messages before you enable history. Guests cannot approve actions. Steering lets them ask the agent to use tools. Stopping a turn cannot reverse a completed action.
 
@@ -266,7 +266,7 @@ If **Reconnecting** appears, keep the tab open. If you leave the panel, reopen t
 
 To try an interactive file together, open **Share**, choose the participant, and find **Widget** followed by the filename under [extension content](#share-extension-content). Choose **Read** or **Edit as collaborator**. Choose a different grant for each version. A download link alone leaves the widget state private.
 
-In the file preview, choose **Work together**. A shared widget keeps up to 1 MiB of saved JSON per revision. Someone moving their pointer can update their presence without changing the saved value. The guest can choose **Run** beside the matching widget in the discussion. Run only code you trust. Everyone with widget access can see the saved value. In a live session they can also see your name and cursor inside the frame. Up to 32 open tabs can share a live widget at once. A closed tab releases its spot within six seconds. A read-only participant can point and select. Only editors can save. Only the host can [let the agent request widget actions](chat-and-voice.md#use-a-widget-from-chat). Approved edits change the same saved data that collaborators see. **Stop widget** leaves the live session. If access changes, check who can see the widget before reopening it.
+In the file preview, choose **Work together**. A shared widget keeps up to 1 MiB of saved JSON per revision. Someone moving their pointer can update their presence without changing the saved value. The guest can choose **Run** beside the matching widget in the discussion. Run only code you trust. Everyone with widget access can see the saved value. In a live session they can also see your name and cursor inside the frame. Up to 32 open tabs can share a live widget at once. A closed tab releases its spot within six seconds. A read-only participant can point and select. Only editors can save. Only the host can [let the agent request widget actions](chat.md#use-a-widget-from-chat). Approved edits change the same saved data that collaborators see. **Stop widget** leaves the live session. If access changes, check who can see the widget before reopening it.
 
 ## Share extension content
 

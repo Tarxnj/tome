@@ -118,8 +118,8 @@ export async function checkCustomization(page, server, faux) {
 		await visitPage(tab);
 		await button("Preview changes").waitFor();
 		await check(false);
-		await button("Preview changes").click();
-		await button("Keep changes").click();
+		await button("Apply").click();
+		assert.equal(await tab.getByRole("dialog", { name: "Appearance preview" }).count(), 0);
 		await button("Undo").waitFor();
 		await visitPage(tab);
 		await tab.getByText("Active on this device", { exact: true }).waitFor();

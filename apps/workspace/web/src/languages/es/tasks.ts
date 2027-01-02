@@ -18,10 +18,6 @@ export default {
 	"Agent step": "Paso del agente",
 	"A saved plugin could not be read.": "No se pudo leer un complemento guardado.",
 	"A saved plugin is invalid.": "Un complemento guardado no es válido.",
-	"Allow microphone access in your browser or use your keyboard’s dictation key.":
-		"Permite el acceso al micrófono en el navegador o usa la tecla de dictado del teclado.",
-	"Cancel dictation": "Cancelar dictado",
-	"Checking speech input…": "Comprobando entrada de voz…",
 	"Choose a chat to review or cancel queued tasks. Start a new chat to schedule work.":
 		"Elige un chat para revisar o cancelar tareas en cola. Inicia un chat nuevo para programar tareas.",
 	"Choose a chat to schedule a task or review upcoming work.":
@@ -30,67 +26,34 @@ export default {
 		"Elige un puerto reenviado desde {machine}. Gestiona los puertos en Ajustes → Complementos → Equipos remotos.",
 	"Choose preview source, {filename}": "Elegir origen de vista previa, {filename}",
 	Completed: "Completada",
-	"Could not load the voice configuration.": "No se pudo cargar la configuración de voz.",
 	Delivered: "Entregado",
-	"Dictate a draft": "Dictar borrador",
-	Dictating: "Dictando",
-	Dictation: "Dictado",
-	"Dictation controls": "Controles de dictado",
-	"End call": "Finalizar llamada",
 	"Every {minutes} min": "Cada {minutes} min",
 	"Every 24 hours": "Cada 24 horas",
 	"Every 7 days": "Cada 7 días",
 	"Every hour": "Cada hora",
 	"Find a chat": "Buscar un chat",
-	"Finish dictation": "Finalizar dictado",
-	"In call": "En llamada",
-	"Interrupt reply": "Interrumpir respuesta",
-	"Listening. Pause after each request to send it to this chat.":
-		"Escuchando. Haz una pausa después de cada petición para enviarla a este chat.",
-	"Listening. Pause to add what you said to your draft.":
-		"Escuchando. Haz una pausa para añadir lo que has dicho al borrador.",
-	"Microphone muted.": "Micrófono silenciado.",
-	Mute: "Silenciar",
 	"Needs attention": "Requiere atención",
 	"Next page": "Página siguiente",
-	"No device voice detected. Replies may be text only.":
-		"No se detectó una voz en el dispositivo. Puede que las respuestas sean solo de texto.",
 	"No matching chats": "No hay chats coincidentes",
 	"No scheduled tasks on this host.": "No hay tareas programadas en este anfitrión.",
 	Once: "Una vez",
 	"Page {page}": "Página {page}",
-	"Playback unavailable.": "Reproducción no disponible.",
 	"Previous page": "Página anterior",
 	"Queued tasks for “{title}” stay on this host. You can cancel them here.":
 		"Las tareas en cola de «{title}» permanecen en este anfitrión. Puedes cancelarlas aquí.",
-	"Reading the reply aloud.": "Leyendo la respuesta en voz alta.",
 	Repeat: "Repetir",
 	Retrying: "Reintentando",
 	Schedule: "Programar",
 	Scheduled: "Programado",
 	"Search chats or projects": "Buscar chats o proyectos",
-	"Send now": "Enviar ahora",
 	Sending: "Enviando",
-	"Speech generation failed.": "Error al generar la voz.",
-	"Spoken replies are unavailable. You can keep talking and read replies in chat.":
-		"No hay respuestas habladas disponibles. Puedes seguir hablando y leer las respuestas en el chat.",
 	Start: "Iniciar",
 	"Start a chat to schedule a task with its tools and permissions.":
 		"Inicia un chat para programar una tarea con sus herramientas y permisos.",
-	"Start voice call": "Iniciar llamada de voz",
 	Starting: "Iniciando",
 	"Summarize changes since the last check": "Resumir los cambios desde la última revisión",
 	"Tasks run in “{title}” with its tools and approval settings. Keep the host running.":
 		"Las tareas se ejecutan en «{title}» con sus herramientas y ajustes de aprobación. Mantén el anfitrión en marcha.",
 	"Tasks run in this chat with its tools and approval settings. Keep the host running.":
 		"Las tareas se ejecutan en este chat con sus herramientas y ajustes de aprobación. Mantén el anfitrión en marcha.",
-	Unmute: "Activar sonido",
-	"Use the dictation key on your keyboard. To enable the microphone here, set up local Whisper or a transcription service on the host.":
-		"Usa la tecla de dictado de tu teclado. Para activar el micrófono aquí, configura Whisper local o un servicio de transcripción en el anfitrión.",
-	"Voice call": "Llamada de voz",
-	"Voice call controls": "Controles de llamada de voz",
-	"Voice input": "Entrada de voz",
-	"Waiting for microphone access…": "Esperando acceso al micrófono…",
-	"Your browser’s speech service transcribes microphone audio.":
-		"El servicio de voz del navegador transcribe el audio del micrófono.",
 };

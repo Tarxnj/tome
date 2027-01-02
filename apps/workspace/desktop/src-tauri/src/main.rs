@@ -112,29 +112,6 @@ fn local_navigation_accepts_the_default_http_port() {
     ));
 }
 
-#[cfg(target_os = "linux")]
-fn can_request_microphone(url: &Url, origin: &Url) -> bool {
-    url.scheme() == "http" && url.origin() == origin.origin()
-}
-
-#[cfg(all(test, target_os = "linux"))]
-#[test]
-fn only_the_desktop_origin_can_request_a_microphone() {
-    let origin = Url::parse("http://127.0.0.1:4188").unwrap();
-    for url in [
-        "http://127.0.0.1:4189",
-        "data:text/plain,hello",
-        "https://example.org",
-        "blob:http://127.0.0.1:4188/example",
-    ] {
-        assert!(!can_request_microphone(&Url::parse(url).unwrap(), &origin));
-    }
-    assert!(can_request_microphone(
-        &origin.join("/channel/1").unwrap(),
-        &origin
-    ));
-}
-
 #[test]
 fn launcher_can_locate_the_managed_host_away_from_the_checkout() {
     let home = std::env::temp_dir().join(format!("tome-test-home-{}", std::process::id()));
@@ -260,52 +237,23 @@ fn main() {
     let app = builder
         .setup(move |app| {
             let url: Url = format!("http://127.0.0.1:{port}").parse()?;
-            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.clone()));
+            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url));
             #[cfg(any(target_os = "linux", windows))]
             let window = match std::env::var_os("TOME_DESKTOP_WEBVIEW").map(PathBuf::from) {
                 Some(path) if path.is_absolute() => window.data_directory(path),
                 _ => window,
             };
             #[cfg(target_os = "linux")]
-            let window = window.on_permission_request(move |view, kind| {
-                use gtk::prelude::*;
+            let window = window.on_permission_request(|_, kind| {
                 use tauri::webview::{PermissionKind, PermissionResponse};
                 match kind {
-                    PermissionKind::Microphone => {}
-                    PermissionKind::Camera | PermissionKind::DisplayCapture => {
-                        return PermissionResponse::Deny
-                    }
-                    _ => return PermissionResponse::Default,
-                }
-                let trusted = || {
-                    view.url()
-                        .is_ok_and(|current| can_request_microphone(&current, &url))
-                };
-                if !trusted() {
-                    return PermissionResponse::Deny;
-                }
-                let Ok(parent) = view.window().gtk_window() else {
-                    return PermissionResponse::Deny;
-                };
-                let prompt = gtk::MessageDialog::new(
-                    Some(&parent),
-                    gtk::DialogFlags::MODAL | gtk::DialogFlags::DESTROY_WITH_PARENT,
-                    gtk::MessageType::Question,
-                    gtk::ButtonsType::None,
-                    "Allow tome to use your microphone for this recording?",
-                );
-                prompt.add_button("Cancel", gtk::ResponseType::Cancel);
-                prompt.add_button("Allow", gtk::ResponseType::Accept);
-                prompt.set_default_response(gtk::ResponseType::Cancel);
-                let answer = prompt.run();
-                prompt.close();
-                if answer == gtk::ResponseType::Accept && trusted() {
-                    PermissionResponse::Allow
-                } else {
-                    PermissionResponse::Deny
+                    PermissionKind::Microphone
+                    | PermissionKind::Camera
+                    | PermissionKind::DisplayCapture => PermissionResponse::Deny,
+                    _ => PermissionResponse::Default,
                 }
             });
-            let _main_window = window
+            window
                 .title("tome")
                 .inner_size(1360.0, 880.0)
                 .min_inner_size(960.0, 640.0)
@@ -323,13 +271,6 @@ fn main() {
                     }
                 })
                 .build()?;
-            #[cfg(target_os = "linux")]
-            _main_window.with_webview(|view| {
-                use webkit2gtk::{SettingsExt, WebViewExt};
-                if let Some(settings) = view.inner().settings() {
-                    settings.set_enable_media_stream(true);
-                }
-            })?;
             if updates_enabled {
                 updates::start(app.handle().clone(), on_update);
             }

@@ -10,7 +10,6 @@ Use a tome workspace or local release tarballs in an application bundle. This pa
 | ---------------------- | --------------------------------------------------------------------------------------- |
 | `@tome/browser`        | Open the database, conversation store, engine, and runtime with `openBrowserRuntime()`. |
 | `@tome/browser/sqlite` | Open only the database with `openOpfsSqlite()` or `openIndexedDbSqlite()`.              |
-| `@tome/browser/voice`  | Start a voice call on the page with `openVoiceCall()`.                                  |
 
 Initialize the pinned `@sqlite.org/sqlite-wasm` module in your worker, then pass its result to the host. Bundle the package with the worker and serve `sqlite3.wasm` beside the worker script. For offline use, cache both assets together. The browser acceptance test uses this layout.
 
@@ -87,13 +86,3 @@ In a private window, the browser can expose OPFS but reject `await navigator.sto
 For `BrowserDatabaseBusyError`, close the existing owner or wait for its lock. If opening or closing SQLite fails and pausing the virtual file system also fails, inspect both causes in `AggregateError.errors`. The worker keeps the lock until it exits. Stop that worker before you retry. A closed tab releases ownership but does not supply an application transport to the next tab. For an OPFS startup error, check the worker context, secure origin, Web Locks, storage permissions, and SQLite/WASM asset URLs. Offline reopen also requires your application and WASM assets to be cached before the network disappears.
 
 The tarball includes exact [runtime options](dist/index.d.ts), [database options](dist/sqlite.d.ts), and the [public API reference](../../docs/api/browser/README.md). The repository's [example catalog](../../examples/README.md) identifies the browser acceptance command separately from Node examples.
-
-## Voice calls
-
-When you supply a transcriber, `finishUtterance()` includes the final partial microphone block. Muting or playing a reply discards unfinished input, including samples still in transit from the microphone. Unmuting starts with fresh audio.
-
-In a source checkout, run `npm run build` before bundling `@tome/browser/voice`. This entry point uses the compiled module even when the bundler prefers source imports. The browser loads `microphone-worklet.js` as JavaScript. Keep that file beside `voice.js` if you copy the modules yourself.
-
-The independent `@tome/browser/voice` entry point captures microphone audio, recognizes successive utterances, mutes input during spoken replies, and releases the microphone when the call ends. Use a secure origin and obtain permission before recording. An exposed browser recognition API can still fail. Report the error, close the call and offer another attempt or a host transcriber. It runs on the browser main thread. The browser persistence entry point runs in a dedicated worker. See the [voice integration example](../../docs/building-an-agent.md#accept-spoken-requests).
-
-`openVoiceCall` plays replies through the device by default. To provide your own player, pass `playReply(text, signal)` and resolve its promise when the audio finishes. Stop playback on abort. Use `onPlaybackError` to keep the text visible if speech fails. A lost microphone or failure to restart recognition after unmuting or playback ends capture through `onError`. When you supply a transcriber, a failed transcription or a fourth utterance while three are pending also ends the call. Start a new call once the transcriber is available. Browser speech recognition queues final text results in order and has no audio upload queue. If you cancel during setup, `openVoiceCall` rejects with the abort reason immediately. A browser permission prompt can stay open. If the browser grants access later, tome stops the new microphone tracks without starting a call. Calling `setMuted(false)` while already listening preserves the current utterance. Closing the call discards queued audio and ignores any later transcription result. The host decides how to transcribe audio, produce speech and retain transcripts.

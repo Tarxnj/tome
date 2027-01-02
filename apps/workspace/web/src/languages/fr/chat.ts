@@ -57,9 +57,7 @@ export default {
 	"1 token": "1 jeton",
 	"Add a resource or prompt from an app": "Ajouter une ressource ou une consigne d’application",
 	"Add to draft": "Ajouter au brouillon",
-	"Agent activity": "Activité des agents",
 	"Agent instructions": "Instructions de l’agent",
-	"All active agents,": "Tous les agents actifs,",
 	"All saved chats on this host": "Toutes les discussions de cet hôte",
 	"All subagent threads": "Tous les fils des sous-agents",
 	App: "Application",
@@ -130,7 +128,6 @@ export default {
 	"Each share is estimated from the size of the content. Providers report totals only.":
 		"La taille du contenu sert à estimer chaque part. Les fournisseurs ne communiquent que les totaux.",
 	"Edit and fork": "Modifier et créer une branche",
-	"Edit saved preferences": "Modifier les préférences enregistrées",
 	"Edited message": "Message modifié",
 	"Enabled tools (": "Outils activés (",
 	"End of conversation": "Fin de la discussion",

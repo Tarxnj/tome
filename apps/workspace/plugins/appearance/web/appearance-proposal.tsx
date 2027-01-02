@@ -119,9 +119,14 @@ function Proposal({ changes }: { changes: AppearanceProposal }) {
 						</Button>
 					)
 				) : (
-					<Button size="sm" onClick={() => setOpen(true)}>
-						{t("Preview changes")}
-					</Button>
+					<div className="flex flex-wrap gap-2">
+						<Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+							{t("Preview changes")}
+						</Button>
+						<Button size="sm" onClick={apply}>
+							{t("Apply")}
+						</Button>
+					</div>
 				)}
 			</div>
 			<Modal title={t("Appearance preview")} description={summary} open={open} onOpenChange={setOpen}>

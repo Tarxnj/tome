@@ -31,9 +31,6 @@ export default {
 	"Choose New project and select a folder on the host or a connected machine.":
 		"Wähle „Neues Projekt“ und dann einen Ordner auf dem Host oder einem verbundenen Rechner.",
 	"Choose project": "Projekt auswählen",
-	"Clear and save to forget these preferences for future requests. Existing chats and backups keep their history.":
-		"Lösche den Text und speichere, um diese Vorgaben für künftige Anfragen zu entfernen. Bisherige Chats und Backups behalten ihren Verlauf.",
-	"Clear text": "Text löschen",
 	"Closing the desktop app stops this host. Turn this on to start at login.":
 		"Schließen der Desktop-App beendet diesen Host. Aktiviere diese Option für den Start bei der Anmeldung.",
 	"Color, title and summary": "Farbe, Titel und Zusammenfassung",
@@ -41,7 +38,6 @@ export default {
 		"Befehle laufen im entfernten Konto. Dateiwerkzeuge und lokale Terminals bleiben aus.",
 	Coral: "Koralle",
 	"Could not create the project.": "Projekt konnte nicht erstellt werden.",
-	"Could not save memory.": "Erinnerung konnte nicht gespeichert werden.",
 	"Create profile": "Profil erstellen",
 	"Create project": "Projekt erstellen",
 	"Creating…": "Wird erstellt…",
@@ -84,7 +80,6 @@ export default {
 		"Lass diesen Computer wach und online. Während tome arbeitet, kann das Smartphone die Verbindung trennen.",
 	"Let this agent start subagents for parallel work.":
 		"Erlaube diesem Agenten, Unteragenten für parallele Arbeit zu starten.",
-	"Loading memory…": "Erinnerungen werden geladen…",
 	Machine: "Rechner",
 	"Manage installation": "Installation verwalten",
 	"Restart tome": "tome neu starten",
@@ -103,9 +98,6 @@ export default {
 	"Permanently delete managed chats, credentials, files, local snapshots and desktop site data. External projects, saved folders and other browsers stay in place.":
 		"Löscht verwaltete Chats, Anmeldedaten, Dateien, lokale Snapshots und Websitedaten der Desktop-App dauerhaft. Externe Projekte, gespeicherte Ordner und andere Browser bleiben unverändert.",
 	"Manage tools": "Werkzeuge verwalten",
-	Memory: "Gedächtnis",
-	"Memory changed on another device. Copy your draft, then reopen Memory.":
-		"Das Gedächtnis wurde auf einem anderen Gerät geändert. Kopiere deinen Entwurf und öffne das Gedächtnis erneut.",
 	Mint: "Minze",
 	"Model and workspace": "Modell und Arbeitsbereich",
 	Name: "Name",
@@ -141,10 +133,6 @@ export default {
 		"Werkzeuge des Arbeitsbereichs automatisch ausführen. Verbundene Apps können weiter nachfragen.",
 	"Running in the background. Starts at login and stays on when you close the window.":
 		"Läuft im Hintergrund. Startet bei der Anmeldung und bleibt nach dem Schließen des Fensters aktiv.",
-	"Save memory": "Gedächtnis speichern",
-	"Save preferences for this agent’s personal chats. tome includes them in requests to your model. Leave out passwords and private keys.":
-		"Speichere Einstellungen für persönliche Chats dieses Agenten. tome sendet sie an dein Modell. Lass Passwörter und private Schlüssel weg.",
-	"Saved preferences": "Gespeicherte Einstellungen",
 	"Send a task to another project with its own tools and working folder.":
 		"Sende eine Aufgabe an ein anderes Projekt mit eigenen Werkzeugen und eigenem Arbeitsordner.",
 	"Set the instructions, model, files and tools for this agent.":
@@ -152,8 +140,8 @@ export default {
 	Slate: "Schiefer",
 	"Start background host": "Hintergrundhost starten",
 	"Start with a folder": "Mit einem Ordner beginnen",
-	"Start with separate chats, memory and instructions. Choose a model, color and tools next.":
-		"Beginne mit eigenen Chats, einem eigenen Gedächtnis und eigenen Anweisungen. Wähle danach Modell, Farbe und Werkzeuge.",
+	"Start with separate chats and instructions. Choose a model, color and tools next.":
+		"Beginne mit eigenen Chats und eigenen Anweisungen. Wähle danach Modell, Farbe und Werkzeuge.",
 	"Starting background host": "Hintergrundhost wird gestartet",
 	Status: "Status",
 	"Still offline. Close and reopen tome to reconnect.":
@@ -201,7 +189,6 @@ export default {
 	Use: "Verwenden",
 	"Use {name} instructions": "Anweisungen von {name} verwenden",
 	"Use {name} model": "Modell von {name} verwenden",
-	"Use Canadian spelling and show prices in CAD.": "Kanadische Schreibweise verwenden und Preise in CAD anzeigen.",
 	"Use default folder": "Standardordner verwenden",
 	"Use settings from": "Einstellungen übernehmen von",
 	"Use workspace setting": "Arbeitsbereichseinstellung verwenden",

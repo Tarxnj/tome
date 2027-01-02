@@ -162,20 +162,19 @@ The installed commands are `tome-store inspect` and `tome-ai list`. Inspection o
 
 ## Choose the pieces your application needs
 
-| Goal                                            | Start here                                                                                                                                                   |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Extend the tome workspace                       | [Connect an app service to an agent](../apps/workspace/docs/app-extensions.md#how-the-workspace-runs-plugins).                                               |
-| Build a voice assistant                         | Use [browser voice calls and audio transcription](building-an-agent.md#accept-spoken-requests), then submit spoken and typed input to the same conversation. |
-| Run a short-lived agent                         | `createRuntime({ models })`, which supplies an in-memory engine and conversation store.                                                                      |
-| Recover an agent after a process restart        | [Persistent agent](building-an-agent.md), with a persistent conversation store and engine.                                                                   |
-| Run durable jobs without agents                 | [Standalone workflow tutorial](durable-workflows.md).                                                                                                        |
-| Use a custom or third-party engine              | [Engine contract and factories](engines.md). Every engine implements seven methods. Additional capabilities are explicit.                                    |
-| Keep typed application data with jobs           | [Scoped documents](documents.md), [live progress](documents.md#save-progress-less-often) and [atomic job admission](atomic-workflow-admission.md).           |
-| Reconnect a UI to committed state               | [Conversation views](runtime-contract.md#conversation-views-and-live-progress) and [document/task observations](../packages/agent/docs/observation.md).      |
-| Recover application files on a second host      | Run [the encrypted backup example](../examples/incremental-backup.ts) and define your application's path and access checks.                                  |
-| Run an agent in a native mobile app             | [Use a dedicated Expo SQLite connection](mobile.md) for local conversations and durable work.                                                                |
-| Host an offline application in a browser worker | [Browser host](../packages/browser/README.md), with its storage, locking, and asset requirements.                                                            |
-| Inspect, cancel, retry, or retain work          | [Operations](operations.md) and [troubleshooting](troubleshooting.md).                                                                                       |
+| Goal                                            | Start here                                                                                                                                              |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Extend the tome workspace                       | [Connect an app service to an agent](../apps/workspace/docs/app-extensions.md#how-the-workspace-runs-plugins).                                          |
+| Run a short-lived agent                         | `createRuntime({ models })`, which supplies an in-memory engine and conversation store.                                                                 |
+| Recover an agent after a process restart        | [Persistent agent](building-an-agent.md), with a persistent conversation store and engine.                                                              |
+| Run durable jobs without agents                 | [Standalone workflow tutorial](durable-workflows.md).                                                                                                   |
+| Use a custom or third-party engine              | [Engine contract and factories](engines.md). Every engine implements seven methods. Additional capabilities are explicit.                               |
+| Keep typed application data with jobs           | [Scoped documents](documents.md), [live progress](documents.md#save-progress-less-often) and [atomic job admission](atomic-workflow-admission.md).      |
+| Reconnect a UI to committed state               | [Conversation views](runtime-contract.md#conversation-views-and-live-progress) and [document/task observations](../packages/agent/docs/observation.md). |
+| Recover application files on a second host      | Run [the encrypted backup example](../examples/incremental-backup.ts) and define your application's path and access checks.                             |
+| Run an agent in a native mobile app             | [Use a dedicated Expo SQLite connection](mobile.md) for local conversations and durable work.                                                           |
+| Host an offline application in a browser worker | [Browser host](../packages/browser/README.md), with its storage, locking, and asset requirements.                                                       |
+| Inspect, cancel, retry, or retain work          | [Operations](operations.md) and [troubleshooting](troubleshooting.md).                                                                                  |
 
 For [task-owned conversations](task-owned-conversations.md), use a shared SQLite or PostgreSQL adapter when starting a run and saving application data must commit together. Managed Cloudflare Workflows can also coordinate ownership through a [shared registry](../packages/engine-cloudflare/README.md#own-a-conversation).
 
@@ -200,7 +199,7 @@ tome ships in-process memory, SQLite (`@tome/engine-sqlite`), multi-host Postgre
 | [@tome/tunnel](../packages/tunnel/README.md)                       | tome Tunnel, an optional self-hosted gateway and Node.js client for reaching a local service from another device.                                                        |
 | [@tome/codemode](../packages/codemode/README.md)                   | QuickJS sandbox with explicitly registered host functions.                                                                                                               |
 | [@tome/images](../packages/images/README.md)                       | Image inspection and model-limit resizing with Node and Workers processors.                                                                                              |
-| [@tome/browser](../packages/browser/README.md)                     | Browser workers, private SQLite storage, microphone capture and reply playback.                                                                                          |
+| [@tome/browser](../packages/browser/README.md)                     | Browser workers with SQLite storage on OPFS or IndexedDB.                                                                                                                |
 | [@tome/telemetry](../packages/telemetry/README.md)                 | Explicit spans, metrics, propagation contracts, and in-memory recording.                                                                                                 |
 
 ## Verify and explore

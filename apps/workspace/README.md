@@ -8,7 +8,7 @@ In a chat, open **⋯ → [Scheduled work](docs/background-tasks.md)** to run a 
 
 [Workspace guide](docs/README.md) · [How devices connect](docs/architecture.md#which-computer-acts-on-a-request) · [Share one item](docs/sharing.md#share-one-item-with-one-person) · [Review project skills](docs/connections-and-skills.md#project-skills)
 
-The tome workspace is a local-first agent application built with the [tome framework](../../docs/README.md). Its [built-in host](src/extensions/app-registry.ts) runs [application plugins](docs/app-extensions.md#publish-a-versioned-bundle). It can edit files, run commands, use a browser, work with connected apps and ask for approval in the same conversation. You can type, dictate or speak while a task runs. The app keeps conversations and pending approvals in SQLite on your machine.
+The tome workspace is a local-first agent application built with the [tome framework](../../docs/README.md). Its [built-in host](src/extensions/app-registry.ts) runs [application plugins](docs/app-extensions.md#publish-a-versioned-bundle). It can edit files, run commands, use a browser, work with connected apps and ask for approval in the same conversation. The app keeps conversations and pending approvals in SQLite on your machine.
 
 tome starts with one profile. [Add a profile](docs/desktop.md#switch-profiles) to keep another set of chats, instructions and tools. A conversation holds the messages. A task is the work being done. The agent can review two invoices itself or start a child task and delegate one to a subagent. A subagent’s thread stays available after the task finishes. [First-use guide and glossary](docs/README.md)
 
@@ -20,19 +20,19 @@ Ask [what tome can do in this chat](docs/model-context.md#ask-about-this-workspa
 
 Use **Subagents** to [follow assignments and verify a revision](docs/tasks.md). A background writer can work in a separate Git folder while you continue in the original one.
 
-Use **Chat files → Artifacts** to find work the agent shared. To try a website as it changes, [run it in Preview](docs/chat-and-voice.md#run-a-project). To use a second computer, [choose how to connect](docs/subagents-and-a2a.md#work-across-computers).
+Use **Chat files → Artifacts** to find work the agent shared. To try a website as it changes, [run it in Preview](docs/chat.md#run-a-project). To use a second computer, [choose how to connect](docs/subagents-and-a2a.md#work-across-computers).
 
-Try “Build a monthly budget as an HTML page. Save a first draft, then add a spending chart.” [Live preview](docs/chat-and-voice.md#live-preview) follows supported files as the agent saves them. Choose **Ask for changes** to continue editing or **Download** to keep a copy.
+Try “Build a monthly budget as an HTML page. Save a first draft, then add a spending chart.” [Live preview](docs/chat.md#live-preview) follows supported files as the agent saves them. Choose **Ask for changes** to continue editing or **Download** to keep a copy.
 
 [Code Mode](docs/connections-and-skills.md#code-mode) keeps the default tool list small. The model can read, write, edit, run commands, start a subagent and run a script. Scripts reach the other enabled tools, including connected apps. On a fresh workspace, enabled local tools can edit files and run commands without asking. Use **Settings → Permissions → Ask before acting** or type `/permissions` in chat to review actions. Saved rules still apply.
 
-Open **Projects → New project → Choose folder** to pick a [working folder](docs/desktop-and-cli.md#choose-a-working-folder) on the host. The folder suggests a name. Under **Advanced** you can choose which settings the project follows. In a conversation, use **Subagents** above the message box to [follow delegated work](docs/subagents-and-a2a.md#follow-a-delegation). Open the [thread sidebar](docs/chat-and-voice.md#work-with-a-local-repository) to edit a file, review a Git diff, commit staged changes or start a separate worktree. For an interactive build, enable `terminal` and open **Computer → Terminal** to follow the same shell. For an optional host tool, try [Word Count](docs/app-extensions.md#try-a-host-tool). The [extension guide](docs/app-extensions.md) explains which features you can turn off or replace and what runs on each device.
+Open **Projects → New project → Choose folder** to pick a [working folder](docs/desktop-and-cli.md#choose-a-working-folder) on the host. The folder suggests a name. Under **Advanced** you can choose which settings the project follows. In a conversation, use **Subagents** above the message box to [follow delegated work](docs/subagents-and-a2a.md#follow-a-delegation). Open the [thread sidebar](docs/chat.md#work-with-a-local-repository) to edit a file, review a Git diff, commit staged changes or start a separate worktree. For an interactive build, enable `terminal` and open **Computer → Terminal** to follow the same shell. For an optional host tool, try [Word Count](docs/app-extensions.md#try-a-host-tool). The [extension guide](docs/app-extensions.md) explains which features you can turn off or replace and what runs on each device.
 
 [Ask in chat](docs/ui-extensions.md#customize-by-chat) to try a new look. For example, “Use a navy sky, make the text larger and move Files first.” Preview it on your screen before you keep it. The agent can also draft a widget for you to inspect and install.
 
 Home puts pending decisions and active work first. Collapse the sidebar to see up to three recent conversations under the prompt. On the host, open **Automations** to [schedule work in a chat](docs/background-tasks.md). Connect a service under **Apps**. In [Settings → Appearance](docs/desktop-and-cli.md#customize-the-desktop-theme), set wallpaper visibility and blur in active chats, accent colors and reading size on each device. [Settings → Plugins](docs/ui-extensions.md) lets you install a panel, Home widget or settings from one HTML file. [Try a counter](docs/ui-extensions.md#install-a-file-on-this-device) without a model. Under **Conversation views**, choose how tools appear in chat. A trusted module can add [a tool, a full panel and a live result card](docs/ui-extensions.md#try-the-word-count-extension).
 
-[Follow work in the conversation](docs/chat-and-voice.md#follow-a-tool-call). Inspect a read, watch a proposed edit and follow command output. Open **Changes** to review saved edits.
+[Follow work in the conversation](docs/chat.md#follow-a-tool-call). Inspect a read, watch a proposed edit and follow command output. Open **Changes** to review saved edits.
 
 [Arrange panels](docs/ui-extensions.md#move-a-panel-or-group) around a file, [edit a live document](docs/sharing.md#edit-a-document-together) or [sketch on a shared board](docs/sharing.md#draw-together) beside a chat. For access away from home, use [encrypted relay enrollment](docs/relay.md#managed-enrollment-with-host-tls). A managed host can [run in the background](docs/desktop-and-cli.md#run-the-host-in-the-background). See [signed updates](docs/desktop-and-cli.md#signed-desktop-updates) for packaged desktop releases and [extension sharing](docs/sharing.md#share-extension-content) for guest access.
 
@@ -42,7 +42,7 @@ Choose the [workspace panel side](docs/ui-extensions.md#arrange-the-workspace) i
 
 tome starts as a private workspace. Open **Share** in a chat. If sharing is off, choose **Open Devices** to set up private invitations or [temporary guest links](docs/sharing.md#invite-a-guest-without-a-vpn). In **Share**, see who joined and choose who may [steer the agent](docs/sharing.md#steer-the-agent-together) or [try a live preview](docs/sharing.md#share-a-running-app). You can [share selected attachments](docs/sharing.md#change-or-end-access) with individual guests, block an item for one person in a shared discussion and [schedule daily database snapshots](docs/hosting.md#daily-database-snapshots) on a private volume. A dedicated host can offer [guest discussions](docs/sharing.md) and [incoming remote tasks](docs/subagents-and-a2a.md#send-a-task-from-the-app). Enable each separately. [Host on a spare PC or private VM](docs/hosting.md)
 
-tome starts with the Standard workspace. [Set a different view per project](docs/ui-extensions.md#choose-a-workspace-per-project) in **Settings → Layout**. You can also [replace a single control](docs/ui-extensions.md#replace-one-control) with a trusted workspace module. Try [Review](examples/review.mjs) to add a checklist to a draft before sending it. Use **Add controls only** to [combine several modules](docs/ui-extensions.md#combine-workspace-controls) in that layout. [Reading Tools](examples/reading-tools.mjs) adds a citation prompt and shows word counts in Files.
+tome starts with the Standard workspace. To [extend the interface from chat](docs/ui-extensions.md#change-the-interface-from-chat), grant **Work on this device** to a trusted private chat on the host. Request a new control and watch it appear on connected devices. [Set a different view per project](docs/ui-extensions.md#choose-a-workspace-per-project) in **Settings → Layout**. You can also [replace a single control](docs/ui-extensions.md#replace-one-control) with a trusted workspace module. Try [Review](examples/review.mjs) to add a checklist to a draft before sending it. Use **Add controls only** to [combine several modules](docs/ui-extensions.md#combine-workspace-controls) in that layout. [Reading Tools](examples/reading-tools.mjs) adds a citation prompt and shows word counts in Files.
 
 Most installations can keep the shared runtime. Use [session workers](docs/desktop-and-cli.md#run-chats-in-separate-processes) to run active chats in separate Node processes while the host stays available for other chats and approvals. On Linux, [private chat folders](docs/desktop-and-cli.md#give-each-chat-its-own-files) also separate files, shell commands and live terminals.
 
@@ -68,13 +68,11 @@ Open `http://127.0.0.1:4188` (or run `npm exec --no -- tome --open`).
 
 Choose **Connect AI** on Home to [find a provider](docs/providers-and-auth.md), including [models supplied by plugins](docs/providers-and-auth.md#plugin-providers). **Skip for now** lets you explore the app. You can return through **Settings → AI Providers**.
 
-Open the tome menu and choose **Memory** or use `/memory` to [save preferences](docs/desktop.md#save-personal-preferences) for that agent’s personal chats. Memory starts empty.
-
 ## What runs locally
 
 The workspace keeps its own chats, attachments, file previews, diffs and approvals. To give tome access to a service, connect it and enable the tools it needs. Use [MCP connections](docs/connections-and-skills.md) for service-specific tools. Sign in through the browser when prompted. You can [edit an address or command](docs/connections-and-skills.md#edit-a-connection) without setting up workspace access again. An installed program or a connected tool can create a document. The workspace can keep the result in **Chat files** after the service is disconnected.
 
-Start with `npm start -- --without-apps preview,voice` to omit live drafts and speech services. Chat file uploads, downloads, text previews and PDF viewing stay available.
+Start with `npm start -- --without-apps preview` to omit live drafts. Chat file uploads, downloads, text previews and PDF viewing stay available.
 
 On the local host, **Settings → Plugins** offers two opt-in features. [Reports](docs/reports.md) can turn a chat request into a reusable table. [Discord](docs/discord.md) connects a bot to selected channels with its own reply model. Set up [credential storage](docs/credential-storage.md) and export a recovery key before moving a workspace.
 
@@ -104,32 +102,30 @@ To add a rule such as “ask before editing Markdown,” try the [approval polic
 
 ## Using tome
 
-Type a message or dictate a draft. While the agent works, [steer the current task or queue a follow-up](docs/chat-and-voice.md#queue-or-steer). Expand a tool row to see its progress, any approval request and the latest output. Select a finished edit’s filename to open the file.
+Type a message. While the agent works, [steer the current task or queue a follow-up](docs/chat.md#queue-or-steer). Expand a tool row to see its progress, any approval request and the latest output. Select a finished edit’s filename to open the file.
 
-Open **⋯ → Conversation details** to inspect the [saved instructions and tool list](docs/chat-and-voice.md#inspect-agent-instructions) or check [context remaining, spending and cache costs](docs/providers-and-auth.md#control-prompt-cost).
+Open **⋯ → Conversation details** to inspect the [saved instructions and tool list](docs/chat.md#inspect-agent-instructions) or check [context remaining, spending and cache costs](docs/providers-and-auth.md#control-prompt-cost).
 
-Type `/` for [chat commands](docs/chat-and-voice.md#commands-in-chat). Try `/changes` after an edit or `/tools` to change the active agent’s access. Under **Subagents**, you can [review a finished worktree](docs/tasks.md#review-a-finished-worktree). The [terminal client](docs/desktop-and-cli.md#use-the-terminal) uses the same host and approvals.
+Type `/` for [chat commands](docs/chat.md#commands-in-chat). Try `/changes` after an edit or `/tools` to change the active agent’s access. Under **Subagents**, you can [review a finished worktree](docs/tasks.md#review-a-finished-worktree). The [terminal client](docs/desktop-and-cli.md#use-the-terminal) uses the same host and approvals.
 
 Use **Settings → Apps → MCP apps → Connect app** to find a service or enter a trusted server address. You can also [choose built-in extensions](docs/desktop-and-cli.md#choose-built-in-extensions) at startup without changing saved agent settings.
 
-For a coding task, select the project folder as the agent’s workspace. If file access permits it, the agent reads [workspace instructions](docs/chat-and-voice.md#workspace-instructions) automatically. Open an **Edited file** row to [compare the old and new lines](docs/chat-and-voice.md#inspect-a-file-change), or expand a command to inspect its output and exit code. The same chat can also work with documents, apps and saved tools.
-
-For speech without a separate server, [run Whisper on demand](docs/chat-and-voice.md#use-local-transcription). For spoken replies on systems with no device voice, optionally set `TOME_ESPEAK_CLI=espeak-ng`. The app ships without a speech model. You can also use keyboard dictation.
+For a coding task, select the project folder as the agent’s workspace. If file access permits it, the agent reads [workspace instructions](docs/chat.md#workspace-instructions) automatically. Open an **Edited file** row to [compare the old and new lines](docs/chat.md#inspect-a-file-change), or expand a command to inspect its output and exit code. The same chat can also work with documents, apps and saved tools.
 
 | I want to…                                                               | Guide                                                                                           |
 | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
 | Use tome on my iPhone or Android phone                                   | [Scan the host address, pair the web app and enable notifications](docs/phone.md)               |
-| Preview a shared web page or inspect its source                          | [HTML and Markdown files](docs/chat-and-voice.md#find-a-file)                                   |
-| Find reports or revise a workbook                                        | [Search files across chats](docs/chat-and-voice.md#find-a-file)                                 |
+| Preview a shared web page or inspect its source                          | [HTML and Markdown files](docs/chat.md#find-a-file)                                             |
+| Find reports or revise a workbook                                        | [Search files across chats](docs/chat.md#find-a-file)                                           |
 | See what my agent can do in this chat                                    | [Available tools, connected apps and chat controls](docs/README.md#what-can-my-agent-do)        |
-| Pick a model, adjust thinking, approve an action, or make a voice call   | [Chat and voice](docs/chat-and-voice.md)                                                        |
+| Pick a model, adjust thinking or approve an action                       | [Chat](docs/chat.md)                                                                            |
 | Connect GitHub, Gmail, Google Calendar, Drive or a custom MCP service    | [App connections and permissions](docs/connections-and-skills.md#connect-an-app)                |
-| Run a web app, watch changes or download a finished document             | [Live preview and document sharing](docs/chat-and-voice.md#live-preview)                        |
+| Run a web app, watch changes or download a finished document             | [Live preview and document sharing](docs/chat.md#live-preview)                                  |
 | Calculate a result or chain several enabled tools in one script          | [Code Mode is on by default](docs/connections-and-skills.md#code-mode)                          |
 | Ask the agent to create a tool, use it immediately and keep it for later | [Create a tool from chat](docs/connections-and-skills.md#create-a-tool-from-chat)               |
 | Configure a model account or a local inference server                    | [Providers and credentials](docs/providers-and-auth.md)                                         |
 | Delegate to a project or an external agent                               | [Subagents and A2A](docs/subagents-and-a2a.md)                                                  |
-| Watch a tool run, inspect code or download a result                      | [Live tools and code](docs/chat-and-voice.md#watch-tools-and-read-code)                         |
+| Watch a tool run, inspect code or download a result                      | [Live tools and code](docs/chat.md#watch-tools-and-read-code)                                   |
 | Customize the desktop app or add a tool                                  | [Desktop customization](docs/desktop-and-cli.md#customize-your-desktop-workspace)               |
 | Start the desktop launcher or back up my workspace                       | [Desktop and CLI](docs/desktop-and-cli.md), [data and recovery](docs/spec.md#data-and-recovery) |
 
@@ -145,9 +141,9 @@ On the host, open **Settings → Data & Backup → Local diagnostics**. Turn on 
 
 On the host, open [Live worker activity](docs/desktop.md#live-worker-activity) to see which sessions are waiting or running. You can check memory and CPU time without saving a timing history.
 
-In an [interactive answer](docs/chat-and-voice.md#interactive-answers), adjust values and compare results. Choose **Add to draft** to bring your choices into the message box for review.
+In an [interactive answer](docs/chat.md#interactive-answers), adjust values and compare results. Choose **Add to draft** to bring your choices into the message box for review.
 
-Open [a widget shared in chat](docs/chat-and-voice.md#use-a-widget-from-chat) to switch versions or restore a previous save. A copy installed on Home has separate device storage.
+Open [a widget shared in chat](docs/chat.md#use-a-widget-from-chat) to switch versions or restore a previous save. A copy installed on Home has separate device storage.
 
 ## Building with tome
 
@@ -167,4 +163,4 @@ A subagent has its own conversation. The parent task supervises the subagent’s
 
 MIT. See [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.txt). Third-party AI provider names and marks belong to their respective owners and are used only to identify supported model integrations.
 
-See [local verification](docs/local-verification.md) for the combined browser and server coverage command, the WebKit phone check, offline voice tests and the remaining checks on real hardware.
+See [local verification](docs/local-verification.md) for the combined browser and server coverage command, the WebKit phone check, and the remaining checks on real hardware.

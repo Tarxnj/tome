@@ -1,3 +1,5 @@
+import { UserGroupIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { useLabels } from "@/lib/language";
 import { MessageQueue, type MessageQueues } from "../../chat/web/message-queue";
 import { WorktreeActions } from "../../git/web/worktree-review";
@@ -28,6 +30,47 @@ type Threads = {
 	runs: readonly SubagentRunSummary[];
 	onOpen?: (id: string) => void;
 };
+
+function inHistory(run: SubagentRunSummary) {
+	return run.status === "completed" || run.status === "cancelled";
+}
+
+export function SubagentsButton({
+	runs,
+	queues,
+	expanded,
+	toggle,
+}: Pick<Threads, "runs" | "queues"> & { expanded: boolean; toggle: () => void }) {
+	const t = useLabels();
+	const active = runs.filter((run) => !inHistory(run));
+	const count = active.length || runs.length;
+	const pending = active.reduce((sum, run) => sum + (queues.get(run.childChannelId)?.length ?? 0), 0);
+	const waiting = active.some((run) => run.status === "waiting_approval");
+	const failed = active.some((run) => run.status === "failed");
+	const alert = waiting ? t("Needs you") : failed ? t("Failed") : "";
+	const queued = pending ? t("{count} pending", { count: pending }) : "";
+	return (
+		<button
+			type="button"
+			aria-label={`${t("Subagents")} ${count}`}
+			aria-description={[alert || (active.length ? t("Working") : ""), queued].filter(Boolean).join(" · ")}
+			title={t("All subagent threads")}
+			aria-expanded={expanded}
+			className="inline-flex min-h-7 items-center gap-1.5 rounded-lg px-2 text-muted-foreground hover:bg-accent hover:text-foreground aria-expanded:bg-secondary pointer-coarse:min-h-10"
+			onClick={toggle}
+		>
+			<HugeiconsIcon icon={UserGroupIcon} size={15} />
+			{t("Subagents")}
+			<span className="tabular-nums">{count}</span>
+			{alert ? (
+				<span className={waiting ? "text-warning" : "text-destructive"}>{alert}</span>
+			) : active.length ? (
+				<span className="size-1.5 rounded-full bg-primary motion-safe:animate-pulse" />
+			) : null}
+			{queued && <span className="tabular-nums">{queued}</span>}
+		</button>
+	);
+}
 
 function ThreadList({ runs, queues, onOpen, label }: Threads & { label: "active" | "past" }) {
 	const t = useLabels();
@@ -134,8 +177,8 @@ export function SubagentThreads({ runs, queues, onOpen }: Threads) {
 				{additions}
 			</div>
 		);
-	const history = runs.filter((run) => run.status === "completed" || run.status === "cancelled");
-	const active = runs.filter((run) => run.status !== "completed" && run.status !== "cancelled");
+	const history = runs.filter(inHistory);
+	const active = runs.filter((run) => !inHistory(run));
 	const completed = history.filter((run) => run.status === "completed").length;
 	const cancelled = history.length - completed;
 
