@@ -16,17 +16,14 @@ export async function checkMediaPreview({ page, server, faux }) {
 	]);
 	await server.runtime.sendMessage(chat.id, { content: "Show the teaser." });
 	await page.addInitScript(() => {
-		let firstShare = true;
+		const interruptions = ["NotAllowedError", "AbortError", "DataError"];
 		Object.defineProperties(navigator, {
 			canShare: { value: ({ files }) => files?.length === 1 },
 			share: {
 				value: async ({ files: [file] }) => {
-					if (firstShare) {
-						firstShare = false;
-						throw new DOMException("A new tap is required", "NotAllowedError");
-					}
+					const failure = interruptions.shift();
+					if (failure) throw new DOMException("Share interrupted", failure);
 					window.sharedCopy = [file.name, file.type, await file.text()];
-					throw new DOMException("Cancelled", "AbortError");
 				},
 			},
 		});
@@ -45,8 +42,15 @@ export async function checkMediaPreview({ page, server, faux }) {
 	await open.tap();
 	const panel = page.getByRole("complementary", { name: "Document preview" });
 	await panel.getByText("Could not preview file.", { exact: false }).waitFor();
-	await panel.getByRole("button", { name: `Download ${filename}` }).tap();
-	await panel.getByRole("button", { name: "Save file" }).tap();
+	const download = panel.getByRole("button", { name: `Download ${filename}` });
+	const save = panel.getByRole("button", { name: "Save file" });
+	await download.tap();
+	await save.tap();
+	assert.equal(await panel.getByRole("alert").count(), 0);
+	await save.tap();
+	await panel.getByRole("alert").filter({ hasText: "Download failed" }).waitFor();
+	await save.tap();
+	await download.waitFor();
 	await page.waitForFunction(() => !!window.sharedCopy);
 	assert.deepEqual(await page.evaluate(() => window.sharedCopy), [filename, "video/mp4", bytes]);
 	assert.equal(await panel.getByRole("alert").count(), 0);

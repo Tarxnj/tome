@@ -92,17 +92,18 @@ export async function checkSourceUpdates(browser) {
 			installed: "ab".repeat(20),
 			latest: "cd".repeat(20),
 		};
-		let state = "available";
+		const offer = (state) => ({ state, ...offered });
+		let result = offer("available");
 		await page.route("**/api/bootstrap", async (route) => {
 			const response = await route.fetch();
 			await route.fulfill({ response, json: { ...(await response.json()), sourceUpdates: true } });
 		});
 		await page.route("**/api/installation/updates", async (route) => {
 			const action = route.request().postDataJSON();
-			if (action?.action === "install") state = "waiting";
-			if (action?.action === "cancel") state = "available";
+			if (action?.action === "install") result = offer("waiting");
+			if (action?.action === "cancel") result = offer("available");
 			if (action && action.action !== "poll") requests.push(action);
-			await route.fulfill({ json: { state, ...offered } });
+			await route.fulfill({ json: result });
 		});
 		const button = (name) => page.getByRole("button", { name, exact: true });
 		await fixture.open(page, "/");
@@ -114,11 +115,23 @@ export async function checkSourceUpdates(browser) {
 		const install = button("Update and restart");
 		await install.click();
 		const warning = page.getByRole("dialog", { name: "Restart with unsent drafts?" });
+		await warning.waitFor();
+		await page.keyboard.press("Escape");
+		await warning.waitFor({ state: "hidden" });
+		await install.click();
 		await warning.getByRole("button", { name: "Cancel" }).click({ timeout: 3000 });
+		await warning.waitFor({ state: "hidden" });
 		assert.deepEqual(requests, []);
 		await page.goBack();
 		await draft.waitFor();
 		assert.equal(await draft.inputValue(), "Save this before restarting");
+		await button("Update available").click();
+		await install.click();
+		await warning.getByRole("button", { name: "Update and restart" }).click();
+		await page.getByText(/Waiting for active work/).waitFor();
+		await button("Cancel update").click();
+		await install.waitFor();
+		await page.goBack();
 		await draft.fill("");
 		await button("Update available").click();
 		const recheck = async () => {
@@ -134,26 +147,45 @@ export async function checkSourceUpdates(browser) {
 		await install.click();
 		await page.getByText(/Waiting for active work/).waitFor();
 		assert.equal(await install.count(), 0);
-		await button("Cancel update").click();
-		await install.waitFor();
-		await install.click();
-		state = "building";
+		result = offer("fetching");
+		await page.getByText("Downloading update…", { exact: true }).waitFor({ timeout: 4500 });
+		result = offer("building");
 		await page.getByText(/Building tome/).waitFor({ timeout: 4500 });
 		assert.deepEqual(requests, [
-			{ action: "check" },
 			{ action: "install", commit: offered.latest },
 			{ action: "cancel" },
+			{ action: "check" },
 			{ action: "install", commit: offered.latest },
 		]);
-		state = "restarting";
+		result = offer("restarting");
 		await page.getByText("Restarting tome…", { exact: true }).waitFor({ timeout: 4500 });
 		// A fast host can send its new revision before the reconnect event.
 		await actAndReload(page, async () => {
 			offered.installed = offered.latest;
-			state = "current";
+			result = offer("current");
 		});
 		await page.getByText("tome is up to date.", { exact: true }).waitFor();
+		await page.route("**/api/installation/updates", (route) => route.fulfill({ status: 503 }), { times: 1 });
+		await button("Check for updates").click();
+		await page.getByText("Could not reach the host. Try again.", { exact: true }).waitFor();
+		result = { state: "checking" };
 		await recheck();
+		await page.getByText("Checking for updates…", { exact: true }).waitFor();
+		result = { state: "failed", reason: "check" };
+		await page.getByText(/Could not check GitHub/).waitFor({ timeout: 4500 });
+		for (const [reason, message] of [
+			["changed", "The commit changed. Check for updates again."],
+			["install", "Update failed. Your current version is still active."],
+			["restart", "Update installed. Reopen tome to finish."],
+		]) {
+			result = { state: "failed", reason };
+			await recheck();
+			await page.getByText(message, { exact: true }).waitFor();
+			assert.equal(await install.count(), 0);
+		}
+		result = offer("current");
+		await recheck();
+		await page.getByText("tome is up to date.", { exact: true }).waitFor();
 		assert.deepEqual(requests.at(-1), { action: "check" });
 		await collectPage(page);
 	} finally {

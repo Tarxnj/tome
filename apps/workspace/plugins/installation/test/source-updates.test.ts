@@ -94,6 +94,18 @@ it("recovers from offline checks, a failed build and being up to date without le
 	expect(restart).not.toHaveBeenCalled();
 });
 
+it("reports a failed restart separately and never repeats an installed update", async () => {
+	const { send, status, apply, restart, update } = await setup();
+	restart.mockRejectedValueOnce(new Error("Window unavailable"));
+	await send({ action: "poll" });
+	await expect.poll(status).toMatchObject({ state: "available" });
+	expect((await update()).status).toBe(202);
+	await expect.poll(status).toEqual({ state: "failed", reason: "restart" });
+	expect((await send({ action: "cancel" })).status).toBe(409);
+	expect((await update()).status).toBe(409);
+	expect(apply).toHaveBeenCalledOnce();
+});
+
 it("cancels the installer when the window closes", async () => {
 	const { host, send, status, apply, update, restart } = await setup();
 	let cancelled = false;

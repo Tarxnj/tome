@@ -2,11 +2,13 @@ import * as fs from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { runCli } from "../../../cli.js";
 import * as host from "../../../src/http/http-server.js";
 import * as install from "../server/install.js";
 import * as maintenance from "../server/maintenance.js";
+import * as updates from "../server/source-updates.js";
 import { backgroundEnabled } from "../server/background.js";
 import { expectPresent } from "../../../../../test/expect-present.ts";
 
@@ -48,6 +50,45 @@ exit ${exitCode}
 	await systemctl();
 	return { start, paths, log, systemctl, history: () => readFile(commands, "utf8") };
 }
+
+it.skipIf(process.platform !== "linux" || !process.execve).each(["desktop", "service"])(
+	"hands off a completed update only after closing the %s host",
+	async (launch) => {
+		const { start, paths } = await managedHome();
+		vi.stubEnv("TOME_HOST_LAUNCH", launch);
+		vi.stubEnv("TOME_DESKTOP_PIPE", "1");
+		vi.spyOn(install, "hasDesktop").mockReturnValue(true);
+		const register = vi.spyOn(updates, "sourceUpdates");
+		const pipe = new Readable({ read() {} });
+		vi.spyOn(process, "stdin", "get").mockReturnValue(pipe as typeof process.stdin);
+		const handoff = new Error("Process replaced");
+		const stop = () => {
+			throw handoff;
+		};
+		const exit = vi.spyOn(process, "exit").mockImplementation(stop);
+		const replace = vi.spyOn(process, "execve").mockImplementation(stop);
+		await runCli(["--port", "0"]);
+		const server = await expectPresent(start.mock.results[0]?.value);
+		const [ready, restart] = expectPresent(register.mock.calls[0]);
+		expect(await ready()).toBe(true);
+		await expect(restart()).rejects.toBe(handoff);
+		expect(await ready()).toBe(false);
+		await expect(fetch(`${server.url}/api/health`)).rejects.toThrow();
+		await restart();
+		if (launch === "desktop") {
+			expect(exit).toHaveBeenCalledExactlyOnceWith(75);
+			expect(replace).not.toHaveBeenCalled();
+			expect(pipe.listenerCount("end")).toBe(0);
+		} else {
+			expect(replace).toHaveBeenCalledExactlyOnceWith(
+				process.execPath,
+				[process.execPath, paths.bin, "--port", String(server.port)],
+				expect.objectContaining({ TOME_HOST_LAUNCH: "service" }),
+			);
+			expect(exit).not.toHaveBeenCalled();
+		}
+	},
+);
 
 it.skipIf(process.platform !== "linux")(
 	"hands the chosen port and managed settings to the login service and avoids starting a second host",

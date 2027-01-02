@@ -277,6 +277,9 @@ chmod +x "$CARGO_TARGET_DIR/launcher/tome-desktop"
 		await commit('console.log("two")');
 		const beforeActivate = vi.fn(async () => {});
 		const buildAttempt = vi.spyOn(build, "buildWorkspace");
+		await expect(
+			installApp(paths, app, source, desktop, { ...offered, installed: offered.latest, beforeActivate }),
+		).rejects.toThrow("The installation changed");
 		await expect(installApp(paths, app, source, desktop, { ...offered, beforeActivate })).rejects.toThrow(/changed/);
 		expect(buildAttempt).not.toHaveBeenCalled();
 		expect(beforeActivate).not.toHaveBeenCalled();

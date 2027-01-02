@@ -125,6 +125,16 @@ it("lets named owners share this workspace and end one person's sessions indepen
 	expect((await host(`/${lee.id}/rotate`, "POST", { trusted: true })).status).toBe(409);
 }, 60000);
 
+it("waits for a personal workspace to become idle before allowing a host restart", async () => {
+	const { app, create, login } = await directory();
+	const owner = await create("Alex");
+	expect((await login(owner.key)).result.status).toBe(303);
+	using idle = vi.spyOn(OwnerProcess.prototype, "idle").mockResolvedValueOnce(false);
+	expect(await app.readyForRestart()).toBe(false);
+	expect(await app.readyForRestart()).toBe(true);
+	expect(idle).toHaveBeenCalledTimes(2);
+});
+
 it("requires host trust, issues keys once, and keeps a revoked account from reaching another owner", async () => {
 	const { host, create, login } = await directory();
 	expect((await host("", "POST", { name: "Dana" })).status).toBe(400);
